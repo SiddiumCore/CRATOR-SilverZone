@@ -1,0 +1,35 @@
+import { sendForm, sendJson, url } from "./http";
+import type { BubbleField, TemplateDocument, TemplateSummary, Zone } from "./platform";
+
+export type DraftPage = { index: number; width: number; height: number };
+export type DraftInfo = { draftId: string; name: string; pages: DraftPage[] };
+export type AlignMode = "markers" | "page" | "none";
+export type AlignResult = {
+	found: boolean;
+	message?: string;
+	pageDimensions: [number, number];
+	processing: { width: number; height: number };
+	markerRatio: number | null;
+	preProcessors?: Array<{ name: string; options: Record<string, unknown> }>;
+	centres?: Array<[number, number]>;
+	version: number;
+};
+export type Proposal = BubbleField & { confidence?: number; detected?: Array<[number, number]> };
+export type SourceRef = { templateId?: string | null; draftId?: string | null };
+
+export function uploadDocument(file: File) {
+	const form = new FormData();
+	form.append("file", file);
+	return sendForm<DraftInfo>("/api/drawer/document", form);
+}
+export const draftPageUrl = (draftId: string, index: number, width = 900) => url(`/api/drawer/${draftId}/page/${index}`, { w: width });
+export const draftReferenceUrl = (draftId: string, version: number) => url(`/api/drawer/${draftId}/reference`, { v: version });
+export const alignDraft = (draftId: string, body: { page: number; mode: AlignMode; markerRect?: [number, number, number, number] | null }) =>
+	sendJson<AlignResult>(`/api/drawer/${draftId}/align`, body);
+export const proposeField = (body: SourceRef & { rect: [number, number, number, number]; kind?: string | null; startLabel?: number }) =>
+	sendJson<Proposal>("/api/drawer/propose", body);
+export const autodetectPage = (body: SourceRef) => sendJson<{ fields: Proposal[]; zones: Zone[]; stats?: Record<string, unknown> }>("/api/drawer/autodetect", body);
+export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string }) =>
+	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null }>("/api/drawer/snap", body);
+export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>
+	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/drawer/save", { document, draftId });

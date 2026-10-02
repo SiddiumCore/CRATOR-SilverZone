@@ -11,6 +11,7 @@ export function TestDialog({
 	open,
 	onClose,
 	templateId,
+	draftId,
 	document,
 	markerData,
 	onProceed,
@@ -19,6 +20,7 @@ export function TestDialog({
 	open: boolean;
 	onClose: () => void;
 	templateId?: string;
+	draftId?: string;
 	document?: TemplateDocument;
 	markerData?: string;
 	onProceed?: () => void;
@@ -50,7 +52,7 @@ export function TestDialog({
 		setError(null);
 		try {
 			const sample = await sampleFiles(folder, count, true);
-			const response = await testTemplate({ templateId, document, paths: sample.paths, markerData });
+			const response = await testTemplate({ templateId, draftId, document, paths: sample.paths, markerData });
 			setResult(response);
 			setIndex(0);
 			setSelectedColumn(null);

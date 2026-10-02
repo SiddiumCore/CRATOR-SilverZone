@@ -1,1 +1,438 @@
-/* Template drawer / designer styles live here (filled in with the editors). */
+/* ------------------------------------------------------- editor layout */
+
+.editor-layout {
+	flex: 1 1 auto;
+	min-height: 0;
+	display: grid;
+	grid-template-columns: 56px minmax(0, 1fr) 328px;
+}
+
+.tool-rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: var(--s-2) 0;
+	background: var(--surface);
+	border-right: 1px solid var(--border);
+	overflow-y: auto;
+}
+
+.tool-btn {
+	width: 40px;
+	height: 40px;
+	display: grid;
+	place-items: center;
+	border-radius: var(--radius-sm);
+	border: 1px solid transparent;
+	background: transparent;
+	color: var(--text-2);
+	flex-shrink: 0;
+	transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.tool-btn:hover:not(:disabled) {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.tool-btn[aria-pressed="true"] {
+	background: var(--accent-soft);
+	color: var(--accent-text);
+	border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.tool-btn:disabled {
+	opacity: 0.35;
+}
+
+.tool-sep {
+	width: 100%;
+	text-align: center;
+	font-size: 10px;
+	color: var(--text-3);
+	padding: var(--s-2) 0 2px;
+	border-top: 1px solid var(--border);
+	margin-top: 4px;
+}
+
+.editor-center {
+	position: relative;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+}
+
+.editor-center > .ed-canvas,
+.editor-center > .editor-noref {
+	flex: 1 1 auto;
+}
+
+.editor-noref {
+	display: grid;
+	place-items: center;
+	background: var(--surface-sunken);
+}
+
+.tool-hint {
+	position: absolute;
+	top: var(--s-3);
+	left: 50%;
+	transform: translateX(-50%);
+	z-index: 3;
+	padding: 6px 12px;
+	border-radius: var(--radius-full);
+	background: var(--text);
+	color: var(--bg);
+	font-size: var(--text-sm);
+	box-shadow: var(--shadow-md);
+	white-space: nowrap;
+	pointer-events: none;
+	animation: fade-in var(--dur-base) ease;
+}
+
+.tool-hint kbd {
+	background: transparent;
+	color: inherit;
+	border-color: color-mix(in srgb, var(--bg) 40%, transparent);
+}
+
+/* -------------------------------------------------------------- canvas */
+
+.ed-canvas {
+	position: relative;
+	overflow: hidden;
+	background:
+		radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text-3) 22%, transparent) 1px, transparent 0) 0 0 / 18px 18px,
+		var(--surface-sunken);
+	touch-action: none;
+	user-select: none;
+	min-height: 0;
+	min-width: 0;
+}
+
+.ed-stage {
+	position: absolute;
+	left: 0;
+	top: 0;
+	transform-origin: 0 0;
+	background: #fff;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+.ed-stage img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	transition: opacity 200ms ease;
+}
+
+.ed-blank-page {
+	position: absolute;
+	inset: 0;
+	background: #fff;
+}
+
+.ed-overlay {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+}
+
+.ed-field {
+	cursor: move;
+}
+
+.ed-field-box {
+	fill: rgba(13, 116, 128, 0.04);
+	stroke: rgba(13, 116, 128, 0.55);
+	stroke-dasharray: 5 4;
+}
+
+.ed-field.role-identity .ed-field-box,
+.ed-field.role-set .ed-field-box {
+	stroke: rgba(126, 72, 188, 0.6);
+	fill: rgba(126, 72, 188, 0.04);
+}
+
+.ed-field.role-info .ed-field-box {
+	stroke: rgba(44, 99, 173, 0.6);
+	fill: rgba(44, 99, 173, 0.04);
+}
+
+.ed-bubble {
+	fill: rgba(13, 116, 128, 0.12);
+	stroke: rgba(13, 116, 128, 0.9);
+}
+
+.ed-field.role-identity .ed-bubble,
+.ed-field.role-set .ed-bubble {
+	fill: rgba(126, 72, 188, 0.1);
+	stroke: rgba(126, 72, 188, 0.9);
+}
+
+.ed-field.role-info .ed-bubble {
+	fill: rgba(44, 99, 173, 0.1);
+	stroke: rgba(44, 99, 173, 0.9);
+}
+
+.ed-field.selected .ed-field-box {
+	stroke-dasharray: none;
+	fill: rgba(13, 116, 128, 0.08);
+}
+
+.ed-zone {
+	cursor: move;
+}
+
+.ed-zone rect {
+	fill: rgba(44, 99, 173, 0.07);
+	stroke: rgba(44, 99, 173, 0.85);
+}
+
+.ed-zone.qr rect {
+	fill: rgba(126, 72, 188, 0.07);
+	stroke: rgba(126, 72, 188, 0.85);
+}
+
+.ed-zone.icr rect,
+.ed-zone.handwriting rect {
+	fill: rgba(44, 122, 75, 0.07);
+	stroke: rgba(44, 122, 75, 0.85);
+}
+
+.ed-zone.image rect {
+	fill: rgba(102, 112, 123, 0.06);
+	stroke: rgba(102, 112, 123, 0.8);
+}
+
+.ed-zone text {
+	fill: #14181d;
+	font-family: var(--font-sans);
+	font-weight: 600;
+	paint-order: stroke;
+	stroke: rgba(255, 255, 255, 0.92);
+	stroke-width: 4px;
+	pointer-events: none;
+}
+
+.ed-selection {
+	fill: none;
+	stroke: var(--accent);
+	stroke-dasharray: 6 4;
+	pointer-events: none;
+}
+
+.ed-handle {
+	fill: #fff;
+	stroke: var(--accent);
+}
+
+.ed-handle.h-nw,
+.ed-handle.h-se {
+	cursor: nwse-resize;
+}
+
+.ed-handle.h-ne,
+.ed-handle.h-sw {
+	cursor: nesw-resize;
+}
+
+.ed-handle.h-n,
+.ed-handle.h-s {
+	cursor: ns-resize;
+}
+
+.ed-handle.h-e,
+.ed-handle.h-w {
+	cursor: ew-resize;
+}
+
+.ed-draw {
+	fill: rgba(13, 116, 128, 0.1);
+	stroke: var(--accent);
+	stroke-dasharray: 6 4;
+}
+
+.ed-busy {
+	fill: rgba(13, 116, 128, 0.12);
+	stroke: var(--accent);
+	animation: busy-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes busy-pulse {
+	from {
+		opacity: 0.5;
+	}
+	to {
+		opacity: 1;
+	}
+}
+
+/* ------------------------------------------------------------ inspector */
+
+.inspector {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	background: var(--surface);
+	border-left: 1px solid var(--border);
+	overflow-y: auto;
+}
+
+.inspector-head {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: var(--s-4) var(--s-4) var(--s-3);
+	border-bottom: 1px solid var(--border);
+	position: sticky;
+	top: 0;
+	background: var(--surface);
+	z-index: 1;
+}
+
+.inspector-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.inspector-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-3);
+	padding: var(--s-4);
+	border-bottom: 1px solid var(--border);
+}
+
+.inspector-section h4 {
+	font-size: var(--text-sm);
+	font-weight: 600;
+	color: var(--text-2);
+}
+
+.inspector-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s-2);
+	padding: var(--s-4);
+}
+
+.inspector .number-input input {
+	width: 56px;
+}
+
+.inspector .grid-3 .number-input input {
+	width: 34px;
+}
+
+.inspector .grid-3 .number-input button {
+	width: 22px;
+}
+
+.preset-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.preset-row .chip {
+	height: 26px;
+	font-size: var(--text-xs);
+}
+
+.output-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+	gap: 6px;
+	align-items: center;
+}
+
+.layer-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0 calc(var(--s-2) * -1);
+}
+
+.layer-item {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	padding: 6px var(--s-2);
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	text-align: left;
+	font-size: var(--text-sm);
+	min-width: 0;
+}
+
+.layer-item:hover {
+	background: var(--surface-2);
+}
+
+.layer-icon {
+	display: grid;
+	place-items: center;
+	color: var(--text-3);
+	flex-shrink: 0;
+}
+
+/* ------------------------------------------------------------- upload */
+
+.dropzone {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s-3);
+	padding: var(--s-10) var(--s-6);
+	border: 1.5px dashed var(--border-strong);
+	border-radius: var(--radius-lg);
+	background: var(--surface);
+	color: var(--text-3);
+	text-align: center;
+	transition: border-color var(--dur-fast) ease, background-color var(--dur-fast) ease;
+}
+
+.dropzone.dragging {
+	border-color: var(--accent);
+	background: var(--accent-softer);
+}
+
+.align-preview {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--s-4);
+}
+
+.align-preview figure {
+	margin: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.align-preview img,
+.align-wait {
+	width: 100%;
+	max-height: 460px;
+	object-fit: contain;
+	border-radius: var(--radius-md);
+	border: 1px solid var(--border);
+	background: var(--surface-sunken);
+}
+
+.align-wait {
+	aspect-ratio: 0.72;
+	display: grid;
+	place-items: center;
+	color: var(--text-3);
+}
+
+@media (max-width: 1100px) {
+	.editor-layout {
+		grid-template-columns: 52px minmax(0, 1fr) 288px;
+	}
+}

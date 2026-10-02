@@ -309,7 +309,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         document = body.get("document")
         asset_dir = None
-        if body.get("templateId"):
+        if body.get("draftId"):
+            from agent.api_drawer import DRAFT_ID, drafts_root
+
+            draft_id = str(body["draftId"])
+            if not DRAFT_ID.match(draft_id) or not (drafts_root() / draft_id).is_dir():
+                raise _error(404, "This draft has expired. Upload the sheet again.")
+            asset_dir = drafts_root() / draft_id
+        elif body.get("templateId"):
             asset_dir = template_or_404(str(body["templateId"]))
             if document is None:
                 document = library.load(str(body["templateId"]))

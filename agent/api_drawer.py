@@ -1,0 +1,296 @@
+"""Template drawer API: upload a sheet, align it, and turn drawn boxes into fields.
+
+Drafts live in ``<user data>/drafts/<id>/`` until the template is saved:
+
+    meta.json        name + page sizes
+    page_<n>.png     uploaded pages (lossless, original resolution)
+    reference.jpg    aligned page in template coordinates (after /align)
+    omr_marker.jpg   marker image (marker alignment only)
+    align.json       last alignment result (page size, processing, ratio)
+
+Vision calls read the aligned reference of either a draft or a saved
+template, so the same endpoints serve new and existing templates.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import threading
+import time
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Dict, Optional, Tuple
+
+import cv2
+import numpy as np
+from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
+
+from src.generic.fields import TemplateModelError
+from src.generic.library import user_data_dir
+
+DRAFT_ID = re.compile(r"^[0-9a-f]{32}$")
+MAX_UPLOAD = 80 * 1024 * 1024
+DRAFT_MAX_AGE_SECONDS = 3 * 24 * 3600
+
+
+def _error(status: int, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail=message)
+
+
+def drafts_root() -> Path:
+    return user_data_dir() / "drafts"
+
+
+def cleanup_old_drafts() -> None:
+    root = drafts_root()
+    if not root.is_dir():
+        return
+    now = time.time()
+    for child in root.iterdir():
+        try:
+            if child.is_dir() and DRAFT_ID.match(child.name) and now - child.stat().st_mtime > DRAFT_MAX_AGE_SECONDS:
+                shutil.rmtree(child, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
+    router = APIRouter(prefix="/api/drawer")
+    library = ctx.library
+    gray_cache: Dict[str, Tuple[Tuple[int, int], np.ndarray]] = {}
+    cache_lock = threading.Lock()
+    cleanup_old_drafts()
+
+    def draft_dir(draft_id: str) -> Path:
+        if not DRAFT_ID.match(str(draft_id or "")):
+            raise _error(400, "Invalid draft id")
+        folder = drafts_root() / draft_id
+        if not folder.is_dir():
+            raise _error(404, "This draft has expired. Upload the sheet again.")
+        return folder
+
+    def page_path(folder: Path, index: int) -> Path:
+        path = folder / f"page_{int(index)}.png"
+        if not path.is_file():
+            raise _error(404, "Page not found")
+        return path
+
+    async def json_body(request: Request) -> Dict[str, Any]:
+        try:
+            body = await request.json()
+        except Exception:
+            raise _error(400, "Request body must be JSON.") from None
+        if not isinstance(body, dict):
+            raise _error(400, "Request body must be a JSON object.")
+        return body
+
+    def reference_gray(body: Dict[str, Any]) -> np.ndarray:
+        if body.get("draftId"):
+            path = draft_dir(str(body["draftId"])) / "reference.jpg"
+            if not path.is_file():
+                raise _error(400, "Align the sheet before drawing on it.")
+        elif body.get("templateId"):
+            try:
+                path = library.folder(str(body["templateId"])) / "reference.jpg"
+            except (FileNotFoundError, TemplateModelError):
+                raise _error(404, "Template not found") from None
+            if not path.is_file():
+                raise _error(400, "This template has no reference image to detect bubbles on.")
+        else:
+            raise _error(400, "No draft or template was given.")
+        stat = path.stat()
+        key = str(path)
+        signature = (stat.st_mtime_ns, stat.st_size)
+        with cache_lock:
+            cached = gray_cache.get(key)
+            if cached and cached[0] == signature:
+                return cached[1]
+        gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            raise _error(500, "The reference image could not be read.")
+        with cache_lock:
+            if len(gray_cache) > 8:
+                gray_cache.clear()
+            gray_cache[key] = (signature, gray)
+        return gray
+
+    def parse_rect(value: Any) -> list:
+        if not isinstance(value, (list, tuple)) or len(value) != 4:
+            raise _error(400, "rect must be [x, y, width, height]")
+        try:
+            rect = [float(item) for item in value]
+        except (TypeError, ValueError):
+            raise _error(400, "rect must contain numbers") from None
+        if rect[2] < 2 or rect[3] < 2:
+            raise _error(400, "The box is too small")
+        return rect
+
+    # ------------------------------------------------------------- documents
+
+    @router.post("/document")
+    async def upload_document(file: UploadFile = File(...)):
+        from src.drawer import DocumentError, load_document
+
+        data = await file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            raise _error(413, "File is too large (limit 80 MB).")
+        if not data:
+            raise _error(400, "The file is empty.")
+        try:
+            pages = load_document(data, file.filename or "sheet")
+        except DocumentError as exc:
+            raise _error(400, str(exc)) from None
+        except Exception as exc:
+            raise _error(400, f"The file could not be opened: {exc}") from None
+        if not pages:
+            raise _error(400, "No pages were found in the file.")
+        draft_id = uuid.uuid4().hex
+        folder = drafts_root() / draft_id
+        folder.mkdir(parents=True, exist_ok=True)
+        info = []
+        for page in pages:
+            image = page["image"]
+            cv2.imwrite(str(folder / f"page_{page['index']}.png"), image, [int(cv2.IMWRITE_PNG_COMPRESSION), 3])
+            info.append({"index": int(page["index"]), "width": int(image.shape[1]), "height": int(image.shape[0])})
+        name = Path(file.filename or "Sheet").stem[:80] or "Sheet"
+        (folder / "meta.json").write_text(json.dumps({"name": name, "pages": info}), encoding="utf-8")
+        return {"draftId": draft_id, "name": name, "pages": info}
+
+    @router.get("/{draft_id}/page/{index}")
+    def draft_page(draft_id: str, index: int, w: int = 900):
+        image = cv2.imread(str(page_path(draft_dir(draft_id), index)), cv2.IMREAD_COLOR)
+        if image is None:
+            raise _error(500, "Page image could not be read")
+        width = max(100, min(2400, int(w)))
+        if image.shape[1] > width:
+            height = int(round(image.shape[0] * width / float(image.shape[1])))
+            image = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
+        ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        return Response(content=encoded.tobytes(), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @router.get("/{draft_id}/reference")
+    def draft_reference(draft_id: str):
+        path = draft_dir(draft_id) / "reference.jpg"
+        if not path.is_file():
+            raise _error(404, "Not aligned yet")
+        return FileResponse(str(path), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
+    @router.post("/{draft_id}/align")
+    async def align(draft_id: str, request: Request):
+        from src.drawer import AlignmentError, DrawerError, align_document, marker_from_rect
+
+        body = await json_body(request)
+        folder = draft_dir(draft_id)
+        index = int(body.get("page") or 0)
+        mode = str(body.get("mode") or "markers")
+        if mode not in ("markers", "page", "none"):
+            raise _error(400, "mode must be markers, page or none")
+        image = cv2.imread(str(page_path(folder, index)), cv2.IMREAD_COLOR)
+        if image is None:
+            raise _error(500, "Page image could not be read")
+        version = int(time.time() * 1000)
+        try:
+            marker_image = None
+            if mode == "markers" and body.get("markerRect"):
+                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+                marker_image = marker_from_rect(gray, parse_rect(body["markerRect"]))["marker_crop"]
+            result = align_document(image, mode=mode, marker_image=marker_image)
+        except (AlignmentError, DrawerError) as exc:
+            for stale in ("reference.jpg", "align.json", "omr_marker.jpg"):
+                (folder / stale).unlink(missing_ok=True)
+            return {"found": False, "message": str(exc), "pageDimensions": [0, 0], "processing": {"width": 0, "height": 0}, "markerRatio": None, "version": version}
+        cv2.imwrite(str(folder / "reference.jpg"), result["reference"], [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        if result.get("marker_image") is not None:
+            cv2.imwrite(str(folder / "omr_marker.jpg"), result["marker_image"], [int(cv2.IMWRITE_JPEG_QUALITY), 95])
+        else:
+            (folder / "omr_marker.jpg").unlink(missing_ok=True)
+        summary = {
+            "page": index,
+            "mode": mode,
+            "pageDimensions": [int(v) for v in result["pageDimensions"]],
+            "processing": {"width": int(result["processing"]["width"]), "height": int(result["processing"]["height"])},
+            "markerRatio": result.get("markerRatio"),
+            "preProcessors": result.get("preProcessors") or [],
+            "warnings": result.get("warnings") or [],
+        }
+        (folder / "align.json").write_text(json.dumps(summary), encoding="utf-8")
+        return {
+            "found": True,
+            "message": "; ".join(summary["warnings"]) or None,
+            "pageDimensions": summary["pageDimensions"],
+            "processing": summary["processing"],
+            "markerRatio": summary["markerRatio"],
+            "preProcessors": summary["preProcessors"],
+            "centres": result.get("centres") or [],
+            "version": version,
+        }
+
+    # ------------------------------------------------------------ vision
+
+    @router.post("/propose")
+    async def propose(request: Request):
+        from src.drawer import DrawerError, NoBubblesFound, propose_field
+
+        body = await json_body(request)
+        gray = reference_gray(body)
+        rect = parse_rect(body.get("rect"))
+        try:
+            field = propose_field(gray, rect, kind=body.get("kind") or None, start_label=int(body.get("startLabel") or 1))
+        except NoBubblesFound as exc:
+            raise _error(422, str(exc)) from None
+        except DrawerError as exc:
+            raise _error(400, str(exc)) from None
+        field.pop("printed", None)
+        field.pop("missing", None)
+        field.pop("residual_px", None)
+        return field
+
+    @router.post("/autodetect")
+    async def autodetect(request: Request):
+        from src.drawer import autodetect_page
+
+        body = await json_body(request)
+        gray = reference_gray(body)
+        result = autodetect_page(gray)
+        for field in result.get("fields", []):
+            for key in ("printed", "missing", "residual_px"):
+                field.pop(key, None)
+        return result
+
+    @router.post("/snap")
+    async def snap(request: Request):
+        from src.drawer import DrawerError, snap_zone
+
+        body = await json_body(request)
+        gray = reference_gray(body)
+        rect = parse_rect(body.get("rect"))
+        kind = str(body.get("kind") or "")
+        try:
+            result = snap_zone(gray, rect, kind)
+        except DrawerError as exc:
+            raise _error(400, str(exc)) from None
+        return {"rect": [int(round(v)) for v in (result.get("rect") or rect)], "value": result.get("value"), "boxes": result.get("boxes")}
+
+    # -------------------------------------------------------------- save
+
+    @router.post("/save")
+    async def save(request: Request):
+        body = await json_body(request)
+        folder = draft_dir(str(body.get("draftId") or ""))
+        document = body.get("document")
+        if not isinstance(document, dict):
+            raise _error(400, "No template was given.")
+        assets = {name: folder / name for name in ("reference.jpg", "omr_marker.jpg") if (folder / name).is_file()}
+        try:
+            summary = library.save(document, None, assets=assets)
+        except TemplateModelError as exc:
+            raise _error(400, str(exc)) from None
+        shutil.rmtree(folder, ignore_errors=True)
+        return {"ok": True, "template": summary}
+
+    router.draft_dir = draft_dir  # type: ignore[attr-defined]
+    return router

@@ -167,7 +167,7 @@ export type TestResult = { pageDimensions: [number, number]; columns: string[]; 
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
-export const testTemplate = (body: { templateId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string }) =>
+export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string }) =>
 	sendJson<TestResult>("/api/templates/test", body);
 
 // ------------------------------------------------------------------ results

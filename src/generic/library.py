@@ -163,8 +163,18 @@ class TemplateLibrary:
             index += 1
         return candidate
 
-    def save(self, document: Dict[str, Any], template_id: Optional[str] = None) -> Dict[str, Any]:
-        """Validate, compile and store a user template. Returns its summary."""
+    def save(
+        self,
+        document: Dict[str, Any],
+        template_id: Optional[str] = None,
+        assets: Optional[Dict[str, Path]] = None,
+    ) -> Dict[str, Any]:
+        """Validate, compile and store a user template. Returns its summary.
+
+        ``assets`` maps file names (e.g. ``omr_marker.jpg``, ``reference.jpg``)
+        to source files copied into the template folder before the engine
+        validation runs, so a custom marker is in place when it is checked.
+        """
         if not isinstance(document, dict) or "crator" not in document:
             raise TemplateModelError("Template must contain a 'crator' block")
         with _LOCK:
@@ -187,6 +197,11 @@ class TemplateLibrary:
             meta.setdefault("created", meta["updated"])
             folder = self.user_root / template_id
             folder.mkdir(parents=True, exist_ok=True)
+            for name, source in (assets or {}).items():
+                safe = Path(name).name
+                if Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
+                    continue
+                shutil.copyfile(source, folder / safe)
             self._ensure_marker(compiled, folder)
             temp = folder / (TEMPLATE_FILE + ".tmp")
             temp.write_text(json.dumps(compiled, indent=2, ensure_ascii=False), encoding="utf-8")

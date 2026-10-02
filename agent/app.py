@@ -22,6 +22,7 @@ import signal
 from types import SimpleNamespace
 
 from .api import build_api_router
+from .api_drawer import build_drawer_router
 from .config import AgentConfig, ensure_directories
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
 from .jobs import JobManager
@@ -2637,5 +2638,6 @@ public static class ModernFolderPicker
 		),
 	)
 	app.include_router(build_api_router(api_context))
+	app.include_router(build_drawer_router(api_context))
 
 	return app
