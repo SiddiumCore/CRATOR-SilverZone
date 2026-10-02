@@ -1,0 +1,643 @@
+"""Generic template model: high-level fields/zones <-> OMR engine blocks.
+
+A CRATOR template.json keeps the keys the proven OMR core reads
+(``pageDimensions``, ``bubbleDimensions``, ``fieldBlocks``, ``preProcessors``,
+...) and adds a ``crator`` object that is the editor's source of truth::
+
+    "crator": {
+      "schema": 2,
+      "id": "class-test-50", "name": "Class test (50 Q)", "description": "",
+      "source": "designer" | "drawer" | "legacy",
+      "validation": "standard" | "legacy",
+      "fields": [ <bubble field>, ... ],
+      "zones":  [ <zone>, ... ],
+      "groups": [ {"column": "Roll", "labels": ["r1", "r2"]} ],   # legacy only
+      "columns": [ optional explicit output column order ],
+      "review": {"lowConfidenceMargin": 8.0},
+      "reference": "reference.jpg",
+      "design": { designer document, designer templates only }
+    }
+
+Bubble field (one rectangular grid of bubbles)::
+
+    {"id": "f1", "kind": "mcq", "name": "Questions 1-10",
+     "origin": [x, y], "bubble": [w, h], "rows": 10, "cols": 4,
+     "rowGap": 57, "colGap": 48,          # centre-to-centre distances
+     "axis": "rows",                      # each ROW is one field (options across)
+     "values": ["A", "B", "C", "D"],      # or one list per field (date grids)
+     "labels": {"prefix": "Q", "start": 1, "step": 1, "pad": 0} | ["F001", ...],
+     "multi": false, "role": "question", "required": false,
+     "join": null | {"column": "Roll", "trim": true, "blank": "?", "multi": "*",
+                     "literals": {"2": "."}},
+     "pattern": null}
+
+Zone (a rectangle read by a non-bubble reader)::
+
+    {"id": "z1", "kind": "barcode" | "qr" | "icr" | "handwriting" | "image",
+     "name": "barcode_1", "rect": [x, y, w, h], "required": false,
+     # icr:          "boxes": 10, "charset": "digits" | "letters" | "alnum"
+     # handwriting:  "engine": "gemini" | "local",
+     #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
+    }
+
+All coordinates are in template page pixels (``pageDimensions``), i.e. the
+marker-aligned frame the OMR core reads.
+"""
+
+from __future__ import annotations
+
+import copy
+import re
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
+
+from src.constants import FIELD_TYPES
+
+SCHEMA_VERSION = 2
+
+BUBBLE_KINDS = (
+    "mcq",
+    "truefalse",
+    "integer",
+    "matrix",
+    "numeric",
+    "id",
+    "alpha",
+    "date",
+    "choice",
+    "grid",
+)
+ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image")
+ROLES = ("question", "identity", "set", "info")
+ICR_CHARSETS = ("digits", "letters", "alnum")
+HANDWRITING_ENGINES = ("gemini", "local")
+
+DIGITS = [str(digit) for digit in range(10)]
+LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)]
+
+# Sensible defaults for each kind. The editor applies these when a field is
+# created; ``normalize_field`` applies them to fill any missing keys.
+KIND_PRESETS: Dict[str, Dict[str, Any]] = {
+    "mcq": {"axis": "rows", "values": ["A", "B", "C", "D"], "role": "question"},
+    "truefalse": {"axis": "rows", "values": ["T", "F"], "role": "question"},
+    "integer": {"axis": "rows", "values": DIGITS, "role": "question"},
+    "matrix": {
+        "axis": "rows",
+        "values": ["P", "Q", "R", "S", "T"],
+        "role": "question",
+        "multi": True,
+    },
+    "numeric": {"axis": "cols", "values": DIGITS, "role": "question", "join": {}},
+    "id": {"axis": "cols", "values": DIGITS, "role": "identity", "join": {}},
+    "alpha": {
+        "axis": "cols",
+        "values": LETTERS,
+        "role": "info",
+        "join": {"blank": " "},
+    },
+    "date": {"axis": "cols", "values": DIGITS, "role": "info", "join": {}},
+    "choice": {"axis": "rows", "values": ["A", "B", "C", "D"], "role": "info"},
+    "grid": {"axis": "rows", "values": ["A", "B", "C", "D"], "role": "info"},
+}
+
+FIELD_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
+DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
+
+
+class TemplateModelError(ValueError):
+    """A user-correctable problem in a generic template definition."""
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+# ---------------------------------------------------------------------------
+
+
+def _num(value: Any, what: str) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        raise TemplateModelError(f"{what} must be a number") from None
+    if number != number or number in (float("inf"), float("-inf")):
+        raise TemplateModelError(f"{what} must be a finite number")
+    return number
+
+
+def _int(value: Any, what: str, minimum: int = 0) -> int:
+    number = _num(value, what)
+    if int(number) != number:
+        raise TemplateModelError(f"{what} must be a whole number")
+    number = int(number)
+    if number < minimum:
+        raise TemplateModelError(f"{what} must be at least {minimum}")
+    return number
+
+
+def _pair(value: Any, what: str, minimum: float = 0.0) -> List[float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise TemplateModelError(f"{what} must be a pair of numbers")
+    pair = [_num(value[0], what), _num(value[1], what)]
+    if pair[0] < minimum or pair[1] < minimum:
+        raise TemplateModelError(f"{what} must not be below {minimum:g}")
+    return pair
+
+
+def _clean_label(label: Any, what: str) -> str:
+    text = str(label).strip()
+    if not text:
+        raise TemplateModelError(f"{what} contains an empty label")
+    if "." in text:
+        # The engine reserves '.' for range syntax such as q1..10.
+        raise TemplateModelError(f"{what}: label '{text}' must not contain '.'")
+    if len(text) > 64:
+        raise TemplateModelError(f"{what}: label '{text[:20]}...' is too long")
+    return text
+
+
+def field_count(field: Dict[str, Any]) -> int:
+    """Number of logical fields (questions/columns) in a bubble grid."""
+    return int(field["rows"] if field["axis"] == "rows" else field["cols"])
+
+
+def option_count(field: Dict[str, Any]) -> int:
+    """Number of bubble positions per logical field."""
+    return int(field["cols"] if field["axis"] == "rows" else field["rows"])
+
+
+def generate_labels(spec: Any, count: int, what: str = "labels") -> List[str]:
+    """Expand a label generator or validate an explicit label list."""
+    if isinstance(spec, list):
+        if len(spec) != count:
+            raise TemplateModelError(
+                f"{what}: {len(spec)} labels given for {count} fields"
+            )
+        return [_clean_label(label, what) for label in spec]
+    spec = dict(spec or {})
+    prefix = str(spec.get("prefix", "Q"))
+    suffix = str(spec.get("suffix", ""))
+    start = _int(spec.get("start", 1), f"{what} start", minimum=0)
+    step = _int(spec.get("step", 1), f"{what} step", minimum=1)
+    pad = _int(spec.get("pad", 0), f"{what} padding", minimum=0)
+    labels = []
+    for index in range(count):
+        number = str(start + index * step).zfill(pad) if pad else str(start + index * step)
+        labels.append(_clean_label(f"{prefix}{number}{suffix}", what))
+    return labels
+
+
+def field_values(field: Dict[str, Any]) -> List[List[str]]:
+    """Return one value list per logical field."""
+    count = field_count(field)
+    options = option_count(field)
+    values = field.get("values")
+    if not isinstance(values, list) or not values:
+        raise TemplateModelError(f"Field '{field.get('name')}' has no bubble values")
+    if all(isinstance(item, list) for item in values):
+        if len(values) != count:
+            raise TemplateModelError(
+                f"Field '{field.get('name')}': {len(values)} value lists for {count} fields"
+            )
+        per_field = [[str(item) for item in column] for column in values]
+    else:
+        per_field = [[str(item) for item in values] for _ in range(count)]
+    for column in per_field:
+        if not column:
+            raise TemplateModelError(f"Field '{field.get('name')}' has an empty value list")
+        if len(column) > options:
+            raise TemplateModelError(
+                f"Field '{field.get('name')}' has {len(column)} values but only "
+                f"{options} bubbles per field"
+            )
+    return per_field
+
+
+def engine_labels(field: Dict[str, Any]) -> List[str]:
+    """Engine field labels. Joined fields use internal per-column labels."""
+    count = field_count(field)
+    if field.get("join") is not None:
+        return [f"{field['id']}_{index + 1}" for index in range(count)]
+    return generate_labels(field.get("labels"), count, f"Field '{field.get('name')}'")
+
+
+def join_column(field: Dict[str, Any]) -> str:
+    join = field.get("join") or {}
+    return _clean_label(join.get("column") or field.get("name") or field["id"], "join column")
+
+
+# ---------------------------------------------------------------------------
+# Normalisation / validation
+# ---------------------------------------------------------------------------
+
+
+def normalize_field(raw: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise TemplateModelError("Each field must be an object")
+    kind = str(raw.get("kind") or "grid")
+    if kind not in BUBBLE_KINDS:
+        raise TemplateModelError(f"Unknown field kind '{kind}'")
+    field = copy.deepcopy(KIND_PRESETS[kind])
+    field.update(copy.deepcopy(raw))
+    field["kind"] = kind
+    field_id = str(field.get("id") or "").strip()
+    if not FIELD_ID_PATTERN.match(field_id):
+        raise TemplateModelError(
+            f"Field id '{field_id}' must start with a letter and use only letters, digits or '_'"
+        )
+    field["id"] = field_id
+    field["name"] = str(field.get("name") or field_id).strip() or field_id
+    name = field["name"]
+    field["origin"] = [round(value) for value in _pair(field.get("origin"), f"'{name}' origin")]
+    field["bubble"] = [
+        max(1, round(value)) for value in _pair(field.get("bubble"), f"'{name}' bubble size", 1)
+    ]
+    field["rows"] = _int(field.get("rows", 1), f"'{name}' rows", minimum=1)
+    field["cols"] = _int(field.get("cols", 1), f"'{name}' columns", minimum=1)
+    field["rowGap"] = round(_num(field.get("rowGap", field["bubble"][1] * 1.4), f"'{name}' row gap"), 3)
+    field["colGap"] = round(_num(field.get("colGap", field["bubble"][0] * 1.4), f"'{name}' column gap"), 3)
+    if field["rows"] > 1 and field["rowGap"] < 1:
+        raise TemplateModelError(f"'{name}' row gap must be at least 1 pixel")
+    if field["cols"] > 1 and field["colGap"] < 1:
+        raise TemplateModelError(f"'{name}' column gap must be at least 1 pixel")
+    if field.get("axis") not in ("rows", "cols"):
+        raise TemplateModelError(f"'{name}' axis must be 'rows' or 'cols'")
+    field["multi"] = bool(field.get("multi", False))
+    field["required"] = bool(field.get("required", False))
+    if field.get("role") not in ROLES:
+        raise TemplateModelError(f"'{name}' role must be one of {', '.join(ROLES)}")
+    field["emptyValue"] = str(field.get("emptyValue", ""))
+    join = field.get("join")
+    if join is not None:
+        if not isinstance(join, dict):
+            raise TemplateModelError(f"'{name}' join must be an object")
+        join = dict(join)
+        join.setdefault("trim", True)
+        join.setdefault("blank", " " if kind == "alpha" else "?")
+        join.setdefault("multi", "*")
+        literals = join.get("literals") or {}
+        if not isinstance(literals, dict):
+            raise TemplateModelError(f"'{name}' join literals must be an object")
+        join["literals"] = {str(int(key)): str(value) for key, value in literals.items()}
+        field["join"] = join
+    pattern = field.get("pattern")
+    if pattern:
+        try:
+            re.compile(str(pattern))
+        except re.error as exc:
+            raise TemplateModelError(f"'{name}' validation pattern is invalid: {exc}") from None
+        field["pattern"] = str(pattern)
+    else:
+        field["pattern"] = None
+    # Validate values/labels eagerly so errors surface on save.
+    field_values(field)
+    engine_labels(field)
+    if field.get("join") is None:
+        field["labels"] = field.get("labels") if isinstance(field.get("labels"), list) else dict(field.get("labels") or {"prefix": "Q", "start": 1})
+    return field
+
+
+def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise TemplateModelError("Each zone must be an object")
+    zone = copy.deepcopy(raw)
+    kind = str(zone.get("kind") or "")
+    if kind not in ZONE_KINDS:
+        raise TemplateModelError(f"Unknown zone kind '{kind}'")
+    zone_id = str(zone.get("id") or "").strip()
+    if not FIELD_ID_PATTERN.match(zone_id):
+        raise TemplateModelError(f"Zone id '{zone_id}' is invalid")
+    zone["id"] = zone_id
+    zone["name"] = _clean_label(zone.get("name") or zone_id, "zone name")
+    rect = zone.get("rect")
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        raise TemplateModelError(f"Zone '{zone['name']}' needs a rectangle [x, y, w, h]")
+    x, y, w, h = (_num(value, f"Zone '{zone['name']}' rectangle") for value in rect)
+    if w < 2 or h < 2 or x < 0 or y < 0:
+        raise TemplateModelError(f"Zone '{zone['name']}' rectangle is too small or negative")
+    zone["rect"] = [round(x), round(y), round(w), round(h)]
+    # A barcode/QR zone is drawn where a code is printed, so an unreadable code
+    # is a review issue unless the template author says the code is optional.
+    zone["required"] = bool(zone.get("required", kind in ("barcode", "qr")))
+    if kind == "icr":
+        zone["boxes"] = _int(zone.get("boxes", 1), f"Zone '{zone['name']}' boxes", minimum=1)
+        charset = zone.get("charset", "digits")
+        if charset not in ICR_CHARSETS:
+            raise TemplateModelError(f"Zone '{zone['name']}' charset must be one of {ICR_CHARSETS}")
+        zone["charset"] = charset
+    if kind == "handwriting":
+        engine = zone.get("engine", "gemini")
+        if engine not in HANDWRITING_ENGINES:
+            raise TemplateModelError(f"Zone '{zone['name']}' engine must be gemini or local")
+        zone["engine"] = engine
+        outputs = zone.get("outputs") or [{"name": zone["name"], "hint": zone.get("hint", "")}]
+        cleaned = []
+        for output in outputs:
+            if isinstance(output, str):
+                output = {"name": output}
+            cleaned.append(
+                {
+                    "name": _clean_label(output.get("name"), f"Zone '{zone['name']}' output"),
+                    "hint": str(output.get("hint", ""))[:200],
+                }
+            )
+        zone["outputs"] = cleaned
+    if kind == "barcode":
+        zone["symbology"] = str(zone.get("symbology") or "any")
+    return zone
+
+
+def zone_columns(zone: Dict[str, Any]) -> List[str]:
+    if zone["kind"] == "handwriting":
+        return [output["name"] for output in zone["outputs"]]
+    return [zone["name"]]
+
+
+def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -> Dict[str, Any]:
+    """Validate the whole ``crator`` block and return a normalised copy."""
+    if not isinstance(crator, dict):
+        raise TemplateModelError("'crator' must be an object")
+    meta = copy.deepcopy(crator)
+    meta["schema"] = SCHEMA_VERSION
+    meta["name"] = str(meta.get("name") or "Untitled template").strip()[:120]
+    meta["description"] = str(meta.get("description") or "")[:2000]
+    meta["validation"] = "legacy" if meta.get("validation") == "legacy" else "standard"
+    fields = [normalize_field(item) for item in (meta.get("fields") or [])]
+    zones = [normalize_zone(item) for item in (meta.get("zones") or [])]
+    ids = [item["id"] for item in fields + zones]
+    duplicates = sorted({item for item in ids if ids.count(item) > 1})
+    if duplicates:
+        raise TemplateModelError(f"Duplicate field/zone ids: {', '.join(duplicates)}")
+    meta["fields"] = fields
+    meta["zones"] = zones
+    groups = []
+    for group in meta.get("groups") or []:
+        groups.append(
+            {
+                "column": _clean_label(group.get("column"), "group column"),
+                "labels": [_clean_label(label, "group label") for label in group.get("labels") or []],
+            }
+        )
+    meta["groups"] = groups
+    review = dict(meta.get("review") or {})
+    review["lowConfidenceMargin"] = float(
+        review.get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN)
+    )
+    meta["review"] = review
+
+    page_width, page_height = (float(value) for value in page_dimensions)
+    for field in fields:
+        x0, y0, x1, y1 = field_bounds(field)
+        if x0 < 0 or y0 < 0 or x1 >= page_width or y1 >= page_height:
+            raise TemplateModelError(
+                f"Field '{field['name']}' extends outside the page "
+                f"({page_width:g} x {page_height:g})"
+            )
+    for zone in zones:
+        x, y, w, h = zone["rect"]
+        if x + w > page_width + 1 or y + h > page_height + 1:
+            raise TemplateModelError(f"Zone '{zone['name']}' extends outside the page")
+
+    all_columns = output_columns(meta)
+    seen = set()
+    for column in all_columns:
+        if column in seen:
+            raise TemplateModelError(f"Output column '{column}' is used twice; rename one field or zone")
+        seen.add(column)
+    labels = [label for field in fields for label in engine_labels(field)]
+    repeated = sorted({label for label in labels if labels.count(label) > 1})
+    if repeated:
+        raise TemplateModelError(f"Bubble labels used twice: {', '.join(repeated[:8])}")
+    return meta
+
+
+def field_bounds(field: Dict[str, Any]) -> Tuple[float, float, float, float]:
+    x, y = field["origin"]
+    width = field["colGap"] * (field["cols"] - 1) + field["bubble"][0]
+    height = field["rowGap"] * (field["rows"] - 1) + field["bubble"][1]
+    return float(x), float(y), float(x + width), float(y + height)
+
+
+# ---------------------------------------------------------------------------
+# Output columns, questions
+# ---------------------------------------------------------------------------
+
+
+def _natural_order(meta: Dict[str, Any]) -> List[str]:
+    columns: List[str] = []
+    grouped = {label for group in meta.get("groups", []) for label in group["labels"]}
+    for field in meta.get("fields", []):
+        if field.get("join") is not None:
+            columns.append(join_column(field))
+        else:
+            columns.extend(label for label in engine_labels(field) if label not in grouped)
+    columns.extend(group["column"] for group in meta.get("groups", []))
+    for zone in meta.get("zones", []):
+        columns.extend(zone_columns(zone))
+    return columns
+
+
+def output_columns(meta: Dict[str, Any]) -> List[str]:
+    """Final output column order (template fields only, no status columns)."""
+    natural = _natural_order(meta)
+    explicit = [str(column) for column in meta.get("columns") or []]
+    if not explicit:
+        return natural
+    available = set(natural)
+    ordered = [column for column in explicit if column in available]
+    ordered_set = set(ordered)
+    ordered.extend(column for column in natural if column not in ordered_set)
+    return ordered
+
+
+def question_columns(meta: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Columns that can be scored, in output order, with their option values."""
+    by_column: Dict[str, Dict[str, Any]] = {}
+    for field in meta.get("fields", []):
+        if field.get("role") != "question":
+            continue
+        values = field_values(field)
+        if field.get("join") is not None:
+            by_column[join_column(field)] = {
+                "column": join_column(field),
+                "field": field["id"],
+                "kind": "numeric" if field["kind"] in ("numeric", "id", "date") else field["kind"],
+                "options": [],
+                "multi": False,
+            }
+            continue
+        for label, options in zip(engine_labels(field), values):
+            by_column[label] = {
+                "column": label,
+                "field": field["id"],
+                "kind": field["kind"],
+                "options": options,
+                "multi": bool(field.get("multi")),
+            }
+    return [by_column[column] for column in output_columns(meta) if column in by_column]
+
+
+def role_columns(meta: Dict[str, Any], role: str) -> List[str]:
+    columns = []
+    for field in meta.get("fields", []):
+        if field.get("role") != role:
+            continue
+        if field.get("join") is not None:
+            columns.append(join_column(field))
+        else:
+            columns.extend(engine_labels(field))
+    return columns
+
+
+# ---------------------------------------------------------------------------
+# Compile to engine blocks
+# ---------------------------------------------------------------------------
+
+
+def compile_field_blocks(fields: Iterable[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+    """Compile normalised bubble fields into engine ``fieldBlocks``."""
+    blocks: Dict[str, Dict[str, Any]] = {}
+    for field in fields:
+        labels = engine_labels(field)
+        values = field_values(field)
+        rows_axis = field["axis"] == "rows"
+        direction = "horizontal" if rows_axis else "vertical"
+        bubbles_gap = field["colGap"] if rows_axis else field["rowGap"]
+        labels_gap = field["rowGap"] if rows_axis else field["colGap"]
+        ox, oy = field["origin"]
+        # Group consecutive logical fields with identical value lists.
+        groups: List[Tuple[int, int]] = []
+        start = 0
+        for index in range(1, len(labels) + 1):
+            if index == len(labels) or values[index] != values[start]:
+                groups.append((start, index))
+                start = index
+        for group_index, (first, last) in enumerate(groups):
+            offset = first * labels_gap
+            origin = [ox, round(oy + offset)] if rows_axis else [round(ox + offset), oy]
+            name = field["id"] if len(groups) == 1 else f"{field['id']}#{group_index + 1}"
+            blocks[name] = {
+                "origin": [int(origin[0]), int(origin[1])],
+                "bubblesGap": float(bubbles_gap) if len(values[first]) > 1 else 0,
+                "labelsGap": float(labels_gap) if last - first > 1 else 0,
+                "fieldLabels": labels[first:last],
+                "bubbleValues": values[first],
+                "direction": direction,
+                "bubbleDimensions": [int(field["bubble"][0]), int(field["bubble"][1])],
+                "emptyValue": field.get("emptyValue", ""),
+            }
+    return blocks
+
+
+def compile_template(template: Dict[str, Any]) -> Dict[str, Any]:
+    """Return an engine-ready template dict with a normalised ``crator`` block.
+
+    Templates without ``crator`` (legacy OMRChecker format) are returned
+    unchanged so the established engine path stays byte-for-byte identical.
+    """
+    if "crator" not in template:
+        return copy.deepcopy(template)
+    result = copy.deepcopy(template)
+    page = template.get("pageDimensions")
+    if not isinstance(page, list) or len(page) != 2:
+        raise TemplateModelError("Template needs pageDimensions [width, height]")
+    page = [int(round(_num(page[0], "page width"))), int(round(_num(page[1], "page height")))]
+    if page[0] < 100 or page[1] < 100:
+        raise TemplateModelError("Page dimensions must be at least 100 x 100 pixels")
+    result["pageDimensions"] = page
+    meta = normalize_crator(template["crator"], page)
+    result["crator"] = meta
+    if meta.get("source") == "legacy" and template.get("fieldBlocks"):
+        # Legacy imports keep their original blocks verbatim.
+        blocks = copy.deepcopy(template["fieldBlocks"])
+    else:
+        blocks = compile_field_blocks(meta["fields"])
+    result["fieldBlocks"] = blocks
+    first_bubble = meta["fields"][0]["bubble"] if meta["fields"] else [20, 20]
+    result["bubbleDimensions"] = [int(first_bubble[0]), int(first_bubble[1])]
+    if meta.get("source") != "legacy":
+        result["customLabels"] = {}
+        engine_order: List[str] = []
+        for field in meta["fields"]:
+            engine_order.extend(engine_labels(field))
+        result["outputColumns"] = engine_order
+    result.setdefault("emptyValue", "")
+    result.setdefault("preProcessors", [])
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Legacy import
+# ---------------------------------------------------------------------------
+
+
+def _parse_label_list(labels: Sequence[str]) -> List[str]:
+    from src.utils.parsing import parse_fields
+
+    return parse_fields("Field labels", list(labels))
+
+
+def import_legacy(template: Dict[str, Any], name: str = "Imported template") -> Dict[str, Any]:
+    """Describe a plain OMRChecker template as editable CRATOR fields.
+
+    The original ``fieldBlocks``/``customLabels``/``outputColumns`` are kept
+    and marked ``source: legacy`` so the engine reads exactly the same bubbles.
+    """
+    if "crator" in template:
+        return copy.deepcopy(template)
+    result = copy.deepcopy(template)
+    default_bubble = template.get("bubbleDimensions") or [20, 20]
+    fields = []
+    used_ids = set()
+    for index, (block_name, block) in enumerate((template.get("fieldBlocks") or {}).items()):
+        block = dict(block)
+        if "fieldType" in block:
+            block = {**FIELD_TYPES[block["fieldType"]], **block}
+        direction = block.get("direction", "vertical")
+        labels = _parse_label_list(block.get("fieldLabels") or [])
+        values = [str(value) for value in block.get("bubbleValues") or []]
+        axis = "rows" if direction == "horizontal" else "cols"
+        bubble = block.get("bubbleDimensions") or default_bubble
+        base_id = re.sub(r"[^A-Za-z0-9_]", "_", str(block_name)) or f"f{index + 1}"
+        if not base_id[0].isalpha():
+            base_id = f"f_{base_id}"
+        field_id = base_id[:40]
+        suffix = 2
+        while field_id in used_ids:
+            field_id = f"{base_id[:36]}_{suffix}"
+            suffix += 1
+        used_ids.add(field_id)
+        n_fields, n_options = len(labels), max(1, len(values))
+        bubbles_gap = float(block.get("bubblesGap", 0))
+        labels_gap = float(block.get("labelsGap", 0))
+        fields.append(
+            {
+                "id": field_id,
+                "kind": "mcq" if n_options in (4, 5) and axis == "rows" else "grid",
+                "name": str(block_name),
+                "origin": list(block.get("origin") or [0, 0]),
+                "bubble": list(bubble),
+                "rows": n_fields if axis == "rows" else n_options,
+                "cols": n_options if axis == "rows" else n_fields,
+                "rowGap": labels_gap if axis == "rows" else bubbles_gap,
+                "colGap": bubbles_gap if axis == "rows" else labels_gap,
+                "axis": axis,
+                "values": values,
+                "labels": labels,
+                "multi": False,
+                "role": "question" if n_options in (4, 5) and axis == "rows" else "info",
+                "emptyValue": str(block.get("emptyValue", template.get("emptyValue", ""))),
+            }
+        )
+    groups = []
+    for column, label_strings in (template.get("customLabels") or {}).items():
+        groups.append({"column": column, "labels": _parse_label_list(label_strings)})
+    output_order = _parse_label_list(template.get("outputColumns") or []) if template.get("outputColumns") else []
+    result["crator"] = {
+        "schema": SCHEMA_VERSION,
+        "name": name,
+        "source": "legacy",
+        "validation": "standard",
+        "fields": fields,
+        "zones": [],
+        "groups": groups,
+        "columns": output_order,
+    }
+    return result

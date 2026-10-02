@@ -1,0 +1,232 @@
+"""Read/modify a finished run record (``<output>/.crator``).
+
+Layers, later wins::
+
+    sheets.jsonl        engine values, issues, transforms (written by the runner)
+    handwriting.jsonl   Gemini/local handwriting values (written by its worker)
+    edits.json          reviewer corrections + verified flags (audit.jsonl logs each)
+
+Every consumer (review UI, exports, evaluation) reads through ``load_run`` so
+they always agree on the current values.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from src.generic.assemble import issue, sheet_status
+
+RUN_DIR_NAME = ".crator"
+_EDIT_LOCK = threading.Lock()
+
+
+class RunNotFound(FileNotFoundError):
+    pass
+
+
+def run_dir(output_dir: Path) -> Path:
+    return Path(output_dir) / RUN_DIR_NAME
+
+
+def has_run(output_dir: Path) -> bool:
+    folder = run_dir(output_dir)
+    return (folder / "run.json").is_file() and (folder / "sheets.jsonl").is_file()
+
+
+def path_key(path: str) -> str:
+    try:
+        resolved = str(Path(path).resolve())
+    except OSError:
+        resolved = str(path)
+    return os.path.normcase(os.path.normpath(resolved))
+
+
+def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    if not path.is_file():
+        return rows
+    with path.open("r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    return rows
+
+
+def read_summary(output_dir: Path) -> Dict[str, Any]:
+    path = run_dir(output_dir) / "run.json"
+    if not path.is_file():
+        raise RunNotFound(f"No CRATOR results were found in {output_dir}")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def read_edits(output_dir: Path) -> Dict[str, Any]:
+    path = run_dir(output_dir) / "edits.json"
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return payload if isinstance(payload, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _write_json_atomic(path: Path, payload: Any) -> None:
+    temp = path.with_suffix(path.suffix + ".tmp")
+    temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(temp, path)
+
+
+def load_template_meta(output_dir: Path) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    path = run_dir(output_dir) / "template" / "template.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    return document, document.get("crator")
+
+
+def identity_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    if not meta:
+        return []
+    from src.generic.fields import role_columns
+
+    return role_columns(meta, "identity")
+
+
+def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Return ``(summary, sheets)`` with every overlay applied."""
+    output_dir = Path(output_dir)
+    summary = read_summary(output_dir)
+    folder = run_dir(output_dir)
+    sheets = _read_jsonl(folder / "sheets.jsonl")
+
+    handwriting = {}
+    for row in _read_jsonl(folder / "handwriting.jsonl"):
+        handwriting[path_key(row.get("path", ""))] = row
+    edits = read_edits(output_dir)
+
+    try:
+        _document, meta = load_template_meta(output_dir)
+    except (OSError, json.JSONDecodeError):
+        meta = None
+    identity = identity_columns(meta)
+
+    for sheet in sheets:
+        sheet.setdefault("issues", [])
+        key = path_key(sheet.get("path", ""))
+        written = handwriting.get(key)
+        if written:
+            for column, value in (written.get("values") or {}).items():
+                if column in sheet["values"]:
+                    sheet["values"][column] = str(value or "")
+            if written.get("error"):
+                sheet["hwError"] = str(written["error"])[:200]
+            for column in written.get("uncertain") or []:
+                if column in sheet["values"]:
+                    sheet["issues"].append(issue(column, "icr_low"))
+        sheet_edits = edits.get(sheet.get("rel") or sheet.get("path")) or {}
+        edited_columns = set()
+        for column, change in (sheet_edits.get("values") or {}).items():
+            if column in sheet["values"]:
+                sheet["values"][column] = str(change.get("v", ""))
+                edited_columns.add(column)
+        sheet["edited"] = sorted(edited_columns)
+        sheet["verified"] = bool(sheet_edits.get("verified"))
+        if edited_columns:
+            sheet["issues"] = [item for item in sheet["issues"] if item.get("col") not in edited_columns]
+        if sheet["verified"]:
+            sheet["issues"] = []
+
+    # Duplicate identity values are a batch-level issue.
+    for column in identity:
+        seen: Dict[str, List[Dict[str, Any]]] = {}
+        for sheet in sheets:
+            value = str(sheet["values"].get(column, "")).strip()
+            if value and "?" not in value and "*" not in value:
+                seen.setdefault(value, []).append(sheet)
+        for value, group in seen.items():
+            if len(group) > 1:
+                for sheet in group:
+                    if not sheet["verified"]:
+                        others = [item["file"] for item in group if item is not sheet][:3]
+                        sheet["issues"].append(issue(column, "duplicate", f"{value} also on {', '.join(others)}"))
+
+    for sheet in sheets:
+        was_error = sheet.get("status") == "error"
+        resolved_error = was_error and (sheet["verified"] or bool(sheet["edited"]))
+        if was_error and not resolved_error:
+            # Keep the engine failure visible until a reviewer resolves it.
+            if not any(item.get("code") in ("no_markers", "unreadable") for item in sheet["issues"]):
+                sheet["issues"].insert(0, issue("", "no_markers"))
+            sheet["status"] = "error"
+        else:
+            sheet["status"] = sheet_status(sheet["issues"])
+    return summary, sheets
+
+
+def save_edit(
+    output_dir: Path,
+    sheet_ref: str,
+    values: Optional[Dict[str, str]] = None,
+    verified: Optional[bool] = None,
+    user: str = "reviewer",
+) -> Dict[str, Any]:
+    """Record a correction (and/or verified flag) for one sheet, with audit trail."""
+    output_dir = Path(output_dir)
+    folder = run_dir(output_dir)
+    if not folder.is_dir():
+        raise RunNotFound(f"No CRATOR results were found in {output_dir}")
+    _summary, sheets = load_run(output_dir)
+    current = next((sheet for sheet in sheets if sheet.get("rel") == sheet_ref or sheet.get("path") == sheet_ref), None)
+    if current is None:
+        raise KeyError(f"Sheet not found in this run: {sheet_ref}")
+    key = current.get("rel") or current.get("path")
+    now = datetime.now(timezone.utc).isoformat()
+    with _EDIT_LOCK:
+        edits = read_edits(output_dir)
+        entry = edits.setdefault(key, {})
+        entry_values = entry.setdefault("values", {})
+        audit_rows = []
+        for column, value in (values or {}).items():
+            if column not in current["values"]:
+                raise KeyError(f"Unknown column: {column}")
+            new_value = str(value if value is not None else "").strip()
+            old_value = str(current["values"].get(column, ""))
+            if new_value == old_value and column not in entry_values:
+                continue
+            entry_values[column] = {"v": new_value, "at": now, "from": old_value, "by": user}
+            audit_rows.append({"at": now, "sheet": key, "column": column, "from": old_value, "to": new_value, "by": user})
+        if verified is not None:
+            entry["verified"] = bool(verified)
+            audit_rows.append({"at": now, "sheet": key, "verified": bool(verified), "by": user})
+        if not entry_values:
+            entry.pop("values", None)
+        if not entry:
+            edits.pop(key, None)
+        _write_json_atomic(folder / "edits.json", edits)
+        if audit_rows:
+            with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
+                for row in audit_rows:
+                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    _summary, sheets = load_run(output_dir)
+    return next(sheet for sheet in sheets if (sheet.get("rel") or sheet.get("path")) == key)
+
+
+def write_handwriting_results(output_dir: Path, rows: Iterable[Dict[str, Any]]) -> Path:
+    """Persist handwriting values keyed by sheet path (used by the Gemini merge)."""
+    folder = run_dir(output_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "handwriting.jsonl"
+    temp = target.with_suffix(".jsonl.tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(temp, target)
+    return target

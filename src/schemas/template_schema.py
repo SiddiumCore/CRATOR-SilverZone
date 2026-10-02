@@ -241,5 +241,9 @@ TEMPLATE_SCHEMA = {
             "description": "The value to be used in case of empty bubble detected at global level.",
             "type": "string",
         },
+        "crator": {
+            "description": "CRATOR generic-template layer (fields, zones, library metadata). Validated by src.generic.fields.",
+            "type": "object",
+        },
     },
 }

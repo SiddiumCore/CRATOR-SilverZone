@@ -95,6 +95,16 @@ class ImageUtils:
 
     @staticmethod
     def four_point_transform(image, pts):
+        warped, _matrix = ImageUtils.four_point_transform_with_matrix(image, pts)
+        return warped
+
+    @staticmethod
+    def four_point_transform_with_matrix(image, pts):
+        """Warp like ``four_point_transform`` and also return the 3x3 matrix.
+
+        The matrix maps input-image pixels to warped-image pixels, letting the
+        generic runner cut barcode/ICR zones from the full-resolution scan.
+        """
         # obtain a consistent order of the points and unpack them
         # individually
         rect = ImageUtils.order_points(pts)
@@ -132,7 +142,7 @@ class ImageUtils:
         warped = cv2.warpPerspective(image, transform_matrix, (max_width, max_height))
 
         # return the warped image
-        return warped
+        return warped, transform_matrix
 
     @staticmethod
     def order_points(pts):

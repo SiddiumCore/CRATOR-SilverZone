@@ -41,6 +41,8 @@ class CropOnMarkers(ImagePreprocessor):
     def apply_filter(self, image, file_path):
         config = self.tuning_config
         image_instance_ops = self.image_instance_ops
+        self.last_transform = None
+        self.last_marker_centres = None
         image_eroded_sub = ImageUtils.normalize_util(
             image
             if self.apply_erode_subtract
@@ -139,7 +141,10 @@ class CropOnMarkers(ImagePreprocessor):
         # analysis data
         self.threshold_circles.append(sum_t / 4)
 
-        image = ImageUtils.four_point_transform(image, np.array(centres))
+        image, self.last_transform = ImageUtils.four_point_transform_with_matrix(
+            image, np.array(centres)
+        )
+        self.last_marker_centres = centres
         # appendSaveImg(1,image_eroded_sub)
         # appendSaveImg(1,image_norm)
 

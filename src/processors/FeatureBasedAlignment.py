@@ -85,10 +85,21 @@ class FeatureBasedAlignment(ImagePreprocessor):
 
         # Find homography
         height, width = self.ref_img.shape
+        if len(matches) < 4:
+            self.last_transform = None
+            return None
         if self.transform_2_d:
             m, _inliers = cv2.estimateAffine2D(points1, points2)
+            if m is None:
+                self.last_transform = None
+                return None
+            self.last_transform = np.vstack([m, [0.0, 0.0, 1.0]])
             return cv2.warpAffine(image, m, (width, height))
 
         # Use homography
         h, _mask = cv2.findHomography(points1, points2, cv2.RANSAC)
+        if h is None:
+            self.last_transform = None
+            return None
+        self.last_transform = h
         return cv2.warpPerspective(image, h, (width, height))

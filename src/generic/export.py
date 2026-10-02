@@ -1,0 +1,187 @@
+"""Build the user-facing result files from a run record.
+
+Always rebuilt from ``runstore.load_run`` so engine values, handwriting results
+and reviewer edits are combined the same way everywhere. Files are written to
+temporary names and atomically replaced, so a failure never leaves a
+half-written CSV/XLSX next to a previous good one.
+"""
+
+from __future__ import annotations
+
+import csv
+import os
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Sequence
+
+from src.generic.runstore import load_run
+
+LEAD_COLUMNS = ["File"]
+TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
+STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
+
+
+def result_stem(output_dir: Path) -> str:
+    name = Path(output_dir).resolve().name.strip() or "CRATOR-Results"
+    return "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in name)
+
+
+def notes_for(sheet: Dict[str, Any]) -> str:
+    notes = []
+    for item in sheet.get("issues", []):
+        column = item.get("col") or ""
+        notes.append(f"{column}: {item.get('msg')}" if column else str(item.get("msg")))
+    if sheet.get("edited"):
+        notes.append("Edited: " + ", ".join(sheet["edited"]))
+    if sheet.get("verified"):
+        notes.append("Verified by reviewer")
+    return "; ".join(notes)
+
+
+def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
+    columns = list(summary.get("columns") or [])
+    header = LEAD_COLUMNS + columns + TRAIL_COLUMNS
+    rows = []
+    for sheet in sheets:
+        values = sheet.get("values") or {}
+        rows.append(
+            [sheet.get("file", "")]
+            + [str(values.get(column, "")) for column in columns]
+            + [
+                STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
+                notes_for(sheet),
+                sheet.get("folder", ""),
+                sheet.get("path", ""),
+            ]
+        )
+    return header, rows
+
+
+def write_csv(path: Path, header: Sequence[str], rows: Sequence[Sequence[str]]) -> Path:
+    temp = path.with_name(path.name + ".tmp")
+    # utf-8-sig keeps Excel from mangling non-ASCII names; all cells are text.
+    with temp.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
+        writer.writerow(header)
+        writer.writerows(rows)
+    os.replace(temp, path)
+    return path
+
+
+def write_xlsx(
+    path: Path,
+    header: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    summary: Dict[str, Any],
+    sheets: Sequence[Dict[str, Any]],
+) -> Path:
+    import xlsxwriter
+
+    temp = path.with_name(path.stem + ".tmp.xlsx")
+    workbook = xlsxwriter.Workbook(
+        str(temp),
+        {"constant_memory": True, "strings_to_numbers": False, "strings_to_formulas": False, "strings_to_urls": False},
+    )
+    try:
+        head = workbook.add_format({"bold": True, "bg_color": "#1F2937", "font_color": "#FFFFFF", "border": 1, "border_color": "#374151", "valign": "vcenter"})
+        text = workbook.add_format({"num_format": "@"})
+        review = workbook.add_format({"num_format": "@", "bg_color": "#FEF3C7"})
+        error = workbook.add_format({"num_format": "@", "bg_color": "#FEE2E2"})
+        edited = workbook.add_format({"num_format": "@", "bg_color": "#DBEAFE"})
+        worksheet = workbook.add_worksheet("Results")
+        worksheet.freeze_panes(1, 1)
+        worksheet.set_row(0, 20)
+        for column_index, title in enumerate(header):
+            worksheet.write_string(0, column_index, str(title), head)
+        widths = [max(8, min(48, len(str(title)) + 2)) for title in header]
+        columns = list(summary.get("columns") or [])
+        column_offset = len(LEAD_COLUMNS)
+        for row_index, (row, sheet) in enumerate(zip(rows, sheets), start=1):
+            issue_columns = {item.get("col") for item in sheet.get("issues", [])}
+            edited_columns = set(sheet.get("edited") or [])
+            status = sheet.get("status")
+            for column_index, value in enumerate(row):
+                cell_format = text
+                if column_offset <= column_index < column_offset + len(columns):
+                    column = columns[column_index - column_offset]
+                    if column in edited_columns:
+                        cell_format = edited
+                    elif column in issue_columns:
+                        cell_format = error if status == "error" else review
+                elif column_index == len(header) - len(TRAIL_COLUMNS):
+                    cell_format = error if status == "error" else (review if status == "review" else text)
+                worksheet.write_string(row_index, column_index, str(value), cell_format)
+                if row_index <= 200:
+                    widths[column_index] = max(widths[column_index], min(60, len(str(value)) + 2))
+        for column_index, width in enumerate(widths):
+            worksheet.set_column(column_index, column_index, width)
+        if rows:
+            worksheet.autofilter(0, 0, len(rows), len(header) - 1)
+
+        info = workbook.add_worksheet("Run info")
+        label = workbook.add_format({"bold": True})
+        counts = summary.get("counts") or {}
+        entries = [
+            ("Template", summary.get("templateName", "")),
+            ("Input folder", summary.get("inputDir", "")),
+            ("Output folder", summary.get("outputDir", "")),
+            ("Started", summary.get("created", "")),
+            ("Sheets", counts.get("total", len(rows))),
+            ("OK", sum(1 for sheet in sheets if sheet.get("status") == "ok")),
+            ("Needs review", sum(1 for sheet in sheets if sheet.get("status") == "review")),
+            ("Errors", sum(1 for sheet in sheets if sheet.get("status") == "error")),
+            ("Processing speed (sheets/min)", summary.get("sheetsPerMinute", "")),
+        ]
+        for row_index, (name, value) in enumerate(entries):
+            info.write_string(row_index, 0, name, label)
+            info.write(row_index, 1, value)
+        info.set_column(0, 0, 30)
+        info.set_column(1, 1, 70)
+    finally:
+        workbook.close()
+    os.replace(temp, path)
+    return path
+
+
+def build_outputs(
+    output_dir: Path,
+    formats: Sequence[str] = ("csv", "xlsx"),
+    progress: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    output_dir = Path(output_dir)
+    summary, sheets = load_run(output_dir)
+    header, rows = table_rows(summary, sheets)
+    stem = result_stem(output_dir)
+    written: Dict[str, Any] = {}
+    formats = [str(item).lower() for item in formats]
+    csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
+    written["csv"] = str(csv_path)
+    if "xlsx" in formats:
+        if progress:
+            progress("CRATOR_STAGE status=writing_excel message=Writing Excel workbook")
+        written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets))
+    if "accdb" in formats or "access" in formats:
+        if progress:
+            progress("CRATOR_STAGE status=creating_access message=Creating Microsoft Access database")
+        try:
+            from src.tools.access_export import export_csv_to_access
+
+            result = export_csv_to_access(str(csv_path))
+            written["accdb"] = str(result.accdb_path) if result.ok else None
+            if not result.ok:
+                written["accessWarning"] = result.message
+                if progress:
+                    progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
+            elif progress:
+                progress("CRATOR_STAGE status=access_done message=Access database ready")
+        except Exception as exc:  # Access is optional; CSV/XLSX already exist.
+            written["accdb"] = None
+            written["accessWarning"] = str(exc)[:300]
+            if progress:
+                progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
+    written["counts"] = {
+        "total": len(sheets),
+        "ok": sum(1 for sheet in sheets if sheet.get("status") == "ok"),
+        "review": sum(1 for sheet in sheets if sheet.get("status") == "review"),
+        "error": sum(1 for sheet in sheets if sheet.get("status") == "error"),
+    }
+    return written

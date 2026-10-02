@@ -19,6 +19,20 @@ STROKE_MIN_CONTRAST = 0.03
 STROKE_INNER_MARGIN_RATIO = 0.22
 
 
+def resize_matrix(source_width, source_height, target_width, target_height):
+    """3x3 matrix equivalent to cv2.resize's pixel-centre mapping."""
+    scale_x = float(target_width) / float(source_width)
+    scale_y = float(target_height) / float(source_height)
+    return np.array(
+        [
+            [scale_x, 0.0, 0.5 * (scale_x - 1.0)],
+            [0.0, scale_y, 0.5 * (scale_y - 1.0)],
+            [0.0, 0.0, 1.0],
+        ],
+        dtype=np.float64,
+    )
+
+
 def _get_pyplot():
     """Load Matplotlib only when level-6 diagnostic plots are requested."""
 
@@ -67,21 +81,53 @@ class ImageInstanceOps:
             for score in stroke_scores
         ]
 
-    def apply_preprocessors(self, file_path, in_omr, template):
+    def apply_preprocessors(self, file_path, in_omr, template, context=None):
+        """Resize and run the template pre-processors.
+
+        When ``context`` is a dict, it receives ``matrix`` (3x3, original-image
+        pixels -> aligned-image pixels) and ``aligned_shape``. Geometric
+        pre-processors expose their per-call warp as ``last_transform``;
+        filters without one are treated as the identity.
+        """
         tuning_config = self.tuning_config
+        source_height, source_width = in_omr.shape[:2]
+        processing_width = tuning_config.dimensions.processing_width
+        processing_height = tuning_config.dimensions.processing_height
         # resize to conform to template
         in_omr = ImageUtils.resize_util(
             in_omr,
-            tuning_config.dimensions.processing_width,
-            tuning_config.dimensions.processing_height,
+            processing_width,
+            processing_height,
+        )
+        matrix = resize_matrix(
+            source_width, source_height, processing_width, processing_height
         )
 
         # run pre_processors in sequence
         for pre_processor in template.pre_processors:
             in_omr = pre_processor.apply_filter(in_omr, file_path)
+            if in_omr is None:
+                break
+            transform = getattr(pre_processor, "last_transform", None)
+            if transform is not None:
+                matrix = np.asarray(transform, dtype=np.float64) @ matrix
+        if context is not None and in_omr is not None:
+            context["matrix"] = matrix
+            context["aligned_shape"] = tuple(in_omr.shape[:2])
+            context["source_shape"] = (source_height, source_width)
         return in_omr
 
-    def read_omr_response(self, template, image, name, save_dir=None):
+    def read_omr_response(
+        self, template, image, name, save_dir=None, field_stats=None, draw=True
+    ):
+        """Read every field block.
+
+        ``field_stats`` (optional dict) receives, per field label, a tuple of
+        ``(marked_count, threshold_margin, stroke_fallback_used)`` for review
+        and confidence flags. ``draw=False`` skips building the annotated image
+        (the returned ``final_marked`` is then the plain normalized page).
+        Neither option changes which bubbles are detected.
+        """
         config = self.tuning_config
         auto_align = config.alignment_params.auto_align
         try:
@@ -355,6 +401,22 @@ class ImageInstanceOps:
                             all_q_stroke_scores[total_q_box_no:q_box_end]
                         )
 
+                    if field_stats is not None:
+                        strip_values = all_q_vals[total_q_box_no:q_box_end]
+                        margin = (
+                            min(
+                                abs(per_q_strip_threshold - value)
+                                for value in strip_values
+                            )
+                            if strip_values
+                            else 0.0
+                        )
+                        field_stats[field_block_bubbles[0].field_label] = (
+                            sum(1 for flag in marked_flags if flag),
+                            round(float(margin), 1),
+                            (not any(mean_mark_flags)) and any(marked_flags),
+                        )
+
                     # TODO: get rid of total_q_box_no
                     detected_bubbles = []
                     for bubble, bubble_is_marked in zip(
@@ -366,6 +428,10 @@ class ImageInstanceOps:
                             bubble.field_value,
                         )
                         total_q_box_no += 1
+                        if not draw:
+                            if bubble_is_marked:
+                                detected_bubbles.append(bubble)
+                            continue
                         if bubble_is_marked:
                             detected_bubbles.append(bubble)
                             cv2.rectangle(
@@ -431,12 +497,13 @@ class ImageInstanceOps:
                     total_q_strip_no += 1
                 # /for field_block
 
-            per_omr_threshold_avg /= total_q_strip_no
+            per_omr_threshold_avg /= max(1, total_q_strip_no)
             per_omr_threshold_avg = round(per_omr_threshold_avg, 2)
             # Translucent
-            cv2.addWeighted(
-                final_marked, alpha, transp_layer, 1 - alpha, 0, final_marked
-            )
+            if draw:
+                cv2.addWeighted(
+                    final_marked, alpha, transp_layer, 1 - alpha, 0, final_marked
+                )
             # Box types
             if config.outputs.show_image_level >= 6:
                 plt = _get_pyplot()

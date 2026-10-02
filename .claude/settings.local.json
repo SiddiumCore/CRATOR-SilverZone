@@ -9,7 +9,9 @@
       "Bash(conda activate:*)",
       "Bash(dir:*)",
       "Bash(ls:*)",
-      "Bash(findstr:*)"
+      "Bash(findstr:*)",
+      "Bash(curl -sL https://raw.githubusercontent.com/Udayraj123/OMRChecker/dev/src/utils/constants.py)",
+      "WebSearch"
     ],
     "deny": [],
     "ask": []

@@ -1,0 +1,835 @@
+{
+  "pageDimensions": [
+    1240,
+    1760
+  ],
+  "bubbleDimensions": [
+    47,
+    47
+  ],
+  "fieldBlocks": {
+    "q1_10": {
+      "origin": [
+        61,
+        955
+      ],
+      "bubblesGap": 48.0,
+      "labelsGap": 57.0,
+      "fieldLabels": [
+        "F001",
+        "F002",
+        "F003",
+        "F004",
+        "F005",
+        "F006",
+        "F007",
+        "F008",
+        "F009",
+        "F010"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "q11_20": {
+      "origin": [
+        305,
+        955
+      ],
+      "bubblesGap": 48.0,
+      "labelsGap": 57.0,
+      "fieldLabels": [
+        "F011",
+        "F012",
+        "F013",
+        "F014",
+        "F015",
+        "F016",
+        "F017",
+        "F018",
+        "F019",
+        "F020"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "q21_30": {
+      "origin": [
+        551,
+        955
+      ],
+      "bubblesGap": 48.0,
+      "labelsGap": 57.0,
+      "fieldLabels": [
+        "F021",
+        "F022",
+        "F023",
+        "F024",
+        "F025",
+        "F026",
+        "F027",
+        "F028",
+        "F029",
+        "F030"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "q31_40": {
+      "origin": [
+        796,
+        955
+      ],
+      "bubblesGap": 48.0,
+      "labelsGap": 57.0,
+      "fieldLabels": [
+        "F031",
+        "F032",
+        "F033",
+        "F034",
+        "F035",
+        "F036",
+        "F037",
+        "F038",
+        "F039",
+        "F040"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "q41_50": {
+      "origin": [
+        1038,
+        955
+      ],
+      "bubblesGap": 48.0,
+      "labelsGap": 57.0,
+      "fieldLabels": [
+        "F041",
+        "F042",
+        "F043",
+        "F044",
+        "F045",
+        "F046",
+        "F047",
+        "F048",
+        "F049",
+        "F050"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "test_p1": {
+      "origin": [
+        80,
+        727
+      ],
+      "bubblesGap": 57.0,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Test P1"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "test_p2": {
+      "origin": [
+        185,
+        727
+      ],
+      "bubblesGap": 57.0,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Test P2"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "stream_ios": {
+      "origin": [
+        529,
+        727
+      ],
+      "bubblesGap": 56.0,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Stream IOS"
+      ],
+      "bubbleValues": [
+        "PCB",
+        "PCM"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "stream_iio": {
+      "origin": [
+        910,
+        727
+      ],
+      "bubblesGap": 56.0,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Stream IIO"
+      ],
+      "bubbleValues": [
+        "IP",
+        "CS"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    },
+    "absent": {
+      "origin": [
+        1096,
+        727
+      ],
+      "bubblesGap": 0,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Absent"
+      ],
+      "bubbleValues": [
+        "1"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        47,
+        47
+      ],
+      "emptyValue": ""
+    }
+  },
+  "preProcessors": [
+    {
+      "name": "CropOnMarkers",
+      "options": {
+        "relativePath": "omr_marker.jpg",
+        "sheetToMarkerWidthRatio": 18
+      }
+    }
+  ],
+  "emptyValue": "",
+  "infoExtraction": {
+    "region": {
+      "x": 15,
+      "y": 1540,
+      "width": 1210,
+      "height": 210
+    }
+  },
+  "crator": {
+    "schema": 2,
+    "name": "Silverzone Olympiad",
+    "description": "Silverzone olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, three Code 39 barcodes and the handwritten contact band.",
+    "source": "drawer",
+    "validation": "legacy",
+    "processing": {
+      "width": 666,
+      "height": 820
+    },
+    "reference": "reference.jpg",
+    "fields": [
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "q1_10",
+        "kind": "mcq",
+        "name": "Questions 1-10",
+        "origin": [
+          61,
+          955
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 10,
+        "cols": 4,
+        "rowGap": 57.0,
+        "colGap": 48.0,
+        "labels": {
+          "prefix": "F",
+          "start": 1,
+          "step": 1,
+          "pad": 3
+        },
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "q11_20",
+        "kind": "mcq",
+        "name": "Questions 11-20",
+        "origin": [
+          305,
+          955
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 10,
+        "cols": 4,
+        "rowGap": 57.0,
+        "colGap": 48.0,
+        "labels": {
+          "prefix": "F",
+          "start": 11,
+          "step": 1,
+          "pad": 3
+        },
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "q21_30",
+        "kind": "mcq",
+        "name": "Questions 21-30",
+        "origin": [
+          551,
+          955
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 10,
+        "cols": 4,
+        "rowGap": 57.0,
+        "colGap": 48.0,
+        "labels": {
+          "prefix": "F",
+          "start": 21,
+          "step": 1,
+          "pad": 3
+        },
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "q31_40",
+        "kind": "mcq",
+        "name": "Questions 31-40",
+        "origin": [
+          796,
+          955
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 10,
+        "cols": 4,
+        "rowGap": 57.0,
+        "colGap": 48.0,
+        "labels": {
+          "prefix": "F",
+          "start": 31,
+          "step": 1,
+          "pad": 3
+        },
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "q41_50",
+        "kind": "mcq",
+        "name": "Questions 41-50",
+        "origin": [
+          1038,
+          955
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 10,
+        "cols": 4,
+        "rowGap": 57.0,
+        "colGap": 48.0,
+        "labels": {
+          "prefix": "F",
+          "start": 41,
+          "step": 1,
+          "pad": 3
+        },
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "A",
+          "B",
+          "C"
+        ],
+        "role": "set",
+        "id": "test_p1",
+        "kind": "choice",
+        "name": "Test P1",
+        "origin": [
+          80,
+          727
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 3,
+        "cols": 1,
+        "rowGap": 57.0,
+        "colGap": 100.0,
+        "labels": [
+          "Test P1"
+        ],
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "A",
+          "B",
+          "C"
+        ],
+        "role": "info",
+        "id": "test_p2",
+        "kind": "choice",
+        "name": "Test P2",
+        "origin": [
+          185,
+          727
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 3,
+        "cols": 1,
+        "rowGap": 57.0,
+        "colGap": 100.0,
+        "labels": [
+          "Test P2"
+        ],
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "PCB",
+          "PCM"
+        ],
+        "role": "info",
+        "id": "stream_ios",
+        "kind": "choice",
+        "name": "Stream IOS",
+        "origin": [
+          529,
+          727
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 2,
+        "cols": 1,
+        "rowGap": 56.0,
+        "colGap": 100.0,
+        "labels": [
+          "Stream IOS"
+        ],
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "IP",
+          "CS"
+        ],
+        "role": "info",
+        "id": "stream_iio",
+        "kind": "choice",
+        "name": "Stream IIO",
+        "origin": [
+          910,
+          727
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 2,
+        "cols": 1,
+        "rowGap": 56.0,
+        "colGap": 100.0,
+        "labels": [
+          "Stream IIO"
+        ],
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "1"
+        ],
+        "role": "info",
+        "id": "absent",
+        "kind": "choice",
+        "name": "Absent",
+        "origin": [
+          1096,
+          727
+        ],
+        "bubble": [
+          47,
+          47
+        ],
+        "rows": 1,
+        "cols": 1,
+        "rowGap": 0.0,
+        "colGap": 100.0,
+        "labels": [
+          "Absent"
+        ],
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      }
+    ],
+    "zones": [
+      {
+        "id": "bc_subject",
+        "kind": "barcode",
+        "name": "Subject S Code",
+        "rect": [
+          20,
+          500,
+          330,
+          84
+        ],
+        "symbology": "code39",
+        "required": false
+      },
+      {
+        "id": "bc_paper",
+        "kind": "barcode",
+        "name": "Paper Type",
+        "rect": [
+          955,
+          328,
+          270,
+          82
+        ],
+        "symbology": "code39",
+        "required": false
+      },
+      {
+        "id": "bc_class",
+        "kind": "barcode",
+        "name": "Class S No",
+        "rect": [
+          885,
+          500,
+          335,
+          84
+        ],
+        "symbology": "code39",
+        "required": false
+      },
+      {
+        "id": "hw_contact",
+        "kind": "handwriting",
+        "name": "Contact details",
+        "rect": [
+          15,
+          1540,
+          1210,
+          210
+        ],
+        "engine": "gemini",
+        "outputs": [
+          {
+            "name": "Parent_Name",
+            "hint": "the parent's (mother's or father's) name"
+          },
+          {
+            "name": "Mobile_No",
+            "hint": "the mobile number, digits only, keep any leading zero or +"
+          },
+          {
+            "name": "Email",
+            "hint": "the email address"
+          },
+          {
+            "name": "Whatsapp_Username",
+            "hint": "the WhatsApp username without the printed @"
+          }
+        ],
+        "required": false
+      }
+    ],
+    "columns": [
+      "F001",
+      "F002",
+      "F003",
+      "F004",
+      "F005",
+      "F006",
+      "F007",
+      "F008",
+      "F009",
+      "F010",
+      "F011",
+      "F012",
+      "F013",
+      "F014",
+      "F015",
+      "F016",
+      "F017",
+      "F018",
+      "F019",
+      "F020",
+      "F021",
+      "F022",
+      "F023",
+      "F024",
+      "F025",
+      "F026",
+      "F027",
+      "F028",
+      "F029",
+      "F030",
+      "F031",
+      "F032",
+      "F033",
+      "F034",
+      "F035",
+      "F036",
+      "F037",
+      "F038",
+      "F039",
+      "F040",
+      "F041",
+      "F042",
+      "F043",
+      "F044",
+      "F045",
+      "F046",
+      "F047",
+      "F048",
+      "F049",
+      "F050",
+      "Test P1",
+      "Test P2",
+      "Stream IOS",
+      "Stream IIO",
+      "Absent",
+      "Subject S Code",
+      "Paper Type",
+      "Class S No",
+      "Parent_Name",
+      "Mobile_No",
+      "Email",
+      "Whatsapp_Username"
+    ],
+    "groups": [],
+    "review": {
+      "lowConfidenceMargin": 8.0
+    },
+    "id": "silverzone-olympiad"
+  },
+  "customLabels": {},
+  "outputColumns": [
+    "F001",
+    "F002",
+    "F003",
+    "F004",
+    "F005",
+    "F006",
+    "F007",
+    "F008",
+    "F009",
+    "F010",
+    "F011",
+    "F012",
+    "F013",
+    "F014",
+    "F015",
+    "F016",
+    "F017",
+    "F018",
+    "F019",
+    "F020",
+    "F021",
+    "F022",
+    "F023",
+    "F024",
+    "F025",
+    "F026",
+    "F027",
+    "F028",
+    "F029",
+    "F030",
+    "F031",
+    "F032",
+    "F033",
+    "F034",
+    "F035",
+    "F036",
+    "F037",
+    "F038",
+    "F039",
+    "F040",
+    "F041",
+    "F042",
+    "F043",
+    "F044",
+    "F045",
+    "F046",
+    "F047",
+    "F048",
+    "F049",
+    "F050",
+    "Test P1",
+    "Test P2",
+    "Stream IOS",
+    "Stream IIO",
+    "Absent"
+  ]
+}

@@ -54,6 +54,7 @@ class CropPage(ImagePreprocessor):
         )
 
     def apply_filter(self, image, file_path):
+        self.last_transform = None
         image = normalize(cv2.GaussianBlur(image, (3, 3), 0))
 
         # Resize should be done with another preprocessor is needed
@@ -64,10 +65,12 @@ class CropPage(ImagePreprocessor):
             )
             return None
 
-        logger.info(f"Found page corners: \t {sheet.tolist()}")
+        logger.debug(f"Found page corners: \t {sheet.tolist()}")
 
         # Warp layer 1
-        image = ImageUtils.four_point_transform(image, sheet)
+        image, self.last_transform = ImageUtils.four_point_transform_with_matrix(
+            image, sheet.astype("float32")
+        )
 
         # Return preprocessed image
         return image

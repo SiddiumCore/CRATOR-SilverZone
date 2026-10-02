@@ -1,0 +1,191 @@
+"""Turn raw engine responses into final column values plus review issues."""
+
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+from src.generic.fields import (
+    DEFAULT_LOW_CONFIDENCE_MARGIN,
+    engine_labels,
+    join_column,
+    output_columns,
+)
+
+ISSUE_TEXT = {
+    "multi": "Multiple marks",
+    "blank": "Required but blank",
+    "low_conf": "Unclear mark",
+    "incomplete": "Incomplete",
+    "invalid": "Invalid value",
+    "unread": "Code not read",
+    "no_markers": "Alignment markers not found",
+    "unreadable": "Image could not be read",
+    "duplicate": "Duplicate ID",
+    "icr_low": "Handwriting unclear",
+    "edited": "Edited by reviewer",
+}
+
+DIGIT_KINDS = {"id", "numeric", "date", "integer"}
+
+_BLANK = object()
+_MULTI = object()
+
+
+def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
+    text = ISSUE_TEXT.get(code, code)
+    return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
+
+
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool]:
+    value = stats.get(label)
+    if not value:
+        return 0, 999.0, False
+    marked, margin, stroke = value
+    return int(marked), float(margin), bool(stroke)
+
+
+def _assemble_joined(
+    field: Dict[str, Any],
+    response: Dict[str, str],
+    stats: Dict[str, Any],
+    low_margin: float,
+    issues: List[Dict[str, str]],
+) -> str:
+    column = join_column(field)
+    join = field.get("join") or {}
+    labels = engine_labels(field)
+    literals = {int(key): value for key, value in (join.get("literals") or {}).items()}
+    parts: List[Any] = []
+    unclear = False
+    multi_positions = []
+    for index, label in enumerate(labels):
+        if index in literals:
+            parts.append(("lit", literals[index]))
+        marked, margin, _stroke = _stat(stats, label)
+        if marked == 0:
+            parts.append(("val", _BLANK))
+        elif marked > 1 and not field.get("multi"):
+            parts.append(("val", _MULTI))
+            multi_positions.append(index + 1)
+        else:
+            parts.append(("val", str(response.get(label, ""))))
+        if margin < low_margin:
+            unclear = True
+    if len(labels) in literals:
+        parts.append(("lit", literals[len(labels)]))
+
+    value_parts = [part for part in parts if part[0] == "val"]
+    if all(part[1] is _BLANK for part in value_parts):
+        if field.get("required"):
+            issues.append(issue(column, "blank"))
+        return ""
+
+    if join.get("trim", True):
+        # Keep everything between the first and last answered position;
+        # leading/trailing blanks (and literals beyond them) are dropped.
+        filled = [
+            index
+            for index, part in enumerate(parts)
+            if part[0] == "val" and part[1] is not _BLANK
+        ]
+        parts = parts[filled[0] : filled[-1] + 1]
+
+    blank_char = str(join.get("blank", "?"))
+    multi_char = str(join.get("multi", "*"))
+    text_parts = []
+    internal_blanks = 0
+    for kind, piece in parts:
+        if kind == "lit":
+            text_parts.append(piece)
+        elif piece is _BLANK:
+            internal_blanks += 1
+            text_parts.append(blank_char)
+        elif piece is _MULTI:
+            text_parts.append(multi_char)
+        else:
+            text_parts.append(piece)
+    value = "".join(text_parts)
+    if field["kind"] == "alpha":
+        value = re.sub(r"\s+", " ", value).strip()
+    if multi_positions:
+        issues.append(issue(column, "multi", "position " + ", ".join(map(str, multi_positions))))
+    if internal_blanks and field["kind"] in DIGIT_KINDS:
+        issues.append(issue(column, "incomplete", "blank position inside the value"))
+    if unclear and not multi_positions:
+        issues.append(issue(column, "low_conf"))
+    pattern = field.get("pattern")
+    if pattern and value and not multi_positions and not re.fullmatch(pattern, value):
+        issues.append(issue(column, "invalid", f"'{value}' does not match the expected format"))
+    return value
+
+
+def assemble_values(
+    meta: Dict[str, Any],
+    response: Dict[str, str],
+    stats: Dict[str, Any],
+    zone_results: Optional[Dict[str, Dict[str, Any]]] = None,
+) -> Tuple[Dict[str, str], List[Dict[str, str]], List[str]]:
+    """Return ``(values_by_column, issues, light_mark_columns)``."""
+    values: Dict[str, str] = {}
+    issues: List[Dict[str, str]] = []
+    light: List[str] = []
+    low_margin = float((meta.get("review") or {}).get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN))
+    grouped = {label for group in meta.get("groups", []) for label in group["labels"]}
+
+    for field in meta.get("fields", []):
+        if field.get("join") is not None:
+            values[join_column(field)] = _assemble_joined(field, response, stats, low_margin, issues)
+            continue
+        for label in engine_labels(field):
+            raw = str(response.get(label, field.get("emptyValue", "")))
+            marked, margin, stroke = _stat(stats, label)
+            if label not in grouped:
+                values[label] = raw
+            if marked > 1 and not field.get("multi"):
+                issues.append(issue(label, "multi", raw))
+            elif marked == 0 and field.get("required"):
+                issues.append(issue(label, "blank"))
+            if margin < low_margin and not (marked > 1 and not field.get("multi")):
+                issues.append(issue(label, "low_conf"))
+            if stroke:
+                light.append(label)
+
+    for group in meta.get("groups", []):
+        values[group["column"]] = "".join(str(response.get(label, "")) for label in group["labels"])
+
+    for zone in meta.get("zones", []):
+        result = (zone_results or {}).get(zone["id"]) or {}
+        if zone["kind"] in ("barcode", "qr"):
+            values[zone["name"]] = str(result.get("v", ""))
+            if not result.get("ok") and zone.get("required"):
+                issues.append(issue(zone["name"], "unread"))
+        elif zone["kind"] == "icr":
+            values[zone["name"]] = str(result.get("v", ""))
+            if result.get("low"):
+                issues.append(issue(zone["name"], "icr_low"))
+            elif zone.get("required") and not result.get("v"):
+                issues.append(issue(zone["name"], "blank"))
+        elif zone["kind"] == "handwriting":
+            outputs = result.get("values") or {}
+            for output in zone["outputs"]:
+                values[output["name"]] = str(outputs.get(output["name"], ""))
+        elif zone["kind"] == "image":
+            values[zone["name"]] = str(result.get("v", ""))
+
+    ordered = {column: values.get(column, "") for column in output_columns(meta)}
+    return ordered, issues, light
+
+
+def legacy_values(template, response: Dict[str, str]) -> Dict[str, str]:
+    """Exactly the established engine output for templates without ``crator``."""
+    from src.utils.parsing import get_concatenated_response
+
+    concatenated = get_concatenated_response(response, template)
+    return {column: str(concatenated.get(column, "")) for column in template.output_columns}
+
+
+def sheet_status(issues: Iterable[Dict[str, str]], error: bool = False) -> str:
+    if error:
+        return "error"
+    return "review" if any(True for _ in issues) else "ok"

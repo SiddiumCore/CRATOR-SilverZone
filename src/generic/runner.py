@@ -1,0 +1,649 @@
+"""High-throughput batch runner for CRATOR generic templates.
+
+Pipeline per sheet (its own Template instance per thread):
+
+    imread (grayscale) -> resize + marker alignment (transform tracked)
+      -> bubble reading (unchanged core, no annotated image)
+      -> barcode/QR/ICR zones cut from the ORIGINAL scan via the transform
+      -> assemble values + review issues
+
+Parallelism: Python's GIL caps a single process at roughly 12 useful
+threads, so large batches use a pool of worker processes, each running a few
+threads ("hybrid" plan). Nothing is serialized across workers during sheet
+work. Results are collected and written once, in sorted input order, so
+every plan (1 thread, N threads, P processes x T threads) produces identical
+files. If the process pool cannot start, the run falls back to threads.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import multiprocessing
+import os
+import shutil
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+
+import cv2
+import numpy as np
+
+from src.generic import geometry
+from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
+from src.generic.fields import compile_template, output_columns
+from src.generic.zones import read_code_zone
+
+IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
+RUN_DIR_NAME = ".crator"
+RUN_FORMAT_VERSION = 1
+CHUNK_SIZE = 8
+MIN_SHEETS_FOR_PROCESSES = 48
+MAX_PROCESSES = 12
+
+
+def emit(event: str) -> None:
+    """One physical, unformatted line for the agent's progress parser."""
+    print(str(event).replace("\r", " ").replace("\n", " "), flush=True)
+
+
+# ---------------------------------------------------------------------------
+# Discovery
+# ---------------------------------------------------------------------------
+
+
+def discover_sheets(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]:
+    from src.utils.macos_metadata import (
+        is_macos_metadata_file_name,
+        is_macos_system_directory_name,
+    )
+
+    input_dir = Path(input_dir)
+    excluded = {os.path.normcase(str(Path(path).resolve())) for path in exclude}
+    found: List[Path] = []
+    for root, directories, files in os.walk(input_dir):
+        directories[:] = sorted(
+            name
+            for name in directories
+            if not is_macos_system_directory_name(name) and not name.startswith(RUN_DIR_NAME)
+        )
+        for name in sorted(files):
+            if is_macos_metadata_file_name(name) or name.lower() == "omr_marker.jpg":
+                continue
+            path = Path(root) / name
+            if path.suffix.lower() not in IMAGE_SUFFIXES:
+                continue
+            if os.path.normcase(str(path.resolve())) in excluded:
+                continue
+            found.append(path)
+    found.sort(key=lambda path: [part.lower() for part in path.relative_to(input_dir).parts])
+    return found
+
+
+# ---------------------------------------------------------------------------
+# Template + config preparation
+# ---------------------------------------------------------------------------
+
+
+def load_template_document(template_path: Path) -> Dict[str, Any]:
+    with Path(template_path).open("r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def processing_dimensions(document: Dict[str, Any]) -> Optional[List[int]]:
+    processing = (document.get("crator") or {}).get("processing") or {}
+    try:
+        width = int(processing.get("width") or 0)
+        height = int(processing.get("height") or 0)
+    except (TypeError, ValueError):
+        return None
+    if width >= 200 and height >= 200:
+        return [width, height]
+    return None
+
+
+def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path] = None):
+    """Batch tuning config: template config.json > resource config > defaults."""
+    from copy import deepcopy
+
+    from dotmap import DotMap
+
+    from src.defaults import CONFIG_DEFAULTS
+    from src.utils.parsing import open_config_with_defaults
+
+    candidates = [Path(template_dir) / "config.json"]
+    if resource_config is not None:
+        candidates.append(Path(resource_config))
+    config = None
+    for candidate in candidates:
+        if candidate.exists():
+            config = open_config_with_defaults(candidate)
+            break
+    if config is None:
+        config = DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
+    dims = processing_dimensions(document)
+    if dims:
+        config.dimensions.processing_width = dims[0]
+        config.dimensions.processing_height = dims[1]
+    # Batch runs never open diagnostic windows or write image stacks.
+    config.outputs.show_image_level = 0
+    config.outputs.save_image_level = 0
+    config.outputs.save_detections = False
+    return config
+
+
+def snapshot_template(template_path: Path, destination: Path) -> Path:
+    """Copy the compiled template and its sibling assets into the run record."""
+    template_path = Path(template_path).resolve()
+    source_dir = template_path.parent
+    document = compile_template(load_template_document(template_path))
+    destination.mkdir(parents=True, exist_ok=True)
+    for item in source_dir.iterdir():
+        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+            shutil.copy2(item, destination / item.name)
+    snapshot = destination / "template.json"
+    snapshot.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
+    return snapshot
+
+
+# ---------------------------------------------------------------------------
+# Crop validation
+# ---------------------------------------------------------------------------
+
+
+def _quad_is_plausible(centres: Optional[Sequence[Sequence[float]]]) -> bool:
+    """Reject marker quadrilaterals that are badly skewed (false markers)."""
+    if not centres or len(centres) != 4:
+        return True
+    from src.utils.image import ImageUtils
+
+    ordered = ImageUtils.order_points(np.asarray(centres, dtype=np.float32))
+    for index in range(4):
+        previous_point = ordered[index - 1]
+        point = ordered[index]
+        next_point = ordered[(index + 1) % 4]
+        first = previous_point - point
+        second = next_point - point
+        norms = float(np.linalg.norm(first) * np.linalg.norm(second))
+        if norms <= 1e-6:
+            return False
+        cosine = float(np.dot(first, second)) / norms
+        if abs(cosine) > math.cos(math.radians(62)):  # corner angle outside 62..118 degrees
+            return False
+    return True
+
+
+def generic_crop_is_valid(
+    image: np.ndarray,
+    page_dimensions: Sequence[int],
+    marker_centres: Optional[Sequence[Sequence[float]]] = None,
+) -> bool:
+    """Content-agnostic sanity check for a marker crop (any page orientation)."""
+    if image is None or image.size == 0:
+        return False
+    height, width = image.shape[:2]
+    if height < 64 or width < 64:
+        return False
+    expected = float(page_dimensions[1]) / float(page_dimensions[0])
+    actual = float(height) / float(width)
+    if not (expected * 0.7 <= actual <= expected * 1.43):
+        return False
+    if not _quad_is_plausible(marker_centres):
+        return False
+    return float(np.std(image)) >= 10.0
+
+
+# ---------------------------------------------------------------------------
+# Per-sheet processing (shared by threads and worker processes)
+# ---------------------------------------------------------------------------
+
+
+class SheetProcessor:
+    """Reads single sheets. Rebuilt from plain arguments inside each worker process."""
+
+    def __init__(
+        self,
+        snapshot_path: str,
+        template_source_dir: str,
+        resource_config: Optional[str],
+        input_dir: str,
+        output_dir: str,
+        read_zones: bool = True,
+        local_icr: bool = True,
+        save_zone_images: bool = True,
+        profile: bool = False,
+    ) -> None:
+        self.args = (
+            snapshot_path,
+            template_source_dir,
+            resource_config,
+            input_dir,
+            output_dir,
+            read_zones,
+            local_icr,
+            save_zone_images,
+            profile,
+        )
+        self.snapshot_path = Path(snapshot_path)
+        self.input_dir = Path(input_dir)
+        self.output_dir = Path(output_dir)
+        self.read_zones = read_zones
+        self.save_zone_images = save_zone_images
+        self.profile = profile
+        document = load_template_document(self.snapshot_path)
+        self.meta = document.get("crator")
+        self.page_dimensions = [int(document["pageDimensions"][0]), int(document["pageDimensions"][1])]
+        self.tuning_config = build_tuning_config(Path(template_source_dir), document, resource_config and Path(resource_config))
+        self.uses_markers = any(p.get("name") == "CropOnMarkers" for p in document.get("preProcessors", []))
+        self.legacy_validation = bool(self.meta and self.meta.get("validation") == "legacy")
+        zones = (self.meta or {}).get("zones", [])
+        self.code_zones = [zone for zone in zones if zone["kind"] in ("barcode", "qr")]
+        self.icr_zones = [zone for zone in zones if zone["kind"] == "icr"] if local_icr else []
+        self.image_zones = [zone for zone in zones if zone["kind"] == "image"]
+        self._local = threading.local()
+        main_template = self.template()
+        self.exclude = []
+        for pre_processor in main_template.pre_processors:
+            self.exclude.extend(str(item) for item in pre_processor.exclude_files())
+        self.columns = output_columns(self.meta) if self.meta is not None else list(main_template.output_columns)
+
+    def template(self):
+        template = getattr(self._local, "template", None)
+        if template is None:
+            from src.template import Template
+
+            template = Template(self.snapshot_path, self.tuning_config)
+            self._local.template = template
+        return template
+
+    def _icr(self):
+        reader = getattr(self._local, "icr", None)
+        if reader is None:
+            from src.generic.icr import BoxedIcr
+
+            reader = BoxedIcr.load()
+            self._local.icr = reader
+        return reader
+
+    def _blank_values(self) -> Dict[str, str]:
+        return {column: "" for column in self.columns}
+
+    def _record(self, index: int, path: Path, **fields: Any) -> Dict[str, Any]:
+        try:
+            relative = str(path.relative_to(self.input_dir))
+        except ValueError:
+            relative = path.name
+        record = {
+            "i": index,
+            "file": path.name,
+            "rel": relative.replace("\\", "/"),
+            "path": str(path),
+            "folder": path.parent.name,
+        }
+        record.update(fields)
+        return record
+
+    def process(self, index: int, path: Path) -> Dict[str, Any]:
+        try:
+            return self._process(index, Path(path))
+        except Exception as exc:  # one bad file must never stop the batch
+            problems = [issue("", "unreadable", str(exc)[:200])]
+            return self._record(index, Path(path), status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
+
+    def _process(self, index: int, path: Path) -> Dict[str, Any]:
+        timings: Dict[str, float] = {}
+        started = time.perf_counter()
+        template = self.template()
+        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        if self.profile:
+            timings["read"] = time.perf_counter() - started
+        if image is None:
+            problems = [issue("", "unreadable")]
+            return self._record(index, path, status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
+
+        context: Dict[str, Any] = {}
+        mark = time.perf_counter()
+        aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
+        if aligned is not None and self.uses_markers:
+            if self.legacy_validation:
+                from src.entry import is_valid_crop
+
+                valid = is_valid_crop(aligned)
+            else:
+                centres = None
+                for pre_processor in template.pre_processors:
+                    centres = getattr(pre_processor, "last_marker_centres", None) or centres
+                valid = generic_crop_is_valid(aligned, self.page_dimensions, centres)
+            if not valid:
+                aligned = None
+        if self.profile:
+            timings["align"] = time.perf_counter() - mark
+        if aligned is None:
+            problems = [issue("", "no_markers")]
+            return self._record(
+                index, path, status="error", issues=problems, values=self._blank_values(),
+                stats={}, zones={}, M=None, size=[int(image.shape[1]), int(image.shape[0])],
+            )
+
+        mark = time.perf_counter()
+        stats: Dict[str, Any] = {}
+        response: Dict[str, str] = {}
+        multi_marked = 0
+        if template.field_blocks:
+            response, _, multi_marked, _ = template.image_instance_ops.read_omr_response(
+                template, image=aligned, name=path.name, save_dir=None, field_stats=stats, draw=False
+            )
+        if self.profile:
+            timings["bubbles"] = time.perf_counter() - mark
+
+        page_to_original = None
+        if "matrix" in context:
+            page_matrix = geometry.original_to_page(context["matrix"], context["aligned_shape"], self.page_dimensions)
+            page_to_original = geometry.invert(page_matrix)
+
+        zone_results: Dict[str, Dict[str, Any]] = {}
+        mark = time.perf_counter()
+        if self.read_zones and page_to_original is not None:
+            for zone in self.code_zones:
+                zone_results[zone["id"]] = read_code_zone(image, page_to_original, zone, self.page_dimensions)
+            if self.icr_zones:
+                reader = self._icr()
+                for zone in self.icr_zones:
+                    zone_results[zone["id"]] = reader.read_zone(image, page_to_original, zone, self.page_dimensions)
+            if self.save_zone_images:
+                for zone in self.image_zones:
+                    zone_results[zone["id"]] = self._save_zone_image(image, page_to_original, zone, path, index)
+        if self.profile:
+            timings["zones"] = time.perf_counter() - mark
+
+        if self.meta is not None:
+            values, problems, light = assemble_values(self.meta, response, stats, zone_results)
+        else:
+            values = legacy_values(template, response)
+            problems = [issue("", "multi")] if multi_marked else []
+            light = []
+        record = self._record(
+            index,
+            path,
+            status=sheet_status(problems),
+            issues=problems,
+            values=values,
+            stats={label: [int(v[0]), float(v[1]), 1 if v[2] else 0] for label, v in stats.items()},
+            zones={key: {k: v for k, v in result.items() if k in ("v", "fmt", "ok", "low")} for key, result in zone_results.items()},
+            light=light,
+            M=geometry.matrix_to_list(page_to_original),
+            size=[int(image.shape[1]), int(image.shape[0])],
+        )
+        if self.profile:
+            timings["total"] = time.perf_counter() - started
+            record["t"] = {key: round(value * 1000, 2) for key, value in timings.items()}
+        return record
+
+    def _save_zone_image(self, image, page_to_original, zone, path: Path, index: int) -> Dict[str, Any]:
+        from src.generic.zones import crop_zone
+
+        crop = crop_zone(image, page_to_original, zone, self.page_dimensions, max_side=1200)
+        folder = self.output_dir / "zone_images" / _safe_name(zone["name"])
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / f"{index + 1:06d}_{_safe_name(path.stem)}.jpg"
+        cv2.imwrite(str(target), crop, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        return {"v": str(target.relative_to(self.output_dir)).replace("\\", "/"), "ok": True}
+
+
+# -- worker-process entry points (module level so "spawn" can import them) ----
+
+_WORKER_PROCESSOR: Optional[SheetProcessor] = None
+_WORKER_POOL: Optional[ThreadPoolExecutor] = None
+
+
+def _worker_init(processor_args: Tuple[Any, ...], threads: int) -> None:
+    global _WORKER_PROCESSOR, _WORKER_POOL
+    try:
+        cv2.setNumThreads(1)
+    except Exception:
+        pass
+    _WORKER_PROCESSOR = SheetProcessor(*processor_args)
+    _WORKER_POOL = ThreadPoolExecutor(max_workers=max(1, threads), thread_name_prefix="crator-omr")
+
+
+def _worker_chunk(chunk: List[Tuple[int, str]]) -> List[Dict[str, Any]]:
+    assert _WORKER_PROCESSOR is not None and _WORKER_POOL is not None
+    return list(_WORKER_POOL.map(lambda item: _WORKER_PROCESSOR.process(item[0], Path(item[1])), chunk))
+
+
+def plan_parallelism(workers: int, total: int, override: Optional[str] = None) -> Tuple[int, int]:
+    """Return ``(processes, threads_per_process)`` for a worker budget."""
+    workers = max(1, int(workers))
+    if override is not None and override.strip():
+        try:
+            forced = int(override)
+        except ValueError:
+            forced = -1
+        if forced == 0 or forced == 1:
+            return 1, workers
+        if forced > 1:
+            return forced, max(1, workers // forced)
+    if workers < 4 or total < MIN_SHEETS_FOR_PROCESSES:
+        return 1, workers
+    processes = min(MAX_PROCESSES, max(2, workers // 2))
+    return processes, max(1, workers // processes)
+
+
+# ---------------------------------------------------------------------------
+# Orchestration
+# ---------------------------------------------------------------------------
+
+
+class GenericRun:
+    def __init__(
+        self,
+        input_dir: Path,
+        output_dir: Path,
+        template_path: Path,
+        num_threads: int = 4,
+        resource_config: Optional[Path] = None,
+        read_zones: bool = True,
+        local_icr: bool = True,
+        save_zone_images: bool = True,
+        progress: Callable[[str], None] = emit,
+        profile: bool = False,
+        allow_processes: bool = True,
+    ) -> None:
+        self.input_dir = Path(input_dir).resolve()
+        self.output_dir = Path(output_dir).resolve()
+        self.template_source = Path(template_path).resolve()
+        self.num_threads = max(1, int(num_threads or 1))
+        self.resource_config = Path(resource_config) if resource_config else None
+        self.read_zones = read_zones
+        self.local_icr = local_icr
+        self.save_zone_images = save_zone_images
+        self.progress = progress
+        self.profile = profile or os.environ.get("CRATOR_PROFILE") == "1"
+        self.allow_processes = allow_processes
+        self.run_dir = self.output_dir / RUN_DIR_NAME
+        self.plan: Tuple[int, int] = (1, self.num_threads)
+
+    def _prepare_run_dir(self) -> None:
+        if self.run_dir.exists():
+            previous = self.output_dir / f"{RUN_DIR_NAME}.prev"
+            if previous.exists():
+                shutil.rmtree(previous, ignore_errors=True)
+            try:
+                self.run_dir.rename(previous)
+            except OSError:
+                shutil.rmtree(self.run_dir, ignore_errors=True)
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+
+    def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
+        self.progress(
+            f"CRATOR_PROGRESS processed={processed} total={total} "
+            f"status={record['status']} file={record['file']}"
+        )
+
+    def _run_threads(self, processor: SheetProcessor, sheets: List[Path], threads: int) -> List[Dict[str, Any]]:
+        total = len(sheets)
+        results: List[Optional[Dict[str, Any]]] = [None] * total
+        processed = 0
+        last_emit = 0.0
+        if threads <= 1:
+            for index, path in enumerate(sheets):
+                results[index] = processor.process(index, path)
+                processed += 1
+                now = time.perf_counter()
+                if now - last_emit >= 0.2 or processed == total:
+                    last_emit = now
+                    self._emit_progress(processed, total, results[index])
+        else:
+            with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
+                futures = {executor.submit(processor.process, index, path): index for index, path in enumerate(sheets)}
+                for future in as_completed(futures):
+                    index = futures[future]
+                    results[index] = future.result()
+                    processed += 1
+                    now = time.perf_counter()
+                    if now - last_emit >= 0.2 or processed == total:
+                        last_emit = now
+                        self._emit_progress(processed, total, results[index])
+        return [record for record in results if record is not None]
+
+    def _run_processes(self, processor: SheetProcessor, sheets: List[Path], processes: int, threads: int) -> List[Dict[str, Any]]:
+        total = len(sheets)
+        items = [(index, str(path)) for index, path in enumerate(sheets)]
+        chunks = [items[start : start + CHUNK_SIZE] for start in range(0, total, CHUNK_SIZE)]
+        results: List[Optional[Dict[str, Any]]] = [None] * total
+        processed = 0
+        last_emit = 0.0
+        context = multiprocessing.get_context("spawn")
+        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads)) as pool:
+            for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
+                for record in chunk_result:
+                    results[record["i"]] = record
+                processed += len(chunk_result)
+                now = time.perf_counter()
+                if now - last_emit >= 0.2 or processed == total:
+                    last_emit = now
+                    self._emit_progress(processed, total, chunk_result[-1])
+        missing = [index for index, record in enumerate(results) if record is None]
+        for index in missing:  # defensive: re-read anything a worker dropped
+            results[index] = processor.process(index, sheets[index])
+        return [record for record in results if record is not None]
+
+    def run(self) -> Dict[str, Any]:
+        if not self.input_dir.is_dir():
+            raise FileNotFoundError(f"Input folder does not exist: {self.input_dir}")
+        if _is_same_or_inside(self.output_dir, self.input_dir):
+            raise ValueError("Output folder cannot be the input folder or inside the input folder.")
+
+        started_at = datetime.now(timezone.utc)
+        self.output_dir.mkdir(parents=True, exist_ok=True)
+        self._prepare_run_dir()
+        snapshot_path = snapshot_template(self.template_source, self.run_dir / "template")
+        processor = SheetProcessor(
+            str(snapshot_path),
+            str(self.template_source.parent),
+            str(self.resource_config) if self.resource_config else None,
+            str(self.input_dir),
+            str(self.output_dir),
+            self.read_zones,
+            self.local_icr,
+            self.save_zone_images,
+            self.profile,
+        )
+        sheets = discover_sheets(self.input_dir, [Path(item) for item in processor.exclude])
+        total = len(sheets)
+        emit("CRATOR_STAGE status=processing_images message=Processing OMR images")
+        self.progress(f"CRATOR_PROGRESS processed=0 total={total} status=start file=")
+        if total == 0:
+            raise RuntimeError(f"No sheet images were found in '{self.input_dir}'")
+
+        try:
+            cv2.setNumThreads(1 if self.num_threads > 1 else 0)
+        except Exception:
+            pass
+        processes, threads = plan_parallelism(
+            self.num_threads, total, os.environ.get("CRATOR_RUNNER_PROCESSES")
+        )
+        if not self.allow_processes:
+            processes, threads = 1, self.num_threads
+        work_started = time.perf_counter()
+        records: Optional[List[Dict[str, Any]]] = None
+        if processes > 1:
+            try:
+                records = self._run_processes(processor, sheets, processes, threads)
+            except Exception as exc:
+                emit(f"CRATOR_STAGE status=processing_images message=Worker processes unavailable ({str(exc)[:120]}); continuing with threads")
+                processes, threads = 1, self.num_threads
+                records = None
+        if records is None:
+            records = self._run_threads(processor, sheets, threads)
+        self.plan = (processes, threads)
+        elapsed = time.perf_counter() - work_started
+
+        counts = {"ok": 0, "review": 0, "error": 0}
+        for record in records:
+            counts[record["status"]] = counts.get(record["status"], 0) + 1
+        with (self.run_dir / "sheets.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
+            for record in records:
+                handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+        zones = (processor.meta or {}).get("zones", [])
+        summary = {
+            "format": RUN_FORMAT_VERSION,
+            "app": "CRATOR",
+            "created": started_at.isoformat(),
+            "finished": datetime.now(timezone.utc).isoformat(),
+            "inputDir": str(self.input_dir),
+            "outputDir": str(self.output_dir),
+            "templateSource": str(self.template_source),
+            "templateName": (processor.meta or {}).get("name") or self.template_source.parent.name,
+            "templateId": (processor.meta or {}).get("id") or self.template_source.parent.name,
+            "columns": processor.columns,
+            "pageDimensions": processor.page_dimensions,
+            "counts": {"total": len(records), **counts},
+            "workers": {"processes": processes, "threadsPerProcess": threads},
+            "seconds": round(elapsed, 3),
+            "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
+            "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
+        }
+        (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        emit(
+            f"CRATOR_SUMMARY total={len(records)} ok={counts['ok']} review={counts['review']} "
+            f"error={counts['error']} seconds={summary['seconds']} rate={summary['sheetsPerMinute']}"
+        )
+        return summary
+
+
+def _is_same_or_inside(path: Path, parent: Path) -> bool:
+    try:
+        Path(path).resolve().relative_to(Path(parent).resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def _safe_name(text: str) -> str:
+    cleaned = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in str(text))
+    return cleaned.strip("_")[:80] or "item"
+
+
+def run_generic(
+    input_dir: Path,
+    output_dir: Path,
+    template_path: Path,
+    num_threads: int = 4,
+    resource_config: Optional[Path] = None,
+    export_formats: Sequence[str] = ("csv", "xlsx"),
+    skip_export: bool = False,
+) -> Dict[str, Any]:
+    runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config)
+    summary = runner.run()
+    if not skip_export:
+        from src.generic.export import build_outputs
+
+        emit("CRATOR_STAGE status=writing_outputs message=Writing result files")
+        build_outputs(Path(output_dir), formats=export_formats, progress=emit)
+    emit("CRATOR_STAGE status=complete message=Output ready")
+    return summary
