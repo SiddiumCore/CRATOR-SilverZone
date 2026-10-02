@@ -39,7 +39,7 @@ import {
 } from "../api/platform";
 import { SheetViewer, parseMarked, type ViewerFocus } from "../components/SheetViewer";
 import { navigate, type Route } from "../lib/router";
-import { formatDate, formatNumber, useApp } from "../lib/store";
+import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, StatusBadge, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "unread" | "duplicate" | "incomplete" | "blank" | "edited";
@@ -114,7 +114,15 @@ function RunPickerView() {
 							<div className="skeleton" style={{ height: 44 }} />
 						</div>
 					) : runs.length ? (
-						<table className="table">
+						<table className="table runs-table">
+							<colgroup>
+								<col />
+								<col style={{ width: "22%" }} />
+								<col style={{ width: 84 }} />
+								<col style={{ width: 92 }} />
+								<col style={{ width: 150 }} />
+								<col style={{ width: 52 }} />
+							</colgroup>
 							<thead>
 								<tr>
 									<th>Results</th>
@@ -131,14 +139,14 @@ function RunPickerView() {
 									return (
 										<tr key={run.dir} className="clickable-row" onClick={() => navigate("results", { dir: run.dir })}>
 											<td>
-												<div className="col" style={{ gap: 0 }}>
+												<div className="col" style={{ gap: 0, minWidth: 0 }}>
 													<strong className="truncate">{run.name}</strong>
 													<span className="xsmall muted truncate" title={run.dir}>
-														{run.dir}
+														{middleTruncate(run.dir, 72)}
 													</span>
 												</div>
 											</td>
-											<td className="truncate">{run.template}</td>
+											<td className="truncate" title={run.template}>{run.template}</td>
 											<td className="num">{formatNumber(run.counts?.total)}</td>
 											<td className="num">{flagged ? <span className="badge review">{formatNumber(flagged)}</span> : <span className="badge ok">0</span>}</td>
 											<td className="small muted">{formatDate(run.created)}</td>

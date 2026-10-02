@@ -225,6 +225,7 @@
 
 .number-input {
 	display: inline-flex;
+	align-self: flex-start;
 	align-items: stretch;
 	border: 1px solid var(--border-strong);
 	border-radius: var(--radius-sm);
