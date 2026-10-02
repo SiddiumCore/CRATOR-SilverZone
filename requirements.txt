@@ -5,11 +5,16 @@ jsonschema>=4.17.3
 matplotlib>=3.7.1
 numpy>=1.25.0
 opencv-python>=4.8.0
+openpyxl>=3.1.0
 pandas>=2.0.2
 Pillow>=10.0.0
+pypdfium2>=4.30.0
 python-multipart>=0.0.6
 pywin32>=306; platform_system == "Windows"
 pyzbar>=0.1.9
+reportlab>=4.2.0
 rich>=13.4.2
 screeninfo>=0.8.1
 uvicorn>=0.24.0
+XlsxWriter>=3.1.0
+zxing-cpp>=2.2.0

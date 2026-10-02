@@ -11,9 +11,10 @@ import {
 	Play,
 	Stop,
 	ArrowsLeftRight,
+	TerminalWindow,
 	Warning,
 } from "@phosphor-icons/react";
-import { createSession, getActiveSessions, getGeminiSettings, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type GeminiSettings, type Status, type SystemCapabilities } from "../api/agent";
+import { createSession, getActiveSessions, getGeminiSettings, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type GeminiSettings, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { listRuns, listTemplates, openRunPath, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
 import { TemplateCard, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
@@ -314,7 +315,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					</div>
 
 					<div className="col gap-4 sticky-col">
-						<RunPanel status={status} running={running} rate={rate} startedAt={startedAt.current} onStopHandwriting={stopHandwriting} />
+						<RunPanel status={status} running={running} rate={rate} startedAt={startedAt.current} sessionId={sessionId} onStopHandwriting={stopHandwriting} />
 						{!running && (
 							<Panel title="Recent results" actions={<Button size="sm" variant="ghost" onClick={() => navigate("results")}>All results</Button>}>
 								{recent.length ? (
@@ -360,7 +361,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	);
 }
 
-function RunPanel({ status, running, rate, startedAt, onStopHandwriting }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; onStopHandwriting: () => void }) {
+function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void }) {
 	const [now, setNow] = useState(Date.now());
 	useEffect(() => {
 		if (!running) return;
@@ -481,9 +482,39 @@ function RunPanel({ status, running, rate, startedAt, onStopHandwriting }: { sta
 		<Panel title={<span className="row"><Warning size={20} weight="fill" color={status.state === "stopped" ? "var(--text-3)" : "var(--danger)"} /> {status.state === "stopped" ? "Stopped" : "Stopped with an error"}</span>}>
 			<div className="col gap-3">
 				{status.error && <Notice tone="error">{status.error}</Notice>}
-				{status.state === "error" && !status.error && <p className="small muted">Processing ended unexpectedly. Open Settings &gt; Diagnostics to see recent log lines.</p>}
+				{status.state === "error" && !status.error && <p className="small muted">Processing ended unexpectedly. The recent log lines below usually say why.</p>}
 				{status.state === "stopped" && <p className="small muted">Processing was stopped. Start again to process the folder from the beginning.</p>}
+				{sessionId && <RecentLogs sessionId={sessionId} />}
 			</div>
 		</Panel>
+	);
+}
+
+// One bounded snapshot on request (ADR-010): never streamed, refreshed only when asked.
+function RecentLogs({ sessionId }: { sessionId: string }) {
+	const [lines, setLines] = useState<string[] | null>(null);
+	const [loading, setLoading] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const load = async () => {
+		setLoading(true);
+		setError(null);
+		try {
+			setLines((await getRecentLogs(sessionId, 20)).lines);
+		} catch (err) {
+			setError(errorMessage(err));
+		} finally {
+			setLoading(false);
+		}
+	};
+	return (
+		<div className="col gap-2">
+			<div className="row">
+				<Button size="sm" variant="ghost" icon={<TerminalWindow size={14} />} onClick={load} disabled={loading}>
+					{lines ? "Refresh recent logs" : "Show recent logs"}
+				</Button>
+			</div>
+			{error && <Notice tone="error">{error}</Notice>}
+			{lines && (lines.length ? <pre className="log-snapshot">{lines.join("\n")}</pre> : <p className="small muted">No log lines were written.</p>)}
+		</div>
 	);
 }

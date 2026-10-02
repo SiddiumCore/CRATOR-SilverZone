@@ -102,28 +102,87 @@ def identity_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
     return role_columns(meta, "identity")
 
 
-def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
-    """Return ``(summary, sheets)`` with every overlay applied."""
-    output_dir = Path(output_dir)
-    summary = read_summary(output_dir)
+_BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/template.json")
+_BASE_CACHE: Dict[str, Tuple[Any, ...]] = {}
+_BASE_LOCK = threading.Lock()
+_BASE_CACHE_SIZE = 3
+
+
+def _base_signature(folder: Path) -> Tuple[Any, ...]:
+    parts = []
+    for name in _BASE_FILES:
+        try:
+            stat = (folder / name).stat()
+            parts.append((stat.st_mtime_ns, stat.st_size))
+        except OSError:
+            parts.append((0, 0))
+    return tuple(parts)
+
+
+class _Handwriting:
+    """Handwriting rows by sheet path; exact string match first, resolved path on a miss."""
+
+    def __init__(self, rows: List[Dict[str, Any]]) -> None:
+        self.exact = {str(row.get("path", "")): row for row in rows}
+        self._resolved: Optional[Dict[str, Dict[str, Any]]] = None
+
+    def get(self, path: str) -> Optional[Dict[str, Any]]:
+        if not self.exact:
+            return None
+        row = self.exact.get(path)
+        if row is not None:
+            return row
+        if self._resolved is None:
+            self._resolved = {path_key(key): value for key, value in self.exact.items()}
+        return self._resolved.get(path_key(path))
+
+
+def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]], _Handwriting, List[str]]:
+    """Parsed engine + handwriting layers, cached until any of their files change.
+
+    Callers must not mutate the cached rows; ``load_run`` copies what it changes.
+    """
     folder = run_dir(output_dir)
-    sheets = _read_jsonl(folder / "sheets.jsonl")
-
-    handwriting = {}
-    for row in _read_jsonl(folder / "handwriting.jsonl"):
-        handwriting[path_key(row.get("path", ""))] = row
-    edits = read_edits(output_dir)
-
+    key = str(folder)
+    signature = _base_signature(folder)
+    with _BASE_LOCK:
+        cached = _BASE_CACHE.get(key)
+        if cached and cached[0] == signature:
+            return cached[1], cached[2], cached[3], cached[4]
+    summary = read_summary(output_dir)
+    rows = _read_jsonl(folder / "sheets.jsonl")
+    handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl"))
     try:
         _document, meta = load_template_meta(output_dir)
     except (OSError, json.JSONDecodeError):
         meta = None
     identity = identity_columns(meta)
+    with _BASE_LOCK:
+        _BASE_CACHE.pop(key, None)
+        _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity)
+        while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
+            _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
+    return summary, rows, handwriting, identity
 
-    for sheet in sheets:
-        sheet.setdefault("issues", [])
-        key = path_key(sheet.get("path", ""))
-        written = handwriting.get(key)
+
+def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+    """Return ``(summary, sheets)`` with every overlay applied.
+
+    Each call returns fresh sheet dicts with their own ``values`` and ``issues``;
+    the nested engine data (stats, zones, M, ...) is shared and read-only.
+    """
+    output_dir = Path(output_dir)
+    base_summary, rows, handwriting, identity = _base_layer(output_dir)
+    summary = dict(base_summary)
+    edits = read_edits(output_dir)
+
+    sheets: List[Dict[str, Any]] = []
+    for row in rows:
+        sheet = dict(row)
+        sheet["values"] = dict(row.get("values") or {})
+        sheet["issues"] = list(row.get("issues") or [])
+        sheets.append(sheet)
+        written = handwriting.get(str(sheet.get("path", "")))
         if written:
             for column, value in (written.get("values") or {}).items():
                 if column in sheet["values"]:
