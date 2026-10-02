@@ -1487,6 +1487,13 @@ public static class ModernFolderPicker
 			if not icon_path.exists():
 				raise HTTPException(status_code=404, detail="icon.ico not found")
 			return FileResponse(str(icon_path))
+
+		@app.get("/logo.png")
+		def logo_png():
+			logo_path = ui_dir / "logo.png"
+			if not logo_path.exists():
+				raise HTTPException(status_code=404, detail="logo.png not found")
+			return FileResponse(str(logo_path))
 	else:
 		# No UI found, return API info
 		@app.get("/")

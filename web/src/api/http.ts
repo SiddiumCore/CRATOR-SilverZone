@@ -1,0 +1,69 @@
+export const BASE = "http://127.0.0.1:5757";
+
+export class ApiError extends Error {
+	status: number;
+	constructor(message: string, status: number) {
+		super(message);
+		this.status = status;
+	}
+}
+
+async function parseError(response: Response, fallback: string): Promise<ApiError> {
+	let detail = fallback;
+	try {
+		const body = await response.json();
+		if (body && typeof body.detail === "string") detail = body.detail;
+		else if (body && Array.isArray(body.detail) && body.detail[0]?.msg) detail = body.detail[0].msg;
+	} catch {
+		/* non-JSON error body */
+	}
+	return new ApiError(detail, response.status);
+}
+
+export async function getJson<T>(path: string, params?: Record<string, string | number | boolean | undefined | null>): Promise<T> {
+	const query = params
+		? "?" +
+			new URLSearchParams(
+				Object.entries(params)
+					.filter(([, value]) => value !== undefined && value !== null && value !== "")
+					.map(([key, value]) => [key, String(value)]),
+			).toString()
+		: "";
+	const response = await fetch(`${BASE}${path}${query}`);
+	if (!response.ok) throw await parseError(response, `Request failed (${response.status})`);
+	return response.json() as Promise<T>;
+}
+
+export async function sendJson<T>(path: string, body: unknown, method: "POST" | "PUT" | "DELETE" = "POST"): Promise<T> {
+	const response = await fetch(`${BASE}${path}`, {
+		method,
+		headers: { "Content-Type": "application/json" },
+		body: body === undefined ? undefined : JSON.stringify(body),
+	});
+	if (!response.ok) throw await parseError(response, `Request failed (${response.status})`);
+	return response.json() as Promise<T>;
+}
+
+export async function sendForm<T>(path: string, form: FormData): Promise<T> {
+	const response = await fetch(`${BASE}${path}`, { method: "POST", body: form });
+	if (!response.ok) throw await parseError(response, `Request failed (${response.status})`);
+	return response.json() as Promise<T>;
+}
+
+export async function deleteJson<T>(path: string): Promise<T> {
+	const response = await fetch(`${BASE}${path}`, { method: "DELETE" });
+	if (!response.ok) throw await parseError(response, `Request failed (${response.status})`);
+	return response.json() as Promise<T>;
+}
+
+export function url(path: string, params?: Record<string, string | number | undefined>): string {
+	const query = params
+		? "?" + new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => [k, String(v)])).toString()
+		: "";
+	return `${BASE}${path}${query}`;
+}
+
+export function errorMessage(error: unknown, fallback = "Something went wrong."): string {
+	if (error instanceof Error && error.message) return error.message;
+	return fallback;
+}

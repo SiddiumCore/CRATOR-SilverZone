@@ -1,10 +1,46 @@
-import { useEffect, useState } from "react";
-import { checkForUpdates, getUpdaterStatus, installUpdate, shutdownAgent, type UpdaterStatus } from "./api/agent";
-import { Run } from "./pages/Run";
+import { ReactNode, useEffect, useState } from "react";
+import {
+	CaretDoubleLeft,
+	CaretDoubleRight,
+	ChartBar,
+	Gear,
+	ListChecks,
+	Moon,
+	Play,
+	Power,
+	SquaresFour,
+	Sun,
+	Toolbox,
+} from "@phosphor-icons/react";
+import { shutdownAgent } from "./api/agent";
+import { BASE } from "./api/http";
+import { getMeta } from "./api/platform";
+import { UpdaterControl } from "./components/Updater";
+import { navigate, useRoute } from "./lib/router";
+import { AppProvider, useApp } from "./lib/store";
+import { EvaluatePage } from "./pages/EvaluatePage";
+import { ProcessPage } from "./pages/ProcessPage";
+import { ResultsPage } from "./pages/ResultsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { TemplatesPage } from "./pages/TemplatesPage";
+import { ToolsPage } from "./pages/ToolsPage";
+import { ConfirmProvider, IconButton, ToastStack, useConfirm } from "./ui";
 
 const WINDOWS_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR.zip";
 const MAC_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR-macOS-arm64.zip";
-const UI_BUILD_ID = "crator-dual-platform-updates-2026-09-17";
+const UI_BUILD_ID = "crator-generic-2026-10";
+
+type NavEntry = { key: string; label: string; icon: ReactNode };
+const PRIMARY_NAV: NavEntry[] = [
+	{ key: "process", label: "Process", icon: <Play size={18} /> },
+	{ key: "results", label: "Results", icon: <ListChecks size={18} /> },
+	{ key: "evaluate", label: "Evaluate", icon: <ChartBar size={18} /> },
+	{ key: "templates", label: "Templates", icon: <SquaresFour size={18} /> },
+];
+const SECONDARY_NAV: NavEntry[] = [
+	{ key: "tools", label: "Tools", icon: <Toolbox size={18} /> },
+	{ key: "settings", label: "Settings", icon: <Gear size={18} /> },
+];
 
 function detectClientPlatform() {
 	const platform = `${window.navigator.platform} ${window.navigator.userAgent}`.toLowerCase();
@@ -13,359 +49,181 @@ function detectClientPlatform() {
 	return "other";
 }
 
-const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
-
-const updateFailed = (status: UpdaterStatus) => status.state === "failed" || status.state === "rolled_back";
-const updateFinished = (status: UpdaterStatus) =>
-	status.state === "downloaded" || status.state === "updated" || updateFailed(status);
-
-function formatUpdateBytes(value?: number) {
-	const bytes = Math.max(0, Number(value) || 0);
-	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-	return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function updateDialogText(status: UpdaterStatus) {
-	const version = status.latestVersion ? ` v${status.latestVersion}` : "";
-	switch (status.state) {
-		case "downloading": {
-			const percent = Math.min(100, Math.max(0, Number(status.downloadPercent) || 0));
-			return {
-				title: `Updating CRATOR${version}`,
-				stage: `Downloading update - ${percent.toFixed(1)}%`,
-				detail: `${formatUpdateBytes(status.bytesDownloaded)} of ${formatUpdateBytes(status.assetSize)}. Keep CRATOR open.`,
-			};
-		}
-		case "validating":
-			return { title: `Updating CRATOR${version}`, stage: "Verifying the downloaded update...", detail: "Checking the SHA-256 digest, contents, and version before installation." };
-		case "ready":
-			return { title: `Updating CRATOR${version}`, stage: "Download verified. Preparing installation...", detail: "CRATOR will close and restart automatically." };
-		case "downloaded":
-			return {
-				title: `CRATOR${version} is ready to install`,
-				stage: status.archiveOpened
-					? "The verified macOS ZIP was saved in Downloads and opened."
-					: "The verified macOS ZIP was saved in Downloads.",
-				detail: status.message || "Quit CRATOR, extract the ZIP, and replace CRATOR.app in Applications.",
-			};
-		case "installing":
-			return { title: `Updating CRATOR${version}`, stage: "Installing update and restarting CRATOR...", detail: "Keep this browser window open. Your Gemini config, inputs, and outputs are preserved." };
-		case "updated":
-			return { title: "Update complete", stage: `CRATOR${version} is ready.`, detail: "Reconnecting to the updated console..." };
-		case "rolled_back":
-			return { title: "Update rolled back safely", stage: status.error || "The update did not pass its health check.", detail: "The previous working CRATOR version was restored." };
-		case "failed":
-			return { title: "Update could not be installed", stage: status.error || "The update did not complete.", detail: "CRATOR was not changed. Close this message and try again." };
-		default:
-			return { title: `Updating CRATOR${version}`, stage: "Preparing update...", detail: "Keep CRATOR open. It will restart automatically." };
-	}
-}
-
-export function App() {
-	const [agentStatus, setAgentStatus] = useState<"unknown" | "ok" | "down">("unknown");
-	const [updater, setUpdater] = useState<UpdaterStatus | null>(null);
-	const [updaterBusy, setUpdaterBusy] = useState(false);
-	const [showUpdateDialog, setShowUpdateDialog] = useState(false);
-	const [theme, setTheme] = useState<"dark" | "light">(() => {
-		const storedTheme = window.localStorage.getItem("crator-theme");
-		return storedTheme === "light" ? "light" : "dark";
-	});
-
+function useAgentHealth() {
+	const [status, setStatus] = useState<"unknown" | "ok" | "down">("unknown");
 	useEffect(() => {
 		let cancelled = false;
 		const check = async () => {
-			let nextStatus: "ok" | "down" = "down";
+			let next: "ok" | "down" = "down";
 			try {
-				const r = await fetch("http://127.0.0.1:5757/health", { method: "GET" });
-				nextStatus = r.ok ? "ok" : "down";
+				const response = await fetch(`${BASE}/health`);
+				next = response.ok ? "ok" : "down";
 			} catch {
-				nextStatus = "down";
+				next = "down";
 			}
-			if (!cancelled) {
-				setAgentStatus((current) => (current === nextStatus ? current : nextStatus));
-			}
+			if (!cancelled) setStatus((current) => (current === next ? current : next));
 		};
-		check();
+		void check();
 		const timer = window.setInterval(check, 3000);
 		return () => {
 			cancelled = true;
 			window.clearInterval(timer);
 		};
 	}, []);
+	return [status, setStatus] as const;
+}
+
+function Shell() {
+	const route = useRoute();
+	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount } = useApp();
+	const confirm = useConfirm();
+	const [agent, setAgent] = useAgentHealth();
+	const page = route.path[0] ?? "process";
 
 	useEffect(() => {
-		if (agentStatus !== "ok") return;
-		let cancelled = false;
-		let timer: number | undefined;
-		getUpdaterStatus()
-			.then(async (current) => {
-				if (!cancelled) {
-					setUpdater(current);
-					if (updateFinished(current)) setShowUpdateDialog(true);
-				}
-				if (current.supported !== false && !current.busy && !updateFinished(current) && !["downloading", "validating", "ready", "installing"].includes(current.state)) {
-					const checked = await checkForUpdates();
-					if (!cancelled) setUpdater(checked);
-				}
-			})
+		if (agent !== "ok") return;
+		getMeta()
+			.then((meta) => setPlatform(meta.platform))
 			.catch(() => void 0);
-		const refreshBusyState = async () => {
-			try {
-				const current = await getUpdaterStatus();
-				if (!cancelled) setUpdater(current);
-			} catch { /* Agent may be restarting. */ }
-			if (!cancelled) timer = window.setTimeout(refreshBusyState, 3000);
-		};
-		timer = window.setTimeout(refreshBusyState, 3000);
-		return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer); };
-	}, [agentStatus]);
+	}, [agent, setPlatform]);
 
-	useEffect(() => {
-		window.localStorage.setItem("crator-theme", theme);
-	}, [theme]);
+	if (agent === "down") return <Offline />;
 
-	useEffect(() => {
-		if (!updaterBusy || !showUpdateDialog) return;
-		let cancelled = false;
-		let timer: number | undefined;
-		const poll = async () => {
-			try {
-				const current = await getUpdaterStatus();
-				if (!cancelled) {
-					setUpdater(current);
-					if (updateFailed(current)) setUpdaterBusy(false);
-				}
-			} catch { /* The local agent briefly disappears during replacement. */ }
-			if (!cancelled) timer = window.setTimeout(poll, 500);
-		};
-		timer = window.setTimeout(poll, 500);
-		return () => { cancelled = true; if (timer !== undefined) window.clearTimeout(timer); };
-	}, [showUpdateDialog, updaterBusy]);
-
-	const agentIsConnected = agentStatus === "ok";
-	const nextTheme = theme === "dark" ? "light" : "dark";
-	const hostPlatform = updater?.platform || detectClientPlatform();
-	const hostIsWindows = hostPlatform === "windows";
-
-	const onExitCrator = async () => {
-		const shouldExit = window.confirm(
-			"Exit CRATOR? This will stop the local agent and any running OMR or JPG work."
-		);
-		if (!shouldExit) return;
+	const exit = async () => {
+		const ok = await confirm({
+			title: "Exit CRATOR?",
+			body: "This stops the local CRATOR agent and any processing that is running.",
+			confirmLabel: "Exit CRATOR",
+			danger: true,
+		});
+		if (!ok) return;
 		try {
 			await shutdownAgent();
-			setAgentStatus("down");
 		} catch {
-			await wait(1000);
-			try {
-				const r = await fetch("http://127.0.0.1:5757/health", { method: "GET" });
-				if (r.ok) {
-					window.alert("This CRATOR agent is older and does not support Exit CRATOR yet. Rebuild/download the latest CRATOR package to use this button.");
-					setAgentStatus("ok");
-					return;
-				}
-			} catch {
-				// The agent is gone, so the close request worked even if the browser missed the response.
-			}
-			setAgentStatus("down");
+			/* the agent may close before answering */
 		}
+		setAgent("down");
 	};
 
-	const onUpdater = async () => {
-		if (updater?.supported === false) return;
-		let installationStarted = false;
-		setUpdaterBusy(true);
-		try {
-			if (!updater?.updateAvailable && updater) {
-				setUpdater({ ...updater, state: "checking", error: "" });
-			}
-			const current = updater?.updateAvailable ? updater : await checkForUpdates();
-			setUpdater(current);
-			if (current.supported === false) return;
-			if (!current.updateAvailable || !current.latestVersion) return;
-			if (!current.packaged) {
-				window.alert("Updates are available from the packaged CRATOR app, not source/development mode.");
-				return;
-			}
-			const assistedMacUpdate = current.installMode === "assisted";
-			const confirmation = assistedMacUpdate
-				? `Download and verify CRATOR ${current.latestVersion} for Apple silicon? The ZIP will open after download. Quit CRATOR, extract it, and replace CRATOR.app in Applications.`
-				: `Install CRATOR ${current.latestVersion}? CRATOR will verify the release, restart, and roll back automatically if its health check fails.`;
-			if (!window.confirm(confirmation)) return;
-			installationStarted = true;
-			const startingStatus: UpdaterStatus = {
-				...current,
-				state: "downloading",
-				bytesDownloaded: 0,
-				downloadPercent: 0,
-			};
-			setUpdater(startingStatus);
-			setShowUpdateDialog(true);
-			const result = await installUpdate();
-			setUpdater(result);
-			if (result.installMode === "assisted" || result.requiresManualInstall) {
-				return;
-			}
-			setAgentStatus("unknown");
-			const deadline = Date.now() + 120_000;
-			while (Date.now() < deadline) {
-				await wait(1500);
-				try {
-					const response = await fetch("http://127.0.0.1:5757/health");
-					const health = await response.json();
-					if (response.ok && health.version === result.targetVersion) {
-						setUpdater({ ...result, state: "updated", currentVersion: result.targetVersion, updateAvailable: false, downloadPercent: 100 });
-						await wait(1200);
-						window.location.reload();
-						return;
-					}
-				} catch { /* Restart in progress. */ }
-				try {
-					const status = await getUpdaterStatus();
-					if (updateFailed(status)) {
-						setUpdater(status);
-						return;
-					}
-				} catch { /* Restart in progress. */ }
-			}
-			setUpdater({ ...result, state: "failed", error: "CRATOR did not reconnect in time. Reopen the CRATOR app to see the final update or rollback result." });
-		} catch (error: any) {
-			const message = error?.message || "Could not update CRATOR.";
-			if (installationStarted) {
-				setUpdater((previous) => previous ? { ...previous, state: "failed", error: message } : null);
-				setShowUpdateDialog(true);
-			} else {
-				window.alert(message);
-			}
-		} finally {
-			setUpdaterBusy(false);
-		}
-	};
+	const navButton = (entry: NavEntry) => (
+		<button
+			key={entry.key}
+			type="button"
+			className="nav-item"
+			aria-current={page === entry.key ? "page" : undefined}
+			onClick={() => navigate(entry.key)}
+			data-tip={prefs.sidebarCollapsed ? entry.label : undefined}
+			data-tip-side="right"
+		>
+			<span className="nav-icon">{entry.icon}</span>
+			<span className="nav-label">{entry.label}</span>
+			{entry.key === "results" && reviewCount > 0 && <span className="nav-count">{reviewCount}</span>}
+			<span className="nav-bubble" aria-hidden />
+		</button>
+	);
 
-	const acknowledgeUpdateResult = () => {
-		setShowUpdateDialog(false);
-		if (!updater || !updateFinished(updater) || updaterBusy) return;
-		// Terminal state is deliberately retained until the user has seen it.
-		// After acknowledgement, refresh the normal header action in the
-		// background without hiding a failure behind an automatic request.
-		void checkForUpdates()
-			.then(setUpdater)
-			.catch(() => void 0);
-	};
+	let content: ReactNode;
+	switch (page) {
+		case "results":
+			content = <ResultsPage route={route} />;
+			break;
+		case "evaluate":
+			content = <EvaluatePage route={route} />;
+			break;
+		case "templates":
+			content = <TemplatesPage route={route} />;
+			break;
+		case "tools":
+			content = <ToolsPage />;
+			break;
+		case "settings":
+			content = <SettingsPage />;
+			break;
+		default:
+			content = <ProcessPage route={route} />;
+	}
 
 	return (
-		<div className="app-shell" data-theme={theme} data-build={UI_BUILD_ID}>
-			{showUpdateDialog && updater && (() => {
-				const copy = updateDialogText(updater);
-				const determinate = updater.state === "downloading" || updater.state === "ready" || updater.state === "downloaded" || updater.state === "updated";
-				const percent = updater.state === "ready" || updater.state === "downloaded" || updater.state === "updated"
-					? 100
-					: Math.min(100, Math.max(0, Number(updater.downloadPercent) || 0));
-				return (
-					<div className="update-overlay" role="dialog" aria-modal="true" aria-labelledby="update-dialog-title" aria-describedby="update-dialog-stage">
-						<div className="update-dialog">
-							<h2 id="update-dialog-title">{copy.title}</h2>
-							<p className="update-stage" id="update-dialog-stage" aria-live="polite">{copy.stage}</p>
-							<div className={`update-progress-track${determinate ? "" : " indeterminate"}`} role="progressbar" aria-label="Update progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={determinate ? Math.round(percent) : undefined}>
-								<div className="update-progress-bar" style={determinate ? { width: `${percent}%` } : undefined} />
-							</div>
-							<p className="update-detail">{copy.detail}</p>
-							{updateFinished(updater) && (
-								<div className="update-dialog-actions">
-									<button className="secondary-button" type="button" onClick={acknowledgeUpdateResult}>Close</button>
-								</div>
-							)}
-						</div>
-					</div>
-				);
-			})()}
-			<header className="app-header">
-				<div className="app-header-inner">
-					<div className="brand-lockup">
-						<img
-							src="./icon.png"
-							alt="CRATOR"
-							className="brand-icon"
-						/>
-						<div className="brand-copy">
-							<h1>CRATOR</h1>
-							<p>OMR processing console</p>
-						</div>
-					</div>
-					<div className="header-actions">
-						{agentIsConnected && updater && (
-							<span className="version-label">Version {updater.currentVersion}</span>
-						)}
-						{agentIsConnected && updater && updater.supported !== false && (
-							<button className="secondary-button" onClick={onUpdater} disabled={updaterBusy || updater?.busy} type="button" title={updater?.error || updater?.message}>
-								{updaterBusy
-									? (updater?.state === "checking" ? "Checking..." : updater?.installMode === "assisted" ? "Downloading..." : "Updating...")
-									: updater?.updateAvailable
-										? `${updater.installMode === "assisted" ? "Download" : "Update to"} v${updater.latestVersion}`
-										: "Check for updates"}
-							</button>
-						)}
-						{agentIsConnected && updater?.platform === "macos" && updater.supported === false && (
-							<a className="secondary-button" href={MAC_ZIP_URL} download title="This older Mac build needs one manual app replacement before assisted updates are available.">
-								Download latest macOS
-							</a>
-						)}
-						<button className="theme-toggle" onClick={() => setTheme(nextTheme)} type="button">
-							{nextTheme === "light" ? "Light mode" : "Dark mode"}
-						</button>
-						{agentIsConnected && (
-							<button className="secondary-button exit-button" onClick={onExitCrator} type="button">
-								Exit CRATOR
-							</button>
-						)}
-						<span
-							className={
-								"agent-pill " +
-								(agentIsConnected
-									? "agent-pill-ok"
-									: "agent-pill-down")
-							}
-						>
-							Agent: {agentIsConnected ? "Connected" : "Not running"}
-						</span>
+		<div className={`app ${prefs.sidebarCollapsed ? "collapsed" : ""}`} data-build={UI_BUILD_ID}>
+			<aside className="sidebar">
+				<div className="brand">
+					<img src="./logo.png" alt="" />
+					<div className="brand-text col" style={{ gap: 0 }}>
+						<span className="brand-name">CRATOR</span>
+						<span className="brand-sub">OMR studio</span>
 					</div>
 				</div>
-			</header>
-			<main className="app-main">
-				{agentIsConnected ? (
-					<Run />
-				) : (
-					<div className="panel empty-agent-panel">
-						<div className="empty-agent-content">
-							<span className="state-chip state-error">Agent offline</span>
-							<div>
-								<h2>Start CRATOR on this computer</h2>
-								<p>
-									Download and run the local agent, then keep this page open.
-									The console reconnects automatically when the agent starts.
-								</p>
-							</div>
-							<div className="platform-downloads">
-								<div className={`platform-download-card${hostIsWindows ? " suggested" : ""}`}>
-									<strong>Windows</strong>
-									<a href={WINDOWS_ZIP_URL} className="primary-button" download>
-										Download Windows ZIP
-									</a>
-									<span>Extract the ZIP, then run CRATOR.exe.</span>
-								</div>
-								<div className={`platform-download-card${hostPlatform === "macos" ? " suggested" : ""}`}>
-									<strong>macOS</strong>
-									<a href={MAC_ZIP_URL} className="primary-button" download>
-										Download macOS ZIP
-									</a>
-									<span>Apple silicon only · macOS 26+. Extract, then open CRATOR.app.</span>
-								</div>
-							</div>
+				<nav className="nav" aria-label="Main">
+					{PRIMARY_NAV.map(navButton)}
+					<div className="nav-section-label">More</div>
+					{SECONDARY_NAV.map(navButton)}
+				</nav>
+				<div className="sidebar-footer">
+					<UpdaterControl onConnectionLost={() => setAgent("unknown")} />
+					<div className="row between">
+						<div className={`agent-status ${agent === "ok" ? "" : "down"}`}>
+							<span className="dot" aria-hidden />
+							<span className="hide-collapsed">{agent === "ok" ? "Agent connected" : "Connecting"}</span>
+						</div>
+						<div className="row" style={{ gap: 2 }}>
+							<IconButton label={theme === "dark" ? "Light theme" : "Dark theme"} size="sm" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} tipSide="top">
+								{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+							</IconButton>
+							<IconButton label="Exit CRATOR" size="sm" onClick={exit} className="hide-collapsed">
+								<Power size={15} />
+							</IconButton>
+							<IconButton label={prefs.sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} size="sm" onClick={() => setPrefs({ sidebarCollapsed: !prefs.sidebarCollapsed })}>
+								{prefs.sidebarCollapsed ? <CaretDoubleRight size={14} /> : <CaretDoubleLeft size={14} />}
+							</IconButton>
 						</div>
 					</div>
-				)}
-			</main>
+				</div>
+			</aside>
+			<main className="main">{content}</main>
+			<ToastStack />
 		</div>
 	);
 }
 
+function Offline() {
+	const platform = detectClientPlatform();
+	return (
+		<div className="offline">
+			<div className="offline-card">
+				<div className="row gap-3">
+					<img src="./logo.png" alt="" width={44} height={44} />
+					<div className="col" style={{ gap: 2 }}>
+						<h1>Start CRATOR on this computer</h1>
+						<p className="muted">The local CRATOR agent is not running. Download it, run it, and keep this page open. It reconnects automatically.</p>
+					</div>
+				</div>
+				<div className="download-grid">
+					<div className={`download-card ${platform === "windows" ? "suggested" : ""}`}>
+						<h2>Windows</h2>
+						<p className="small muted">Extract the ZIP, then run CRATOR.exe.</p>
+						<a className="btn primary" href={WINDOWS_ZIP_URL} download>
+							Download for Windows
+						</a>
+					</div>
+					<div className={`download-card ${platform === "macos" ? "suggested" : ""}`}>
+						<h2>macOS</h2>
+						<p className="small muted">Apple silicon only, macOS 26 or later. Extract, then open CRATOR.app.</p>
+						<a className="btn primary" href={MAC_ZIP_URL} download>
+							Download for macOS
+						</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	);
+}
+
+export function App() {
+	return (
+		<AppProvider>
+			<ConfirmProvider>
+				<Shell />
+			</ConfirmProvider>
+		</AppProvider>
+	);
+}

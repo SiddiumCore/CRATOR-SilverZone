@@ -8,8 +8,10 @@ export async function createSession(): Promise<string> {
 	return j.sessionId as string;
 }
 
-export async function startRun(sessionId: string, opts: { setLayout?: boolean; inputDirName?: string; outputDirName?: string; inputDirPath?: string; outputDirPath?: string; numThreads?: number; extractContactInfo?: boolean; contactInfoOnly?: boolean; infoThreads?: number; reserveForJpg?: boolean }) {
+export async function startRun(sessionId: string, opts: { templateId?: string; outputFormats?: string[]; setLayout?: boolean; inputDirName?: string; outputDirName?: string; inputDirPath?: string; outputDirPath?: string; numThreads?: number; extractContactInfo?: boolean; contactInfoOnly?: boolean; infoThreads?: number; reserveForJpg?: boolean }): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string }> {
 	const fd = new FormData();
+	if (opts.templateId) fd.append("templateId", opts.templateId);
+	if (opts.outputFormats?.length) fd.append("outputFormats", opts.outputFormats.join(","));
 	if (opts.setLayout) fd.append("setLayout", "true");
 	if (opts.inputDirName) fd.append("inputDirName", opts.inputDirName);
 	if (opts.outputDirName) fd.append("outputDirName", opts.outputDirName);
@@ -34,7 +36,26 @@ export async function startRun(sessionId: string, opts: { setLayout?: boolean; i
 
 export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string };
 export type ContactProgress = RunProgress & { enabled: boolean; failed: number };
-export type Status = { state: "idle" | "queued" | "running" | "done" | "error" | "stopped"; mode?: "omr" | "contact_only" | "combined"; omrState?: string | null; contactState?: string | null; outputs?: { path: string; type: string }[]; error?: string; warnings?: string[]; returnCode?: number; progress?: RunProgress; contactProgress?: ContactProgress; contactsMatched?: number; contactsMissing?: number };
+export type Status = {
+	state: "idle" | "queued" | "running" | "finalizing" | "stopping" | "done" | "error" | "stopped";
+	mode?: "omr" | "contact_only" | "combined";
+	omrState?: string | null;
+	contactState?: string | null;
+	outputs?: { path: string; type: string }[];
+	error?: string;
+	warnings?: string[];
+	returnCode?: number;
+	progress?: RunProgress;
+	contactProgress?: ContactProgress;
+	templateId?: string;
+	templateName?: string;
+	runDir?: string;
+	counts?: { total: number; ok: number; review: number; error: number };
+	rate?: number | null;
+	seconds?: number;
+	workers?: { processes: number; threadsPerProcess: number };
+	numThreads?: number;
+};
 export type CompressStatus = { state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped"; inputPath?: string; outputPath?: string; progress: RunProgress; messages: string[]; errors: string[] };
 export type RecentLogs = { lines: string[]; limit: number };
 export type FileMatchResult = {

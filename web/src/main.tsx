@@ -1,6 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import "./styles.css";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
+import "./styles/tokens.css";
+import "./styles/base.css";
+import "./styles/components.css";
+import "./styles/layout.css";
+import "./styles/viewer.css";
+import "./styles/pages.css";
+import "./styles/editor.css";
 import { App } from "./App";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
@@ -8,4 +16,3 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
 		<App />
 	</React.StrictMode>,
 );
-

@@ -1,0 +1,186 @@
+.viewer {
+	position: relative;
+	overflow: hidden;
+	background:
+		radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text-3) 22%, transparent) 1px, transparent 0) 0 0 / 18px 18px,
+		var(--surface-sunken);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	min-height: 0;
+	min-width: 0;
+}
+
+.viewer:active {
+	cursor: grabbing;
+}
+
+.viewer-stage {
+	position: absolute;
+	left: 0;
+	top: 0;
+	transform-origin: 0 0;
+	will-change: transform;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.06);
+	background: #fff;
+}
+
+.viewer-stage img {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	transition: opacity 200ms ease;
+	pointer-events: none;
+}
+
+.viewer-overlay {
+	position: absolute;
+	inset: 0;
+	overflow: visible;
+}
+
+.ov-bubble {
+	fill: none;
+	stroke: rgba(13, 116, 128, 0.32);
+}
+
+.ov-bubble.marked {
+	fill: rgba(13, 116, 128, 0.38);
+	stroke: #0d7480;
+}
+
+.ov-row,
+.ov-field {
+	fill: transparent;
+	stroke: transparent;
+	cursor: pointer;
+	transition: fill 120ms ease, stroke 120ms ease;
+}
+
+.ov-item:hover .ov-row,
+.ov-field:hover {
+	stroke: rgba(13, 116, 128, 0.55);
+	fill: rgba(13, 116, 128, 0.06);
+}
+
+.ov-row.issue,
+.ov-field.issue {
+	stroke: #c27c00;
+	fill: rgba(232, 160, 0, 0.14);
+}
+
+.ov-row.unclear,
+.ov-field.unclear {
+	stroke: #c27c00;
+	stroke-dasharray: 6 4;
+	fill: rgba(232, 160, 0, 0.08);
+}
+
+.ov-row.edited,
+.ov-field.edited {
+	stroke: #2c63ad;
+	fill: rgba(44, 99, 173, 0.1);
+}
+
+.ov-row.selected,
+.ov-field.selected {
+	stroke: #0d7480;
+	fill: rgba(13, 116, 128, 0.12);
+	stroke-width: 3.5;
+}
+
+.ov-zone {
+	fill: rgba(44, 99, 173, 0.06);
+	stroke: rgba(44, 99, 173, 0.7);
+	cursor: pointer;
+}
+
+.ov-zone.qr {
+	stroke: rgba(126, 72, 188, 0.75);
+	fill: rgba(126, 72, 188, 0.06);
+}
+
+.ov-zone.icr,
+.ov-zone.handwriting {
+	stroke: rgba(44, 122, 75, 0.75);
+	fill: rgba(44, 122, 75, 0.06);
+}
+
+.ov-zone.image {
+	stroke: rgba(102, 112, 123, 0.7);
+	fill: rgba(102, 112, 123, 0.05);
+}
+
+.ov-zone.issue {
+	stroke: #c27c00;
+	fill: rgba(232, 160, 0, 0.12);
+}
+
+.ov-zone.edited {
+	stroke: #2c63ad;
+}
+
+.ov-zone.selected {
+	stroke: #0d7480;
+	stroke-width: 3.5;
+}
+
+.ov-zone-label {
+	fill: #14181d;
+	font-family: var(--font-sans);
+	font-weight: 600;
+	paint-order: stroke;
+	stroke: rgba(255, 255, 255, 0.92);
+	stroke-width: 4px;
+	pointer-events: none;
+}
+
+.viewer-controls {
+	position: absolute;
+	right: var(--s-3);
+	bottom: var(--s-3);
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	box-shadow: var(--shadow-md);
+	cursor: default;
+}
+
+.viewer-zoom {
+	min-width: 44px;
+	text-align: center;
+	font-size: var(--text-xs);
+	color: var(--text-2);
+}
+
+.viewer-loading {
+	position: absolute;
+	top: var(--s-3);
+	left: var(--s-3);
+	padding: 6px;
+	border-radius: var(--radius-sm);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	color: var(--text-3);
+	display: grid;
+	place-items: center;
+}
+
+.viewer-banner {
+	position: absolute;
+	top: var(--s-3);
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 6px 12px;
+	border-radius: var(--radius-full);
+	background: var(--warning-soft);
+	color: var(--text);
+	font-size: var(--text-sm);
+	border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+	white-space: nowrap;
+}

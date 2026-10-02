@@ -1,0 +1,300 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowsIn, CornersOut, MagnifyingGlassMinus, MagnifyingGlassPlus } from "@phosphor-icons/react";
+import type { Issue, Overlay, OverlayField } from "../api/platform";
+import { IconButton, Spinner, useElementSize } from "../ui";
+
+export type ViewerFocus = { column: string; nonce: number } | null;
+
+/** Split an engine response ("AB", "PCB") into the option values that were marked. */
+export function parseMarked(response: string | undefined, options: string[]): Set<string> {
+	const marked = new Set<string>();
+	let rest = response ?? "";
+	if (!rest) return marked;
+	for (const option of options) {
+		if (option && rest.startsWith(option)) {
+			marked.add(option);
+			rest = rest.slice(option.length);
+		}
+	}
+	return marked;
+}
+
+type Props = {
+	imageUrl: string | null;
+	pageDimensions: [number, number];
+	overlay: Overlay;
+	marked?: Record<string, string>;
+	issues?: Issue[];
+	edited?: string[];
+	focus?: ViewerFocus;
+	selectedColumn?: string | null;
+	onSelectColumn?: (column: string) => void;
+	showAllBubbles?: boolean;
+	zoneValues?: Record<string, string>;
+	aligned?: boolean;
+	loading?: boolean;
+	minimal?: boolean;
+};
+
+type Transform = { scale: number; x: number; y: number };
+
+export function SheetViewer({
+	imageUrl,
+	pageDimensions,
+	overlay,
+	marked = {},
+	issues = [],
+	edited = [],
+	focus,
+	selectedColumn,
+	onSelectColumn,
+	showAllBubbles = true,
+	zoneValues = {},
+	aligned = true,
+	loading,
+	minimal,
+}: Props) {
+	const [containerRef, size] = useElementSize<HTMLDivElement>();
+	const [transform, setTransform] = useState<Transform>({ scale: 0.4, x: 0, y: 0 });
+	const [animate, setAnimate] = useState(false);
+	const [imageReady, setImageReady] = useState(false);
+	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
+	const [pageW, pageH] = pageDimensions;
+
+	const issueColumns = useMemo(() => {
+		const map = new Map<string, string>();
+		for (const item of issues) if (item.col) map.set(item.col, item.code);
+		return map;
+	}, [issues]);
+	const editedSet = useMemo(() => new Set(edited), [edited]);
+
+	const fit = useCallback(
+		(smooth = true) => {
+			if (!size.width || !size.height) return;
+			const scale = Math.min(size.width / pageW, size.height / pageH) * 0.97;
+			setAnimate(smooth);
+			setTransform({ scale, x: (size.width - pageW * scale) / 2, y: (size.height - pageH * scale) / 2 });
+		},
+		[size.width, size.height, pageW, pageH],
+	);
+
+	const zoomToRect = useCallback(
+		(rect: [number, number, number, number]) => {
+			if (!size.width || !size.height) return;
+			const [x, y, w, h] = rect;
+			const padW = Math.max(w * 1.5, 220);
+			const padH = Math.max(h * 1.8, 160);
+			const scale = Math.min(size.width / padW, size.height / padH, 3.2);
+			const centerX = x + w / 2;
+			const centerY = y + h / 2;
+			setAnimate(true);
+			setTransform({ scale, x: size.width / 2 - centerX * scale, y: size.height / 2 - centerY * scale });
+		},
+		[size.width, size.height],
+	);
+
+	useEffect(() => {
+		fit(false);
+	}, [size.width, size.height, pageW, pageH]); // eslint-disable-line react-hooks/exhaustive-deps
+
+	useEffect(() => setImageReady(false), [imageUrl]);
+
+	const columnRect = useCallback(
+		(column: string): [number, number, number, number] | null => {
+			for (const field of overlay.fields) {
+				if (field.joined && field.column === column) return field.rect;
+				for (const item of field.items) {
+					if (item.column === column && !field.joined) {
+						const xs = item.bubbles.map((b) => b.x);
+						const ys = item.bubbles.map((b) => b.y);
+						const x0 = Math.min(...xs);
+						const y0 = Math.min(...ys);
+						return [x0, y0, Math.max(...xs) - x0 + field.bubble[0], Math.max(...ys) - y0 + field.bubble[1]];
+					}
+				}
+			}
+			for (const zone of overlay.zones) if (zone.columns.includes(column)) return zone.rect;
+			return null;
+		},
+		[overlay],
+	);
+
+	useEffect(() => {
+		if (!focus) return;
+		const rect = columnRect(focus.column);
+		if (rect) zoomToRect(rect);
+	}, [focus, columnRect, zoomToRect]);
+
+	const zoomBy = (factor: number, cx = size.width / 2, cy = size.height / 2) => {
+		setAnimate(true);
+		setTransform((current) => {
+			const scale = Math.min(6, Math.max(0.08, current.scale * factor));
+			const ratio = scale / current.scale;
+			return { scale, x: cx - (cx - current.x) * ratio, y: cy - (cy - current.y) * ratio };
+		});
+	};
+
+	const onWheel = (event: React.WheelEvent) => {
+		const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+		const factor = Math.exp(-event.deltaY * 0.0016);
+		setAnimate(false);
+		setTransform((current) => {
+			const scale = Math.min(6, Math.max(0.08, current.scale * factor));
+			const ratio = scale / current.scale;
+			const cx = event.clientX - rect.left;
+			const cy = event.clientY - rect.top;
+			return { scale, x: cx - (cx - current.x) * ratio, y: cy - (cy - current.y) * ratio };
+		});
+	};
+
+	const onPointerDown = (event: React.PointerEvent) => {
+		if (event.button !== 0) return;
+		drag.current = { startX: event.clientX, startY: event.clientY, originX: transform.x, originY: transform.y, moved: false };
+	};
+	const onPointerMove = (event: React.PointerEvent) => {
+		const state = drag.current;
+		if (!state) return;
+		const dx = event.clientX - state.startX;
+		const dy = event.clientY - state.startY;
+		if (!state.moved && Math.hypot(dx, dy) < 4) return;
+		if (!state.moved) {
+			state.moved = true;
+			(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+		}
+		setAnimate(false);
+		setTransform((current) => ({ ...current, x: state.originX + dx, y: state.originY + dy }));
+	};
+	const onPointerUp = () => {
+		window.setTimeout(() => (drag.current = null), 0);
+	};
+
+	const strokeWidth = Math.max(1.2, 1.6 / transform.scale);
+	const fieldTone = (field: OverlayField, column: string) => {
+		if (editedSet.has(column)) return "edited";
+		const code = issueColumns.get(column);
+		if (code) return code === "low_conf" || code === "icr_low" ? "unclear" : "issue";
+		return field.role === "question" ? "question" : "info";
+	};
+
+	return (
+		<div className="viewer" ref={containerRef} onWheel={onWheel} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+			<div
+				className="viewer-stage"
+				style={{
+					width: pageW,
+					height: pageH,
+					transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
+					transition: animate ? "transform 320ms var(--ease-out)" : "none",
+				}}
+			>
+				{imageUrl && <img src={imageUrl} alt="Scanned sheet" draggable={false} width={pageW} height={pageH} onLoad={() => setImageReady(true)} style={{ opacity: imageReady ? 1 : 0 }} />}
+				{aligned && (
+					<svg className="viewer-overlay" viewBox={`0 0 ${pageW} ${pageH}`} width={pageW} height={pageH}>
+						{overlay.fields.map((field) => {
+							const [bw, bh] = field.bubble;
+							const fieldSelected = field.joined && selectedColumn === field.column;
+							return (
+								<g key={field.id}>
+									{field.joined && (
+										<rect
+											className={`ov-field ${fieldTone(field, field.column!)} ${fieldSelected ? "selected" : ""}`}
+											x={field.rect[0] - 4}
+											y={field.rect[1] - 4}
+											width={field.rect[2] + 8}
+											height={field.rect[3] + 8}
+											rx={6}
+											strokeWidth={strokeWidth}
+											onClick={() => !drag.current?.moved && onSelectColumn?.(field.column!)}
+										/>
+									)}
+									{field.items.map((item) => {
+										const options = item.bubbles.map((bubble) => bubble.value);
+										const chosen = parseMarked(marked[item.label], options);
+										const tone = fieldTone(field, item.column);
+										const selected = !field.joined && selectedColumn === item.column;
+										const xs = item.bubbles.map((b) => b.x);
+										const ys = item.bubbles.map((b) => b.y);
+										const x0 = Math.min(...xs) - 3;
+										const y0 = Math.min(...ys) - 3;
+										const w = Math.max(...xs) - Math.min(...xs) + bw + 6;
+										const h = Math.max(...ys) - Math.min(...ys) + bh + 6;
+										return (
+											<g key={item.label} className="ov-item" onClick={() => !drag.current?.moved && onSelectColumn?.(item.column)}>
+												{!field.joined && (
+													<rect className={`ov-row ${tone} ${selected ? "selected" : ""}`} x={x0} y={y0} width={w} height={h} rx={5} strokeWidth={strokeWidth} />
+												)}
+												{item.bubbles.map((bubble) => {
+													const isMarked = chosen.has(bubble.value);
+													if (!isMarked && !showAllBubbles) return null;
+													return (
+														<ellipse
+															key={bubble.value}
+															className={isMarked ? "ov-bubble marked" : "ov-bubble"}
+															cx={bubble.x + bw / 2}
+															cy={bubble.y + bh / 2}
+															rx={bw / 2}
+															ry={bh / 2}
+															strokeWidth={strokeWidth}
+														/>
+													);
+												})}
+											</g>
+										);
+									})}
+								</g>
+							);
+						})}
+						{overlay.zones.map((zone) => {
+							const tone = zone.columns.some((column) => editedSet.has(column)) ? "edited" : zone.columns.some((column) => issueColumns.has(column)) ? "issue" : "zone";
+							const selected = zone.columns.includes(selectedColumn ?? "");
+							const value = zone.columns.map((column) => zoneValues[column]).filter(Boolean).join(" · ");
+							return (
+								<g key={zone.id} onClick={() => !drag.current?.moved && onSelectColumn?.(zone.columns[0])}>
+									<rect className={`ov-zone ${zone.kind} ${tone} ${selected ? "selected" : ""}`} x={zone.rect[0]} y={zone.rect[1]} width={zone.rect[2]} height={zone.rect[3]} rx={6} strokeWidth={strokeWidth} />
+									{!minimal && (
+										<text className="ov-zone-label" x={zone.rect[0] + 6} y={zone.rect[1] - 6} fontSize={Math.max(14, 13 / transform.scale)}>
+											{zone.name}
+											{value ? `: ${value}` : ""}
+										</text>
+									)}
+								</g>
+							);
+						})}
+					</svg>
+				)}
+			</div>
+			{(loading || (imageUrl && !imageReady)) && (
+				<div className="viewer-loading">
+					<Spinner size={20} />
+				</div>
+			)}
+			{!aligned && imageUrl && <div className="viewer-banner">Alignment markers were not found on this sheet, so it is shown unaligned.</div>}
+			{!minimal && (
+				<div className="viewer-controls">
+					<IconButton label="Zoom out" size="sm" onClick={() => zoomBy(1 / 1.3)}>
+						<MagnifyingGlassMinus size={15} />
+					</IconButton>
+					<span className="viewer-zoom num">{Math.round(transform.scale * 100)}%</span>
+					<IconButton label="Zoom in" size="sm" onClick={() => zoomBy(1.3)}>
+						<MagnifyingGlassPlus size={15} />
+					</IconButton>
+					<IconButton label="Fit page" size="sm" onClick={() => fit(true)}>
+						<CornersOut size={15} />
+					</IconButton>
+					{selectedColumn && (
+						<IconButton
+							label="Zoom to selected field"
+							size="sm"
+							onClick={() => {
+								const rect = columnRect(selectedColumn);
+								if (rect) zoomToRect(rect);
+							}}
+						>
+							<ArrowsIn size={15} />
+						</IconButton>
+					)}
+				</div>
+			)}
+		</div>
+	);
+}
