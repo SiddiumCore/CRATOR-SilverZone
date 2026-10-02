@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
@@ -38,12 +39,13 @@ def has_run(output_dir: Path) -> bool:
     return (folder / "run.json").is_file() and (folder / "sheets.jsonl").is_file()
 
 
-def path_key(path: str) -> str:
-    try:
-        resolved = str(Path(path).resolve())
-    except OSError:
-        resolved = str(path)
-    return os.path.normcase(os.path.normpath(resolved))
+def path_key(path: object) -> str:
+    """Stable identity for a sheet path (symlinks, case and Unicode normalised)."""
+    raw = str(path or "").strip()
+    if not raw:
+        return ""
+    resolved = os.path.realpath(os.path.abspath(raw))
+    return unicodedata.normalize("NFC", os.path.normcase(os.path.normpath(resolved)))
 
 
 def _read_jsonl(path: Path) -> List[Dict[str, Any]]:

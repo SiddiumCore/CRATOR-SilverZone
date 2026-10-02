@@ -8,31 +8,38 @@
 """
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
 
-from src.entry import entry_point
-from src.logger import logger
-from src.standalone_contact import run_standalone_contact_extraction
-
+# Heavy modules (OpenCV, pandas, the OMR engine) are imported inside the
+# functions below. Worker processes spawned by the generic runner re-import
+# this module, so keeping its top level light makes each worker start fast.
 
 MIN_THREADS = 1
 MAX_THREADS = max(1, os.cpu_count() or 1)
+EXPORT_FORMATS = ("csv", "xlsx", "accdb")
+
+
+def _logger():
+    from src.logger import logger
+
+    return logger
 
 
 def normalize_num_threads(value):
     try:
         num_threads = int(value)
     except (TypeError, ValueError):
-        logger.warning(f"Invalid --numThreads value '{value}', using 4")
+        _logger().warning(f"Invalid --numThreads value '{value}', using 4")
         return 4
 
     if num_threads < MIN_THREADS:
-        logger.warning(f"--numThreads must be at least {MIN_THREADS}; using {MIN_THREADS}")
+        _logger().warning(f"--numThreads must be at least {MIN_THREADS}; using {MIN_THREADS}")
         return MIN_THREADS
     if num_threads > MAX_THREADS:
-        logger.warning(f"--numThreads must be at most {MAX_THREADS}; using {MAX_THREADS}")
+        _logger().warning(f"--numThreads must be at most {MAX_THREADS}; using {MAX_THREADS}")
         return MAX_THREADS
     return num_threads
 
@@ -41,11 +48,19 @@ def normalize_info_threads(value):
     try:
         return max(1, min(16, int(value)))
     except (TypeError, ValueError):
-        logger.warning(f"Invalid --infoThreads value '{value}', using 8")
+        _logger().warning(f"Invalid --infoThreads value '{value}', using 8")
         return 8
 
 
-def parse_args():
+def normalize_formats(value):
+    requested = [item.strip().lower() for item in str(value or "csv,xlsx").split(",") if item.strip()]
+    formats = [item for item in requested if item in EXPORT_FORMATS]
+    if "csv" not in formats:
+        formats.insert(0, "csv")
+    return formats
+
+
+def build_argument_parser():
     # construct the argument parse and parse the arguments
     argparser = argparse.ArgumentParser()
 
@@ -106,7 +121,7 @@ def parse_args():
         type=int,
         default=4,
         dest="num_threads",
-        help=f"Number of OMR threads (default: 4, range: 1-{MAX_THREADS})",
+        help=f"Number of OMR workers (default: 4, range: 1-{MAX_THREADS})",
     )
 
     argparser.add_argument(
@@ -122,7 +137,15 @@ def parse_args():
         required=False,
         dest="contact_info_only",
         action="store_true",
-        help="Extract contact information only; skip OMR bubble recognition.",
+        help="(legacy) Extract the Silverzone contact band only; skip OMR.",
+    )
+
+    argparser.add_argument(
+        "--handwritingOnly",
+        required=False,
+        dest="handwriting_only",
+        action="store_true",
+        help="Read the template's Gemini handwriting zones only; skip bubble reading.",
     )
 
     argparser.add_argument(
@@ -143,6 +166,38 @@ def parse_args():
     )
 
     argparser.add_argument(
+        "--generic",
+        required=False,
+        dest="generic",
+        action="store_true",
+        help="Use the generic-template runner (automatic for CRATOR templates).",
+    )
+
+    argparser.add_argument(
+        "--formats",
+        required=False,
+        dest="formats",
+        default="csv,xlsx",
+        help="Generic runner output formats: comma list of csv, xlsx, accdb.",
+    )
+
+    argparser.add_argument(
+        "--skipExport",
+        required=False,
+        dest="skip_export",
+        action="store_true",
+        help="Generic runner: write the run record only; the agent builds files later.",
+    )
+
+    argparser.add_argument(
+        "--resourceConfig",
+        required=False,
+        dest="resource_config",
+        default=None,
+        help="Tuning config used when the template folder has no config.json.",
+    )
+
+    argparser.add_argument(
         "--template",
         "--template-main",
         "--templateMain",
@@ -158,7 +213,7 @@ def parse_args():
         required=False,
         dest="template_path_default",
         default=str(Path("templates") / "default" / "template.json"),
-        help="Path to the default/no-marker template JSON.",
+        help="Path to the default/no-marker template JSON (legacy runs only).",
     )
 
     argparser.add_argument(
@@ -167,31 +222,57 @@ def parse_args():
         required=False,
         dest="template_name",
         default="Main",
-        help="Name written to the Template Used column in single-template mode.",
+        help="Name written to the Template Used column in legacy single-template mode.",
     )
+    return argparser
 
+
+def parse_args(argv=None):
+    argparser = build_argument_parser()
     (
         args,
         unknown,
-    ) = argparser.parse_known_args()
+    ) = argparser.parse_known_args(argv)
 
     args = vars(args)
 
     if len(unknown) > 0:
-        logger.warning(f"\nError: Unknown arguments: {unknown}", unknown)
+        _logger().warning(f"\nError: Unknown arguments: {unknown}", unknown)
         argparser.print_help()
         sys.exit(11)
     args["num_threads"] = normalize_num_threads(args.get("num_threads", 4))
     args["info_threads"] = normalize_info_threads(args.get("info_threads", 8))
+    args["formats"] = normalize_formats(args.get("formats"))
     return args
+
+
+def template_is_generic(template_path):
+    try:
+        with open(template_path, "r", encoding="utf-8") as handle:
+            return "crator" in json.load(handle)
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def entry_point_for_args(args):
     if args["debug"] is True:
         # Disable tracebacks
         sys.tracebacklimit = 0
+    use_generic = (args.get("generic") or template_is_generic(args["template_path"])) and not args.get("setLayout")
     for root in args["input_paths"]:
-        if args.get("contact_info_only"):
+        if args.get("handwriting_only"):
+            from src.generic.handwriting import run_handwriting_extraction
+
+            run_handwriting_extraction(
+                input_dir=Path(root),
+                output_dir=Path(args["output_dir"]),
+                template_path=Path(args["template_path"]),
+                info_threads=normalize_info_threads(args.get("info_threads", 8)),
+                resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
+            )
+        elif args.get("contact_info_only"):
+            from src.standalone_contact import run_standalone_contact_extraction
+
             run_standalone_contact_extraction(
                 input_dir=Path(root),
                 output_dir=Path(args["output_dir"]),
@@ -200,7 +281,24 @@ def entry_point_for_args(args):
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 skip_access_export=bool(args.get("skip_access_export")),
             )
+        elif use_generic:
+            from src.generic.runner import run_generic
+
+            formats = list(args.get("formats") or ["csv", "xlsx"])
+            if args.get("skip_access_export") and "accdb" in formats:
+                formats.remove("accdb")
+            run_generic(
+                Path(root),
+                Path(args["output_dir"]),
+                Path(args["template_path"]),
+                num_threads=normalize_num_threads(args.get("num_threads", 4)),
+                resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
+                export_formats=formats,
+                skip_export=bool(args.get("skip_export")),
+            )
         else:
+            from src.entry import entry_point
+
             entry_point(
                 Path(root),
                 args,
@@ -209,5 +307,10 @@ def entry_point_for_args(args):
 
 
 if __name__ == "__main__":
+    # Must run before anything else so packaged (frozen) worker processes
+    # started by the generic runner's process pool dispatch correctly.
+    import multiprocessing
+
+    multiprocessing.freeze_support()
     args = parse_args()
     entry_point_for_args(args)

@@ -1,0 +1,362 @@
+"""Gemini handwriting extraction for a template's handwriting zones.
+
+Runs as its own process (``main.py --handwritingOnly``) so bubble reading never
+waits for the network. For each sheet it aligns the page with the template,
+cuts every Gemini handwriting zone from the ORIGINAL scan (sharp crops, minimal
+image bytes), and sends one request per sheet whose JSON schema has exactly the
+zone outputs as keys. Results are checkpointed per sheet so an interrupted run
+resumes without re-paying for completed sheets.
+
+Output (in ``output_dir``)::
+
+    handwriting.jsonl              final rows {"path","rel","values","uncertain","error"}
+    handwriting.checkpoint.jsonl   append-only attempt log (last attempt wins)
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import random
+import re
+import threading
+import time
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+import cv2
+import numpy as np
+
+from src.generic import geometry
+from src.generic.fields import compile_template
+from src.generic.runner import (
+    build_tuning_config,
+    discover_sheets,
+    emit,
+    generic_crop_is_valid,
+    load_template_document,
+)
+from src.generic.zones import crop_zone
+
+GEMINI_MODEL = "gemini-3.1-flash-lite"
+FINAL_FILE = "handwriting.jsonl"
+CHECKPOINT_FILE = "handwriting.checkpoint.jsonl"
+MAX_ZONE_SIDE = 1400
+
+_PROMPT = """You are reading handwritten or typed entries on a scanned paper form.
+Each image below is one labelled zone of the same sheet. Return the requested
+values as JSON using exactly the given keys.
+
+Rules:
+- Read only what is written in the zones. Do not invent, infer, autocorrect or complete anything.
+- Return an empty string for a value that is blank or that you cannot read confidently.
+- Preserve digits exactly, including leading zeros and a leading + sign.
+- Ignore printed labels, instructions, box borders and guide lines.
+- List the keys whose values were hard to read in "uncertain_fields".
+"""
+
+
+class HandwritingError(RuntimeError):
+    """A safe extraction failure (never contains the API key)."""
+
+
+def gemini_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [
+        zone
+        for zone in (meta or {}).get("zones", [])
+        if zone.get("kind") == "handwriting" and zone.get("engine", "gemini") == "gemini"
+    ]
+
+
+def _json_key(name: str, used: set) -> str:
+    base = re.sub(r"[^a-z0-9_]+", "_", unicodedata.normalize("NFKD", name).lower()).strip("_") or "value"
+    if base[0].isdigit():
+        base = f"v_{base}"
+    key = base[:48]
+    index = 2
+    while key in used:
+        key = f"{base[:44]}_{index}"
+        index += 1
+    used.add(key)
+    return key
+
+
+def build_request_plan(zones: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], Dict[str, Any], str]:
+    """Return (json_key -> output name, response schema, zone description text)."""
+    used: set = set()
+    key_to_name: Dict[str, str] = {}
+    properties: Dict[str, Any] = {}
+    lines = []
+    for zone_index, zone in enumerate(zones, start=1):
+        outputs = zone.get("outputs") or [{"name": zone["name"], "hint": ""}]
+        described = []
+        for output in outputs:
+            key = _json_key(output["name"], used)
+            key_to_name[key] = output["name"]
+            properties[key] = {"type": "string"}
+            hint = f" ({output['hint']})" if output.get("hint") else ""
+            described.append(f'"{key}"{hint}')
+        lines.append(f"Image {zone_index} - zone '{zone['name']}': " + ", ".join(described))
+    properties["uncertain_fields"] = {"type": "array", "items": {"type": "string"}}
+    schema = {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties.keys()),
+        "additionalProperties": False,
+    }
+    return key_to_name, schema, "\n".join(lines)
+
+
+def _clean(value: Any, limit: int = 320) -> str:
+    if value is None:
+        return ""
+    text = " ".join(str(value).replace("\x00", "").split()).strip()
+    return text[:limit]
+
+
+class GeminiZoneExtractor:
+    def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2):
+        api_key = (api_key or "").strip()
+        if not api_key:
+            raise HandwritingError("Gemini API key is not configured")
+        self._api_key = api_key
+        self.model = model
+        self.zones = list(zones)
+        self.timeout_seconds = max(5.0, float(timeout_seconds))
+        self.max_retries = max(0, int(max_retries))
+        self.key_to_name, self.schema, self.zone_text = build_request_plan(self.zones)
+
+    def _payload(self, crops: Sequence[np.ndarray]) -> bytes:
+        parts: List[Dict[str, Any]] = [{"text": _PROMPT + "\nZones and keys:\n" + self.zone_text}]
+        for index, crop in enumerate(crops, start=1):
+            ok, encoded = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+            if not ok:
+                raise HandwritingError("Could not encode a zone image")
+            parts.append({"text": f"Image {index}:"})
+            parts.append({"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(encoded.tobytes()).decode("ascii")}})
+        payload = {
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {
+                "temperature": 0,
+                "maxOutputTokens": 128 + 96 * len(self.key_to_name),
+                "responseMimeType": "application/json",
+                "responseJsonSchema": self.schema,
+            },
+        }
+        return json.dumps(payload, separators=(",", ":")).encode("utf-8")
+
+    def parse(self, body: bytes) -> Tuple[Dict[str, str], List[str]]:
+        try:
+            envelope = json.loads(body.decode("utf-8"))
+            parts = (envelope.get("candidates") or [])[0]["content"]["parts"]
+            text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+            if text.startswith("```"):
+                text = text.strip("`").strip()
+                if text.lower().startswith("json"):
+                    text = text[4:].strip()
+            payload = json.loads(text)
+        except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            raise HandwritingError("Gemini returned an unreadable response") from exc
+        if not isinstance(payload, dict):
+            raise HandwritingError("Gemini returned a non-object response")
+        values = {name: _clean(payload.get(key)) for key, name in self.key_to_name.items()}
+        uncertain = []
+        for item in payload.get("uncertain_fields") or []:
+            name = self.key_to_name.get(_clean(item, 60))
+            if name:
+                uncertain.append(name)
+        return values, uncertain
+
+    def extract(self, crops: Sequence[np.ndarray]) -> Tuple[Dict[str, str], List[str]]:
+        body = self._payload(crops)
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
+        retryable = {408, 429, 500, 502, 503, 504}
+        for attempt in range(self.max_retries + 1):
+            request = Request(endpoint, data=body, method="POST", headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key})
+            try:
+                with urlopen(request, timeout=self.timeout_seconds) as response:
+                    return self.parse(response.read())
+            except HTTPError as exc:
+                if exc.code not in retryable or attempt >= self.max_retries:
+                    raise HandwritingError(f"Gemini request failed with HTTP {exc.code}") from exc
+            except (TimeoutError, URLError) as exc:
+                if attempt >= self.max_retries:
+                    raise HandwritingError("Gemini request timed out or was unavailable") from exc
+            time.sleep(min(8.0, 2.0 ** attempt) + random.uniform(0.0, 0.35))
+        raise HandwritingError("Gemini extraction failed")
+
+
+from src.generic.runstore import path_key as _path_key
+
+
+def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
+    """Last attempt per sheet wins; only error-free attempts count as done."""
+    latest: Dict[str, Dict[str, Any]] = {}
+    if not path.is_file():
+        return latest
+    for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        try:
+            row = json.loads(line)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(row, dict) and row.get("path"):
+            latest[_path_key(row["path"])] = row
+    return {key: row for key, row in latest.items() if not str(row.get("error") or "").strip()}
+
+
+class _Aligner:
+    """Per-thread template copies for aligning sheets before cropping zones."""
+
+    def __init__(self, snapshot_path: Path, template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path]):
+        self.snapshot_path = snapshot_path
+        self.config = build_tuning_config(template_dir, document, resource_config)
+        self.page_dimensions = [int(document["pageDimensions"][0]), int(document["pageDimensions"][1])]
+        self.meta = document.get("crator") or {}
+        self.uses_markers = any(p.get("name") == "CropOnMarkers" for p in document.get("preProcessors", []))
+        self.legacy = self.meta.get("validation") == "legacy"
+        self._local = threading.local()
+
+    def template(self):
+        template = getattr(self._local, "template", None)
+        if template is None:
+            from src.template import Template
+
+            template = Template(self.snapshot_path, self.config)
+            self._local.template = template
+        return template
+
+    def crops(self, path: Path, zones: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
+        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        if image is None:
+            raise HandwritingError("Image could not be opened")
+        template = self.template()
+        context: Dict[str, Any] = {}
+        aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
+        if aligned is not None and self.uses_markers:
+            if self.legacy:
+                from src.entry import is_valid_crop
+
+                valid = is_valid_crop(aligned)
+            else:
+                centres = None
+                for processor in template.pre_processors:
+                    centres = getattr(processor, "last_marker_centres", None) or centres
+                valid = generic_crop_is_valid(aligned, self.page_dimensions, centres)
+            if not valid:
+                aligned = None
+        if aligned is None or "matrix" not in context:
+            raise HandwritingError("Alignment markers not found")
+        page_matrix = geometry.original_to_page(context["matrix"], context["aligned_shape"], self.page_dimensions)
+        page_to_original = geometry.invert(page_matrix)
+        if page_to_original is None:
+            raise HandwritingError("Alignment failed")
+        return [crop_zone(image, page_to_original, zone, self.page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+
+
+def run_handwriting_extraction(
+    input_dir: Path,
+    output_dir: Path,
+    template_path: Path,
+    info_threads: int = 8,
+    resource_config: Optional[Path] = None,
+    extractor: Optional[GeminiZoneExtractor] = None,
+) -> Dict[str, Any]:
+    input_dir = Path(input_dir).resolve()
+    output_dir = Path(output_dir).resolve()
+    template_path = Path(template_path).resolve()
+    if not input_dir.is_dir():
+        raise FileNotFoundError(f"Input folder does not exist: {input_dir}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    document = compile_template(load_template_document(template_path))
+    zones = gemini_zones(document.get("crator"))
+    final_path = output_dir / FINAL_FILE
+    checkpoint_path = output_dir / CHECKPOINT_FILE
+    if not zones:
+        final_path.write_text("", encoding="utf-8")
+        emit("CRATOR_STAGE status=complete message=No handwriting zones in this template")
+        return {"total": 0, "failed": 0}
+
+    if extractor is None:
+        extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
+
+    snapshot_dir = output_dir / "handwriting_template"
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    for item in template_path.parent.iterdir():
+        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+            (snapshot_dir / item.name).write_bytes(item.read_bytes())
+    snapshot_path = snapshot_dir / "template.json"
+    snapshot_path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
+
+    sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
+    total = len(sheets)
+    done = load_checkpoint(checkpoint_path)
+    workers = max(1, min(16, int(info_threads or 8)))
+    lock = threading.Lock()
+    counters = {"processed": 0, "failed": 0}
+    results: Dict[str, Dict[str, Any]] = {}
+    for path in sheets:
+        key = _path_key(path)
+        if key in done:
+            results[key] = done[key]
+            counters["processed"] += 1
+
+    def progress(status: str, file_name: str = "") -> None:
+        event = (
+            f"CRATOR_CONTACT_PROGRESS processed={counters['processed']} total={total} "
+            f"failed={counters['failed']} status={status}"
+        )
+        if file_name:
+            event += f" file={file_name}"
+        emit(event)
+
+    emit("CRATOR_STAGE status=extracting_contact_info message=Reading handwriting with Gemini")
+    progress("start")
+
+    def work(path: Path) -> Dict[str, Any]:
+        try:
+            relative = str(path.relative_to(input_dir)).replace("\\", "/")
+        except ValueError:
+            relative = path.name
+        row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "error": ""}
+        try:
+            crops = aligner.crops(path, zones)
+            values, uncertain = extractor.extract(crops)
+            row["values"], row["uncertain"] = values, uncertain
+        except HandwritingError as exc:
+            row["error"] = str(exc)[:200]
+        except Exception:
+            row["error"] = "Unexpected handwriting extraction failure"
+        return row
+
+    pending = [path for path in sheets if _path_key(path) not in results]
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
+        futures = {executor.submit(work, path): path for path in pending}
+        for future in as_completed(futures):
+            path = futures[future]
+            row = future.result()
+            with lock:
+                with checkpoint_path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                results[_path_key(path)] = row
+                counters["processed"] += 1
+                if row["error"]:
+                    counters["failed"] += 1
+                progress("error" if row["error"] else "success", path.name)
+
+    ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
+    temp = final_path.with_suffix(".jsonl.tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in ordered:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(temp, final_path)
+    emit("CRATOR_STAGE status=complete message=Handwriting extraction finished")
+    return {"total": total, "failed": counters["failed"]}

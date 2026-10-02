@@ -2,8 +2,8 @@
 
 Zones are cut from the original scan (see ``geometry.warp_page_rect``), so the
 decoder sees a small, sharp crop instead of the whole page. zxing-cpp is the
-primary reader (fast, reentrant, every common 1D/2D symbology); pyzbar is a
-serialized fallback for the rare crop zxing-cpp rejects.
+reader (fast, releases the GIL, every common 1D/2D symbology). pyzbar is used
+only if zxing-cpp cannot be imported.
 """
 
 from __future__ import annotations
@@ -103,12 +103,14 @@ def _formats_for(zone: Dict[str, Any]):
     return formats
 
 
-def _zxing_read(crop: np.ndarray, formats) -> List[Dict[str, str]]:
+def _zxing_read(crop: np.ndarray, formats, binarizer: Optional[str] = None) -> List[Dict[str, str]]:
     if not _ZXING_AVAILABLE:
         return []
-    kwargs = {"try_rotate": True, "try_downscale": True}
+    kwargs: Dict[str, Any] = {"try_rotate": True, "try_downscale": True}
     if formats is not None:
         kwargs["formats"] = formats
+    if binarizer:
+        kwargs["binarizer"] = getattr(zxingcpp.Binarizer, binarizer)
     try:
         results = zxingcpp.read_barcodes(crop, **kwargs)
     except Exception:
@@ -164,19 +166,37 @@ def _pyzbar_read(crop: np.ndarray, zone: Dict[str, Any]) -> List[Dict[str, str]]
     return decoded
 
 
+def _has_ink(crop: np.ndarray) -> bool:
+    """Cheap emptiness test: a printed code always has a lot of dark pixels."""
+    if crop.size == 0:
+        return False
+    sample = crop[:: max(1, crop.shape[0] // 64), :: max(1, crop.shape[1] // 128)]
+    # Relative to the local paper tone, so faint grey or coloured prints count.
+    background = float(np.median(sample))
+    return float(np.mean(sample < background - 45)) >= 0.02
+
+
 def decode_zone_crop(crop: np.ndarray, zone: Dict[str, Any]) -> Dict[str, Any]:
-    """Decode one zone crop; returns {"v", "fmt", "ok"}."""
+    """Decode one zone crop; returns {"v", "fmt", "ok"}.
+
+    zxing-cpp with explicit formats, then one retry on a 2x cubic upscale
+    (recovers most soft/small codes) and, for 2D symbols, a global-histogram
+    binarizer pass. Measured: pyzbar recovers nothing zxing-cpp misses, so it
+    is not used here (it also serialises behind a lock).
+    """
     if crop.ndim == 3:
         crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    if not _has_ink(crop):
+        return {"v": "", "fmt": "", "ok": False}
     formats = _formats_for(zone)
     found = _zxing_read(crop, formats)
-    if not found:
-        # Small or soft codes: a 2x upscale gives the binarizer cleaner edges.
-        height, width = crop.shape[:2]
-        if max(height, width) < 900:
-            upscaled = cv2.resize(crop, (width * 2, height * 2), interpolation=cv2.INTER_CUBIC)
-            found = _zxing_read(upscaled, formats)
-    if not found:
+    height, width = crop.shape[:2]
+    if not found and max(height, width) < 1000:
+        upscaled = cv2.resize(crop, (width * 2, height * 2), interpolation=cv2.INTER_CUBIC)
+        found = _zxing_read(upscaled, formats)
+    if not found and (zone["kind"] == "qr" or str(zone.get("symbology") or "any") in ("any", "datamatrix", "pdf417", "aztec")):
+        found = _zxing_read(crop, formats, binarizer="GlobalHistogram")
+    if not found and not _ZXING_AVAILABLE:
         found = _pyzbar_read(crop, zone)
     if not found:
         return {"v": "", "fmt": "", "ok": False}

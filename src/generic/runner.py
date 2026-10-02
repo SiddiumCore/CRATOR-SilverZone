@@ -249,6 +249,15 @@ class SheetProcessor:
         for pre_processor in main_template.pre_processors:
             self.exclude.extend(str(item) for item in pre_processor.exclude_files())
         self.columns = output_columns(self.meta) if self.meta is not None else list(main_template.output_columns)
+        self.raw_labels: List[str] = []
+        if self.meta is not None:
+            from src.generic.fields import engine_labels
+
+            for field in self.meta.get("fields", []):
+                if field.get("join") is not None:
+                    self.raw_labels.extend(engine_labels(field))
+            for group in self.meta.get("groups", []):
+                self.raw_labels.extend(group["labels"])
 
     def template(self):
         template = getattr(self._local, "template", None)
@@ -361,16 +370,22 @@ class SheetProcessor:
 
         if self.meta is not None:
             values, problems, light = assemble_values(self.meta, response, stats, zone_results)
+            # Joined grids (roll/name/date) and legacy groups only keep their
+            # assembled value in ``values``; keep the per-column reads for the
+            # review overlay and reviewer corrections.
+            raw = {label: response.get(label, "") for label in self.raw_labels}
         else:
             values = legacy_values(template, response)
             problems = [issue("", "multi")] if multi_marked else []
             light = []
+            raw = {}
         record = self._record(
             index,
             path,
             status=sheet_status(problems),
             issues=problems,
             values=values,
+            raw=raw,
             stats={label: [int(v[0]), float(v[1]), 1 if v[2] else 0] for label, v in stats.items()},
             zones={key: {k: v for k, v in result.items() if k in ("v", "fmt", "ok", "low")} for key, result in zone_results.items()},
             light=light,

@@ -19,9 +19,17 @@ import tempfile
 import re
 import signal
 
+from types import SimpleNamespace
+
+from .api import build_api_router
 from .config import AgentConfig, ensure_directories
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
+from .jobs import JobManager
+from .registry import RunRegistry
 from .session_store import InMemorySessionStore
+from src.generic.fields import TemplateModelError, compile_template
+from src.generic.library import TemplateLibrary
+from src.generic.runstore import has_run as runstore_has_run
 from .updater import MacUpdateManager, UpdateError, UpdateManager
 from .version import APP_ID, APP_VERSION
 from src.contact_merge import merge_omr_and_contact_results
@@ -554,6 +562,12 @@ def create_app() -> FastAPI:
 	)
 
 	session_store = InMemorySessionStore()
+	jobs = JobManager()
+	template_library = TemplateLibrary(resource_path("templates", "library"))
+	run_registry = RunRegistry()
+	app.state.jobs = jobs
+	app.state.template_library = template_library
+	app.state.run_registry = run_registry
 	processes: Dict[str, Dict[str, Any]] = {}
 	processes_lock = threading.Lock()
 	compress_jobs: Dict[str, Dict[str, Any]] = {}
@@ -650,6 +664,18 @@ def create_app() -> FastAPI:
 				if current and current.get("reservation") is reservation:
 					processes.pop(session_id, None)
 
+	def kill_windows_process_tree(pid: int) -> None:
+		"""The generic runner owns a worker-process pool; stop the whole tree."""
+		try:
+			subprocess.run(
+				["taskkill", "/PID", str(int(pid)), "/T", "/F"],
+				capture_output=True,
+				timeout=10,
+				creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+			)
+		except Exception:
+			pass
+
 	def terminate_child(proc: Any, wait_for_exit: bool = True) -> None:
 		if not proc or proc.poll() is not None:
 			return
@@ -657,8 +683,13 @@ def create_app() -> FastAPI:
 		def signal_process_tree(sig: int) -> None:
 			if sys.platform == "darwin":
 				# Workers are session leaders on macOS, so this also stops transient
-				# descendants such as the Java/Jackcess Access exporter.
+				# descendants such as the Java/Jackcess Access exporter and the
+				# generic runner's worker-process pool.
 				os.killpg(proc.pid, sig)
+			elif os.name == "nt":
+				kill_windows_process_tree(proc.pid)
+				if proc.poll() is None:
+					proc.kill()
 			elif sig == signal.SIGTERM:
 				proc.terminate()
 			else:
@@ -688,6 +719,7 @@ def create_app() -> FastAPI:
 			if shutdown_cleanup_complete.is_set():
 				return
 			try:
+				jobs.cancel_all()
 				with compress_jobs_lock:
 					compress_jobs_snapshot = list(compress_jobs.values())
 					for job in compress_jobs_snapshot:
@@ -768,6 +800,8 @@ def create_app() -> FastAPI:
 		threading.Thread(target=shutdown_worker, daemon=True).start()
 
 	def updater_has_active_work() -> bool:
+		if jobs.active():
+			return True
 		with processes_lock:
 			if any(process_record_is_active(proc_info) for proc_info in processes.values()):
 				return True
@@ -990,22 +1024,11 @@ public static class ModernFolderPicker
 		return lines[-1] if lines else ""
 
 	def count_omr_input_files(input_dir: Path) -> int:
-		total = 0
-		for root, directory_names, file_names in os.walk(input_dir):
-			directory_names[:] = [
-				name
-				for name in directory_names
-				if not is_macos_system_directory_name(name)
-			]
-			for file_name in file_names:
-				if is_macos_metadata_file_name(file_name):
-					continue
-				path = Path(root) / file_name
-				if path.name.lower() == "omr_marker.jpg":
-					continue
-				if path.suffix.lower() in omr_image_extensions:
-					total += 1
-		return total
+		# Same discovery rules as the generic runner so the progress total
+		# matches the sheets it actually reads.
+		from src.generic.runner import discover_sheets
+
+		return len(discover_sheets(input_dir))
 
 	def cleanup_old_session_dirs(max_age_seconds: int = 7 * 24 * 60 * 60) -> None:
 		now = time.time()
@@ -1924,24 +1947,94 @@ public static class ModernFolderPicker
 	):
 		return render_template_preview(content, kind, inputDirPath)
 
+	def worker_base_command() -> List[str]:
+		"""How to launch a CRATOR worker: packaged runner or source main.py."""
+		if getattr(sys, "frozen", False):
+			if os.environ.get("CRATOR_RUNNER_MODE") == "same-executable":
+				return [str(Path(sys.executable).resolve()), "--crator-worker"]
+			for candidate in (project_root / "CRATORRunner.exe", project_root / "CRATORRunner"):
+				if candidate.exists():
+					return [str(candidate)]
+		main_py = resource_path("main.py")
+		if not main_py.exists():
+			raise HTTPException(status_code=500, detail=f"main.py not found at {main_py}")
+		return [sys.executable, str(main_py)]
+
+	def parse_output_formats(value: Optional[str]) -> List[str]:
+		requested = [item.strip().lower() for item in str(value or "csv,xlsx").split(",") if item.strip()]
+		formats = [item for item in ("csv", "xlsx", "accdb") if item in requested]
+		if "csv" not in formats:
+			formats.insert(0, "csv")
+		return formats
+
+	def gemini_handwriting_zones(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+		meta = document.get("crator") or {}
+		return [
+			zone
+			for zone in meta.get("zones", [])
+			if zone.get("kind") == "handwriting" and zone.get("engine", "gemini") == "gemini"
+		]
+
+	def read_run_counts(outputs_dir: Path) -> Dict[str, Any]:
+		try:
+			summary = json.loads((outputs_dir / ".crator" / "run.json").read_text(encoding="utf-8"))
+		except Exception:
+			return {}
+		return {
+			"counts": summary.get("counts"),
+			"rate": summary.get("sheetsPerMinute"),
+			"seconds": summary.get("seconds"),
+			"workers": summary.get("workers"),
+		}
+
 	@app.post("/session/{session_id}/run")
 	def start_run(
 		session_id: str,
 		request: Request,
+		templateId: Optional[str] = Form(default=None),
 		setLayout: bool = Form(default=False),
 		inputDirName: Optional[str] = Form(default=None),
 		outputDirName: Optional[str] = Form(default=None),
 		inputDirPath: Optional[str] = Form(default=None),
 		outputDirPath: Optional[str] = Form(default=None),
-		numThreads: Optional[int] = Form(default=4),
+		numThreads: Optional[int] = Form(default=None),
 		extractContactInfo: bool = Form(default=False),
 		contactInfoOnly: bool = Form(default=False),
 		infoThreads: Optional[int] = Form(default=8),
 		reserveForJpg: bool = Form(default=False),
+		outputFormats: Optional[str] = Form(default=None),
 	):
 		info = session_store.get(session_id)
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")
+		if setLayout:
+			raise HTTPException(
+				status_code=400,
+				detail="Layout checks moved to Templates > Test on sample sheets.",
+			)
+		if contactInfoOnly:
+			raise HTTPException(
+				status_code=400,
+				detail="To read handwriting for sheets that were already processed, open the run in Results and choose Read handwriting.",
+			)
+
+		template_id = (templateId or "silverzone-olympiad").strip()
+		try:
+			template_path = template_library.template_path(template_id)
+			template_library.validate_with_engine(template_id)
+			document = compile_template(json.loads(template_path.read_text(encoding="utf-8")))
+		except FileNotFoundError:
+			raise HTTPException(status_code=400, detail=f"Template '{template_id}' was not found. Choose a template first.") from None
+		except TemplateModelError as exc:
+			raise HTTPException(status_code=400, detail=str(exc)) from None
+		except Exception as exc:
+			raise HTTPException(status_code=400, detail=f"Template cannot be used: {exc}") from None
+		meta = document.get("crator") or {}
+		if not document.get("fieldBlocks") and not meta.get("zones"):
+			raise HTTPException(
+				status_code=400,
+				detail="This template has no fields or zones yet. Add them in the Templates screen first.",
+			)
 
 		# Determine input directory
 		if inputDirPath:
@@ -1950,7 +2043,6 @@ public static class ModernFolderPicker
 		elif info.selected_input_dir:
 			inputs_dir = info.selected_input_dir
 		else:
-			# No input chosen explicitly: ask user to pick one
 			raise HTTPException(status_code=400, detail="No input folder selected. Please pick an input folder before running.")
 
 		# Determine output directory
@@ -1958,146 +2050,50 @@ public static class ModernFolderPicker
 			outputs_dir = Path(outputDirPath)
 			info.selected_output_dir = outputs_dir
 		elif outputDirName:
-			# Default to system Downloads/<outputDirName or 'CRATOR-Outputs'>
 			outputs_dir = default_omr_output_dir(outputDirName)
 		elif info.selected_output_dir:
 			outputs_dir = info.selected_output_dir
 		else:
 			outputs_dir = default_omr_output_dir()
 
-		if contactInfoOnly:
-			extractContactInfo = True
-		elif setLayout:
-			# The underlying CLI treats layout calibration as a read-only preview
-			# run.  Do not launch or require Gemini for a run that produces no rows.
-			extractContactInfo = False
-
+		handwriting_zones = gemini_handwriting_zones(document)
+		combined_mode = bool(extractContactInfo and handwriting_zones)
 		num_threads, cpu_budget = clamp_omr_threads(
 			numThreads,
-			gemini_enabled=extractContactInfo,
+			gemini_enabled=combined_mode,
 			jpg_enabled=reserveForJpg,
 		)
 		info_threads = clamp_info_threads(infoThreads)
+		formats = parse_output_formats(outputFormats)
 		gemini_api_key = ""
-		if extractContactInfo:
+		if combined_mode:
 			gemini_api_key, _key_source = get_gemini_api_key()
 			if not gemini_api_key:
 				raise HTTPException(
 					status_code=400,
-					detail="Contact extraction is enabled, but no Gemini API key is configured.",
+					detail="Handwriting reading with Gemini is on, but no Gemini API key is configured.",
 				)
 
 		if not inputs_dir.exists() or not inputs_dir.is_dir():
 			raise HTTPException(status_code=400, detail=f"Given input directory does not exist: '{inputs_dir}'")
-		if not setLayout and path_is_same_or_inside(outputs_dir, inputs_dir):
+		if path_is_same_or_inside(outputs_dir, inputs_dir):
 			raise HTTPException(status_code=400, detail="Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.")
 
-		if not setLayout:
-			# Normal processing preserves the legacy helper-file behavior. Layout
-			# calibration is a read-only diagnostic and must not alter the selected
-			# input or output folders.
-			try:
-				resource_path("templates").mkdir(parents=True, exist_ok=True)
-
-				marker_src = resource_path("templates", "omr_marker.jpg")
-				copy_if_missing(
-					marker_src,
-					[
-						resource_path("inputs", "omr_marker.jpg"),
-					],
-				)
-				if marker_src.exists():
-					marker_dst = inputs_dir / "omr_marker.jpg"
-					if not marker_dst.exists():
-						shutil.copyfile(str(marker_src), str(marker_dst))
-
-				config_src = resource_path("templates", "config.json")
-				if config_src.exists():
-					config_dst = inputs_dir / "config.json"
-					if not config_dst.exists():
-						shutil.copyfile(str(config_src), str(config_dst))
-			except Exception as e:
-				raise HTTPException(status_code=500, detail=f"Failed to prepare input folder: {e}")
-
-			# Only result-producing runs create/clean an output directory.
-			outputs_dir.mkdir(parents=True, exist_ok=True)
-			if not contactInfoOnly:
-				try:
-					cleanup_previous_run_artifacts(outputs_dir)
-				except Exception as e:
-					raise HTTPException(status_code=500, detail=f"Failed to clean previous CRATOR run artifacts: {e}")
-		run_start_artifacts = (
-			{} if setLayout else snapshot_output_artifacts(outputs_dir)
-		)
-
-		# Build CLI args for existing program
-		main_exe = None
-		runner_prefix: List[str] = []
-		if getattr(sys, "frozen", False):
-			try:
-				if os.environ.get("CRATOR_RUNNER_MODE") == "same-executable":
-					main_exe = str(Path(sys.executable).resolve())
-					runner_prefix = ["--crator-worker"]
-				else:
-					for candidate in (
-						project_root / "CRATORRunner.exe",
-						project_root / "CRATORRunner",
-					):
-						if candidate.exists():
-							main_exe = str(candidate)
-							break
-			except Exception:
-				main_exe = None
-
-		if main_exe:
-			args: List[str] = [main_exe, *runner_prefix, "-i", str(inputs_dir), "--outputDir", str(outputs_dir)]
-		else:
-			main_py = resource_path("main.py")
-			if not main_py.exists():
-				raise HTTPException(status_code=500, detail=f"main.py not found at {main_py}")
-			args = [sys.executable, str(main_py), "-i", str(inputs_dir), "--outputDir", str(outputs_dir)]
-
-		if setLayout and not contactInfoOnly:
-			args.append("--setLayout")
-		args.extend(["--numThreads", str(num_threads)])
-		if contactInfoOnly:
-			args.append("--contactInfoOnly")
-		if contactInfoOnly and extractContactInfo:
-			args.append("--extractContactInfo")
-			args.extend(["--infoThreads", str(info_threads)])
-
-		main_template = resource_path("templates", "main", "template.json")
-		default_template = resource_path("templates", "default", "template.json")
-		if not main_template.exists():
-			raise HTTPException(status_code=400, detail=f"Main template not found at {main_template}. Create it in Edit Template before running.")
-		if not default_template.exists():
-			raise HTTPException(status_code=400, detail=f"Default template not found at {default_template}. Create it in Edit Default before running.")
 		try:
-			if contactInfoOnly:
-				main_template_ready = template_has_contact_region(main_template)
-				default_template_ready = template_has_contact_region(default_template)
-			else:
-				main_template_ready = template_has_field_blocks(main_template)
-				default_template_ready = template_has_field_blocks(default_template)
+			outputs_dir.mkdir(parents=True, exist_ok=True)
+			cleanup_previous_run_artifacts(outputs_dir)
 		except Exception as e:
-			raise HTTPException(status_code=400, detail=f"Template cannot be read: {e}")
-		if not main_template_ready:
-			detail = (
-				"Main template has no valid infoExtraction region. Configure the contact crop in Edit Template."
-				if contactInfoOnly
-				else "Main template has no fieldBlocks yet. Finish the template in Edit Template before running OMR processing."
-			)
-			raise HTTPException(status_code=400, detail=detail)
-		if not default_template_ready:
-			detail = (
-				"Default template has no valid infoExtraction region. Configure the contact crop in Edit Default."
-				if contactInfoOnly
-				else "Default template has no fieldBlocks yet. Finish it in Edit Default before running OMR processing."
-			)
-			raise HTTPException(status_code=400, detail=detail)
-		ensure_marker_for_template(main_template)
-		args.extend(["--template", str(main_template), "--template-name", "Main"])
-		args.extend(["--template-default", str(default_template)])
+			raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
+		run_start_artifacts = snapshot_output_artifacts(outputs_dir)
+
+		resource_config = resource_path("templates", "config.json")
+		config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
+		base_command = worker_base_command()
+		args: List[str] = base_command + [
+			"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
+			"--template", str(template_path), "--generic",
+			"--numThreads", str(num_threads), "--formats", ",".join(formats),
+		] + config_args
 
 		# Log files and status are owned by the coordinator. In combined mode the
 		# two child processes have equal OS priority and never wait on each other.
@@ -2105,19 +2101,18 @@ public static class ModernFolderPicker
 		log_file = info.working_dir / "run.log"
 		contact_log_file = info.working_dir / "contact_run.log"
 		status_file = info.working_dir / "status.json"
-		combined_mode = bool(extractContactInfo and not contactInfoOnly)
 		initial_status = {
 			"state": "running",
-			"mode": (
-				"layout"
-				if setLayout
-				else ("combined" if combined_mode else ("contact_only" if contactInfoOnly else "omr"))
-			),
-			"omrState": "running" if not contactInfoOnly else None,
-			"contactState": "running" if extractContactInfo else None,
+			"mode": "combined" if combined_mode else "omr",
+			"omrState": "running",
+			"contactState": "running" if combined_mode else None,
 			"numThreads": num_threads,
 			"infoThreads": info_threads,
 			"cpuBudget": cpu_budget.as_dict(),
+			"templateId": template_id,
+			"templateName": meta.get("name") or template_id,
+			"runDir": str(outputs_dir),
+			"formats": formats,
 		}
 		status_file.write_text(json.dumps(initial_status), encoding="utf-8")
 		for cache_log in (log_file, contact_log_file):
@@ -2127,26 +2122,20 @@ public static class ModernFolderPicker
 			overall_omr_total = count_omr_input_files(inputs_dir)
 		except Exception:
 			overall_omr_total = 0
-
-		def with_output(command: List[str], destination: Path) -> List[str]:
-			updated = list(command)
-			position = updated.index("--outputDir") + 1
-			updated[position] = str(destination)
-			return updated
+		if overall_omr_total == 0:
+			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
 
 		def output_files() -> List[Dict[str, str]]:
 			items: List[Dict[str, str]] = []
 			try:
-				for path in outputs_dir.rglob("*"):
+				for path in outputs_dir.iterdir():
 					if not path.is_file() or not is_output_artifact(path):
 						continue
 					try:
 						current_signature = output_artifact_signature(path)
 					except OSError:
 						continue
-					original_signature = run_start_artifacts.get(
-						os.path.normcase(str(path.resolve()))
-					)
+					original_signature = run_start_artifacts.get(os.path.normcase(str(path.resolve())))
 					if original_signature != current_signature:
 						items.append({"path": str(path), "type": path.suffix.lower().lstrip(".")})
 			except Exception:
@@ -2156,24 +2145,15 @@ public static class ModernFolderPicker
 		log_fh = None
 		contact_log_fh = None
 		contact_proc = None
-		combined_stage = info.working_dir / "combined_stage"
-		omr_stage = combined_stage / "omr"
-		contact_stage = combined_stage / "contact"
+		handwriting_stage = info.working_dir / "handwriting_stage"
 		finalizer_cancel_event = threading.Event()
 		watcher_ready = threading.Event()
 		reservation = getattr(request.state, "crator_run_reservation", None)
 		with processes_lock:
 			existing = processes.get(session_id)
 			if shutdown_started.is_set():
-				raise HTTPException(
-					status_code=503,
-					detail="CRATOR is shutting down and cannot start new work.",
-				)
-			if (
-				existing
-				and existing.get("reservation") is not reservation
-				and process_record_is_active(existing)
-			):
+				raise HTTPException(status_code=503, detail="CRATOR is shutting down and cannot start new work.")
+			if existing and existing.get("reservation") is not reservation and process_record_is_active(existing):
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
 			try:
 				log_file.unlink(missing_ok=True)
@@ -2183,17 +2163,16 @@ public static class ModernFolderPicker
 				base_env = os.environ.copy()
 				base_env.pop("GEMINI_API_KEY", None)
 				base_env.pop("GOOGLE_API_KEY", None)
-
+				base_env["PYTHONIOENCODING"] = "utf-8"
 				if combined_mode:
-					shutil.rmtree(combined_stage, ignore_errors=True)
-					omr_stage.mkdir(parents=True, exist_ok=True)
-					contact_stage.mkdir(parents=True, exist_ok=True)
-					omr_args = with_output(args, omr_stage) + ["--skipAccessExport"]
-					contact_args = with_output(args, contact_stage)
-					contact_args.extend([
-						"--contactInfoOnly", "--extractContactInfo",
-						"--infoThreads", str(info_threads), "--skipAccessExport",
-					])
+					shutil.rmtree(handwriting_stage, ignore_errors=True)
+					handwriting_stage.mkdir(parents=True, exist_ok=True)
+					omr_args = args + ["--skipExport"]
+					contact_args = base_command + [
+						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
+						"--template", str(template_path), "--handwritingOnly",
+						"--infoThreads", str(info_threads),
+					] + config_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key
 					contact_log_fh = contact_log_file.open("ab", buffering=0)
@@ -2208,12 +2187,9 @@ public static class ModernFolderPicker
 						**worker_process_group_options,
 					)
 				else:
-					child_env = dict(base_env)
-					if extractContactInfo:
-						child_env["GEMINI_API_KEY"] = gemini_api_key
 					proc = subprocess.Popen(
 						args, cwd=str(project_root), stdout=log_fh,
-						stderr=subprocess.STDOUT, shell=False, close_fds=os.name != "nt", env=child_env,
+						stderr=subprocess.STDOUT, shell=False, close_fds=os.name != "nt", env=base_env,
 						**worker_process_group_options,
 					)
 
@@ -2228,6 +2204,7 @@ public static class ModernFolderPicker
 					"mode": initial_status["mode"],
 					"num_threads": num_threads,
 					"info_threads": info_threads,
+					"template_id": template_id,
 					"stop_requested": False,
 					"contact_stop_requested": False,
 					"finalizer_cancel_event": finalizer_cancel_event,
@@ -2244,14 +2221,54 @@ public static class ModernFolderPicker
 				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
 
+		def log_stage(status: str, message: str) -> None:
+			try:
+				if log_fh:
+					log_fh.write(f"CRATOR_STAGE status={status} message={message}\n".encode("utf-8"))
+			except Exception:
+				pass
+
+		def finalize_outputs(handwriting_rows_path: Optional[Path]) -> Dict[str, Any]:
+			"""Agent-side finalisation for combined runs: merge handwriting, write files."""
+			from src.generic.export import build_outputs
+
+			warnings: List[str] = []
+			failed = 0
+			if handwriting_rows_path is not None:
+				if handwriting_rows_path.exists():
+					target = outputs_dir / ".crator" / "handwriting.jsonl"
+					shutil.copyfile(handwriting_rows_path, target)
+					try:
+						for line in handwriting_rows_path.read_text(encoding="utf-8").splitlines():
+							if line.strip() and json.loads(line).get("error"):
+								failed += 1
+					except Exception:
+						pass
+				else:
+					warnings.append("Gemini handwriting did not finish; its columns were left blank.")
+			if finalizer_cancel_event.is_set():
+				raise RuntimeError("Finalisation was cancelled.")
+			log_stage("writing_outputs", "Writing result files")
+
+			def log_event(event: str) -> None:
+				try:
+					if log_fh:
+						log_fh.write((str(event).replace("\n", " ") + "\n").encode("utf-8"))
+				except Exception:
+					pass
+
+			written = build_outputs(outputs_dir, formats=formats, progress=log_event)
+			if failed:
+				warnings.append(f"Gemini could not read handwriting on {failed} sheet(s); those cells are blank and listed for review.")
+			if written.get("accessWarning"):
+				warnings.append(f"Access database was not created: {written['accessWarning']}")
+			return {"warnings": warnings, "written": written, "handwritingFailed": failed}
+
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
 			with processes_lock:
 				current_info = processes.get(session_id, {})
 				if current_info.get("proc") is proc:
-					# The OS worker may be finished while combined-mode merge/export is
-					# still writing the final output.  Keep duplicate starts blocked
-					# until this coordinator has closed its files and removed the record.
 					current_info["state"] = "finalizing"
 				stop_requested = bool(current_info.get("stop_requested"))
 				contact_cancelled = bool(current_info.get("contact_stop_requested"))
@@ -2264,11 +2281,7 @@ public static class ModernFolderPicker
 					current_info = processes.get(session_id, {})
 					stop_requested = bool(current_info.get("stop_requested"))
 					if stop_requested:
-						intermediate.update({
-							"state": "stopped",
-							"omrState": "stopped",
-							"contactState": "stopped",
-						})
+						intermediate.update({"state": "stopped", "omrState": "stopped", "contactState": "stopped"})
 					status_file.write_text(json.dumps(intermediate), encoding="utf-8")
 				if (rc != 0 or stop_requested) and contact_proc and contact_proc.poll() is None:
 					terminate_child(contact_proc, wait_for_exit=False)
@@ -2277,62 +2290,43 @@ public static class ModernFolderPicker
 					current_info = processes.get(session_id, {})
 					stop_requested = bool(current_info.get("stop_requested"))
 					contact_cancelled = bool(current_info.get("contact_stop_requested"))
-
 				if stop_requested:
-					state: Dict[str, Any] = {
-						"state": "stopped", "mode": "combined", "omrState": "stopped",
-						"contactState": "stopped", "outputs": output_files(),
-					}
+					state: Dict[str, Any] = {"state": "stopped", "omrState": "stopped", "contactState": "stopped"}
 				elif rc != 0:
-					state = {
-						"state": "error", "mode": "combined", "omrState": "error",
-						"contactState": "stopped" if contact_rc != 0 else "done",
-						"returnCode": rc, "outputs": output_files(),
-					}
+					state = {"state": "error", "omrState": "error", "contactState": "stopped" if contact_rc != 0 else "done", "returnCode": rc}
 				else:
 					try:
-						omr_candidates = sorted(omr_stage.glob("*.csv"))
-						if not omr_candidates:
-							raise FileNotFoundError("The independent OMR process did not produce its merged CSV")
-						contact_csv = contact_stage / f"{inputs_dir.name}_Contact_Info.csv"
-						checkpoint = contact_stage / f"{inputs_dir.name}_Contact_Info.checkpoint.jsonl"
-						final_csv = outputs_dir / f"{outputs_dir.name}.csv"
-						merge_result = merge_omr_and_contact_results(
-							omr_csv=omr_candidates[0], output_csv=final_csv,
-							contact_csv=contact_csv if contact_csv.exists() else None,
-							checkpoint_path=checkpoint if checkpoint.exists() else None,
-							cancel_event=finalizer_cancel_event,
-						)
-						missing = int(merge_result["contacts_missing"])
-						warnings = []
+						final = finalize_outputs(handwriting_stage / "handwriting.jsonl")
+						warnings = list(final["warnings"])
 						if contact_rc != 0 or contact_cancelled:
-							warnings.append("Gemini stopped or failed; completed contacts were kept and the rest were left blank.")
-						if missing:
-							warnings.append(f"Gemini information is blank for {missing} sheet(s).")
+							warnings.insert(0, "Gemini stopped early; completed handwriting was kept and the rest left blank.")
 						state = {
-							"state": "done", "mode": "combined", "omrState": "done",
+							"state": "done",
+							"omrState": "done",
 							"contactState": "stopped" if contact_cancelled else ("done" if contact_rc == 0 else "error"),
-							"outputs": output_files(), "warnings": warnings,
-							"contactsMatched": merge_result["contacts_matched"],
-							"contactsMissing": missing,
+							"warnings": warnings,
 						}
 					except Exception as exc:
-						state = {
-							"state": "error", "mode": "combined", "omrState": "done",
-							"contactState": "error" if contact_rc else "done",
-							"error": f"Final CSV/Access merge failed: {exc}", "outputs": output_files(),
-						}
+						state = {"state": "error", "omrState": "done", "contactState": "error" if contact_rc else "done", "error": f"Writing the final results failed: {exc}"}
 			else:
 				if stop_requested:
-					state = {"state": "stopped", "outputs": output_files()}
+					state = {"state": "stopped", "omrState": "stopped"}
 				elif rc == 0:
-					state = {"state": "done", "outputs": [] if setLayout else output_files()}
+					state = {"state": "done", "omrState": "done"}
 				else:
-					state = {"state": "error", "returnCode": rc, "outputs": output_files()}
-				state["mode"] = initial_status["mode"]
-				state["omrState"] = None if contactInfoOnly else state["state"]
-				state["contactState"] = state["state"] if contactInfoOnly else None
-
+					state = {"state": "error", "omrState": "error", "returnCode": rc}
+				state["contactState"] = None
+			state["mode"] = initial_status["mode"]
+			state["templateId"] = template_id
+			state["templateName"] = initial_status["templateName"]
+			state["runDir"] = str(outputs_dir)
+			state["outputs"] = output_files()
+			state.update(read_run_counts(outputs_dir))
+			if runstore_has_run(outputs_dir):
+				try:
+					run_registry.add(outputs_dir)
+				except Exception:
+					pass
 			state["progress"] = read_run_progress(log_file, force_done=state.get("omrState") == "done")
 			return state
 
@@ -2352,13 +2346,10 @@ public static class ModernFolderPicker
 				final_state = {
 					"state": "stopped" if stop_requested else "error",
 					"mode": initial_status["mode"],
-					"omrState": None if contactInfoOnly else ("stopped" if stop_requested else "error"),
-					"contactState": (
-						("stopped" if stop_requested else "error")
-						if contactInfoOnly or contact_proc
-						else None
-					),
-					"outputs": [] if setLayout else output_files(),
+					"omrState": "stopped" if stop_requested else "error",
+					"contactState": ("stopped" if stop_requested else "error") if contact_proc else None,
+					"outputs": output_files(),
+					"runDir": str(outputs_dir),
 				}
 				if not stop_requested:
 					final_state["error"] = f"Run finalization failed: {exc}"
@@ -2377,11 +2368,10 @@ public static class ModernFolderPicker
 							final_state = {
 								"state": "stopped",
 								"mode": initial_status["mode"],
-								"omrState": None if contactInfoOnly else "stopped",
-								"contactState": (
-									"stopped" if contactInfoOnly or contact_proc else None
-								),
-								"outputs": [] if setLayout else output_files(),
+								"omrState": "stopped",
+								"contactState": "stopped" if contact_proc else None,
+								"outputs": output_files(),
+								"runDir": str(outputs_dir),
 							}
 							final_state["progress"] = read_run_progress(log_file)
 						try:
@@ -2416,7 +2406,8 @@ public static class ModernFolderPicker
 		return {
 			"started": True, "pid": proc.pid, "contactPid": contact_proc.pid if contact_proc else None,
 			"mode": initial_status["mode"], "numThreads": num_threads,
-			"cpuBudget": cpu_budget.as_dict(),
+			"cpuBudget": cpu_budget.as_dict(), "templateId": template_id,
+			"runDir": str(outputs_dir), "total": overall_omr_total,
 		}
 
 	@app.get("/session/{session_id}/status")
@@ -2617,5 +2608,27 @@ public static class ModernFolderPicker
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to open folder: {e}")
 		return {"ok": True, "path": str(output_dir)}
+
+	def terminate_tree(proc: Any) -> None:
+		terminate_child(proc, wait_for_exit=False)
+
+	api_context = SimpleNamespace(
+		library=template_library,
+		registry=run_registry,
+		jobs=jobs,
+		resource_path=resource_path,
+		project_root=project_root,
+		platform_name=platform_name,
+		open_path=open_with_default_application,
+		pick_folder=pick_folder_with_windows_dialog,
+		gemini_key=get_gemini_api_key,
+		worker_command=worker_base_command,
+		worker_popen_options=worker_process_group_options,
+		terminate_tree=terminate_tree,
+		contact_progress_pattern=re.compile(
+			r"CRATOR_CONTACT_PROGRESS processed=(\d+) total=(\d+)\s+failed=(\d+)"
+		),
+	)
+	app.include_router(build_api_router(api_context))
 
 	return app
