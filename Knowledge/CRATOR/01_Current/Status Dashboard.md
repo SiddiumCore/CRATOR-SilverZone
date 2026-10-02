@@ -1,0 +1,71 @@
+---
+type: status
+status: current
+platforms: [shared, windows, macos]
+last_verified: 2026-09-17
+tags: [crator, status/current]
+---
+
+# Status dashboard
+
+For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
+
+## Current product baseline
+
+- Shared release-candidate version is `1.1.2`; the public latest remains
+  `v1.1.1` until both platform assets are published.
+- The Windows `v1.1.2` candidate passed source and packaged gates. Its fixed-name
+  ZIP is 212,365,195 bytes with SHA-256
+  `78C0204969EBD21B4389819B10E0A39FB93AE125EF49906D1234FD831F68D739`.
+- The Mac `v1.1.2` candidate also passed its actual-Mac source, bundle, and
+  packaged gates. Its stable ZIP is 153,249,402 bytes with SHA-256
+  `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`.
+- Windows has an automatic manifest-based updater with verified staged installation and rollback.
+- macOS has an assisted updater: verified download/checking followed by manual replacement of `CRATOR.app`. Automatic bundle replacement is not claimed.
+- Shared source now contains the full Mac portability layer rather than keeping newer behavior only in a Mac snapshot.
+- Normal OMR startup uses lazy Matplotlib loading; level-6 diagnostics still load plotting on demand.
+- The published website now provides working direct Windows and Apple Silicon Mac download buttons.
+- Canonical Mac release asset name is `CRATOR-macOS-arm64.zip` for a stable latest-release URL.
+- The byte-identical stable-name v1.1.1 Mac ZIP is attached to the current
+  GitHub Release and the owner verified the website download.
+- The merged source passed the local Apple-silicon functional gate: 131 focused
+  tests passed, packaged one/multiple-worker OMR and Access output matched, and
+  lifecycle, cancellation, Keychain CRUD, templates, Finder filtering, JPG,
+  lazy diagnostics, updater guards, and bundle verification passed.
+- The release-candidate source uses a progress-first UI: logs are not continuously
+  streamed/buffered, and the user requests a bounded 20-line snapshot only for
+  troubleshooting. Browser network behavior passed on Mac. `web/dist` and
+  `docs` are byte-identical; the complete Pages build still needs uploading.
+
+## Verification boundary
+
+- Windows tests can validate imports, platform guards, UI production build, API behavior, and Windows packages.
+- The matching Mac release candidate is version `1.1.2`, arm64-only, and
+  requires macOS 26.0. It uses an ad-hoc signature, is rejected by Gatekeeper,
+  and has no notarization ticket; these limitations are disclosed rather than
+  treated as passed checks.
+- The available Gemini credential returned `API_KEY_INVALID`; partial-failure,
+  checkpoint, concurrency, and final-output behavior passed, but a successful
+  live-provider extraction is not claimed.
+- Keychain CRUD passed in the final app. A cross-build ad-hoc replacement kept
+  the disposable item but the new signature waited for macOS authorization;
+  stable Developer-ID identity and seamless replacement access remain open.
+- The assisted updater passed packaged current-version/busy/failure checks and
+  tested verified-download logic, but a true newer-version download, open, and
+  signed-app replacement cycle has not run.
+- The owner accepted the shared Mac implementation and both release-version
+  candidates passed. [[mac_updates]] has no pending parity items. Detailed Mac
+  verification remains in [[macos/Mac_Progress|Mac Progress]].
+
+## Watch items
+
+- Keep Windows key policy unchanged while supporting Mac Keychain APIs.
+- Keep the Mac template-folder route unavailable on Windows.
+- Do not publish a shared latest tag until the intended Windows and Mac assets for that tag are present.
+- Rebuild and synchronize `web/dist` and `docs` after every UI change.
+- Upload both verified fixed-name `v1.1.2` assets together. Record the known
+  live-Gemini, Developer-ID/notarization, Gatekeeper, Keychain-replacement, and
+  post-publication assisted-update limitations truthfully; do not reopen
+  completed implementation work merely because those distribution capabilities
+  are not available.
+- No `v1.1.2` release asset or Pages update has been uploaded yet.

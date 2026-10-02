@@ -1,0 +1,389 @@
+const BASE = "http://127.0.0.1:5757";
+export type TemplateKind = "main" | "default";
+
+export async function createSession(): Promise<string> {
+	const r = await fetch(`${BASE}/session`, { method: "POST" });
+	if (!r.ok) throw new Error("Failed to create session");
+	const j = await r.json();
+	return j.sessionId as string;
+}
+
+export async function startRun(sessionId: string, opts: { setLayout?: boolean; inputDirName?: string; outputDirName?: string; inputDirPath?: string; outputDirPath?: string; numThreads?: number; extractContactInfo?: boolean; contactInfoOnly?: boolean; infoThreads?: number; reserveForJpg?: boolean }) {
+	const fd = new FormData();
+	if (opts.setLayout) fd.append("setLayout", "true");
+	if (opts.inputDirName) fd.append("inputDirName", opts.inputDirName);
+	if (opts.outputDirName) fd.append("outputDirName", opts.outputDirName);
+	if (opts.inputDirPath) fd.append("inputDirPath", opts.inputDirPath);
+	if (opts.outputDirPath) fd.append("outputDirPath", opts.outputDirPath);
+	if (opts.numThreads) fd.append("numThreads", Math.max(1, Math.trunc(opts.numThreads)).toString());
+	if (opts.extractContactInfo) fd.append("extractContactInfo", "true");
+	if (opts.contactInfoOnly) fd.append("contactInfoOnly", "true");
+	if (opts.infoThreads) fd.append("infoThreads", Math.max(1, Math.min(16, opts.infoThreads)).toString());
+	if (opts.reserveForJpg) fd.append("reserveForJpg", "true");
+
+	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
+		method: "POST",
+		body: fd,
+	});
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to start run");
+	}
+	return r.json();
+}
+
+export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string };
+export type ContactProgress = RunProgress & { enabled: boolean; failed: number };
+export type Status = { state: "idle" | "queued" | "running" | "done" | "error" | "stopped"; mode?: "omr" | "contact_only" | "combined"; omrState?: string | null; contactState?: string | null; outputs?: { path: string; type: string }[]; error?: string; warnings?: string[]; returnCode?: number; progress?: RunProgress; contactProgress?: ContactProgress; contactsMatched?: number; contactsMissing?: number };
+export type CompressStatus = { state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped"; inputPath?: string; outputPath?: string; progress: RunProgress; messages: string[]; errors: string[] };
+export type RecentLogs = { lines: string[]; limit: number };
+export type FileMatchResult = {
+	ok: boolean;
+	remark: string;
+	inputPath: string;
+	folderCount: number;
+	fileCount: number;
+	totalTif: number;
+	totalJpg: number;
+	mismatches: Array<{ folder: string; mismatchCount: number; expectedPrefix: string }>;
+	nestedFolders: Array<{ folder: string; nestedFolders: string[] }>;
+	foldersWithTif: Array<{ folder: string; tifCount: number; jpgCount: number }>;
+	folderRows: Array<{ folder: string; expectedPrefix: string; mismatchCount: number; nestedCount: number; tifCount: number; jpgCount: number }>;
+	permissionErrors: string[];
+};
+
+export async function getStatus(sessionId: string): Promise<Status> {
+	const r = await fetch(`${BASE}/session/${sessionId}/status`);
+	if (!r.ok) throw new Error("Failed to get status");
+	return r.json();
+}
+
+export async function getRecentLogs(sessionId: string, limit = 20): Promise<RecentLogs> {
+	const safeLimit = Math.max(1, Math.min(20, Math.trunc(limit) || 20));
+	const r = await fetch(`${BASE}/session/${sessionId}/logs/tail?limit=${safeLimit}`);
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		// A published Pages UI can be newer than an installed v1.1.1 agent. Its
+		// legacy stream is opened only after the user asks for logs, bounded in
+		// browser memory, and closed as soon as the initial replay becomes idle.
+		if (r.status === 404 && j?.detail === "Not Found") {
+			return getLegacyRecentLogs(sessionId, safeLimit);
+		}
+		throw new Error(j?.detail || "Failed to get recent logs");
+	}
+	return r.json();
+}
+
+function getLegacyRecentLogs(sessionId: string, limit: number): Promise<RecentLogs> {
+	return new Promise((resolve, reject) => {
+		const lines: string[] = [];
+		const stream = new EventSource(`${BASE}/session/${sessionId}/logs/stream`);
+		let finished = false;
+		let idleTimer: number | undefined;
+		let maximumTimer: number | undefined;
+
+		const cleanup = () => {
+			if (idleTimer !== undefined) window.clearTimeout(idleTimer);
+			if (maximumTimer !== undefined) window.clearTimeout(maximumTimer);
+			stream.close();
+		};
+		const finish = () => {
+			if (finished) return;
+			finished = true;
+			cleanup();
+			resolve({ lines: lines.slice(-limit), limit });
+		};
+		const finishAfterIdle = () => {
+			if (idleTimer !== undefined) window.clearTimeout(idleTimer);
+			idleTimer = window.setTimeout(finish, 150);
+		};
+
+		maximumTimer = window.setTimeout(finish, 2000);
+		stream.onmessage = (event) => {
+			try {
+				const payload = JSON.parse(event.data);
+				if (payload.message) {
+					lines.push(String(payload.message));
+					if (lines.length > limit) lines.splice(0, lines.length - limit);
+				}
+			} catch {
+				// Ignore a malformed legacy diagnostic line without losing the tail.
+			}
+			finishAfterIdle();
+		};
+		stream.onerror = () => {
+			if (lines.length > 0) {
+				finish();
+				return;
+			}
+			if (finished) return;
+			finished = true;
+			cleanup();
+			reject(new Error("Failed to get recent logs"));
+		};
+	});
+}
+
+export async function openOutput(sessionId: string, outputPath: string | null) {
+	const body = outputPath ? JSON.stringify({ outputPath }) : JSON.stringify({});
+	const r = await fetch(`${BASE}/session/${sessionId}/open_output`, {
+		method: "POST",
+		headers: outputPath ? { "Content-Type": "application/json" } : {},
+		body: body
+	});
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to open output folder");
+	}
+	return r.json();
+}
+
+export async function pickInputDir(sessionId: string) {
+	const r = await fetch(`${BASE}/session/${sessionId}/pick_input_dir`, { method: "POST" });
+	if (!r.ok) throw new Error("Failed to select input folder");
+	return r.json() as Promise<{ ok: boolean; path: string }>;
+}
+
+export async function pickOutputDir(sessionId: string, purpose: "omr" | "jpg" = "omr") {
+	const r = await fetch(`${BASE}/session/${sessionId}/pick_output_dir?purpose=${purpose}`, { method: "POST" });
+	if (!r.ok) throw new Error("Failed to select output folder");
+	return r.json() as Promise<{ ok: boolean; path: string }>;
+}
+
+export type SystemCapabilities = {
+	downloadsPath: string;
+	defaultOmrOutputPath: string;
+	defaultCompressOutputPath: string;
+	platform: string;
+	logical_processors: number;
+	system_reserve: number;
+	gemini_crop_reserve: number;
+	jpg_worker_reserve: number;
+	max_omr_threads: number;
+	recommended_omr_threads: number;
+	jpg_max_workers: number;
+};
+export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false): Promise<SystemCapabilities> {
+	const query = new URLSearchParams({ geminiEnabled: String(geminiEnabled), jpgEnabled: String(jpgEnabled) });
+	const r = await fetch(`${BASE}/system/paths?${query}`);
+	if (!r.ok) throw new Error("Failed to get system paths");
+	return r.json();
+}
+
+export type GeminiSettings = {
+	configured: boolean;
+	source: "environment" | "config_file" | "macos_keychain" | "windows_credential" | "none" | string;
+	model: string;
+};
+
+export async function getGeminiSettings(): Promise<GeminiSettings> {
+	const r = await fetch(`${BASE}/gemini/settings`);
+	if (!r.ok) throw new Error("Failed to read Gemini settings");
+	return r.json();
+}
+
+export async function saveGeminiApiKey(apiKey: string): Promise<GeminiSettings> {
+	const r = await fetch(`${BASE}/gemini/settings`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ apiKey }),
+	});
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to save the Gemini API key");
+	}
+	return r.json();
+}
+
+export async function removeGeminiApiKey(): Promise<GeminiSettings> {
+	const r = await fetch(`${BASE}/gemini/settings`, { method: "DELETE" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to remove the Gemini API key");
+	}
+	return r.json();
+}
+
+export async function shutdownAgent(): Promise<{ ok: boolean; message: string }> {
+	const r = await fetch(`${BASE}/shutdown`, { method: "POST" });
+	if (!r.ok) throw new Error("Failed to close CRATOR");
+	return r.json();
+}
+
+export type UpdaterState =
+	| "idle"
+	| "checking"
+	| "available"
+	| "current"
+	| "check_failed"
+	| "downloading"
+	| "validating"
+	| "ready"
+	| "downloaded"
+	| "installing"
+	| "updated"
+	| "failed"
+	| "rolled_back";
+
+export type UpdaterStatus = {
+	appId: string;
+	currentVersion: string;
+	latestVersion: string | null;
+	updateAvailable: boolean;
+	busy: boolean;
+	packaged: boolean;
+	supported: boolean;
+	platform: string;
+	installMode: "automatic" | "assisted" | string;
+	assetName?: string;
+	downloadUrl?: string;
+	releaseUrl?: string;
+	downloadPath?: string;
+	archiveOpened?: boolean;
+	message: string;
+	state: UpdaterState;
+	error?: string;
+	assetSize?: number;
+	bytesDownloaded?: number;
+	downloadPercent?: number;
+};
+async function updaterRequest(path: string, method: "GET" | "POST"): Promise<UpdaterStatus> {
+	const r = await fetch(`${BASE}/updater/${path}`, { method });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Updater request failed");
+	}
+	return r.json();
+}
+export const getUpdaterStatus = () => updaterRequest("status", "GET");
+export const checkForUpdates = () => updaterRequest("check", "POST");
+export async function installUpdate(): Promise<UpdaterStatus & { started: boolean; targetVersion: string; requiresManualInstall?: boolean }> {
+	const r = await fetch(`${BASE}/updater/install`, { method: "POST" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Update installation failed");
+	}
+	return r.json();
+}
+
+export async function getActiveSessions(): Promise<{ sessions: Array<{ sessionId: string; state: string; mode?: string | null; omrState?: string | null; contactState?: string | null; compressState?: string | null; inputPath?: string; omrInputPath?: string | null; compressInputPath?: string | null; outputPath?: string; numThreads?: number | null; infoThreads?: number | null }> }> {
+	const r = await fetch(`${BASE}/sessions/active`);
+	if (!r.ok) throw new Error("Failed to get active sessions");
+	return r.json();
+}
+
+export async function openTemplate(sessionId: string, kind: TemplateKind) {
+	const fd = new FormData();
+	fd.append("kind", kind);
+	const r = await fetch(`${BASE}/session/${sessionId}/open_template`, { method: "POST", body: fd });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to open template");
+	}
+	return r.json();
+}
+
+export async function stopRun(sessionId: string): Promise<Status> {
+	const r = await fetch(`${BASE}/session/${sessionId}/stop`, { method: "POST" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to stop OMR processing");
+	}
+	return r.json();
+}
+
+export async function stopContactRun(sessionId: string): Promise<Status> {
+	const r = await fetch(`${BASE}/session/${sessionId}/contact/stop`, { method: "POST" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to stop Gemini extraction");
+	}
+	return r.json();
+}
+
+export async function runFileMatch(sessionId: string, inputDirPath?: string | null): Promise<FileMatchResult> {
+	const fd = new FormData();
+	if (inputDirPath) fd.append("inputDirPath", inputDirPath);
+	const r = await fetch(`${BASE}/session/${sessionId}/file_match/run`, { method: "POST", body: fd });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to run file name match");
+	}
+	return r.json();
+}
+
+export async function startCompression(sessionId: string, opts: { inputDirPath?: string; outputDirPath?: string; outputDirName?: string }): Promise<CompressStatus> {
+	const fd = new FormData();
+	if (opts.inputDirPath) fd.append("inputDirPath", opts.inputDirPath);
+	if (opts.outputDirPath) fd.append("outputDirPath", opts.outputDirPath);
+	if (opts.outputDirName) fd.append("outputDirName", opts.outputDirName);
+	const r = await fetch(`${BASE}/session/${sessionId}/compress/start`, { method: "POST", body: fd });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to start JPG compression");
+	}
+	return r.json();
+}
+
+export async function getCompressionStatus(sessionId: string, includeLogs = false): Promise<CompressStatus> {
+	const r = await fetch(`${BASE}/session/${sessionId}/compress/status?includeLogs=${includeLogs ? "true" : "false"}`);
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to get JPG compression status");
+	}
+	return r.json();
+}
+
+export async function stopCompression(sessionId: string): Promise<CompressStatus> {
+	const r = await fetch(`${BASE}/session/${sessionId}/compress/stop`, { method: "POST" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to stop JPG compression");
+	}
+	return r.json();
+}
+
+export async function loadTemplate(kind: TemplateKind) {
+	const r = await fetch(`${BASE}/templates?kind=${kind}`);
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to load template");
+	}
+	return r.json() as Promise<{ path: string; content: string; exists?: boolean; starter?: boolean }>;
+}
+
+export async function saveTemplate(kind: TemplateKind, content: string) {
+	const fd = new FormData();
+	fd.append("kind", kind);
+	fd.append("content", content);
+	const r = await fetch(`${BASE}/templates`, { method: "POST", body: fd });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to save template");
+	}
+	return r.json() as Promise<{ ok: boolean; path: string; content: string }>;
+}
+
+export async function openTemplatesFolder() {
+	const r = await fetch(`${BASE}/templates/open_folder`, { method: "POST" });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to open templates folder");
+	}
+	return r.json() as Promise<{ ok: boolean; path: string }>;
+}
+
+export async function previewTemplate(kind: TemplateKind, content: string, inputDirPath?: string | null) {
+	const fd = new FormData();
+	fd.append("kind", kind);
+	fd.append("content", content);
+	if (inputDirPath) fd.append("inputDirPath", inputDirPath);
+	const r = await fetch(`${BASE}/templates/preview`, { method: "POST", body: fd });
+	if (!r.ok) {
+		const j = await r.json().catch(() => null);
+		throw new Error(j?.detail || "Failed to render template preview");
+	}
+	return r.json() as Promise<{ image: string; imagePath: string; width: number; height: number; warning?: string | null }>;
+}
+
+

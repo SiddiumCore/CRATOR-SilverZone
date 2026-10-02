@@ -1,0 +1,38 @@
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local build and packaged release outputs
+/build/
+/dist/
+/agent_work/
+/macos/build/
+/macos/dist/
+
+# Java helper build products and optional local runtime
+/macos/access_export/java/target/
+/macos/access_export/lib/
+/macos/access_export/runtime/
+
+# Frontend dependencies and incremental compiler state
+/web/node_modules/
+/web/tsconfig.tsbuildinfo
+
+# Runtime data and local diagnostics
+/outputs/
+*.log
+CRATOR.log*
+
+# The owner-managed runtime key belongs in release packaging, not as a loose
+# repository source file. The blank example and macOS resource seed stay tracked.
+/gemini_config.json
+
+# Finder/AppleDouble transfer metadata and local Obsidian UI state
+.DS_Store
+._*
+/.obsidian/

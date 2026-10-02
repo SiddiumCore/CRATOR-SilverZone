@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OMRChecker Guide</title>
+    <style>
+    .markdown-body{color-scheme:dark;-ms-text-size-adjust:100%;-webkit-text-size-adjust:100%;margin:0;color:#e6edf3;background-color:#0d1117;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans",Helvetica,Arial,sans-serif,"Apple Color Emoji","Segoe UI Emoji";font-size:16px;line-height:1.5;word-wrap:break-word}.markdown-body .octicon{display:inline-block;fill:currentColor;vertical-align:text-bottom}.markdown-body h1:hover .anchor .octicon-link:before,.markdown-body h2:hover .anchor .octicon-link:before,.markdown-body h3:hover .anchor .octicon-link:before,.markdown-body h4:hover .anchor .octicon-link:before,.markdown-body h5:hover .anchor .octicon-link:before,.markdown-body h6:hover .anchor .octicon-link:before{width:16px;height:16px;content:' ';display:inline-block;background-color:currentColor;-webkit-mask-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' version='1.1' aria-hidden='true'><path fill-rule='evenodd' d='M7.775 3.275a.75.75 0 001.06 1.06l1.25-1.25a2 2 0 112.83 2.83l-2.5 2.5a2 2 0 01-2.83 0 .75.75 0 00-1.06 1.06 3.5 3.5 0 004.95 0l2.5-2.5a3.5 3.5 0 00-4.95-4.95l-1.25 1.25zm-4.69 9.64a2 2 0 010-2.83l2.5-2.5a2 2 0 012.83 0 .75.75 0 001.06-1.06 3.5 3.5 0 00-4.95 0l-2.5 2.5a3.5 3.5 0 004.95 4.95l1.25-1.25a.75.75 0 00-1.06-1.06l-1.25 1.25a2 2 0 01-2.83 0z'></path></svg>");mask-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' version='1.1' aria-hidden='true'><path fill-rule='evenodd' d='M7.775 3.275a.75.75 0 001.06 1.06l1.25-1.25a2 2 0 112.83 2.83l-2.5 2.5a2 2 0 01-2.83 0 .75.75 0 00-1.06 1.06 3.5 3.5 0 004.95 0l2.5-2.5a3.5 3.5 0 00-4.95-4.95l-1.25 1.25zm-4.69 9.64a2 2 0 010-2.83l2.5-2.5a2 2 0 012.83 0 .75.75 0 001.06-1.06 3.5 3.5 0 00-4.95 0l-2.5 2.5a3.5 3.5 0 004.95 4.95l1.25-1.25a.75.75 0 00-1.06-1.06l-1.25 1.25a2 2 0 01-2.83 0z'></path></svg>")}.markdown-body details,.markdown-body figcaption,.markdown-body figure{display:block}.markdown-body summary{display:list-item}.markdown-body [hidden]{display:none!important}.markdown-body a{background-color:transparent;color:#2f81f7;text-decoration:none}.markdown-body abbr[title]{border-bottom:none;-webkit-text-decoration:underline dotted;text-decoration:underline dotted}.markdown-body b,.markdown-body strong{font-weight:600}.markdown-body dfn{font-style:italic}.markdown-body h1{margin:.67em 0;font-weight:600;padding-bottom:.3em;font-size:2em;border-bottom:1px solid #21262d}.markdown-body mark{background-color:rgba(187,128,9,.15);color:#e6edf3}.markdown-body small{font-size:90%}.markdown-body sub,.markdown-body sup{font-size:75%;line-height:0;position:relative;vertical-align:baseline}.markdown-body sub{bottom:-.25em}.markdown-body sup{top:-.5em}.markdown-body img{border-style:none;max-width:100%;box-sizing:content-box;background-color:#0d1117}.markdown-body code,.markdown-body kbd,.markdown-body pre,.markdown-body samp{font-family:monospace;font-size:1em}.markdown-body figure{margin:1em 40px}.markdown-body hr{box-sizing:content-box;overflow:hidden;background:0 0;border-bottom:1px solid #21262d;height:.25em;padding:0;margin:24px 0;background-color:#30363d;border:0}.markdown-body input{font:inherit;margin:0;overflow:visible;font-family:inherit;font-size:inherit;line-height:inherit}.markdown-body [type=button],.markdown-body [type=reset],.markdown-body [type=submit]{-webkit-appearance:button;appearance:button}.markdown-body [type=checkbox],.markdown-body [type=radio]{box-sizing:border-box;padding:0}.markdown-body [type=number]::-webkit-inner-spin-button,.markdown-body [type=number]::-webkit-outer-spin-button{height:auto}.markdown-body [type=search]::-webkit-search-cancel-button,.markdown-body [type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none}.markdown-body ::-webkit-input-placeholder{color:inherit;opacity:.54}.markdown-body ::-webkit-file-upload-button{-webkit-appearance:button;appearance:button;font:inherit}.markdown-body a:hover{text-decoration:underline}.markdown-body ::placeholder{color:#6e7681;opacity:1}.markdown-body hr::before{display:table;content:""}.markdown-body hr::after{display:table;clear:both;content:""}.markdown-body table{border-spacing:0;border-collapse:collapse;display:block;width:max-content;max-width:100%;overflow:auto}.markdown-body td,.markdown-body th{padding:0}.markdown-body details summary{cursor:pointer}.markdown-body details:not([open])>:not(summary){display:none!important}.markdown-body [role=button]:focus,.markdown-body a:focus,.markdown-body input[type=checkbox]:focus,.markdown-body input[type=radio]:focus{outline:2px solid #2f81f7;outline-offset:-2px;box-shadow:none}.markdown-body [role=button]:focus:not(:focus-visible),.markdown-body a:focus:not(:focus-visible),.markdown-body input[type=checkbox]:focus:not(:focus-visible),.markdown-body input[type=radio]:focus:not(:focus-visible){outline:solid 1px transparent}.markdown-body [role=button]:focus-visible,.markdown-body a:focus-visible,.markdown-body input[type=checkbox]:focus-visible,.markdown-body input[type=radio]:focus-visible{outline:2px solid #2f81f7;outline-offset:-2px;box-shadow:none}.markdown-body a:not([class]):focus,.markdown-body a:not([class]):focus-visible,.markdown-body input[type=checkbox]:focus,.markdown-body input[type=checkbox]:focus-visible,.markdown-body input[type=radio]:focus,.markdown-body input[type=radio]:focus-visible{outline-offset:0}.markdown-body kbd{display:inline-block;padding:3px 5px;font:11px ui-monospace,SFMono-Regular,SF Mono,Menlo,Consolas,Liberation Mono,monospace;line-height:10px;color:#e6edf3;vertical-align:middle;background-color:#161b22;border:solid 1px rgba(110,118,129,.4);border-bottom-color:rgba(110,118,129,.4);border-radius:6px;box-shadow:inset 0 -1px 0 rgba(110,118,129,.4)}.markdown-body h1,.markdown-body h2,.markdown-body h3,.markdown-body h4,.markdown-body h5,.markdown-body h6{margin-top:24px;margin-bottom:16px;font-weight:600;line-height:1.25}.markdown-body h2{font-weight:600;padding-bottom:.3em;font-size:1.5em;border-bottom:1px solid #21262d}.markdown-body h3{font-weight:600;font-size:1.25em}.markdown-body h4{font-weight:600;font-size:1em}.markdown-body h5{font-weight:600;font-size:.875em}.markdown-body h6{font-weight:600;font-size:.85em;color:#848d97}.markdown-body p{margin-top:0;margin-bottom:10px}.markdown-body blockquote{margin:0;padding:0 1em;color:#848d97;border-left:.25em solid #30363d}.markdown-body ol,.markdown-body ul{margin-top:0;margin-bottom:0;padding-left:2em}.markdown-body ol ol,.markdown-body ul ol{list-style-type:lower-roman}.markdown-body ol ol ol,.markdown-body ol ul ol,.markdown-body ul ol ol,.markdown-body ul ul ol{list-style-type:lower-alpha}.markdown-body dd{margin-left:0}.markdown-body code,.markdown-body samp,.markdown-body tt{font-family:ui-monospace,SFMono-Regular,SF Mono,Menlo,Consolas,Liberation Mono,monospace;font-size:12px}.markdown-body pre{margin-top:0;margin-bottom:0;font-family:ui-monospace,SFMono-Regular,SF Mono,Menlo,Consolas,Liberation Mono,monospace;font-size:12px;word-wrap:normal}.markdown-body .octicon{display:inline-block;overflow:visible!important;vertical-align:text-bottom;fill:currentColor}.markdown-body input::-webkit-inner-spin-button,.markdown-body input::-webkit-outer-spin-button{margin:0;-webkit-appearance:none;appearance:none}.markdown-body .mr-2{margin-right:8px!important}.markdown-body::before{display:table;content:""}.markdown-body::after{display:table;clear:both;content:""}.markdown-body>:first-child{margin-top:0!important}.markdown-body>:last-child{margin-bottom:0!important}.markdown-body a:not([href]){color:inherit;text-decoration:none}.markdown-body .absent{color:#f85149}.markdown-body .anchor{float:left;padding-right:4px;margin-left:-20px;line-height:1}.markdown-body .anchor:focus{outline:0}.markdown-body blockquote,.markdown-body details,.markdown-body dl,.markdown-body ol,.markdown-body p,.markdown-body pre,.markdown-body table,.markdown-body ul{margin-top:0;margin-bottom:16px}.markdown-body blockquote>:first-child{margin-top:0}.markdown-body blockquote>:last-child{margin-bottom:0}.markdown-body h1 .octicon-link,.markdown-body h2 .octicon-link,.markdown-body h3 .octicon-link,.markdown-body h4 .octicon-link,.markdown-body h5 .octicon-link,.markdown-body h6 .octicon-link{color:#e6edf3;vertical-align:middle;visibility:hidden}.markdown-body h1:hover .anchor,.markdown-body h2:hover .anchor,.markdown-body h3:hover .anchor,.markdown-body h4:hover .anchor,.markdown-body h5:hover .anchor,.markdown-body h6:hover .anchor{text-decoration:none}.markdown-body h1:hover .anchor .octicon-link,.markdown-body h2:hover .anchor .octicon-link,.markdown-body h3:hover .anchor .octicon-link,.markdown-body h4:hover .anchor .octicon-link,.markdown-body h5:hover .anchor .octicon-link,.markdown-body h6:hover .anchor .octicon-link{visibility:visible}.markdown-body h1 code,.markdown-body h1 tt,.markdown-body h2 code,.markdown-body h2 tt,.markdown-body h3 code,.markdown-body h3 tt,.markdown-body h4 code,.markdown-body h4 tt,.markdown-body h5 code,.markdown-body h5 tt,.markdown-body h6 code,.markdown-body h6 tt{padding:0 .2em;font-size:inherit}.markdown-body summary h1,.markdown-body summary h2,.markdown-body summary h3,.markdown-body summary h4,.markdown-body summary h5,.markdown-body summary h6{display:inline-block}.markdown-body summary h1 .anchor,.markdown-body summary h2 .anchor,.markdown-body summary h3 .anchor,.markdown-body summary h4 .anchor,.markdown-body summary h5 .anchor,.markdown-body summary h6 .anchor{margin-left:-40px}.markdown-body summary h1,.markdown-body summary h2{padding-bottom:0;border-bottom:0}.markdown-body ol.no-list,.markdown-body ul.no-list{padding:0;list-style-type:none}.markdown-body ol[type="a s"]{list-style-type:lower-alpha}.markdown-body ol[type="A s"]{list-style-type:upper-alpha}.markdown-body ol[type="i s"]{list-style-type:lower-roman}.markdown-body ol[type="I s"]{list-style-type:upper-roman}.markdown-body ol[type="1"]{list-style-type:decimal}.markdown-body div>ol:not([type]){list-style-type:decimal}.markdown-body ol ol,.markdown-body ol ul,.markdown-body ul ol,.markdown-body ul ul{margin-top:0;margin-bottom:0}.markdown-body li>p{margin-top:16px}.markdown-body li+li{margin-top:.25em}.markdown-body dl{padding:0}.markdown-body dl dt{padding:0;margin-top:16px;font-size:1em;font-style:italic;font-weight:600}.markdown-body dl dd{padding:0 16px;margin-bottom:16px}.markdown-body table th{font-weight:600}.markdown-body table td,.markdown-body table th{padding:6px 13px;border:1px solid #30363d}.markdown-body table td>:last-child{margin-bottom:0}.markdown-body table tr{background-color:#0d1117;border-top:1px solid #21262d}.markdown-body table tr:nth-child(2n){background-color:#161b22}.markdown-body table img{background-color:transparent}.markdown-body img[align=right]{padding-left:20px}.markdown-body img[align=left]{padding-right:20px}.markdown-body .emoji{max-width:none;vertical-align:text-top;background-color:transparent}.markdown-body span.frame{display:block;overflow:hidden}.markdown-body span.frame>span{display:block;float:left;width:auto;padding:7px;margin:13px 0 0;overflow:hidden;border:1px solid #30363d}.markdown-body span.frame span img{display:block;float:left}.markdown-body span.frame span span{display:block;padding:5px 0 0;clear:both;color:#e6edf3}.markdown-body span.align-center{display:block;overflow:hidden;clear:both}.markdown-body span.align-center>span{display:block;margin:13px auto 0;overflow:hidden;text-align:center}.markdown-body span.align-center span img{margin:0 auto;text-align:center}.markdown-body span.align-right{display:block;overflow:hidden;clear:both}.markdown-body span.align-right>span{display:block;margin:13px 0 0;overflow:hidden;text-align:right}.markdown-body span.align-right span img{margin:0;text-align:right}.markdown-body span.float-left{display:block;float:left;margin-right:13px;overflow:hidden}.markdown-body span.float-left span{margin:13px 0 0}.markdown-body span.float-right{display:block;float:right;margin-left:13px;overflow:hidden}.markdown-body span.float-right>span{display:block;margin:13px auto 0;overflow:hidden;text-align:right}.markdown-body code,.markdown-body tt{padding:.2em .4em;margin:0;font-size:85%;white-space:break-spaces;background-color:rgba(110,118,129,.4);border-radius:6px}.markdown-body code br,.markdown-body tt br{display:none}.markdown-body del code{text-decoration:inherit}.markdown-body samp{font-size:85%}.markdown-body pre code{font-size:100%}.markdown-body pre>code{padding:0;margin:0;word-break:normal;white-space:pre;background:0 0;border:0}.markdown-body .highlight{margin-bottom:16px}.markdown-body .highlight pre{margin-bottom:0;word-break:normal}.markdown-body .highlight pre,.markdown-body pre{padding:16px;overflow:auto;font-size:85%;line-height:1.45;color:#e6edf3;background-color:#161b22;border-radius:6px}.markdown-body pre code,.markdown-body pre tt{display:inline;max-width:auto;padding:0;margin:0;overflow:visible;line-height:inherit;word-wrap:normal;background-color:transparent;border:0}.markdown-body .csv-data td,.markdown-body .csv-data th{padding:5px;overflow:hidden;font-size:12px;line-height:1;text-align:left;white-space:nowrap}.markdown-body .csv-data .blob-num{padding:10px 8px 9px;text-align:right;background:#0d1117;border:0}.markdown-body .csv-data tr{border-top:0}.markdown-body .csv-data th{font-weight:600;background:#161b22;border-top:0}.markdown-body [data-footnote-ref]::before{content:"["}.markdown-body [data-footnote-ref]::after{content:"]"}.markdown-body .footnotes{font-size:12px;color:#848d97;border-top:1px solid #30363d}.markdown-body .footnotes ol{padding-left:16px}.markdown-body .footnotes ol ul{display:inline-block;padding-left:16px;margin-top:16px}.markdown-body .footnotes li{position:relative}.markdown-body .footnotes li:target::before{position:absolute;top:-8px;right:-8px;bottom:-8px;left:-24px;pointer-events:none;content:"";border:2px solid #1f6feb;border-radius:6px}.markdown-body .footnotes li:target{color:#e6edf3}.markdown-body .footnotes .data-footnote-backref g-emoji{font-family:monospace}.markdown-body .pl-c{color:#8b949e}.markdown-body .pl-c1,.markdown-body .pl-s .pl-v{color:#79c0ff}.markdown-body .pl-e,.markdown-body .pl-en{color:#d2a8ff}.markdown-body .pl-s .pl-s1,.markdown-body .pl-smi{color:#c9d1d9}.markdown-body .pl-ent{color:#7ee787}.markdown-body .pl-k{color:#ff7b72}.markdown-body .pl-pds,.markdown-body .pl-s,.markdown-body .pl-s .pl-pse .pl-s1,.markdown-body .pl-sr,.markdown-body .pl-sr .pl-cce,.markdown-body .pl-sr .pl-sra,.markdown-body .pl-sr .pl-sre{color:#a5d6ff}.markdown-body .pl-smw,.markdown-body .pl-v{color:#ffa657}.markdown-body .pl-bu{color:#f85149}.markdown-body .pl-ii{color:#f0f6fc;background-color:#8e1519}.markdown-body .pl-c2{color:#f0f6fc;background-color:#b62324}.markdown-body .pl-sr .pl-cce{font-weight:700;color:#7ee787}.markdown-body .pl-ml{color:#f2cc60}.markdown-body .pl-mh,.markdown-body .pl-mh .pl-en,.markdown-body .pl-ms{font-weight:700;color:#1f6feb}.markdown-body .pl-mi{font-style:italic;color:#c9d1d9}.markdown-body .pl-mb{font-weight:700;color:#c9d1d9}.markdown-body .pl-md{color:#ffdcd7;background-color:#67060c}.markdown-body .pl-mi1{color:#aff5b4;background-color:#033a16}.markdown-body .pl-mc{color:#ffdfb6;background-color:#5a1e02}.markdown-body .pl-mi2{color:#c9d1d9;background-color:#1158c7}.markdown-body .pl-mdr{font-weight:700;color:#d2a8ff}.markdown-body .pl-ba{color:#8b949e}.markdown-body .pl-sg{color:#484f58}.markdown-body .pl-corl{text-decoration:underline;color:#a5d6ff}.markdown-body g-emoji{display:inline-block;min-width:1ch;font-family:"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol";font-size:1em;font-style:normal!important;font-weight:400;line-height:1;vertical-align:-.075em}.markdown-body g-emoji img{width:1em;height:1em}.markdown-body .task-list-item{list-style-type:none}.markdown-body .task-list-item label{font-weight:400}.markdown-body .task-list-item.enabled label{cursor:pointer}.markdown-body .task-list-item+.task-list-item{margin-top:4px}.markdown-body .task-list-item .handle{display:none}.markdown-body .task-list-item-checkbox{margin:0 .2em .25em -1.4em;vertical-align:middle}.markdown-body .contains-task-list:dir(rtl) .task-list-item-checkbox{margin:0 -1.6em .25em .2em}.markdown-body .contains-task-list{position:relative}.markdown-body .contains-task-list:focus-within .task-list-item-convert-container,.markdown-body .contains-task-list:hover .task-list-item-convert-container{display:block;width:auto;height:24px;overflow:visible;clip:auto}.markdown-body ::-webkit-calendar-picker-indicator{filter:invert(50%)}.markdown-body .markdown-alert{padding:8px 16px;margin-bottom:16px;color:inherit;border-left:.25em solid #30363d}.markdown-body .markdown-alert>:first-child{margin-top:0}.markdown-body .markdown-alert>:last-child{margin-bottom:0}.markdown-body .markdown-alert .markdown-alert-title{display:flex;font-weight:500;align-items:center;line-height:1}.markdown-body .markdown-alert.markdown-alert-note{border-left-color:#1f6feb}.markdown-body .markdown-alert.markdown-alert-note .markdown-alert-title{color:#2f81f7}.markdown-body .markdown-alert.markdown-alert-important{border-left-color:#8957e5}.markdown-body .markdown-alert.markdown-alert-important .markdown-alert-title{color:#a371f7}.markdown-body .markdown-alert.markdown-alert-warning{border-left-color:#9e6a03}.markdown-body .markdown-alert.markdown-alert-warning .markdown-alert-title{color:#d29922}.markdown-body .markdown-alert.markdown-alert-tip{border-left-color:#238636}.markdown-body .markdown-alert.markdown-alert-tip .markdown-alert-title{color:#3fb950}.markdown-body .markdown-alert.markdown-alert-caution{border-left-color:#da3633}.markdown-body .markdown-alert.markdown-alert-caution .markdown-alert-title{color:#f85149}
+    body {
+        margin: 0;
+        padding: 0;
+        background-color: #0d1117;
+    }
+    .markdown-body {
+        box-sizing: border-box;
+        min-width: 200px;
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 45px;
+    }
+    @media (max-width: 767px) {
+        .markdown-body {
+            padding: 15px;
+        }
+    }
+    img {
+        max-width: 100%;
+    }
+    .nav {
+        margin-bottom: 20px;
+        border-bottom: 1px solid #21262d;
+        padding-bottom: 10px;
+        background-color: #161b22;
+    
+    }
+    .nav a {
+        margin-right: 15px;
+        text-decoration: none;
+        font-weight: bold;
+        color: #e6edf3;
+    }
+    .content-section {
+        display: none;
+        background-color: #0d1117;
+    }
+    .content-section.active {
+        display: block;
+    }
+    .github-link {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        font-size: 12px;
+    }
+    </style>
+</head>
+<body>
+    <a href="https://github.com/Udayraj123/OMRChecker" class="github-link" target="_blank">View on GitHub</a>
+    <article class="markdown-body">
+        <div class="nav">
+            <!-- <a href="#" data-target="home">Home</a> -->
+            <a href="#" data-target="user-guide">User Guide</a>
+            <a href="#" data-target="about-templates">About Templates</a>
+            <a href="#" data-target="rich-visuals">Rich Visuals</a>
+            <a href="#" data-target="diagrams">Diagrams</a>
+        </div>
+
+
+        <div id="user-guide" class="content-section active">
+            <h1>v1 User Guide</h1>
+            <h2>Step by step walkthrough for creating a basic template</h2>
+            <p>This tutorial will show you how to create template layout files using a simple example.</p>
+            <p>First let's make a layout for a sample OMR from <a href="https://pyimagesearch.com/2016/10/03/bubble-sheet-multiple-choice-scanner-and-test-grader-using-omr-python-and-opencv/">Adrian's blog</a>.</p>
+            <p align="center">
+            <img alt="Adrian OMR" width="350" src="./images/AdrianSample/HE/adrian_omr.png">
+            </p>
+            <ol>
+            <li>Create a directory for your files, say <code>inputs/AdrianSamples</code>. Note that all directories in <code>inputs/</code> directory will be processed by default.</li>
+            <li>Download above OMR image and put it into <code>inputs/AdrianSamples/</code>.</li>
+            <li>Create a file <code>inputs/template.json</code>. Putting the following starter json in it.</li>
+            </ol>
+            <pre><code>{
+              "pageDimensions": [ 300, 400 ],
+              "bubbleDimensions": [ 20, 20 ],
+              "customLabels": {},
+              "fieldBlocks": {
+                "MCQBlock1": {
+                  "fieldType": "QTYPE_MCQ5",
+                  "origin": [ 0, 0 ],
+                  "fieldLabels": ["q1", "q2", "q3", "q4", "q5"],
+                  "bubblesGap": 30,
+                  "labelsGap": 30
+                }
+              },
+              "preProcessors": [
+                {
+                  "name": "CropPage",
+                  "options": {
+                    "morphKernel": [ 10, 10 ]
+                  }
+                }
+              ]
+            }
+            </code></pre>
+            <p>Now run <code>python3 main.py --setLayout</code>. The page should get cropped automatically and show a basic overlay of the template.
+            Note that we have put <code>"origin": [0, 0],</code> which means the overlay will start from the top left corner.</p>
+            <p align="center">
+            <img alt="Initial Layout" width="400" src="./images/initial_layout.png">
+            </p>
+            <p>Now let's adjust the top left corner(origin). Change origin from [0,0] to a better coordinate, say [50, 50] and run above command again. After multiple trials, you should find that origin is best fit at [65, 60]. Update the origin in json file :</p>
+            <pre><code>"origin": [65, 60],
+            </code></pre>
+            <p>Run the command again.</p>
+            <p align="center">
+            <img alt="Origin Step" width="400" src="./images/origin_step.png">
+            </p>
+            <p>Now let's tweak over the two gaps <code>bubblesGap</code> and <code>labelsGap</code>.
+            Clearly we need to update the gaps to be bigger. Also, horizontal gaps are smaller than vertical ones. Tweaked gaps come out to be-</p>
+            <pre><code>"bubblesGap" : 41,
+            "labelsGap" : 52,
+            </code></pre>
+            <p>The bubbles also should be made slightly bigger</p>
+            <pre><code>"bubbleDimensions": [25, 25 ],
+            </code></pre>
+            <p>Run the command again to get the arranged layout.</p>
+            <p align="center">
+            <img alt="Final Layout" width="400" src="./images/final_layout.png">
+            </p>
+            <p>Note the "preProcessors" array, there are various plugins to use. Each plugin is described with a <code>name</code> and an <code>options</code> object that contains the configuration of the plugin. In our case, we use the 'CropPage' plugin with a (default) option of using morph kernel of size [10, 10].</p>
+            <p>Above is the simplest version of what the template.json can do.</p>
+            <p>For more templates see <a href="https://github.com/Udayraj123/OMRChecker/tree/master/samples">sample folders</a>.</p>
+            <p>To understand how rest of the parameters work in template.json, checkout <a href="#" data-target="about-templates">About Templates</a></p>
+            <h3>Note for capturing using mobile phones</h3>
+            <p>Please check the <code>sample1/</code> folder to understand the use of <code>omr_marker.jpg</code>. If you can modify your OMR sheets with these markers, it will give you much higher accuracy when scanning using mobile camera. We enable the markers plugin using the following snippet.</p>
+            <pre><code>{
+              // ...
+              "preProcessors": [
+                // ...
+                {
+                  "name": "CropOnMarkers",
+                  "options": {
+                    "relativePath": "omr_marker.jpg",
+                  }
+                }
+              ]
+            }
+            </code></pre>
+            <h2 id="running-omrchecker">Running OMRChecker</h2>
+            <h2 id="getting-started">Getting started</h2>
+            <p><img src="https://img.shields.io/badge/Setup_Time-20_min-blue.svg" alt="Setup Time"></p>
+            <p><strong>Operating system:</strong> OSX or Linux is recommended although Windows is also supported.</p>
+            <h3>1. Install global dependencies</h3>
+            <p><img src="https://img.shields.io/badge/opencv-4.0.0-blue.svg" alt="opencv 4.0.0"> <img src="https://img.shields.io/badge/python-3.5+-blue.svg" alt="python 3.5+"></p>
+            <p>To check if python3 and pip is already installed:</p>
+            <pre><code>python3 --version
+            python3 -m pip --version
+            </code></pre>
+            <details>
+            <summary><b>Install Python3</b></summary>
+            <p>To install python3 follow instructions <a href="https://www.python.org/downloads/">here</a></p>
+            <p>To install pip - follow instructions <a href="https://pip.pypa.io/en/stable/installation/">here</a></p>
+            </details>
+            <details>
+            <summary><b>Install OpenCV</b></summary>
+            <p><strong>Any installation method is fine.</strong></p>
+            <p>Recommended:</p>
+            <pre><code>python3 -m pip install --user --upgrade pip
+            python3 -m pip install --user opencv-python
+            python3 -m pip install --user opencv-contrib-python
+            </code></pre>
+            <p>More details on pip install openCV <a href="https://www.pyimagesearch.com/2018/09/19/pip-install-opencv/">here</a>.</p>
+            </details>
+            <details>
+            <summary><b>Extra steps(for Linux users only)</b></summary>
+            <p><b>Installing missing libraries(if any):</b></p>
+            <p>On a fresh computer, some of the libraries may get missing in event after a successful pip install. Install them using following commands<a href="https://www.pyimagesearch.com/2018/05/28/ubuntu-18-04-how-to-install-opencv/">(ref)</a>:</p>
+            <pre><code>sudo apt-get install -y build-essential cmake unzip pkg-config
+            sudo apt-get install -y libjpeg-dev libpng-dev libtiff-dev
+            sudo apt-get install -y libavcodec-dev libavformat-dev libswscale-dev libv4l-dev
+            sudo apt-get install -y libatlas-base-dev gfortran
+            </code></pre>
+            </details>
+            <h3>2. Install project dependencies</h3>
+            <p>Clone the repo</p>
+            <pre><code>git clone https://github.com/Udayraj123/OMRChecker
+            cd OMRChecker/
+            </code></pre>
+            <p>Install pip requirements</p>
+            <pre><code>python3 -m pip install --user -r requirements.txt
+            </code></pre>
+            <p><em><strong>Note:</strong> If you face a distutils error in pip, use <code>--ignore-installed</code> flag in above command.</em></p>
+            <h3>3. Run the code</h3>
+            <ol>
+            <li>First copy and examine the sample data to know how to structure your inputs:
+            <pre><code>cp -r ./samples/sample1 inputs/
+            # Note: you may remove previous inputs (if any) with `mv inputs/* ~/.trash`
+            # Change the number N in sampleN to see more examples
+            </code></pre>
+            </li>
+            <li>Run OMRChecker:
+            <pre><code>python3 main.py
+            </code></pre>
+            </li>
+            </ol>
+            <p>Alternatively you can also use <code>python3 main.py -i ./samples/sample1</code>.</p>
+            <p>Each example in the samples folder demonstrates different ways in which OMRChecker can be used.</p>
+            <h3>Common Issues</h3>
+            <details>
+            <summary>
+            1. [Windows] ERROR: Could not open requirements file<br>
+            </summary>
+            Command: <code>python3 -m pip install --user -r requirements.txt</code>
+            <br>
+            Link to Solution:  <a href="https://github.com/Udayraj123/OMRChecker/issues/54#issuecomment-1264569006">#54</a>
+            </details>
+            <details>
+            <summary>
+            2. [Linux] ERROR: No module named pip<br>
+            </summary>
+            Command: <code>python3 -m pip install --user --upgrade pip</code>
+            <br>
+            Link to Solution: <a href="https://github.com/Udayraj123/OMRChecker/issues/70#issuecomment-1268094136">#70</a>
+            </details>
+            <h2>OMRChecker for custom OMR Sheets</h2>
+            <ol>
+            <li>First, <a href="#" data-target="user-guide">create your own template.json</a>.</li>
+            <li>Configure the tuning parameters.</li>
+            <li>Run OMRChecker with appropriate arguments (See full usage).</li>
+            </ol>
+            <h2>Full Usage</h2>
+            <pre><code>python3 main.py [--setLayout] [--inputDir dir1] [--outputDir dir1]
+            </code></pre>
+            <p>Explanation for the arguments:</p>
+            <p><code>--setLayout</code>: Set up OMR template layout - modify your json file and run again until the template is set.</p>
+            <p><code>--inputDir</code>: Specify an input directory.</p>
+            <p><code>--outputDir</code>: Specify an output directory.</p>
+            <details>
+            <summary>
+             <b>Deprecation logs</b>
+            </summary>
+            <ul>
+            <li>The old <code>--noCropping</code> flag has been replaced with the 'CropPage' plugin in "preProcessors" of the template.json(see <a href="https://github.com/Udayraj123/OMRChecker/tree/master/samples">samples</a>).</li>
+            <li>The <code>--autoAlign</code> flag is deprecated due to low performance on a generic OMR sheet</li>
+            <li>The <code>--template</code> flag is deprecated and instead it's recommended to keep the template file at the parent folder containing folders of different images</li>
+            </ul>
+            </details>
+        </div>
+
+        <div id="about-templates" class="content-section">
+            <h1>v1 About Templates</h1>
+            <h2>Meaning of parameters used in the template.json file</h2>
+            <p>Let's take an example of sample1 from the <a href="https://github.com/Udayraj123/OMRChecker/tree/master/samples">samples</a>.</p>
+            <p>You may use below commands from project root to load the sample template.</p>
+            <pre><code>python3 main.py -i samples/sample1 --setLayout
+            </code></pre>
+            <p>Which shows the template overlay like below -</p>
+            <p align="center">
+            <img alt="Initial Layout" width="400" src="./images/sample1_template_overlay.jpg">
+            </p>
+            <p>Let's examine the template.json used in this sample.</p>
+            <pre><code>{
+              // The dimensions(width, height) to which the page will be resized to before applying template
+              "pageDimensions": [
+                1846,
+                1500
+              ],
+              // The dimensions of the overlay bubble area
+              "bubbleDimensions": [
+                40,
+                40
+              ],
+              // Custom configuration values to use in the template's directory
+              "preProcessors": [
+                {
+                  // Page boundary based cropping plugin
+                  "name": "CropPage",
+                  "options": {
+                    // size of the kernel to use for cropping (default for most cases)
+                    "morphKernel": [
+                      10,
+                      10
+                    ]
+                  }
+                },
+                {
+                  // Marker based cropping plugin
+                  "name": "CropOnMarkers",
+                  "options": {
+                    // path to marker file
+                    "relativePath": "omr_marker.jpg",
+                    // a factor by which marker shall be resized relative to input image
+                    "sheetToMarkerWidthRatio": 17
+                  }
+                }
+              ],
+              // The customLabels contain fields that need to be joined together before generating the results sheet
+              "customLabels": {
+                // Here the "Roll" key corresponds to a single column in the results
+                "Roll": [
+                  "Medium",
+                  "roll1",
+                  "roll2",
+                  "roll3",
+                  "roll4",
+                  "roll5",
+                  "roll6",
+                  "roll7",
+                  "roll8",
+                  "roll9"
+                ],
+                // customLabels can also be used for two-digit integer type questions.
+                "q5": [
+                  "q5_1",
+                  "q5_2"
+                ],
+                // ...
+              },
+              // Each rectangular box you see in the template overlay image is an item in fieldBlocks
+              "fieldBlocks": {
+                // ...
+                // Create a block of MCQ type questions
+                "MCQ_Block_Q1": {
+                  // Here, QTYPE_MCQ4 is a built-in field type with four values ["A", "B", "C", "D"]
+                  "fieldType": "QTYPE_MCQ4",
+                  // The ordered questions in this block (length of this array is the number of questions in this block)
+                  "fieldLabels": ["q1", "q2", "q3", "q4"],
+                  // The gaps between the bubbles
+                  "bubblesGap": 59,
+                  // The gaps between the labels i.e. the mcq questions
+                  "labelsGap": 50,
+                  // The starting point of the block (top left)
+                  "origin": [121, 860]
+                },
+                // This shows how integer type questions are created.
+                "Int_Block_Q5": {
+                  // Here, QTYPE_INT is a built-in field type with vertical arrangement of 0-9 integers
+                  "fieldType": "QTYPE_INT",
+                  // These field labels will concatenated together as declared in customLabels earlier.
+                  "fieldLabels": ["q5_1", "q5_2"],
+                  // The gaps between the bubbles
+                  "bubblesGap": 46,
+                  // The gaps between the labels i.e. the two integer columns
+                  "labelsGap": 60,
+                  // The starting point of the block (top left)
+                  "origin": [903, 282]
+                },
+                // A custom field
+                "Medium": {
+                  // The starting point of the block (top left)
+                  "origin": [
+                    170,
+                    282
+                  ],
+                  // The direction of the bubbles
+                  "direction": "vertical",
+                  // The gaps between the bubbles
+                  "bubblesGap": 41,
+                  // Custom values for the bubbles (length of this array is the number of bubbles per field)
+                  "bubbleValues": ["E", "H"],
+                  // The labels for fields in the block
+                  "fieldLabels": ["Medium"],
+                  // Since we have only one label in this block, we set labelsGap as 0
+                  "labelsGap": 0,
+                },
+                // ... rest of the fieldBlocks
+              },
+              // All the columns in order(custom and non-custom) to be outputted in the results sheet
+              "outputColumns": [
+                "Roll",
+                "q1",
+                "q2",
+                // ...
+              ],
+              // The value to be used in case of empty bubble detected
+              "emptyValue": ""
+            }
+            </code></pre>
+            <h2>More details</h2>
+            <p>You can find the full template schema in the <a href="https://github.com/Udayraj123/OMRChecker/blob/master/src/schemas/template_schema.py">source code</a>.</p>
+        </div>
+
+        <div id="rich-visuals" class="content-section">
+            <h1>v1 Rich Visuals</h1>
+            <h2>All Detailed Visuals possible using this software:</h2>
+            <h3>Inputs:</h3>
+            <p>Sample Input</p>
+            <img alt="sample_input" src="./extras/Progress/2019-04-26/images/sample_input.PNG">
+            <p>Inputs Scanner</p>
+            <img alt="inputs_scanner" src="./extras/mini_scripts/outputs/gif/inputs_scanner.gif">
+            <p>Inputs Xeroxed</p>
+            <img alt="inputs_xeroxed" src="./extras/mini_scripts/outputs/gif/inputs_xeroxed.gif">
+            <p>Inputs Mobile</p>
+            <img alt="inputs_mobile" src="./extras/mini_scripts/outputs/gif/inputs_mobile.gif">
+            <p>Inputs Mobile Xxeroxed</p>
+            <img alt="inputs_mobile_xeroxed" src="./extras/mini_scripts/outputs/gif/inputs_mobile_xeroxed.gif">
+            <h2>Gifs:</h2>
+            <h3>Code in Action:</h3>
+            <p>Document Scanner</p>
+            <img alt="document_scanner" src="./extras/mini_scripts/outputs/gif/document_scanner.gif">
+            <p>Checking Inputs Mobile</p>
+            <img alt="checking_inputs_mobile" src="./extras/mini_scripts/outputs/gif/checking_inputs_mobile.gif">
+            <p>Checking Xeroxed Mobile</p>
+            <img alt="checking_xeroxed_mobile" src="./extras/mini_scripts/outputs/gif/checking_xeroxed_mobile.gif">
+            <p>Checking Xeroxed Scanned</p>
+            <img alt="checking_xeroxed_scanned" src="./extras/mini_scripts/outputs/gif/checking_xeroxed_scanned.gif">
+            <h3>Histograms</h3>
+            <p>Colored Print:</p>
+            <img alt="commoncolor" src="./extras/Progress/2019-04-26/images/commoncolor.PNG">
+            <p>Xeroxed OMR:</p>
+            <img alt="commonxerox" src="./extras/Progress/2019-04-26/images/commonxerox.PNG">
+            <p>Histogram for Dark image:</p>
+            <img alt="dark_hist" src="./extras/Progress/2019-04-26/images/dark_hist.PNG">
+            <p>Histogram on High bubbling:</p>
+            <img alt="largebubbles" src="./extras/Progress/2019-04-26/images/largebubbles.PNG">
+            <p>Histogram on Images with Shadow:</p>
+            <img alt="shadowxerox" src="./extras/Progress/2019-04-26/images/shadowxerox.PNG">
+            <img alt="wideshadow" src="./extras/Progress/2019-04-26/images/wideshadow.PNG">
+            <p>Various Histograms</p>
+            <img alt="histograms" src="./extras/Progress/2019-04-26/images/histograms.PNG">
+            <img alt="histograms_1" src="./extras/Progress/2019-04-26/images/histograms_1.PNG">
+            <img alt="histograms_2" src="./extras/Progress/2019-04-26/images/histograms_2.PNG">
+            <h3>Boxplots</h3>
+            <p>Boxplot for Dark image:</p>
+            <img alt="dark_boxplots" src="./extras/Progress/2019-04-26/images/dark_boxplots.PNG">
+            <h3>Intermediate Steps:</h3>
+            <h4>Finding the page</h4>
+            <img alt="find_page_images" src="./extras/Progress/2019-04-26/images/find_page_images.PNG">
+            <h4>Finding Markers</h4>
+            <img alt="template_circle" src="./extras/Progress/2019-04-26/images/template_circle.PNG">
+            <img alt="template_matching" src="./extras/Progress/2019-04-26/images/template_matching.PNG">
+            <h4>Template Layout Alignment</h4>
+            <img alt="align_correct" src="./extras/Progress/2019-04-26/images/align_correct.PNG">
+            <h4>Finding Threshold</h4>
+            <h5>Global</h5>
+            <img alt="calc_tglobal" src="./extras/Progress/2019-04-26/images/calc_tglobal.PNG">
+            <h5>Local</h5>
+            <img alt="colwise_hist" src="./extras/Progress/2019-04-26/images/colwise_hist.PNG">
+            <img alt="read_response" src="./extras/Progress/2019-04-26/images/read_response.PNG">
+            <h3>All Output Steps (Stacks)</h3>
+            <p>Bubbling:</p>
+            <img alt="bubbling" src="./extras/Progress/2019-04-26/images/bubbling.PNG">
+            <p>Midfolding:</p>
+            <img alt="midfolding" src="./extras/Progress/2019-04-26/images/midfolding.PNG">
+            <p>Perspective:</p>
+            <img alt="perspective" src="./extras/Progress/2019-04-26/images/perspective.PNG">
+            <p>Rotation:</p>
+            <img alt="rotation" src="./extras/Progress/2019-04-26/images/rotation.PNG">
+            <p>Shadow:</p>
+            <img alt="shadow" src="./extras/Progress/2019-04-26/images/shadow.PNG">
+            <p>Temperament:</p>
+            <img alt="temperament" src="./extras/Progress/2019-04-26/images/temperament.PNG">
+            <p>Sidefolding:</p>
+            <img alt="sidefolding" src="./extras/Progress/2019-04-26/images/sidefolding.PNG">
+            <h3>The ultimate output</h3>
+            <p>CSV File:</p>
+            <img alt="csv_output" src="./extras/Progress/2019-04-26/images/csv_output.PNG">
+            <h3>Template Layout Setting</h3>
+            <img alt="final_layout" src="./images/final_layout.png">
+            <h3>Android App Sneak Peek</h3>
+            <img alt="app_flow" src="./extras/Progress/2019-04-26/images/app_flow.PNG">
+        </div>
+
+        <div id="diagrams" class="content-section">
+            <h1>v1 Diagrams</h1>
+            <h2>Block Diagrams</h2>
+            <h3>Block Diagram of the program</h3>
+            <img alt="block_diagram" src="./extras/Progress/2019-04-26/images/block_diagram.PNG">
+            <h3>Block Diagram of findPage algorithm</h3>
+            <img alt="find_page" src="./extras/Progress/2019-04-26/images/find_page.PNG">
+        </div>
+    </article>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const navLinks = document.querySelectorAll('.nav a');
+            const contentSections = document.querySelectorAll('.content-section');
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', function(e) {
+                    e.preventDefault();
+                    const targetId = this.getAttribute('data-target');
+                    
+                    contentSections.forEach(section => {
+                        section.classList.remove('active');
+                    });
+
+                    document.getElementById(targetId).classList.add('active');
+                });
+            });
+        });
+    </script>
+</body>
+</html>

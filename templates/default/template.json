@@ -1,0 +1,124 @@
+{
+  "pageDimensions": [1240, 1760],
+  "bubbleDimensions": [43, 43],
+
+  "customLabels": {
+    "Test P1": [
+      "p1"
+    ],
+
+    "Test P2": [
+      "l1"
+    ],
+
+    "Stream IOS": [
+      "s1"
+    ],
+
+    "Stream IIO": [
+      "S1"
+    ],
+
+    "Absent": [
+      "a1"
+    ]
+  },
+
+  "fieldBlocks": {
+    "Column1": {
+      "fieldType": "QTYPE_MCQ4",
+      "origin": [126, 918],
+      "bubblesGap": 43,
+      "labelsGap": 47,
+      "bubbleCount": 10,
+      "fieldLabels": ["F001", "F002", "F003", "F004", "F005", "F006", "F007", "F008", "F009", "F010"]
+    },
+    "Column2": {
+      "fieldType": "QTYPE_MCQ4",
+      "origin": [348, 918],
+      "bubblesGap": 43,
+      "labelsGap": 47,
+      "bubbleCount": 10,
+      "fieldLabels": ["F011", "F012", "F013", "F014", "F015", "F016", "F017", "F018", "F019", "F020"]
+    },
+    "Column3": {
+      "fieldType": "QTYPE_MCQ4",
+      "origin": [568, 917],
+      "bubblesGap": 43,
+      "labelsGap": 47,
+      "bubbleCount": 10,
+      "fieldLabels": ["F021", "F022", "F023", "F024", "F025", "F026", "F027", "F028", "F029", "F030"]
+    },
+    "Column4": {
+      "fieldType": "QTYPE_MCQ4",
+      "origin": [789, 917],
+      "bubblesGap": 43,
+      "labelsGap": 47,
+      "bubbleCount": 10,
+      "fieldLabels": ["F031", "F032", "F033", "F034", "F035", "F036", "F037", "F038", "F039", "F040"]
+    },
+    "Column5": {
+      "fieldType": "QTYPE_MCQ4",
+      "origin": [1010, 917],
+      "bubblesGap": 44,
+      "labelsGap": 47,
+      "bubbleCount": 10,
+      "fieldLabels": ["F041", "F042", "F043", "F044", "F045", "F046", "F047", "F048", "F049", "F050"]
+    },
+    "Test P1": {
+      "fieldType": "QTYPE_PAPER_TYPE_1",
+      "origin": [142, 730],
+      "fieldLabels": ["p1"],
+      "emptyValue": "",
+      "bubblesGap": 47,
+      "labelsGap": 100
+    },
+    "Test P2": {
+      "fieldType": "QTYPE_PAPER_TYPE_2",
+      "origin": [238, 730],
+      "fieldLabels": ["l1"],
+      "emptyValue": "",
+      "bubblesGap": 47,
+      "labelsGap": 100
+    },
+    "Stream IOS": {
+      "fieldType": "QTYPE_Stream_IOS",
+      "origin": [548, 731],
+      "fieldLabels": ["s1"],
+      "emptyValue": "",
+      "bubblesGap": 46,
+      "labelsGap": 0
+    },
+    "Stream IIO": {
+      "fieldType": "QTYPE_Stream_IIO",
+      "origin": [893, 728],
+      "fieldLabels": ["S1"],
+      "emptyValue": "",
+      "bubblesGap": 46,
+      "labelsGap": 0
+    },
+    "Absent": {
+      "fieldType": "QTYPE_Absent",
+      "origin": [1061, 728],
+      "fieldLabels": ["a1"],
+      "emptyValue": "",
+      "bubblesGap": 0,
+      "labelsGap": 0
+    }
+  },
+
+  "outputColumns": [
+    "F001", "F002", "F003", "F004", "F005", "F006", "F007", "F008", "F009", "F010",
+    "F011", "F012", "F013", "F014", "F015", "F016", "F017", "F018", "F019", "F020",
+    "F021", "F022", "F023", "F024", "F025", "F026", "F027", "F028", "F029", "F030",
+    "F031", "F032", "F033", "F034", "F035", "F036", "F037", "F038", "F039", "F040",
+    "F041", "F042", "F043", "F044", "F045", "F046", "F047", "F048", "F049", "F050",
+    "Test P1", "Test P2", "Stream IOS", "Stream IIO", "Absent"
+  ],
+
+  "infoExtraction": {
+    "region": {"x": 90, "y": 1350, "width": 1080, "height": 200}
+  },
+
+  "emptyValue": ""
+}

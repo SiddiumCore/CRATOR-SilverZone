@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(conda run:*)",
+      "Bash(find:*)",
+      "Bash(npm run build:*)",
+      "Bash(pyinstaller:*)",
+      "Bash(python -m pip show:*)",
+      "Bash(conda activate:*)",
+      "Bash(dir:*)",
+      "Bash(ls:*)",
+      "Bash(findstr:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

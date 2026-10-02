@@ -1,0 +1,8 @@
+-r requirements.txt
+flake8>=6.0.0
+freezegun>=1.2.2
+pre-commit>=3.3.3
+pyinstaller>=6.0.0
+pytest-mock>=3.11.1
+pytest>=7.4.0
+syrupy>=4.0.4

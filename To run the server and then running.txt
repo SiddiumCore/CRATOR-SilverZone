@@ -1,0 +1,35 @@
+To run the server and then running the web client in the main folder cmd
+
+conda run -n omr python -m agent.run_server
+
+then
+
+cd web; npm run dev
+
+
+
+To kill the server 
+
+taskkill /F /IM python.exe
+
+
+
+To change the template or the UI and upload on the final build:
+
+Template:
+
+1. Change the template according to the needs.
+2. Put the template file in the zip or in the exe.
+3. Upload the new zip with template and UI files in the GitHub releases.
+4. Go to web/src/app.tsx and update the link from the GitHub release.
+5. Go to web and then cmd and run npm run build.
+6. Copy the contents in the dist to docs in GitHub.
+
+
+UI:
+
+1. Open the main OMR folder.
+2. Ask claude or Gemini to read the Current_progress.md file.
+3. It will Update the UI.
+4. Just put the UI files in the OMR/dist folder. Therefore no need to rebuild.
+5. Follow the Template structure to update the UI in GitHub.
