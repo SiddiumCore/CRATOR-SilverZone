@@ -450,9 +450,16 @@
 	background: var(--surface-2);
 }
 
-.grid-table tr.selected .sticky-col-1,
-.grid-table tr.selected .sticky-col-2 {
-	background: color-mix(in srgb, var(--accent-soft) 100%, var(--surface));
+/* Sticky cells stay opaque: the tint is layered over the surface so scrolled
+   columns never show through. */
+.grid-table tbody tr:hover td.sticky-col-1,
+.grid-table tbody tr:hover td.sticky-col-2 {
+	background: linear-gradient(var(--accent-softer), var(--accent-softer)), var(--surface);
+}
+
+.grid-table tr.selected td.sticky-col-1,
+.grid-table tr.selected td.sticky-col-2 {
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
 }
 
 .file-cell {
