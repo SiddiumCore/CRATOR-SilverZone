@@ -41,6 +41,11 @@ function overlapShare(a: [number, number, number, number], b: [number, number, n
 	if (w <= 0 || h <= 0) return 0;
 	return (w * h) / Math.max(1, Math.min(a[2] * a[3], b[2] * b[3]));
 }
+
+/** Same content: an edit that changes nothing is not an undo step. */
+function sameDocument(a: TemplateDocument, b: TemplateDocument): boolean {
+	return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
 import { FieldInspector, TemplateSettings, ZoneInspector } from "./Inspector";
 import {
 	blankDocument,
@@ -218,6 +223,12 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 							/>
 						</div>
 						<div className="panel-body col gap-4">
+							{/* Upload warnings: a sheet turned on its side, pages left out of a long file. */}
+							{info.warnings?.map((warning) => (
+								<Notice key={warning} tone="warning">
+									{warning}
+								</Notice>
+							))}
 							{info.pages.length > 1 && (
 								<div className="row wrap">
 									{info.pages.map((item) => (
@@ -294,6 +305,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [testOpen, setTestOpen] = useState(false);
 	const [detecting, setDetecting] = useState(false);
 	const [redetecting, setRedetecting] = useState(false);
+	const [snapping, setSnapping] = useState(false);
 	const [readOnly, setReadOnly] = useState(false);
 	const source = useMemo(() => ({ templateId, draftId: draft?.info.draftId ?? null }), [templateId, draft]);
 
@@ -334,7 +346,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const commit = useCallback(
 		(next: TemplateDocument, previous?: TemplateDocument) => {
 			if (readOnly) return; // built-ins are read-only: no edits, no "unsaved" state
-			setHistory((current) => ({ past: [...current.past.slice(-80), previous ?? document!], future: [] }));
+			const before = previous ?? document!;
+			if (sameDocument(next, before)) return; // one undo step per real change
+			setHistory((current) => ({ past: [...current.past.slice(-80), before], future: [] }));
 			setDocument(next);
 			setDirty(true);
 		},
@@ -443,6 +457,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }));
 		setSelection({ type: "zone", id: zone.id });
 		if (kind === "barcode" || kind === "qr" || kind === "icr") {
+			setSnapping(true);
+			setBusyRect(rect);
 			try {
 				const snapped = await snapZone({ ...source, rect, kind });
 				setDocument((current) =>
@@ -463,6 +479,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				if (kind !== "icr" && !snapped.value) toast("info", "No code read here yet", "That is fine for blank sheets. On filled sheets the code is read from each scan.");
 			} catch {
 				/* snapping is a convenience */
+			} finally {
+				setSnapping(false);
+				setBusyRect(null);
 			}
 		}
 	};
@@ -480,10 +499,11 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			// Record the pre-drag state as the undo point.
 			const before = dragStart.current ?? document;
 			const next = { ...document, crator: mutate(document.crator) };
-			setHistory((current) => ({ past: [...current.past.slice(-80), before], future: [] }));
-			setDocument(next);
-			setDirty(true);
 			dragStart.current = null;
+			setDocument(next);
+			if (sameDocument(next, before)) return; // a click on a handle, a nudge against the page edge
+			setHistory((current) => ({ past: [...current.past.slice(-80), before], future: [] }));
+			setDirty(true);
 		} else {
 			if (!dragStart.current) dragStart.current = document;
 			setDocument({ ...document, crator: mutate(document.crator) });
@@ -534,13 +554,18 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 	};
 	const snapSelectedZone = async () => {
-		if (!selectedZone) return;
+		// One read at a time: a second click while it runs is ignored.
+		if (!selectedZone || snapping) return;
+		setSnapping(true);
 		try {
 			const snapped = await snapZone({ ...source, rect: selectedZone.rect, kind: selectedZone.kind });
 			changeZone({ rect: snapped.rect ?? selectedZone.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) });
-			toast(snapped.value || snapped.boxes ? "success" : "info", snapped.value ? `Read: ${snapped.value}` : snapped.boxes ? `${snapped.boxes} boxes found` : "Nothing to read here");
+			if (snapped.value || snapped.boxes) toast("success", snapped.value ? `Read: ${snapped.value}` : `${snapped.boxes} box${snapped.boxes === 1 ? "" : "es"} found`);
+			else toast("info", "Nothing to read here", snapped.message ?? undefined);
 		} catch (error) {
 			toast("error", "Could not read", errorMessage(error));
+		} finally {
+			setSnapping(false);
 		}
 	};
 
@@ -777,7 +802,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 								<h3>{selectedField.name}</h3>
 								<span className="xsmall muted">{fieldSummary(selectedField)}</span>
 							</div>
-							<FieldInspector field={selectedField} onChange={changeField} onDelete={removeSelection} onDuplicate={duplicateField} onRedetect={redetect} redetecting={redetecting} />
+							<FieldInspector field={selectedField} others={fields.filter((item) => item.id !== selectedField.id)} onChange={changeField} onDelete={removeSelection} onDuplicate={duplicateField} onRedetect={redetect} redetecting={redetecting} />
 						</>
 					) : selectedZone ? (
 						<>
@@ -785,7 +810,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 								<h3>{selectedZone.name}</h3>
 								<span className="xsmall muted">{ZONE_TOOLS.find((item) => item.kind === selectedZone.kind)?.label}</span>
 							</div>
-							<ZoneInspector zone={selectedZone} symbologies={symbologies} onChange={changeZone} onDelete={removeSelection} onSnap={snapSelectedZone} snapping={false} />
+							<ZoneInspector zone={selectedZone} symbologies={symbologies} onChange={changeZone} onDelete={removeSelection} onSnap={snapSelectedZone} snapping={snapping} />
 						</>
 					) : (
 						<>

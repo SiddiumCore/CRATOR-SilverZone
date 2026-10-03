@@ -83,15 +83,26 @@ def test_code128_snap_and_reading_order():
     assert y - 12 <= sy <= y and y + h <= sy + sh <= y + h + 12
 
 
-def test_undecodable_barcode_still_tightens():
+def test_zone_without_a_readable_code_keeps_its_rectangle():
+    """Nothing decoded (blurred code, blank area, a code only in the margin):
+    the zone stays exactly as drawn instead of growing or moving."""
     page = blank_page()
     x, y, w, h = paste_code(page, "BLURRY-1", zxingcpp.BarcodeFormat.Code128, 300, 300, 2)
     region = page[y - 10 : y + h + 10, x - 10 : x + w + 10]
     page[y - 10 : y + h + 10, x - 10 : x + w + 10] = cv2.GaussianBlur(region, (0, 0), 6)
-    snapped = snap_zone(page, [x - 80, y - 60, w + 160, h + 120], "barcode")
-    assert not snapped["ok"] and snapped["value"] == ""
-    sx, sy, sw, sh = snapped["rect"]
-    assert sx >= x - 60 and sx + sw <= x + w + 60  # tighter than the drawn rectangle
+    cv2.putText(page, "SUBJECT CODE", (300, 640), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (20, 20, 20), 2)
+    nx, ny, nw, nh = paste_code(page, "NEXT-DOOR", zxingcpp.BarcodeFormat.Code128, 300, 700, 3)
+    cases = [
+        ([x - 80, y - 60, w + 160, h + 120], "barcode"),  # undecodable symbol
+        ([600, 1000, 300, 80], "barcode"),  # blank paper
+        ([600, 1000, 120, 120], "qr"),
+        ([280, 600, 520, 60], "barcode"),  # text; a readable code just below, in the margin only
+    ]
+    for rect, kind in cases:
+        snapped = snap_zone(page, rect, kind)
+        assert not snapped["ok"] and snapped["value"] == "", (rect, snapped)
+        assert snapped["rect"] == rect, (rect, snapped["rect"])
+    assert snap_zone(page, [nx - 20, ny - 10, nw + 40, nh + 20], "barcode")["value"] == "NEXT-DOOR"
 
 
 @pytest.mark.parametrize("joined", [True, False])
@@ -108,6 +119,27 @@ def test_icr_boxes_counted(joined):
     sx, sy, sw, sh = snapped["rect"]
     assert abs(sx - x0) <= 5 and abs(sy - y0) <= 5
     assert abs(sx + sw - right) <= 5 and abs(sy + sh - (y0 + bh)) <= 5
+
+
+def test_icr_single_box_keeps_its_printed_border():
+    """One large write-in box with a name in it: a long stroke touching both
+    borders (the 't') must not split it, and the zone never cuts into the
+    printed border, however the rectangle was drawn."""
+    page = blank_page()
+    x0, y0, x1, y1 = 300, 600, 760, 648
+    cv2.rectangle(page, (x0, y0), (x1, y1), (60, 60, 60), 3)
+    cv2.putText(page, "Kriti Singh", (330, 638), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.2, (40, 40, 120), 2)
+    cv2.line(page, (420, y0 - 8), (423, y1 - 1), (40, 40, 120), 3)  # the 't', through the top border
+    outer = (x0 - 1, y0 - 1, x1 + 2, y1 + 2)  # printed border, end exclusive
+    tight = [x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3]
+    inside = [x0 + 6, y0 + 6, x1 - x0 - 12, y1 - y0 - 12]
+    loose = [x0 - 30, y0 - 25, x1 - x0 + 60, y1 - y0 + 50]
+    for rect in (tight, inside, loose):
+        snapped = snap_zone(page, rect, "icr")
+        assert snapped["ok"] and snapped["boxes"] == 1, (rect, snapped)
+        sx, sy, sw, sh = snapped["rect"]
+        assert sx <= outer[0] and sy <= outer[1] and sx + sw >= outer[2] and sy + sh >= outer[3], (rect, snapped["rect"])
+        assert sx >= outer[0] - 4 and sy >= outer[1] - 4 and sx + sw <= outer[2] + 4 and sy + sh <= outer[3] + 4, (rect, snapped["rect"])
 
 
 def test_handwriting_and_image_zones_are_clamped():
@@ -248,3 +280,32 @@ def test_autodetect_synthetic_page_numbering():
     mcq = sorted((f for f in result["fields"] if f["kind"] == "mcq"), key=lambda f: f["labels"]["start"])
     # Column-major numbering: the left column band (x=150: top then bottom) first.
     assert [(f["origin"][0] // 100, f["labels"]["start"]) for f in mcq] == [(1, 1), (1, 11), (4, 21), (7, 31)]
+
+
+def test_autodetect_designed_sheet_extras():
+    """Designed sheets: the write-in boxes above a roll-number grid and the
+    'WRONG' marking examples (tick, cross, dot in a circle) are not fields; a
+    numeric answer keeps its +/- sign column."""
+    page = blank_page()
+    draw_grid(page, (150, 400), 10, 4, 45, 40, 13)
+    draw_grid(page, (450, 400), 10, 4, 45, 40, 13)
+    for c in range(6):  # roll number: one write-in box above each digit column
+        cx = 820 + c * 36
+        cv2.rectangle(page, (cx - 14, 222), (cx + 14, 262), (40, 40, 40), 2)
+    draw_grid(page, (820, 300), 10, 6, 36, 36, 12, glyphs=lambda r, c: str(r))
+    cv2.putText(page, "WRONG", (150, 1000), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (40, 40, 40), 2)
+    for cx in (270, 310, 350):
+        cv2.circle(page, (cx, 992), 13, (40, 40, 40), 2, cv2.LINE_AA)
+    cv2.polylines(page, [np.array([[264, 992], [268, 997], [276, 986]])], False, (30, 30, 30), 2)  # tick
+    cv2.line(page, (305, 987), (315, 997), (30, 30, 30), 2)  # cross
+    cv2.line(page, (315, 987), (305, 997), (30, 30, 30), 2)
+    cv2.circle(page, (350, 992), 4, (30, 30, 30), -1)  # dot
+    draw_grid(page, (700, 1100), 2, 1, 36, 36, 12, glyphs=lambda r, c: "+-"[r])  # numeric: sign column
+    draw_grid(page, (736, 1100), 10, 4, 36, 36, 12, glyphs=lambda r, c: str(r))  # ... and four digits
+    result = autodetect_page(page)
+    kinds = sorted((f["kind"], f["rows"], f["cols"]) for f in result["fields"])
+    assert kinds == [("id", 10, 6), ("mcq", 10, 4), ("mcq", 10, 4), ("numeric", 10, 5)]
+    numeric = next(f for f in result["fields"] if f["kind"] == "numeric")
+    assert numeric["values"] == [["+", "-"]] + [[str(d) for d in range(10)]] * 4
+    assert numeric["axis"] == "cols" and numeric["join"] is not None
+    assert abs(numeric["origin"][0] + numeric["bubble"][0] / 2.0 - 700) <= 1.5

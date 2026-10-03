@@ -152,6 +152,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
     @router.post("/document")
     async def upload_document(file: UploadFile = File(...)):
         from src.drawer import DocumentError, load_document
+        from src.drawer.documents import looks_sideways
 
         data = await file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
@@ -166,6 +167,18 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, f"The file could not be opened: {exc}") from None
         if not pages:
             raise _error(400, "No pages were found in the file.")
+        warnings = []
+        total = int(pages[0].get("pages") or len(pages))
+        if total > len(pages):
+            warnings.append(f"This file has {total} pages; only pages 1-{len(pages)} were loaded.")
+        sideways = await run_in_threadpool(lambda: [page["index"] + 1 for page in pages if looks_sideways(page["image"])])
+        # A portrait sheet scanned turned by 90 degrees aligns badly or sideways.
+        if sideways and len(pages) == 1:
+            warnings.append("The sheet looks turned on its side. Rotate the scan upright and upload it again.")
+        elif len(sideways) == 1:
+            warnings.append(f"Page {sideways[0]} looks turned on its side. Rotate it upright and upload the file again.")
+        elif sideways:
+            warnings.append(f"Pages {', '.join(str(n) for n in sideways)} look turned on their side. Rotate them upright and upload the file again.")
         draft_id = uuid.uuid4().hex
         folder = drafts_root() / draft_id
         folder.mkdir(parents=True, exist_ok=True)
@@ -176,7 +189,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             info.append({"index": int(page["index"]), "width": int(image.shape[1]), "height": int(image.shape[0])})
         name = Path(file.filename or "Sheet").stem[:80] or "Sheet"
         (folder / "meta.json").write_text(json.dumps({"name": name, "pages": info}), encoding="utf-8")
-        return {"draftId": draft_id, "name": name, "pages": info}
+        return {"draftId": draft_id, "name": name, "pages": info, "warnings": warnings}
 
     @router.get("/{draft_id}/page/{index}")
     def draft_page(draft_id: str, index: int, w: int = 900):
@@ -322,7 +335,17 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             )
         except DrawerError as exc:
             raise _error(400, str(exc)) from None
-        return {"rect": [int(round(v)) for v in (result.get("rect") or rect)], "value": result.get("value"), "boxes": result.get("boxes")}
+        found = bool(result.get("ok", True))
+        message = None
+        if not found:
+            message = ("No write-in boxes found here." if kind == "icr" else "No code found here.") + " The zone was kept as drawn."
+        return {
+            "rect": [int(round(v)) for v in (result.get("rect") or rect)],
+            "value": result.get("value"),
+            "boxes": result.get("boxes"),
+            "found": found,
+            "message": message,
+        }
 
     # -------------------------------------------------------------- save
 

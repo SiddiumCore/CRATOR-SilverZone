@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowsClockwise, Copy, Trash } from "@phosphor-icons/react";
 import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone } from "../api/platform";
 import { BubbleCheck, Button, Field, NumberStepper, Segmented, Switch } from "../ui";
-import { DIGITS, fieldCount, generateLabels, kindDefaults, optionCount, VALUE_PRESETS, roleLabel } from "./model";
+import { DIGITS, fieldCount, generateLabels, kindDefaults, nextQuestionNumber, optionCount, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 
 const KIND_LABEL: Record<FieldKind, string> = {
@@ -53,6 +53,7 @@ const DATE_FORMATS: Record<string, string[][]> = {
 
 export function FieldInspector({
 	field,
+	others,
 	onChange,
 	onDelete,
 	onDuplicate,
@@ -60,6 +61,8 @@ export function FieldInspector({
 	redetecting,
 }: {
 	field: BubbleField;
+	/** The template's other fields (label clashes, next free question number). */
+	others: BubbleField[];
 	onChange: (patch: Partial<BubbleField>) => void;
 	onDelete: () => void;
 	onDuplicate: () => void;
@@ -81,6 +84,20 @@ export function FieldInspector({
 		const values = (defaults.values as string[]) ?? sharedValues;
 		patch.values = values.length >= options ? values.slice(0, options) : values;
 		if (defaults.join) patch.join = { column: field.join?.column || field.name, ...defaults.join };
+		else {
+			// Keep the labels (custom names, start number) while they still fit the
+			// new kind: one per answer and none used by another field.
+			const count = axis === "rows" ? field.rows : field.cols;
+			const current = field.labels ?? { prefix: "Q", start: 1 };
+			const taken = new Set(others.filter((item) => !item.join).flatMap((item) => generateLabels(item)));
+			const fits = (!Array.isArray(current) || current.length === count) && !generateLabels({ ...field, axis, labels: current }).some((label) => taken.has(label));
+			if (!fits) {
+				patch.labels =
+					defaults.role === "question"
+						? { ...(Array.isArray(current) ? { prefix: "Q" } : current), start: nextQuestionNumber(others) }
+						: Array.from({ length: count }, (_, index) => (count === 1 ? field.name : `${field.name}_${index + 1}`));
+			}
+		}
 		onChange(patch);
 	};
 
@@ -424,7 +441,14 @@ export function TemplateSettings({ document, onChange }: { document: TemplateDoc
 					<TextInput value={meta.name} onCommit={(name) => onChange({ name })} ariaLabel="Template name" />
 				</Field>
 				<Field label="Description">
-					<textarea className="textarea" defaultValue={meta.description ?? ""} onBlur={(event) => onChange({ description: event.target.value })} rows={3} />
+					{/* Only a real change marks the template unsaved; the key re-syncs the text after undo / redo. */}
+					<textarea
+						className="textarea"
+						key={meta.description ?? ""}
+						defaultValue={meta.description ?? ""}
+						onBlur={(event) => event.target.value !== (meta.description ?? "") && onChange({ description: event.target.value })}
+						rows={3}
+					/>
 				</Field>
 			</div>
 			<div className="inspector-section">

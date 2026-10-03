@@ -74,6 +74,45 @@ def test_template_drawn_from_one_scan_reads_both(client, source):
         assert codes == ["001F04", "00AA", "S93400"]
 
 
+def test_upload_warns_about_sideways_scans_and_long_pdfs(client):
+    import io
+
+    import cv2
+
+    turned = cv2.rotate(cv2.imread(str(INPUTS[1])), cv2.ROTATE_90_CLOCKWISE)
+    encoded = cv2.imencode(".jpg", turned)[1].tobytes()
+    upload = client.post("/api/drawer/document", files={"file": ("turned.jpg", encoded, "image/jpeg")}, headers=ORIGIN).json()
+    assert upload["warnings"] == ["The sheet looks turned on its side. Rotate the scan upright and upload it again."]
+    upright = client.post("/api/drawer/document", files={"file": (INPUTS[1].name, INPUTS[1].read_bytes(), "image/jpeg")}, headers=ORIGIN).json()
+    assert upright["warnings"] == []
+
+    pytest.importorskip("reportlab")
+    from reportlab.pdfgen import canvas
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=(144, 144))
+    for number in range(23):
+        pdf.drawString(20, 70, f"page {number + 1}")
+        pdf.showPage()
+    pdf.save()
+    upload = client.post("/api/drawer/document", files={"file": ("long.pdf", buffer.getvalue(), "application/pdf")}, headers=ORIGIN).json()
+    assert len(upload["pages"]) == 20
+    assert upload["warnings"] == ["This file has 23 pages; only pages 1-20 were loaded."]
+
+
+def test_snap_keeps_an_empty_zone_and_says_so(client):
+    """Input_2 is printed without codes: 'Read code' / 'Detect boxes' on blank
+    paper leaves the zone as drawn and tells the user nothing was found."""
+    upload = client.post("/api/drawer/document", files={"file": (INPUTS[1].name, INPUTS[1].read_bytes(), "image/jpeg")}, headers=ORIGIN)
+    draft = upload.json()["draftId"]
+    assert client.post(f"/api/drawer/{draft}/align", json={"page": 0, "mode": "markers"}, headers=ORIGIN).json()["found"]
+    rect = [400, 120, 300, 50]
+    for kind, message in (("barcode", "No code found here."), ("qr", "No code found here."), ("icr", "No write-in boxes found here.")):
+        snapped = client.post("/api/drawer/snap", json={"draftId": draft, "rect": rect, "kind": kind}, headers=ORIGIN).json()
+        assert snapped["rect"] == rect and snapped["found"] is False and not snapped["value"], (kind, snapped)
+        assert snapped["message"] == f"{message} The zone was kept as drawn."
+
+
 def _rotated(image, angle: float):
     """Rotate on an enlarged white canvas (a skewed sheet on a scanner bed: nothing is cut off)."""
     import math

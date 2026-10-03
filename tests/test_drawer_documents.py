@@ -96,6 +96,17 @@ def test_multipage_tiff(tmp_path):
     assert len(load_document(buffer.getvalue(), "scan.tif", max_pages=2)) == 2
 
 
+def test_sideways_page_is_recognised():
+    """A portrait sheet scanned turned by 90 degrees is flagged; upright
+    sheets and landscape designs are not."""
+    upright = cv2.imread(str(INPUT_1), cv2.IMREAD_COLOR)
+    assert not documents.looks_sideways(upright)
+    assert documents.looks_sideways(cv2.rotate(upright, cv2.ROTATE_90_CLOCKWISE))
+    assert documents.looks_sideways(cv2.rotate(upright, cv2.ROTATE_90_COUNTERCLOCKWISE))
+    landscape = cv2.imread(str(ROOT / "templates" / "library" / "designer-survey-20" / "reference.jpg"), cv2.IMREAD_COLOR)
+    assert landscape.shape[1] > landscape.shape[0] and not documents.looks_sideways(landscape)
+
+
 def test_png_alpha_composited_on_white():
     rgba = np.zeros((50, 60, 4), dtype=np.uint8)  # fully transparent black
     rgba[10:20, 10:20] = (0, 0, 255, 255)  # opaque red square (BGRA)

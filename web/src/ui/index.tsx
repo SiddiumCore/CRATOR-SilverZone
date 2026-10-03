@@ -138,7 +138,9 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 			return;
 		}
 		const next = clamp(parsed);
-		onChange(next);
+		// Enter commits and the later blur commits again: only a real change counts
+		// (a repeated onChange would add a second undo step for one edit).
+		if (next !== value) onChange(next);
 		// Show the clamped value even when it equals the current one (typing 999
 		// at the maximum must not leave 999 on screen).
 		setText(String(next));

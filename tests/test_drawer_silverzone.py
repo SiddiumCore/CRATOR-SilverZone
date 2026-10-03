@@ -218,6 +218,30 @@ def test_snap_barcode_zones_decode_code39(use_original):
         assert gx - 25 <= x and x + w <= gx + gw + 25 and gy - 25 <= y and y + h <= gy + gh + 25
 
 
+# Printed borders (x0, y0, x1, y1; end exclusive) of single write-in boxes,
+# measured on these references: the paper 'Type' box and the parent's-name
+# box (handwritten "Kriti Singh" on Input_1, the 't' crossing the whole box).
+SINGLE_BOXES = {
+    "Input_1.jpeg": {"type": (70, 677, 111, 721), "parent": (315, 1617, 785, 1663)},
+    "Input_2.jpeg": {"type": (70, 678, 111, 723), "parent": (315, 1618, 785, 1665)},
+}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_snap_single_write_in_box_keeps_the_printed_border(name):
+    """Regression: 'Detect boxes' on one large box cut it to a piece (split by
+    the handwritten 't') or 2 px inside its border."""
+    page = reference(name)
+    for label, (x0, y0, x1, y1) in SINGLE_BOXES[name].items():
+        for margin in (-5, 0, 15):  # drawn inside the border, on it, loosely around it
+            rect = [x0 - margin, y0 - margin, x1 - x0 + 2 * margin, y1 - y0 + 2 * margin]
+            snapped = snap_zone(page, rect, "icr")
+            assert snapped["ok"] and snapped["boxes"] == 1, (label, margin, snapped)
+            sx, sy, sw, sh = snapped["rect"]
+            assert sx <= x0 and sy <= y0 and sx + sw >= x1 and sy + sh >= y1, (label, margin, snapped["rect"])
+            assert sx >= x0 - 4 and sy >= y0 - 4 and sx + sw <= x1 + 4 and sy + sh <= y1 + 4, (label, margin, snapped["rect"])
+
+
 def _read_with_engine(document: dict, image_name: str, folder: Path):
     from src.generic.fields import compile_template
     from src.generic.runner import build_tuning_config

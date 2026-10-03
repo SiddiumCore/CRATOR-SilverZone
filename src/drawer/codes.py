@@ -235,55 +235,6 @@ def find_codes(image: np.ndarray) -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def _localize_linear(gray: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
-    """Gradient-based 1D barcode localisation (no decode)."""
-    if gray.size == 0:
-        return None
-    g = gray.astype(np.float32)
-    gx = np.abs(cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3))
-    gy = np.abs(cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3))
-    grad = np.clip(gx - gy, 0, None)
-    k = odd(max(3, min(gray.shape) / 12))
-    grad = cv2.blur(grad, (k, k))
-    if grad.max() <= 0:
-        return None
-    grad8 = cv2.normalize(grad, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
-    _, mask = cv2.threshold(grad8, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-    kx = odd(max(5, gray.shape[1] / 20))
-    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (kx, 3)))
-    mask = cv2.erode(mask, None, iterations=2)
-    mask = cv2.dilate(mask, None, iterations=2)
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
-    if n <= 1:
-        return None
-    best = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    x, y, w, h = (int(v) for v in stats[best, :4])
-    return x, y, w, h
-
-
-def _localize_matrix(gray: np.ndarray) -> Optional[Tuple[int, int, int, int]]:
-    """Dense dark-module region (QR / DataMatrix) localisation (no decode)."""
-    if gray.size == 0:
-        return None
-    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
-    k = odd(max(3, min(gray.shape) / 15))
-    closed = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, k)))
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(closed, connectivity=8)
-    if n <= 1:
-        return None
-    best, best_score = None, 0.0
-    for i in range(1, n):
-        x, y, w, h, area = (int(v) for v in stats[i])
-        if w < 8 or h < 8:
-            continue
-        squareness = min(w, h) / float(max(w, h))
-        density = float(binary[y : y + h, x : x + w].mean()) / 255.0
-        score = area * squareness * (1.0 if 0.25 < density < 0.8 else 0.3)
-        if score > best_score:
-            best, best_score = (x, y, w, h), score
-    return best
-
-
 def _snap_code(
     gray: np.ndarray,
     rect: Tuple[float, float, float, float],
@@ -319,10 +270,13 @@ def _snap_code(
     found: List[Dict[str, Any]] = []
     for img, matrix in attempts:
         results = read_codes(img, names)
+        for item in results:
+            pts = np.hstack([item["quad"], np.ones((4, 1))]) @ matrix.T
+            item["quad"] = pts[:, :2] / pts[:, 2:3]
+        # Only a code centred in the drawn zone counts: a neighbour caught in
+        # the margin must not pull the zone over to it.
+        results = [it for it in results if x <= it["quad"][:, 0].mean() <= x + w and y <= it["quad"][:, 1].mean() <= y + h]
         if results:
-            for item in results:
-                pts = np.hstack([item["quad"], np.ones((4, 1))]) @ matrix.T
-                item["quad"] = pts[:, :2] / pts[:, 2:3]
             found = results
             break
     rcx, rcy = x + w / 2.0, y + h / 2.0
@@ -335,27 +289,90 @@ def _snap_code(
         if kind != "qr":
             out["symbology"] = SYMBOLOGY_OF.get(best["format"], "any")
         return out
-    # Not decodable: still tighten to the printed symbol when one is visible.
-    region = gray[cy0:cy1, cx0:cx1]
-    located = _localize_matrix(region) if kind == "qr" else _localize_linear(region)
-    if located is not None:
-        lx, ly, lw, lh = located
-        box = np.array([cx0 + lx, cy0 + ly, cx0 + lx + lw, cy0 + ly + lh], dtype=np.float64)
-        tight = _pad_symbol(box, kind != "qr", width, height)
-    else:
-        bx0, by0, bx1, by1 = clamp_rect(rect, width, height)
-        tight = [bx0, by0, bx1 - bx0, by1 - by0]
-    out = {"rect": tight, "value": "", "format": "", "ok": False}
+    # Nothing decoded: keep the zone as drawn. (Blank sheets have no code
+    # here at all; "tightening" to text or paper texture only moves the zone.)
+    bx0, by0, bx1, by1 = clamp_rect(rect, width, height)
+    out = {"rect": [bx0, by0, bx1 - bx0, by1 - by0], "value": "", "format": "", "ok": False}
     if kind != "qr":
         out["symbology"] = str(symbology or "any")
     return out
+
+
+Cell = Tuple[int, int, int, int]
+
+
+def _comb_cells(ink: np.ndarray, lv: int, lh: int) -> Tuple[List[Cell], np.ndarray, np.ndarray]:
+    """Closed write-in cells: holes of the long straight strokes (box borders).
+
+    Returns (cells [x, y, w, h], vertical strokes, dilated border mask).
+    """
+    vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, lv)))
+    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (lh, 1)))
+    lines = cv2.dilate(cv2.bitwise_or(vertical, horizontal), np.ones((3, 3), np.uint8))
+    cells: List[Cell] = []
+    contours, hierarchy = cv2.findContours(lines, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if hierarchy is not None:
+        for contour, info in zip(contours, hierarchy[0]):
+            if info[3] < 0:
+                continue  # outer boundary; holes have a parent
+            bx, by, bw, bh = cv2.boundingRect(contour)
+            if bw < 5 or bh < 5:
+                continue
+            area = cv2.contourArea(contour)
+            if area < 0.7 * bw * bh:
+                continue
+            cells.append((bx, by, bw, bh))
+    return cells, vertical, lines
+
+
+def _dominant_row(cells: List[Cell]) -> Tuple[List[Cell], List[Cell]]:
+    """The dominant row of similar cells, and every cell (any width) in that row."""
+    hs = np.array([c[3] for c in cells], dtype=np.float64)
+    ws = np.array([c[2] for c in cells], dtype=np.float64)
+    cys = np.array([c[1] + c[3] / 2.0 for c in cells])
+    best = None
+    for i in range(len(cells)):
+        same = (np.abs(hs - hs[i]) < 0.25 * hs[i]) & (np.abs(cys - cys[i]) < 0.35 * hs[i]) & (np.abs(ws - ws[i]) < 0.45 * ws[i] + 2)
+        score = same.sum() * hs[i]
+        if best is None or score > best[0]:
+            best = (score, same)
+    chosen = sorted((cells[i] for i in np.flatnonzero(best[1])), key=lambda c: c[0])
+    ref_h = float(np.median([c[3] for c in chosen]))
+    ref_cy = float(np.median([c[1] + c[3] / 2.0 for c in chosen]))
+    row = [c for c in cells if abs(c[3] - ref_h) < 0.25 * ref_h and abs(c[1] + c[3] / 2.0 - ref_cy) < 0.35 * ref_h]
+    return chosen, sorted(row, key=lambda c: c[0])
+
+
+def _grow_over_border(lines: np.ndarray, box: Cell, limit: int) -> Cell:
+    """Push each side of ``box`` (x0, y0, x1, y1) out across the printed border line.
+
+    A side whose run of line pixels is much longer than the others (a header
+    bar or table rule joined to the box) only moves by the usual border width.
+    """
+    x0, y0, x1, y1 = box
+    rh, rw = lines.shape
+
+    def run(strip) -> int:
+        for steps in range(limit):
+            pixels = strip(steps)
+            if pixels is None or pixels.mean() <= 0.25:
+                return steps
+        return limit
+
+    left = run(lambda k: lines[y0:y1, x0 - 1 - k] if x0 - 1 - k >= 0 else None)
+    right = run(lambda k: lines[y0:y1, x1 + k] if x1 + k < rw else None)
+    top = run(lambda k: lines[y0 - 1 - k, x0:x1] if y0 - 1 - k >= 0 else None)
+    bottom = run(lambda k: lines[y1 + k, x0:x1] if y1 + k < rh else None)
+    cap = int(np.median([left, right, top, bottom]))
+    return x0 - min(left, cap), y0 - min(top, cap), x1 + min(right, cap), y1 + min(bottom, cap)
 
 
 def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict[str, Any]:
     """Find the row of write-in boxes inside ``rect``."""
     height, width = gray.shape[:2]
     x, y, w, h = rect
-    pad = max(6.0, 0.08 * min(w, h))
+    # Room for the whole printed border when the zone was drawn inside it.
+    pad = max(10.0, 0.15 * min(w, h))
     x0, y0, x1, y1 = clamp_rect((x - pad, y - pad, w + 2 * pad, h + 2 * pad), width, height)
     region = gray[y0:y1, x0:x1]
     if region.size == 0:
@@ -372,36 +389,32 @@ def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict
     # Keep long straight strokes only (box borders), drop handwriting.
     lv = max(6, int(0.45 * min(h, rh)))
     lh = max(6, int(0.3 * min(h, rh)))
-    vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, lv)))
-    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (lh, 1)))
-    lines = cv2.dilate(cv2.bitwise_or(vertical, horizontal), np.ones((3, 3), np.uint8))
-    cells: List[Tuple[int, int, int, int]] = []
-    contours, hierarchy = cv2.findContours(lines, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
-    if hierarchy is not None:
-        for contour, info in zip(contours, hierarchy[0]):
-            if info[3] < 0:
-                continue  # outer boundary; holes have a parent
-            bx, by, bw, bh = cv2.boundingRect(contour)
-            if bw < 5 or bh < 5:
-                continue
-            area = cv2.contourArea(contour)
-            if area < 0.7 * bw * bh:
-                continue
-            cells.append((bx, by, bw, bh))
-    chosen: List[Tuple[int, int, int, int]] = []
+    cells, vertical, lines = _comb_cells(ink, lv, lh)
+    chosen: List[Cell] = []
     if cells:
-        # Dominant row of similar cells.
-        hs = np.array([c[3] for c in cells], dtype=np.float64)
-        ws = np.array([c[2] for c in cells], dtype=np.float64)
-        cys = np.array([c[1] + c[3] / 2.0 for c in cells])
-        best = None
-        for i in range(len(cells)):
-            same = (np.abs(hs - hs[i]) < 0.25 * hs[i]) & (np.abs(cys - cys[i]) < 0.35 * hs[i]) & (np.abs(ws - ws[i]) < 0.45 * ws[i] + 2)
-            score = same.sum() * hs[i]
-            if best is None or score > best[0]:
-                best = (score, same)
-        chosen = [cells[i] for i in np.flatnonzero(best[1])]
-        chosen.sort(key=lambda c: c[0])
+        chosen, row = _dominant_row(cells)
+        if len(row) > len(chosen):
+            # Pieces of different widths in the row: a handwritten stroke that
+            # touches both borders (a 't', a '1') splits a box. Printed borders
+            # run the full box height, so look again for lines that long only.
+            box_h = float(np.median([c[3] for c in chosen]))
+            retry, _, retry_lines = _comb_cells(ink, max(lv, int(0.9 * box_h)), lh)
+            again = _dominant_row(retry)[0] if retry else []
+            if again and again[0][0] <= row[0][0] + 3 and max(c[0] + c[2] for c in again) >= max(c[0] + c[2] for c in row) - 3:
+                chosen, lines = again, retry_lines
+            elif len(chosen) == 1:
+                # A single box (no comb to compare with): the pieces right
+                # next to it are the same box, split by a long stroke.
+                gap = max(6.0, 0.3 * box_h)
+                lo = hi = row.index(chosen[0])
+                while lo > 0 and row[lo][0] - (row[lo - 1][0] + row[lo - 1][2]) <= gap:
+                    lo -= 1
+                while hi < len(row) - 1 and row[hi + 1][0] - (row[hi][0] + row[hi][2]) <= gap:
+                    hi += 1
+                piece = row[lo : hi + 1]
+                bx0, by0 = min(c[0] for c in piece), min(c[1] for c in piece)
+                bx1, by1 = max(c[0] + c[2] for c in piece), max(c[1] + c[3] for c in piece)
+                chosen = [(bx0, by0, bx1 - bx0, by1 - by0)]
     if len(chosen) < 1:
         # Comb boxes (open top) -> vertical separators.
         profile = vertical.sum(axis=0).astype(np.float64)
@@ -421,10 +434,13 @@ def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict
     if not chosen:
         bx0, by0, bx1, by1 = clamp_rect(rect, width, height)
         return {"rect": [bx0, by0, bx1 - bx0, by1 - by0], "boxes": 0, "cells": [], "ok": False}
-    lx0 = min(c[0] for c in chosen) - 2
-    ly0 = min(c[1] for c in chosen) - 2
-    lx1 = max(c[0] + c[2] for c in chosen) + 2
-    ly1 = max(c[1] + c[3] for c in chosen) + 2
+    # Cells are the holes inside the borders: the zone reaches out over the
+    # printed border lines, so it never cuts into a box (one large write-in
+    # box stays as large as printed).
+    inner = (min(c[0] for c in chosen), min(c[1] for c in chosen),
+             max(c[0] + c[2] for c in chosen), max(c[1] + c[3] for c in chosen))
+    limit = max(4, int(round(0.25 * min(np.median([c[2] for c in chosen]), np.median([c[3] for c in chosen])))))
+    lx0, ly0, lx1, ly1 = _grow_over_border(lines, inner, limit)
     tight = clamp_rect((x0 + lx0, y0 + ly0, lx1 - lx0, ly1 - ly0), width, height)
     return {
         "rect": [tight[0], tight[1], tight[2] - tight[0], tight[3] - tight[1]],
@@ -444,11 +460,13 @@ def snap_zone(
 ) -> Dict[str, Any]:
     """Tighten a user-drawn zone rectangle and read what it can.
 
-    barcode / qr: {"rect" (tight, quiet zone kept), "value", "format",
-    "symbology" (barcode only), "ok"}; decoding uses explicit formats only.
+    barcode / qr: {"rect" (tight, quiet zone kept; as drawn when nothing is
+    decoded), "value", "format", "symbology" (barcode only), "ok"}; decoding
+    uses explicit formats only and only a code centred in the zone counts.
     Pass ``original`` + ``page_to_original`` (9 floats or 3x3, from
     align_document) to decode from the full-resolution scan.
-    icr: {"rect" (tight around the boxes), "boxes" (count), "cells", "ok"}.
+    icr: {"rect" (around the boxes, printed borders included), "boxes"
+    (count), "cells", "ok"}.
     handwriting / image: {"rect"} clamped to the page.
     """
     if kind not in ZONE_KINDS:

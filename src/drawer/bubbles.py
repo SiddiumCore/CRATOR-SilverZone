@@ -1307,6 +1307,79 @@ def _split_group(det: _Detection, group: List[int], depth: int = 0) -> List[List
     return [group]
 
 
+def _drop_non_bubble_blocks(
+    det: _Detection, blocks: List[Tuple[Dict[str, Any], List[int]]]
+) -> List[Tuple[Dict[str, Any], List[int]]]:
+    """Drop regular blocks that are not bubble fields, judged against the page.
+
+    * Write-in boxes (one row of square outlines above roll-number, name or
+      numeric-answer columns) on a sheet whose bubbles are round.
+    * Marking examples printed in the instructions (a tick, a cross, a dot in
+      a circle) and round letters of a text line: every outline of a small
+      block holds ink but none is filled, while real answer bubbles are as
+      blank as the page's blankest bubble block unless marked.
+    """
+    extents = [det.cands[i].extent for _, members in blocks for i in members if det.cands[i].kind == "ring"]
+    round_page = bool(extents) and float(np.median(extents)) < 0.85
+    big = [float(np.median(det.fill[members])) for _, members in blocks if len(members) >= 8]
+    blank = min(big) if big else 0.0
+    kept = []
+    for fit, members in blocks:
+        rings = [det.cands[i].extent for i in members if det.cands[i].kind == "ring"]
+        if round_page and min(fit["rows"], fit["cols"]) == 1 and rings and float(np.median(rings)) >= 0.9:
+            continue
+        fills = det.fill[members]
+        if len(members) < 8 and bool(np.all((fills >= blank + 0.1) & (fills < 0.45))):
+            continue
+        kept.append((fit, members))
+    return kept
+
+
+def _attach_sign_columns(
+    det: _Detection, blocks: List[Tuple[Dict[str, Any], List[int]]], weak: List[List[int]]
+) -> None:
+    """Numeric answers with a +/- column: put the sign bubbles back on their grid.
+
+    The sign column (two bubbles at the top, left of a 10-row digit grid) is
+    split off as a sparse edge line. The grid gains that column and is marked
+    ``_sign``; the two bubbles leave ``weak``.
+    """
+    for k, (fit, members) in enumerate(blocks):
+        px, py = fit["colGap"], fit["rowGap"]
+        if fit["rows"] != 10 or not px or not py:
+            continue
+        x0, y0 = fit["centres"][0]
+        size = math.sqrt(fit["printed"][0] * fit["printed"][1])
+        for part in weak:
+            if len(part) != 2:
+                continue
+            pair = sorted(part, key=lambda i: det.cands[i].cy)
+            if all(
+                abs(det.cands[i].cx - (x0 - px)) < 0.25 * px
+                and abs(det.cands[i].cy - (y0 + r * py)) < 0.25 * py
+                and abs(math.log(det.cands[i].size / size)) < 0.25
+                for r, i in enumerate(pair)
+            ):
+                cols = fit["cols"]
+                centres = []
+                for r in range(fit["rows"]):
+                    line = fit["centres"][r * cols : (r + 1) * cols]
+                    centres += [[round(line[0][0] - px, 2), line[0][1]]] + line
+                fit = dict(
+                    fit,
+                    cols=cols + 1,
+                    origin=[int(round(x0 - px - fit["bubble"][0] / 2.0)), fit["origin"][1]],
+                    centres=centres,
+                    missing=[[r, c + 1] for r, c in fit["missing"]] + [[r, 0] for r in range(2, fit["rows"])],
+                    _inlier=fit["_inlier"] + pair,
+                    _cells=[(r, c + 1, i) for r, c, i in fit["_cells"]] + [(r, 0, i) for r, i in enumerate(pair)],
+                    _sign=True,
+                )
+                blocks[k] = (fit, members + pair)
+                weak.remove(part)
+                break
+
+
 def _reading_bands(boxes: List[Tuple[float, float, float, float]]) -> List[int]:
     """Order boxes column-major: blocks left-to-right, top-to-bottom inside a band."""
     n = len(boxes)
@@ -1387,6 +1460,8 @@ def autodetect_page(
             if len(members) < 8 and _text_context(det, members) > 0.08:
                 continue  # round letters inside words (O, o, 0 ...)
             strong.append((fit, members))
+    strong = _drop_non_bubble_blocks(det, strong)
+    _attach_sign_columns(det, strong, weak)
     # Dominant bubble sizes/shapes on this page (from regular multi-bubble
     # blocks). One- and two-bubble fields are only trusted when they match.
     dominant: List[Tuple[float, float, float]] = []  # (w, h, ring extent)
@@ -1453,7 +1528,9 @@ def autodetect_page(
     name_counts: Dict[str, int] = {}
     for i in order:
         fit, members = blocks[i]
-        field = _build_field(fit, None, next_label, det)
+        field = _build_field(fit, "numeric" if fit.get("_sign") else None, next_label, det)
+        if fit.get("_sign"):
+            field["values"] = [["+", "-"]] + [list(DIGITS) for _ in range(fit["cols"] - 1)]
         if field.get("labels") and isinstance(field["labels"], dict) and "join" not in field:
             count = field["rows"] if field["axis"] == "rows" else field["cols"]
             next_label += count

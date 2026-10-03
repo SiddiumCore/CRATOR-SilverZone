@@ -2,7 +2,7 @@ import { sendForm, sendJson, url } from "./http";
 import type { BubbleField, TemplateDocument, TemplateSummary, Zone } from "./platform";
 
 export type DraftPage = { index: number; width: number; height: number };
-export type DraftInfo = { draftId: string; name: string; pages: DraftPage[] };
+export type DraftInfo = { draftId: string; name: string; pages: DraftPage[]; warnings?: string[] };
 export type AlignMode = "markers" | "page+markers" | "page" | "none";
 export type AlignResult = {
 	found: boolean;
@@ -30,6 +30,6 @@ export const proposeField = (body: SourceRef & { rect: [number, number, number, 
 	sendJson<Proposal>("/api/drawer/propose", body);
 export const autodetectPage = (body: SourceRef) => sendJson<{ fields: Proposal[]; zones: Zone[]; stats?: Record<string, unknown> }>("/api/drawer/autodetect", body);
 export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string }) =>
-	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null }>("/api/drawer/snap", body);
+	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null; found?: boolean; message?: string | null }>("/api/drawer/snap", body);
 export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>
 	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/drawer/save", { document, draftId });

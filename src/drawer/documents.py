@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 import cv2
 import numpy as np
 
-from src.drawer._imaging import DrawerError, to_uint8
+from src.drawer._imaging import DrawerError, normalize_background_u8, to_gray, to_uint8
 
 MAX_BYTES = 80 * 1024 * 1024
 MAX_PIXELS = 80_000_000
@@ -193,6 +193,48 @@ def _load_pdf_locked(data: bytes, max_pages: int) -> List[Dict[str, Any]]:
     finally:
         pdf.close()
     return pages
+
+
+def looks_sideways(image: np.ndarray) -> bool:
+    """True for a landscape page whose text runs up or down: a portrait sheet
+    scanned turned by 90 degrees.
+
+    Letters of a text line sit side by side (similar height, gaps smaller than
+    half a letter); on a turned page they sit on top of each other. Only a
+    clear majority of stacked neighbours counts, so landscape sheets, bubble
+    grids and tables do not trigger it.
+    """
+    height, width = image.shape[:2]
+    if width <= 1.1 * height:
+        return False
+    gray = to_gray(image)
+    scale = 1200.0 / max(height, width)
+    small = cv2.resize(gray, (max(1, int(round(width * scale))), max(1, int(round(height * scale)))), interpolation=cv2.INTER_AREA)
+    ink = (normalize_background_u8(small, 31) < 150).astype(np.uint8)
+    _, _, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    x, y, w, h, area = (stats[1:, i].astype(np.float32) for i in range(5))
+    letters = (np.maximum(w, h) >= 5) & (np.maximum(w, h) <= 30) & (area >= 8)
+    x, y, w, h = x[letters], y[letters], w[letters], h[letters]
+    if len(x) > 3000:
+        pick = np.random.default_rng(0).choice(len(x), 3000, replace=False)
+        x, y, w, h = x[pick], y[pick], w[pick], h[pick]
+    x1, y1 = x + w, y + h
+
+    def neighbours(part: slice, across0, across1, along0, along1, size) -> int:
+        """Pairs that overlap across the line and nearly touch along it."""
+        overlap = np.minimum(across1[part, None], across1[None, :]) - np.maximum(across0[part, None], across0[None, :])
+        gap = np.maximum(along0[part, None], along0[None, :]) - np.minimum(along1[part, None], along1[None, :])
+        low = np.minimum(size[part, None], size[None, :])
+        high = np.maximum(size[part, None], size[None, :])
+        return int(np.sum((overlap >= 0.7 * low) & (gap >= 0) & (gap <= 0.45 * high) & (low >= 0.6 * high)))
+
+    side_by_side = stacked = 0
+    for start in range(0, len(x), 400):  # chunks keep the pair matrices small
+        part = slice(start, start + 400)
+        side_by_side += neighbours(part, y, y1, x, x1, h)
+        stacked += neighbours(part, x, x1, y, y1, w)
+    # Every pair is counted twice (a->b and b->a).
+    return stacked >= 80 and stacked >= 2 * side_by_side
 
 
 def load_document(data: bytes, filename: str = "", max_pages: int = 20) -> List[Dict[str, Any]]:

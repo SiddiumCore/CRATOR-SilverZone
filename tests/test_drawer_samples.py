@@ -436,3 +436,45 @@ def test_sample_generality(sample, image):
     if sample["name"] in PARTIAL and problems:
         pytest.xfail(PARTIAL[sample["name"]] + " | " + "; ".join(problems[:4]))
     assert not problems, problems
+
+
+DESIGNED = sorted((ROOT / "templates" / "library").glob("designer-*"))
+# The survey's 20x5 opinion grid (columns 75 px apart, far wider than its rows)
+# is found as five 20x1 columns and its Gender row (three bubbles far apart)
+# is missed: incomplete, but nothing bogus (documented).
+DESIGNED_PARTIAL = {"designer-survey-20"}
+
+
+@pytest.mark.parametrize("folder", DESIGNED, ids=lambda path: path.name)
+def test_autodetect_on_designed_sheets(folder):
+    """Rendered built-in designs: write-in boxes, marking examples and text
+    never become fields, and every field of the design is found (numeric
+    answers with their +/- sign column)."""
+    import json
+
+    from src.drawer import autodetect_page
+
+    truth = json.loads((folder / "template.json").read_text(encoding="utf-8"))["crator"]["fields"]
+    found = autodetect_page(cv2.imread(str(folder / "reference.jpg"), cv2.IMREAD_COLOR))["fields"]
+
+    def bounds(field):
+        x, y = field["origin"]
+        return (x, y, x + field["colGap"] * (field["cols"] - 1) + field["bubble"][0],
+                y + field["rowGap"] * (field["rows"] - 1) + field["bubble"][1])
+
+    def overlap(a, b):
+        w = min(a[2], b[2]) - max(a[0], b[0])
+        h = min(a[3], b[3]) - max(a[1], b[1])
+        smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+        return max(0.0, w) * max(0.0, h) / smaller
+
+    for field in found:
+        assert any(overlap(bounds(field), bounds(gt)) > 0.5 for gt in truth), (field["kind"], field["rows"], field["cols"], field["origin"])
+    if folder.name in DESIGNED_PARTIAL:
+        return
+    assert len(found) == len(truth)
+    for gt in truth:
+        match = [f for f in found if (f["rows"], f["cols"]) == (gt["rows"], gt["cols"]) and overlap(bounds(f), bounds(gt)) > 0.8]
+        assert len(match) == 1, gt["name"]
+        if gt["kind"] == "numeric":
+            assert match[0]["kind"] == "numeric" and match[0]["values"] == gt["values"], gt["name"]
