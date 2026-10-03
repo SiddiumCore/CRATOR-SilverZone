@@ -176,7 +176,7 @@ def jee_pattern() -> Dict[str, Any]:
             "role": "set"}
     elements.append(setc)
     sx, sy, sw, sh = _bounds(setc, theme)
-    qr = {"id": "qr", "type": "qr", "x": sx - 2.6, "y": sy + sh + 3.0, "size": 14.0, "quiet": 3.0,
+    qr = {"id": "qr", "type": "qr", "x": sx, "y": sy + sh + 3.0, "size": 14.0, "quiet": 3.0,
           "name": "Sheet_No", "source": {"type": "serial", "prefix": "JEE-", "start": 1, "digits": 6}}
     elements.append(qr)
     matrix = {"id": "matrix", "type": "matrix", "x": 11.0, "y": ry + rh + 3.5,
@@ -284,6 +284,74 @@ def survey_20() -> Dict[str, Any]:
     comments["h"] = _height_to(comments, ly + lh)
     elements.append(comments)
     return _design("Survey - 20 statements", theme, elements, orientation="landscape")
+
+
+def showcase(include_icr: bool = True, unicode_text: bool = True) -> Dict[str, Any]:
+    """Every element type on one page (reference for UI work and coverage tests; not a built-in)."""
+    accent = "#7C3AED"
+    theme = _theme(accent)
+    el: List[Dict[str, Any]] = []
+    el += _header("ELEMENT SHOWCASE", "Every designer element on one sheet  ·  {Name}", w=120.0)
+    el.append({"id": "logo", "type": "image", "x": 150.0, "y": 6.5, "w": 40.0, "h": 13.0, "asset": "logo.png"})
+    el.append(_rule(22.5, accent=accent))
+    el.append({"id": "nm", "type": "alpha", "x": 11.0, "y": 25.0, "title": "NAME (prefilled)", "name": "Name",
+               "letters": 8, "bubble": 3.6, "pitch": 5.1, "row": 5.1, "prefill": {"column": "Name"}})
+    el.append({"id": "roll", "type": "id", "x": 60.0, "y": 25.0, "title": "ROLL (prefilled)", "name": "Roll",
+               "digits": 5, "bubble": 4.0, "pitch": 5.5, "row": 5.5, "prefill": {"column": "Roll"}})
+    el.append({"id": "dob", "type": "date", "x": 96.0, "y": 25.0, "title": "DATE OF BIRTH", "name": "DOB",
+               "format": "DDMMYYYY", "bubble": 3.6, "pitch": 5.1, "row": 5.1, "prefill": {"column": "DOB"}})
+    el.append({"id": "num", "type": "numeric", "x": 145.0, "y": 25.0, "title": "NUMERIC", "name": "Value",
+               "sign": True, "before": 3, "after": 1, "bubble": 3.6, "pitch": 5.1, "row": 5.1})
+    el.append({"id": "qr", "type": "qr", "x": 177.0, "y": 25.0, "size": 14.0, "quiet": 3.5, "name": "Static_QR",
+               "source": {"type": "static", "value": "CRATOR-SHOWCASE"}})
+    el.append({"id": "bc128", "type": "barcode", "x": 60.0, "y": 100.0, "w": 40.0, "h": 13.0, "title": "CODE 128",
+               "name": "Code128", "symbology": "code128", "source": {"type": "column", "column": "Roll"}})
+    el.append({"id": "bc39", "type": "barcode", "x": 102.0, "y": 100.0, "w": 50.0, "h": 13.0, "title": "CODE 39",
+               "name": "Code39", "symbology": "code39", "source": {"type": "serial", "prefix": "SC", "start": 7,
+                                                                   "digits": 4}})
+    el.append({"id": "ean", "type": "barcode", "x": 154.0, "y": 100.0, "w": 45.0, "h": 15.0, "title": "EAN-13",
+               "name": "EAN", "symbology": "ean13", "source": {"type": "column", "column": "EAN"}, "quiet": 3.5})
+    el.append({"id": "hw", "type": "handwriting", "x": 60.0, "y": 122.0, "w": 88.0, "h": 11.0,
+               "title": "HANDWRITING", "name": "Parent_Name", "hint": "parent's name"})
+    el.append({"id": "sig", "type": "signature", "x": 152.0, "y": 122.0, "w": 47.0, "h": 16.6,
+               "caption": "Signature", "capture": True, "name": "Signature"})
+    if include_icr:
+        el.append({"id": "icr", "type": "icr", "x": 60.0, "y": 142.0, "title": "ICR (digits)", "name": "Phone",
+                   "boxes": 10, "box": 5.4, "gap": 1.0, "charset": "digits"})
+    el.append({"id": "gender", "type": "choice", "x": 126.0, "y": 142.0, "title": "GENDER", "name": "Gender",
+               "options": ["Male", "Female", "Other"], "orientation": "vertical", "bubble": 4.0, "row": 6.0})
+    el.append({"id": "stream", "type": "choice", "x": 150.0, "y": 142.0, "title": "STREAM", "name": "Stream",
+               "options": ["A", "B", "C"], "orientation": "horizontal", "bubble": 4.4, "pitch": 7.0, "row": 6.5,
+               "role": "set"})
+    el.append({"id": "photo", "type": "photo", "x": 170.0, "y": 162.0, "w": 28.0, "h": 34.0, "capture": True,
+               "name": "Photo"})
+    el.append({"id": "mcq", "type": "mcq", "x": 60.0, "y": 175.0, "title": "MCQ", "questions": 12, "start": 1,
+               "options": ["A", "B", "C", "D", "E"], "columns": 2, "bubble": 4.2, "pitch": 5.8, "row": 5.8,
+               "blockGap": 4.0})
+    el.append({"id": "tf", "type": "truefalse", "x": 140.0, "y": 175.0, "title": "T / F", "questions": 6,
+               "start": 13, "bubble": 4.2, "pitch": 5.8, "row": 5.8})
+    el.append({"id": "mx", "type": "matrix", "x": 11.0, "y": 180.0, "title": "MATRIX", "questions": 1,
+               "start": 21, "rows": ["A", "B", "C"], "cols": ["P", "Q", "R", "S"], "bubble": 4.0, "pitch": 5.6,
+               "row": 5.6, "columns": 1})
+    el.append({"id": "int", "type": "integer", "x": 11.0, "y": 230.0, "title": "INTEGER (0-9)", "questions": 2,
+               "start": 19, "bubble": 4.0, "pitch": 5.6, "row": 5.8})
+    el.append({"id": "box", "type": "box", "x": 90.0, "y": 230.0, "w": 108.0, "h": 38.0, "radius": 2.0,
+               "fill": "#F5F3FF", "color": accent})
+    el.append({"id": "note", "type": "instructions", "x": 94.0, "y": 233.0, "w": 100.0, "h": 28.0,
+               "fontSize": 7.2, "markingGuide": True,
+               "text": "Boxes and lines are decorative and may enclose other elements.\n"
+                       "Text elements fill placeholders from the data list per page: a column in braces, "
+                       "or page, pages, copy and serial.\n"
+                       "Barcodes and QR codes read a data column, a serial number or a fixed value."})
+    el.append({"id": "pageno", "type": "text", "x": 140.0, "y": 262.0, "w": 52.0, "h": 5.0, "align": "right",
+               "fontSize": 6.5, "color": "#6B7280", "text": "Page {page} of {pages}"})
+    el.append({"id": "line", "type": "line", "x": 20.0, "y": 272.0, "x2": 190.0, "y2": 272.0, "width": 0.3,
+               "dash": True})
+    el.append({"id": "foot", "type": "text", "x": 20.0, "y": 274.0, "w": 170.0, "h": 8.0, "align": "center",
+               "fontSize": 8.0, "italic": True,
+               "text": "Candidate: {Name}  -  Roll {Roll}" + (
+                   "  -  Unicode: नमस्ते éè" if unicode_text else "")})
+    return _design("Element showcase", theme, el)
 
 
 PRESETS: Dict[str, Tuple[Callable[[], Dict[str, Any]], str, str]] = {

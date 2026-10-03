@@ -1,0 +1,707 @@
+{
+  "pageDimensions": [
+    1228,
+    1794
+  ],
+  "bubbleDimensions": [
+    30,
+    30
+  ],
+  "preProcessors": [
+    {
+      "name": "CropOnMarkers",
+      "options": {
+        "relativePath": "omr_marker.jpg",
+        "sheetToMarkerWidthRatio": 23.3333
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "roll": {
+      "origin": [
+        30,
+        205
+      ],
+      "bubblesGap": 39.605,
+      "labelsGap": 41.514,
+      "fieldLabels": [
+        "roll_1",
+        "roll_2",
+        "roll_3",
+        "roll_4",
+        "roll_5",
+        "roll_6"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        30,
+        30
+      ],
+      "emptyValue": ""
+    },
+    "answers_b1": {
+      "origin": [
+        192,
+        727
+      ],
+      "bubblesGap": 54.487,
+      "labelsGap": 53.239,
+      "fieldLabels": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "Q5",
+        "Q6",
+        "Q7",
+        "Q8",
+        "Q9",
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q16",
+        "Q17"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        35,
+        35
+      ],
+      "emptyValue": ""
+    },
+    "answers_b2": {
+      "origin": [
+        534,
+        727
+      ],
+      "bubblesGap": 54.487,
+      "labelsGap": 53.239,
+      "fieldLabels": [
+        "Q18",
+        "Q19",
+        "Q20",
+        "Q21",
+        "Q22",
+        "Q23",
+        "Q24",
+        "Q25",
+        "Q26",
+        "Q27",
+        "Q28",
+        "Q29",
+        "Q30",
+        "Q31",
+        "Q32",
+        "Q33",
+        "Q34"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        35,
+        35
+      ],
+      "emptyValue": ""
+    },
+    "answers_b3": {
+      "origin": [
+        876,
+        727
+      ],
+      "bubblesGap": 54.487,
+      "labelsGap": 53.239,
+      "fieldLabels": [
+        "Q35",
+        "Q36",
+        "Q37",
+        "Q38",
+        "Q39",
+        "Q40",
+        "Q41",
+        "Q42",
+        "Q43",
+        "Q44",
+        "Q45",
+        "Q46",
+        "Q47",
+        "Q48",
+        "Q49",
+        "Q50"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        35,
+        35
+      ],
+      "emptyValue": ""
+    }
+  },
+  "emptyValue": "",
+  "crator": {
+    "schema": 2,
+    "name": "Quick test - 50 questions",
+    "description": "Designer starter: A4, 6-digit roll number grid, 50 questions (A-D) in 3 blocks, name / class / date write-in lines.",
+    "source": "designer",
+    "validation": "standard",
+    "processing": {
+      "width": 666,
+      "height": 942
+    },
+    "fields": [
+      {
+        "axis": "cols",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "role": "identity",
+        "join": {
+          "column": "Roll",
+          "trim": true,
+          "blank": "?",
+          "multi": "*",
+          "literals": {}
+        },
+        "id": "roll",
+        "kind": "id",
+        "name": "Roll",
+        "origin": [
+          30,
+          205
+        ],
+        "bubble": [
+          30,
+          30
+        ],
+        "rows": 10,
+        "cols": 6,
+        "rowGap": 39.605,
+        "colGap": 41.514,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "answers_b1",
+        "kind": "mcq",
+        "name": "Questions 1-17",
+        "origin": [
+          192,
+          727
+        ],
+        "bubble": [
+          35,
+          35
+        ],
+        "rows": 17,
+        "cols": 4,
+        "rowGap": 53.239,
+        "colGap": 54.487,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 1
+        }
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "answers_b2",
+        "kind": "mcq",
+        "name": "Questions 18-34",
+        "origin": [
+          534,
+          727
+        ],
+        "bubble": [
+          35,
+          35
+        ],
+        "rows": 17,
+        "cols": 4,
+        "rowGap": 53.239,
+        "colGap": 54.487,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 18
+        }
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "answers_b3",
+        "kind": "mcq",
+        "name": "Questions 35-50",
+        "origin": [
+          876,
+          727
+        ],
+        "bubble": [
+          35,
+          35
+        ],
+        "rows": 16,
+        "cols": 4,
+        "rowGap": 53.239,
+        "colGap": 54.487,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 35
+        }
+      }
+    ],
+    "zones": [
+      {
+        "id": "name",
+        "kind": "handwriting",
+        "name": "Name",
+        "rect": [
+          326,
+          143,
+          891,
+          72
+        ],
+        "required": false,
+        "engine": "gemini",
+        "outputs": [
+          {
+            "name": "Name",
+            "hint": "the candidate's full name"
+          }
+        ]
+      },
+      {
+        "id": "klass",
+        "kind": "handwriting",
+        "name": "Class",
+        "rect": [
+          326,
+          273,
+          426,
+          72
+        ],
+        "required": false,
+        "engine": "gemini",
+        "outputs": [
+          {
+            "name": "Class",
+            "hint": "class and section"
+          }
+        ]
+      },
+      {
+        "id": "date",
+        "kind": "handwriting",
+        "name": "Test_Date",
+        "rect": [
+          790,
+          273,
+          427,
+          72
+        ],
+        "required": false,
+        "engine": "gemini",
+        "outputs": [
+          {
+            "name": "Test_Date",
+            "hint": "the date"
+          }
+        ]
+      }
+    ],
+    "columns": [
+      "Roll",
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4",
+      "Q5",
+      "Q6",
+      "Q7",
+      "Q8",
+      "Q9",
+      "Q10",
+      "Q11",
+      "Q12",
+      "Q13",
+      "Q14",
+      "Q15",
+      "Q16",
+      "Q17",
+      "Q18",
+      "Q19",
+      "Q20",
+      "Q21",
+      "Q22",
+      "Q23",
+      "Q24",
+      "Q25",
+      "Q26",
+      "Q27",
+      "Q28",
+      "Q29",
+      "Q30",
+      "Q31",
+      "Q32",
+      "Q33",
+      "Q34",
+      "Q35",
+      "Q36",
+      "Q37",
+      "Q38",
+      "Q39",
+      "Q40",
+      "Q41",
+      "Q42",
+      "Q43",
+      "Q44",
+      "Q45",
+      "Q46",
+      "Q47",
+      "Q48",
+      "Q49",
+      "Q50",
+      "Name",
+      "Class",
+      "Test_Date"
+    ],
+    "design": {
+      "version": 1,
+      "page": {
+        "size": "A4",
+        "width": 210.0,
+        "height": 297.0,
+        "orientation": "portrait",
+        "margin": 6.0
+      },
+      "markers": {
+        "size": 9.0,
+        "inset": 6.0
+      },
+      "theme": {
+        "ink": "#1F2937",
+        "accent": "#D7263D",
+        "bubbleLabels": "inside",
+        "font": "Helvetica"
+      },
+      "name": "Quick test - 50 questions",
+      "elements": [
+        {
+          "w": 150.0,
+          "h": 8.6,
+          "text": "CLASS TEST",
+          "fontSize": 15.0,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": null,
+          "id": "title",
+          "type": "text",
+          "x": 20.0,
+          "y": 6.6,
+          "title": ""
+        },
+        {
+          "w": 150.0,
+          "h": 5.0,
+          "text": "OMR answer sheet  \u00b7  50 questions  \u00b7  use a black or blue ball-point pen",
+          "fontSize": 8.2,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": "#4B5563",
+          "id": "subtitle",
+          "type": "text",
+          "x": 20.0,
+          "y": 15.4,
+          "title": ""
+        },
+        {
+          "x2": 191.0,
+          "y2": 23.0,
+          "width": 0.5,
+          "color": "#D7263D",
+          "dash": false,
+          "id": "rule",
+          "type": "line",
+          "x": 19.0,
+          "y": 23.0,
+          "title": ""
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Roll",
+          "digits": 6,
+          "bubble": 4.6,
+          "pitch": 6.4,
+          "row": 6.1,
+          "writeIn": true,
+          "prefill": null,
+          "role": "identity",
+          "id": "roll",
+          "type": "id",
+          "x": 12.0,
+          "y": 27.0,
+          "title": "ROLL NUMBER"
+        },
+        {
+          "w": 137.2,
+          "h": 11.0,
+          "name": "Name",
+          "lines": 1,
+          "engine": "gemini",
+          "hint": "the candidate's full name",
+          "id": "name",
+          "type": "handwriting",
+          "x": 60.800000000000004,
+          "y": 27.0,
+          "title": "CANDIDATE NAME"
+        },
+        {
+          "w": 65.6,
+          "h": 11.0,
+          "name": "Class",
+          "lines": 1,
+          "engine": "gemini",
+          "hint": "class and section",
+          "id": "klass",
+          "type": "handwriting",
+          "x": 60.800000000000004,
+          "y": 47.0,
+          "title": "CLASS / SECTION"
+        },
+        {
+          "w": 65.6,
+          "h": 11.0,
+          "name": "Test_Date",
+          "lines": 1,
+          "engine": "gemini",
+          "hint": "the date",
+          "id": "date",
+          "type": "handwriting",
+          "x": 132.4,
+          "y": 47.0,
+          "title": "DATE"
+        },
+        {
+          "w": 137.2,
+          "h": 31.6,
+          "text": "Write your roll number in the boxes and darken the matching circle below each box.\nDarken one circle per question completely with a black or blue ball-point pen.\nDo not tick, cross or partly fill a circle. Erasing is not allowed.\nKeep the sheet clean and flat. Do not fold, staple or write in the margins.",
+          "fontSize": 8.0,
+          "color": null,
+          "fill": "#F8FAFC",
+          "bullets": true,
+          "markingGuide": true,
+          "id": "instr",
+          "type": "instructions",
+          "x": 60.800000000000004,
+          "y": 67.0,
+          "title": "INSTRUCTIONS"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "questions": 50,
+          "start": 1,
+          "options": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "columns": 3,
+          "rowsPerBlock": null,
+          "bubble": 5.4,
+          "pitch": 8.4,
+          "row": 8.2,
+          "blockGap": 13.0,
+          "numbering": true,
+          "header": true,
+          "optionHeaders": null,
+          "rowLabels": null,
+          "labelWidth": 0.0,
+          "prefix": "Q",
+          "multi": false,
+          "role": "question",
+          "zebra": true,
+          "id": "answers",
+          "type": "mcq",
+          "x": 30.2,
+          "y": 110.19999999999999,
+          "title": "ANSWERS"
+        },
+        {
+          "w": 77.5918,
+          "h": 16.0,
+          "text": "Check that your roll number is filled correctly before handing in the sheet.",
+          "fontSize": 7.5,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": "#6B7280",
+          "id": "footer",
+          "type": "text",
+          "x": 30.2,
+          "y": 267.19999999999993,
+          "title": ""
+        },
+        {
+          "w": 66.0,
+          "h": 16.0,
+          "name": "Signature",
+          "caption": "Invigilator's signature",
+          "capture": false,
+          "id": "sign",
+          "type": "signature",
+          "x": 113.7918,
+          "y": 267.19999999999993,
+          "title": ""
+        }
+      ]
+    },
+    "id": "designer-quick-test-50",
+    "reference": "reference.jpg",
+    "groups": [],
+    "review": {
+      "lowConfidenceMargin": 8.0
+    }
+  },
+  "customLabels": {},
+  "outputColumns": [
+    "roll_1",
+    "roll_2",
+    "roll_3",
+    "roll_4",
+    "roll_5",
+    "roll_6",
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7",
+    "Q8",
+    "Q9",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "Q25",
+    "Q26",
+    "Q27",
+    "Q28",
+    "Q29",
+    "Q30",
+    "Q31",
+    "Q32",
+    "Q33",
+    "Q34",
+    "Q35",
+    "Q36",
+    "Q37",
+    "Q38",
+    "Q39",
+    "Q40",
+    "Q41",
+    "Q42",
+    "Q43",
+    "Q44",
+    "Q45",
+    "Q46",
+    "Q47",
+    "Q48",
+    "Q49",
+    "Q50"
+  ]
+}

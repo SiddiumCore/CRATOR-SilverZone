@@ -192,7 +192,8 @@ class _Collector:
         self.items: "OrderedDict[Tuple[str, Optional[str], str], Dict[str, Any]]" = OrderedDict()
 
     def add(self, level: str, element: Optional[str], message: str, row: Optional[int] = None, key: Optional[str] = None) -> None:
-        group = (level, element, key or message)
+        # one entry per KIND of problem: the message with its quoted values removed
+        group = (level, element, key or re.sub(r"'[^']*'", "''", message))
         entry = self.items.get(group)
         if entry is None:
             entry = {"level": level, "element": element, "message": message, "rows": [], "count": 0}
@@ -296,7 +297,7 @@ def plan_print(
                         continue
                     chars, problem = prefill_chars(var, value)
                     if problem:
-                        out.add("error", el["id"], f"'{el.get('name')}': {problem}", index + 1, key="prefill")
+                        out.add("error", el["id"], f"'{el.get('name')}': {problem}", index + 1)
             elif kind == "vtext":
                 for name in PLACEHOLDER.findall(var["template"]):
                     if name.strip().lower() in BUILTIN_PLACEHOLDERS:
@@ -316,7 +317,7 @@ def _check_code(out: _Collector, el: Dict[str, Any], var: Dict[str, Any], value:
     if var["t"] == "barcode":
         problem = symbols.validate_value(var["symbology"], value)
         if problem:
-            out.add("error", el["id"], f"Barcode '{el.get('name')}': {problem}", row, key="invalid")
+            out.add("error", el["id"], f"Barcode '{el.get('name')}': {problem}", row)
             return
         modules = symbols.barcode_modules(var["symbology"], value)
         module = symbols.fit_module(var["symbology"], modules, var["w"], var.get("quiet", 3.0))

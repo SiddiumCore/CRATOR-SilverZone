@@ -7,8 +7,12 @@ Coordinate rules
   corners of the aligned image, which the core then resizes to
   ``pageDimensions``.
 * ``pageDimensions = [round(frame_w_mm * K), round(frame_h_mm * K)]`` with
-  K = 6.5 px/mm. The exact per-axis scales ``kx = pageW / frame_w_mm`` and
-  ``ky = pageH / frame_h_mm`` (both ~6.5) map mm -> template px.
+  K = 6.5 px/mm. The per-axis scales are
+  ``kx = (pageW - pageW / alignedW) / frame_w_mm`` (same for y), where
+  ``alignedW = int(frame_w_mm * processing_w / page_w_mm)`` is the width of the
+  engine's aligned image. The ``- pageW / alignedW`` term (1-2 px) cancels the
+  engine's marker-centre half-pixel offset + resize pixel-centre convention,
+  measured residual: mean < 0.3 px, max < 2 px on distorted scans.
 * A bubble of diameter d centred at (cx, cy) mm becomes a ``round(d * K)``
   pixel square centred on ``((cx - x0) * kx, (cy - y0) * ky)``; gaps stay
   floats (``pitch * kx``, ``row * ky``).
@@ -311,7 +315,7 @@ def write_template_folder(
         document = compile_design(document_or_design, name=name, description=description)
     target = folder / "template.json"
     temp = folder / "template.json.tmp"
-    temp.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.write_text(json.dumps(document, indent=2, ensure_ascii=True), encoding="utf-8")  # ASCII: engine loader uses the system code page
     os.replace(temp, target)
     write_marker(folder / MARKER_FILE)
     if asset_dir is not None:

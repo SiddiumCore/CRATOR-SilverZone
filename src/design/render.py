@@ -21,6 +21,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import numpy as np
 
 from src.design import symbols
+from src.design.fonts import safe_text
 from src.design.layout import (
     CAP,
     PLACEHOLDER,
@@ -36,6 +37,7 @@ from src.design.model import DesignError, normalize_design, page_size
 
 MM = 72.0 / 25.4  # points per millimetre
 FORM_NAME = "CratorStatic"
+BAR_WIDTH_REDUCTION = 0.12  # fraction of a module removed from every bar (print gain / scanner blur compensation)
 FILL_RATIO = 0.43  # radius of a prefilled (pre-shaded) mark relative to the bubble diameter
 BUILTIN_PLACEHOLDERS = ("serial", "page", "pages", "copy")
 
@@ -138,17 +140,27 @@ def date_digits(value: str, fmt: str) -> Optional[str]:
         if match:
             parts = dict(zip(order, match.groups()))
             break
+    tokens = re.findall(r"D+|M+|Y+", fmt.upper())
     if parts is None:
-        digits = re.sub(r"\D", "", text)
-        return digits if len(digits) == len(fmt) else None
+        # raw digits already in the sheet's layout, e.g. 07032009 for DDMMYYYY
+        if not re.fullmatch(r"\d+", text) or len(text) != len(fmt):
+            return None
+        parts, position = {}, 0
+        for token in tokens:
+            parts[token[0]] = text[position: position + len(token)]
+            position += len(token)
     out = ""
-    for token in re.findall(r"D+|M+|Y+", fmt.upper()):
-        piece = parts[token[0]]
+    for token in tokens:
+        piece = parts.get(token[0], "")
         if token[0] == "Y" and len(token) == 2:
             piece = piece[-2:]
         elif token[0] == "Y" and len(token) == 4 and len(piece) == 2:
             piece = ("20" if int(piece) < 50 else "19") + piece
         out += piece.zfill(len(token))[-len(token):]
+    day = int(parts["D"]) if parts.get("D") else None
+    month = int(parts["M"]) if parts.get("M") else None
+    if (day is not None and not 1 <= day <= 31) or (month is not None and not 1 <= month <= 12):
+        return None
     return out
 
 
@@ -199,55 +211,6 @@ def prefill_chars(item: Dict[str, Any], value: str) -> Tuple[Optional[List[Optio
 # ---------------------------------------------------------------------------
 # Fonts / Unicode
 # ---------------------------------------------------------------------------
-
-_UNICODE_FONT: Optional[str] = None
-_UNICODE_TRIED = False
-_UNICODE_CANDIDATES = [
-    "C:/Windows/Fonts/arialuni.ttf",
-    "C:/Windows/Fonts/Nirmala.ttf",
-    "C:/Windows/Fonts/segoeui.ttf",
-    "C:/Windows/Fonts/arial.ttf",
-    "/Library/Fonts/Arial Unicode.ttf",
-    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-]
-
-
-def _unicode_font() -> Optional[str]:
-    global _UNICODE_FONT, _UNICODE_TRIED
-    if _UNICODE_TRIED:
-        return _UNICODE_FONT
-    _UNICODE_TRIED = True
-    try:
-        from reportlab.pdfbase import pdfmetrics
-        from reportlab.pdfbase.ttfonts import TTFont
-    except Exception:  # pragma: no cover
-        return None
-    extra = os.environ.get("CRATOR_UNICODE_FONT")
-    for candidate in ([extra] if extra else []) + _UNICODE_CANDIDATES:
-        if candidate and os.path.isfile(candidate):
-            try:
-                pdfmetrics.registerFont(TTFont("CratorUnicode", candidate))
-                _UNICODE_FONT = "CratorUnicode"
-                break
-            except Exception:
-                continue
-    return _UNICODE_FONT
-
-
-def safe_text(text: str, font: str) -> Tuple[str, str]:
-    """Text + font that reportlab can draw (non-Latin text falls back to a TTF or '?')."""
-    try:
-        text.encode("cp1252")
-        return text, font
-    except UnicodeEncodeError:
-        pass
-    unicode_font = _unicode_font()
-    if unicode_font:
-        return text, unicode_font
-    return text.encode("cp1252", "replace").decode("cp1252"), font
-
 
 # ---------------------------------------------------------------------------
 # Painter
@@ -435,10 +398,12 @@ class Painter:
         x0 = x + (w - width) / 2.0
         guard_ext = 1.6 if (symbology == "ean13" and human) else 0.0
         c.setFillGray(0)
+        reduction = min(BAR_WIDTH_REDUCTION * module, 0.05)  # compensates ink spread / scanner blur
+        rects = []
         for start, length, guard in bars:
             extra = guard_ext if guard else 0.0
-            c.rect(self.X(x0 + start * module), self.Y(y + bar_h + extra), length * module * MM,
-                   (bar_h + extra) * MM, stroke=0, fill=1)
+            rects.append((x0 + start * module + reduction / 2, y, length * module - reduction, bar_h + extra))
+        self.fill_rects(rects)
         if human:
             shown = symbols.expected_text(symbology, value)
             font = "Helvetica"
@@ -470,11 +435,30 @@ class Painter:
         module = item["size"] / float(count)
         x, y = item["x"], item["y"]
         c.setFillGray(0)
-        seam = 0.02
+        seam = 0.02  # tiny overlap so anti-aliased renderers show no hairline gaps between rows
+        rects = []
         for r, row in enumerate(matrix):
             for start, length in symbols.run_lengths(row):
-                c.rect(self.X(x + start * module), self.Y(y + (r + 1) * module + seam), length * module * MM,
-                       (module + seam) * MM, stroke=0, fill=1)
+                rects.append((x + start * module, y + r * module, length * module, module + seam))
+        self.fill_rects(rects)
+
+    def fill_rects(self, rects: Sequence[Tuple[float, float, float, float]]) -> None:
+        """Fill many (x, y_top, w, h) mm rectangles with the current fill colour as ONE path."""
+        if not rects:
+            return
+        c = self.c
+        code = getattr(c, "_code", None)
+        if not isinstance(code, list):  # pragma: no cover - reportlab internals changed
+            for x, y, w, h in rects:
+                c.rect(self.X(x), self.Y(y + h), w * MM, h * MM, stroke=0, fill=1)
+            return
+        page_h = self.page_h
+        parts = [
+            f"{x * MM:.3f} {(page_h - y - h) * MM:.3f} {w * MM:.3f} {h * MM:.3f} re"
+            for x, y, w, h in rects
+        ]
+        parts.append("f")
+        code.append("\n".join(parts))
 
     def draw_prefill(self, item: Dict[str, Any], row: Optional[Dict[str, Any]]) -> Optional[str]:
         value = _row_get(row, item["column"])
@@ -535,6 +519,8 @@ def render_pdf(
     asset_dir: Optional[Union[str, os.PathLike]] = None,
     preview: bool = False,
     title: Optional[str] = None,
+    page_offset: int = 0,
+    total_pages: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Render the sheet to a vector PDF.
 
@@ -547,6 +533,8 @@ def render_pdf(
       polled every page and aborts with ``PrintCancelled``.
     * ``preview`` draws sample barcodes/QR codes and keeps ``{placeholders}``
       when there is no data row.
+    * ``page_offset`` / ``total_pages`` render a slice of a larger job (print
+      preview of page N): serials, ``{page}`` and ``{pages}`` follow the job.
 
     Returns ``{"pages", "seconds", "problems"}``.
     """
@@ -581,13 +569,14 @@ def render_pdf(
             break
     problems: List[Dict[str, Any]] = []
     step = max(1, total // 200)
-    for page_index, (row, copy) in enumerate(plan):
+    for local_index, (row, copy) in enumerate(plan):
         if cancel is not None and cancel():
             raise PrintCancelled()
+        page_index = page_offset + local_index
         canvas.doForm(FORM_NAME)
         builtins = {
             "page": str(page_index + 1),
-            "pages": str(total),
+            "pages": str(total_pages or total),
             "copy": str(copy + 1),
             "serial": serial_value(first_serial or {"digits": 6}, page_index, serial),
         }
@@ -607,8 +596,8 @@ def render_pdf(
                     values.update({str(k): "" if v is None else str(v) for k, v in row.items()})
                 painter.draw_vtext(var, values, keep_missing=preview and row is None)
         canvas.showPage()
-        if progress is not None and ((page_index + 1) % step == 0 or page_index + 1 == total):
-            progress(page_index + 1, total)
+        if progress is not None and ((local_index + 1) % step == 0 or local_index + 1 == total):
+            progress(local_index + 1, total)
     canvas.save()
     return {"pages": total, "seconds": round(time.perf_counter() - started, 3), "problems": problems}
 
@@ -648,11 +637,18 @@ def render_page_png(
     row: Optional[Dict[str, Any]] = None,
     asset_dir: Optional[Union[str, os.PathLike]] = None,
     preview: bool = True,
+    page_index: int = 0,
+    serial: Any = None,
+    total_pages: Optional[int] = None,
 ) -> np.ndarray:
-    """One page rendered to a BGR numpy image ``width`` pixels wide."""
+    """One page rendered to a BGR numpy image ``width`` pixels wide.
+
+    ``page_index`` / ``serial`` / ``total_pages`` show page N of a print job.
+    """
     design = design_of(document)
     page_w, _page_h = page_size(design)
-    data = render_pdf_bytes(design, rows=[row] if row else None, copies=1, asset_dir=asset_dir, preview=preview)
+    data = render_pdf_bytes(design, rows=[row] if row else None, copies=1, asset_dir=asset_dir, preview=preview,
+                            serial=serial, page_offset=page_index, total_pages=total_pages)
     dpi = width / (page_w / 25.4)
     image = rasterize(data, dpi=dpi, grayscale=False, pages=[0])[0]
     if image.shape[1] != width:

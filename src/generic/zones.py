@@ -85,22 +85,37 @@ SYMBOLOGY_LABELS = {
 }
 
 
+_FORMAT_CACHE: Dict[Any, Any] = {}
+
+
 def _formats_for(zone: Dict[str, Any]):
     if not _ZXING_AVAILABLE:
         return None
-    if zone["kind"] == "qr":
-        names = QR_FORMATS
-    else:
-        names = SYMBOLOGIES.get(str(zone.get("symbology") or "any").lower(), SYMBOLOGIES["any"])
-    formats = None
+    key = "qr" if zone["kind"] == "qr" else str(zone.get("symbology") or "any").lower()
+    if key not in _FORMAT_CACHE:
+        _FORMAT_CACHE[key] = _build_formats(QR_FORMATS if key == "qr" else SYMBOLOGIES.get(key, SYMBOLOGIES["any"]))
+    return _FORMAT_CACHE[key]
+
+
+def _build_formats(names):
+    formats = []
     for name in names:
         value = getattr(zxingcpp, name, None)
         if value is None:
             value = getattr(zxingcpp.BarcodeFormat, name, None)
         if value is None:
             continue
-        formats = value if formats is None else formats | value
-    return formats
+        formats.append(value)
+    if not formats:
+        return None
+    try:
+        zxingcpp.read_barcodes(np.zeros((8, 8), dtype=np.uint8), formats=tuple(formats))
+        return tuple(formats)
+    except TypeError:  # older zxing-cpp: combine with |
+        combined = formats[0]
+        for value in formats[1:]:
+            combined = combined | value
+        return combined
 
 
 def _zxing_read(crop: np.ndarray, formats, binarizer: Optional[str] = None) -> List[Dict[str, str]]:

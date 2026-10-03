@@ -1,0 +1,746 @@
+{
+  "pageDimensions": [
+    1794,
+    1228
+  ],
+  "bubbleDimensions": [
+    29,
+    29
+  ],
+  "preProcessors": [
+    {
+      "name": "CropOnMarkers",
+      "options": {
+        "relativePath": "omr_marker.jpg",
+        "sheetToMarkerWidthRatio": 33.0
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "gender": {
+      "origin": [
+        1089,
+        158
+      ],
+      "bubblesGap": 115.075,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Gender"
+      ],
+      "bubbleValues": [
+        "Male",
+        "Female",
+        "Other"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        29,
+        29
+      ],
+      "emptyValue": ""
+    },
+    "age": {
+      "origin": [
+        1089,
+        276
+      ],
+      "bubblesGap": 41.524,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Age"
+      ],
+      "bubbleValues": [
+        "Under 18",
+        "18-30",
+        "31-45",
+        "46-60",
+        "60+"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        29,
+        29
+      ],
+      "emptyValue": ""
+    },
+    "visit#1": {
+      "origin": [
+        1257,
+        350
+      ],
+      "bubblesGap": 33.089,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "visit_1"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "visit#2": {
+      "origin": [
+        1290,
+        350
+      ],
+      "bubblesGap": 33.089,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "visit_2"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "visit#3": {
+      "origin": [
+        1323,
+        350
+      ],
+      "bubblesGap": 33.089,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "visit_3"
+      ],
+      "bubbleValues": [
+        "0",
+        "1"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "visit#4": {
+      "origin": [
+        1356,
+        350
+      ],
+      "bubblesGap": 33.089,
+      "labelsGap": 33.118,
+      "fieldLabels": [
+        "visit_4",
+        "visit_5",
+        "visit_6"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "likert": {
+      "origin": [
+        676,
+        199
+      ],
+      "bubblesGap": 74.677,
+      "labelsGap": 46.065,
+      "fieldLabels": [
+        "S1",
+        "S2",
+        "S3",
+        "S4",
+        "S5",
+        "S6",
+        "S7",
+        "S8",
+        "S9",
+        "S10",
+        "S11",
+        "S12",
+        "S13",
+        "S14",
+        "S15",
+        "S16",
+        "S17",
+        "S18",
+        "S19",
+        "S20"
+      ],
+      "bubbleValues": [
+        "1",
+        "2",
+        "3",
+        "4",
+        "5"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        30,
+        30
+      ],
+      "emptyValue": ""
+    }
+  },
+  "emptyValue": "",
+  "crator": {
+    "schema": 2,
+    "name": "Survey - 20 statements",
+    "description": "Designer starter: A4 landscape Likert survey, 20 statements rated 1-5, gender and age group, visit date, serial Code 39 form number, comments box.",
+    "source": "designer",
+    "validation": "standard",
+    "processing": {
+      "width": 1100,
+      "height": 778
+    },
+    "fields": [
+      {
+        "axis": "rows",
+        "values": [
+          "Male",
+          "Female",
+          "Other"
+        ],
+        "role": "info",
+        "id": "gender",
+        "kind": "choice",
+        "name": "Gender",
+        "origin": [
+          1089,
+          158
+        ],
+        "bubble": [
+          29,
+          29
+        ],
+        "rows": 1,
+        "cols": 3,
+        "rowGap": 45.417,
+        "colGap": 115.075,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": [
+          "Gender"
+        ]
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "Under 18",
+          "18-30",
+          "31-45",
+          "46-60",
+          "60+"
+        ],
+        "role": "info",
+        "id": "age",
+        "kind": "choice",
+        "name": "Age",
+        "origin": [
+          1089,
+          276
+        ],
+        "bubble": [
+          29,
+          29
+        ],
+        "rows": 5,
+        "cols": 1,
+        "rowGap": 41.524,
+        "colGap": 45.455,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": [
+          "Age"
+        ]
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "0",
+            "1",
+            "2",
+            "3"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "info",
+        "join": {
+          "column": "Visit_Date",
+          "literals": {
+            "2": "/",
+            "4": "/"
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "visit",
+        "kind": "date",
+        "name": "Visit_Date",
+        "origin": [
+          1257,
+          350
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 6,
+        "rowGap": 33.089,
+        "colGap": 33.118,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+        ],
+        "role": "question",
+        "id": "likert",
+        "kind": "mcq",
+        "name": "Questions 1-20",
+        "origin": [
+          676,
+          199
+        ],
+        "bubble": [
+          30,
+          30
+        ],
+        "rows": 20,
+        "cols": 5,
+        "rowGap": 46.065,
+        "colGap": 74.677,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "S",
+          "start": 1
+        }
+      }
+    ],
+    "zones": [
+      {
+        "id": "code",
+        "kind": "barcode",
+        "name": "Form_No",
+        "rect": [
+          1073,
+          749,
+          455,
+          85
+        ],
+        "required": true,
+        "symbology": "code39"
+      },
+      {
+        "id": "comments",
+        "kind": "handwriting",
+        "name": "Comments",
+        "rect": [
+          1073,
+          896,
+          665,
+          228
+        ],
+        "required": false,
+        "engine": "gemini",
+        "outputs": [
+          {
+            "name": "Comments",
+            "hint": "free-text comments"
+          }
+        ]
+      }
+    ],
+    "columns": [
+      "Gender",
+      "Age",
+      "Visit_Date",
+      "S1",
+      "S2",
+      "S3",
+      "S4",
+      "S5",
+      "S6",
+      "S7",
+      "S8",
+      "S9",
+      "S10",
+      "S11",
+      "S12",
+      "S13",
+      "S14",
+      "S15",
+      "S16",
+      "S17",
+      "S18",
+      "S19",
+      "S20",
+      "Form_No",
+      "Comments"
+    ],
+    "design": {
+      "version": 1,
+      "page": {
+        "size": "A4",
+        "width": 210.0,
+        "height": 297.0,
+        "orientation": "landscape",
+        "margin": 6.0
+      },
+      "markers": {
+        "size": 9.0,
+        "inset": 6.0
+      },
+      "theme": {
+        "ink": "#1F2937",
+        "accent": "#0F766E",
+        "bubbleLabels": "inside",
+        "font": "Helvetica"
+      },
+      "name": "Survey - 20 statements",
+      "elements": [
+        {
+          "w": 200.0,
+          "h": 8.6,
+          "text": "CUSTOMER SATISFACTION SURVEY",
+          "fontSize": 15.0,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": null,
+          "id": "title",
+          "type": "text",
+          "x": 20.0,
+          "y": 6.6,
+          "title": ""
+        },
+        {
+          "w": 200.0,
+          "h": 5.0,
+          "text": "Darken one circle per statement  \u00b7  1 = strongly disagree, 5 = strongly agree",
+          "fontSize": 8.2,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": "#4B5563",
+          "id": "subtitle",
+          "type": "text",
+          "x": 20.0,
+          "y": 15.4,
+          "title": ""
+        },
+        {
+          "x2": 278.0,
+          "y2": 23.0,
+          "width": 0.5,
+          "color": "#0F766E",
+          "dash": false,
+          "id": "rule",
+          "type": "line",
+          "x": 19.0,
+          "y": 23.0,
+          "title": ""
+        },
+        {
+          "frame": true,
+          "required": false,
+          "questions": 20,
+          "start": 1,
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5"
+          ],
+          "columns": 1,
+          "rowsPerBlock": null,
+          "bubble": 4.6,
+          "pitch": 11.5,
+          "row": 7.1,
+          "blockGap": 6.0,
+          "numbering": true,
+          "header": true,
+          "optionHeaders": [
+            "Strongly disagree",
+            "Disagree",
+            "Neutral",
+            "Agree",
+            "Strongly agree"
+          ],
+          "rowLabels": [
+            "The staff were friendly and helpful.",
+            "I was served within a reasonable time.",
+            "The premises were clean and tidy.",
+            "Prices were fair for the quality offered.",
+            "The information I received was clear.",
+            "My questions were answered correctly.",
+            "Booking or ordering was easy.",
+            "The product met my expectations.",
+            "I felt my feedback was valued.",
+            "Opening hours suit my needs.",
+            "Parking and access were convenient.",
+            "The website or app was easy to use.",
+            "Problems were resolved quickly.",
+            "Staff were knowledgeable.",
+            "I trust this organisation.",
+            "Communication was timely.",
+            "The overall experience was pleasant.",
+            "I would visit or buy again.",
+            "I would recommend us to friends.",
+            "Overall, I am satisfied."
+          ],
+          "labelWidth": 92.0,
+          "prefix": "S",
+          "multi": false,
+          "role": "question",
+          "zebra": true,
+          "id": "likert",
+          "type": "mcq",
+          "x": 11.0,
+          "y": 27.0,
+          "title": "YOUR OPINION"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Gender",
+          "options": [
+            "Male",
+            "Female",
+            "Other"
+          ],
+          "orientation": "horizontal",
+          "bubble": 4.4,
+          "pitch": 7.0,
+          "row": 7.0,
+          "labels": "auto",
+          "role": "info",
+          "prefill": null,
+          "id": "gender",
+          "type": "choice",
+          "x": 175.7865963111111,
+          "y": 27.0,
+          "title": "GENDER"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Age",
+          "options": [
+            "Under 18",
+            "18-30",
+            "31-45",
+            "46-60",
+            "60+"
+          ],
+          "orientation": "vertical",
+          "bubble": 4.4,
+          "pitch": 7.0,
+          "row": 6.4,
+          "labels": "auto",
+          "role": "info",
+          "prefill": null,
+          "id": "age",
+          "type": "choice",
+          "x": 175.7865963111111,
+          "y": 45.4,
+          "title": "AGE GROUP"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Visit_Date",
+          "format": "DDMMYY",
+          "separator": "/",
+          "bubble": 3.6,
+          "pitch": 5.1,
+          "row": 5.1,
+          "writeIn": true,
+          "prefill": null,
+          "role": "info",
+          "id": "visit",
+          "type": "date",
+          "x": 201.16890881111112,
+          "y": 45.4,
+          "title": "DATE OF VISIT"
+        },
+        {
+          "w": 70.0,
+          "h": 13.0,
+          "name": "Form_No",
+          "symbology": "code39",
+          "source": {
+            "type": "serial",
+            "prefix": "SRV",
+            "start": 101,
+            "digits": 5,
+            "step": 1
+          },
+          "humanReadable": true,
+          "quiet": 3.5,
+          "required": true,
+          "sample": null,
+          "id": "code",
+          "type": "barcode",
+          "x": 175.7865963111111,
+          "y": 120.4,
+          "title": "FORM NUMBER"
+        },
+        {
+          "w": 102.21340368888889,
+          "h": 35.14,
+          "name": "Comments",
+          "lines": 3,
+          "engine": "gemini",
+          "hint": "free-text comments",
+          "id": "comments",
+          "type": "handwriting",
+          "x": 175.7865963111111,
+          "y": 143.0,
+          "title": "COMMENTS (optional)"
+        }
+      ]
+    },
+    "id": "designer-survey-20",
+    "reference": "reference.jpg",
+    "groups": [],
+    "review": {
+      "lowConfidenceMargin": 8.0
+    }
+  },
+  "customLabels": {},
+  "outputColumns": [
+    "Gender",
+    "Age",
+    "visit_1",
+    "visit_2",
+    "visit_3",
+    "visit_4",
+    "visit_5",
+    "visit_6",
+    "S1",
+    "S2",
+    "S3",
+    "S4",
+    "S5",
+    "S6",
+    "S7",
+    "S8",
+    "S9",
+    "S10",
+    "S11",
+    "S12",
+    "S13",
+    "S14",
+    "S15",
+    "S16",
+    "S17",
+    "S18",
+    "S19",
+    "S20"
+  ]
+}

@@ -107,7 +107,10 @@ def text_width(text: str, font: str, size: float) -> float:
     try:
         from reportlab.pdfbase.pdfmetrics import stringWidth
 
-        width = stringWidth(text, font, size) * PT
+        from src.design.fonts import safe_text
+
+        shown, used_font = safe_text(text, font)
+        width = stringWidth(shown, used_font, size) * PT
     except Exception:
         width = len(text) * size * 0.56 * PT
     if len(_WIDTH_CACHE) < 50000:
@@ -268,10 +271,6 @@ def _label_size(d: float, label: str, font: str) -> float:
     if width > limit and width > 0:
         size *= limit / width
     return size
-
-
-def _bubble_label(lay: ElementLayout, ctx: Ctx, show: bool, value: str) -> str:
-    return value if show else ""
 
 
 def _numbers_size(row: float) -> float:
@@ -975,13 +974,28 @@ def layout_design(design: Dict[str, Any], normalized: bool = False) -> Dict[str,
 def layout_json(design: Dict[str, Any]) -> Dict[str, Any]:
     """JSON-friendly geometry for live previews in the UI (all mm)."""
     lay = layout_design(design)
+    ctx = lay["ctx"]
+    pal = ctx.pal
     out = {
         "page": {"width": lay["page"][0], "height": lay["page"][1]},
         "frame": list(lay["frame"]),
         "markers": [{"cx": cx, "cy": cy, "size": lay["markerSize"]} for cx, cy in lay["markers"]],
+        "palette": {"ink": pal.ink, "accent": pal.accent, "label": pal.label, "line": pal.line, "muted": pal.muted},
         "elements": [],
     }
     for item in lay["elements"]:
+        shapes = []
+        for shape in item.shapes:
+            if shape["t"] in ("barcode", "qr"):
+                continue
+            if shape["t"] == "bubble" and shape.get("label"):
+                shape = dict(shape, ls=_label_size(shape["d"], shape["label"], ctx.regular))
+            shapes.append(shape)
+        # Placeholder text ({Column}, {page}, ...) is drawn as written so the editor shows it.
+        for var in item.variable:
+            if var["t"] == "vtext":
+                shapes.extend(text_block(var["x"], var["y"], var["w"], var["h"], var["template"], var["font"],
+                                         var["size"], var["color"], var["align"], var["valign"]))
         out["elements"].append({
             "id": item.element["id"],
             "type": item.element["type"],
@@ -989,7 +1003,8 @@ def layout_json(design: Dict[str, Any]) -> Dict[str, Any]:
             "columns": list(item.columns),
             "bubbles": [{"cx": b["cx"], "cy": b["cy"], "d": b["d"], "label": b["label"]} for b in item.bubbles],
             "zones": [{"kind": z["kind"], "name": z["name"], "rect": list(z["rect"])} for z in item.zones],
-            "shapes": [s for s in item.shapes if s["t"] not in ("barcode", "qr")],
+            "shapes": shapes,
+            "prefill": [var["column"] for var in item.variable if var["t"] == "prefill"],
         })
     return out
 

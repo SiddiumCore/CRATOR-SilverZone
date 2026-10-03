@@ -1,0 +1,2391 @@
+{
+  "pageDimensions": [
+    1228,
+    1794
+  ],
+  "bubbleDimensions": [
+    23,
+    23
+  ],
+  "preProcessors": [
+    {
+      "name": "CropOnMarkers",
+      "options": {
+        "relativePath": "omr_marker.jpg",
+        "sheetToMarkerWidthRatio": 23.3333
+      }
+    }
+  ],
+  "fieldBlocks": {
+    "roll": {
+      "origin": [
+        23,
+        199
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "roll_1",
+        "roll_2",
+        "roll_3",
+        "roll_4",
+        "roll_5",
+        "roll_6",
+        "roll_7",
+        "roll_8"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "set": {
+      "origin": [
+        339,
+        149
+      ],
+      "bubblesGap": 38.964,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "Set"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        27,
+        27
+      ],
+      "emptyValue": ""
+    },
+    "matrix_q71": {
+      "origin": [
+        56,
+        638
+      ],
+      "bubblesGap": 33.091,
+      "labelsGap": 33.119,
+      "fieldLabels": [
+        "Q71A",
+        "Q71B",
+        "Q71C",
+        "Q71D"
+      ],
+      "bubbleValues": [
+        "P",
+        "Q",
+        "R",
+        "S",
+        "T"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "matrix_q72": {
+      "origin": [
+        288,
+        638
+      ],
+      "bubblesGap": 33.091,
+      "labelsGap": 33.119,
+      "fieldLabels": [
+        "Q72A",
+        "Q72B",
+        "Q72C",
+        "Q72D"
+      ],
+      "bubbleValues": [
+        "P",
+        "Q",
+        "R",
+        "S",
+        "T"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "mcq_b1": {
+      "origin": [
+        541,
+        176
+      ],
+      "bubblesGap": 35.038,
+      "labelsGap": 33.119,
+      "fieldLabels": [
+        "Q1",
+        "Q2",
+        "Q3",
+        "Q4",
+        "Q5",
+        "Q6",
+        "Q7",
+        "Q8",
+        "Q9",
+        "Q10",
+        "Q11",
+        "Q12",
+        "Q13",
+        "Q14",
+        "Q15",
+        "Q16",
+        "Q17",
+        "Q18",
+        "Q19",
+        "Q20"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "mcq_b2": {
+      "origin": [
+        740,
+        176
+      ],
+      "bubblesGap": 35.038,
+      "labelsGap": 33.119,
+      "fieldLabels": [
+        "Q21",
+        "Q22",
+        "Q23",
+        "Q24",
+        "Q25",
+        "Q26",
+        "Q27",
+        "Q28",
+        "Q29",
+        "Q30",
+        "Q31",
+        "Q32",
+        "Q33",
+        "Q34",
+        "Q35",
+        "Q36",
+        "Q37",
+        "Q38",
+        "Q39",
+        "Q40"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "mcq_b3": {
+      "origin": [
+        938,
+        176
+      ],
+      "bubblesGap": 35.038,
+      "labelsGap": 33.119,
+      "fieldLabels": [
+        "Q41",
+        "Q42",
+        "Q43",
+        "Q44",
+        "Q45",
+        "Q46",
+        "Q47",
+        "Q48",
+        "Q49",
+        "Q50",
+        "Q51",
+        "Q52",
+        "Q53",
+        "Q54",
+        "Q55",
+        "Q56",
+        "Q57",
+        "Q58",
+        "Q59",
+        "Q60"
+      ],
+      "bubbleValues": [
+        "A",
+        "B",
+        "C",
+        "D"
+      ],
+      "direction": "horizontal",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q61#1": {
+      "origin": [
+        74,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q61_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q61#2": {
+      "origin": [
+        107,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q61_2",
+        "numeric_q61_3",
+        "numeric_q61_4",
+        "numeric_q61_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q62#1": {
+      "origin": [
+        259,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q62_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q62#2": {
+      "origin": [
+        292,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q62_2",
+        "numeric_q62_3",
+        "numeric_q62_4",
+        "numeric_q62_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q63#1": {
+      "origin": [
+        444,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q63_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q63#2": {
+      "origin": [
+        477,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q63_2",
+        "numeric_q63_3",
+        "numeric_q63_4",
+        "numeric_q63_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q64#1": {
+      "origin": [
+        629,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q64_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q64#2": {
+      "origin": [
+        662,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q64_2",
+        "numeric_q64_3",
+        "numeric_q64_4",
+        "numeric_q64_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q65#1": {
+      "origin": [
+        814,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q65_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q65#2": {
+      "origin": [
+        847,
+        995
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q65_2",
+        "numeric_q65_3",
+        "numeric_q65_4",
+        "numeric_q65_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q66#1": {
+      "origin": [
+        74,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q66_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q66#2": {
+      "origin": [
+        107,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q66_2",
+        "numeric_q66_3",
+        "numeric_q66_4",
+        "numeric_q66_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q67#1": {
+      "origin": [
+        259,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q67_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q67#2": {
+      "origin": [
+        292,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q67_2",
+        "numeric_q67_3",
+        "numeric_q67_4",
+        "numeric_q67_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q68#1": {
+      "origin": [
+        444,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q68_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q68#2": {
+      "origin": [
+        477,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q68_2",
+        "numeric_q68_3",
+        "numeric_q68_4",
+        "numeric_q68_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q69#1": {
+      "origin": [
+        629,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q69_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q69#2": {
+      "origin": [
+        662,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q69_2",
+        "numeric_q69_3",
+        "numeric_q69_4",
+        "numeric_q69_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q70#1": {
+      "origin": [
+        814,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 0,
+      "fieldLabels": [
+        "numeric_q70_1"
+      ],
+      "bubbleValues": [
+        "+",
+        "-"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    },
+    "numeric_q70#2": {
+      "origin": [
+        847,
+        1425
+      ],
+      "bubblesGap": 33.119,
+      "labelsGap": 33.091,
+      "fieldLabels": [
+        "numeric_q70_2",
+        "numeric_q70_3",
+        "numeric_q70_4",
+        "numeric_q70_5"
+      ],
+      "bubbleValues": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9"
+      ],
+      "direction": "vertical",
+      "bubbleDimensions": [
+        23,
+        23
+      ],
+      "emptyValue": ""
+    }
+  },
+  "emptyValue": "",
+  "crator": {
+    "schema": 2,
+    "name": "JEE pattern",
+    "description": "Designer starter: A4, pre-printed roll number (mail-merge), set code, 60 MCQ, 10 signed numerical answers with decimal point, 2 matrix-match questions, serial-number QR code.",
+    "source": "designer",
+    "validation": "standard",
+    "processing": {
+      "width": 817,
+      "height": 1155
+    },
+    "fields": [
+      {
+        "axis": "cols",
+        "values": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9"
+        ],
+        "role": "identity",
+        "join": {
+          "column": "Roll",
+          "trim": true,
+          "blank": "?",
+          "multi": "*",
+          "literals": {}
+        },
+        "id": "roll",
+        "kind": "id",
+        "name": "Roll",
+        "origin": [
+          23,
+          199
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 8,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "set",
+        "id": "set",
+        "kind": "choice",
+        "name": "Set",
+        "origin": [
+          339,
+          149
+        ],
+        "bubble": [
+          27,
+          27
+        ],
+        "rows": 4,
+        "cols": 1,
+        "rowGap": 38.964,
+        "colGap": 45.42,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": [
+          "Set"
+        ]
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "P",
+          "Q",
+          "R",
+          "S",
+          "T"
+        ],
+        "role": "question",
+        "multi": true,
+        "id": "matrix_q71",
+        "kind": "matrix",
+        "name": "Matrix Q71",
+        "origin": [
+          56,
+          638
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 4,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": [
+          "Q71A",
+          "Q71B",
+          "Q71C",
+          "Q71D"
+        ]
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "P",
+          "Q",
+          "R",
+          "S",
+          "T"
+        ],
+        "role": "question",
+        "multi": true,
+        "id": "matrix_q72",
+        "kind": "matrix",
+        "name": "Matrix Q72",
+        "origin": [
+          288,
+          638
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 4,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": [
+          "Q72A",
+          "Q72B",
+          "Q72C",
+          "Q72D"
+        ]
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "mcq_b1",
+        "kind": "mcq",
+        "name": "Questions 1-20",
+        "origin": [
+          541,
+          176
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 20,
+        "cols": 4,
+        "rowGap": 33.119,
+        "colGap": 35.038,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 1
+        }
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "mcq_b2",
+        "kind": "mcq",
+        "name": "Questions 21-40",
+        "origin": [
+          740,
+          176
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 20,
+        "cols": 4,
+        "rowGap": 33.119,
+        "colGap": 35.038,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 21
+        }
+      },
+      {
+        "axis": "rows",
+        "values": [
+          "A",
+          "B",
+          "C",
+          "D"
+        ],
+        "role": "question",
+        "id": "mcq_b3",
+        "kind": "mcq",
+        "name": "Questions 41-60",
+        "origin": [
+          938,
+          176
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 20,
+        "cols": 4,
+        "rowGap": 33.119,
+        "colGap": 35.038,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "join": null,
+        "pattern": null,
+        "labels": {
+          "prefix": "Q",
+          "start": 41
+        }
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q61",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q61",
+        "kind": "numeric",
+        "name": "Q61",
+        "origin": [
+          74,
+          995
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q62",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q62",
+        "kind": "numeric",
+        "name": "Q62",
+        "origin": [
+          259,
+          995
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q63",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q63",
+        "kind": "numeric",
+        "name": "Q63",
+        "origin": [
+          444,
+          995
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q64",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q64",
+        "kind": "numeric",
+        "name": "Q64",
+        "origin": [
+          629,
+          995
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q65",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q65",
+        "kind": "numeric",
+        "name": "Q65",
+        "origin": [
+          814,
+          995
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q66",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q66",
+        "kind": "numeric",
+        "name": "Q66",
+        "origin": [
+          74,
+          1425
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q67",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q67",
+        "kind": "numeric",
+        "name": "Q67",
+        "origin": [
+          259,
+          1425
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q68",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q68",
+        "kind": "numeric",
+        "name": "Q68",
+        "origin": [
+          444,
+          1425
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q69",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q69",
+        "kind": "numeric",
+        "name": "Q69",
+        "origin": [
+          629,
+          1425
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      },
+      {
+        "axis": "cols",
+        "values": [
+          [
+            "+",
+            "-"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ]
+        ],
+        "role": "question",
+        "join": {
+          "column": "Q70",
+          "literals": {
+            "3": "."
+          },
+          "trim": true,
+          "blank": "?",
+          "multi": "*"
+        },
+        "id": "numeric_q70",
+        "kind": "numeric",
+        "name": "Q70",
+        "origin": [
+          814,
+          1425
+        ],
+        "bubble": [
+          23,
+          23
+        ],
+        "rows": 10,
+        "cols": 5,
+        "rowGap": 33.119,
+        "colGap": 33.091,
+        "multi": false,
+        "required": false,
+        "emptyValue": "",
+        "pattern": null
+      }
+    ],
+    "zones": [
+      {
+        "id": "qr",
+        "kind": "qr",
+        "name": "Sheet_No",
+        "rect": [
+          315,
+          330,
+          131,
+          131
+        ],
+        "required": true
+      }
+    ],
+    "columns": [
+      "Roll",
+      "Set",
+      "Q71A",
+      "Q71B",
+      "Q71C",
+      "Q71D",
+      "Q72A",
+      "Q72B",
+      "Q72C",
+      "Q72D",
+      "Q1",
+      "Q2",
+      "Q3",
+      "Q4",
+      "Q5",
+      "Q6",
+      "Q7",
+      "Q8",
+      "Q9",
+      "Q10",
+      "Q11",
+      "Q12",
+      "Q13",
+      "Q14",
+      "Q15",
+      "Q16",
+      "Q17",
+      "Q18",
+      "Q19",
+      "Q20",
+      "Q21",
+      "Q22",
+      "Q23",
+      "Q24",
+      "Q25",
+      "Q26",
+      "Q27",
+      "Q28",
+      "Q29",
+      "Q30",
+      "Q31",
+      "Q32",
+      "Q33",
+      "Q34",
+      "Q35",
+      "Q36",
+      "Q37",
+      "Q38",
+      "Q39",
+      "Q40",
+      "Q41",
+      "Q42",
+      "Q43",
+      "Q44",
+      "Q45",
+      "Q46",
+      "Q47",
+      "Q48",
+      "Q49",
+      "Q50",
+      "Q51",
+      "Q52",
+      "Q53",
+      "Q54",
+      "Q55",
+      "Q56",
+      "Q57",
+      "Q58",
+      "Q59",
+      "Q60",
+      "Q61",
+      "Q62",
+      "Q63",
+      "Q64",
+      "Q65",
+      "Q66",
+      "Q67",
+      "Q68",
+      "Q69",
+      "Q70",
+      "Sheet_No"
+    ],
+    "design": {
+      "version": 1,
+      "page": {
+        "size": "A4",
+        "width": 210.0,
+        "height": 297.0,
+        "orientation": "portrait",
+        "margin": 6.0
+      },
+      "markers": {
+        "size": 9.0,
+        "inset": 6.0
+      },
+      "theme": {
+        "ink": "#1F2937",
+        "accent": "#1D4ED8",
+        "bubbleLabels": "inside",
+        "font": "Helvetica"
+      },
+      "name": "JEE pattern",
+      "elements": [
+        {
+          "w": 170.0,
+          "h": 8.6,
+          "text": "JEE (MAIN) PATTERN  \u00b7  PRACTICE TEST",
+          "fontSize": 15.0,
+          "bold": true,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": null,
+          "id": "title",
+          "type": "text",
+          "x": 20.0,
+          "y": 6.6,
+          "title": ""
+        },
+        {
+          "w": 170.0,
+          "h": 5.0,
+          "text": "Section A: Q1-60 multiple choice  \u00b7  Section B: Q61-70 numerical  \u00b7  Section C: Q71-72 matrix match",
+          "fontSize": 8.2,
+          "bold": false,
+          "italic": false,
+          "align": "left",
+          "valign": "middle",
+          "color": "#4B5563",
+          "id": "subtitle",
+          "type": "text",
+          "x": 20.0,
+          "y": 15.4,
+          "title": ""
+        },
+        {
+          "x2": 191.0,
+          "y2": 23.0,
+          "width": 0.5,
+          "color": "#1D4ED8",
+          "dash": false,
+          "id": "rule",
+          "type": "line",
+          "x": 19.0,
+          "y": 23.0,
+          "title": ""
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Roll",
+          "digits": 8,
+          "bubble": 3.6,
+          "pitch": 5.1,
+          "row": 5.1,
+          "writeIn": true,
+          "prefill": {
+            "column": "Roll",
+            "align": "left"
+          },
+          "role": "identity",
+          "id": "roll",
+          "type": "id",
+          "x": 11.0,
+          "y": 26.0,
+          "title": "ROLL NUMBER"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Set",
+          "options": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "orientation": "vertical",
+          "bubble": 4.2,
+          "pitch": 7.0,
+          "row": 6.0,
+          "labels": "auto",
+          "role": "set",
+          "prefill": null,
+          "id": "set",
+          "type": "choice",
+          "x": 59.199999999999996,
+          "y": 26.0,
+          "title": "SET"
+        },
+        {
+          "size": 14.0,
+          "name": "Sheet_No",
+          "source": {
+            "type": "serial",
+            "prefix": "JEE-",
+            "start": 1,
+            "digits": 6,
+            "step": 1
+          },
+          "quiet": 3.0,
+          "level": "M",
+          "required": true,
+          "sample": null,
+          "id": "qr",
+          "type": "qr",
+          "x": 59.199999999999996,
+          "y": 61.4,
+          "title": ""
+        },
+        {
+          "frame": true,
+          "required": false,
+          "questions": 2,
+          "start": 71,
+          "rows": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "cols": [
+            "P",
+            "Q",
+            "R",
+            "S",
+            "T"
+          ],
+          "bubble": 3.6,
+          "pitch": 5.1,
+          "row": 5.1,
+          "columns": 2,
+          "blockGap": 5.0,
+          "prefix": "Q",
+          "role": "question",
+          "id": "matrix",
+          "type": "matrix",
+          "x": 11.0,
+          "y": 96.69999999999999,
+          "title": "SECTION C  \u00b7  MATRIX MATCH"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "questions": 60,
+          "start": 1,
+          "options": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ],
+          "columns": 3,
+          "rowsPerBlock": null,
+          "bubble": 3.6,
+          "pitch": 5.4,
+          "row": 5.1,
+          "blockGap": 4.0,
+          "numbering": true,
+          "header": true,
+          "optionHeaders": null,
+          "rowLabels": null,
+          "labelWidth": 0.0,
+          "prefix": "Q",
+          "multi": false,
+          "role": "question",
+          "zebra": true,
+          "id": "mcq",
+          "type": "mcq",
+          "x": 85.82500300000001,
+          "y": 26.0,
+          "title": "SECTION A  \u00b7  MULTIPLE CHOICE"
+        },
+        {
+          "frame": true,
+          "required": false,
+          "name": "Numeric",
+          "questions": 10,
+          "start": 61,
+          "prefix": "Q",
+          "sign": true,
+          "before": 2,
+          "after": 2,
+          "bubble": 3.6,
+          "pitch": 5.1,
+          "row": 5.1,
+          "writeIn": true,
+          "columns": 5,
+          "blockGap": 3.0,
+          "role": "question",
+          "id": "numeric",
+          "type": "numeric",
+          "x": 19.0,
+          "y": 144.1,
+          "title": "SECTION B  \u00b7  NUMERICAL ANSWERS  (sign, 2 digits . 2 digits)"
+        },
+        {
+          "w": 24.599999999999994,
+          "h": 110.2,
+          "text": "Use a black ball-point pen. Darken circles fully.\nSection A: one option per question.\nSection B: mark the sign and every digit. Fill leading zeros, e.g. +05.50.\nSection C: a row may match several columns.\nYour roll number is pre-printed. Do not alter it.",
+          "fontSize": 6.6,
+          "color": null,
+          "fill": "#F8FAFC",
+          "bullets": true,
+          "markingGuide": false,
+          "id": "instr",
+          "type": "instructions",
+          "x": 166.4,
+          "y": 144.1,
+          "title": "INSTRUCTIONS"
+        },
+        {
+          "w": 24.599999999999994,
+          "h": 19.0,
+          "name": "Signature",
+          "caption": "Signature",
+          "capture": false,
+          "id": "sign",
+          "type": "signature",
+          "x": 166.4,
+          "y": 262.9,
+          "title": ""
+        }
+      ]
+    },
+    "id": "designer-jee-pattern",
+    "reference": "reference.jpg",
+    "groups": [],
+    "review": {
+      "lowConfidenceMargin": 8.0
+    }
+  },
+  "customLabels": {},
+  "outputColumns": [
+    "roll_1",
+    "roll_2",
+    "roll_3",
+    "roll_4",
+    "roll_5",
+    "roll_6",
+    "roll_7",
+    "roll_8",
+    "Set",
+    "Q71A",
+    "Q71B",
+    "Q71C",
+    "Q71D",
+    "Q72A",
+    "Q72B",
+    "Q72C",
+    "Q72D",
+    "Q1",
+    "Q2",
+    "Q3",
+    "Q4",
+    "Q5",
+    "Q6",
+    "Q7",
+    "Q8",
+    "Q9",
+    "Q10",
+    "Q11",
+    "Q12",
+    "Q13",
+    "Q14",
+    "Q15",
+    "Q16",
+    "Q17",
+    "Q18",
+    "Q19",
+    "Q20",
+    "Q21",
+    "Q22",
+    "Q23",
+    "Q24",
+    "Q25",
+    "Q26",
+    "Q27",
+    "Q28",
+    "Q29",
+    "Q30",
+    "Q31",
+    "Q32",
+    "Q33",
+    "Q34",
+    "Q35",
+    "Q36",
+    "Q37",
+    "Q38",
+    "Q39",
+    "Q40",
+    "Q41",
+    "Q42",
+    "Q43",
+    "Q44",
+    "Q45",
+    "Q46",
+    "Q47",
+    "Q48",
+    "Q49",
+    "Q50",
+    "Q51",
+    "Q52",
+    "Q53",
+    "Q54",
+    "Q55",
+    "Q56",
+    "Q57",
+    "Q58",
+    "Q59",
+    "Q60",
+    "numeric_q61_1",
+    "numeric_q61_2",
+    "numeric_q61_3",
+    "numeric_q61_4",
+    "numeric_q61_5",
+    "numeric_q62_1",
+    "numeric_q62_2",
+    "numeric_q62_3",
+    "numeric_q62_4",
+    "numeric_q62_5",
+    "numeric_q63_1",
+    "numeric_q63_2",
+    "numeric_q63_3",
+    "numeric_q63_4",
+    "numeric_q63_5",
+    "numeric_q64_1",
+    "numeric_q64_2",
+    "numeric_q64_3",
+    "numeric_q64_4",
+    "numeric_q64_5",
+    "numeric_q65_1",
+    "numeric_q65_2",
+    "numeric_q65_3",
+    "numeric_q65_4",
+    "numeric_q65_5",
+    "numeric_q66_1",
+    "numeric_q66_2",
+    "numeric_q66_3",
+    "numeric_q66_4",
+    "numeric_q66_5",
+    "numeric_q67_1",
+    "numeric_q67_2",
+    "numeric_q67_3",
+    "numeric_q67_4",
+    "numeric_q67_5",
+    "numeric_q68_1",
+    "numeric_q68_2",
+    "numeric_q68_3",
+    "numeric_q68_4",
+    "numeric_q68_5",
+    "numeric_q69_1",
+    "numeric_q69_2",
+    "numeric_q69_3",
+    "numeric_q69_4",
+    "numeric_q69_5",
+    "numeric_q70_1",
+    "numeric_q70_2",
+    "numeric_q70_3",
+    "numeric_q70_4",
+    "numeric_q70_5"
+  ]
+}

@@ -16,10 +16,11 @@ from functools import lru_cache
 from typing import Dict, List, Optional, Sequence, Tuple
 
 MIN_MODULE = 0.19  # mm, narrowest bar printers + scanners handle reliably
-MAX_MODULE = 0.42  # mm, no need for fatter bars
+MAX_MODULE = 0.50  # mm, fatter bars only add robustness when the box allows
 HR_TEXT_H = 3.4  # mm reserved under the bars for human-readable text
 CODE39_RATIO = 2.5
 QUIET_MODULES = {"code128": 10, "code39": 10, "ean13": 11}
+RECOMMENDED_MODULE = {"code128": 0.30, "code39": 0.33, "ean13": 0.37}  # reliable on blurred 200 dpi scans
 
 _CODE39_CHARS = set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%")
 

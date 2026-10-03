@@ -38,7 +38,7 @@ def build_preset(template_id: str, library_root: Optional[Path] = None) -> Path:
     document = compile_design(design, name=name, description=description, template_id=template_id,
                               reference="reference.jpg")
     temp = folder / "template.json.tmp"
-    temp.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
+    temp.write_text(json.dumps(document, indent=2, ensure_ascii=True), encoding="utf-8")  # ASCII: engine loader uses the system code page
     os.replace(temp, folder / "template.json")
     write_marker(folder / "omr_marker.jpg")
     thumbnail = render_page_png(document, width=520, asset_dir=folder)

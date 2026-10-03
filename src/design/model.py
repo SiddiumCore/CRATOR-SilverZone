@@ -544,6 +544,36 @@ def normalize_design(design: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def schema() -> Dict[str, Any]:
+    """Every default and enum of the design document (for UIs; JSON-serialisable)."""
+    return copy.deepcopy({
+        "version": DESIGN_VERSION,
+        "pageSizes": {name: list(size) for name, size in PAGE_SIZES.items()},
+        "page": DEFAULT_PAGE,
+        "markers": DEFAULT_MARKERS,
+        "theme": DEFAULT_THEME,
+        "elements": ELEMENT_DEFAULTS,
+        "common": {"id": "auto e<n>", "type": None, "x": 0.0, "y": 0.0, "title": ""},
+        "sources": SOURCE_DEFAULTS,
+        "enums": {
+            "type": list(ELEMENT_TYPES),
+            "orientation": ["portrait", "landscape"],
+            "bubbleLabels": ["inside", "none"],
+            "font": list(FONTS),
+            "role": list(ROLES),
+            "symbology": list(SYMBOLOGIES),
+            "charset": list(CHARSETS),
+            "engine": list(ENGINES),
+            "align": ["left", "center", "right"],
+            "valign": ["top", "middle", "bottom"],
+            "choiceLabels": ["auto", "inside", "beside", "none"],
+            "prefillAlign": ["left", "right", "pad"],
+            "qrLevel": ["L", "M", "Q", "H"],
+        },
+        "markerClearance": MARKER_CLEARANCE,
+    })
+
+
 # ---------------------------------------------------------------------------
 # Bounds
 # ---------------------------------------------------------------------------
@@ -697,6 +727,22 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
             else:
                 owner[column] = item.element["id"]
 
+    # Current engine limitation (src/utils/file.py load_json reads JSON with the
+    # platform encoding): on Windows some non-Latin characters stop the template
+    # loading, and non-ASCII bubble labels are read back garbled.
+    for item in items:
+        el = item.element
+        texts = [str(value) for key, value in el.items() if isinstance(value, str) and key not in ("id", "type")]
+        texts += [str(v) for key in ("options", "rows", "cols", "rowLabels", "optionHeaders") for v in (el.get(key) or [])]
+        if any(_engine_unsafe(text) for text in texts):
+            issues.append(_issue("warning", el["id"], "Contains characters the OMR engine cannot load on Windows yet "
+                                 "(it reads template.json with the system code page); printing works"))
+        for field in item.fields:
+            if field["join"] is None and any(not column.isascii() for column in field["columns"]):
+                issues.append(_issue("warning", el["id"], "Use plain Latin letters/digits in bubble output names; "
+                                     "non-ASCII names are read back garbled by the current engine on Windows"))
+                break
+
     questions = sum(item.question_count for item in items)
     if questions > 250:
         issues.append(_issue("warning", None, f"{questions} questions on one page; more than ~250 gets crowded and error-prone"))
@@ -710,6 +756,16 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
 
     issues.sort(key=lambda entry: (0 if entry["level"] == "error" else 1))
     return issues
+
+
+_CP1252_UNDEFINED = {0x81, 0x8D, 0x8F, 0x90, 0x9D}
+
+
+def _engine_unsafe(text: str) -> bool:
+    """True when UTF-8 bytes of ``text`` cannot be decoded as cp1252 (engine loader crash)."""
+    if text.isascii():
+        return False
+    return any(byte in _CP1252_UNDEFINED for byte in text.encode("utf-8"))
 
 
 def _sample_value(el: Dict[str, Any]) -> str:
@@ -744,12 +800,12 @@ def _lint_barcode(el: Dict[str, Any], symbols) -> List[Dict[str, Any]]:
         modules = symbols.barcode_modules(el["symbology"], sample)
     except ValueError:
         return issues
-    available = el["w"] - 2 * el["quiet"]
-    module = available / max(1.0, modules)
+    module = symbols.fit_module(el["symbology"], modules, el["w"], el["quiet"])
     if module < symbols.MIN_MODULE:
         issues.append(_issue("error", eid, f"Barcode is too narrow for '{sample}' ({module:.2f} mm bars; needs >= {symbols.MIN_MODULE} mm). Make it wider or shorten the data."))
-    elif module < 0.25:
-        issues.append(_issue("warning", eid, f"Thin bars ({module:.2f} mm) for '{sample}'; a wider barcode scans more reliably"))
+    elif module < symbols.RECOMMENDED_MODULE.get(el["symbology"], 0.30) - 1e-9:
+        issues.append(_issue("warning", eid, f"Thin bars ({module:.2f} mm) for '{sample}'; make the barcode wider "
+                             f"(>= {symbols.RECOMMENDED_MODULE.get(el['symbology'], 0.30):.2f} mm bars scan reliably at 200 dpi)"))
     return issues
 
 

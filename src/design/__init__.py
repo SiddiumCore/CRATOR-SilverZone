@@ -15,7 +15,8 @@ from src.design.model import (  # noqa: F401
     DesignError,
     element_bounds,
     lint,
+    marker_frame,
     normalize_design,
     page_size,
-    marker_frame,
+    schema,
 )

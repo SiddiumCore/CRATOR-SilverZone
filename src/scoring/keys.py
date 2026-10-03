@@ -513,15 +513,22 @@ def _set_name(text: str) -> str:
 
 
 def _find_header(rows: List[List[str]], matcher: QuestionMatcher) -> Optional[Tuple[int, Dict[int, Tuple[str, Optional[str]]]]]:
+    """Locate the header row in the first rows: ``(row index, {column: role})``.
+
+    A header either names a question column (template / long / two-column),
+    or is a wide header: a Set column and/or three or more question labels.
+    """
     for index, row in enumerate(rows[:15]):
         roles = {position: role for position, cell in enumerate(row) if (role := _header_role(cell))}
         kinds = {role for role, _name in roles.values()}
         if "question" in kinds and ({"answer", "set_answer"} & kinds or len([c for c in row if c]) >= 2):
             return index, roles
-        if "set" in kinds:
-            labels = [cell for position, cell in enumerate(row) if cell and position not in roles]
-            if labels and sum(1 for label in labels if matcher.direct(label) or matcher.number_of(label)) >= max(1, len(labels) // 2):
-                return index, roles
+        labels = [cell for position, cell in enumerate(row) if cell and position not in roles]
+        question_like = sum(1 for label in labels if matcher.direct(label) or matcher.number_of(label))
+        if "set" in kinds and labels and question_like >= max(1, len(labels) // 2):
+            return index, roles
+        if not roles and question_like >= 3 and question_like >= 0.6 * len(labels):
+            return index, roles
     return None
 
 

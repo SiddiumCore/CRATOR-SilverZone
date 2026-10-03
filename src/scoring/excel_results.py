@@ -132,8 +132,10 @@ def _write_results_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, Any]
 
     columns: List[Dict[str, Any]] = [{"title": "Rank", "width": 7, "fmt": fmt.integer, "get": lambda s: s.get("rank")}]
     if group_by:
-        columns.append({"title": f"{group_by}", "width": 12, "fmt": fmt.text_center, "get": lambda s: s.get("group")})
+        if group_by not in student_columns:
+            columns.append({"title": f"{group_by}", "width": 12, "fmt": fmt.text_center, "get": lambda s: s.get("group")})
         columns.append({"title": "Group Rank", "width": 8, "fmt": fmt.integer, "get": lambda s: s.get("groupRank")})
+    frozen = len(columns) + min(2, len(student_columns))  # keep the frozen block narrow
     for name in student_columns:
         columns.append({"title": name, "width": max(10, min(28, len(name) + 4)), "fmt": fmt.text,
                         "get": (lambda key: lambda s: s["values"].get(key, ""))(name)})
@@ -185,7 +187,7 @@ def _write_results_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, Any]
         for col, column in enumerate(columns):
             _write_value(sheet, row, col, column["get"](student), column["fmt"])
     last = len(students) + 1
-    sheet.freeze_panes(2, identity_end)
+    sheet.freeze_panes(2, frozen)
     sheet.autofilter(1, 0, max(last, 1), len(columns) - 1)
     if result_col is not None and students:
         sheet.conditional_format(2, result_col, last, result_col,

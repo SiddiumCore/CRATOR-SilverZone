@@ -57,8 +57,12 @@ Design decisions (documented here because they change numbers):
 * **Point-biserial** -- corrected item-rest Pearson correlation of item credit
   with (sum of all item marks - this item's marks).
 * **Possible miskey** -- single-answer items only: a distractor chosen by more
-  students than the key, or a distractor whose point-biserial is positive and
-  higher than the key's.
+  students than the key, or a distractor (chosen by at least 2 students and
+  5%) whose point-biserial is positive and higher than the key's.
+* **Item flags** (too easy/hard, low/negative discrimination, miskey,
+  nonfunctional distractor) are only raised with at least
+  ``MIN_FLAG_STUDENTS`` (10) evaluated students; the statistics themselves are
+  always reported.
 * **Reliability** -- KR-20 on dichotomous correct/not-correct and Cronbach's
   alpha on item marks, both over scored items with population variances;
   ``SEM = SD x sqrt(1 - alpha)`` (KR-20 when alpha is undefined).
@@ -126,6 +130,8 @@ FLAG_TEXT: Dict[str, str] = {
     "unkeyed": "No answer key",
 }
 
+MIN_FLAG_STUDENTS = 10  # statistical item flags need at least this many evaluated students
+
 _STATE_BLANK, _STATE_INVALID, _STATE_OK = 0, 1, 2
 _NUMERIC_EPS = 1e-9
 _ROUND = 6  # internal rounding of totals so float noise never breaks ties
@@ -192,10 +198,11 @@ def _pearson_columns(x: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 def _nice_step(raw: float) -> float:
+    """Smallest 'nice' step (1, 2, 2.5, 4, 5 x 10^k) not below ``raw``."""
     if raw <= 0:
         return 1.0
     base = 10 ** math.floor(math.log10(raw))
-    for multiple in (1, 2, 2.5, 5, 10):
+    for multiple in (1, 2, 2.5, 4, 5, 10):
         if raw <= multiple * base + 1e-12:
             return multiple * base
     return 10 * base
@@ -213,7 +220,7 @@ def histogram(values: Sequence[float]) -> Dict[str, List[float]]:
     elif integral and high - low <= 30:
         edges = np.arange(math.floor(low) - 0.5, math.ceil(high) + 1.0, 1.0)
     else:
-        target = int(min(30, max(6, math.ceil(math.log2(data.size) + 1) * 1.5)))
+        target = int(min(28, max(8, round(1.2 * math.sqrt(data.size)))))
         step = _nice_step((high - low) / target)
         if integral:
             step = max(1.0, round(step))
@@ -1406,7 +1413,7 @@ def _distribution(
     key_pbis = _pearson(np.isin(chosen, key_positions).astype(float), rest)
     item["keyPbis"] = _r(key_pbis)
     key_share = sum(option_counts.get(option, 0) for option in key_options) / n
-    miskey = False
+    suspects: List[str] = []
     for position, option in enumerate(options):
         if option in key_options:
             continue
@@ -1415,11 +1422,15 @@ def _distribution(
         share = option_counts.get(option, 0) / n
         if share < 0.05:
             item["nonfunctional"].append(option)
-        if share > key_share + 1e-12:
-            miskey = True
-        if r_value is not None and r_value > 0 and (key_pbis is None or r_value > key_pbis + 1e-12):
-            miskey = True
-    if miskey:
+        chosen_more = share > key_share + 1e-12
+        better_r = (r_value is not None and r_value > 0 and (key_pbis is None or r_value > key_pbis + 1e-12)
+                    and share >= 0.05 and option_counts.get(option, 0) >= 2)
+        if chosen_more or better_r:
+            suspects.append(option)
+    if n < MIN_FLAG_STUDENTS:
+        return
+    if suspects:
+        item["miskeyOptions"] = suspects
         item["flags"].append("possible_miskey")
     if item["nonfunctional"]:
         item["flags"].append("nonfunctional_distractor")
@@ -1505,6 +1516,7 @@ def _item_analysis(
             "keyPbis": None,
             "distractors": {},
             "nonfunctional": [],
+            "miskeyOptions": [],
             "flags": [],
             "dropped": question.drop,
             "bonus": question.bonus,
@@ -1517,6 +1529,9 @@ def _item_analysis(
             item["flags"].append("unkeyed")
         _difficulty(item, context, j)
         _distribution(item, question, key, consistent, context, grid.texts[j], grid.parsed[j])
+        if n < MIN_FLAG_STUDENTS:
+            items.append(item)  # too few students for meaningful statistical flags
+            continue
         if item["p"] is not None:
             if item["p"] > 0.9:
                 item["flags"].append("too_easy")
