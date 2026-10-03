@@ -163,12 +163,17 @@ export type TestSheet = {
 	imageSize?: [number, number];
 	imageError?: string;
 };
-export type TestResult = { pageDimensions: [number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[] };
+export type TestResult = { pageDimensions: [number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number };
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
-export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string }) =>
+export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number };
+export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null }) =>
 	sendJson<TestResult>("/api/templates/test", body);
+export const autoCalibrate = (body: { templateId: string; paths: string[]; calibration?: Calibration | null }) =>
+	sendJson<{ dx: number; dy: number; gain: number; aligned: boolean; atLimit: boolean; sheets: number }>("/api/templates/calibrate/auto", body);
+export const saveCalibration = (templateId: string, calibration: Calibration) =>
+	sendJson<{ ok: boolean; template: TemplateSummary; copied: boolean }>(`/api/templates/${encodeURIComponent(templateId)}/calibrate`, calibration);
 
 // ------------------------------------------------------------------ results
 

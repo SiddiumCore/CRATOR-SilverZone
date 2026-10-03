@@ -1,11 +1,13 @@
-import { useMemo, useState } from "react";
-import { Flask, Play } from "@phosphor-icons/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Flask, Play } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
-import { pickFolder, sampleFiles, testTemplate, type TemplateDocument, type TestResult } from "../api/platform";
+import { autoCalibrate, pickFolder, sampleFiles, saveCalibration, testTemplate, type Calibration, type TemplateDocument, type TemplateSummary, type TestResult } from "../api/platform";
 import { useApp, formatNumber } from "../lib/store";
-import { Button, Dialog, EmptyState, Field, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
+import { Button, Dialog, EmptyState, Field, IconButton, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
 import { SheetViewer, type ViewerFocus } from "./SheetViewer";
 import { ValuesList } from "./ValuesList";
+
+const NO_CALIBRATION: Calibration = { dx: 0, dy: 0 };
 
 export function TestDialog({
 	open,
@@ -16,6 +18,7 @@ export function TestDialog({
 	markerData,
 	onProceed,
 	proceedLabel = "Looks right - process all",
+	onTemplateChanged,
 }: {
 	open: boolean;
 	onClose: () => void;
@@ -25,8 +28,10 @@ export function TestDialog({
 	markerData?: string;
 	onProceed?: () => void;
 	proceedLabel?: string;
+	/** Called after a calibration is saved (a built-in is saved as a new copy). */
+	onTemplateChanged?: (template: TemplateSummary) => void;
 }) {
-	const { prefs, setPrefs } = useApp();
+	const { prefs, setPrefs, toast } = useApp();
 	const [folder, setFolder] = useState<string | null>(prefs.inputDir);
 	const [count, setCount] = useState(5);
 	const [running, setRunning] = useState(false);
@@ -35,6 +40,16 @@ export function TestDialog({
 	const [index, setIndex] = useState(0);
 	const [selectedColumn, setSelectedColumn] = useState<string | null>(null);
 	const [focus, setFocus] = useState<ViewerFocus>(null);
+	// Calibration applies to saved library templates (drafts are edited in the drawer).
+	const canCalibrate = Boolean(templateId && !draftId && !document);
+	const [activeId, setActiveId] = useState(templateId);
+	const [samplePaths, setSamplePaths] = useState<string[]>([]);
+	const [calibration, setCalibration] = useState<Calibration>(NO_CALIBRATION);
+	const [calibrating, setCalibrating] = useState(false);
+	const [savingCalibration, setSavingCalibration] = useState(false);
+	const [calibrationNote, setCalibrationNote] = useState<string | null>(null);
+	const calibrated = calibration.dx !== 0 || calibration.dy !== 0 || calibration.lowConfidenceMargin !== undefined;
+	const firstRun = useRef(true);
 
 	const choose = async () => {
 		try {
@@ -46,20 +61,87 @@ export function TestDialog({
 		}
 	};
 
+	const test = async (paths: string[], nextCalibration: Calibration, keepSelection: boolean) => {
+		setRunning(true);
+		setError(null);
+		try {
+			const response = await testTemplate({ templateId: activeId, draftId, document, paths, markerData, calibration: canCalibrate && nextCalibration !== NO_CALIBRATION ? nextCalibration : null });
+			setResult(response);
+			if (!keepSelection) {
+				setIndex(0);
+				setSelectedColumn(null);
+			}
+		} catch (runError) {
+			setError(errorMessage(runError, "The test could not run."));
+		} finally {
+			setRunning(false);
+		}
+	};
+
 	const run = async () => {
 		if (!folder) return;
 		setRunning(true);
 		setError(null);
 		try {
 			const sample = await sampleFiles(folder, count, true);
-			const response = await testTemplate({ templateId, draftId, document, paths: sample.paths, markerData });
-			setResult(response);
-			setIndex(0);
-			setSelectedColumn(null);
+			setSamplePaths(sample.paths);
+			await test(sample.paths, calibration, false);
 		} catch (runError) {
 			setError(errorMessage(runError, "The test could not run."));
-		} finally {
 			setRunning(false);
+		}
+	};
+
+	// Re-test the same sheets whenever the calibration changes (debounced).
+	useEffect(() => {
+		if (firstRun.current) {
+			firstRun.current = false;
+			return;
+		}
+		if (!samplePaths.length) return;
+		const timer = window.setTimeout(() => void test(samplePaths, calibration, true), 350);
+		return () => window.clearTimeout(timer);
+	}, [calibration]); // eslint-disable-line react-hooks/exhaustive-deps
+
+	const nudge = (dx: number, dy: number) => {
+		setCalibrationNote(null);
+		setCalibration((current) => ({ ...current, dx: current.dx + dx, dy: current.dy + dy }));
+	};
+
+	const runAutoCalibrate = async () => {
+		if (!activeId || !samplePaths.length) return;
+		setCalibrating(true);
+		setCalibrationNote(null);
+		try {
+			const found = await autoCalibrate({ templateId: activeId, paths: samplePaths, calibration });
+			if (found.aligned) {
+				setCalibrationNote("The boxes already sit on the marks. No change needed.");
+			} else {
+				setCalibration((current) => ({ ...current, dx: current.dx + found.dx, dy: current.dy + found.dy }));
+				setCalibrationNote(`Moved the boxes ${describeOffset(found.dx, found.dy)} (marks read ${Math.round(found.gain * 100)}% more clearly).${found.atLimit ? " The search reached its limit; check the result and run it again if needed." : ""}`);
+			}
+		} catch (calibrateError) {
+			setCalibrationNote(errorMessage(calibrateError, "Auto-calibration failed."));
+		} finally {
+			setCalibrating(false);
+		}
+	};
+
+	const storeCalibration = async () => {
+		if (!activeId) return;
+		setSavingCalibration(true);
+		try {
+			const saved = await saveCalibration(activeId, calibration);
+			setActiveId(saved.template.id);
+			setCalibration(NO_CALIBRATION);
+			firstRun.current = true; // the saved template already contains the offset
+			setCalibrationNote(null);
+			onTemplateChanged?.(saved.template);
+			toast("success", saved.copied ? `Saved as "${saved.template.name}"` : "Calibration saved", saved.copied ? "Built-in templates stay unchanged; your calibrated copy is now selected." : undefined);
+		} catch (saveError) {
+			toast("error", "The calibration could not be saved", errorMessage(saveError));
+		} finally {
+			setSavingCalibration(false);
 		}
 	};
 
@@ -86,7 +168,7 @@ export function TestDialog({
 				<>
 					<Button onClick={onClose}>Close</Button>
 					{onProceed && result && (
-						<Button variant="primary" icon={<Play size={14} weight="fill" />} onClick={onProceed}>
+						<Button variant="primary" icon={<Play size={14} weight="fill" />} onClick={onProceed} disabled={calibrated} title={calibrated ? "Save the calibration first" : undefined}>
 							{proceedLabel}
 						</Button>
 					)}
@@ -121,6 +203,53 @@ export function TestDialog({
 								About {formatNumber(summary.avg, 0)} ms per sheet on one thread (full runs use every core).
 							</span>
 						</div>
+						{canCalibrate && (
+							<div className="calibrate-bar">
+								<div className="col" style={{ gap: 2, minWidth: 0 }}>
+									<strong className="small">Calibrate</strong>
+									<span className="xsmall muted">If the boxes sit off the bubbles on every sheet, move them all at once.</span>
+								</div>
+								<Button size="sm" icon={<Crosshair size={14} />} onClick={runAutoCalibrate} loading={calibrating} disabled={running}>
+									Auto-calibrate
+								</Button>
+								<div className="nudge-pad" role="group" aria-label="Move every box">
+									<IconButton label="Move left" size="sm" onClick={() => nudge(-2, 0)}>
+										<ArrowLeft size={13} />
+									</IconButton>
+									<IconButton label="Move up" size="sm" onClick={() => nudge(0, -2)}>
+										<ArrowUp size={13} />
+									</IconButton>
+									<IconButton label="Move down" size="sm" onClick={() => nudge(0, 2)}>
+										<ArrowDown size={13} />
+									</IconButton>
+									<IconButton label="Move right" size="sm" onClick={() => nudge(2, 0)}>
+										<ArrowRight size={13} />
+									</IconButton>
+									<span className="xsmall num muted nudge-value">{describeOffset(calibration.dx, calibration.dy)}</span>
+								</div>
+								<label className="row xsmall" style={{ gap: 6 }} title="Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious.">
+									Flag sensitivity
+									<NumberStepper
+										value={calibration.lowConfidenceMargin ?? result.lowConfidenceMargin ?? 8}
+										onChange={(value) => setCalibration((current) => ({ ...current, lowConfidenceMargin: value }))}
+										min={0}
+										max={40}
+										ariaLabel="Flag sensitivity"
+									/>
+								</label>
+								{calibrated && (
+									<>
+										<Button size="sm" variant="ghost" onClick={() => (setCalibration(NO_CALIBRATION), setCalibrationNote(null))}>
+											Reset
+										</Button>
+										<Button size="sm" variant="primary" onClick={storeCalibration} loading={savingCalibration} disabled={running}>
+											Save calibration
+										</Button>
+									</>
+								)}
+							</div>
+						)}
+						{calibrationNote && <Notice tone="info">{calibrationNote}</Notice>}
 						<div className="test-layout">
 							<div className="test-list" role="listbox" aria-label="Sample sheets">
 								{result.sheets.map((item, itemIndex) => (
@@ -161,4 +290,12 @@ export function TestDialog({
 			</div>
 		</Dialog>
 	);
+}
+
+function describeOffset(dx: number, dy: number): string {
+	if (!dx && !dy) return "not moved";
+	const parts = [];
+	if (dx) parts.push(`${Math.abs(dx)} px ${dx > 0 ? "right" : "left"}`);
+	if (dy) parts.push(`${Math.abs(dy)} px ${dy > 0 ? "down" : "up"}`);
+	return parts.join(", ");
 }

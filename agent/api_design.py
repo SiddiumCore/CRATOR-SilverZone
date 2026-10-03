@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from src.generic.fields import TemplateModelError
 from src.generic.library import user_data_dir
@@ -235,7 +236,7 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         design = design_from(body)
         width = max(200, min(2400, int(body.get("width") or 900)))
         try:
-            image = render_page_png(design, width=width, asset_dir=assets_dir())
+            image = await run_in_threadpool(lambda: render_page_png(design, width=width, asset_dir=assets_dir()))
         except DesignError as exc:
             raise _error(400, str(exc)) from None
         return Response(content=_png(image), media_type="image/png", headers={"Cache-Control": "no-store"})
@@ -248,7 +249,7 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         design = design_from(body)
         try:
-            data = render_pdf_bytes(design, asset_dir=assets_dir(), preview=True)
+            data = await run_in_threadpool(lambda: render_pdf_bytes(design, asset_dir=assets_dir(), preview=True))
         except DesignError as exc:
             raise _error(400, str(exc)) from None
         name = _safe_filename(body.get("name") or design.get("name") or "sheet")
@@ -278,28 +279,28 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
                     template_id = None
             except (FileNotFoundError, TemplateModelError):
                 template_id = None
-        try:
+        def build_and_save() -> Dict[str, Any]:
             document = compile_design(dict(design, name=name), name=name, description=description)
-        except DesignError as exc:
+            with tempfile.TemporaryDirectory(prefix="crator_design_") as temp_name:
+                temp = Path(temp_name)
+                assets: Dict[str, Path] = {"omr_marker.jpg": write_marker(temp / "omr_marker.jpg")}
+                try:
+                    reference = render_reference(document, asset_dir=assets_dir())
+                    cv2.imwrite(str(temp / "reference.jpg"), reference, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                    assets["reference.jpg"] = temp / "reference.jpg"
+                except Exception:
+                    pass
+                for element in (document["crator"].get("design") or {}).get("elements") or []:
+                    if element.get("type") == "image" and element.get("asset"):
+                        source = assets_dir() / Path(str(element["asset"])).name
+                        if source.is_file():
+                            assets[source.name] = source
+                return library.save(document, template_id, assets=assets)
+
+        try:
+            summary = await run_in_threadpool(build_and_save)
+        except (DesignError, TemplateModelError) as exc:
             raise _error(400, str(exc)) from None
-        with tempfile.TemporaryDirectory(prefix="crator_design_") as temp_name:
-            temp = Path(temp_name)
-            assets: Dict[str, Path] = {"omr_marker.jpg": write_marker(temp / "omr_marker.jpg")}
-            try:
-                reference = render_reference(document, asset_dir=assets_dir())
-                cv2.imwrite(str(temp / "reference.jpg"), reference, [cv2.IMWRITE_JPEG_QUALITY, 88])
-                assets["reference.jpg"] = temp / "reference.jpg"
-            except Exception:
-                pass
-            for element in (document["crator"].get("design") or {}).get("elements") or []:
-                if element.get("type") == "image" and element.get("asset"):
-                    source = assets_dir() / Path(str(element["asset"])).name
-                    if source.is_file():
-                        assets[source.name] = source
-            try:
-                summary = library.save(document, template_id, assets=assets)
-            except TemplateModelError as exc:
-                raise _error(400, str(exc)) from None
         return {"ok": True, "template": summary}
 
     @router.post("/design/asset")
@@ -400,8 +401,11 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         page = max(0, min(len(pages) - 1, int(body.get("page") or 0)))
         row, _copy = pages[page]
         width = max(200, min(2000, int(body.get("width") or 820)))
-        image = render_page_png(document, width=width, row=row, asset_dir=folder, preview=row is None,
-                                page_index=page, serial=serial_from(body), total_pages=len(pages))
+        serial = serial_from(body)
+        image = await run_in_threadpool(
+            lambda: render_page_png(document, width=width, row=row, asset_dir=folder, preview=row is None,
+                                    page_index=page, serial=serial, total_pages=len(pages))
+        )
         return Response(content=_png(image), media_type="image/png", headers={"Cache-Control": "no-store"})
 
     @router.post("/print/start")

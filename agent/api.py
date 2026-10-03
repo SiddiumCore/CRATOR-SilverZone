@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from src.generic import runstore
 from src.generic.fields import (
@@ -304,6 +305,79 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             chosen = sheets[:count]
         return {"total": len(sheets), "paths": [str(path) for path in chosen]}
 
+    def calibrated(document: Dict[str, Any], calibration: Any) -> Dict[str, Any]:
+        if not calibration:
+            return document
+        if not isinstance(calibration, dict):
+            raise _error(400, "calibration must be an object")
+        from src.generic.calibrate import apply_calibration
+
+        try:
+            return apply_calibration(document, calibration)
+        except (TypeError, ValueError) as exc:
+            raise _error(400, str(exc)) from None
+
+    def sample_paths(body: Dict[str, Any]) -> List[Path]:
+        paths = [Path(str(item)) for item in body.get("paths") or []]
+        if not paths and body.get("inputDir"):
+            folder = Path(str(body["inputDir"])).expanduser()
+            if folder.is_dir():
+                paths = discover_sheets(folder)[: max(1, min(12, int(body.get("count") or 5)))]
+        paths = [path for path in paths if path.is_file()][:12]
+        if not paths:
+            raise _error(400, "Pick 1-12 sample sheets to test with.")
+        return paths
+
+    def marker_from(body: Dict[str, Any]) -> Optional[bytes]:
+        if not body.get("markerData"):
+            return None
+        try:
+            return base64.b64decode(str(body["markerData"]).split(",")[-1])
+        except Exception:
+            raise _error(400, "Marker image data is invalid.") from None
+
+    @router.post("/templates/calibrate/auto")
+    async def auto_calibrate_template(request: Request):
+        """Find the box offset that centres the template on the sample sheets' marks."""
+        from src.generic.calibrate import auto_calibrate
+
+        body = await json_body(request)
+        template_id = str(body.get("templateId") or "")
+        if not template_id:
+            raise _error(400, "Choose a template to calibrate.")
+        asset_dir = template_or_404(template_id)
+        document = calibrated(library.load(template_id), body.get("calibration"))
+        paths = sample_paths(body)
+        try:
+            result = await run_in_threadpool(
+                auto_calibrate, document, paths, asset_dir, None, ctx.resource_path("templates", "config.json"), int(body.get("radius") or 14)
+            )
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        except SystemExit as exc:
+            raise _error(400, f"Template could not be loaded: {exc}") from None
+        return result
+
+    @router.post("/templates/{template_id}/calibrate")
+    async def save_calibration(template_id: str, request: Request):
+        """Apply a calibration permanently. Built-ins are copied first (they are read-only)."""
+        body = await json_body(request)
+        template_or_404(template_id)
+        calibration = {key: body.get(key) for key in ("dx", "dy", "lowConfidenceMargin") if body.get(key) is not None}
+        if not calibration:
+            raise _error(400, "Nothing to save: the calibration is empty.")
+        try:
+            target = template_id
+            if library.is_builtin(template_id):
+                source = library.load(template_id)
+                name = str(body.get("name") or f"{source['crator'].get('name') or template_id} (calibrated)")
+                target = library.duplicate(template_id, name)["id"]
+            document = calibrated(library.load(target), calibration)
+            summary = library.save(document, target)
+        except TemplateModelError as exc:
+            raise _error(400, str(exc)) from None
+        return {"ok": True, "template": summary, "copied": target != template_id}
+
     @router.post("/templates/test")
     async def test_template(request: Request):
         body = await json_body(request)
@@ -322,28 +396,19 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 document = library.load(str(body["templateId"]))
         if not isinstance(document, dict):
             raise _error(400, "No template was given to test.")
-        paths = [Path(str(item)) for item in body.get("paths") or []]
-        if not paths and body.get("inputDir"):
-            folder = Path(str(body["inputDir"])).expanduser()
-            if folder.is_dir():
-                paths = discover_sheets(folder)[: max(1, min(12, int(body.get("count") or 5)))]
-        paths = [path for path in paths if path.is_file()][:12]
-        if not paths:
-            raise _error(400, "Pick 1-12 sample sheets to test with.")
-        marker_bytes = None
-        if body.get("markerData"):
-            try:
-                marker_bytes = base64.b64decode(str(body["markerData"]).split(",")[-1])
-            except Exception:
-                raise _error(400, "Marker image data is invalid.") from None
+        document = calibrated(document, body.get("calibration"))
+        paths = sample_paths(body)
+        marker_bytes = marker_from(body)
         try:
-            result = test_template_on_sheets(
-                document,
-                paths,
-                asset_dir=asset_dir,
-                marker_bytes=marker_bytes,
-                resource_config=ctx.resource_path("templates", "config.json"),
-                image_width=int(body.get("imageWidth") or 1100),
+            result = await run_in_threadpool(
+                lambda: test_template_on_sheets(
+                    document,
+                    paths,
+                    asset_dir=asset_dir,
+                    marker_bytes=marker_bytes,
+                    resource_config=ctx.resource_path("templates", "config.json"),
+                    image_width=int(body.get("imageWidth") or 1100),
+                )
             )
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None

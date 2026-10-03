@@ -355,6 +355,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								}
 							: undefined
 					}
+					onTemplateChanged={(saved) => {
+						setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
+						setPrefs({ templateId: saved.id });
+					}}
 				/>
 			)}
 		</div>

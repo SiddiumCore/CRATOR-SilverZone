@@ -57,7 +57,11 @@ export function SheetViewer({
 	const [containerRef, size] = useElementSize<HTMLDivElement>();
 	const [transform, setTransform] = useState<Transform>({ scale: 0.4, x: 0, y: 0 });
 	const [animate, setAnimate] = useState(false);
-	const [imageReady, setImageReady] = useState(false);
+	// The src that finished loading. Compared with the current src (rather than
+	// reset in an effect) so a cached/data-URL image that loads before effects
+	// run is never hidden.
+	const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+	const imageReady = Boolean(imageUrl) && loadedSrc === imageUrl;
 	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
 	const [pageW, pageH] = pageDimensions;
 
@@ -96,8 +100,6 @@ export function SheetViewer({
 	useEffect(() => {
 		fit(false);
 	}, [size.width, size.height, pageW, pageH]); // eslint-disable-line react-hooks/exhaustive-deps
-
-	useEffect(() => setImageReady(false), [imageUrl]);
 
 	const columnRect = useCallback(
 		(column: string): [number, number, number, number] | null => {
@@ -187,7 +189,7 @@ export function SheetViewer({
 					transition: animate ? "transform 320ms var(--ease-out)" : "none",
 				}}
 			>
-				{imageUrl && <img src={imageUrl} alt="Scanned sheet" draggable={false} width={pageW} height={pageH} onLoad={() => setImageReady(true)} style={{ opacity: imageReady ? 1 : 0 }} />}
+				{imageUrl && <img src={imageUrl} alt="Scanned sheet" draggable={false} width={pageW} height={pageH} onLoad={() => setLoadedSrc(imageUrl)} style={{ opacity: imageReady ? 1 : 0 }} />}
 				{aligned && (
 					<svg className="viewer-overlay" viewBox={`0 0 ${pageW} ${pageH}`} width={pageW} height={pageH}>
 						{overlay.fields.map((field) => {

@@ -232,6 +232,32 @@
 	align-items: end;
 }
 
+.calibrate-bar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--s-3) var(--s-4);
+	padding: var(--s-2) var(--s-3);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	background: var(--surface-2);
+}
+
+.calibrate-bar > .col {
+	flex: 1 1 220px;
+}
+
+.nudge-pad {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.nudge-value {
+	min-width: 116px;
+	margin-left: 6px;
+}
+
 .test-layout {
 	display: grid;
 	grid-template-columns: 200px minmax(0, 1fr) 280px;

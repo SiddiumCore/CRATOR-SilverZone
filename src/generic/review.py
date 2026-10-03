@@ -189,5 +189,6 @@ def test_template_on_sheets(
         "pageDimensions": page,
         "columns": processor.columns,
         "overlay": overlay_model(meta),
+        "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", 8.0)),
         "sheets": results,
     }
