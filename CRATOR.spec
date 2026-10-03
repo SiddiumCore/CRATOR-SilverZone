@@ -1,12 +1,31 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
+
+# The agent now also runs the generic engine in-process (template quick tests,
+# calibration, drawer vision), the evaluation module (Excel/PDF reports) and the
+# sheet designer (reportlab PDF + pypdfium2 rasterising). Lazy imports inside
+# functions are found by PyInstaller's bytecode scan; the collect_* calls below
+# cover packages with data files or native libraries.
+extra_datas = [('web/dist', 'ui'), ('templates', 'templates')]
+if Path('src/generic/models').is_dir():
+    extra_datas.append(('src/generic/models', 'src/generic/models'))
+extra_datas += collect_data_files('reportlab')
+extra_datas += collect_data_files('pypdfium2')
+extra_binaries = collect_dynamic_libs('pypdfium2_raw') + collect_dynamic_libs('zxingcpp')
 
 a = Analysis(
     ['agent\\run_server.py'],
     pathex=[],
-    binaries=[],
-    datas=[('web/dist', 'ui'), ('templates', 'templates')],
-    hiddenimports=[
+    binaries=extra_binaries,
+    datas=extra_datas,
+    hiddenimports=collect_submodules('src.generic') + collect_submodules('src.design') + collect_submodules('src.scoring') + collect_submodules('src.drawer') + [
+        'zxingcpp',
+        'xlsxwriter',
+        'openpyxl',
+        'pypdfium2',
+        'matplotlib.backends.backend_agg',
         'uvicorn',
         'uvicorn.config',
         'uvicorn.main',

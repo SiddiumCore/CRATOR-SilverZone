@@ -2,7 +2,7 @@
 
 from pathlib import Path
 import pyzbar
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 
 pyzbar_dir = Path(pyzbar.__file__).resolve().parent
 pyzbar_binaries = []
@@ -11,12 +11,29 @@ for dll_name in ("libiconv.dll", "libzbar-64.dll"):
     if dll_path.exists():
         pyzbar_binaries.append((str(dll_path), "pyzbar"))
 
+# Generic runner: zone barcodes/QR (zxing-cpp), boxed ICR (cv2.dnn models in
+# src/generic/models), local handwriting (onnxruntime, optional), xlsxwriter
+# exports. The hybrid process pool uses multiprocessing spawn; main.py calls
+# multiprocessing.freeze_support() so frozen workers start correctly.
+runner_datas = []
+if Path('src/generic/models').is_dir():
+    runner_datas.append(('src/generic/models', 'src/generic/models'))
+runner_binaries = pyzbar_binaries + collect_dynamic_libs('zxingcpp')
+runner_hidden = collect_submodules('src.generic') + ['zxingcpp', 'xlsxwriter']
+try:
+    import onnxruntime  # noqa: F401  (optional: local handwriting reader)
+
+    runner_binaries += collect_dynamic_libs('onnxruntime')
+    runner_hidden += collect_submodules('onnxruntime.capi')
+except ImportError:
+    pass
+
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=pyzbar_binaries,
-    datas=[],
-    hiddenimports=collect_submodules('win32com') + [
+    binaries=runner_binaries,
+    datas=runner_datas,
+    hiddenimports=collect_submodules('win32com') + runner_hidden + [
         'pythoncom',
         'pywintypes',
         'win32timezone',
