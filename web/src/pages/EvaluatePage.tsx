@@ -1,10 +1,352 @@
-import type { Route } from "../lib/router";
-import { EmptyState } from "../ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CaretLeft, ChartBar, CheckCircle, FolderSimplePlus, Key, ListNumbers, Medal, WarningCircle } from "@phosphor-icons/react";
+import { evalContext, evalResult, runEvaluation, saveEvalConfig, validateEval, type EvalConfig, type EvalContext, type EvalResult } from "../api/evaluate";
+import { errorMessage } from "../api/http";
+import { listRuns, openRun, waitForJob, type Job, type RunEntry } from "../api/platform";
+import { GradingTab } from "../evaluate/GradingTab";
+import { KeyTab } from "../evaluate/KeyTab";
+import { MarkingTab } from "../evaluate/MarkingTab";
+import { ResultsTab, type OutputOptions } from "../evaluate/ResultsTab";
+import { answeredCount, maxMarks, num, setNames } from "../evaluate/model";
+import { navigate, type Route } from "../lib/router";
+import { formatDate, formatNumber, useApp } from "../lib/store";
+import { Button, EmptyState, IconButton, Notice, Panel, useConfirm } from "../ui";
+
+type TabKey = "key" | "marking" | "grading" | "results";
+const OUTPUTS_KEY = "crator-eval-outputs";
+const DEFAULT_OUTPUTS: OutputOptions = { xlsx: true, csv: false, report: true, studentReports: false };
+
+function readOutputs(): OutputOptions {
+	try {
+		const raw = window.localStorage.getItem(OUTPUTS_KEY);
+		return raw ? { ...DEFAULT_OUTPUTS, ...JSON.parse(raw) } : DEFAULT_OUTPUTS;
+	} catch {
+		return DEFAULT_OUTPUTS;
+	}
+}
 
 export function EvaluatePage({ route }: { route: Route }) {
+	const dir = route.query.get("dir");
+	if (!dir) return <EvaluatePicker />;
+	return <EvaluateWorkspace key={dir} dir={dir} initialTab={(route.query.get("tab") as TabKey) || null} />;
+}
+
+// ------------------------------------------------------------------ picker
+
+function EvaluatePicker() {
+	const { toast } = useApp();
+	const [runs, setRuns] = useState<RunEntry[] | null>(null);
+	const [opening, setOpening] = useState(false);
+	useEffect(() => {
+		listRuns()
+			.then((response) => setRuns(response.runs))
+			.catch((error) => {
+				setRuns([]);
+				toast("error", "Results could not be listed", errorMessage(error));
+			});
+	}, [toast]);
+	const pick = async () => {
+		setOpening(true);
+		try {
+			const response = await openRun({ pick: true });
+			navigate("evaluate", { dir: response.dir });
+		} catch (error) {
+			const message = errorMessage(error);
+			if (!message.includes("No folder")) toast("error", "Could not open results", message);
+		} finally {
+			setOpening(false);
+		}
+	};
 	return (
 		<div className="page">
-			<EmptyState title="Evaluate">{route.query.get("dir") ?? "Choose results to grade"}</EmptyState>
+			<div className="page-inner">
+				<div className="page-head">
+					<div>
+						<h1>Evaluate</h1>
+						<p className="lede">Grade a processed batch: enter or import the answer key, set marking (negative and partial marking, sections), grades and ranking, then export ranked Excel results and an analysis report.</p>
+					</div>
+					<Button icon={<FolderSimplePlus size={15} />} onClick={pick} loading={opening}>
+						Open results folder
+					</Button>
+				</div>
+				{runs === null ? (
+					<div className="skeleton" style={{ height: 120 }} />
+				) : runs.length ? (
+					<div className="eval-run-grid">
+						{runs.map((run) => (
+							<button key={run.dir} type="button" className="eval-run-card" onClick={() => navigate("evaluate", { dir: run.dir })}>
+								<span className="eval-run-icon">
+									<ChartBar size={18} />
+								</span>
+								<span className="col" style={{ gap: 2, minWidth: 0 }}>
+									<strong className="truncate">{run.name}</strong>
+									<span className="small muted truncate">{run.template}</span>
+									<span className="xsmall muted">
+										{formatNumber(run.counts?.total)} sheets · {formatDate(run.created)}
+									</span>
+								</span>
+							</button>
+						))}
+					</div>
+				) : (
+					<Panel>
+						<EmptyState icon={<ChartBar size={28} />} title="Nothing to grade yet" actions={<Button variant="primary" onClick={() => navigate("process")}>Process sheets</Button>}>
+							Process a folder of answer sheets first. Its results appear here for grading.
+						</EmptyState>
+					</Panel>
+				)}
+			</div>
+		</div>
+	);
+}
+
+// --------------------------------------------------------------- workspace
+
+function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKey | null }) {
+	const { toast } = useApp();
+	const confirm = useConfirm();
+	const [context, setContext] = useState<EvalContext | null>(null);
+	const [loadError, setLoadError] = useState<string | null>(null);
+	const [config, setConfig] = useState<EvalConfig | null>(null);
+	const [savedJson, setSavedJson] = useState("");
+	const [tab, setTab] = useState<TabKey>(initialTab ?? "key");
+	const [activeSet, setActiveSet] = useState("A");
+	const [validation, setValidation] = useState<{ ok: boolean; error?: string; warnings: string[] } | null>(null);
+	const [saving, setSaving] = useState(false);
+	const [job, setJob] = useState<Job | null>(null);
+	const [result, setResult] = useState<EvalResult | null>(null);
+	const [resultLoading, setResultLoading] = useState(false);
+	const [outputs, setOutputsState] = useState<OutputOptions>(readOutputs);
+	const dirty = Boolean(config) && JSON.stringify(config) !== savedJson;
+	const dirtyRef = useRef(dirty);
+	dirtyRef.current = dirty;
+
+	const setOutputs = (next: OutputOptions) => {
+		setOutputsState(next);
+		try {
+			window.localStorage.setItem(OUTPUTS_KEY, JSON.stringify(next));
+		} catch {
+			/* storage unavailable */
+		}
+	};
+
+	const loadResult = useCallback(async () => {
+		setResultLoading(true);
+		try {
+			setResult(await evalResult(dir));
+		} catch {
+			setResult(null);
+		} finally {
+			setResultLoading(false);
+		}
+	}, [dir]);
+
+	useEffect(() => {
+		let cancelled = false;
+		evalContext(dir)
+			.then((next) => {
+				if (cancelled) return;
+				setContext(next);
+				setConfig(next.config);
+				setSavedJson(next.saved ? JSON.stringify(next.config) : "");
+				setActiveSet(setNames(next.config)[0]);
+				if (next.last) {
+					void loadResult();
+					if (!initialTab) setTab(answeredCount(next.config, setNames(next.config)[0]) ? "results" : "key");
+				}
+			})
+			.catch((error) => !cancelled && setLoadError(errorMessage(error)));
+		return () => {
+			cancelled = true;
+		};
+	}, [dir, initialTab, loadResult]);
+
+	// Server-side validation of the whole config, debounced.
+	useEffect(() => {
+		if (!config || !context) return;
+		const timer = window.setTimeout(() => {
+			validateEval(dir, config)
+				.then((response) => setValidation({ ok: response.ok, error: response.error, warnings: response.warnings ?? [] }))
+				.catch(() => undefined);
+		}, 450);
+		return () => window.clearTimeout(timer);
+	}, [config, context, dir]);
+
+	useEffect(() => {
+		const onBeforeUnload = (event: BeforeUnloadEvent) => {
+			if (!dirtyRef.current) return;
+			event.preventDefault();
+			event.returnValue = "";
+		};
+		window.addEventListener("beforeunload", onBeforeUnload);
+		return () => window.removeEventListener("beforeunload", onBeforeUnload);
+	}, []);
+
+	const update = useCallback((fn: (current: EvalConfig) => EvalConfig) => setConfig((current) => (current ? fn(current) : current)), []);
+	const bodyRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		bodyRef.current?.scrollTo({ top: 0 });
+	}, [tab]);
+
+	const keyed = useMemo(() => (config ? setNames(config).reduce((sum, name) => sum + answeredCount(config, name), 0) : 0), [config]);
+	const gradeBlocker = !config ? "Loading" : keyed === 0 ? "Enter or import the answer key first." : validation && !validation.ok ? validation.error ?? "The settings have a problem." : null;
+
+	const save = async (quiet = false) => {
+		if (!config) return null;
+		setSaving(true);
+		try {
+			const response = await saveEvalConfig(dir, config);
+			setConfig(response.config);
+			setSavedJson(JSON.stringify(response.config));
+			if (!quiet) toast("success", "Evaluation settings saved");
+			return response.config;
+		} catch (error) {
+			toast("error", "Settings could not be saved", errorMessage(error));
+			return null;
+		} finally {
+			setSaving(false);
+		}
+	};
+
+	const grade = async () => {
+		if (!config || gradeBlocker) return;
+		const formats = [outputs.xlsx ? "xlsx" : "", outputs.csv ? "csv" : ""].filter(Boolean);
+		setTab("results");
+		try {
+			const started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports });
+			setJob(started);
+			setSavedJson(JSON.stringify(config));
+			const finished = await waitForJob(started.id, setJob, 400);
+			setJob(finished);
+			if (finished.state === "done") {
+				await loadResult();
+				const res = finished.result as { warnings?: string[] } | null;
+				toast("success", "Grading finished", res?.warnings?.length ? `${res.warnings.length} note(s) to read on the dashboard` : "Results, ranks and the report are ready.");
+			} else if (finished.state === "error") {
+				toast("error", "Grading failed", finished.error ?? undefined);
+			}
+		} catch (error) {
+			toast("error", "Grading could not start", errorMessage(error));
+		} finally {
+			setJob((current) => (current?.state === "running" ? current : null));
+		}
+	};
+
+	const leave = async () => {
+		if (dirty) {
+			const ok = await confirm({ title: "Leave without saving?", body: "Your answer key and marking changes are not saved yet.", confirmLabel: "Leave", danger: true, cancelLabel: "Stay" });
+			if (!ok) return;
+		}
+		navigate("evaluate");
+	};
+
+	if (loadError) {
+		return (
+			<div className="page">
+				<div className="page-inner narrow">
+					<Notice tone="error" title="These results cannot be graded">
+						{loadError}
+					</Notice>
+					<div>
+						<Button onClick={() => navigate("evaluate")}>Back</Button>
+					</div>
+				</div>
+			</div>
+		);
+	}
+	if (!context || !config) {
+		return (
+			<div className="page">
+				<div className="page-inner">
+					<div className="skeleton" style={{ height: 56 }} />
+					<div className="skeleton" style={{ height: 420 }} />
+				</div>
+			</div>
+		);
+	}
+
+	const names = setNames(config);
+	const keyCount = answeredCount(config, activeSet);
+	const tabs: Array<{ key: TabKey; label: string; icon: JSX.Element; note: string }> = [
+		{ key: "key", label: "Answer key", icon: <Key size={16} />, note: names.length > 1 ? `${names.length} sets` : `${keyCount}/${config.questions.length}` },
+		{ key: "marking", label: "Marking", icon: <ListNumbers size={16} />, note: `max ${num(maxMarks(config), 2)}` },
+		{ key: "grading", label: "Grades & ranking", icon: <Medal size={16} />, note: config.grading.bands.length ? `${config.grading.bands.length} grades` : "" },
+		{ key: "results", label: "Results", icon: <ChartBar size={16} />, note: result ? "graded" : "" },
+	];
+
+	return (
+		<div className="page full eval-page">
+			<div className="topbar">
+				<div className="topbar-title">
+					<IconButton label="All batches" onClick={leave}>
+						<CaretLeft size={16} />
+					</IconButton>
+					<h1 className="truncate">{context.name}</h1>
+					<span className="crumb">
+						{context.templateName} · {formatNumber(context.sheets ?? 0)} sheets
+					</span>
+				</div>
+				<div className="topbar-actions">
+					<span className={`save-state small ${dirty ? "dirty" : ""}`}>
+						{dirty ? (
+							<>
+								<WarningCircle size={14} weight="fill" /> Unsaved changes
+							</>
+						) : savedJson ? (
+							<>
+								<CheckCircle size={14} weight="fill" /> Saved
+							</>
+						) : (
+							"Not saved yet"
+						)}
+					</span>
+					<Button size="sm" onClick={() => save()} loading={saving} disabled={!dirty}>
+						Save
+					</Button>
+					<Button size="sm" variant="primary" icon={<ChartBar size={14} />} onClick={grade} disabled={Boolean(gradeBlocker) || job?.state === "running"} title={gradeBlocker ?? undefined}>
+						{job?.state === "running" ? "Grading…" : result ? "Grade again" : "Grade"}
+					</Button>
+				</div>
+			</div>
+			<div className="eval-tabs" role="tablist" aria-label="Evaluation steps">
+				{tabs.map((item, index) => (
+					<button key={item.key} type="button" role="tab" aria-selected={tab === item.key} className="eval-tab" onClick={() => setTab(item.key)}>
+						<span className="eval-tab-step num">{index + 1}</span>
+						{item.icon}
+						<span>{item.label}</span>
+						{item.note && <span className="eval-tab-note num">{item.note}</span>}
+					</button>
+				))}
+			</div>
+			<div className="eval-body" ref={bodyRef}>
+				{validation && (!validation.ok || validation.warnings.length > 0) && tab !== "results" && (
+					<div className="page-inner wide" style={{ marginBottom: 16 }}>
+						{!validation.ok ? (
+							<Notice tone="error" title="These settings cannot be used yet">
+								{validation.error}
+							</Notice>
+						) : (
+							<Notice tone="info">{validation.warnings.slice(0, 3).join(" ")}</Notice>
+						)}
+					</div>
+				)}
+				{tab === "key" && (
+					<div className="page-inner wide">
+						<KeyTab context={context} config={config} update={update} activeSet={names.includes(activeSet) ? activeSet : names[0]} setActiveSet={setActiveSet} />
+					</div>
+				)}
+				{tab === "marking" && (
+					<div className="page-inner wide">
+						<MarkingTab context={context} config={config} update={update} />
+					</div>
+				)}
+				{tab === "grading" && (
+					<div className="page-inner wide">
+						<GradingTab context={context} config={config} update={update} />
+					</div>
+				)}
+				{tab === "results" && <ResultsTab context={context} result={result} loading={resultLoading} job={job} outputs={outputs} setOutputs={setOutputs} onGrade={grade} canGrade={!gradeBlocker && job?.state !== "running"} gradeBlocker={gradeBlocker} />}
+			</div>
 		</div>
 	);
 }

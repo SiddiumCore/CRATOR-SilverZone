@@ -62,7 +62,15 @@ const PAGE_SIZE = 400;
 export function ResultsPage({ route }: { route: Route }) {
 	const dir = route.query.get("dir");
 	if (!dir) return <RunPickerView />;
-	return <ReviewView key={dir} dir={dir} initialFilter={(route.query.get("filter") as FilterKey) || "all"} />;
+	return (
+		<ReviewView
+			key={`${dir}|${route.query.get("q") ?? ""}|${route.query.get("col") ?? ""}`}
+			dir={dir}
+			initialFilter={(route.query.get("filter") as FilterKey) || "all"}
+			initialQuery={route.query.get("q") ?? ""}
+			initialColumn={route.query.get("col")}
+		/>
+	);
 }
 
 // ----------------------------------------------------------------- run list
@@ -203,12 +211,12 @@ function RunPickerView() {
 
 // --------------------------------------------------------------- review view
 
-function ReviewView({ dir, initialFilter }: { dir: string; initialFilter: FilterKey }) {
+function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = null }: { dir: string; initialFilter: FilterKey; initialQuery?: string; initialColumn?: string | null }) {
 	const { toast, setReviewCount, prefs } = useApp();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [filter, setFilter] = useState<FilterKey>(initialFilter);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useState(initialQuery);
 	const [rows, setRows] = useState<SheetRow[]>([]);
 	const [total, setTotal] = useState(0);
 	const [loadingRows, setLoadingRows] = useState(false);
@@ -221,7 +229,7 @@ function ReviewView({ dir, initialFilter }: { dir: string; initialFilter: Filter
 	const [hwJob, setHwJob] = useState<Job | null>(null);
 	const tableRef = useRef<HTMLDivElement>(null);
 	// A cell click selects a sheet AND a column; keep that column when the sheet loads.
-	const pendingColumn = useRef<string | null>(null);
+	const pendingColumn = useRef<string | null>(initialColumn);
 
 	const reload = useCallback(async () => {
 		try {

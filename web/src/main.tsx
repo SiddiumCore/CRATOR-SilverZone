@@ -9,6 +9,8 @@ import "./styles/layout.css";
 import "./styles/viewer.css";
 import "./styles/pages.css";
 import "./styles/editor.css";
+import "./styles/designer.css";
+import "./styles/evaluate.css";
 import { App } from "./App";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

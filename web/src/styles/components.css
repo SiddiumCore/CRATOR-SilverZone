@@ -6,6 +6,7 @@
 	--btn-border: var(--border-strong);
 	--btn-hover: var(--surface-2);
 	display: inline-flex;
+	text-decoration: none;
 	align-items: center;
 	justify-content: center;
 	gap: var(--s-2);
@@ -418,6 +419,9 @@
 /* segmented control */
 .segmented {
 	display: inline-flex;
+	align-self: flex-start;
+	max-width: 100%;
+	overflow-x: auto;
 	padding: 3px;
 	gap: 2px;
 	border-radius: var(--radius-md);
@@ -1071,7 +1075,8 @@ table.table {
 	transform-origin: top right;
 }
 
-.menu button {
+.menu button,
+.menu a {
 	display: flex;
 	align-items: center;
 	gap: var(--s-2);
@@ -1084,9 +1089,12 @@ table.table {
 	color: var(--text);
 	font-size: var(--text-sm);
 	text-align: left;
+	text-decoration: none;
+	white-space: nowrap;
 }
 
-.menu button:hover:not(:disabled) {
+.menu button:hover:not(:disabled),
+.menu a:hover {
 	background: var(--surface-2);
 }
 

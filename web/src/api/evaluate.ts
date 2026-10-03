@@ -1,0 +1,190 @@
+import { getJson, sendForm, sendJson, url } from "./http";
+import type { Job } from "./platform";
+
+export type Marks = { correct: number; wrong: number; blank: number; multi: "wrong" | "blank" };
+export type PartialMode = "none" | "proportional" | "proportional_penalty" | "jee_advanced" | "per_option";
+export type AnswerValue = string | number | { value: number; tol?: number } | { range: [number, number] } | Array<string | number | { value: number; tol?: number } | { range: [number, number] }>;
+
+export type KeySet = { answers: Record<string, AnswerValue>; map: Record<string, string> };
+export type Section = {
+	name: string;
+	questions: string[];
+	marks: Marks | null;
+	partial: PartialMode;
+	attemptLimit: number | null;
+	cap: number | null;
+	floor: number | null;
+};
+export type Override = { marks?: Marks | null; bonus?: "all" | "attempted" | null; drop?: boolean; weight?: number };
+export type GradeBand = { min: number; grade: string };
+export type EvalConfig = {
+	version: number;
+	name: string;
+	questions: string[];
+	setColumn: string | null;
+	defaultSet: string | null;
+	sets: Record<string, KeySet>;
+	sections: Section[];
+	marks: Marks;
+	overrides: Record<string, Override>;
+	totals: { floor: number | null; cap: number | null; grace: { mode: "none" | "uniform" | "to_pass"; marks: number } };
+	grading: { bands: GradeBand[] };
+	pass: { percent: number | null; sectionMin: Record<string, number> };
+	ranking: { method: "standard" | "dense" | "ordinal" | "modified" | "fractional"; tieBreak: string[]; groupBy: string | null };
+	percentile: "nta" | "midrank";
+	studentColumns: string[];
+	errorSheets: "exclude" | "absent";
+};
+
+export type QuestionMeta = { column: string; field: string; kind: string; options: string[]; multi: boolean };
+export type EvalLast = {
+	summary: EvalSummary;
+	paths: Record<string, string | null>;
+	warnings: string[];
+	evaluatedAt: string;
+};
+export type EvalContext = {
+	dir: string;
+	name: string;
+	templateName?: string;
+	sheets?: number;
+	questions: QuestionMeta[];
+	columns: string[];
+	setFields: Array<{ column: string; values: string[] }>;
+	config: EvalConfig;
+	saved: boolean;
+	warnings: string[];
+	last: EvalLast | null;
+};
+
+export type EvalStats = {
+	n: number;
+	mean: number;
+	median: number;
+	sd: number;
+	min: number;
+	max: number;
+	q1: number;
+	q3: number;
+	meanPercent: number;
+	medianPercent: number;
+	ci95?: [number, number];
+	skewness?: number;
+};
+export type EvalSummary = {
+	name: string;
+	counts: { sheets: number; students: number; evaluated: number; absent: number; unknownSet: number; review: number; excluded: number };
+	maxMarks: number;
+	maxBySet: Record<string, number>;
+	questions: number;
+	scoredQuestions: number;
+	stats: EvalStats | null;
+	reliability: { kr20: number | null; alpha: number | null; sem: number | null; items: number; method: string } | null;
+	histogram: { edges: number[]; counts: number[] } | null;
+	percentBands: Array<{ label: string; min: number; max: number; count: number }>;
+	pass: { enabled: boolean; percent: number | null; count: number; failCount: number; rate: number | null };
+	sets: Record<string, number>;
+	verdicts: Record<string, number>;
+	rankMethod: string;
+	percentileMethod: string;
+	groupBy: string | null;
+};
+export type EvalSection = {
+	name: string;
+	questions: string[];
+	count: number;
+	maxMarks: number;
+	mean: number | null;
+	median: number | null;
+	sd: number | null;
+	min: number | null;
+	max: number | null;
+	meanPercent: number | null;
+	percents?: { min: number; q1: number; median: number; q3: number; max: number } | null;
+};
+export type EvalItem = {
+	question: string;
+	section: string;
+	kind: string;
+	key: string | null;
+	keyOptions: string[] | null;
+	keys: Record<string, string>;
+	max: number;
+	n: number;
+	p: number | null;
+	D: number | null;
+	pbis: number | null;
+	meanMarks: number | null;
+	options: Record<string, number> | null;
+	blank: number;
+	multi: number;
+	invalid: number;
+	values: Array<[string, number]> | null;
+	nonfunctional: string[];
+	miskeyOptions: string[];
+	flags: string[];
+	dropped: boolean;
+	bonus: string | null;
+};
+export type EvalResult = {
+	summary: EvalSummary;
+	sections: EvalSection[];
+	items: EvalItem[];
+	grades: { bands: GradeBand[]; counts: Record<string, number>; shares: Record<string, number>; ungraded: number };
+	warnings: string[];
+	studentColumns: string[];
+	groupBy: string | null;
+	last: EvalLast | null;
+};
+export type StudentRow = {
+	index: number;
+	file: string;
+	id: string;
+	status: string;
+	rank: number | null;
+	groupRank: number | null;
+	group: string | null;
+	set: string | null;
+	values: Record<string, string>;
+	total: number;
+	max: number;
+	percent: number;
+	percentile: number | null;
+	grade: string | null;
+	pass: boolean | null;
+	flags: string[];
+	sections: Record<string, { marks: number; max: number; correct: number; wrong: number; blank: number; partial: number; percent: number }>;
+};
+export type StudentDetail = StudentRow & { questions: Record<string, { r: string; k: string | null; v: string; m: number }>; z: number | null };
+
+export const evalContext = (dir: string) => getJson<EvalContext>("/api/eval/context", { dir });
+export const validateEval = (dir: string, config: EvalConfig) =>
+	sendJson<{ ok: boolean; config?: EvalConfig; error?: string; warnings: string[] }>("/api/eval/validate", { dir, config });
+export const saveEvalConfig = (dir: string, config: EvalConfig) => sendJson<{ ok: boolean; config: EvalConfig; warnings: string[] }>("/api/eval/config", { dir, config });
+export const keyTemplateUrl = (dir: string, sets: string[]) => url("/api/eval/key-template", { dir, sets: sets.join(",") });
+export function importKey(dir: string, file: File) {
+	const form = new FormData();
+	form.append("dir", dir);
+	form.append("file", file);
+	return sendForm<{
+		sets: Record<string, { answers: Record<string, AnswerValue> }>;
+		sections: Section[];
+		overrides: Record<string, Override>;
+		marks: Marks | null;
+		warnings: string[];
+		layout: string;
+		count: number;
+	}>("/api/eval/key-import", form);
+}
+export const keyFromSheet = (dir: string, file: string) =>
+	sendJson<{ answers: Record<string, AnswerValue>; warnings: string[]; blank: string[]; multi: string[]; invalid: string[]; file: string }>("/api/eval/key-from-sheet", { dir, file });
+
+const enc = encodeURIComponent;
+export const studentReviewHref = (dir: string, file: string, column?: string) =>
+	`#/results?dir=${enc(dir)}&q=${enc(file)}${column ? `&col=${enc(column)}` : ""}`;
+export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean }) =>
+	sendJson<Job>("/api/eval/run", { dir, config, ...opts });
+export const evalResult = (dir: string) => getJson<EvalResult>("/api/eval/result", { dir });
+export const evalStudents = (dir: string, params: { offset?: number; limit?: number; q?: string; filter?: string; sort?: string } = {}) =>
+	getJson<{ total: number; offset: number; columns: string[]; sections: string[]; students: StudentRow[] }>("/api/eval/students", { dir, ...params });
+export const evalStudent = (dir: string, index: number) => getJson<StudentDetail>("/api/eval/student", { dir, index });
