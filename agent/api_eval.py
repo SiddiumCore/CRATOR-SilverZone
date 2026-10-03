@@ -92,6 +92,13 @@ def _student_public(student: Dict[str, Any], columns: List[str]) -> Dict[str, An
     }
 
 
+def ctx_allows_processes() -> bool:
+    """Grading runs in a child process unless CRATOR_EVAL_INPROCESS=1 (diagnostics)."""
+    import os
+
+    return os.environ.get("CRATOR_EVAL_INPROCESS", "").strip() not in ("1", "true", "yes")
+
+
 def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
     router = APIRouter(prefix="/api/eval")
     registry = ctx.registry
@@ -291,17 +298,76 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             except EvaluationConfigError as exc:
                 raise _error(400, str(exc)) from None
 
+        def run_in_child(job, progress) -> Optional[Dict[str, Any]]:
+            """Grade in a spawned process; None when it cannot start (caller runs inline)."""
+            import multiprocessing
+            import queue as queue_module
+
+            from agent.eval_worker import evaluation_worker
+
+            context = multiprocessing.get_context("spawn")
+            messages = context.Queue()
+            try:
+                process = context.Process(
+                    target=evaluation_worker,
+                    args=(str(folder), config, formats, report, student_reports, messages),
+                    daemon=True,
+                    name="crator-grading",
+                )
+                process.start()
+            except Exception:
+                return None
+            outcome: Optional[Dict[str, Any]] = None
+            failure: Optional[str] = None
+            try:
+                while True:
+                    if job.cancelled:
+                        process.terminate()
+                        process.join(5)
+                        return {"cancelled": True}
+                    try:
+                        message = messages.get(timeout=0.25)
+                    except queue_module.Empty:
+                        if not process.is_alive():
+                            break
+                        continue
+                    kind = message[0]
+                    if kind == "progress":
+                        progress(message[1])
+                    elif kind == "done":
+                        outcome = message[1]
+                        break
+                    elif kind == "error":
+                        failure = message[1]
+                        break
+            finally:
+                process.join(10)
+                if process.is_alive():
+                    process.terminate()
+            if failure:
+                raise RuntimeError(failure)
+            if outcome is None:
+                raise RuntimeError("Grading stopped unexpectedly (the grading process exited).")
+            return outcome
+
         def work(job):
             steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",
                      "Writing student report cards", "Saving evaluation record"]
 
             def progress(message: str) -> None:
-                job.check()
                 index = steps.index(message) if message in steps else 0
                 job.progress(index, len(steps), message)
 
-            outcome = run_evaluation(folder, config=config, formats=formats, report=report,
-                                     student_reports=student_reports, progress=progress)
+            outcome = run_in_child(job, progress) if ctx_allows_processes() else None
+            if outcome is None:  # child processes unavailable: run here (cancel between steps)
+                def progress_inline(message: str) -> None:
+                    job.check()
+                    progress(message)
+
+                outcome = run_evaluation(folder, config=config, formats=formats, report=report,
+                                         student_reports=student_reports, progress=progress_inline)
+            if outcome.get("cancelled"):
+                return {"cancelled": True}
             outcome["warnings"] = list(dict.fromkeys(warnings + list(outcome.get("warnings") or [])))
             record = {
                 "summary": outcome["summary"],
@@ -319,6 +385,14 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             return jobs.start("evaluate", work, label=f"Grading {folder.name}", key=f"eval:{folder}")
         except RuntimeError as exc:
             raise _error(409, str(exc)) from None
+
+    @router.get("/job")
+    def running_job(dir: str):
+        """The grading job currently running for this folder (so the UI can re-attach)."""
+        folder = known_run(dir)
+        key = f"eval:{folder}"
+        active = [job for job in jobs.list("evaluate") if job.get("key") == key and job["state"] in ("queued", "running")]
+        return {"job": active[-1] if active else None}
 
     # ------------------------------------------------------------------ results
 

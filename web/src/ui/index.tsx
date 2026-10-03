@@ -394,7 +394,21 @@ export function ToastStack() {
 
 export function Menu({ trigger, children, align = "right" }: { trigger: (props: { onClick: () => void; "aria-expanded": boolean }) => ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
 	const [open, setOpen] = useState(false);
+	const [upward, setUpward] = useState(false);
 	const ref = useRef<HTMLDivElement>(null);
+	const menuRef = useRef<HTMLDivElement>(null);
+	// Open upwards when the menu would run off the bottom of the window.
+	useLayoutEffect(() => {
+		if (!open) {
+			setUpward(false);
+			return;
+		}
+		const menu = menuRef.current;
+		const anchor = ref.current;
+		if (!menu || !anchor) return;
+		const below = window.innerHeight - anchor.getBoundingClientRect().bottom;
+		setUpward(below < menu.offsetHeight + 12 && anchor.getBoundingClientRect().top > menu.offsetHeight + 12);
+	}, [open]);
 	useEffect(() => {
 		if (!open) return;
 		const onDown = (event: MouseEvent) => {
@@ -412,7 +426,16 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 		<div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
 			{trigger({ onClick: () => setOpen((value) => !value), "aria-expanded": open })}
 			{open && (
-				<div className="menu" role="menu" style={{ top: "calc(100% + 4px)", [align]: 0, transformOrigin: align === "right" ? "top right" : "top left" }}>
+				<div
+					ref={menuRef}
+					className="menu"
+					role="menu"
+					style={{
+						...(upward ? { bottom: "calc(100% + 4px)" } : { top: "calc(100% + 4px)" }),
+						[align]: 0,
+						transformOrigin: `${upward ? "bottom" : "top"} ${align === "right" ? "right" : "left"}`,
+					}}
+				>
 					{children(() => setOpen(false))}
 				</div>
 			)}

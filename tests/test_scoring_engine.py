@@ -133,7 +133,7 @@ JEE = {"correct": 4, "wrong": -2, "blank": 0}
         ("AB", "B", "partial", 1),
         ("AB", "AC", "wrong", -2),
         ("A", "A", "correct", 4),
-        ("A", "AB", "wrong", -2),  # partial schemes judge multi-marks, no multi policy
+        ("A", "AB", "multi", -2),  # single-correct keys keep the multi policy under partial schemes
         ("A", "C", "wrong", -2),
     ],
 )

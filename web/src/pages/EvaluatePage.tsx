@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaretLeft, ChartBar, CheckCircle, FolderSimplePlus, Key, ListNumbers, Medal, WarningCircle } from "@phosphor-icons/react";
-import { evalContext, evalResult, runEvaluation, saveEvalConfig, validateEval, type EvalConfig, type EvalContext, type EvalResult } from "../api/evaluate";
+import { evalContext, evalResult, evalRunningJob, runEvaluation, saveEvalConfig, validateEval, type EvalConfig, type EvalContext, type EvalResult } from "../api/evaluate";
 import { errorMessage } from "../api/http";
-import { listRuns, openRun, waitForJob, type Job, type RunEntry } from "../api/platform";
+import { cancelJob, listRuns, openRun, waitForJob, type Job, type RunEntry } from "../api/platform";
 import { GradingTab } from "../evaluate/GradingTab";
 import { KeyTab } from "../evaluate/KeyTab";
 import { MarkingTab } from "../evaluate/MarkingTab";
@@ -117,6 +117,9 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 	const [result, setResult] = useState<EvalResult | null>(null);
 	const [resultLoading, setResultLoading] = useState(false);
 	const [outputs, setOutputsState] = useState<OutputOptions>(readOutputs);
+	const [everSaved, setEverSaved] = useState(false);
+	// Dirty = changed since loaded or saved. A run opened with default settings
+	// is not "unsaved" until the user changes something.
 	const dirty = Boolean(config) && JSON.stringify(config) !== savedJson;
 
 	const setOutputs = (next: OutputOptions) => {
@@ -146,7 +149,8 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 				if (cancelled) return;
 				setContext(next);
 				setConfig(next.config);
-				setSavedJson(next.saved ? JSON.stringify(next.config) : "");
+				setSavedJson(JSON.stringify(next.config));
+				setEverSaved(next.saved);
 				setActiveSet(setNames(next.config)[0]);
 				if (next.last) {
 					void loadResult();
@@ -154,10 +158,19 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 				}
 			})
 			.catch((error) => !cancelled && setLoadError(errorMessage(error)));
+		// Re-attach to a grading job that is still running (e.g. after leaving the page).
+		evalRunningJob(dir)
+			.then((response) => {
+				if (!cancelled && response.job) {
+					setTab("results");
+					void follow(response.job);
+				}
+			})
+			.catch(() => undefined);
 		return () => {
 			cancelled = true;
 		};
-	}, [dir, initialTab, loadResult]);
+	}, [dir, initialTab, loadResult]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Server-side validation of the whole config, debounced.
 	useEffect(() => {
@@ -188,6 +201,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 			const response = await saveEvalConfig(dir, config);
 			setConfig(response.config);
 			setSavedJson(JSON.stringify(response.config));
+			setEverSaved(true);
 			if (!quiet) toast("success", "Evaluation settings saved");
 			return response.config;
 		} catch (error) {
@@ -198,14 +212,10 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 		}
 	};
 
-	const grade = async () => {
-		if (!config || gradeBlocker) return;
-		const formats = [outputs.xlsx ? "xlsx" : "", outputs.csv ? "csv" : ""].filter(Boolean);
-		setTab("results");
+	/** Follow a grading job until it ends, then refresh the dashboard. */
+	const follow = async (started: Job) => {
+		setJob(started);
 		try {
-			const started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports });
-			setJob(started);
-			setSavedJson(JSON.stringify(config));
 			const finished = await waitForJob(started.id, setJob, 400);
 			setJob(finished);
 			if (finished.state === "done") {
@@ -214,11 +224,39 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 				toast("success", "Grading finished", res?.warnings?.length ? `${res.warnings.length} note(s) to read on the dashboard` : "Results, ranks and the report are ready.");
 			} else if (finished.state === "error") {
 				toast("error", "Grading failed", finished.error ?? undefined);
+			} else if (finished.state === "cancelled") {
+				toast("info", "Grading cancelled");
 			}
 		} catch (error) {
-			toast("error", "Grading could not start", errorMessage(error));
+			toast("error", "Lost track of the grading job", errorMessage(error));
 		} finally {
 			setJob((current) => (current?.state === "running" ? current : null));
+		}
+	};
+
+	const grade = async () => {
+		if (!config || gradeBlocker) return;
+		const formats = [outputs.xlsx ? "xlsx" : "", outputs.csv ? "csv" : ""].filter(Boolean);
+		setTab("results");
+		let started: Job;
+		try {
+			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports });
+		} catch (error) {
+			toast("error", "Grading could not start", errorMessage(error));
+			return;
+		}
+		// Grading saves the settings first.
+		setSavedJson(JSON.stringify(config));
+		setEverSaved(true);
+		await follow(started);
+	};
+
+	const cancelGrading = async () => {
+		if (!job) return;
+		try {
+			await cancelJob(job.id);
+		} catch (error) {
+			toast("error", "Could not cancel", errorMessage(error));
 		}
 	};
 
@@ -276,7 +314,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 							<>
 								<WarningCircle size={14} weight="fill" /> Unsaved changes
 							</>
-						) : savedJson ? (
+						) : everSaved ? (
 							<>
 								<CheckCircle size={14} weight="fill" /> Saved
 							</>
@@ -284,7 +322,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 							"Not saved yet"
 						)}
 					</span>
-					<Button size="sm" onClick={() => save()} loading={saving} disabled={!dirty}>
+					<Button size="sm" onClick={() => save()} loading={saving} disabled={!dirty && everSaved}>
 						Save
 					</Button>
 					<Button size="sm" variant="primary" icon={<ChartBar size={14} />} onClick={grade} disabled={Boolean(gradeBlocker) || job?.state === "running"} title={gradeBlocker ?? undefined}>
@@ -329,7 +367,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 						<GradingTab context={context} config={config} update={update} />
 					</div>
 				)}
-				{tab === "results" && <ResultsTab context={context} result={result} loading={resultLoading} job={job} outputs={outputs} setOutputs={setOutputs} onGrade={grade} canGrade={!gradeBlocker && job?.state !== "running"} gradeBlocker={gradeBlocker} />}
+				{tab === "results" && <ResultsTab context={context} result={result} loading={resultLoading} job={job} outputs={outputs} setOutputs={setOutputs} onGrade={grade} onCancel={cancelGrading} canGrade={!gradeBlocker && job?.state !== "running"} gradeBlocker={gradeBlocker} />}
 			</div>
 		</div>
 	);

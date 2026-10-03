@@ -18,6 +18,7 @@ export function ResultsTab({
 	outputs,
 	setOutputs,
 	onGrade,
+	onCancel,
 	canGrade,
 	gradeBlocker,
 }: {
@@ -28,6 +29,7 @@ export function ResultsTab({
 	outputs: OutputOptions;
 	setOutputs: (next: OutputOptions) => void;
 	onGrade: () => void;
+	onCancel: () => void;
 	canGrade: boolean;
 	gradeBlocker: string | null;
 }) {
@@ -35,10 +37,18 @@ export function ResultsTab({
 	if (running) {
 		return (
 			<div className="page-inner narrow">
-				<Panel title="Grading" subtitle={job.message || "Starting"}>
+				<Panel
+					title="Grading"
+					subtitle={job.message || "Starting"}
+					actions={
+						<Button size="sm" variant="ghost" onClick={onCancel}>
+							Cancel
+						</Button>
+					}
+				>
 					<div className="col gap-3">
 						<ProgressBar value={job.progress.done} max={Math.max(1, job.progress.total)} indeterminate={!job.progress.total} label="Grading progress" />
-						<p className="small muted">Scoring {formatNumber(context.sheets ?? 0)} sheets and writing the files you chose. This usually takes a few seconds.</p>
+						<p className="small muted">Scoring {formatNumber(context.sheets ?? 0)} sheets and writing the files you chose. Large batches with report cards take a few minutes; you can keep working elsewhere.</p>
 					</div>
 				</Panel>
 			</div>
@@ -95,7 +105,10 @@ function Dashboard({ context, result, outputs, setOutputs, onGrade, canGrade }: 
 		}
 	};
 	const gradeItems = result.grades.bands.length
-		? [...result.grades.bands].sort((a, b) => b.min - a.min).map((band) => ({ label: band.grade, value: result.grades.counts[band.grade] ?? 0 }))
+		? [
+				...[...result.grades.bands].sort((a, b) => b.min - a.min).map((band) => ({ label: band.grade, value: result.grades.counts[band.grade] ?? 0 })),
+				...(result.grades.ungraded ? [{ label: "No grade", value: result.grades.ungraded, tone: "muted" }] : []),
+			]
 		: [];
 	const warnings = result.warnings.filter(Boolean);
 	return (
@@ -247,7 +260,7 @@ function QuestionsPanel({ items, selected, onSelect }: { items: EvalItem[]; sele
 								</IconButton>
 							</div>
 							<p className="small muted">
-								{current.section} · key {Object.keys(current.keys).length > 1 ? Object.entries(current.keys).map(([set, key]) => `${set}: ${key}`).join(", ") : current.key ?? "-"} · {pct((current.p ?? 0) * 100, 0)} correct · discrimination {num(current.D, 2)}
+								{current.section} · key {current.keys && Object.keys(current.keys).length > 1 ? Object.entries(current.keys).map(([set, key]) => `${set}: ${key}`).join(", ") : current.key ?? "-"} · {pct((current.p ?? 0) * 100, 0)} correct · discrimination {num(current.D, 2)}
 							</p>
 							{current.options && <OptionShares item={current} />}
 							{current.flags.includes("possible_miskey") && (
@@ -274,7 +287,9 @@ function QuestionsPanel({ items, selected, onSelect }: { items: EvalItem[]; sele
 							{visible.map((item) => (
 								<tr key={item.question} className={`clickable-row ${selected === item.question ? "selected" : ""}`} onClick={() => onSelect(item.question === selected ? null : item.question)}>
 									<td className="num strong">{questionLabel(item.question)}</td>
-									<td className="num">{item.key ?? (Object.keys(item.keys).length ? "sets" : "-")}</td>
+									<td className="num" title={item.keys ? Object.entries(item.keys).map(([set, key]) => `Set ${set}: ${key}`).join("\n") : undefined}>
+										{item.keys && Object.keys(item.keys).length > 1 ? <span className="muted">by set</span> : item.key ?? "-"}
+									</td>
 									<td>
 										<span className="p-meter" title={`${pct((item.p ?? 0) * 100, 0)} correct`}>
 											<span className="p-meter-fill" style={{ width: `${Math.round((item.p ?? 0) * 100)}%` }} />
@@ -417,7 +432,7 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 									</td>
 								))}
 								{result.groupBy && <td className="num">{row.groupRank ?? "-"}</td>}
-								<td>{row.set ?? <span className="text-warning small">{row.flags.includes("unknown_set") ? "unknown" : "-"}</span>}</td>
+								<td>{row.flags.includes("unknown_set") ? <span className="text-warning small" title="Unknown or unkeyed set: not scored">{row.set || "?"} · unknown</span> : row.set || <span className="muted">-</span>}</td>
 								{showSections &&
 									sections.map((section) => (
 										<td key={section} className="num">

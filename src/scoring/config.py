@@ -603,7 +603,13 @@ def _normalize_sections(
                 members.append(column)
         if not members:
             warn(f"{what} has no questions")
-        marks = normalize_marks(raw.get("marks"), top_marks, what)
+        # A section either has its own marks or follows the default marks.
+        # ``ownMarks`` keeps that choice across saves: an inheriting section is
+        # re-resolved from the current default every time, so changing the
+        # default later still applies to it.
+        own = raw.get("ownMarks")
+        own = (raw.get("marks") is not None) if own is None else bool(own)
+        marks = normalize_marks(raw.get("marks") if own else None, top_marks, what)
         partial = _choice(raw.get("partial"), PARTIAL_MODES, "none", f"{what} partial")
         limit_raw = raw.get("attemptLimit")
         limit: Optional[int] = None
@@ -625,6 +631,7 @@ def _normalize_sections(
                 "name": name,
                 "questions": members,
                 "marks": marks,
+                "ownMarks": own,
                 "partial": partial,
                 "attemptLimit": limit,
                 "cap": cap,
@@ -660,7 +667,8 @@ def _normalize_overrides(raw: Any, questions: Sequence[str], warn) -> Dict[str, 
         if weight < 0:
             raise EvaluationConfigError(f"{what} weight must not be negative")
         entry = {
-            "marks": normalize_marks(body.get("marks"), what=what, partial=True),
+            # None (not {}) when the question has no marks of its own.
+            "marks": normalize_marks(body.get("marks"), what=what, partial=True) or None,
             "bonus": bonus,
             "drop": bool(body.get("drop", False)),
             "weight": weight,
@@ -890,16 +898,30 @@ def implicit_section_name(existing: Iterable[str]) -> str:
 
 
 def _template_student_columns(meta: Mapping[str, Any]) -> List[str]:
+    """Default report columns: who the student is, without noise.
+
+    Identity fields first, then name-like columns (name grids, handwriting
+    outputs called "...name..."). Barcode/QR/ICR codes are added only when the
+    sheet has no identity field (then they usually carry the roll number).
+    Other info fields and contact details stay available but are not shown by
+    default.
+    """
     from src.generic.fields import role_columns, zone_columns
 
-    columns: List[str] = list(role_columns(dict(meta), "identity"))
+    identity: List[str] = list(role_columns(dict(meta), "identity"))
+    columns: List[str] = list(identity)
+    for field in meta.get("fields") or []:
+        if field.get("kind") == "alpha":
+            columns.extend(role_columns({"fields": [field], "zones": []}, field.get("role") or "info"))
     for zone in meta.get("zones") or []:
-        if zone.get("kind") in ("barcode", "qr", "icr", "handwriting"):
-            try:
-                columns.extend(zone_columns(zone))
-            except (KeyError, TypeError):
-                continue
-    columns.extend(role_columns(dict(meta), "info"))
+        try:
+            outputs = zone_columns(zone)
+        except (KeyError, TypeError):
+            continue
+        if zone.get("kind") in ("barcode", "qr", "icr") and not identity:
+            columns.extend(outputs)
+        elif zone.get("kind") in ("handwriting", "icr"):
+            columns.extend(column for column in outputs if re.search(r"(^|[_\s])name($|[_\s])", str(column), re.IGNORECASE))
     unique: List[str] = []
     for column in columns:
         if column not in unique:

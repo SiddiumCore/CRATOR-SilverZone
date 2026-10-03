@@ -187,7 +187,7 @@ def test_normalization_is_idempotent_and_json_safe():
     assert first["sets"]["A"]["answers"] == {"Q1": "C", "Q2": "A|C", "Q3": "AC", "N1": {"value": 2.5, "tol": 0.1}}
     assert first["sets"]["B"]["answers"] == {"Q1": "*"}
     assert first["sections"][0]["marks"] == {"correct": 4.0, "wrong": -1.0, "blank": 0.0, "multi": "blank"}
-    assert first["overrides"]["Q3"] == {"marks": {}, "bonus": "all", "drop": False, "weight": 2.0}
+    assert first["overrides"]["Q3"] == {"marks": None, "bonus": "all", "drop": False, "weight": 2.0}
     assert [band["grade"] for band in first["grading"]["bands"]] == ["A", "B"]
     assert first["pass"]["percent"] == 33
     assert first["ranking"]["method"] == "dense"
@@ -296,7 +296,8 @@ def test_default_config_from_template():
     assert config["questions"] == ["Q1", "Q2", "Q3", "N1"]
     assert config["setColumn"] == "Booklet"
     assert list(config["sets"]) == ["P"]
-    assert config["studentColumns"] == ["Roll", "Barcode", "Class"]
+    # Lean defaults: identity (and name-like) columns; codes only when there is no identity field.
+    assert config["studentColumns"] == ["Roll"]
     assert config["marks"]["correct"] == 1 and config["marks"]["wrong"] == 0
     assert default_config(None)["questions"] == []
 

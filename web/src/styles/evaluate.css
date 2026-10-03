@@ -360,16 +360,24 @@
 	color: var(--text);
 }
 
+/* No transform here: it would create a stacking context and trap the open
+   menu under the following cells. */
 .key-cell > div:last-child {
 	position: absolute;
 	right: 4px;
-	top: 50%;
-	transform: translateY(-50%);
+	top: 0;
+	bottom: 0;
+	align-items: center;
 }
 
 .key-cell > div:last-child .key-more {
 	position: static;
 	transform: none;
+}
+
+.key-cell:focus-within,
+.key-cell:has(.menu) {
+	z-index: 5;
 }
 
 .key-numeric {
@@ -1022,6 +1030,20 @@ aside .decimal-input {
 	border-radius: 4px;
 	background: color-mix(in srgb, var(--accent) 70%, transparent);
 	transition: width var(--dur-slow) var(--ease-out);
+}
+
+.hbar-fill.muted {
+	background: color-mix(in srgb, var(--text-3) 35%, transparent);
+}
+
+/* Keep header actions whole on narrow windows (the subtitle wraps instead). */
+.eval-key-main .panel-header,
+.eval-columns .panel-header {
+	flex-wrap: wrap;
+}
+
+.eval-key-main .panel-header > .row {
+	flex-shrink: 0;
 }
 
 .hbar-value {

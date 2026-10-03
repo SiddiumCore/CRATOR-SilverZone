@@ -45,13 +45,28 @@ export function writeOptionAnswer(answer: OptionAnswer | null, options: string[]
 
 export type NumericAnswer = { value: string; tol: string };
 
+/** Server syntax for one numeric alternative: "2.5", "2.5 +- 0.1", "2.4..2.6". */
+function numericText(item: unknown): string {
+	if (item === null || item === undefined) return "";
+	if (typeof item === "number" || typeof item === "string") return String(item);
+	if (typeof item === "object" && "range" in (item as object)) {
+		const range = (item as { range: [number, number] }).range;
+		return `${range[0]}..${range[1]}`;
+	}
+	if (typeof item === "object" && "value" in (item as object)) {
+		const entry = item as { value: number; tol?: number };
+		return entry.tol ? `${entry.value} +- ${entry.tol}` : String(entry.value);
+	}
+	return String(item);
+}
+
 export function readNumericAnswer(value: AnswerValue | undefined): NumericAnswer {
 	if (value === undefined || value === null || value === "") return { value: "", tol: "" };
 	if (typeof value === "number") return { value: String(value), tol: "" };
 	if (typeof value === "string") return { value, tol: "" };
-	if (!Array.isArray(value) && "value" in value) return { value: String(value.value), tol: value.tol ? String(value.tol) : "" };
-	if (!Array.isArray(value) && "range" in value) return { value: `${value.range[0]}..${value.range[1]}`, tol: "" };
-	return { value: (value as unknown[]).map((item) => (typeof item === "object" && item && "value" in item ? (item as { value: number }).value : String(item))).join("|"), tol: "" };
+	if (Array.isArray(value)) return { value: value.map(numericText).join(" | "), tol: "" };
+	if ("value" in value) return { value: String(value.value), tol: value.tol ? String(value.tol) : "" };
+	return { value: numericText(value), tol: "" };
 }
 
 export function writeNumericAnswer(answer: NumericAnswer): AnswerValue | undefined {
@@ -81,45 +96,58 @@ export function parseQuickEntry(text: string, questions: QuestionMeta[], startIn
 	const skipped: string[] = [];
 	const trimmed = text.trim();
 	if (!trimmed) return { answers, count: 0, skipped };
-	const numbered = /(\d+)\s*[).:=\-]?\s*([A-Za-z]+|[+-]?\d*\.?\d+)/g;
 	const byNumber = new Map<string, QuestionMeta>();
 	for (const question of questions) byNumber.set(questionLabel(question.column), question);
-	const tokens = trimmed.split(/[\s,;]+/).filter(Boolean);
-	const looksNumbered = tokens.length > 1 && tokens.filter((token) => /^\d+[).:=\-]?$/.test(token) || /^\d+[).:=\-][A-Za-z]+$/.test(token)).length >= tokens.length / 3;
-	if (looksNumbered) {
-		let match: RegExpExecArray | null;
-		while ((match = numbered.exec(trimmed))) {
+
+	/** One answer for one question: option letters (or option numbers 1-n), or a numeric value. */
+	const accept = (question: QuestionMeta, raw: string): AnswerValue | null | undefined => {
+		const upper = raw.toUpperCase();
+		if (upper === "-" || upper === "X" || upper === "_" || upper === ".") return undefined; // skip
+		if (isNumeric(question)) return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(raw) ? raw : null;
+		const options = question.options;
+		const byIndex = /^\d$/.test(upper) && !options.includes(upper) ? options[Number(upper) - 1] : undefined;
+		const value = (byIndex ?? upper).replace(/[[\]+,]/g, "");
+		const parts = splitOptions(value, options);
+		if (!value || (options.length && !parts.every((option) => options.includes(option)))) return null;
+		return value;
+	};
+	const record = (question: QuestionMeta, raw: string) => {
+		const value = accept(question, raw);
+		if (value === null) skipped.push(`${questionLabel(question.column)} (${raw})`);
+		else if (value !== undefined) answers[question.column] = value;
+	};
+
+	// Numbered entry only when numbers are followed by an answer: "1-C 2-A", "1.C", "1) B", "Q3 D".
+	const pairs = [...trimmed.matchAll(/(?:^|[\s,;])Q?(\d+)\s*[).:=\-]?\s*(\[[A-Za-z+]+\]|[A-Za-z]+(?:\+[A-Za-z]+)*|[+-]?\d*\.\d+|[+-]?\d+)(?=$|[\s,;])/gi)];
+	const letterPairs = pairs.filter((match) => /[A-Za-z]/.test(match[2]));
+	if (letterPairs.length >= 2 || (pairs.length >= 2 && /\d\s*[).:=\-]/.test(trimmed))) {
+		for (const match of pairs) {
 			const question = byNumber.get(match[1]);
 			if (!question) {
-				skipped.push(match[1]);
+				skipped.push(`#${match[1]}`);
 				continue;
 			}
-			const raw = match[2].toUpperCase();
-			const value = isNumeric(question) ? raw : raw === "X" || raw === "-" ? undefined : raw;
-			if (value !== undefined) answers[question.column] = value;
+			record(question, match[2]);
 		}
 		return { answers, count: Object.keys(answers).length, skipped };
 	}
-	// Sequence: one token per question, or a run of single letters.
-	const flat = tokens.length === 1 && questions[startIndex] && !isNumeric(questions[startIndex]) ? tokens[0].split("") : tokens;
+
+	// Sequence entry. A group of option letters ("CABDA BDCCA") is one letter per
+	// question; write multi-correct answers as [AC] or A+C.
+	// Digit groups ("1234") are option numbers only when no numeric question follows.
+	const optionsOnly = questions.slice(startIndex).every((question) => !isNumeric(question));
+	const tokens: string[] = [];
+	for (const group of trimmed.split(/[\s,;]+/).filter(Boolean)) {
+		if (/^\[[^\]]+\]$/.test(group) || group.includes("+") || /^[+-]?\d*\.\d+$/.test(group) || group.length === 1) tokens.push(group);
+		else if (/^[A-Za-z]+$/.test(group) || (optionsOnly && /^\d+$/.test(group))) tokens.push(...group.split(""));
+		else tokens.push(group);
+	}
 	let index = startIndex;
-	for (const token of flat) {
+	for (const token of tokens) {
 		const question = questions[index];
 		if (!question) break;
 		index += 1;
-		const raw = token.toUpperCase();
-		if (raw === "-" || raw === "X" || raw === "_" || raw === ".") continue;
-		if (!isNumeric(question)) {
-			const numeric = /^\d$/.test(raw) && !question.options.includes(raw) ? question.options[Number(raw) - 1] : undefined;
-			const value = numeric ?? raw;
-			if (question.options.length && !splitOptions(value, question.options).every((option) => question.options.includes(option))) {
-				skipped.push(question.column);
-				continue;
-			}
-			answers[question.column] = value;
-		} else {
-			answers[question.column] = raw;
-		}
+		record(question, token);
 	}
 	return { answers, count: Object.keys(answers).length, skipped };
 }
@@ -207,8 +235,8 @@ export const FLAG_TEXT: Record<string, { label: string; tone: "danger" | "warnin
 
 export const STUDENT_FLAG_TEXT: Record<string, string> = {
 	absent: "Absent",
-	default_set: "Set not marked (default used)",
-	unknown_set: "Unknown set",
+	default_set: "Set unreadable or not marked (default set used)",
+	unknown_set: "Unknown or unkeyed set (not scored)",
 	review: "Sheet needs review",
 	grace: "Grace marks",
 };
@@ -273,25 +301,58 @@ export function rangeText(columns: string[], questions: string[]): string {
 }
 
 export function newSection(config: EvalConfig, name: string, questions: string[]): Section {
-	return { name, questions, marks: null, partial: "none", attemptLimit: null, cap: null, floor: null };
+	return { name, questions, marks: null, ownMarks: false, partial: "none", attemptLimit: null, cap: null, floor: null };
 }
 
 export function sectionOf(config: EvalConfig, column: string): Section | undefined {
 	return config.sections.find((section) => section.questions.includes(column));
 }
 
-export function marksFor(config: EvalConfig, column: string): Marks {
-	return config.overrides[column]?.marks ?? sectionOf(config, column)?.marks ?? config.marks;
+/** True when a marks object is a real set of marks (not null and not {}). */
+export function hasMarks(marks: Partial<Marks> | null | undefined): marks is Marks {
+	return Boolean(marks && typeof marks.correct === "number");
 }
 
+/** Whether a section uses its own marks (vs the default marks). */
+export function sectionOwnMarks(section: Section): boolean {
+	return section.ownMarks ?? hasMarks(section.marks);
+}
+
+export function marksFor(config: EvalConfig, column: string): Marks {
+	const section = sectionOf(config, column);
+	const base = section && sectionOwnMarks(section) && hasMarks(section.marks) ? section.marks : config.marks;
+	const own = config.overrides[column]?.marks;
+	return own && Object.keys(own).length ? { ...base, ...own } : base;
+}
+
+function questionMax(config: EvalConfig, column: string): number {
+	const override = config.overrides[column];
+	if (override?.drop) return 0;
+	// Unkeyed in every set (and no bonus) -> not scored, not in the maximum.
+	const keyed = override?.bonus || Object.values(config.sets).some((set) => set.answers[column] !== undefined && set.answers[column] !== "");
+	if (!keyed) return 0;
+	return Math.max(0, marksFor(config, column).correct * (override?.weight ?? 1));
+}
+
+/** Highest possible total: attempt limits count only the best questions, caps apply. */
 export function maxMarks(config: EvalConfig): number {
+	const placed = new Set<string>();
 	let total = 0;
-	for (const column of config.questions) {
-		const override = config.overrides[column];
-		if (override?.drop) continue;
-		total += marksFor(config, column).correct * (override?.weight ?? 1);
+	for (const section of config.sections) {
+		const values = section.questions.map((column) => (placed.add(column), questionMax(config, column))).sort((a, b) => b - a);
+		let subtotal = (section.attemptLimit ? values.slice(0, section.attemptLimit) : values).reduce((sum, value) => sum + value, 0);
+		if (section.cap !== null && section.cap !== undefined) subtotal = Math.min(subtotal, section.cap);
+		total += subtotal;
 	}
+	for (const column of config.questions) if (!placed.has(column)) total += questionMax(config, column);
+	if (config.totals.cap !== null && config.totals.cap !== undefined) total = Math.min(total, config.totals.cap);
 	return Math.round(total * 100) / 100;
+}
+
+export function sectionMax(config: EvalConfig, section: Section): number {
+	const values = section.questions.map((column) => questionMax(config, column)).sort((a, b) => b - a);
+	const subtotal = (section.attemptLimit ? values.slice(0, section.attemptLimit) : values).reduce((sum, value) => sum + value, 0);
+	return Math.round((section.cap !== null && section.cap !== undefined ? Math.min(subtotal, section.cap) : subtotal) * 100) / 100;
 }
 
 export function formatMarks(value: number): string {

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DotsThree, DownloadSimple, FileArrowUp, Keyboard, MagnifyingGlass, Plus, Scan, Trash } from "@phosphor-icons/react";
+import { DotsThree, DownloadSimple, FileArrowUp, Keyboard, MagnifyingGlass, PencilSimple, Plus, Scan, Trash } from "@phosphor-icons/react";
 import { importKey, keyFromSheet, keyTemplateUrl, type AnswerValue, type EvalConfig, type EvalContext, type Override, type QuestionMeta } from "../api/evaluate";
 import { errorMessage } from "../api/http";
 import { runSheets, type SheetRow } from "../api/platform";
@@ -7,6 +7,7 @@ import { useApp } from "../lib/store";
 import { Button, Dialog, Field, IconButton, Menu, Notice, Panel, ProgressBar, useConfirm } from "../ui";
 import {
 	answeredCount,
+	hasMarks,
 	isNumeric,
 	parseQuickEntry,
 	questionLabel,
@@ -27,6 +28,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 	const [typing, setTyping] = useState(false);
 	const [masterOpen, setMasterOpen] = useState(false);
 	const [importing, setImporting] = useState(false);
+	const [renaming, setRenaming] = useState<string | null>(null);
 	const fileRef = useRef<HTMLInputElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
 	const questions = useMemo(() => {
@@ -123,6 +125,21 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		});
 		setActiveSet(names.find((item) => item !== name) ?? "A");
 	};
+	const renameSet = (from: string, raw: string) => {
+		const to = raw.trim().slice(0, 40);
+		if (!to || to === from) return true;
+		if (names.some((name) => name !== from && name.toLowerCase() === to.toLowerCase())) {
+			toast("error", `There is already a set called ${to}`);
+			return false;
+		}
+		update((current) => {
+			const sets: EvalConfig["sets"] = {};
+			for (const [name, body] of Object.entries(current.sets)) sets[name === from ? to : name] = body;
+			return { ...current, sets, defaultSet: current.defaultSet === from ? to : current.defaultSet };
+		});
+		setActiveSet(to);
+		return true;
+	};
 	const copySet = (from: string) => {
 		update((current) => ({ ...current, sets: { ...current.sets, [activeSet]: { answers: { ...(current.sets[from]?.answers ?? {}) }, map: current.sets[activeSet]?.map ?? {} } } }));
 		toast("info", `Copied set ${from} into set ${activeSet}`);
@@ -163,7 +180,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		const counts = new Map<string, number>();
 		let total = 0;
 		for (const question of questions) {
-			if (isNumeric(question)) continue;
+			if (isNumeric(question) || question.kind === "matrix") continue;
 			const value = answers[question.column];
 			const parsed = readOptionAnswer(value, question.options);
 			if (!parsed || parsed === "bonus" || parsed.options.length !== 1) continue;
@@ -246,6 +263,9 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 													Copy answers from set {name}
 												</button>
 											))}
+										<button type="button" onClick={() => (close(), setRenaming(activeSet))}>
+											<PencilSimple size={15} /> Rename set {activeSet}…
+										</button>
 										<button type="button" onClick={() => (close(), clearSet())}>
 											<Trash size={15} /> Clear this set
 										</button>
@@ -331,6 +351,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 				</Panel>
 			</aside>
 			<QuickEntryDialog open={typing} onClose={() => setTyping(false)} questions={questions} onApply={(incoming, count) => (applyAnswers(incoming), toast("success", `Filled ${count} answers in ${names.length > 1 ? `set ${activeSet}` : "the key"}`))} />
+			{renaming && <RenameSetDialog name={renaming} onClose={() => setRenaming(null)} onRename={(next) => renameSet(renaming, next)} />}
 			<MasterSheetDialog open={masterOpen} onClose={() => setMasterOpen(false)} dir={context.dir} onApply={(incoming, message) => (applyAnswers(incoming, activeSet, true), toast("success", message))} />
 		</div>
 	);
@@ -394,18 +415,25 @@ const KeyCell = memo(function KeyCell({
 		if (numeric || event.ctrlKey || event.metaKey || event.altKey) return;
 		const upper = key.toUpperCase();
 		const byLetter = question.options.find((option) => option.toUpperCase() === upper);
-		const byDigit = /^[1-9]$/.test(key) && !question.options.includes(key) ? question.options[Number(key) - 1] : undefined;
+		// event.code keeps Shift+digit working ("!" is Shift+1 on most layouts).
+		const digit = /^Digit([1-9])$/.exec(event.code)?.[1] ?? (/^[1-9]$/.test(key) ? key : undefined);
+		const byDigit = digit && !question.options.includes(digit) ? question.options[Number(digit) - 1] : undefined;
 		const option = byLetter ?? byDigit;
 		if (!option) return;
 		event.preventDefault();
-		toggle(option, event.shiftKey);
-		if (!event.shiftKey) onMove(index + 1);
+		if (event.shiftKey) {
+			toggle(option, true);
+			return;
+		}
+		// Typing the key again keeps it (re-checking a key by retyping must not clear it).
+		onChange(question.column, writeOptionAnswer({ mode: answer?.mode ?? "all", options: [option] }, question.options));
+		onMove(index + 1);
 	};
 	const badges: string[] = [];
 	if (override?.drop) badges.push("Dropped");
 	if (override?.bonus) badges.push(override.bonus === "all" ? "Bonus" : "Bonus if tried");
 	if (override?.weight && override.weight !== 1) badges.push(`×${override.weight}`);
-	if (override?.marks) badges.push("Custom marks");
+	if (hasMarks(override?.marks)) badges.push("Custom marks");
 	const keyed = value !== undefined;
 	return (
 		<div className={`key-cell ${keyed ? "keyed" : ""} ${override?.drop ? "dropped" : ""}`} tabIndex={0} data-q-index={index} onKeyDown={onKeyDown} aria-label={`Question ${questionLabel(question.column)}`}>
@@ -485,7 +513,12 @@ function NumericKey({ value, onChange }: { value: AnswerValue | undefined; onCha
 		setText(next.value);
 		setTol(next.tol);
 	}, [value]);
-	const commit = (nextText = text, nextTol = tol) => onChange(writeNumericAnswer({ value: nextText, tol: nextTol }));
+	// Save only real edits: focusing and leaving a field must not rewrite (or drop) a complex key.
+	const commit = (nextText = text, nextTol = tol) => {
+		const before = readNumericAnswer(value);
+		if (nextText.trim() === before.value.trim() && nextTol.trim() === before.tol.trim()) return;
+		onChange(writeNumericAnswer({ value: nextText, tol: nextTol }));
+	};
 	return (
 		<span className="key-numeric">
 			<input className="input sm num" value={text} placeholder="value" aria-label="Correct value" onChange={(event) => setText(event.target.value)} onBlur={() => commit()} onKeyDown={(event) => event.key === "Enter" && commit()} />
@@ -579,6 +612,33 @@ function QuickEntryDialog({ open, onClose, questions, onApply }: { open: boolean
 				)}
 				{parsed.skipped.length > 0 && <Notice tone="warning">Not understood for: {parsed.skipped.slice(0, 10).join(", ")}</Notice>}
 			</div>
+		</Dialog>
+	);
+}
+
+function RenameSetDialog({ name, onClose, onRename }: { name: string; onClose: () => void; onRename: (next: string) => boolean }) {
+	const [text, setText] = useState(name);
+	const submit = () => {
+		if (onRename(text)) onClose();
+	};
+	return (
+		<Dialog
+			open
+			onClose={onClose}
+			title={`Rename set ${name}`}
+			description="Use exactly what students mark on the sheet for this set (for example A, 2 or P)."
+			footer={
+				<>
+					<Button onClick={onClose}>Cancel</Button>
+					<Button variant="primary" onClick={submit} disabled={!text.trim()}>
+						Rename
+					</Button>
+				</>
+			}
+		>
+			<Field label="Set name">
+				<input className="input" value={text} autoFocus maxLength={40} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === "Enter" && submit()} />
+			</Field>
 		</Dialog>
 	);
 }

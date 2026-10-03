@@ -43,8 +43,8 @@ VERDICT_STYLE = {
 STUDENT_FLAG_TEXT = {
     "review": "OMR review pending",
     "absent": "Absent / unreadable",
-    "unknown_set": "Unknown set",
-    "default_set": "Default set used",
+    "unknown_set": "Unknown or unkeyed set (not scored)",
+    "default_set": "Set unreadable or not marked (default set used)",
     "grace": "Grace marks",
 }
 

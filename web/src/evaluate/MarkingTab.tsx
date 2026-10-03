@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import type { EvalConfig, EvalContext, Marks, Section } from "../api/evaluate";
 import { Button, Field, IconButton, Notice, Panel, Segmented, Switch } from "../ui";
-import { MARK_PRESETS, PARTIAL_OPTIONS, formatMarks, marksFor, maxMarks, newSection, parseRange, questionLabel, rangeText } from "./model";
+import { MARK_PRESETS, PARTIAL_OPTIONS, formatMarks, hasMarks, marksFor, maxMarks, newSection, parseRange, questionLabel, rangeText, sectionMax, sectionOwnMarks } from "./model";
 
 type Update = (fn: (config: EvalConfig) => EvalConfig) => void;
 
@@ -29,13 +29,28 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 		});
 	const setSection = (index: number, patch: Partial<Section>) =>
 		update((current) => {
+			const previousName = current.sections[index]?.name;
 			const sections = current.sections.map((section, i) => (i === index ? { ...section, ...patch } : section));
+			let next: EvalConfig = { ...current, sections };
+			// Renaming keeps tie-breaks and section pass minimums pointing at the section.
+			if (patch.name !== undefined && previousName && patch.name !== previousName) {
+				const sectionMin = { ...current.pass.sectionMin };
+				if (previousName in sectionMin) {
+					sectionMin[patch.name] = sectionMin[previousName];
+					delete sectionMin[previousName];
+				}
+				next = {
+					...next,
+					pass: { ...current.pass, sectionMin },
+					ranking: { ...current.ranking, tieBreak: current.ranking.tieBreak.map((token) => (token === `section:${previousName}` ? `section:${patch.name}` : token)) },
+				};
+			}
 			// A question belongs to one section: taking it here removes it elsewhere.
 			if (patch.questions) {
 				const taken = new Set(patch.questions);
-				return { ...current, sections: sections.map((section, i) => (i === index ? section : { ...section, questions: section.questions.filter((column) => !taken.has(column)) })) };
+				next = { ...next, sections: next.sections.map((section, i) => (i === index ? section : { ...section, questions: section.questions.filter((column) => !taken.has(column)) })) };
 			}
-			return { ...current, sections };
+			return next;
 		});
 
 	return (
@@ -121,7 +136,7 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 								{config.sections.map((section) => (
 									<div key={section.name} className="row between small">
 										<span className="truncate">{section.name}</span>
-										<span className="num muted">{section.questions.reduce((sum, column) => sum + (config.overrides[column]?.drop ? 0 : marksFor(config, column).correct * (config.overrides[column]?.weight ?? 1)), 0)}</span>
+										<span className="num muted">{sectionMax(config, section)}</span>
 									</div>
 								))}
 							</div>
@@ -164,7 +179,7 @@ export function MarksEditor({ marks, onChange, compact }: { marks: Marks; onChan
 	return (
 		<div className={`marks-editor ${compact ? "compact" : ""}`}>
 			<Field label="Correct">
-				<DecimalInput value={marks.correct} onChange={(value) => onChange({ ...marks, correct: value ?? 0 })} ariaLabel="Marks for a correct answer" tone="ok" />
+				<DecimalInput value={marks.correct} min={0} onChange={(value) => onChange({ ...marks, correct: value ?? marks.correct })} ariaLabel="Marks for a correct answer" tone="ok" />
 			</Field>
 			<Field label="Wrong">
 				<DecimalInput value={marks.wrong} onChange={(value) => onChange({ ...marks, wrong: value === null ? 0 : -Math.abs(value) })} ariaLabel="Marks for a wrong answer" tone="bad" />
@@ -188,15 +203,27 @@ export function MarksEditor({ marks, onChange, compact }: { marks: Marks; onChan
 }
 
 /** A free numeric input that accepts decimals and negatives, committing on blur/Enter. */
-export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean }) {
-	const [text, setText] = useState(value === null ? "" : String(value));
-	useEffect(() => setText(value === null ? "" : String(value)), [value]);
+export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty, min, max }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean; min?: number; max?: number }) {
+	const shown = (next: number | null) => (next === null ? "" : String(next));
+	const [text, setText] = useState(shown(value));
+	useEffect(() => setText(shown(value)), [value]);
 	const commit = () => {
 		const trimmed = text.trim();
-		if (!trimmed && allowEmpty) return onChange(null);
+		if (!trimmed) {
+			if (allowEmpty) onChange(null);
+			// An emptied required number goes back to its value instead of silently becoming 0.
+			setText(shown(allowEmpty ? null : value));
+			return;
+		}
 		const parsed = Number(trimmed.replace("−", "-"));
-		if (Number.isFinite(parsed)) onChange(parsed);
-		else setText(value === null ? "" : String(value));
+		if (!Number.isFinite(parsed)) {
+			setText(shown(value));
+			return;
+		}
+		const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
+		onChange(clamped);
+		// Show what is stored, even when the parent's value does not change.
+		setText(shown(clamped));
 	};
 	return (
 		<input
@@ -220,6 +247,7 @@ function SectionCard({ section, questions, defaultMarks, showPartial, onChange, 
 		onChange({ questions: parsed });
 	};
 	const partial = PARTIAL_OPTIONS.find((option) => option.value === section.partial) ?? PARTIAL_OPTIONS[0];
+	const own = sectionOwnMarks(section);
 	return (
 		<div className="section-card">
 			<div className="section-card-head">
@@ -234,8 +262,13 @@ function SectionCard({ section, questions, defaultMarks, showPartial, onChange, 
 					<input className="input" value={range} onChange={(event) => setRange(event.target.value)} onBlur={commitRange} onKeyDown={(event) => event.key === "Enter" && commitRange()} />
 				</Field>
 				<div className="col gap-2">
-					<Switch checked={Boolean(section.marks)} onChange={(on) => onChange({ marks: on ? { ...defaultMarks } : null })} label="Own marks" description={section.marks ? undefined : `Uses default ${formatMarks(defaultMarks.correct)} / ${formatMarks(defaultMarks.wrong)}`} />
-					{section.marks && <MarksEditor compact marks={section.marks} onChange={(marks) => onChange({ marks })} />}
+					<Switch
+						checked={own}
+						onChange={(on) => onChange({ ownMarks: on, marks: on ? { ...(hasMarks(section.marks) ? section.marks : defaultMarks) } : null })}
+						label="Own marks"
+						description={own ? undefined : `Uses the default ${formatMarks(defaultMarks.correct)} / ${formatMarks(defaultMarks.wrong)}`}
+					/>
+					{own && hasMarks(section.marks) && <MarksEditor compact marks={section.marks} onChange={(marks) => onChange({ marks, ownMarks: true })} />}
 				</div>
 				<div className="grid-2">
 					{showPartial && (
@@ -250,7 +283,7 @@ function SectionCard({ section, questions, defaultMarks, showPartial, onChange, 
 						</Field>
 					)}
 					<Field label="Attempt limit" help={section.attemptLimit ? `Only the first ${section.attemptLimit} attempted questions count.` : "Students may attempt every question."}>
-						<DecimalInput value={section.attemptLimit} allowEmpty placeholder="No limit" ariaLabel="Attempt limit" onChange={(value) => onChange({ attemptLimit: value && value > 0 ? Math.round(value) : null })} />
+						<DecimalInput value={section.attemptLimit} allowEmpty min={1} placeholder="No limit" ariaLabel="Attempt limit" onChange={(value) => onChange({ attemptLimit: value && value > 0 ? Math.round(value) : null })} />
 					</Field>
 				</div>
 			</div>
@@ -293,7 +326,7 @@ function OverridesPanel({ config, update }: { config: EvalConfig; update: Update
 									Weight
 									<DecimalInput value={override.weight ?? 1} ariaLabel="Weight" onChange={(weight) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, weight: weight && weight > 0 ? weight : 1 } } }))} />
 								</label>
-								<Switch checked={Boolean(override.marks)} onChange={(on) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks: on ? { ...marksFor(current, column) } : null } } }))} label="Own marks" />
+								<Switch checked={hasMarks(override.marks)} onChange={(on) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks: on ? { ...marksFor(current, column) } : null } } }))} label="Own marks" />
 								<IconButton
 									label="Remove adjustment"
 									size="sm"
@@ -307,7 +340,7 @@ function OverridesPanel({ config, update }: { config: EvalConfig; update: Update
 								>
 									<Trash size={14} />
 								</IconButton>
-								{override.marks && (
+								{hasMarks(override.marks) && (
 									<div className="override-marks">
 										<MarksEditor compact marks={override.marks} onChange={(marks) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks } } }))} />
 									</div>

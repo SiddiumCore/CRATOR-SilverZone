@@ -1,0 +1,29 @@
+"""Grading in a separate process.
+
+Big gradings (tens of thousands of students, report cards) are CPU-bound
+Python; run in the agent process they compete for the GIL and slow every API
+call. A spawned child keeps the agent responsive and can be stopped at once.
+"""
+
+from __future__ import annotations
+
+import traceback
+from typing import Any, Dict, List, Optional
+
+
+def evaluation_worker(output_dir: str, config: Optional[Dict[str, Any]], formats: List[str], report: bool, student_reports: bool, queue) -> None:
+    """Child-process entry: run the evaluation, report progress and the outcome on ``queue``."""
+    try:
+        from src.scoring.pipeline import run_evaluation
+
+        outcome = run_evaluation(
+            output_dir,
+            config=config,
+            formats=formats,
+            report=report,
+            student_reports=student_reports,
+            progress=lambda message: queue.put(("progress", message)),
+        )
+        queue.put(("done", outcome))
+    except BaseException as exc:  # report everything; the parent decides
+        queue.put(("error", f"{exc.__class__.__name__}: {exc}"[:600], traceback.format_exc()[-2000:]))

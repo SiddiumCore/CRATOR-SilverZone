@@ -138,6 +138,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+	# Grading runs in spawned child processes; in the frozen CRATOR.exe those
+	# children re-enter this script and must stop here instead of starting a
+	# second agent.
+	import multiprocessing
+
+	multiprocessing.freeze_support()
 	main()
 
 

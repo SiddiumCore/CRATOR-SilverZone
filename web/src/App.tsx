@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { Component, ErrorInfo, ReactNode, useEffect, useRef, useState } from "react";
 import {
 	CaretDoubleLeft,
 	CaretDoubleRight,
@@ -200,7 +200,9 @@ function Shell() {
 					</div>
 				</div>
 			</aside>
-			<main className="main">{content}</main>
+			<main className="main">
+				<ScreenBoundary key={page}>{content}</ScreenBoundary>
+			</main>
 			{agent === "down" && (
 				<div className="reconnect-overlay" role="alertdialog" aria-live="assertive" aria-label="Connection lost">
 					<div className="reconnect-card">
@@ -215,6 +217,39 @@ function Shell() {
 			<ToastStack />
 		</div>
 	);
+}
+
+/** Keeps one screen's crash from blanking the whole app (sidebar stays usable). */
+class ScreenBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+	state: { error: Error | null } = { error: null };
+
+	static getDerivedStateFromError(error: Error) {
+		return { error };
+	}
+
+	componentDidCatch(error: Error, info: ErrorInfo) {
+		console.error("Screen crashed", error, info.componentStack);
+	}
+
+	render() {
+		if (!this.state.error) return this.props.children;
+		return (
+			<div className="page">
+				<div className="page-inner narrow">
+					<div className="notice error" role="alert">
+						<div className="grow col" style={{ gap: 6 }}>
+							<strong>This screen ran into a problem</strong>
+							<span className="small">{this.state.error.message}</span>
+							<span className="small muted">Your files and saved work are safe. Reload to continue, or pick another screen in the sidebar.</span>
+						</div>
+						<button type="button" className="btn sm" onClick={() => window.location.reload()}>
+							Reload
+						</button>
+					</div>
+				</div>
+			</div>
+		);
+	}
 }
 
 function Offline() {

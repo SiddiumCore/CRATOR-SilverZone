@@ -49,7 +49,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 									<div key={index} className="band-row">
 										<input className="input" value={band.grade} aria-label="Grade label" onChange={(event) => setBands(bands.map((item, i) => (i === index ? { ...item, grade: event.target.value } : item)))} />
 										<span className="row" style={{ gap: 6 }}>
-											<DecimalInput value={band.min} ariaLabel="Minimum percentage" onChange={(value) => setBands(bands.map((item, i) => (i === index ? { ...item, min: Math.max(0, Math.min(100, value ?? 0)) } : item)))} />
+											<DecimalInput value={band.min} min={0} max={100} ariaLabel="Minimum percentage" onChange={(value) => setBands(bands.map((item, i) => (i === index ? { ...item, min: Math.max(0, Math.min(100, value ?? 0)) } : item)))} />
 											<span className="muted small">%</span>
 										</span>
 										<span className="small muted num">{index === 0 ? "100%" : `below ${upper}%`}</span>
@@ -60,7 +60,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 								);
 							})}
 							<div>
-								<Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setBands([...bands, { min: Math.max(0, (bands[bands.length - 1]?.min ?? 10) - 10), grade: "New" }])}>
+								<Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setBands(addBand(bands))}>
 									Add grade
 								</Button>
 							</div>
@@ -145,13 +145,14 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 					<div className="col gap-3">
 						<Switch
 							checked={config.pass.percent !== null}
-							onChange={(on) => update((current) => ({ ...current, pass: { ...current.pass, percent: on ? 33 : null } }))}
+							// Turning pass/fail off also clears hidden section minimums (they would keep it on).
+							onChange={(on) => update((current) => ({ ...current, pass: on ? { ...current.pass, percent: 33 } : { percent: null, sectionMin: {} } }))}
 							label="Report pass / fail"
 						/>
 						{config.pass.percent !== null && (
 							<Field label="Pass at">
 								<span className="row" style={{ gap: 6 }}>
-									<DecimalInput value={config.pass.percent} ariaLabel="Pass percentage" onChange={(value) => update((current) => ({ ...current, pass: { ...current.pass, percent: Math.max(0, Math.min(100, value ?? 0)) } }))} />
+									<DecimalInput value={config.pass.percent} min={0} max={100} ariaLabel="Pass percentage" onChange={(value) => update((current) => ({ ...current, pass: { ...current.pass, percent: Math.max(0, Math.min(100, value ?? 0)) } }))} />
 									<span className="muted small">% of the maximum</span>
 								</span>
 							</Field>
@@ -166,6 +167,8 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 												<DecimalInput
 													value={config.pass.sectionMin[section.name] ?? null}
 													allowEmpty
+													min={0}
+													max={100}
 													placeholder="-"
 													ariaLabel={`Minimum percentage in ${section.name}`}
 													onChange={(value) =>
@@ -229,6 +232,19 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 			</aside>
 		</div>
 	);
+}
+
+/** A new band at a free minimum: below the lowest band, or between the two lowest when the lowest is 0%. */
+function addBand(bands: EvalConfig["grading"]["bands"]): EvalConfig["grading"]["bands"] {
+	const sorted = [...bands].sort((a, b) => b.min - a.min);
+	const lowest = sorted[sorted.length - 1];
+	let min = lowest ? Math.max(0, lowest.min - 10) : 50;
+	if (lowest && lowest.min <= 0) {
+		const above = sorted[sorted.length - 2];
+		min = above ? Math.round((above.min + lowest.min) / 2) : 50;
+	}
+	if (sorted.some((band) => band.min === min)) return bands;
+	return [...sorted, { min, grade: "New" }].sort((a, b) => b.min - a.min);
 }
 
 function move<T>(items: T[], index: number, delta: number): T[] {

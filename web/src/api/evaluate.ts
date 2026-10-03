@@ -10,6 +10,8 @@ export type Section = {
 	name: string;
 	questions: string[];
 	marks: Marks | null;
+	/** false = the section follows the default marks (the server re-resolves them on save). */
+	ownMarks?: boolean;
 	partial: PartialMode;
 	attemptLimit: number | null;
 	cap: number | null;
@@ -108,7 +110,8 @@ export type EvalItem = {
 	kind: string;
 	key: string | null;
 	keyOptions: string[] | null;
-	keys: Record<string, string>;
+	/** Per-set keys, only when the sets' keys differ for this question. */
+	keys: Record<string, string> | null;
 	max: number;
 	n: number;
 	p: number | null;
@@ -185,6 +188,7 @@ export const studentReviewHref = (dir: string, file: string, column?: string) =>
 export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean }) =>
 	sendJson<Job>("/api/eval/run", { dir, config, ...opts });
 export const evalResult = (dir: string) => getJson<EvalResult>("/api/eval/result", { dir });
+export const evalRunningJob = (dir: string) => getJson<{ job: Job | null }>("/api/eval/job", { dir });
 export const evalStudents = (dir: string, params: { offset?: number; limit?: number; q?: string; filter?: string; sort?: string } = {}) =>
 	getJson<{ total: number; offset: number; columns: string[]; sections: string[]; students: StudentRow[] }>("/api/eval/students", { dir, ...params });
 export const evalStudent = (dir: string, index: number) => getJson<StudentDetail>("/api/eval/student", { dir, index });

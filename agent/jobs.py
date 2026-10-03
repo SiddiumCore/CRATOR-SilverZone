@@ -61,7 +61,8 @@ class JobManager:
             if key:
                 for job in self._jobs.values():
                     if job.get("key") == key and job["state"] in ("queued", "running"):
-                        raise RuntimeError(f"A {kind} job is already running for this item.")
+                        activity = {"evaluate": "Grading", "print": "Printing", "handwriting": "Handwriting reading"}.get(kind, kind.capitalize())
+                        raise RuntimeError(f"{activity} is already running for this item. Wait for it to finish or cancel it.")
             job_id = uuid.uuid4().hex[:12]
             job = {
                 "id": job_id,

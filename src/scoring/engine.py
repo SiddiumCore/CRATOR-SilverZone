@@ -15,10 +15,13 @@ Design decisions (documented here because they change numbers):
   invalid, ignored``. ``ignored`` marks attempted questions beyond a section's
   attempt limit. Unkeyed questions (no answer in the sheet's set and no bonus)
   are ``dropped`` for that set: not scored and not in the maximum.
-* **Multi marks** -- the section ``multi`` policy applies when the key only
-  accepts single-option responses and the section uses ``partial: none``.
-  Under a partial scheme a multi-marked response is judged by that scheme.
-  The verdict stays ``multi`` while the marks follow the policy.
+* **Multi marks** -- the section ``multi`` policy applies whenever the key only
+  accepts a single option, whatever the section's partial scheme: partial
+  schemes judge multi-correct keys only. The verdict stays ``multi`` while the
+  marks follow the policy.
+* **Sets without answers** -- sheets of a set with an empty key are treated
+  like an unknown set (scored 0, flagged ``unknown_set``, unranked, left out
+  of statistics).
 * **Bonus key ``*``** and override ``bonus: attempted`` -- any non-blank
   response (including invalid/multi) earns full marks; blank earns blank marks.
   ``bonus: all`` gives everyone full marks and counts as attempted for attempt
@@ -587,7 +590,10 @@ def _judge(state: int, payload: Any, key: AnswerKey, question: _Question) -> Tup
         return (CORRECT, full, 1.0) if chosen in key.alternatives else (WRONG, wrong, 0.0)
     target = key.options  # KEY_SET: every listed option is required
     mode = question.partial
-    if mode == "none":
+    # Partial schemes are for multi-correct keys only: a single-correct question
+    # in a partial-marking section keeps normal right/wrong marks and the
+    # multi-mark policy (as in JEE Advanced, and as the UI describes the setting).
+    if mode == "none" or len(target) == 1:
         if len(chosen) > 1 and len(target) == 1:
             return MULTI, multi_marks(marks), 0.0
         return (CORRECT, full, 1.0) if chosen == target else (WRONG, wrong, 0.0)
@@ -706,6 +712,11 @@ def _split_sheets(sheets: Sequence[Mapping[str, Any]], plan: _Plan, warnings: Li
     lookup = {name.lower(): index for index, name in enumerate(plan.set_names)}
     default = config.get("defaultSet")
     default_index = plan.set_names.index(default) if default in plan.set_names else None
+    # A set without any answers cannot be scored: its sheets are treated like an
+    # unknown set (scored 0, flagged, left out of ranks and statistics) instead
+    # of getting 0 out of 0 and passing.
+    unkeyed = {index for index, name in enumerate(plan.set_names) if not (config["sets"].get(name) or {}).get("answers")}
+    unkeyed_counts: Dict[str, int] = {}
     entries: List[Dict[str, Any]] = []
     rows: List[Dict[str, Any]] = []
     excluded: List[Dict[str, Any]] = []
@@ -733,6 +744,11 @@ def _split_sheets(sheets: Sequence[Mapping[str, Any]], plan: _Plan, warnings: Li
         else:
             set_index = plan.unknown
             entry["flags"].append("unknown_set")
+        if set_index != plan.unknown and set_index in unkeyed:
+            name = plan.set_names[set_index]
+            unkeyed_counts[name] = unkeyed_counts.get(name, 0) + 1
+            set_index = plan.unknown
+            entry["flags"].append("unknown_set")
         if status == "review":
             entry["flags"].append("review")
         entry["set"] = set_index
@@ -748,8 +764,10 @@ def _split_sheets(sheets: Sequence[Mapping[str, Any]], plan: _Plan, warnings: Li
             f"There are {len(plan.set_names)} answer-key sets but no set column; set "
             f"{plan.set_names[plan.reference_set]} is used for every sheet"
         )
+    for name, count in unkeyed_counts.items():
+        warnings.append(f"{count} sheet(s) use set {name}, which has no answer key yet; they are scored 0 and flagged")
     set_idx = np.array([entry["set"] for entry in rows], dtype=np.int64)
-    unknown_count = int((set_idx == plan.unknown).sum())
+    unknown_count = int((set_idx == plan.unknown).sum()) - sum(unkeyed_counts.values())
     if unknown_count:
         warnings.append(
             f"{unknown_count} sheet(s) have a blank or unknown set in '{set_column}'; they are scored 0 and "

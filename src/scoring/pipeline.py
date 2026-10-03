@@ -104,6 +104,8 @@ def save_config(output_dir: PathLike, config: Mapping[str, Any], warnings: Optio
 
 def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
     """Flat results table (one row per student, ranked) as UTF-8 CSV for Excel."""
+    from src.scoring.excel_results import STUDENT_FLAG_TEXT
+
     config = result["config"]
     sections = [section["name"] for section in result.get("sections") or []]
     student_columns = list(config.get("studentColumns") or [])
@@ -131,7 +133,7 @@ def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
                 "" if student.get("percentile") is None else student["percentile"],
                 student.get("grade") or "",
                 "" if student.get("pass") is None else ("Pass" if student["pass"] else "Fail"),
-                "; ".join(student.get("flags") or []),
+                "; ".join(STUDENT_FLAG_TEXT.get(flag, flag) for flag in student.get("flags") or []),
             ])
     os.replace(temp, path)
     return path
