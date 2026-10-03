@@ -132,9 +132,16 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 	useEffect(() => setText(String(value)), [value]);
 	const clamp = (next: number) => Math.min(max, Math.max(min, Number(next.toFixed(decimals))));
 	const commit = (raw: string) => {
-		const parsed = Number(raw);
-		if (Number.isFinite(parsed)) onChange(clamp(parsed));
-		else setText(String(value));
+		const parsed = raw.trim() === "" ? NaN : Number(raw);
+		if (!Number.isFinite(parsed)) {
+			setText(String(value));
+			return;
+		}
+		const next = clamp(parsed);
+		onChange(next);
+		// Show the clamped value even when it equals the current one (typing 999
+		// at the maximum must not leave 999 on screen).
+		setText(String(next));
 	};
 	return (
 		<div className="number-input">
@@ -170,7 +177,8 @@ export function PathPicker({ value, placeholder, onPick, onClear, buttonLabel = 
 	return (
 		<div className={`path-field ${value ? "filled" : ""}`}>
 			<span className={`path-text ${value ? "" : "placeholder"}`} title={value || undefined}>
-				{value ? `‎${value}‎` : placeholder}
+				{/* bdi keeps the path left-to-right inside the right-aligned ellipsis box without invisible marks in copied text */}
+				{value ? <bdi dir="ltr">{value}</bdi> : placeholder}
 			</span>
 			{value && onClear && (
 				<IconButton label="Clear" size="sm" onClick={onClear} disabled={disabled}>
@@ -278,6 +286,10 @@ export function Spinner({ size = 16 }: { size?: number }) {
 export function Dialog({ open, onClose, title, description, children, footer, size, dismissable = true }: { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "wide" | "xwide"; dismissable?: boolean }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const titleId = useId();
+	// Parents often pass a new onClose each render; keep the setup effect (which
+	// moves focus into the dialog) from re-running and stealing focus.
+	const onCloseRef = useRef(onClose);
+	onCloseRef.current = onClose;
 	useEffect(() => {
 		if (!open) return;
 		const previous = document.activeElement as HTMLElement | null;
@@ -287,7 +299,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape" && dismissable) {
 				event.stopPropagation();
-				onClose();
+				onCloseRef.current();
 			}
 			if (event.key === "Tab" && node) {
 				const items = Array.from(node.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((item) => !item.hasAttribute("disabled"));
@@ -308,7 +320,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 			document.removeEventListener("keydown", onKey, true);
 			previous?.focus?.();
 		};
-	}, [open, onClose, dismissable]);
+	}, [open, dismissable]);
 	if (!open) return null;
 	return (
 		<div className="dialog-backdrop" onMouseDown={(event) => event.target === event.currentTarget && dismissable && onClose()}>

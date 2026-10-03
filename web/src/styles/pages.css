@@ -262,8 +262,9 @@
 	display: grid;
 	grid-template-columns: 200px minmax(0, 1fr) 280px;
 	gap: var(--s-3);
-	height: min(62vh, 640px);
-	min-height: 360px;
+	/* Leaves room for the calibrate bar and footer on 720 px tall windows. */
+	height: min(calc(100vh - 380px), 640px);
+	min-height: 280px;
 }
 
 .test-layout .viewer {
@@ -508,6 +509,16 @@
 
 .runs-table td {
 	overflow: hidden;
+}
+
+/* The row menu must not be clipped by its cell. */
+.runs-table td:last-child {
+	overflow: visible;
+}
+
+.clickable-row:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
 }
 
 .review-sheet-pane {

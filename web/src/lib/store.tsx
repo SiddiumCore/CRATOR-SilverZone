@@ -152,9 +152,11 @@ export function formatNumber(value: number | null | undefined, digits = 0): stri
 
 export function formatDuration(seconds: number | null | undefined): string {
 	if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return "-";
-	if (seconds < 60) return `${Math.max(0, Math.round(seconds))}s`;
-	const minutes = Math.floor(seconds / 60);
-	const rest = Math.round(seconds % 60);
+	// Round once, then split, so 59.6 s is "1m 00s" (never "60s" or "1m 60s").
+	const total = Math.max(0, Math.round(seconds));
+	if (total < 60) return `${total}s`;
+	const minutes = Math.floor(total / 60);
+	const rest = total % 60;
 	if (minutes < 60) return `${minutes}m ${rest.toString().padStart(2, "0")}s`;
 	return `${Math.floor(minutes / 60)}h ${(minutes % 60).toString().padStart(2, "0")}m`;
 }

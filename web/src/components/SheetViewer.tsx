@@ -61,7 +61,9 @@ export function SheetViewer({
 	// reset in an effect) so a cached/data-URL image that loads before effects
 	// run is never hidden.
 	const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
+	const [failedSrc, setFailedSrc] = useState<string | null>(null);
 	const imageReady = Boolean(imageUrl) && loadedSrc === imageUrl;
+	const imageFailed = Boolean(imageUrl) && failedSrc === imageUrl;
 	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
 	const [pageW, pageH] = pageDimensions;
 
@@ -189,7 +191,18 @@ export function SheetViewer({
 					transition: animate ? "transform 320ms var(--ease-out)" : "none",
 				}}
 			>
-				{imageUrl && <img src={imageUrl} alt="Scanned sheet" draggable={false} width={pageW} height={pageH} onLoad={() => setLoadedSrc(imageUrl)} style={{ opacity: imageReady ? 1 : 0 }} />}
+				{imageUrl && (
+					<img
+						src={imageUrl}
+						alt="Scanned sheet"
+						draggable={false}
+						width={pageW}
+						height={pageH}
+						onLoad={() => setLoadedSrc(imageUrl)}
+						onError={() => setFailedSrc(imageUrl)}
+						style={{ opacity: imageReady ? 1 : 0 }}
+					/>
+				)}
 				{aligned && (
 					<svg className="viewer-overlay" viewBox={`0 0 ${pageW} ${pageH}`} width={pageW} height={pageH}>
 						{overlay.fields.map((field) => {
@@ -265,12 +278,22 @@ export function SheetViewer({
 					</svg>
 				)}
 			</div>
-			{(loading || (imageUrl && !imageReady)) && (
+			{(loading || (imageUrl && !imageReady && !imageFailed)) && (
 				<div className="viewer-loading">
 					<Spinner size={20} />
 				</div>
 			)}
-			{!aligned && imageUrl && <div className="viewer-banner">Alignment markers were not found on this sheet, so it is shown unaligned.</div>}
+			{imageFailed && (
+				<div className="viewer-error" role="status">
+					<div>
+						<strong>The scan could not be shown</strong>
+						<p className="small muted" style={{ margin: "6px 0 0" }}>
+							The image file may have been moved, renamed or deleted since processing. The values read from it are still listed on the right.
+						</p>
+					</div>
+				</div>
+			)}
+			{!aligned && imageUrl && !imageFailed && <div className="viewer-banner">Alignment markers were not found on this sheet, so it is shown unaligned. You can still check and type its values.</div>}
 			{!minimal && (
 				<div className="viewer-controls">
 					<IconButton label="Zoom out" size="sm" onClick={() => zoomBy(1 / 1.3)}>

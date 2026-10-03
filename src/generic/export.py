@@ -20,6 +20,16 @@ TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
 STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
 
 
+def _local_time(value: str) -> str:
+    """ISO timestamp (UTC) -> '3 Oct 2026, 14:05' in local time; unchanged if unparseable."""
+    from datetime import datetime
+
+    try:
+        return datetime.fromisoformat(str(value)).astimezone().strftime("%d %b %Y, %H:%M").lstrip("0")
+    except (TypeError, ValueError):
+        return str(value or "")
+
+
 def result_stem(output_dir: Path) -> str:
     name = Path(output_dir).resolve().name.strip() or "CRATOR-Results"
     return "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in name)
@@ -124,7 +134,7 @@ def write_xlsx(
             ("Template", summary.get("templateName", "")),
             ("Input folder", summary.get("inputDir", "")),
             ("Output folder", summary.get("outputDir", "")),
-            ("Started", summary.get("created", "")),
+            ("Started", _local_time(summary.get("created", ""))),
             ("Sheets", counts.get("total", len(rows))),
             ("OK", sum(1 for sheet in sheets if sheet.get("status") == "ok")),
             ("Needs review", sum(1 for sheet in sheets if sheet.get("status") == "review")),

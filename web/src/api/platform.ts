@@ -244,6 +244,7 @@ export type SheetDetail = SheetRow & {
 export const listRuns = () => getJson<{ runs: RunEntry[] }>("/api/runs");
 export const openRun = (body: { dir?: string; pick?: boolean }) => sendJson<{ ok: boolean; dir: string; summary: RunSummary["summary"] }>("/api/runs/open", body);
 export const forgetRun = (dir: string) => sendJson<{ ok: boolean }>("/api/runs/forget", { dir });
+export const peekRun = (dir: string) => getJson<{ exists: boolean; sheets?: number; corrected?: number; verified?: number; graded?: boolean }>("/api/runs/peek", { dir });
 export const runSummary = (dir: string) => getJson<RunSummary>("/api/runs/summary", { dir });
 export const runSheets = (dir: string, params: { status?: string; issue?: string; q?: string; offset?: number; limit?: number; columns?: string } = {}) =>
 	getJson<{ total: number; offset: number; columns: string[]; sheets: SheetRow[] }>("/api/runs/sheets", { dir, ...params });

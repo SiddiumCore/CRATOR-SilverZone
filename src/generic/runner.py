@@ -478,19 +478,34 @@ class GenericRun:
         self.progress = progress
         self.profile = profile or os.environ.get("CRATOR_PROFILE") == "1"
         self.allow_processes = allow_processes
-        self.run_dir = self.output_dir / RUN_DIR_NAME
+        # The record is built in a staging folder and swapped in only when the
+        # run completes: a stopped or failed re-run never touches the previous
+        # (possibly reviewed) results.
+        self.final_dir = self.output_dir / RUN_DIR_NAME
+        self.run_dir = self.output_dir / f"{RUN_DIR_NAME}.new"
         self.plan: Tuple[int, int] = (1, self.num_threads)
 
     def _prepare_run_dir(self) -> None:
         if self.run_dir.exists():
-            previous = self.output_dir / f"{RUN_DIR_NAME}.prev"
-            if previous.exists():
-                shutil.rmtree(previous, ignore_errors=True)
-            try:
-                self.run_dir.rename(previous)
-            except OSError:
-                shutil.rmtree(self.run_dir, ignore_errors=True)
+            shutil.rmtree(self.run_dir, ignore_errors=True)
         self.run_dir.mkdir(parents=True, exist_ok=True)
+
+    def _commit_run_dir(self) -> None:
+        """Swap the finished record in; the previous one becomes .crator.prev."""
+        previous = self.output_dir / f"{RUN_DIR_NAME}.prev"
+        for attempt in range(5):
+            try:
+                if self.final_dir.exists():
+                    if previous.exists():
+                        shutil.rmtree(previous)
+                    self.final_dir.rename(previous)
+                self.run_dir.rename(self.final_dir)
+                self.run_dir = self.final_dir
+                return
+            except OSError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.4)  # a reader (review screen) may briefly hold a file open
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
         self.progress(
@@ -624,6 +639,7 @@ class GenericRun:
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        self._commit_run_dir()
         emit(
             f"CRATOR_SUMMARY total={len(records)} ok={counts['ok']} review={counts['review']} "
             f"error={counts['error']} seconds={summary['seconds']} rate={summary['sheetsPerMinute']}"

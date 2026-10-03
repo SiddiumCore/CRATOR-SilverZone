@@ -370,7 +370,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             target = template_id
             if library.is_builtin(template_id):
                 source = library.load(template_id)
-                name = str(body.get("name") or f"{source['crator'].get('name') or template_id} (calibrated)")
+                base = str(body.get("name") or f"{source['crator'].get('name') or template_id} (calibrated)")
+                taken = {str(item.get("name") or "").lower() for item in library.list()}
+                name, counter = base, 2
+                while name.lower() in taken:
+                    name = f"{base} {counter}"
+                    counter += 1
                 target = library.duplicate(template_id, name)["id"]
             document = calibrated(library.load(target), calibration)
             summary = library.save(document, target)
@@ -456,6 +461,26 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(path)
         return {"ok": True, "dir": str(path.resolve()), "summary": summary}
 
+    @router.get("/runs/peek")
+    def peek_run(dir: str):
+        """Counts only: does this output folder already hold results with reviewer work?
+
+        Used before processing into a folder so the user can be warned that the
+        previous results will be replaced. Reveals nothing beyond counts.
+        """
+        path = Path(dir).expanduser()
+        if not path.is_absolute() or not runstore.has_run(path):
+            return {"exists": False}
+        edits = runstore.read_edits(path)
+        corrected = sum(1 for entry in edits.values() if (entry.get("values") or {}))
+        verified = sum(1 for entry in edits.values() if entry.get("verified"))
+        try:
+            total = int((runstore.read_summary(path).get("counts") or {}).get("total") or 0)
+        except Exception:
+            total = 0
+        graded = (path / runstore.RUN_DIR_NAME / "evaluation.json").is_file()
+        return {"exists": True, "sheets": total, "corrected": corrected, "verified": verified, "graded": graded}
+
     @router.post("/runs/forget")
     async def forget_run(request: Request):
         body = await json_body(request)
@@ -507,7 +532,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         wanted_status = {item for item in status.split(",") if item}
         wanted_issue = {item for item in issue.split(",") if item}
         needle = q.strip().lower()
+        # Search the file name, identity fields and code zones (barcode/QR/ICR
+        # often carry the roll number on templates without an ID grid).
         identity = role_columns(bundle["meta"], "identity") if bundle["meta"] else []
+        if bundle["meta"]:
+            for zone in bundle["meta"].get("zones") or []:
+                if zone.get("kind") in ("barcode", "qr", "icr") and zone.get("name") not in identity:
+                    identity.append(zone.get("name"))
         selected = []
         for sheet in sheets:
             if wanted_status and sheet.get("status") not in wanted_status:

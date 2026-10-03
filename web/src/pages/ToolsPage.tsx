@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, FileImage, FolderOpen, MagnifyingGlass, Stop, Warning } from "@phosphor-icons/react";
-import { createSession, getCompressionStatus, openOutput, runFileMatch, startCompression, stopCompression, type CompressStatus, type FileMatchResult } from "../api/agent";
+import { createSession, getActiveSessions, getCompressionStatus, openOutput, runFileMatch, startCompression, stopCompression, type CompressStatus, type FileMatchResult } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { pickFolder } from "../api/platform";
 import { formatNumber, useApp, usePolling } from "../lib/store";
@@ -54,6 +54,32 @@ function CompressTool() {
 		800,
 		active,
 	);
+
+	// Re-attach to a compression that is still running (after switching tabs,
+	// screens, or reloading the page).
+	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				if (!toolsSession) {
+					const { sessions } = await getActiveSessions();
+					const running = sessions.find((item) => item.compressState && ["queued", "running", "stopping"].includes(item.compressState));
+					if (running) toolsSession = running.sessionId;
+				}
+				if (!toolsSession) return;
+				const current = await getCompressionStatus(toolsSession, false);
+				if (cancelled || current.state === "idle") return;
+				setStatus(current);
+				if (current.inputPath) setInput(current.inputPath);
+				if (current.outputPath) setOutput(current.outputPath);
+			} catch {
+				/* nothing to restore */
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	const choose = async (kind: "input" | "output") => {
 		try {
@@ -110,7 +136,8 @@ function CompressTool() {
 							<Stat value={formatNumber(progress?.processed ?? 0)} label="Done" />
 							<Stat value={formatNumber(progress?.total ?? 0)} label="Total" />
 						</div>
-						{status.state === "done" && (
+						{status.state === "done" && (progress?.total ?? 0) === 0 && <Notice tone="warning">No TIFF or JPEG images were found in that folder, so nothing was compressed.</Notice>}
+						{status.state === "done" && (progress?.total ?? 0) > 0 && (
 							<Notice tone="success" action={<Button size="sm" icon={<FolderOpen size={14} />} onClick={() => toolsSession && openOutput(toolsSession, status.outputPath ?? null)}>Open</Button>}>
 								Compression finished.
 							</Notice>

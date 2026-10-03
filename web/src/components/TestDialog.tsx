@@ -197,8 +197,8 @@ export function TestDialog({
 					<>
 						<div className="row wrap gap-3">
 							<span className="badge ok">{summary.counts.ok} OK</span>
-							{summary.counts.review > 0 && <span className="badge review">{summary.counts.review} need review</span>}
-							{summary.counts.error > 0 && <span className="badge error">{summary.counts.error} errors</span>}
+							{summary.counts.review > 0 && <span className="badge review">{summary.counts.review} {summary.counts.review === 1 ? "needs" : "need"} review</span>}
+							{summary.counts.error > 0 && <span className="badge error">{summary.counts.error} {summary.counts.error === 1 ? "error" : "errors"}</span>}
 							<span className="small muted">
 								About {formatNumber(summary.avg, 0)} ms per sheet on one thread (full runs use every core).
 							</span>

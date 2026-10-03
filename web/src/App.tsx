@@ -97,6 +97,12 @@ function Shell() {
 	const [exited, setExited] = useState(false);
 	const page = route.path[0] ?? "process";
 
+	// While reconnecting, the page behind the overlay must not take keys or clicks.
+	useEffect(() => {
+		const targets = document.querySelectorAll(".app > aside, .app > main");
+		targets.forEach((node) => (agent === "down" ? node.setAttribute("inert", "") : node.removeAttribute("inert")));
+	}, [agent]);
+
 	useEffect(() => {
 		if (agent !== "ok") return;
 		getMeta()

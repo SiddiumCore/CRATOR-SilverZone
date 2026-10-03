@@ -2086,8 +2086,22 @@ public static class ModernFolderPicker
 
 		if not inputs_dir.exists() or not inputs_dir.is_dir():
 			raise HTTPException(status_code=400, detail=f"Given input directory does not exist: '{inputs_dir}'")
+		if not outputs_dir.is_absolute():
+			raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
 		if path_is_same_or_inside(outputs_dir, inputs_dir):
 			raise HTTPException(status_code=400, detail="Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.")
+		# Windows paths over ~260 characters fail mid-run (deep zone-image and
+		# record paths are appended to the output folder).
+		if os.name == "nt" and len(str(outputs_dir.resolve())) > 180:
+			raise HTTPException(status_code=400, detail="The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).")
+		# Check for sheets before any run state is written, so a refused start
+		# never leaves a phantom "Processing" session behind.
+		try:
+			overall_omr_total = count_omr_input_files(inputs_dir)
+		except Exception:
+			overall_omr_total = 0
+		if overall_omr_total == 0:
+			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
 
 		try:
 			outputs_dir.mkdir(parents=True, exist_ok=True)
@@ -2128,12 +2142,6 @@ public static class ModernFolderPicker
 		for cache_log in (log_file, contact_log_file):
 			with progress_cache_lock:
 				progress_cache.pop(str(cache_log.resolve()), None)
-		try:
-			overall_omr_total = count_omr_input_files(inputs_dir)
-		except Exception:
-			overall_omr_total = 0
-		if overall_omr_total == 0:
-			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
 
 		def output_files() -> List[Dict[str, str]]:
 			items: List[Dict[str, str]] = []

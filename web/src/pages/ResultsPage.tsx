@@ -7,6 +7,7 @@ import {
 	CaretRight,
 	ChartBar,
 	CheckCircle,
+	Database,
 	FileCsv,
 	FileXls,
 	FolderOpen,
@@ -66,7 +67,7 @@ export function ResultsPage({ route }: { route: Route }) {
 		<ReviewView
 			key={`${dir}|${route.query.get("q") ?? ""}|${route.query.get("col") ?? ""}`}
 			dir={dir}
-			initialFilter={(route.query.get("filter") as FilterKey) || "all"}
+			initialFilter={FILTERS.some((item) => item.key === route.query.get("filter")) ? (route.query.get("filter") as FilterKey) : "all"}
 			initialQuery={route.query.get("q") ?? ""}
 			initialColumn={route.query.get("col")}
 		/>
@@ -145,7 +146,19 @@ function RunPickerView() {
 								{runs.map((run) => {
 									const flagged = (run.counts?.review ?? 0) + (run.counts?.error ?? 0);
 									return (
-										<tr key={run.dir} className="clickable-row" onClick={() => navigate("results", { dir: run.dir })}>
+										<tr
+										key={run.dir}
+										className="clickable-row"
+										tabIndex={0}
+										aria-label={`Open results ${run.name}`}
+										onClick={() => navigate("results", { dir: run.dir })}
+										onKeyDown={(event) => {
+											if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) {
+												event.preventDefault();
+												navigate("results", { dir: run.dir });
+											}
+										}}
+									>
 											<td>
 												<div className="col" style={{ gap: 0, minWidth: 0 }}>
 													<strong className="truncate">{run.name}</strong>
@@ -161,7 +174,7 @@ function RunPickerView() {
 											<td onClick={(event) => event.stopPropagation()}>
 												<Menu
 													trigger={(props) => (
-														<IconButton label="More" size="sm" {...props}>
+														<IconButton label={`More actions for ${run.name}`} size="sm" {...props}>
 															<span aria-hidden>⋯</span>
 														</IconButton>
 													)}
@@ -230,6 +243,7 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 	const tableRef = useRef<HTMLDivElement>(null);
 	// A cell click selects a sheet AND a column; keep that column when the sheet loads.
 	const pendingColumn = useRef<string | null>(initialColumn);
+	const positionRef = useRef(0);
 
 	const reload = useCallback(async () => {
 		try {
@@ -255,7 +269,10 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 			setRows(response.sheets);
 			setTotal(response.total);
 			if (response.sheets.length && (selectedIndex === null || !response.sheets.some((row) => row.i === selectedIndex))) {
-				setSelectedIndex(response.sheets[0].i);
+				// The fixed sheet left the filtered list: continue with the sheet that
+				// now sits at its position (the next one), not the first row.
+				const at = Math.min(response.sheets.length - 1, Math.max(0, positionRef.current));
+				setSelectedIndex(response.sheets[at].i);
 			}
 			if (!response.sheets.length) setSelectedIndex(null);
 		} catch (error) {
@@ -302,6 +319,7 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 
 	const columns = summary?.summary.columns ?? [];
 	const position = rows.findIndex((row) => row.i === selectedIndex);
+	if (position >= 0) positionRef.current = position;
 
 	const go = useCallback(
 		(delta: number) => {
@@ -314,24 +332,31 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 		[rows, position],
 	);
 
-	const applyEdit = async (values: Record<string, string>, verified?: boolean) => {
-		if (!detail) return;
+	const applyEdit = async (values: Record<string, string>, verified?: boolean): Promise<boolean> => {
+		if (!detail) return false;
 		try {
 			const response = await editSheet(dir, detail.i, values, verified);
 			const updated = response.sheet;
 			setRows((current) => current.map((row) => (row.i === updated.i ? { ...row, ...updated } : row)));
 			setDetail((current) => (current ? { ...current, ...updated } : current));
 			void reload();
+			return true;
 		} catch (error) {
 			toast("error", "Change not saved", errorMessage(error));
+			return false;
 		}
 	};
 
 	const doExport = async () => {
 		setExporting(true);
+		// Refresh every file this run already has (plus the formats chosen in
+		// Settings), so no stale Excel/Access file is left behind.
+		const files = summary?.files ?? {};
+		const formats = Array.from(new Set(["csv", ...prefs.formats, ...(files.xlsx ? ["xlsx"] : []), ...(files.accdb ? ["accdb"] : [])]));
+		const names = formats.map((format) => ({ csv: "CSV", xlsx: "Excel", accdb: "Access" })[format] ?? format);
 		try {
-			await exportRun(dir, prefs.formats);
-			toast("success", "Result files updated", "CSV and Excel now include every correction.");
+			await exportRun(dir, formats);
+			toast("success", "Result files updated", `${names.join(names.length > 2 ? ", " : " and ")} now include every correction.`);
 			void reload();
 		} catch (error) {
 			toast("error", "Export failed", errorMessage(error));
@@ -360,7 +385,9 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			const target = event.target as HTMLElement;
-			if (target.closest("input, textarea, select, [contenteditable]")) return;
+			if (target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
+			// Ctrl/Cmd/Alt combinations (Ctrl+V paste, Ctrl+J…) are not review shortcuts.
+			if (event.ctrlKey || event.metaKey || event.altKey) return;
 			if (event.key === "j" || event.key === "ArrowDown" || event.key === "PageDown") {
 				event.preventDefault();
 				go(1);
@@ -403,7 +430,8 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 		if (key === "edited") return summary.reviewedCount;
 		return summary.issueCounts[key] ?? 0;
 	};
-	const visibleFilters = FILTERS.filter((item) => ["all", "attention", "error", "edited"].includes(item.key) || (filterCount(item.key) ?? 0) > 0);
+	// The active filter stays visible even when its count drops to zero.
+	const visibleFilters = FILTERS.filter((item) => ["all", "attention", "error", "edited"].includes(item.key) || item.key === filter || (filterCount(item.key) ?? 0) > 0);
 	const tableColumns = pickTableColumns(summary);
 
 	return (
@@ -419,8 +447,8 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 				<div className="topbar-actions">
 					<div className="review-counts">
 						<span className="badge ok">{formatNumber(counts.ok)} OK</span>
-						<span className="badge review">{formatNumber(counts.review)} review</span>
-						{counts.error > 0 && <span className="badge error">{formatNumber(counts.error)} errors</span>}
+						<span className="badge review">{formatNumber(counts.review)} to review</span>
+						{counts.error > 0 && <span className="badge error">{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}</span>}
 					</div>
 					{summary.handwritingZones.some((zone) => zone.engine !== "local") && (
 						<Button size="sm" icon={<Signature size={14} />} onClick={readHandwriting} disabled={hwJob?.state === "running"}>
@@ -453,6 +481,11 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 								{summary.files.csv && (
 									<button type="button" onClick={() => (close(), openRunPath(dir, "csv"))}>
 										<FileCsv size={15} /> Open CSV
+									</button>
+								)}
+								{summary.files.accdb && (
+									<button type="button" onClick={() => (close(), openRunPath(dir, "accdb"))}>
+										<Database size={15} /> Open Access database
 									</button>
 								)}
 							</>
@@ -619,11 +652,29 @@ function pickTableColumns(summary: RunSummary): string[] {
 
 // ------------------------------------------------------------- field editor
 
-function FieldEditor({ summary, detail, selectedColumn, onSelectColumn, onSave }: { summary: RunSummary; detail: SheetDetail; selectedColumn: string | null; onSelectColumn: (column: string) => void; onSave: (values: Record<string, string>, verified?: boolean) => Promise<void> }) {
+/** Upper-case and check a typed answer against a question's options; null when invalid. */
+function normalizeOptionInput(raw: string, options: string[]): string | null {
+	const text = raw.replace(/[\s,+]/g, "");
+	if (!text) return "";
+	const byUpper = new Map(options.map((option) => [option.toUpperCase(), option]));
+	const sorted = [...byUpper.keys()].sort((a, b) => b.length - a.length);
+	const picked = new Set<string>();
+	let rest = text.toUpperCase();
+	while (rest) {
+		const hit = sorted.find((option) => rest.startsWith(option));
+		if (!hit) return null;
+		picked.add(byUpper.get(hit)!);
+		rest = rest.slice(hit.length);
+	}
+	return options.filter((option) => picked.has(option)).join("");
+}
+
+function FieldEditor({ summary, detail, selectedColumn, onSelectColumn, onSave }: { summary: RunSummary; detail: SheetDetail; selectedColumn: string | null; onSelectColumn: (column: string) => void; onSave: (values: Record<string, string>, verified?: boolean) => Promise<boolean> }) {
 	const [draft, setDraft] = useState("");
+	const [inputError, setInputError] = useState<string | null>(null);
 	const inputRef = useRef<HTMLInputElement>(null);
 	const columns = summary.summary.columns;
-	const column = selectedColumn ?? columns[0];
+	const column = selectedColumn && columns.includes(selectedColumn) ? selectedColumn : columns[0];
 	const options = useMemo(() => {
 		for (const field of summary.overlay.fields) {
 			if (field.joined) continue;
@@ -637,11 +688,28 @@ function FieldEditor({ summary, detail, selectedColumn, onSelectColumn, onSave }
 	const value = detail.values[column] ?? "";
 	const columnIndex = columns.indexOf(column);
 
-	useEffect(() => setDraft(value), [value, column, detail.i]);
+	useEffect(() => {
+		setDraft(value);
+		setInputError(null);
+	}, [value, column, detail.i]);
 
-	const commit = async (next: string) => {
-		if (next === value) return;
-		await onSave({ [column]: next });
+	/** Save a value; resolves false when it is invalid or the save failed. */
+	const commit = async (raw: string): Promise<boolean> => {
+		let next = raw;
+		if (options) {
+			const normalized = normalizeOptionInput(raw, options.values);
+			if (normalized === null) {
+				setInputError(`Use ${options.values.join(", ")}${options.multi ? " (one or more)" : ""}, or leave it blank.`);
+				return false;
+			}
+			next = normalized;
+		}
+		setInputError(null);
+		if (next === value) {
+			setDraft(next);
+			return true;
+		}
+		return onSave({ [column]: next });
 	};
 
 	const move = (delta: number) => {
@@ -694,7 +762,9 @@ function FieldEditor({ summary, detail, selectedColumn, onSelectColumn, onSave }
 										else set.add(option);
 										next = options.values.filter((item) => set.has(item)).join("");
 									} else {
-										next = isOn ? "" : option;
+										// On a double-marked question, clicking one marked option keeps
+										// just that option; clicking the only marked option clears it.
+										next = isOn && chosen.size === 1 ? "" : option;
 									}
 									void commit(next);
 								}}
@@ -713,20 +783,23 @@ function FieldEditor({ summary, detail, selectedColumn, onSelectColumn, onSave }
 					ref={inputRef}
 					className="input mono grow"
 					value={draft}
-					onChange={(event) => setDraft(event.target.value)}
+					onChange={(event) => (setDraft(event.target.value), setInputError(null))}
 					onKeyDown={(event) => {
 						if (event.key === "Enter") {
-							void commit(draft.trim()).then(() => move(1));
+							// Move on only when the value was accepted and saved.
+							void commit(draft.trim()).then((ok) => ok && move(1));
 						}
-						if (event.key === "Escape") setDraft(value);
+						if (event.key === "Escape") (setDraft(value), setInputError(null));
 					}}
 					aria-label={`Value for ${column}`}
+					aria-invalid={inputError ? true : undefined}
 					placeholder="blank"
 				/>
 				<Button size="sm" onClick={() => void commit(draft.trim())} disabled={draft.trim() === value}>
 					Save
 				</Button>
 			</div>
+			{inputError && <p className="field-error small">{inputError}</p>}
 			<p className="xsmall muted">
 				Click a bubble or type a value, then press <kbd>Enter</kbd> to save and move on. <kbd>J</kbd>/<kbd>K</kbd> change sheet, <kbd>V</kbd> marks it verified.
 			</p>

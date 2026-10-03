@@ -16,12 +16,12 @@ import {
 } from "@phosphor-icons/react";
 import { createSession, getActiveSessions, getGeminiSettings, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type GeminiSettings, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
-import { listRuns, listTemplates, openRunPath, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
+import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
 import { TemplateCard, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
-import { BubbleCheck, Button, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Stat, Switch } from "../ui";
+import { BubbleCheck, Button, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Stat, Switch, useConfirm } from "../ui";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
 
@@ -38,6 +38,7 @@ function joinPath(base: string, ...parts: string[]): string {
 
 export function ProcessPage({ route: _route }: { route: Route }) {
 	const { prefs, setPrefs, toast, platform, setReviewCount } = useApp();
+	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 	const [templatesLoaded, setTemplatesLoaded] = useState(false);
 	const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
@@ -83,7 +84,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
-		if (status?.state !== "done" && status?.state !== "error") return;
+		if (status?.state !== "done" && status?.state !== "error" && status?.state !== "stopped") return;
 		listRuns()
 			.then((response) => setRecent(response.runs.slice(0, 5)))
 			.catch(() => void 0);
@@ -158,6 +159,26 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			setStartError("Handwriting reading needs a Gemini API key. Add it in Settings, or turn handwriting off.");
 			return;
 		}
+		// Warn before replacing results that a reviewer has corrected or graded.
+		try {
+			const existing = await peekRun(outputDir);
+			if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
+				const parts = [
+					existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
+					existing.verified ? `${existing.verified} verified` : "",
+					existing.graded ? "grading settings" : "",
+				].filter(Boolean);
+				const ok = await confirm({
+					title: "Replace the results in this folder?",
+					body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
+					confirmLabel: "Process and replace",
+					danger: true,
+				});
+				if (!ok) return;
+			}
+		} catch {
+			/* the check is advisory */
+		}
 		setStarting(true);
 		try {
 			const id = sessionId ?? (await createSession());
@@ -217,10 +238,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							subtitle="Where everything sits on the sheet"
 							actions={
 								<>
-									<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!template || Boolean(template?.problem)}>
+									<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!template || Boolean(template?.problem) || running} title={running ? "Wait for the current run to finish" : undefined}>
 										Test on samples
 									</Button>
-									<Button size="sm" icon={<ArrowsLeftRight size={14} />} onClick={() => setPickerOpen(true)}>
+									<Button size="sm" icon={<ArrowsLeftRight size={14} />} onClick={() => setPickerOpen(true)} disabled={running} title={running ? "Wait for the current run to finish" : undefined}>
 										Change
 									</Button>
 								</>
