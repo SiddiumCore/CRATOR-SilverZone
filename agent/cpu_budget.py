@@ -48,7 +48,12 @@ def calculate_cpu_budget(
     remaining -= gemini_reserve
 
     max_omr = max(1, remaining)
-    recommended = max(1, min(max_omr, 8))
+    # The generic runner splits workers into processes x threads (ADR-012), so
+    # throughput keeps rising past 8 workers: on 28 logical processors, 400
+    # sheets ran at 3,470/min with 8, 4,288 with 16, 4,508 with 20 and 4,363
+    # with 24. Recommend ~65% of the OMR budget, between 8 and 20; small
+    # machines keep their previous recommendation.
+    recommended = max(1, min(max_omr, max(8, min(20, round(max_omr * 0.65)))))
     return CpuBudget(
         logical_processors=logical,
         system_reserve=system_reserve,
