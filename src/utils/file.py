@@ -4,8 +4,6 @@ import os
 from csv import QUOTE_NONNUMERIC
 from time import localtime, strftime
 
-import pandas as pd
-
 from src.logger import logger
 
 
@@ -97,6 +95,10 @@ def setup_outputs_for_template(paths, template):
 
     for file_key, file_name in ns.filesMap.items():
         if not os.path.exists(file_name):
+            # Imported here: only legacy CSV output needs pandas, and importing
+            # it with the engine costs every worker process start-up time.
+            import pandas as pd
+
             logger.info(f"Created new file: '{file_name}'")
             # moved handling of files to pandas csv writer
             ns.files_obj[file_key] = file_name
