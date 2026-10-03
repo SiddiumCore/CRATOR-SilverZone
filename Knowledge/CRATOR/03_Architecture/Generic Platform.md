@@ -16,7 +16,7 @@ prints new sheets. This note is the map; decisions live in the linked ADRs.
 
 | Screen | Route | Purpose |
 |---|---|---|
-| Process | `#/process` | Pick template + scans folder + output folder, test on sample sheets (with calibration), run, see live rate/ETA, open results. Gemini handwriting optional. |
+| Process | `#/process` | Pick template + scans folder + output folder, test on sample sheets (with calibration), run, see live rate/ETA, open results. Handwriting (Gemini and/or offline zones) optional. |
 | Results | `#/results`, `#/results?dir=…&q=…&col=…` | Recent runs; review grid with filters (needs attention, multi, unclear, duplicates…), sheet viewer that zooms to the clicked field, keyboard correction (J/K/V/Enter), edits audited, re-export. Deep links open a sheet zoomed to a column. |
 | Evaluate | `#/evaluate?dir=…` | Answer key (sets, typing, paste, Excel import, master sheet), marking (presets, sections, partial schemes, adjustments), grades & ranking, dashboard (KPIs, distribution, grades, sections, item analysis, students with drill-down to the scan), Excel/CSV/PDF outputs. |
 | Templates | `#/templates` | Library gallery (thumbnails, built-in/user, import/export/duplicate/delete, test). New → Draw on a scan or Design a sheet. |
@@ -51,9 +51,11 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
    FeatureBasedAlignment) with the transform tracked (`context["matrix"]`).
 2. Bubble reading with the unchanged OMRChecker core (`read_omr_response`,
    `draw=False`, per-field stats).
-3. Zones cut from the **original** scan through the inverse transform:
-   barcodes/QR (zxing-cpp), boxed ICR, image crops; Gemini/local handwriting
-   run as a separate worker.
+3. Zones cut from the **original** scan through the inverse transform (they
+   may extend 25% beyond the marker frame): barcodes/QR (zxing-cpp), boxed ICR,
+   image crops. Handwriting zones are read by the separate handwriting process
+   (`main.py --handwritingOnly`): Gemini requests and/or a pool of offline
+   PP-OCRv6 reader processes (ADR-013).
 4. `assemble_values` joins ID/name/date/numeric columns, validates patterns,
    produces issues and status.
 5. Record appended to `sheets.jsonl`; outputs built from the run record.

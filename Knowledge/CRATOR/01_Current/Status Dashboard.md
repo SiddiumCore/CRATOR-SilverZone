@@ -2,13 +2,23 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-03
 tags: [crator, status/current]
 ---
 
 # Status dashboard
 
 For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
+
+## Generic platform (source, 3 October 2026)
+
+- Implemented and tested on Windows in source: template library, drawer,
+  designer and printing, zone codes and ICR (boxed CNN + offline PP-OCR
+  handwriting, Gemini kept), review with zoom-to-field, evaluation with PDF
+  analysis, calibration on sample sheets, hybrid runner (~4,500 sheets/min with
+  20 workers on the i7-14700K). Map: [[Knowledge/CRATOR/03_Architecture/Generic Platform|Generic Platform]].
+- Not yet versioned, packaged (no EXE built, owner instruction) or released.
+- Mac parity: `mac_updates.md` CHG-20261003-01…08 pending a real Mac.
 
 ## Current product baseline
 

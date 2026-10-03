@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-03
 tags: [crator, status/parity]
 ---
 
@@ -30,5 +30,9 @@ publication.
 | Diagnostic logs | On-demand labeled tail, maximum 20 lines | Same shared behavior | Browser verified no collapsed requests, one request per Show/Refresh, and no live follow |
 | Updater | Automatic verified staged replacement and rollback | Verified/assisted download, then manual `.app` replacement | Current/busy/failure paths and download logic verified; real newer-version signed-app replacement is still open |
 | Signing | Present release may be unsigned | Local candidate is ad-hoc signed, not notarized/stapled, and rejected by `spctl` | Public Mac distribution gate remains open |
+| Generic platform (library, drawer, designer/print, evaluation, review, calibration) | Implemented and tested in source (3 Oct 2026) | Shared code; Mac bundle work queued | `mac_updates.md` CHG-20261003-01…08 pending a real Mac |
+| Hybrid process × thread runner | Spawn pool, `freeze_support` in `main.py` | Frozen worker path must call `freeze_support` first | CHG-20261003-02 pending |
+| Offline ICR / handwriting | cv2.dnn CNNs in workers; onnxruntime PP-OCR reader pool in the handwriting process | Same; onnxruntime arm64 wheel + spec collection needed | CHG-20261003-07 pending |
+| Agent-side grading process | Spawned `eval_worker` | Launcher agent path must call `freeze_support` | Noted in CHG-20261003-02 |
 
 Related: [[Knowledge/CRATOR/03_Architecture/Platform Integration|Platform Integration]], [[Knowledge/CRATOR/03_Architecture/Updater Architecture|Updater Architecture]], and [[mac_updates]].

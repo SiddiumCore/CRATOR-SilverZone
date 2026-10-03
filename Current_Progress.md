@@ -1,8 +1,8 @@
 # CRATOR current handoff
 
-Last updated: 17 September 2026  
-Canonical release-candidate version: `1.1.2`  
-Source state: Windows and macOS `v1.1.2` candidates verified; publication pending  
+Last updated: 3 October 2026  
+Canonical release-candidate version: `1.1.2` (published candidates); the generic-platform source below is newer and not yet versioned or packaged  
+Source state: generic OMR platform implemented and tested in source (Windows); Mac parity queued in `mac_updates.md`; no EXE/ZIP built for it  
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
@@ -34,6 +34,45 @@ Read this file first when continuing the project. It contains the current design
   publish GitHub Pages. The Mac build independently reported its `web/dist`,
   `docs`, and bundled UI as byte-identical with no stale hashed assets.
 
+## Generic platform update (3 October 2026, source only)
+
+The owner asked to turn CRATOR from a Silverzone-only tool into a generic OMR
+platform without losing speed or accuracy. That work is in source (local git,
+branch `main`), tested on Windows, and **not yet versioned, packaged or
+released**. Map: `Knowledge/CRATOR/03_Architecture/Generic Platform.md`;
+decisions ADR-011…ADR-018.
+
+- **Templates library** (ADR-011): any sheet is a template (`template.json`
+  with a `crator` block: bubble fields, zones, review settings). Built-ins
+  (Silverzone olympiad + four designer sheets) are read-only; user templates
+  live in the user data folder. Gallery with thumbnails, import/export,
+  duplicate, test on samples.
+- **Template drawer** (ADR-015): upload PDF/image, align by corner markers
+  (synthetic clean marker), auto-detect bubble grids, barcodes, QR, ICR combs;
+  zones named by position (`barcode_1`, …); test and save.
+- **Sheet designer and printing** (ADR-017): design printable sheets in mm
+  (markers, logos, barcodes/QR, names, name/ID grids, MCQ/numeric blocks), lint,
+  PDF; print N blank sheets with serials or one sheet per list row.
+- **Zones** (ADR-013): barcode/QR read only inside zones (zxing-cpp); boxed ICR
+  CNNs (~0.3 ms/char) in the sheet workers; free handwriting via Gemini or the
+  offline PP-OCRv6 reader in its own processes.
+- **Runner** (ADR-012): processes × threads; ~4,500 sheets/min with 20 workers
+  on the i7-14700K, identical results for any split.
+- **Results/review** (ADR-014): run record in `<output>/.crator`, review grid,
+  sheet viewer that zooms to the clicked field, audited edits, re-export; a
+  re-run builds its record aside and swaps it in only on success.
+- **Evaluate** (ADR-016): answer keys (typed, pasted, Excel, master sheet),
+  negative/partial marking, sections, grades and ranks, Excel/CSV and an
+  in-depth PDF analysis.
+- **Calibration** (ADR-018): test 1–12 sample sheets, nudge or auto-calibrate,
+  then process all.
+- Owner decisions for this update: keep both Gemini and offline handwriting;
+  Access export optional and off by default; sample images with personal
+  details are blurred in any shared material; local git.
+- Verification: full `tests/` suite green on Windows (see the validation record
+  at the end); Mac items CHG-20261003-01…08 in `mac_updates.md` are pending a
+  real Mac.
+
 ## What CRATOR is
 
 CRATOR is a local Windows and macOS OMR application with a React browser UI and
@@ -47,28 +86,35 @@ The Mac distributable is `CRATOR.app`. Packaged workers re-enter the same signed
 executable with `--crator-worker`; writable resources live in Application
 Support, credentials in Keychain, and Access output uses bundled Java/Jackcess.
 
-The UI can run these user-selectable tools:
+The UI (generic platform source) has six tabs:
 
-- OMR processing to CSV and Microsoft Access.
-- Gemini contact extraction, together with OMR or as a standalone workflow for previously processed images/CSV data.
-- JPG compression.
-- Input-file matching/inspection.
+- **Process**: template + scans folder + output folder, test on samples with
+  calibration, run with live rate/ETA, optional handwriting (Gemini/offline),
+  CSV + Excel (Access optional, off by default).
+- **Results**: recent runs, review grid with filters, sheet viewer zooming to
+  the clicked field, keyboard correction, audited edits, re-export, read
+  handwriting after the run.
+- **Evaluate**: answer keys, marking schemes, grades/ranks, dashboard, Excel/CSV
+  and PDF analysis.
+- **Templates**: library gallery, drawer (draw on a scan), designer (design a
+  printable sheet), print.
+- **Tools**: JPG compression and input-file matching.
+- **Settings**: theme, defaults, Gemini key (Mac), templates folder.
 
 ## Current user-facing behavior
 
 ### Workflow UI
 
-- Step 1 selects programs. Gemini contact extraction is selected by default; turning it off leaves its four output columns blank.
-- Step 2 selects input/output folders. OMR images may also serve as JPG input when requested.
-- Step 1 and Step 2 start expanded and may be collapsed. When collapsed, clicking anywhere on the step header expands them; collapsing is done with the header toggle.
-- The green border is only a suggested-next-action indicator. It begins at Step 1, moves with selections, reaches processing when required folders are ready, and returns to Step 1 after completion. It never blocks manual navigation.
-- The old visible “Step 3” label and its collapse control were removed.
-- OMR cards/output controls appear only when OMR is selected. JPG cards and “Open JPG output” appear only when JPG compression is selected. Gemini progress appears only when extraction is selected.
-- Gemini request concurrency is in Advanced settings and is visible when Gemini extraction is selected.
+- Tabbed, progress-first UI (React 18 + Vite + TypeScript, light/dark tokens,
+  Phosphor icons); screens and routes are listed in
+  `Knowledge/CRATOR/03_Architecture/Generic Platform.md`.
+- A dropped agent connection shows a reconnecting overlay instead of unmounting
+  work; editors with unsaved changes ask before leaving.
 - Windows shows no Gemini-key editor; it continues to use `gemini_config.json`.
   macOS alone shows Keychain create/replace/remove controls and the Mac-only
   **Open Templates Folder** action.
-- The UI shows the detected logical-processor count, reserved workload allowance, and allowed OMR worker range.
+- The Process screen recommends a worker count from the CPU budget and allows up
+  to the computed maximum.
 - The header shows the installed version and the updater action.
 - When the agent is offline, the web page shows separate Windows and macOS
   download buttons. The current Mac download is explicitly Apple silicon,
@@ -81,24 +127,38 @@ The UI can run these user-selectable tools:
 
 ### OMR rules
 
-- The live production template is `templates/main/template.json`; the production marker is `templates/main/omr_marker.jpg`.
+- The Silverzone production sheet is the built-in generic template
+  `templates/library/silverzone-olympiad/` (default selection on the Process
+  screen); `templates/main/` remains for the legacy runner path and its tests.
+  Its output has 62 template columns (`F001`–`F050`, codes, the four contact
+  columns last) plus run columns (file, status, review notes).
 - The current marker scale is `sheetToMarkerWidthRatio: 18`. This is deliberate calibration for the physical marker size on the current form. It was not the cause of the old `Input_2.jpeg` fallback.
 - The former `Input_2.jpeg` “Default template” result came from crop acceptance rejecting a valid marker crop because of page brightness/content. The acceptance logic was corrected. Do not restore that brightness-based rejection.
 - `setLayout` is a diagnostic/layout operation only. Normal marker-based processing must work without asking the user to use it.
 - Light/two-stroke marks use the bounded thin-stroke fallback only within the printed bubble-center region for the bubble currently being evaluated. It must not interpret arbitrary light lines elsewhere on the sheet or transfer a line to a different answer.
-- Both bundled sample sheets in `inputs/` must resolve to template `Main` and populate all 50 `F001`–`F050` answer fields.
-- The main output schema currently has 65 columns. The four final columns are, in order: `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username`.
+- Both bundled sample sheets in `inputs/` must align with the built-in
+  Silverzone template and populate all 50 `F001`–`F050` answer fields (legacy
+  path: template `Main`).
+- The four final template columns are, in order: `Parent_Name`, `Mobile_No`,
+  `Email`, and `Whatsapp_Username` (the outputs of the template's handwriting
+  zone).
 - CSV identifiers remain textual, and Access export must preserve the same values/schema rather than coercing identifiers into unwanted numeric forms.
 - The normal OMR result is valid even when Gemini is disabled or partially fails.
 
-### Gemini contact extraction
+### Handwriting extraction (Gemini and offline)
 
-- Only the lower contact-information band is aligned/cropped and sent to Gemini, reducing image usage and request cost.
+- A template's handwriting zones choose their engine: **Gemini** (several
+  values per box, with hints) or **offline** (PP-OCRv6 on this computer, one
+  value per box with a text kind: name, digits, e-mail, letters+digits, text).
+  Both run in the separate handwriting process; offline zones use a pool of
+  reader processes reserved by the CPU budget (ADR-013). Unclear values are
+  flagged for review. A Gemini key is needed only for Gemini zones.
+- Only the zone crops are aligned/cropped and sent to Gemini, reducing image usage and request cost.
 - The configured model is `gemini-3.1-flash-lite`.
-- Gemini extracts `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username` as structured data.
+- For Silverzone, Gemini extracts `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username` as structured data.
 - Extraction works in two modes:
-  - combined with a new OMR run;
-  - standalone against existing sheets/results, independent of OMR processing.
+  - combined with a new OMR run (Process → Read handwriting);
+  - after a run, from Results → Read handwriting (checkpointed, resumable).
 - In combined mode, the agent starts OMR and Gemini as separate, equal-priority runner processes. OMR never waits for Gemini requests. Each process reports its own progress, and a finalizer merges results once both have ended.
 - Gemini failures are per sheet. Successful sheets are retained; failed/skipped sheets get blank contact columns; final CSV and Access output must still be created.
 - Gemini progress must remain visible even when its speed differs from OMR. The UI reports waiting/cropping/requests/finalizing as well as completed, remaining, and failed/skipped counts.
@@ -122,7 +182,8 @@ The UI can run these user-selectable tools:
 
 - `agent/cpu_budget.py` calculates the logical-processor budget at runtime.
 - JPG compression reserves its known four-worker workload when enabled.
-- The budget also leaves headroom for Gemini crop/alignment and the local agent/system, then gives the remaining safe range to OMR. The goal is useful OMR parallelism without starving the other selected work.
+- The budget also leaves headroom for Gemini crop/alignment, offline handwriting reader processes (2–8 when a run reads offline zones) and the local agent/system, then gives the remaining safe range to OMR. The goal is useful OMR parallelism without starving the other selected work.
+- Recommended OMR workers: `min(max, max(8, min(20, round(0.65 × max))))` (the hybrid runner keeps scaling past 8 workers).
 - These are scheduling/headroom calculations, not Windows “blocked cores” or CPU affinity. Do not lower Gemini process priority.
 - The server clamps submitted thread counts, so the UI cannot bypass the computed safe limit.
 
@@ -192,7 +253,10 @@ is not ready, do not publish that shared tag as latest.
 - `agent/updater.py` — release discovery, validation, installation helper, health check, rollback, and manifest builder.
 - `agent/cpu_budget.py` — processor detection, reservations, and OMR thread clamping.
 - `agent/session_store.py` — per-session working state.
-- `src/entry.py` — primary OMR runner and progress emission.
+- `agent/api.py`, `agent/api_drawer.py`, `agent/api_eval.py`, `agent/api_design.py` — generic-platform routes (templates/runs/calibration, drawer, evaluation, designer/print); `agent/jobs.py` background jobs; `agent/eval_worker.py` spawned grading.
+- `src/generic/` — generic runner (`runner.py`), template model (`fields.py`), library (`library.py`), run record (`runstore.py`), exports (`export.py`), zones/barcodes (`zones.py`), boxed ICR (`icr.py`), handwriting process (`handwriting.py`, offline reader `handwriting_local.py`), calibration (`calibrate.py`), review helpers (`review.py`); models in `src/generic/models/` (see `MODELS.md`).
+- `src/drawer/` — drawer vision (upload/PDF, align, markers, bubble and code detection); `src/design/` — sheet designer (model, layout, render, compile, presets); `src/scoring/` — evaluation (config, engine, Excel/PDF reports).
+- `src/entry.py` — legacy OMR runner and progress emission (the generic runner is used for every library template).
 - `src/core.py` — bubble measurement/detection, including the bounded thin-stroke fallback.
 - `src/processors/CropOnMarkers.py` — marker alignment/crop behavior.
 - `src/contact_info.py` — contact crop and Gemini extraction.
@@ -200,8 +264,8 @@ is not ready, do not publish that shared tag as latest.
 - `src/contact_merge.py` — contact-to-OMR result merging.
 - `src/tools/access_export.py` — Access output.
 - `src/tools/jpg_compressor.py` and `src/tools/file_match.py` — optional tools.
-- `templates/main/` — the single current production template and marker.
-- `web/src/App.tsx`, `web/src/api/agent.ts`, `web/src/styles.css` — current UI, API types/client, and styling.
+- `templates/library/` — built-in generic templates (Silverzone + designer sheets); `templates/main/` — legacy production template and marker.
+- `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
 - `docs/` — GitHub Pages remote UI. It must be synchronized from the same `web/dist/` build whenever the UI changes.
 - `CRATOR.spec` and `CRATORRunner.spec` — PyInstaller builds.
 - `agent/build_with_ui.bat` — canonical release build.
@@ -213,8 +277,9 @@ is not ready, do not publish that shared tag as latest.
   helper, build/verifier scripts, Mac tests, packaging docs, and verified Mac
   progress evidence.
 - `mac_updates.md` — temporary detailed queue for changes not yet replicated
-  and verified on a real Mac. It currently has no pending parity items because
-  the actual-Mac `v1.1.2` gate passed.
+  and verified on a real Mac. It now holds the generic-platform items
+  CHG-20261003-01…08 (packages/spec, hybrid runner in a frozen app, user data
+  locations, evaluation, designer/printing, drawer, offline ICR, worker count).
 - `Knowledge/CRATOR/CRATOR.md` — Obsidian home for durable architecture,
   decisions, challenges/solutions, owner rules, and reusable runbooks.
 - `.gitignore` — keeps caches, generated packages, Mac build products/Finder
@@ -274,6 +339,13 @@ For a Windows release, also verify without revealing the key that root
 blank. For a Mac build, verify instead that the dedicated Mac seed is exactly
 `{"gemini_api_key": ""}` and that no Windows/source credential enters the app
 or either ZIP.
+
+Generic platform gate (in addition to the above): the whole `tests/` folder
+(`python -m pytest -q tests`), which includes the real-subprocess runs,
+drawer/designer/evaluation API tests, ICR model integrity and accuracy, offline
+handwriting, calibration, unicode paths, re-run safety and PDFium concurrency;
+then `npx tsc --noEmit -p .` and `npm run build` in `web/`, and copy `web/dist`
+to `docs/`.
 
 Historical note: the broad legacy suite contains old upstream sample/template expectations and has not been the release gate. Do not “fix” current single-template behavior merely to satisfy obsolete JR/SR/default-template assumptions. The focused current-product tests above are the gate unless the legacy fixtures are deliberately modernized.
 

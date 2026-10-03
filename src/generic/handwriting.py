@@ -418,9 +418,9 @@ def run_handwriting_extraction(
     done = load_checkpoint(checkpoint_path)
     workers = max(1, min(16, int(info_threads or 8)))
     local_reader: Optional[LocalZoneReader] = None
-    if offline:
+    pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+    if offline and pending_count:
         processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
-        pending_count = sum(1 for path in sheets if _path_key(path) not in done)
         if pending_count < 4:
             processes = 0  # starting worker processes costs more than a few sheets
         local_reader = LocalZoneReader(offline, min(processes, pending_count))

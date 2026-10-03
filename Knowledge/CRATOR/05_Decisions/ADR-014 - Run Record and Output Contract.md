@@ -21,7 +21,9 @@ confidence and transforms, and different consumers would disagree.
 ## Decision
 
 Every generic run writes a **run record** in `<output>/.crator/` and builds all
-user files from it. A previous record is moved to `.crator.prev` (one level).
+user files from it. The record is built in `.crator.new` and swapped in only
+when the run completes; the previous record is moved to `.crator.prev` (one
+level), so a stopped or failed re-run never touches reviewed results.
 
 | File | Writer | Content |
 |---|---|---|
