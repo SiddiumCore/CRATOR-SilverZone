@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import {
 	CaretDoubleLeft,
 	CaretDoubleRight,
@@ -51,17 +51,33 @@ function detectClientPlatform() {
 
 function useAgentHealth() {
 	const [status, setStatus] = useState<"unknown" | "ok" | "down">("unknown");
+	const [everConnected, setEverConnected] = useState(false);
+	const connectedOnce = useRef(false);
 	useEffect(() => {
 		let cancelled = false;
+		let failures = 0;
 		const check = async () => {
-			let next: "ok" | "down" = "down";
+			let ok = false;
 			try {
 				const response = await fetch(`${BASE}/health`);
-				next = response.ok ? "ok" : "down";
+				ok = response.ok;
 			} catch {
-				next = "down";
+				ok = false;
 			}
-			if (!cancelled) setStatus((current) => (current === next ? current : next));
+			if (cancelled) return;
+			if (ok) {
+				failures = 0;
+				if (!connectedOnce.current) {
+					connectedOnce.current = true;
+					setEverConnected(true);
+				}
+				setStatus((current) => (current === "ok" ? current : "ok"));
+				return;
+			}
+			// Once connected, two misses in a row before declaring the agent down:
+			// a busy agent (large export, PDF render) can miss one 3-second check.
+			failures += 1;
+			if (!connectedOnce.current || failures >= 2) setStatus((current) => (current === "down" ? current : "down"));
 		};
 		void check();
 		const timer = window.setInterval(check, 3000);
@@ -70,14 +86,15 @@ function useAgentHealth() {
 			window.clearInterval(timer);
 		};
 	}, []);
-	return [status, setStatus] as const;
+	return [status, setStatus, everConnected] as const;
 }
 
 function Shell() {
 	const route = useRoute();
 	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount } = useApp();
 	const confirm = useConfirm();
-	const [agent, setAgent] = useAgentHealth();
+	const [agent, setAgent, everConnected] = useAgentHealth();
+	const [exited, setExited] = useState(false);
 	const page = route.path[0] ?? "process";
 
 	useEffect(() => {
@@ -87,7 +104,10 @@ function Shell() {
 			.catch(() => void 0);
 	}, [agent, setPlatform]);
 
-	if (agent === "down") return <Offline />;
+	// Never unmount the app after a connection drop: designer, drawer and
+	// evaluation screens hold unsaved work. Only a first visit without an agent,
+	// or an explicit Exit, shows the full start-CRATOR page.
+	if (agent === "down" && (!everConnected || exited)) return <Offline />;
 
 	const exit = async () => {
 		const ok = await confirm({
@@ -102,6 +122,7 @@ function Shell() {
 		} catch {
 			/* the agent may close before answering */
 		}
+		setExited(true);
 		setAgent("down");
 	};
 
@@ -180,6 +201,17 @@ function Shell() {
 				</div>
 			</aside>
 			<main className="main">{content}</main>
+			{agent === "down" && (
+				<div className="reconnect-overlay" role="alertdialog" aria-live="assertive" aria-label="Connection lost">
+					<div className="reconnect-card">
+						<span className="spinner" aria-hidden />
+						<div className="col" style={{ gap: 2 }}>
+							<strong>Reconnecting to CRATOR…</strong>
+							<span className="small muted">The local agent stopped answering. Your unsaved work on this page is kept; it continues as soon as CRATOR is back.</span>
+						</div>
+					</div>
+				</div>
+			)}
 			<ToastStack />
 		</div>
 	);
