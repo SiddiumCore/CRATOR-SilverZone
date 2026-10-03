@@ -1,24 +1,100 @@
 # CRATOR macOS parity queue
 
-Status: **No pending macOS parity items**
+Status: **Pending — generic platform (October 2026) needs Mac replication and verification**
 
 This file records shared or Windows-side changes that still need replication
-and verification on a real Apple-silicon Mac. The owner accepted the 17
-September 2026 implementation, and the actual-Mac `v1.1.2` build and final gate
-passed on 17 September 2026. Its durable evidence is recorded in
-`macos/Mac_Progress.md`, `Current_Progress.md`, and the CRATOR knowledge vault.
-
-The subsequent Windows review changed only the Windows PowerShell cleanup and
-documentation: cleanup now protects `macos/dist`, `.app` bundles, runtimes, and
-dependency trees while removing transferred `__MACOSX`/Finder debris. No Mac
-runtime parity work is required for that Windows-only safeguard.
+and verification on a real Apple-silicon Mac. Items stay until the owner accepts
+the actual-Mac verification; then fold the lasting lesson into the knowledge
+vault, update `macos/Mac_Progress.md`, and reset the item.
 
 Never copy the Windows root `gemini_config.json` into a Mac bundle. The Mac seed
 must remain exactly `{"gemini_api_key": ""}`, and credentials must use
 environment variables or the macOS login Keychain.
 
-For each future shared change, add an item below and retain it until the owner
-accepts the corresponding actual-Mac verification.
+Overview of the October work: [[Knowledge/CRATOR/03_Architecture/Generic Platform|Generic Platform]].
+Almost everything is shared Python/TypeScript; the Mac work is packaging,
+process handling and verification.
+
+## CHG-20261003-01 — New runtime dependencies and bundle contents
+
+- Status: Pending Mac replication
+- Windows/shared change: generic engine, drawer, designer, evaluation and ICR modules.
+- Shared files changed: `requirements.txt`, `CRATOR.spec`, `CRATORRunner.spec` (reference for what to bundle).
+- Mac files likely affected: `macos/requirements-macos.txt`, `macos/environment.yml`, `macos/CRATOR-macOS.spec`, `macos/verify_bundle.sh`.
+- Exact symbols/logic to merge:
+  - Add packages: `zxing-cpp>=2.2`, `XlsxWriter>=3.1`, `reportlab>=4.2`, `openpyxl>=3.1`, `pypdfium2>=4.30`; optional `onnxruntime` (local handwriting reader, see CHG-20261003-07).
+  - Spec: `collect_submodules` for `src.generic`, `src.design`, `src.scoring`, `src.drawer`; `collect_data_files('reportlab')`, `collect_data_files('pypdfium2')`, `collect_dynamic_libs('pypdfium2_raw')` (libpdfium.dylib), `collect_dynamic_libs('zxingcpp')`; datas `templates/library/**` (built-ins) and `src/generic/models/**` (ICR models) when present; hidden import `matplotlib.backends.backend_agg`.
+  - Do not exclude anything now used: no new torch/scipy/skimage dependency (`src/tools/train_icr.py` is an offline tool, not bundled).
+- Mac commands and tests:
+  - `python -c "import zxingcpp, xlsxwriter, reportlab, openpyxl, pypdfium2; print('ok')"` inside the bundle's Python (self-test path).
+  - `pytest -q tests/test_generic_api.py tests/test_eval_design_api.py tests/test_drawer_api.py tests/test_calibration.py tests/test_runstore.py`
+- Expected results: all pass; bundle self-test imports succeed; `pypdfium2` renders a page (designer preview, drawer PDF upload).
+- Risks and rollback: missing dylib → PDF upload/preview errors; keep the previous bundle.
+- Completion evidence:
+
+## CHG-20261003-02 — Hybrid process × thread runner in a frozen app
+
+- Status: Pending Mac verification
+- Windows/shared change: `src/generic/runner.py` uses a spawn-context process pool (`plan_parallelism`: ≥4 workers and ≥48 sheets → `min(12, workers//2)` processes × 2 threads); falls back to threads on any pool failure. `main.py` calls `multiprocessing.freeze_support()` in `__main__`.
+- Behavioral contract: identical results for any split; Stop kills every worker.
+- Mac files likely affected: `macos/launcher.py` (`main`, `_run_worker`), `macos/runtime_hook.py`.
+- Exact symbols/logic to merge:
+  - The frozen worker path (`--crator-worker`) must call `multiprocessing.freeze_support()` **before** anything else so spawned pool children (`--multiprocessing-fork` argv) start as children, not as a second app.
+  - `agent/app.py` already starts workers with `start_new_session=True` on darwin and stops them with `os.killpg(proc.pid, …)`; pool children inherit the group, so `killpg` must stop them too — verify no orphan `CRATOR` processes after Stop.
+  - `CRATOR_RUNNER_PROCESSES=0` forces threads only (diagnostic switch).
+- Mac commands and tests: run 1,200 sheets with 8 and 12 workers; press Stop mid-run; `pgrep -fl CRATOR` afterwards.
+- Expected results: rate higher than threads-only; 0 orphan processes; identical CSV for 1 vs 8 workers.
+- Risks and rollback: if spawn misbehaves in the bundle, set `CRATOR_RUNNER_PROCESSES=0` in the launcher environment (threads only, still faster than v1.1.2).
+- Completion evidence:
+
+## CHG-20261003-03 — Template library and user data locations
+
+- Status: Pending Mac verification
+- Windows/shared change: `src/generic/library.py` `user_data_dir()` → `~/Library/Application Support/CRATOR/UserData` on macOS. Holds `templates/`, `drafts/`, `design_assets/`, `print_data/`, `recent_runs.json`.
+- Built-ins: `<resource>/templates/library/<id>`; on Mac `_seed_packaged_resources` copies bundled `templates/**` into `Application Support/CRATOR/resources/templates` (hash-preserving logic unchanged). Built-ins are read-only in the app; edits create user copies.
+- Mac commands and tests: create a template in the drawer and in the designer; quit; update the bundle; confirm user templates survive and built-ins refresh. Duplicate a built-in; delete the copy.
+- Expected results: user templates untouched by updates; built-in changes appear after an update.
+- Risks: a built-in removed in a later version stays in the seeded folder (harmless; consider pruning `library/` entries no longer in the bundle manifest).
+- Completion evidence:
+
+## CHG-20261003-04 — Output contract, run record, Access default off
+
+- Status: Pending Mac verification
+- Windows/shared change: generic runs write `<output>/.crator/` and `<folder>.csv` / `.xlsx`; Access is optional and off by default (owner decision). `src/generic/export.py` calls `src.tools.access_export.export_csv_to_access`, which on Mac must route to the Java/Jackcess backend (`macos/access_export`).
+- Mac commands and tests: run with Access enabled; open the `.accdb` with the Jackcess check used in v1.1.2.
+- Expected results: CSV/XLSX columns `File`, template columns, `Status`, `Review Notes`, `Folder`, `File Path`; Access table has the same columns.
+- Completion evidence:
+
+## CHG-20261003-05 — New UI build and Pages docs
+
+- Status: Pending Mac rebuild
+- Windows/shared change: new React UI (Process, Results review, Evaluate, Templates, Drawer, Designer, Print, Tools, Settings). `web/dist` must be rebuilt and synced to `docs/` for GitHub Pages.
+- Mac commands and tests: `cd web && npm ci && npm run build`; bundle; open every screen in Safari and Chrome; dark mode; window 1280×720.
+- Expected results: no console errors; Safari renders the designer canvas (SVG) and the drawer canvas correctly.
+- Completion evidence:
+
+## CHG-20261003-06 — PDF fonts on macOS (designer and analysis report)
+
+- Status: Pending Mac verification
+- Windows/shared change: `src/design/fonts.py` and `src/scoring/report_pdf.py` fall back to installed TrueType fonts for non-Latin text; Mac candidates include `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`, `Kohinoor.ttc` (Devanagari), `PingFang.ttc`.
+- Mac commands and tests: design a sheet with a Hindi title and a Chinese text element; render the PDF; grade a batch with Hindi names and open the Analysis PDF.
+- Expected results: glyphs render (no boxes); conjunct shaping is limited by reportlab (known).
+- Completion evidence:
+
+## CHG-20261003-07 — Offline ICR and local handwriting reader
+
+- Status: Pending (filled in when the ICR module lands)
+- Windows/shared change: boxed ICR (OpenCV DNN models in `src/generic/models`) runs inside the OMR workers; free-text handwriting can run locally (`engine: "local"`, onnxruntime) instead of Gemini.
+- Mac commands and tests: `pytest -q tests/test_icr_*.py`; process the ICR sample sheet.
+- Completion evidence:
+
+## CHG-20261003-08 — Recommended worker count
+
+- Status: Pending Mac verification
+- Windows/shared change: `agent/cpu_budget.py` recommends `min(max, max(8, min(20, round(0.65 × max))))` (was `min(max, 8)`). Machines with ≤12 logical processors are unchanged; Apple M-series Pro/Max (12–16 cores) may get 8–10.
+- Mac commands and tests: `pytest -q tests/test_cpu_budget.py`; benchmark 8 vs the recommended value on 1,200 sheets.
+- Expected results: recommended value is not slower than 8.
+- Completion evidence:
 
 ## Empty item template
 
