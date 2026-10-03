@@ -247,6 +247,8 @@ def parse_args(argv=None):
 
 
 def template_is_generic(template_path):
+    if not template_path:
+        return False
     try:
         with open(template_path, "r", encoding="utf-8") as handle:
             return "crator" in json.load(handle)
@@ -258,7 +260,9 @@ def entry_point_for_args(args):
     if args["debug"] is True:
         # Disable tracebacks
         sys.tracebacklimit = 0
-    use_generic = (args.get("generic") or template_is_generic(args["template_path"])) and not args.get("setLayout")
+    # Legacy callers (and the OMRChecker test-suite) omit template_path and let
+    # the engine find template.json in the input tree.
+    use_generic = (args.get("generic") or template_is_generic(args.get("template_path"))) and not args.get("setLayout")
     for root in args["input_paths"]:
         if args.get("handwriting_only"):
             from src.generic.handwriting import run_handwriting_extraction
