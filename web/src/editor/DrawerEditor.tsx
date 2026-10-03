@@ -31,6 +31,7 @@ import { TestDialog } from "../components/TestDialog";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
+import { useLeaveGuard } from "../lib/leaveGuard";
 import { EditorCanvas, type Selection } from "./EditorCanvas";
 
 /** Share of the smaller rectangle covered by the intersection of two [x, y, w, h] rectangles. */
@@ -321,15 +322,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return () => window.clearTimeout(timer);
 	}, [document]);
 
-	useEffect(() => {
-		if (!dirty) return;
-		const handler = (event: BeforeUnloadEvent) => {
-			event.preventDefault();
-			event.returnValue = "";
-		};
-		window.addEventListener("beforeunload", handler);
-		return () => window.removeEventListener("beforeunload", handler);
-	}, [dirty]);
+	const { leave: leaveTo, allowNext } = useLeaveGuard(dirty, "Leave without saving?", "Your changes to this template will be lost.");
 
 	const commit = useCallback(
 		(next: TemplateDocument, previous?: TemplateDocument) => {
@@ -587,6 +580,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				const response = await saveDraftTemplate(ordered, draft.info.draftId);
 				setDirty(false);
 				toast("success", "Template saved", response.template.name);
+				allowNext();
 				navigate(`templates/edit/${response.template.id}`, undefined, true);
 			} else if (templateId) {
 				const response = await saveTemplate(ordered, templateId);
@@ -656,14 +650,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return () => window.removeEventListener("keydown", onKey);
 	});
 
-	const leave = async () => {
-		if (dirty) {
-			const ok = await confirm({ title: "Leave without saving?", body: "Your changes to this template will be lost.", confirmLabel: "Leave", danger: true });
-			if (!ok) return;
-		}
-		setDirty(false);
-		navigate("templates");
-	};
+	const leave = () => leaveTo("templates");
 
 	if (loadError) {
 		return (

@@ -10,7 +10,8 @@ import { ResultsTab, type OutputOptions } from "../evaluate/ResultsTab";
 import { answeredCount, maxMarks, num, setNames } from "../evaluate/model";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
-import { Button, EmptyState, IconButton, Notice, Panel, useConfirm } from "../ui";
+import { useLeaveGuard } from "../lib/leaveGuard";
+import { Button, EmptyState, IconButton, Notice, Panel } from "../ui";
 
 type TabKey = "key" | "marking" | "grading" | "results";
 const OUTPUTS_KEY = "crator-eval-outputs";
@@ -104,7 +105,6 @@ function EvaluatePicker() {
 
 function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKey | null }) {
 	const { toast } = useApp();
-	const confirm = useConfirm();
 	const [context, setContext] = useState<EvalContext | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [config, setConfig] = useState<EvalConfig | null>(null);
@@ -118,8 +118,6 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 	const [resultLoading, setResultLoading] = useState(false);
 	const [outputs, setOutputsState] = useState<OutputOptions>(readOutputs);
 	const dirty = Boolean(config) && JSON.stringify(config) !== savedJson;
-	const dirtyRef = useRef(dirty);
-	dirtyRef.current = dirty;
 
 	const setOutputs = (next: OutputOptions) => {
 		setOutputsState(next);
@@ -172,15 +170,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 		return () => window.clearTimeout(timer);
 	}, [config, context, dir]);
 
-	useEffect(() => {
-		const onBeforeUnload = (event: BeforeUnloadEvent) => {
-			if (!dirtyRef.current) return;
-			event.preventDefault();
-			event.returnValue = "";
-		};
-		window.addEventListener("beforeunload", onBeforeUnload);
-		return () => window.removeEventListener("beforeunload", onBeforeUnload);
-	}, []);
+	const { leave: leaveTo } = useLeaveGuard(dirty, "Leave without saving?", "Your answer key and marking changes are not saved yet.");
 
 	const update = useCallback((fn: (current: EvalConfig) => EvalConfig) => setConfig((current) => (current ? fn(current) : current)), []);
 	const bodyRef = useRef<HTMLDivElement>(null);
@@ -232,13 +222,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 		}
 	};
 
-	const leave = async () => {
-		if (dirty) {
-			const ok = await confirm({ title: "Leave without saving?", body: "Your answer key and marking changes are not saved yet.", confirmLabel: "Leave", danger: true, cancelLabel: "Stay" });
-			if (!ok) return;
-		}
-		navigate("evaluate");
-	};
+	const leave = () => leaveTo("evaluate");
 
 	if (loadError) {
 		return (
