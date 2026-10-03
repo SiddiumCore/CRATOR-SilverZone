@@ -42,6 +42,7 @@ process handling and verification.
   - The frozen worker path (`--crator-worker`) must call `multiprocessing.freeze_support()` **before** anything else so spawned pool children (`--multiprocessing-fork` argv) start as children, not as a second app.
   - `agent/app.py` already starts workers with `start_new_session=True` on darwin and stops them with `os.killpg(proc.pid, …)`; pool children inherit the group, so `killpg` must stop them too — verify no orphan `CRATOR` processes after Stop.
   - `CRATOR_RUNNER_PROCESSES=0` forces threads only (diagnostic switch).
+  - The **agent** also spawns child processes now: grading runs in a spawned process (`agent/api_eval.py` → `agent/eval_worker.py`) so big gradings do not slow the API. `agent/run_server.py` calls `multiprocessing.freeze_support()`; on Mac the launcher's agent path (`macos/launcher.py main`) must call it before starting uvicorn. `CRATOR_EVAL_INPROCESS=1` falls back to in-process grading.
 - Mac commands and tests: run 1,200 sheets with 8 and 12 workers; press Stop mid-run; `pgrep -fl CRATOR` afterwards.
 - Expected results: rate higher than threads-only; 0 orphan processes; identical CSV for 1 vs 8 workers.
 - Risks and rollback: if spawn misbehaves in the bundle, set `CRATOR_RUNNER_PROCESSES=0` in the launcher environment (threads only, still faster than v1.1.2).
