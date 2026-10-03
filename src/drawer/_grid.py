@@ -67,12 +67,12 @@ def infer_pitch(
     lo, hi = min_ratio * size, max_ratio * size
     cands = set()
     for i in range(n):
-        for j in range(i + 1, min(n, i + 4)):
+        for j in range(i + 1, min(n, i + 3)):
             d = c[j] - c[i]
-            for k in range(1, 7):
+            for k in range(1, 5):
                 p = d / k
                 if lo <= p <= hi:
-                    cands.add(round(p, 2))
+                    cands.add(round(p * 2.0) / 2.0)  # 0.5 px bins; refined below
     if not cands:
         return None
     w_mean = float(np.mean(w))
@@ -174,24 +174,40 @@ def fit_lattice(
     if inlier.sum() == 0:
         return None
 
-    # Keep the largest connected run of occupied lattice lines (drops stray
-    # blobs one or more empty lines away from the grid).
-    def main_run(index: np.ndarray, ok: np.ndarray, pitch: Optional[float]) -> np.ndarray:
+    # Keep the strongest run of contiguous occupied lattice lines. A whole
+    # empty column/row inside a grid is implausible; such a gap means the
+    # rectangle reached into a neighbouring block (or a label column).
+    def main_run(index: np.ndarray, ok: np.ndarray, pitch: Optional[float], want: Optional[int], centre: Optional[float],
+                 values: np.ndarray) -> np.ndarray:
         if pitch is None:
             return ok
         used = np.unique(index[ok]).astype(int)
         if len(used) <= 1:
             return ok
+        max_gap = 2 if (want is not None and want > len(used)) else 1
         runs: List[List[int]] = [[used[0]]]
         for value in used[1:]:
-            if value - runs[-1][-1] <= 2:  # allow one fully missing line
+            if value - runs[-1][-1] <= max_gap:
                 runs[-1].append(value)
             else:
                 runs.append([value])
-        best_run = max(runs, key=lambda run: (sum(weights[ok & (index == v)].sum() for v in run), len(run)))
+        if len(runs) == 1:
+            return ok
+
+        def score(run: List[int]) -> Tuple[float, float]:
+            sel = ok & (index >= run[0]) & (index <= run[-1])
+            weight = float(weights[sel].sum())
+            closeness = 0.0
+            if centre is not None and sel.any():
+                closeness = -abs(float(np.mean(values[sel])) - centre)
+            return weight, closeness
+
+        best_run = max(runs, key=score)
         return ok & (index >= best_run[0]) & (index <= best_run[-1])
 
-    inlier = main_run(ci, inlier, px) & main_run(ri, inlier, py)
+    rcx = rect[0] + rect[2] / 2.0 if rect else None
+    rcy = rect[1] + rect[3] / 2.0 if rect else None
+    inlier = main_run(ci, inlier, px, cols, rcx, cx) & main_run(ri, inlier, py, rows, rcy, cy)
     if inlier.sum() == 0:
         return None
     ci_in = ci[inlier]

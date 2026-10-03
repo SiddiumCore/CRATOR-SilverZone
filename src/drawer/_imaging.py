@@ -89,6 +89,52 @@ def odd(value: float, minimum: int = 3) -> int:
     return value if value % 2 == 1 else value + 1
 
 
+def normalize_background_u8(lightness: np.ndarray, kernel: int) -> np.ndarray:
+    """uint8 variant of :func:`normalize_background` (faster, same scale)."""
+    height, width = lightness.shape[:2]
+    factor = max(1, int(kernel) // 12)
+    if factor > 1 and min(height, width) // factor >= 8:
+        small = cv2.resize(lightness, (max(1, width // factor), max(1, height // factor)), interpolation=cv2.INTER_AREA)
+    else:
+        factor = 1
+        small = lightness
+    k_small = odd(kernel / factor)
+    background = cv2.dilate(small, cv2.getStructuringElement(cv2.MORPH_RECT, (k_small, k_small)))
+    background = cv2.blur(background, (k_small, k_small))
+    if factor > 1:
+        background = cv2.resize(background, (width, height), interpolation=cv2.INTER_LINEAR)
+    background = np.maximum(background, 16)
+    normalized = cv2.divide(lightness, background, scale=255.0)
+    return _equalize_paper(normalized)
+
+
+def _equalize_paper(normalized: np.ndarray, tile: int = 96) -> np.ndarray:
+    """Second pass: bring the local paper level to ~255 everywhere.
+
+    The max-filter background is biased by bright speckles, leaving paper at
+    245-252 in places; a robust local paper estimate (85th percentile of
+    ~tile-sized blocks of a 4x downscaled copy, where thin print vanishes) is
+    divided out, with the correction limited to 20%.
+    """
+    height, width = normalized.shape[:2]
+    factor = 4
+    if min(height, width) < 4 * factor:
+        return normalized
+    small = cv2.resize(normalized, (max(1, width // factor), max(1, height // factor)), interpolation=cv2.INTER_AREA)
+    sh, sw = small.shape
+    t = max(4, tile // factor)
+    ny, nx = max(1, sh // t), max(1, sw // t)
+    cropped = small[: ny * t, : nx * t] if sh >= t and sw >= t else small
+    if sh >= t and sw >= t:
+        blocks = cropped.reshape(ny, t, nx, t).transpose(0, 2, 1, 3).reshape(ny, nx, t * t)
+        level = np.percentile(blocks, 85, axis=2).astype(np.float32)
+    else:
+        level = np.full((1, 1), float(np.percentile(small, 85)), np.float32)
+    level = np.clip(level, 204.0, 255.0)
+    paper = cv2.resize(level, (width, height), interpolation=cv2.INTER_LINEAR)
+    return cv2.divide(normalized.astype(np.float32), paper, scale=255.0).clip(0, 255).astype(np.uint8)
+
+
 def normalize_background(lightness: np.ndarray, kernel: int) -> np.ndarray:
     """Flatten illumination: divide by a max-filter estimate of the paper.
 

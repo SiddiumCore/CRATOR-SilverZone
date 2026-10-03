@@ -32,6 +32,14 @@ import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
 import { EditorCanvas, type Selection } from "./EditorCanvas";
+
+/** Share of the smaller rectangle covered by the intersection of two [x, y, w, h] rectangles. */
+function overlapShare(a: [number, number, number, number], b: [number, number, number, number]): number {
+	const w = Math.min(a[0] + a[2], b[0] + b[2]) - Math.max(a[0], b[0]);
+	const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
+	if (w <= 0 || h <= 0) return 0;
+	return (w * h) / Math.max(1, Math.min(a[2] * a[3], b[2] * b[3]));
+}
 import { FieldInspector, TemplateSettings, ZoneInspector } from "./Inspector";
 import {
 	blankDocument,
@@ -200,6 +208,7 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 								}}
 								options={[
 									{ value: "markers", label: "Corner markers" },
+									{ value: "page+markers", label: "Photo with markers" },
 									{ value: "page", label: "Page edges" },
 									{ value: "none", label: "Already aligned" },
 								]}
@@ -218,7 +227,9 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 							<p className="small secondary-text">
 								{mode === "markers"
 									? "Best for sheets with printed corner marks (squares, circles or targets). Works with scans and phone photos, even slightly rotated."
-									: mode === "page"
+									: mode === "page+markers"
+										? "For a phone photo of a sheet on a table: finds the paper first, then the corner marks inside it."
+										: mode === "page"
 										? "Uses the paper edge on a dark background. Good for photos of sheets without markers."
 										: "Use when scans are already cropped exactly to the page by the scanner."}
 							</p>
@@ -535,21 +546,31 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const autodetect = async () => {
 		if (!document) return;
 		if (fields.length || zones.length) {
-			const ok = await confirm({ title: "Add detected fields?", body: "CRATOR will add every bubble block, barcode and QR code it finds. Existing items stay; remove duplicates afterwards.", confirmLabel: "Detect and add" });
+			const ok = await confirm({ title: "Add detected fields?", body: "CRATOR adds every bubble block, barcode and QR code it finds that is not already covered by your fields and zones.", confirmLabel: "Detect and add" });
 			if (!ok) return;
 		}
 		setDetecting(true);
 		try {
 			const result = await autodetectPage(source);
-			const newFields = result.fields.map((proposal) => {
-				const field = { ...(proposal as BubbleField), id: newId("f") };
-				delete (field as Proposal).confidence;
-				delete (field as Proposal).detected;
-				return field;
-			});
-			const newZones = result.zones.map((zone) => ({ ...zone, id: newId("z"), autoName: true }) as Zone);
+			// Skip detections that mostly overlap something already on the sheet.
+			const existing = [...fields.map((field) => fieldBounds(field)), ...zones.map((zone) => zone.rect)];
+			const covered = (rect: [number, number, number, number]) => existing.some((other) => overlapShare(rect, other) > 0.4);
+			const newFields = result.fields
+				.filter((proposal) => !covered(fieldBounds(proposal as BubbleField)))
+				.map((proposal) => {
+					const field = { ...(proposal as BubbleField), id: newId("f") };
+					delete (field as Proposal).confidence;
+					delete (field as Proposal).detected;
+					return field;
+				});
+			const newZones = result.zones.filter((zone) => !covered(zone.rect)).map((zone) => ({ ...zone, id: newId("z"), autoName: true }) as Zone);
+			const skipped = result.fields.length + result.zones.length - newFields.length - newZones.length;
 			update((meta) => ({ ...meta, fields: [...meta.fields, ...newFields], zones: renameAutoZones([...meta.zones, ...newZones]) }));
-			toast("success", `Found ${newFields.length} bubble block${newFields.length === 1 ? "" : "s"} and ${newZones.length} code${newZones.length === 1 ? "" : "s"}`, "Check names, types and question numbers in the list on the right.");
+			toast(
+				"success",
+				`Found ${newFields.length} bubble block${newFields.length === 1 ? "" : "s"} and ${newZones.length} code${newZones.length === 1 ? "" : "s"}`,
+				`${skipped ? `${skipped} already on the sheet were left as they are. ` : ""}Check names, types and question numbers in the list on the right.`,
+			);
 		} catch (error) {
 			toast("error", "Auto-detect failed", errorMessage(error));
 		} finally {

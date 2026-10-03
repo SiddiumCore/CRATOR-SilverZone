@@ -17,13 +17,24 @@ Bubble box convention
 ---------------------
 ``bubble`` is the engine reading box (the OMR core averages the pixels of a
 ``bubble``-sized box at every grid position). By default (``box="auto"``) it
-is the printed bubble grown symmetrically into the surrounding blank paper:
-up to 1.5x the printed size, never reaching a neighbouring bubble (pitch - 1)
-and never covering nearby printed labels. This matches production templates
-(Silverzone: printed rings ~32 px, reading box 47 px) and tolerates a few
-pixels of residual misalignment on phone photos. ``box="tight"`` returns the
-printed size; a number is used as an explicit scale. ``printed`` is always
-reported too.
+is the printed bubble grown symmetrically by a margin of up to 22% of its
+size into blank paper: never reaching a neighbouring bubble (pitch - 1) and
+never covering printed labels that repeat along a row/column. This matches
+production templates (Silverzone: printed rings ~33 px, reading box 47 px)
+and tolerates a few pixels of residual misalignment on phone photos.
+``box="tight"`` returns the printed size; a number is an explicit scale.
+``printed`` (measured outline size) is always reported too.
+
+Robustness
+----------
+* Ring outlines are told apart from printed glyphs and label boxes by
+  annulus structure (centred hole), constant stroke width, outline shape and
+  a rings-first size consensus; filled marks must match the rings' shape.
+* Missing edge rows/columns (outlines merged with a printed line, too faint
+  to close) are recovered by template correlation with the confirmed
+  bubbles (grid completion inside the user's rectangle).
+* Sheets without usable outlines (washed-out boxes, "[A]" brackets) fall
+  back to a lattice of the printed option glyphs plus filled marks.
 """
 
 from __future__ import annotations
@@ -38,14 +49,16 @@ import numpy as np
 
 from src.drawer import _detect
 from src.drawer._detect import Candidate
-from src.drawer._grid import cluster_1d, fit_lattice, infer_pitch
+from src.drawer._grid import cluster_1d, fit_lattice
 from src.drawer._imaging import DrawerError, clamp_rect, odd, parse_rect
 
 LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)]
 DIGITS = [str(digit) for digit in range(10)]
 MATRIX_VALUES = ["P", "Q", "R", "S", "T"]
 
-BOX_MAX_SCALE = 1.5
+# Reading-box margin around the printed bubble, as a fraction of its size
+# (0.22 -> box ~1.44x the printed outline when the paper around it is blank).
+BOX_MARGIN = 0.22
 
 
 class NoBubblesFound(DrawerError):
@@ -60,24 +73,30 @@ class NoBubblesFound(DrawerError):
 class _Detection:
     """Candidates plus the flattened region they were measured on."""
 
-    def __init__(self, cands: List[Candidate], fill: np.ndarray, norm: np.ndarray, offset: Tuple[int, int]):
+    def __init__(self, cands: List[Candidate], fill: np.ndarray, norm: np.ndarray, offset: Tuple[int, int],
+                 paper: float = 255.0):
         self.cands = cands
         self.fill = fill
-        self.norm = norm
+        self.norm = norm  # flattened, lightly smoothed uint8 region
         self.offset = offset
+        self.paper = paper
+        self._ink: Optional[np.ndarray] = None
 
 
 def _extract(image: np.ndarray, rect: Optional[Tuple[float, float, float, float]], page_mode: bool) -> _Detection:
     height, width = image.shape[:2]
+    page_max = float(max(width, height))
     if rect is not None:
         x0, y0, x1, y1 = clamp_rect(rect, width, height)
         if x1 - x0 < 4 or y1 - y0 < 4:
             raise DrawerError("Rectangle is outside the page or too small")
         lim = float(min(x1 - x0, y1 - y0))
-        max_size = max(10.0, min(lim * 1.05, 0.3 * max(width, height)))
-        pad = min(0.55 * max_size, 0.1 * max(width, height)) + 4.0
+        # A bubble is never larger than the rectangle, nor than ~1/8 of the
+        # page (small pages from cropped samples still allow big bubbles).
+        max_size = max(10.0, min(lim * 1.05, max(0.12 * page_max, 60.0)))
+        pad = min(0.55 * max_size, 0.3 * lim) + 4.0
         region = clamp_rect((x0 - pad, y0 - pad, (x1 - x0) + 2 * pad, (y1 - y0) + 2 * pad), width, height)
-        kernel = odd(max(25.0, 1.3 * max_size))
+        kernel = odd(max(25.0, 1.25 * max_size))
         min_size = 5.0
         dense = True
     else:
@@ -86,13 +105,13 @@ def _extract(image: np.ndarray, rect: Optional[Tuple[float, float, float, float]
         kernel = odd(max(25.0, 1.2 * max_size))
         min_size = max(5.0, 0.0035 * min(width, height))
         dense = False
-    cands, norm, offset = _detect.extract_candidates(image, region, min_size, max_size, kernel, dense)
-    fill = _detect.fill_scores(norm, offset, cands)
-    return _Detection(cands, fill, norm, offset)
+    cands, norm, offset, paper = _detect.extract_candidates(image, region, min_size, max_size, kernel, dense)
+    fill = _detect.fill_scores(norm, offset, cands, paper)
+    return _Detection(cands, fill, norm, offset, paper)
 
 
 def _weights(cands: Sequence[Candidate]) -> np.ndarray:
-    factor = {"ring": 1.0, "solid": 0.55, "hough": 0.5}
+    factor = {"ring": 1.0, "solid": 0.35, "hough": 0.5}
     return np.array([max(c.quality, 0.02) ** 1.5 * factor.get(c.kind, 0.5) for c in cands])
 
 
@@ -101,7 +120,14 @@ def _consensus(
     fill: np.ndarray,
     rect: Optional[Tuple[float, float, float, float]] = None,
 ) -> Tuple[List[int], Optional[Tuple[float, float]]]:
-    """Pick the dominant bubble size/shape; reject letters, boxes, numbers."""
+    """Pick the dominant bubble outline; reject letters, digits, label boxes.
+
+    Rings first: the reference size/shape comes from the largest consistent
+    set of clean ring outlines (similar size, aspect, hole ratio, constant
+    stroke). Filled blobs are admitted only when they match that reference.
+    Only when there are no ring outlines at all (every bubble filled) do the
+    solid blobs decide.
+    """
     n = len(cands)
     if n == 0:
         return [], None
@@ -111,24 +137,32 @@ def _consensus(
     log_size = np.log(size)
     log_aspect = np.log(w / h)
     is_solid = np.array([c.kind == "solid" for c in cands])
+    hole = np.array([c.hole_ratio for c in cands])
+    uniform = np.array([c.uniformity for c in cands])
+    clean_ring = (~is_solid) & (uniform >= 0.45)
+    pool = clean_ring if clean_ring.any() else np.ones(n, dtype=bool)
     weight = _weights(cands) * np.sqrt(size / np.median(size))
+    weight = np.where(pool, weight, 0.0)
     diff = log_size[None, :] - log_size[:, None]  # log(s_j / s_i)
-    compat = np.where(
-        is_solid[None, :],
-        (diff > -0.18) & (diff < 0.36),
-        np.abs(diff) < 0.16,
-    ) & (np.abs(log_aspect[None, :] - log_aspect[:, None]) < 0.25)
+    compat = (
+        (np.abs(diff) < 0.16)
+        & (np.abs(log_aspect[None, :] - log_aspect[:, None]) < 0.25)
+        & np.where(clean_ring[None, :] & clean_ring[:, None], np.abs(hole[None, :] - hole[:, None]) < 0.22, True)
+    )
     support = compat.astype(np.float64) @ weight
+    support = np.where(pool, support, -1.0)
     if rect is not None and n > 1:
         rx, ry, rw, rh = rect
         rcx, rcy = rx + rw / 2.0, ry + rh / 2.0
         half_diag = 0.5 * math.hypot(rw, rh)
         cx = np.array([c.cx for c in cands])
         cy = np.array([c.cy for c in cands])
-        factors = np.zeros(n)
+        factors = np.ones(n)
         for i in range(n):
-            members = compat[i]
-            mw = weight[members]
+            if not pool[i]:
+                continue
+            members = compat[i] & pool
+            mw = weight[members] + 1e-9
             mx = float(np.average(cx[members], weights=mw))
             my = float(np.average(cy[members], weights=mw))
             ext_x0 = float((cx[members] - w[members] / 2).min())
@@ -140,13 +174,13 @@ def _consensus(
             coverage = ox * oy / max(rw * rh, 1.0)
             centrality = math.hypot(mx - rcx, my - rcy) / max(half_diag, 1.0)
             factors[i] = (0.4 + coverage) * max(0.1, 1.2 - centrality)
-        support = support * factors
+        support = np.where(support > 0, support * factors, support)
     best = int(np.argmax(support))
-    members = np.flatnonzero(compat[best])
-    rings = [i for i in members if cands[i].kind != "solid"]
-    ref_set = rings if len(rings) >= max(1, 0.25 * len(members)) else list(members)
-    ref_w = float(np.median(w[ref_set]))
-    ref_h = float(np.median(h[ref_set]))
+    members = [i for i in np.flatnonzero(compat[best]) if pool[i]]
+    ref_w = float(np.median(w[members]))
+    ref_h = float(np.median(h[members]))
+    ref_rings = [i for i in members if not is_solid[i]]
+    ref_hole = float(np.median(hole[ref_rings])) if ref_rings else None
     keep: List[int] = []
     for i in range(n):
         lw, lh = math.log(w[i] / ref_w), math.log(h[i] / ref_h)
@@ -154,19 +188,31 @@ def _consensus(
             ok = -0.2 < lw < 0.42 and -0.2 < lh < 0.42 and cands[i].quality >= 0.3
         else:
             ok = abs(lw) < 0.2 and abs(lh) < 0.2
+            if ok and cands[i].kind == "ring":
+                # Constant-stroke outline required. (The hole ratio itself is
+                # not used here: crossed / hashed bubbles have small holes.)
+                ok = cands[i].uniformity >= 0.3
         if ok:
             keep.append(i)
-    # Shape consistency among outlines (a square write-in box near round
-    # bubbles, or round letters near square bubbles).
+    # Shape consistency with the dominant outlines: a square write-in box or
+    # a filled square label ("Q") near round bubbles, round letters near
+    # square bubbles. A filled bubble keeps the outline's shape (extent).
     ring_keep = [i for i in keep if cands[i].kind == "ring"]
-    if len(ring_keep) >= 3:
+    if len(ring_keep) >= 2:
         med_extent = float(np.median([cands[i].extent for i in ring_keep]))
         med_circ = float(np.median([cands[i].circularity for i in ring_keep]))
-        keep = [
-            i for i in keep
-            if cands[i].kind != "ring"
-            or (abs(cands[i].extent - med_extent) <= 0.12 and cands[i].circularity >= med_circ - 0.22)
-        ]
+        filtered = []
+        for i in keep:
+            c = cands[i]
+            if c.kind == "ring":
+                ok = abs(c.extent - med_extent) <= 0.12 and c.circularity >= med_circ - 0.22
+            elif c.kind == "solid":
+                ok = abs(c.extent - med_extent) <= 0.13 or (len(ring_keep) < 3 and abs(c.extent - med_extent) <= 0.16)
+            else:
+                ok = True
+            if ok:
+                filtered.append(i)
+        keep = filtered
     return keep, (ref_w, ref_h)
 
 
@@ -210,8 +256,8 @@ def _detect_in_rect(image: np.ndarray, rect: Tuple[float, float, float, float]) 
         if extra:
             merged = det.cands + extra
             merged = _detect._nms(merged)
-            fill = _detect.fill_scores(det.norm, det.offset, merged)
-            det = _Detection(merged, fill, det.norm, det.offset)
+            fill = _detect.fill_scores(det.norm, det.offset, merged, det.paper)
+            det = _Detection(merged, fill, det.norm, det.offset, det.paper)
             inside = [
                 i for i, c in enumerate(det.cands)
                 if rx <= c.cx <= rx + rw and ry <= c.cy <= ry + rh and c.quality >= 0.2
@@ -299,17 +345,20 @@ def _measure_printed(norm: np.ndarray, offset: Tuple[int, int], centres: np.ndar
 
         def edge(direction: int) -> Optional[float]:
             seg = prof[mid::direction] if direction > 0 else prof[mid::-1]
-            # darkest point of the outline on this side (outer half of radius)
-            start = int(0.25 * approx)
-            if start >= len(seg) - 2:
+            # The outline's dark core lies near the radius (~0.5x size); only
+            # search there so nearby print (box lines, labels) is ignored.
+            start = int(0.3 * approx)
+            stop = min(len(seg) - 1, int(math.ceil(0.62 * approx)) + 1)
+            if start >= stop:
                 return None
-            k = start + int(np.argmin(seg[start:]))
+            k = start + int(np.argmin(seg[start:stop]))
             dark = float(seg[k])
             if paper - dark < 8:
                 return None
             level = (paper + dark) / 2.0
-            for j in range(k, len(seg) - 1):
-                if seg[j] <= level < seg[j + 1] or seg[j + 1] >= level:
+            limit = min(len(seg) - 1, k + int(math.ceil(0.2 * approx)) + 1)
+            for j in range(k, limit):
+                if seg[j + 1] >= level:
                     a, b = seg[j], seg[j + 1]
                     t = 0.0 if b == a else (level - a) / (b - a)
                     return j + min(max(t, 0.0), 1.0)
@@ -328,12 +377,13 @@ def _measure_printed(norm: np.ndarray, offset: Tuple[int, int], centres: np.ndar
     return out_w, out_h
 
 
-def _ink_mask(norm: np.ndarray) -> np.ndarray:
-    paper, _ = _detect.paper_stats(norm)
-    return (norm < paper - 40.0).astype(np.uint8)
+def _ink_mask(det: _Detection) -> np.ndarray:
+    if det._ink is None:
+        det._ink = (det.norm < det.paper - 40.0).astype(np.uint8)
+    return det._ink
 
 
-def _clear_scale(
+def _clear_margin(
     mask: np.ndarray,
     offset: Tuple[int, int],
     centres: np.ndarray,
@@ -341,58 +391,83 @@ def _clear_scale(
     cols: int,
     pw: float,
     ph: float,
-    s_max: float,
+    k_max: float,
 ) -> float:
-    """Largest box scale (<= s_max) whose border stays on blank paper."""
-    if s_max <= 1.0 or len(centres) == 0:
-        return 1.0
+    """Largest symmetric margin (<= k_max px) whose border stays on blank paper.
+
+    Printed structure (labels, numbers, box lines) repeats along a whole
+    column/row of bubbles while student marks do not, so each side's ink is
+    summarised by the median across the repeating direction.
+    """
+    if k_max <= 0 or len(centres) == 0:
+        return 0.0
+    # Work on the block's own neighbourhood only.
+    reach_x = pw / 2.0 + k_max + 3
+    reach_y = ph / 2.0 + k_max + 3
+    full_h, full_w = mask.shape
+    cx0 = int(max(0, math.floor(centres[:, 0].min() - offset[0] - reach_x)))
+    cy0 = int(max(0, math.floor(centres[:, 1].min() - offset[1] - reach_y)))
+    cx1 = int(min(full_w, math.ceil(centres[:, 0].max() - offset[0] + reach_x) + 1))
+    cy1 = int(min(full_h, math.ceil(centres[:, 1].max() - offset[1] + reach_y) + 1))
+    if cx1 <= cx0 or cy1 <= cy0:
+        return 0.0
+    mask = mask[cy0:cy1, cx0:cx1]
+    offset = (offset[0] + cx0, offset[1] + cy0)
     height, width = mask.shape
-    max_k = int(math.floor((s_max * min(pw, ph) - min(pw, ph)) / 2.0))
-    if max_k <= 0:
-        return 1.0
-    grid = centres.reshape(rows, cols, 2)
-    best_k = max_k
-    for k in range(2, max_k + 1):
+    # Cumulative sums along each axis: a 1-px strip sum is two lookups.
+    col_cum = np.vstack([np.zeros((1, width), np.int32), np.cumsum(mask, axis=0, dtype=np.int32)])
+    row_cum = np.hstack([np.zeros((height, 1), np.int32), np.cumsum(mask, axis=1, dtype=np.int32)])
+    gx = centres[:, 0].reshape(rows, cols) - offset[0]
+    gy = centres[:, 1].reshape(rows, cols) - offset[1]
+
+    def vertical(xs: np.ndarray, ya: np.ndarray, yb: np.ndarray) -> np.ndarray:
+        inside = (xs >= 0) & (xs < width)
+        xi = np.clip(xs, 0, width - 1)
+        ya = np.clip(ya, 0, height)
+        yb = np.clip(yb, 0, height)
+        sums = col_cum[yb, xi] - col_cum[ya, xi]
+        return np.where(inside, sums / np.maximum(yb - ya, 1), 1.0)
+
+    def horizontal(ys: np.ndarray, xa: np.ndarray, xb: np.ndarray) -> np.ndarray:
+        inside = (ys >= 0) & (ys < height)
+        yi = np.clip(ys, 0, height - 1)
+        xa = np.clip(xa, 0, width)
+        xb = np.clip(xb, 0, width)
+        sums = row_cum[yi, xb] - row_cum[yi, xa]
+        return np.where(inside, sums / np.maximum(xb - xa, 1), 1.0)
+
+    best_k = k_max
+    for k in range(2, int(math.ceil(k_max)) + 1):
         hw = pw / 2.0 + k
         hh = ph / 2.0 + k
-        blocked = False
-        side_vals = {}
-        for side in ("left", "right", "top", "bottom"):
-            vals = np.zeros((rows, cols))
-            for r in range(rows):
-                for c in range(cols):
-                    x, y = grid[r, c, 0] - offset[0], grid[r, c, 1] - offset[1]
-                    if side in ("left", "right"):
-                        xi = int(round(x - hw if side == "left" else x + hw))
-                        ya, yb = int(round(y - hh)), int(round(y + hh)) + 1
-                        if xi < 0 or xi >= width:
-                            vals[r, c] = 1.0
-                            continue
-                        strip = mask[max(0, ya) : min(height, yb), xi]
-                    else:
-                        yi = int(round(y - hh if side == "top" else y + hh))
-                        xa, xb = int(round(x - hw)), int(round(x + hw)) + 1
-                        if yi < 0 or yi >= height:
-                            vals[r, c] = 1.0
-                            continue
-                        strip = mask[yi, max(0, xa) : min(width, xb)]
-                    vals[r, c] = float(strip.mean()) if strip.size else 1.0
-            side_vals[side] = vals
-        # Printed structure repeats along a whole column/row; student marks
-        # do not. Use medians across the repeating direction.
-        if np.median(side_vals["left"], axis=0).max() > 0.12:
-            blocked = True
-        if np.median(side_vals["right"], axis=0).max() > 0.12:
-            blocked = True
-        if np.median(side_vals["top"], axis=1).max() > 0.12:
-            blocked = True
-        if np.median(side_vals["bottom"], axis=1).max() > 0.12:
-            blocked = True
+        ya = np.round(gy - hh).astype(int)
+        yb = np.round(gy + hh).astype(int) + 1
+        xa = np.round(gx - hw).astype(int)
+        xb = np.round(gx + hw).astype(int) + 1
+        left = vertical(np.round(gx - hw).astype(int), ya, yb)
+        right = vertical(np.round(gx + hw).astype(int), ya, yb)
+        top = horizontal(np.round(gy - hh).astype(int), xa, xb)
+        bottom = horizontal(np.round(gy + hh).astype(int), xa, xb)
+        blocked = (
+            np.median(left, axis=0).max() > 0.12
+            or np.median(right, axis=0).max() > 0.12
+            or np.median(top, axis=1).max() > 0.12
+            or np.median(bottom, axis=1).max() > 0.12
+        )
         if blocked:
-            best_k = k - 2  # one pixel of safety margin
+            best_k = min(best_k, float(k - 2))  # one pixel of safety margin
             break
-    best_k = max(0, best_k)
-    return 1.0 + 2.0 * best_k / min(pw, ph)
+    return max(0.0, best_k)
+
+
+def _margin_limit(pw: float, ph: float, px: Optional[float], py: Optional[float]) -> float:
+    """Geometric cap of the reading-box margin (px per side)."""
+    k = BOX_MARGIN * min(pw, ph)
+    if px:
+        k = min(k, (px - 1.0 - pw) / 2.0)
+    if py:
+        k = min(k, (py - 1.0 - ph) / 2.0)
+    return max(0.0, k)
 
 
 def _engine_box(
@@ -403,20 +478,16 @@ def _engine_box(
     box: Union[str, float],
     clear: Optional[float] = None,
 ) -> Tuple[int, int]:
+    """Engine reading box from the printed size (see module docstring)."""
     if isinstance(box, (int, float)) and not isinstance(box, bool):
-        scale = float(box)
-    elif box == "tight":
-        scale = 1.0
-    else:
-        scale = BOX_MAX_SCALE
-        if px:
-            scale = min(scale, (px - 1.0) / pw)
-        if py:
-            scale = min(scale, (py - 1.0) / ph)
-        if clear is not None:
-            scale = min(scale, clear)
-        scale = max(1.0, scale)
-    return max(2, int(round(pw * scale))), max(2, int(round(ph * scale)))
+        scale = max(0.2, float(box))
+        return max(2, int(round(pw * scale))), max(2, int(round(ph * scale)))
+    if box == "tight":
+        return max(2, int(round(pw))), max(2, int(round(ph)))
+    k = _margin_limit(pw, ph, px, py)
+    if clear is not None:
+        k = min(k, clear)
+    return max(2, int(round(pw + 2.0 * k))), max(2, int(round(ph + 2.0 * k)))
 
 
 def _fit(
@@ -427,6 +498,7 @@ def _fit(
     cols: Optional[int],
     box: Union[str, float],
     use_image: bool = True,
+    printed_override: Optional[Tuple[float, float]] = None,
 ) -> Optional[Dict[str, Any]]:
     cands = [det.cands[i] for i in keep]
     if not cands:
@@ -439,6 +511,9 @@ def _fit(
     ref = rings if len(rings) >= 1 else list(range(len(cands)))
     size_w = float(np.median([cands[i].w for i in ref]))
     size_h = float(np.median([cands[i].h for i in ref]))
+    if printed_override is not None:
+        # Glyph lattices: the cell (not the small glyph) sets the scale.
+        size_w, size_h = max(size_w, printed_override[0]), max(size_h, printed_override[1])
     lattice = fit_lattice(cx, cy, weights, size_w, size_h, rect, rows, cols)
     if lattice is None:
         return None
@@ -448,22 +523,31 @@ def _fit(
     # Printed size: sub-pixel from averaged profiles of clean outlines.
     clean = [i for i in rings if inlier[i]]
     pw, ph = size_w, size_h
-    if use_image and clean:
+    if printed_override is not None:
+        pw, ph = printed_override
+    elif use_image and clean:
         pts = np.array([[cx[i], cy[i]] for i in clean])
         pw, ph = _measure_printed(det.norm, det.offset, pts, size_w, size_h)
+    x0_l, y0_l = lattice["x0"], lattice["y0"]
+    row_idx = lattice["row"].copy()
+    col_idx = lattice["col"].copy()
+    if use_image and rect is not None and rows is None and cols is None and (px or py) and printed_override is None:
+        template_points = [(cx[i], cy[i]) for i in clean]
+        x0_l, y0_l, n_rows, n_cols, add_top, add_left = _complete_grid(
+            det, rect, x0_l, y0_l, px, py, n_rows, n_cols, pw, ph, template_points
+        )
+        row_idx = np.where(inlier, row_idx + add_top, -1)
+        col_idx = np.where(inlier, col_idx + add_left, -1)
+    lattice = dict(lattice, x0=x0_l, y0=y0_l, row=row_idx, col=col_idx)
     centres = np.array(
-        [[lattice["x0"] + c * (px or 0.0), lattice["y0"] + r * (py or 0.0)] for r in range(n_rows) for c in range(n_cols)]
+        [[x0_l + c * (px or 0.0), y0_l + r * (py or 0.0)] for r in range(n_rows) for c in range(n_cols)]
     )
     clear = None
     if use_image and box == "auto":
-        s_max = BOX_MAX_SCALE
-        if px:
-            s_max = min(s_max, (px - 1.0) / pw)
-        if py:
-            s_max = min(s_max, (py - 1.0) / ph)
-        clear = _clear_scale(_ink_mask(det.norm), det.offset, centres, n_rows, n_cols, pw, ph, s_max)
+        k_max = _margin_limit(pw, ph, px, py)
+        clear = _clear_margin(_ink_mask(det), det.offset, centres, n_rows, n_cols, pw, ph, k_max)
     bw, bh = _engine_box(pw, ph, px, py, box, clear)
-    origin = [int(round(lattice["x0"] - bw / 2.0)), int(round(lattice["y0"] - bh / 2.0))]
+    origin = [int(round(x0_l - bw / 2.0)), int(round(y0_l - bh / 2.0))]
     occupied = set()
     for i in np.flatnonzero(inlier):
         occupied.add((int(lattice["row"][i]), int(lattice["col"][i])))
@@ -494,6 +578,90 @@ def _fit(
         "_inlier": [keep[i] for i in np.flatnonzero(inlier)],
         "_cells": [(int(lattice["row"][i]), int(lattice["col"][i]), keep[i]) for i in np.flatnonzero(inlier)],
     }
+
+
+def _cell_patch(norm: np.ndarray, offset: Tuple[int, int], cx: float, cy: float, half_w: float, half_h: float,
+                size: int = 20) -> Optional[np.ndarray]:
+    height, width = norm.shape
+    x, y = cx - offset[0], cy - offset[1]
+    xa, xb = int(round(x - half_w)), int(round(x + half_w)) + 1
+    ya, yb = int(round(y - half_h)), int(round(y + half_h)) + 1
+    if xa < 0 or ya < 0 or xb > width or yb > height or xb - xa < 4 or yb - ya < 4:
+        return None
+    patch = cv2.resize(norm[ya:yb, xa:xb], (size, size), interpolation=cv2.INTER_AREA).astype(np.float64)
+    patch -= patch.mean()
+    n = np.linalg.norm(patch)
+    return patch / n if n > 1e-6 else None
+
+
+def _complete_grid(
+    det: _Detection,
+    rect: Tuple[float, float, float, float],
+    x0: float, y0: float, px: Optional[float], py: Optional[float],
+    n_rows: int, n_cols: int, pw: float, ph: float,
+    template_points: Sequence[Tuple[float, float]],
+) -> Tuple[float, float, int, int, int, int]:
+    """Extend the lattice by edge rows/columns that look like its bubbles.
+
+    Outlines touching a printed line (box borders) or too faint to close are
+    missed by the component analysis; when the predicted cells of an edge
+    line inside the rectangle match the appearance of the confirmed bubbles
+    (normalised correlation with their mean patch), the line is added.
+    Returns (x0, y0, rows, cols, added_top, added_left).
+    """
+    half_w, half_h = 0.65 * pw, 0.65 * ph
+    patches = [p for p in (_cell_patch(det.norm, det.offset, x, y, half_w, half_h) for x, y in template_points)
+               if p is not None]
+    if len(patches) < 3:
+        return x0, y0, n_rows, n_cols, 0, 0
+    template = np.mean(np.stack(patches), axis=0)
+    template /= np.linalg.norm(template) + 1e-9
+    own = [float(np.sum(p * template)) for p in patches]
+    # Real (degraded) bubbles score ~0.5-0.9 against the template, paper,
+    # letters and label digits ~0-0.3.
+    accept = max(0.45, min(0.55, float(np.median(own)) - 0.3))
+    rx, ry, rw, rh = rect
+    added_top = added_left = 0
+
+    def line_score(points: List[Tuple[float, float]]) -> Optional[float]:
+        if not points or any(not (rx <= x <= rx + rw and ry <= y <= ry + rh) for x, y in points):
+            return None
+        scores = []
+        for x, y in points:
+            p = _cell_patch(det.norm, det.offset, x, y, half_w, half_h)
+            scores.append(-1.0 if p is None else float(np.sum(p * template)))
+        scores = np.array(scores)
+        if np.median(scores) >= accept and np.mean(scores >= accept - 0.1) >= 0.6:
+            return float(np.median(scores))
+        return None
+
+    for _ in range(4):
+        changed = False
+        if py:
+            top = [(x0 + c * (px or 0.0), y0 - py) for c in range(n_cols)]
+            bottom = [(x0 + c * (px or 0.0), y0 + n_rows * py) for c in range(n_cols)]
+            if line_score(bottom) is not None:
+                n_rows += 1
+                changed = True
+            elif line_score(top) is not None:
+                y0 -= py
+                n_rows += 1
+                added_top += 1
+                changed = True
+        if px:
+            left = [(x0 - px, y0 + r * (py or 0.0)) for r in range(n_rows)]
+            right = [(x0 + n_cols * px, y0 + r * (py or 0.0)) for r in range(n_rows)]
+            if line_score(right) is not None:
+                n_cols += 1
+                changed = True
+            elif line_score(left) is not None:
+                x0 -= px
+                n_cols += 1
+                added_left += 1
+                changed = True
+        if not changed:
+            break
+    return x0, y0, n_rows, n_cols, added_top, added_left
 
 
 def _public_fit(fit: Dict[str, Any]) -> Dict[str, Any]:
@@ -543,13 +711,14 @@ def fit_grid(
         region = clamp_rect((min(xs) - margin, min(ys) - margin, max(xs) - min(xs) + 2 * margin,
                              max(ys) - min(ys) + 2 * margin), width, height)
         kernel = odd(max(25.0, 1.3 * margin))
-        bx0, by0 = max(0, region[0] - kernel), max(0, region[1] - kernel)
-        bx1, by1 = min(width, region[2] + kernel), min(height, region[3] + kernel)
+        context = kernel // 2 + 2
+        bx0, by0 = max(0, region[0] - context), max(0, region[1] - context)
+        bx1, by1 = min(width, region[2] + context), min(height, region[3] + context)
         flat = _detect.flatten(image[by0:by1, bx0:bx1], kernel)
-        norm = cv2.GaussianBlur(
-            np.ascontiguousarray(flat[region[1] - by0 : region[3] - by0, region[0] - bx0 : region[2] - bx0]), (0, 0), 0.9
-        )
-        det = _Detection(cands, fill, norm, (region[0], region[1]))
+        raw = np.ascontiguousarray(flat[region[1] - by0 : region[3] - by0, region[0] - bx0 : region[2] - bx0])
+        norm = cv2.GaussianBlur(raw, (0, 0), 0.9)
+        paper, _ = _detect.paper_stats(raw)
+        det = _Detection(cands, fill, norm, (region[0], region[1]), paper)
         fit = _fit(det, list(range(len(cands))), rect_t, rows, cols, box, use_image=True)
     else:
         det = _Detection(cands, fill, np.zeros((1, 1), np.float32), (0, 0))
@@ -597,15 +766,13 @@ def _glyph_axis(det: _Detection, fit: Dict[str, Any]) -> Optional[str]:
     if len(patches) < max(4, 0.4 * rows * cols):
         return None
     keys = list(patches)
-    same_row, same_col = [], []
-    for a in range(len(keys)):
-        for b in range(a + 1, len(keys)):
-            (r1, c1), (r2, c2) = keys[a], keys[b]
-            sim = float(np.sum(patches[keys[a]] * patches[keys[b]]))
-            if r1 == r2:
-                same_row.append(sim)
-            elif c1 == c2:
-                same_col.append(sim)
+    stack = np.stack([patches[k].reshape(-1) for k in keys])
+    sims = stack @ stack.T
+    r_idx = np.array([k[0] for k in keys])
+    c_idx = np.array([k[1] for k in keys])
+    upper = np.triu(np.ones_like(sims, dtype=bool), 1)
+    same_row = sims[upper & (r_idx[:, None] == r_idx[None, :])]
+    same_col = sims[upper & (c_idx[:, None] == c_idx[None, :]) & (r_idx[:, None] != r_idx[None, :])]
     if len(same_row) < 2 or len(same_col) < 2:
         return None
     row_sim, col_sim = float(np.mean(same_row)), float(np.mean(same_col))
@@ -772,6 +939,168 @@ def _clip_field_to_page(field: Dict[str, Any], width: int, height: int) -> None:
     field["origin"] = [max(0, x), max(0, y)]
 
 
+def _ring_evidence(det: _Detection, idx: Sequence[int]) -> int:
+    """Number of genuine thin printed outlines (not letters with holes)."""
+    count = 0
+    for i in idx:
+        c = det.cands[i]
+        if c.kind == "ring" and c.uniformity >= 0.6 and c.hole_ratio >= 0.45 and c.circularity >= 0.75:
+            count += 1
+    return count
+
+
+def _glyph_patch(norm: np.ndarray, cand: Candidate, offset: Tuple[int, int]) -> Optional[np.ndarray]:
+    height, width = norm.shape
+    x, y = cand.cx - offset[0], cand.cy - offset[1]
+    xa, xb = int(round(x - cand.w / 2)), int(round(x + cand.w / 2)) + 1
+    ya, yb = int(round(y - cand.h / 2)), int(round(y + cand.h / 2)) + 1
+    if xa < 0 or ya < 0 or xb > width or yb > height or xb - xa < 3 or yb - ya < 3:
+        return None
+    patch = cv2.resize(norm[ya:yb, xa:xb], (12, 12), interpolation=cv2.INTER_AREA).astype(np.float64)
+    patch -= patch.mean()
+    n = np.linalg.norm(patch)
+    return patch / n if n > 1e-6 else None
+
+
+def _glyph_fallback(
+    det: _Detection,
+    rect: Tuple[float, float, float, float],
+    rows: Optional[int],
+    cols: Optional[int],
+    box: Union[str, float],
+) -> Optional[Tuple[Dict[str, Any], _Detection]]:
+    """Grid from printed option glyphs + filled marks.
+
+    For sheets whose bubble outlines are invisible (washed-out boxes around
+    letters) or not closed (bracket "[A]" bubbles): each cell still carries a
+    printed glyph (merged with its brackets by a small horizontal closing)
+    or a filled mark. Label columns/rows (question numbers) are dropped
+    because, unlike option glyphs, they do not repeat along the lattice line.
+    """
+    norm, offset, paper = det.norm, det.offset, det.paper
+    rx, ry, rw, rh = rect
+    for depth in (45.0, 25.0):  # normal print first, then faint grey print
+        result = _glyph_lattice(det, rect, rows, cols, box, depth)
+        if result is not None:
+            return result
+    return None
+
+
+def _glyph_lattice(
+    det: _Detection,
+    rect: Tuple[float, float, float, float],
+    rows: Optional[int],
+    cols: Optional[int],
+    box: Union[str, float],
+    depth: float,
+) -> Optional[Tuple[Dict[str, Any], _Detection]]:
+    norm, offset, paper = det.norm, det.offset, det.paper
+    rx, ry, rw, rh = rect
+    ink = (norm < paper - depth).astype(np.uint8)
+    n, labels, stats, cents = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if n <= 2:
+        return None
+    hs = stats[1:, cv2.CC_STAT_HEIGHT].astype(np.float64)
+    ws = stats[1:, cv2.CC_STAT_WIDTH].astype(np.float64)
+    plausible = (hs >= 6) & (hs <= 0.6 * min(rw, rh)) & (ws >= 2)
+    if plausible.sum() < 3:
+        return None
+    glyph_h = float(np.median(hs[plausible]))
+    # Merge a letter with its brackets / box remnants (1-3 px away).
+    k = max(3, int(round(0.4 * glyph_h)))
+    merged = cv2.morphologyEx(ink, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (k, 1)))
+    n, labels, stats, cents = cv2.connectedComponentsWithStats(merged, connectivity=8)
+    blobs: List[Candidate] = []
+    for i in range(1, n):
+        x, y, w, h, area = (int(v) for v in stats[i])
+        cx, cy = x + w / 2.0 + offset[0], y + h / 2.0 + offset[1]
+        if not (rx <= cx <= rx + rw and ry <= cy <= ry + rh):
+            continue
+        if h < 6 or h > 0.6 * min(rw, rh) or w > 3.2 * h or w < 0.25 * h or area < 0.12 * w * h:
+            continue
+        blobs.append(Candidate(cx=cx, cy=cy, w=float(w), h=float(h), kind="glyph", quality=0.6, circularity=0.0,
+                               solidity=0.0, extent=area / float(w * h), hole_ratio=0.0, level=0, x0=x + offset[0],
+                               y0=y + offset[1]))
+    # Filled marks (solid blobs from the main detector) are handled
+    # separately: they hide their glyph and show the real cell size.
+    filled = [
+        det.cands[i] for i in range(len(det.cands))
+        if det.cands[i].kind == "solid" and det.fill[i] >= 0.5
+        and rx <= det.cands[i].cx <= rx + rw and ry <= det.cands[i].cy <= ry + rh
+    ]
+    blobs = [b for b in blobs if not any(abs(b.cx - m.cx) < 0.5 * m.w and abs(b.cy - m.cy) < 0.5 * m.h and b.h > 0.6 * m.h
+                                         for m in filled)]
+    if len(blobs) < 1:
+        return None
+    # Dominant glyph size.
+    heights = np.array([b.h for b in blobs])
+    log_h = np.log(heights)
+    support = (np.abs(log_h[:, None] - log_h[None, :]) < 0.22).sum(axis=1)
+    ref_h = float(np.median(heights[np.abs(log_h - log_h[int(np.argmax(support))]) < 0.22]))
+    glyphs = [b for b in blobs if abs(math.log(b.h / ref_h)) < 0.3]
+    ref_w = float(np.median([b.w for b in glyphs]))
+    marks = [
+        det.cands[i] for i in range(len(det.cands))
+        if det.cands[i].kind == "solid" and det.fill[i] >= 0.5
+        and rx <= det.cands[i].cx <= rx + rw and ry <= det.cands[i].cy <= ry + rh
+        and det.cands[i].h >= 1.15 * ref_h and det.cands[i].h <= 4.0 * ref_h
+    ]
+    # A filled mark hides its glyph: drop glyph blobs inside marks.
+    glyphs = [g for g in glyphs if not any(abs(g.cx - m.cx) < m.w / 2 and abs(g.cy - m.cy) < m.h / 2 for m in marks)]
+    cands = glyphs + marks
+    if len(cands) < 2 or not glyphs:
+        return None
+    fill = np.array([0.0] * len(glyphs) + [1.0] * len(marks))
+    gdet = _Detection(cands, fill, norm, offset, paper)
+    size_w, size_h = ref_w, ref_h
+    if marks:
+        size_w = max(size_w, 0.8 * float(np.median([m.w for m in marks])))
+        size_h = max(size_h, 0.8 * float(np.median([m.h for m in marks])))
+    cx = np.array([c.cx for c in cands])
+    cy = np.array([c.cy for c in cands])
+    weights = np.array([1.0] * len(glyphs) + [0.6] * len(marks))
+    lattice = fit_lattice(cx, cy, weights, max(size_w, 0.8 * size_h), size_h, rect, rows, cols)
+    if lattice is None or lattice["rows"] * lattice["cols"] < 2:
+        return None
+    # Drop edge label lines whose glyphs do not repeat (question numbers).
+    patches = {i: _glyph_patch(norm, cands[i], offset) for i in range(len(glyphs)) if lattice["inlier"][i]}
+    def coherence(line_axis: str, index: int) -> Optional[float]:
+        key = lattice["col"] if line_axis == "col" else lattice["row"]
+        members = [patches[i] for i in patches if patches[i] is not None and key[i] == index]
+        if len(members) < 3:
+            return None
+        stack = np.stack([m.reshape(-1) for m in members])
+        sims = stack @ stack.T
+        return float((sims.sum() - len(members)) / (len(members) * (len(members) - 1)))
+    inlier = lattice["inlier"].copy()
+    for axis_name, count in (("col", lattice["cols"]), ("row", lattice["rows"])):
+        if count < 3:
+            continue
+        scores = [coherence(axis_name, i) for i in range(count)]
+        known = [s for s in scores if s is not None]
+        if len(known) < 3:
+            continue
+        typical = float(np.median(known))
+        key = lattice["col"] if axis_name == "col" else lattice["row"]
+        for edge in (0, count - 1):
+            if scores[edge] is not None and typical > 0.5 and scores[edge] < typical - 0.3:
+                inlier &= key != edge
+    keep = [i for i in range(len(cands)) if inlier[i]]
+    if len(keep) < 2:
+        return None
+    # Engine box: filled marks show the real cell size; otherwise the glyph
+    # blob (letter + its brackets) is the printed bubble.
+    used_marks = [cands[i] for i in keep if cands[i].kind == "solid"]
+    if used_marks:
+        printed = (float(np.median([m.w for m in used_marks])), float(np.median([m.h for m in used_marks])))
+    else:
+        printed = (size_w, size_h)
+    fit = _fit(gdet, keep, rect, rows, cols, box, use_image=False, printed_override=printed)
+    if fit is None:
+        return None
+    return fit, gdet
+
+
 def propose_field(
     gray: np.ndarray,
     rect: Sequence[float],
@@ -795,12 +1124,23 @@ def propose_field(
     if rect_t is None or rect_t[2] < 4 or rect_t[3] < 4:
         raise DrawerError("Draw a rectangle around the bubbles")
     det, keep, _ = _detect_in_rect(image, rect_t)
-    if not keep:
-        raise NoBubblesFound("No bubbles found inside the rectangle")
-    fit = _fit(det, keep, rect_t, rows, cols, box)
+    fit = _fit(det, keep, rect_t, rows, cols, box) if keep else None
+    used = det
+    evidence = _ring_evidence(det, fit["_inlier"]) if fit is not None else 0
+    weak = fit is None or evidence == 0 or (len(fit["_inlier"]) >= 3 and evidence < 0.5 * len(fit["_inlier"]))
+    if weak:
+        # No genuine printed outlines: try the glyph lattice (letters in
+        # washed-out boxes or brackets, plus filled marks).
+        glyph = _glyph_fallback(det, rect_t, rows, cols, box)
+        if glyph is not None:
+            gfit, gdet = glyph
+            g_cells = len(gfit["_inlier"])
+            n_cells = len(fit["_inlier"]) if fit is not None else 0
+            if fit is None or (g_cells > n_cells and gfit["rows"] * gfit["cols"] > fit["rows"] * fit["cols"]):
+                fit, used = gfit, gdet
     if fit is None:
-        raise NoBubblesFound("The bubbles inside the rectangle do not form a grid")
-    field = _build_field(fit, kind, int(start_label), det)
+        raise NoBubblesFound("No bubbles found inside the rectangle")
+    field = _build_field(fit, kind, int(start_label), used)
     _clip_field_to_page(field, image.shape[1], image.shape[0])
     return field
 
@@ -837,6 +1177,41 @@ def _coherence(det: _Detection, idx: Sequence[int]) -> float:
     median /= np.linalg.norm(median) + 1e-9
     corr = stack.reshape(len(patches), -1) @ median.reshape(-1)
     return float(np.median(corr))
+
+
+def _text_context(det: _Detection, idx: Sequence[int]) -> float:
+    """Median ink fraction right next to each member (left/right strips of
+    0.35x its width, other members blanked). Letters inside words score high
+    (neighbouring letters are closer than that); bubbles score ~0."""
+    mask = _ink_mask(det)
+    height, width = mask.shape
+    boxes = []
+    for i in idx:
+        c = det.cands[i]
+        boxes.append((c.cx - det.offset[0], c.cy - det.offset[1], c.w, c.h))
+    values = []
+    for k, (x, y, w, h) in enumerate(boxes):
+        gap = max(2.0, 0.35 * w)
+        ya, yb = int(round(y - 0.35 * h)), int(round(y + 0.35 * h)) + 1
+        strips = []
+        for xa, xb in ((x - w / 2 - gap, x - w / 2 - 1), (x + w / 2 + 1, x + w / 2 + gap)):
+            xa_i, xb_i = int(round(xa)), int(round(xb)) + 1
+            if xa_i < 0 or xb_i > width or ya < 0 or yb > height or xb_i <= xa_i:
+                continue
+            region = mask[ya:yb, xa_i:xb_i].astype(np.float32).copy()
+            for j, (ox, oy, ow, oh) in enumerate(boxes):
+                if j == k:
+                    continue
+                bx0 = int(round(ox - ow / 2 - 2)) - xa_i
+                bx1 = int(round(ox + ow / 2 + 2)) - xa_i
+                by0 = int(round(oy - oh / 2 - 2)) - ya
+                by1 = int(round(oy + oh / 2 + 2)) - ya
+                if bx1 > 0 and by1 > 0 and bx0 < region.shape[1] and by0 < region.shape[0]:
+                    region[max(0, by0) : by1, max(0, bx0) : bx1] = 0
+            strips.append(float(region.mean()))
+        if strips:
+            values.append(float(np.mean(strips)))
+    return float(np.median(values)) if values else 0.0
 
 
 def _group_candidates(det: _Detection, idx: List[int]) -> List[List[int]]:
@@ -978,33 +1353,90 @@ def autodetect_page(
     image = _as_image(gray)
     height, width = image.shape[:2]
     det = _extract(image, None, page_mode=True)
-    base = [i for i, c in enumerate(det.cands) if c.quality >= 0.4]
+    base = [i for i, c in enumerate(det.cands) if c.quality >= 0.4 and (c.kind != "ring" or c.uniformity >= 0.3)]
     groups = _group_candidates(det, base)
-    blocks: List[Tuple[Dict[str, Any], List[int]]] = []
+    strong: List[Tuple[Dict[str, Any], List[int]]] = []
+    weak: List[List[int]] = []
     for group in groups:
         for part in _split_group(det, group):
-            if len(part) < 2:
-                c = det.cands[part[0]]
-                # A lone bubble must be a very clean outline.
-                if not (c.kind == "ring" and c.quality >= 0.75 and c.circularity >= 0.85):
-                    continue
+            if len(part) < 3:
+                weak.append(part)
+                continue
             keep_local, _ = _consensus([det.cands[i] for i in part], det.fill[part])
             members = [part[i] for i in keep_local]
-            if not members:
+            if len(members) < 3:
+                if members:
+                    weak.append(members)
                 continue
             outline = [i for i in members if det.cands[i].kind != "solid"]
-            if len(members) >= 2 and len(outline) < max(1, 0.3 * len(members)):
-                continue  # all solid blobs: logos, bullets, text
-            if len(members) >= 3 and _coherence(det, members) < 0.55:
-                continue
+            if len(outline) < max(2, 0.3 * len(members)):
+                continue  # mostly solid blobs: logos, bullets, bold text
+            if _coherence(det, members) < 0.55:
+                continue  # letters / digits of a text line look different
             fit = _fit(det, members, None, None, None, box)
             if fit is None:
                 continue
             n_cells = fit["rows"] * fit["cols"]
-            if n_cells > 1 and len(fit["_inlier"]) < max(2, 0.35 * n_cells):
+            if len(fit["_inlier"]) < max(3, 0.35 * n_cells):
                 continue
             pitch_ref = [p for p in (fit["rowGap"], fit["colGap"]) if p]
             if pitch_ref and max(pitch_ref) > 4.2 * max(fit["printed"]):
+                continue
+            if fit["residual_px"] > 0.12 * min(pitch_ref or [max(fit["printed"]) * 1.5]):
+                continue  # not a regular lattice
+            if len(members) < 8 and _text_context(det, members) > 0.08:
+                continue  # round letters inside words (O, o, 0 ...)
+            strong.append((fit, members))
+    # Dominant bubble sizes/shapes on this page (from regular multi-bubble
+    # blocks). One- and two-bubble fields are only trusted when they match.
+    dominant: List[Tuple[float, float, float]] = []  # (w, h, ring extent)
+    for fit, members in strong:
+        rings = [det.cands[i] for i in members if det.cands[i].kind == "ring"]
+        if not rings:
+            continue
+        w_med = float(np.median([c.w for c in rings]))
+        h_med = float(np.median([c.h for c in rings]))
+        e_med = float(np.median([c.extent for c in rings]))
+        if not any(abs(math.log(w_med / d[0])) < 0.1 and abs(math.log(h_med / d[1])) < 0.1 for d in dominant):
+            dominant.append((w_med, h_med, e_med))
+    blocks: List[Tuple[Dict[str, Any], List[int]]] = list(strong)
+
+    def covered(i: int) -> bool:
+        c = det.cands[i]
+        for fit, _ in blocks:
+            x, y = fit["origin"]
+            bw, bh = fit["bubble"]
+            x1 = x + (fit["colGap"] or 0) * (fit["cols"] - 1) + bw
+            y1 = y + (fit["rowGap"] or 0) * (fit["rows"] - 1) + bh
+            if x - 2 <= c.cx <= x1 + 2 and y - 2 <= c.cy <= y1 + 2:
+                return True
+        return False
+
+    if dominant:
+        for part in weak:
+            part = [i for i in part if not covered(i)]
+            if not part or _text_context(det, part) > 0.08:
+                continue
+            members = []
+            for i in part:
+                c = det.cands[i]
+                if c.quality < 0.6:
+                    continue
+                for dw, dh, de in dominant:
+                    size_ok = abs(math.log(c.w / dw)) < 0.15 and abs(math.log(c.h / dh)) < 0.15
+                    if c.kind == "ring":
+                        shape_ok = abs(c.extent - de) <= 0.08 and c.uniformity >= 0.6 and c.circularity >= 0.8
+                    else:
+                        shape_ok = abs(c.extent - de) <= 0.12 and c.circularity >= 0.75
+                    if size_ok and shape_ok:
+                        members.append(i)
+                        break
+            if not members:
+                continue
+            if not any(det.cands[i].kind == "ring" for i in members):
+                continue  # a lone filled blob is too ambiguous
+            fit = _fit(det, members, None, None, None, box)
+            if fit is None:
                 continue
             blocks.append((fit, members))
     # Build proposals; number question-type blocks in reading order.

@@ -28,6 +28,7 @@ import cv2
 import numpy as np
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from src.generic.fields import TemplateModelError
 from src.generic.library import user_data_dir
@@ -118,6 +119,23 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             gray_cache[key] = (signature, gray)
         return gray
 
+    def original_scan(body: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
+        """The draft's full-resolution page and its page->original transform, when known."""
+        if not body.get("draftId"):
+            return None, None
+        folder = draft_dir(str(body["draftId"]))
+        try:
+            summary = json.loads((folder / "align.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None, None
+        values = summary.get("pageToOriginal")
+        if not values or len(values) != 9:
+            return None, None
+        original = cv2.imread(str(folder / f"page_{int(summary.get('page') or 0)}.png"), cv2.IMREAD_GRAYSCALE)
+        if original is None:
+            return None, None
+        return original, np.array(values, dtype=np.float64).reshape(3, 3)
+
     def parse_rect(value: Any) -> list:
         if not isinstance(value, (list, tuple)) or len(value) != 4:
             raise _error(400, "rect must be [x, y, width, height]")
@@ -141,7 +159,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         if not data:
             raise _error(400, "The file is empty.")
         try:
-            pages = load_document(data, file.filename or "sheet")
+            pages = await run_in_threadpool(load_document, data, file.filename or "sheet")
         except DocumentError as exc:
             raise _error(400, str(exc)) from None
         except Exception as exc:
@@ -181,24 +199,40 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.post("/{draft_id}/align")
     async def align(draft_id: str, request: Request):
-        from src.drawer import AlignmentError, DrawerError, align_document, marker_from_rect
+        from src.drawer import AlignmentError, DrawerError, align_document, find_corner_markers, marker_from_rect, synthetic_marker
 
         body = await json_body(request)
         folder = draft_dir(draft_id)
         index = int(body.get("page") or 0)
         mode = str(body.get("mode") or "markers")
-        if mode not in ("markers", "page", "none"):
-            raise _error(400, "mode must be markers, page or none")
+        if mode not in ("markers", "page", "none", "page+markers"):
+            raise _error(400, "mode must be markers, page, page+markers or none")
         image = cv2.imread(str(page_path(folder, index)), cv2.IMREAD_COLOR)
         if image is None:
             raise _error(500, "Page image could not be read")
         version = int(time.time() * 1000)
+        marker_rect = parse_rect(body["markerRect"]) if mode in ("markers", "page+markers") and body.get("markerRect") else None
+
+        def run_alignment():
+            gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+            if marker_rect is not None:
+                return align_document(image, mode=mode, marker_image=marker_from_rect(gray, marker_rect)["marker_crop"])
+            result = align_document(image, mode=mode)
+            if mode in ("markers", "page+markers"):
+                # Prefer a clean marker of the detected style over a crop of this
+                # one scan: it matches other scans of the same sheet reliably.
+                # align_document verifies the engine finds the same four marks.
+                found = find_corner_markers(gray)
+                clean = synthetic_marker(found.get("style")) if found.get("found") else None
+                if clean is not None:
+                    try:
+                        return align_document(image, mode=mode, marker_image=clean)
+                    except (AlignmentError, DrawerError):
+                        pass
+            return result
+
         try:
-            marker_image = None
-            if mode == "markers" and body.get("markerRect"):
-                gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-                marker_image = marker_from_rect(gray, parse_rect(body["markerRect"]))["marker_crop"]
-            result = align_document(image, mode=mode, marker_image=marker_image)
+            result = await run_in_threadpool(run_alignment)
         except (AlignmentError, DrawerError) as exc:
             for stale in ("reference.jpg", "align.json", "omr_marker.jpg"):
                 (folder / stale).unlink(missing_ok=True)
@@ -216,6 +250,9 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             "markerRatio": result.get("markerRatio"),
             "preProcessors": result.get("preProcessors") or [],
             "warnings": result.get("warnings") or [],
+            # Page -> original scan (3x3, row-major): lets zone snapping decode
+            # barcodes from the full-resolution scan instead of the reference.
+            "pageToOriginal": [float(v) for v in result.get("page_to_original") or []] or None,
         }
         (folder / "align.json").write_text(json.dumps(summary), encoding="utf-8")
         return {
@@ -239,7 +276,9 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         gray = reference_gray(body)
         rect = parse_rect(body.get("rect"))
         try:
-            field = propose_field(gray, rect, kind=body.get("kind") or None, start_label=int(body.get("startLabel") or 1))
+            field = await run_in_threadpool(
+                lambda: propose_field(gray, rect, kind=body.get("kind") or None, start_label=int(body.get("startLabel") or 1))
+            )
         except NoBubblesFound as exc:
             raise _error(422, str(exc)) from None
         except DrawerError as exc:
@@ -255,7 +294,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
 
         body = await json_body(request)
         gray = reference_gray(body)
-        result = autodetect_page(gray)
+        result = await run_in_threadpool(lambda: autodetect_page(gray, start_label=int(body.get("startLabel") or 1)))
         for field in result.get("fields", []):
             for key in ("printed", "missing", "residual_px"):
                 field.pop(key, None)
@@ -269,8 +308,11 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         gray = reference_gray(body)
         rect = parse_rect(body.get("rect"))
         kind = str(body.get("kind") or "")
+        original, page_to_original = original_scan(body)
         try:
-            result = snap_zone(gray, rect, kind)
+            result = await run_in_threadpool(
+                lambda: snap_zone(gray, rect, kind, original=original, page_to_original=page_to_original, symbology=body.get("symbology") or None)
+            )
         except DrawerError as exc:
             raise _error(400, str(exc)) from None
         return {"rect": [int(round(v)) for v in (result.get("rect") or rect)], "value": result.get("value"), "boxes": result.get("boxes")}
@@ -285,8 +327,21 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         if not isinstance(document, dict):
             raise _error(400, "No template was given.")
         assets = {name: folder / name for name in ("reference.jpg", "omr_marker.jpg") if (folder / name).is_file()}
+        # The alignment record is authoritative for how sheets are aligned: the
+        # engine was verified against exactly these settings and marker image.
         try:
-            summary = library.save(document, None, assets=assets)
+            aligned = json.loads((folder / "align.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            aligned = None
+        if aligned:
+            document = dict(document)
+            document["preProcessors"] = aligned.get("preProcessors") or []
+            document["pageDimensions"] = aligned.get("pageDimensions") or document.get("pageDimensions")
+            meta = dict(document.get("crator") or {})
+            meta["processing"] = aligned.get("processing") or meta.get("processing")
+            document["crator"] = meta
+        try:
+            summary = await run_in_threadpool(lambda: library.save(document, None, assets=assets))
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
         shutil.rmtree(folder, ignore_errors=True)

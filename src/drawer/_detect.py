@@ -20,29 +20,13 @@ is as visible as black print):
 from __future__ import annotations
 
 import math
-import os
-import threading
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
 
-from src.drawer._imaging import ink_lightness, normalize_background, odd
-
-
-_EXECUTOR = None
-_EXECUTOR_LOCK = threading.Lock()
-
-
-def _executor() -> ThreadPoolExecutor:
-    global _EXECUTOR
-    with _EXECUTOR_LOCK:
-        if _EXECUTOR is None:
-            workers = max(2, min(6, (os.cpu_count() or 4)))
-            _EXECUTOR = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="drawer")
-        return _EXECUTOR
+from src.drawer._imaging import ink_lightness, normalize_background_u8, odd
 
 
 @dataclass
@@ -51,7 +35,7 @@ class Candidate:
     cy: float
     w: float
     h: float
-    kind: str  # "ring" | "solid" | "hough"
+    kind: str  # "ring" | "solid" | "hough" | "glyph" (glyph-lattice fallback)
     quality: float
     circularity: float
     solidity: float
@@ -60,6 +44,7 @@ class Candidate:
     level: int
     x0: int
     y0: int
+    uniformity: float = 1.0  # stroke-width uniformity of an outline (1 = annulus)
 
     @property
     def size(self) -> float:
@@ -71,35 +56,44 @@ def _clip01(value: float) -> float:
 
 
 def flatten(image: np.ndarray, kernel: int) -> np.ndarray:
-    return normalize_background(ink_lightness(image), kernel)
+    """Illumination-flattened ink lightness (uint8, paper ~255)."""
+    return normalize_background_u8(ink_lightness(image), kernel)
 
 
 def paper_stats(normalized: np.ndarray) -> Tuple[float, float]:
-    """Paper level and paper-texture noise of a flattened (smoothed) image.
+    """Paper level and paper-texture noise of a flattened image.
 
     Only locally flat pixels (5x5 range below 10 levels) are used, so print
-    edges and anti-aliasing do not inflate the noise estimate.
+    edges and anti-aliasing do not inflate the noise estimate. Noise comes
+    from first differences of neighbouring flat pixels, which ignores slow
+    tint changes (pink panels, shading) that widen the histogram.
     """
     sample = normalized
-    if sample.size > 600_000:
-        step = int(math.ceil(math.sqrt(sample.size / 600_000)))
-        sample = np.ascontiguousarray(sample[::step, ::step])
+    if sample.size > 160_000:
+        # Row subsampling keeps horizontally neighbouring pixels together.
+        step = int(math.ceil(sample.size / 160_000))
+        sample = np.ascontiguousarray(sample[::step, :])
+    if sample.dtype != np.uint8:
+        sample = np.clip(sample + 0.5, 0, 255).astype(np.uint8)
     element = np.ones((5, 5), np.uint8)
-    local_range = cv2.dilate(sample, element) - cv2.erode(sample, element)
-    flat = sample[local_range < 10.0]
+    local_range = cv2.subtract(cv2.dilate(sample, element), cv2.erode(sample, element))
+    flat_mask = local_range < 10
+    flat = sample[flat_mask]
     if flat.size < 64:
         flat = sample.reshape(-1)
-    # Paper = histogram peak; noise from the dark-side half width at half
-    # maximum (tinted panels form separate peaks and do not widen it).
-    hist = np.bincount(np.clip(flat, 0, 255).astype(np.int32), minlength=256).astype(np.float64)
+        flat_mask = np.ones_like(sample, dtype=bool)
+    hist = np.bincount(flat, minlength=256).astype(np.float64)
     hist = np.convolve(hist, np.array([1.0, 2.0, 1.0]) / 4.0, mode="same")
     peak = int(np.argmax(hist))
-    half = hist[peak] / 2.0
-    left = peak
-    while left > 0 and hist[left] > half:
-        left -= 1
-    hwhm = max(0.5, float(peak - left))
-    return float(peak), max(1.0, hwhm / 1.1774)
+    # Pixels clipped at 255 by the normalisation carry no noise information.
+    unclipped = flat_mask & (sample < 255)
+    both = unclipped[:, 1:] & unclipped[:, :-1]
+    diffs = np.abs(sample[:, 1:].astype(np.int16) - sample[:, :-1].astype(np.int16))[both]
+    if diffs.size < 64:
+        return float(peak), 2.5
+    # Gaussian noise: E|x1 - x2| = 2 sigma / sqrt(pi) = 1.128 sigma.
+    noise = float(np.mean(np.minimum(diffs, 12))) / 1.128
+    return float(peak), max(1.0, noise)
 
 
 def threshold_levels(paper: float, noise: float, dense: bool = True) -> List[float]:
@@ -110,11 +104,11 @@ def threshold_levels(paper: float, noise: float, dense: bool = True) -> List[flo
     filters reject the noise blobs such a low threshold also produces. Darker
     levels separate filled marks from neighbouring print.
     """
-    first = max(8.0, 3.5 * noise)
+    first = max(9.0, 3.5 * noise)
     if dense:
-        deltas = [first, first + 6.0, max(first + 14.0, 26.0), 45.0, 80.0, 135.0]
+        deltas = [first, first + 6.0, max(first + 15.0, 27.0), 55.0, 115.0]
     else:
-        deltas = [first, max(first + 12.0, 24.0), 55.0, 120.0]
+        deltas = [first, max(first + 12.0, 24.0), 70.0]
     levels = []
     for delta in deltas:
         if delta < paper - 10.0 and (not levels or paper - delta < levels[-1] - 5.0):
@@ -216,9 +210,10 @@ def _analyse_level(
     candidates: List[Candidate] = []
     for label in survivors:
         x, y, w, h = int(xs[label]), int(ys[label]), int(ws[label]), int(hs[label])
-        key = (x, y, w, h, bool(ring_like[label]))
+        # Same component (within a pixel or two) already analysed at an
+        # earlier threshold: NMS would merge it anyway.
+        key = ((2 * x + w) // 4, (2 * y + h) // 4, w // 3, h // 3, bool(ring_like[label]))
         if key in cache:
-            # Same component at a previous threshold: already analysed.
             continue
         cache[key] = None
         crop = (ink_labels[y : y + h, x : x + w] == label).astype(np.uint8)
@@ -244,24 +239,53 @@ def _analyse_level(
         aspect_term = _clip01(1.0 - (max(aspect, 1.0 / aspect) - 1.25) / 1.0)
         shape_term = _clip01((min(circularity, 1.0) - 0.55) / 0.33)
         solid_term = _clip01((solidity - 0.82) / 0.13)
+        uniformity = 1.0
         if kind == "ring":
             hr = float(hole_ratio[label])
             ring_term = _clip01((hr - 0.18) / 0.27) if hr < 0.92 else 0.6
+            uniformity = stroke_uniformity(crop)
             quality = 0.35 * shape_term + 0.25 * solid_term + 0.25 * ring_term + 0.15 * aspect_term
+            # Printed bubble outlines are annuli of constant stroke width;
+            # glyphs (0, 6, 9, D, O) and filled label boxes ("Q") are not.
+            quality *= 0.35 + 0.65 * uniformity
         else:
             quality = 0.45 * shape_term + 0.35 * solid_term + 0.2 * aspect_term
             quality *= 0.85  # solids are more often text/logos than rings are
         if circularity < 0.5 or solidity < 0.78:
             continue
+        # Geometric extent of the OUTER contour (circle ~0.785, square ~1):
+        # independent of whether inner letters split or open the hole.
+        # (+ half the perimeter: contourArea runs through pixel centres.)
+        outline_extent = min(1.0, (area + 0.5 * perimeter) / float(max(w * h, 1)))
         candidates.append(
             Candidate(
                 cx=float(cx), cy=float(cy), w=float(w), h=float(h), kind=kind,
                 quality=float(quality), circularity=float(min(circularity, 1.2)),
-                solidity=float(solidity), extent=float(extent[label]),
+                solidity=float(solidity), extent=float(outline_extent),
                 hole_ratio=float(hole_ratio[label]), level=level, x0=x, y0=y,
+                uniformity=float(uniformity),
             )
         )
     return candidates
+
+
+def stroke_uniformity(mask: np.ndarray) -> float:
+    """1.0 for a constant-width stroke (annulus), towards 0 for blobs of
+    varying thickness. Uses the distance-transform values on the stroke's
+    medial ridge (coefficient of variation)."""
+    if mask.size == 0 or mask.max() == 0:
+        return 0.0
+    padded = cv2.copyMakeBorder(mask, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+    dist = cv2.distanceTransform(padded, cv2.DIST_L2, 3)
+    ridge = (dist > 0) & (dist >= cv2.dilate(dist, np.ones((3, 3), np.uint8)) - 1e-6)
+    values = dist[ridge]
+    if values.size < 6:
+        return 0.5
+    mean = float(values.mean())
+    if mean <= 1e-6:
+        return 0.0
+    cv = float(values.std()) / mean
+    return _clip01(1.0 - (cv - 0.3) / 0.5)
 
 
 def _nms(candidates: List[Candidate]) -> List[Candidate]:
@@ -355,35 +379,31 @@ def extract_candidates(
     max_size: float,
     kernel: int,
     dense: bool = True,
-) -> Tuple[List[Candidate], np.ndarray, Tuple[int, int]]:
+) -> Tuple[List[Candidate], np.ndarray, Tuple[int, int], float]:
     """Candidates inside ``region`` (x0, y0, x1, y1) of ``image``.
 
-    Returns (candidates in image coordinates, flattened region, region offset).
+    Returns (candidates in image coordinates, flattened + lightly smoothed
+    region (uint8), region offset, paper level).
     """
     height, width = image.shape[:2]
     x0, y0, x1, y1 = region
-    # Background needs context beyond the region.
-    bx0, by0 = max(0, x0 - kernel), max(0, y0 - kernel)
-    bx1, by1 = min(width, x1 + kernel), min(height, y1 + kernel)
+    # The max-filter background needs half a kernel of context.
+    context = kernel // 2 + 2
+    bx0, by0 = max(0, x0 - context), max(0, y0 - context)
+    bx1, by1 = min(width, x1 + context), min(height, y1 + context)
     flat_big = flatten(image[by0:by1, bx0:bx1], kernel)
     normalized = np.ascontiguousarray(flat_big[y0 - by0 : y1 - by0, x0 - bx0 : x1 - bx0])
     # Light smoothing halves paper noise and bridges 1-px gaps in thin rings
     # while keeping 2-3 px strokes almost as dark.
     sigma = 0.6 if min_size < 10 else 0.9
     smooth = cv2.GaussianBlur(normalized, (0, 0), sigma)
-    paper, noise = paper_stats(smooth)
-    levels = threshold_levels(paper, noise, dense)
-    smooth_u8 = np.clip(smooth + 0.5, 0, 255).astype(np.uint8)
+    paper, raw_noise = paper_stats(normalized)
+    # The light blur removes roughly half of the (pixel-level) paper noise.
+    levels = threshold_levels(paper, 0.55 * raw_noise, dense)
     candidates: List[Candidate] = []
-
-    def run(index: int) -> List[Candidate]:
-        return _analyse_level(smooth_u8, levels[index], index, min_size, max_size, {})
-
-    if smooth_u8.size > 250_000 and len(levels) > 1:
-        # Levels are independent; OpenCV releases the GIL for the heavy parts.
-        results = list(_executor().map(run, range(len(levels))))
-    else:
-        results = [run(index) for index in range(len(levels))]
+    # (Running levels in threads was measured slower: GIL contention.)
+    shared: Dict[Tuple[int, int, int, int, bool], Optional[Candidate]] = {}
+    results = [_analyse_level(smooth, levels[i], i, min_size, max_size, shared) for i in range(len(levels))]
     for found in results:
         for cand in found:
             cand.cx += x0
@@ -392,13 +412,12 @@ def extract_candidates(
             cand.y0 += y0
         candidates.extend(found)
     merged = _suppress_nested(_nms(candidates))
-    return merged, normalized, (x0, y0)
+    return merged, smooth, (x0, y0), float(paper)
 
 
-def fill_scores(normalized: np.ndarray, offset: Tuple[int, int], cands: Sequence[Candidate]) -> np.ndarray:
+def fill_scores(normalized: np.ndarray, offset: Tuple[int, int], cands: Sequence[Candidate], paper: float = 255.0) -> np.ndarray:
     """Darkness of each bubble's interior (0 = paper, 1 = solid ink)."""
     height, width = normalized.shape
-    paper = float(np.percentile(normalized, 90)) if normalized.size else 255.0
     scores = np.zeros(len(cands))
     for i, cand in enumerate(cands):
         rx, ry = 0.28 * cand.w, 0.28 * cand.h

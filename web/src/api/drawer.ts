@@ -3,7 +3,7 @@ import type { BubbleField, TemplateDocument, TemplateSummary, Zone } from "./pla
 
 export type DraftPage = { index: number; width: number; height: number };
 export type DraftInfo = { draftId: string; name: string; pages: DraftPage[] };
-export type AlignMode = "markers" | "page" | "none";
+export type AlignMode = "markers" | "page+markers" | "page" | "none";
 export type AlignResult = {
 	found: boolean;
 	message?: string;
