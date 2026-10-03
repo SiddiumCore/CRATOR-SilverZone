@@ -697,6 +697,7 @@
           "lines": 3,
           "engine": "gemini",
           "hint": "free-text comments",
+          "charset": "text",
           "id": "comments",
           "type": "handwriting",
           "x": 175.7865963111111,

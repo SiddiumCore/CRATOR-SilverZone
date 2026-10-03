@@ -22,7 +22,7 @@ process handling and verification.
 - Shared files changed: `requirements.txt`, `CRATOR.spec`, `CRATORRunner.spec` (reference for what to bundle).
 - Mac files likely affected: `macos/requirements-macos.txt`, `macos/environment.yml`, `macos/CRATOR-macOS.spec`, `macos/verify_bundle.sh`.
 - Exact symbols/logic to merge:
-  - Add packages: `zxing-cpp>=2.2`, `XlsxWriter>=3.1`, `reportlab>=4.2`, `openpyxl>=3.1`, `pypdfium2>=4.30`; optional `onnxruntime` (local handwriting reader, see CHG-20261003-07).
+  - Add packages: `zxing-cpp>=2.2`, `XlsxWriter>=3.1`, `reportlab>=4.2`, `openpyxl>=3.1`, `pypdfium2>=4.30`; `onnxruntime>=1.20` (offline handwriting reader, see CHG-20261003-07).
   - Spec: `collect_submodules` for `src.generic`, `src.design`, `src.scoring`, `src.drawer`; `collect_data_files('reportlab')`, `collect_data_files('pypdfium2')`, `collect_dynamic_libs('pypdfium2_raw')` (libpdfium.dylib), `collect_dynamic_libs('zxingcpp')`; datas `templates/library/**` (built-ins) and `src/generic/models/**` (ICR models) when present; hidden import `matplotlib.backends.backend_agg`.
   - Do not exclude anything now used: no new torch/scipy/skimage dependency (`src/tools/train_icr.py` is an offline tool, not bundled).
 - Mac commands and tests:
@@ -84,9 +84,20 @@ process handling and verification.
 
 ## CHG-20261003-07 — Offline ICR and local handwriting reader
 
-- Status: Pending (filled in when the ICR module lands)
-- Windows/shared change: boxed ICR (OpenCV DNN models in `src/generic/models`) runs inside the OMR workers; free-text handwriting can run locally (`engine: "local"`, onnxruntime) instead of Gemini.
-- Mac commands and tests: `pytest -q tests/test_icr_*.py`; process the ICR sample sheet.
+- Status: Pending Mac verification
+- Windows/shared change (ADR-013):
+  - Boxed ICR (`kind: icr`): `src/generic/icr.py` `BoxedIcr`, three ~1.4 MB CNNs (`src/generic/models/icr_{digits,letters,alnum}.onnx`) on `cv2.dnn`, inside the OMR worker threads (one reader per thread).
+  - Offline handwriting (`kind: handwriting`, `engine: "local"`, `charset` text|name|digits|email|alnum): `src/generic/handwriting_local.py` `LocalTextReader`, PP-OCRv6_small_rec ONNX (21 MB, `src/generic/models/ppocr/`) on **onnxruntime**, read in the handwriting process (`main.py --handwritingOnly --hwProcesses N`) by a spawn-context `ProcessPoolExecutor` (`handwriting.LocalZoneReader`).
+  - `agent/cpu_budget.py` reserves `offline_handwriting_reserve` (2–8 processes) when a run reads offline zones; `agent/app.py start_run` passes it as `--hwProcesses`; a Gemini key is only required for Gemini zones.
+  - Zones may extend 25% beyond the marker frame (`fields.ZONE_MARGIN`, `geometry.padded_rect`).
+- Mac files likely affected: `macos/CRATOR.spec` (or the Mac spec equivalents), `macos/launcher.py` (worker path).
+- Exact symbols/logic to merge:
+  - Add `onnxruntime>=1.20` to the Mac requirements (arm64 wheels exist); spec: `collect_dynamic_libs('onnxruntime')` + `collect_submodules('onnxruntime.capi')` for BOTH the agent and the runner bundles (the agent reads offline zones in template tests); datas `src/generic/models/**` (incl. `ppocr/`).
+  - The handwriting worker spawns child processes: the frozen worker path must call `multiprocessing.freeze_support()` first (same as CHG-02). `killpg` on Stop must also end the reader children.
+  - `CRATOR_HW_PROCESSES` overrides the reader count; `--hwProcesses 0` reads in-process (diagnostic).
+- Mac commands and tests: `pytest -q tests/test_icr_boxed.py tests/test_icr_real_sheet.py tests/test_icr_handwriting_local.py tests/test_handwriting_offline.py`; process the Silverzone samples with a template whose contact boxes are offline zones; press "Stop handwriting only" mid-run and check `pgrep -fl CRATOR`.
+- Expected results: tests pass (model SHA-256s match MODELS.md); offline values in results.csv; 0 orphan processes after Stop.
+- Risks and rollback: if onnxruntime is missing the app refuses offline-zone runs with a clear message (Gemini and bubbles unaffected); boxed ICR needs only OpenCV.
 - Completion evidence:
 
 ## CHG-20261003-08 — Recommended worker count

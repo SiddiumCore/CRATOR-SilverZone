@@ -3,6 +3,7 @@ import { ArrowsClockwise, Copy, Trash } from "@phosphor-icons/react";
 import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone } from "../api/platform";
 import { BubbleCheck, Button, Field, NumberStepper, Segmented, Switch } from "../ui";
 import { DIGITS, fieldCount, generateLabels, kindDefaults, optionCount, VALUE_PRESETS, roleLabel } from "./model";
+import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 
 const KIND_LABEL: Record<FieldKind, string> = {
 	mcq: "Questions",
@@ -340,9 +341,35 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 			{zone.kind === "handwriting" && (
 				<div className="inspector-section">
 					<Field label="Read with">
-						<Segmented size="sm" value={zone.engine ?? "gemini"} onChange={(engine) => onChange({ engine })} options={[{ value: "gemini", label: "Gemini (most accurate)" }, { value: "local", label: "Offline" }]} />
+						<Segmented
+							size="sm"
+							value={zone.engine ?? "gemini"}
+							onChange={(engine) =>
+								onChange(engine === "local" ? { engine, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine, outputs: outputs.map(({ name, hint }) => ({ name, hint })) })
+							}
+							options={[
+								{ value: "gemini", label: "Gemini (most accurate)" },
+								{ value: "local", label: "Offline", disabled: outputs.length > 1 && zone.engine !== "local" },
+							]}
+						/>
 					</Field>
-					<Field label="Values in this box" help="Gemini returns one column per value. Add hints so it knows what to read.">
+					{zone.engine === "local" ? (
+						<>
+							<Field label="Kind of text" help="Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).">
+								<select className="select sm" value={zone.charset ?? "text"} onChange={(event) => onChange({ charset: event.target.value })}>
+									{TEXT_KINDS.map((kind) => (
+										<option key={kind.value} value={kind.value}>
+											{kind.label}
+										</option>
+									))}
+								</select>
+							</Field>
+							<p className="xsmall muted">
+								Read on this computer, about 20 ms per box, in separate processes so bubble reading keeps its speed. Offline reading gives one value per box, in the column <strong>{zone.name}</strong>: draw one zone for each value (name, mobile, e-mail…). Unclear text is flagged for review.
+							</p>
+						</>
+					) : (
+					<Field label="Values in this box" help={outputs.length > 1 ? "Gemini returns one column per value. Add hints so it knows what to read. (Offline reading needs one zone per value.)" : "Gemini returns one column per value. Add hints so it knows what to read."}>
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
 								<div key={index} className="output-row">
@@ -360,6 +387,7 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 							</Button>
 						</div>
 					</Field>
+					)}
 				</div>
 			)}
 			<div className="inspector-section">

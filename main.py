@@ -145,7 +145,7 @@ def build_argument_parser():
         required=False,
         dest="handwriting_only",
         action="store_true",
-        help="Read the template's Gemini handwriting zones only; skip bubble reading.",
+        help="Read the template's handwriting zones (Gemini and offline) only; skip bubble reading.",
     )
 
     argparser.add_argument(
@@ -155,6 +155,15 @@ def build_argument_parser():
         default=8,
         dest="info_threads",
         help="Independent Gemini request concurrency (default: 8, range: 1-16).",
+    )
+
+    argparser.add_argument(
+        "--hwProcesses",
+        required=False,
+        type=int,
+        default=None,
+        dest="hw_processes",
+        help="Offline handwriting reader processes (default: CPU count - 2, max 12; 0 = in-process).",
     )
 
     argparser.add_argument(
@@ -273,6 +282,7 @@ def entry_point_for_args(args):
                 template_path=Path(args["template_path"]),
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
+                local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction

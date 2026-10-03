@@ -661,14 +661,30 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.post("/runs/handwriting")
     async def run_handwriting(request: Request):
-        """Read Gemini handwriting zones for an existing run (post-run enrichment)."""
+        """Read the handwriting zones (Gemini and offline) of an existing run (post-run enrichment)."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         summary = runstore.read_summary(folder)
         template_path = folder / ".crator" / "template" / "template.json"
-        api_key, _source = ctx.gemini_key()
-        if not api_key:
-            raise _error(400, "No Gemini API key is configured.")
+        from src.generic.fields import compile_template
+        from src.generic.handwriting import gemini_zones, local_zones
+
+        try:
+            meta = compile_template(json.loads(template_path.read_text(encoding="utf-8-sig"))).get("crator") or {}
+        except Exception:
+            raise _error(400, "The template saved with this run could not be read.") from None
+        if not gemini_zones(meta) and not local_zones(meta):
+            raise _error(400, "This run's template has no handwriting zones.")
+        api_key = ""
+        if gemini_zones(meta):
+            api_key, _source = ctx.gemini_key()
+            if not api_key:
+                raise _error(400, "No Gemini API key is configured.")
+        if local_zones(meta):
+            from src.generic.handwriting_local import available
+
+            if not available():
+                raise _error(400, "The offline handwriting reader is not installed (onnxruntime).")
         input_dir = Path(summary.get("inputDir") or "")
         if not input_dir.is_dir():
             raise _error(400, f"The original input folder is no longer available: {input_dir}")

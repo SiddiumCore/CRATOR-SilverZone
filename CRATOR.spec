@@ -14,13 +14,21 @@ if Path('src/generic/models').is_dir():
 extra_datas += collect_data_files('reportlab')
 extra_datas += collect_data_files('pypdfium2')
 extra_binaries = collect_dynamic_libs('pypdfium2_raw') + collect_dynamic_libs('zxingcpp')
+extra_hidden = []
+try:
+    import onnxruntime  # noqa: F401  (offline handwriting in template tests / run checks)
+
+    extra_binaries += collect_dynamic_libs('onnxruntime')
+    extra_hidden += collect_submodules('onnxruntime.capi')
+except ImportError:
+    pass
 
 a = Analysis(
     ['agent\\run_server.py'],
     pathex=[],
     binaries=extra_binaries,
     datas=extra_datas,
-    hiddenimports=collect_submodules('src.generic') + collect_submodules('src.design') + collect_submodules('src.scoring') + collect_submodules('src.drawer') + [
+    hiddenimports=collect_submodules('src.generic') + collect_submodules('src.design') + collect_submodules('src.scoring') + collect_submodules('src.drawer') + extra_hidden + [
         'zxingcpp',
         'xlsxwriter',
         'openpyxl',

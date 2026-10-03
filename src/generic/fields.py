@@ -38,10 +38,14 @@ Zone (a rectangle read by a non-bubble reader)::
      # icr:          "boxes": 10, "charset": "digits" | "letters" | "alnum"
      # handwriting:  "engine": "gemini" | "local",
      #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
+     #               local only: "charset": "text" | "name" | "digits" | "email" | "alnum"
+     #               (one value per zone, or a "rect" (+ optional "charset") per output)
     }
 
 All coordinates are in template page pixels (``pageDimensions``), i.e. the
-marker-aligned frame the OMR core reads.
+marker-aligned frame the OMR core reads. Zones are cut from the original scan,
+so they may lie partly outside that frame (up to ZONE_MARGIN of the page size),
+e.g. boxes printed below the bottom markers.
 """
 
 from __future__ import annotations
@@ -70,6 +74,9 @@ ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image")
 ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
 HANDWRITING_ENGINES = ("gemini", "local")
+LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
+# How far (fraction of the page size) a zone may extend beyond the marker frame.
+ZONE_MARGIN = 0.25
 
 DIGITS = [str(digit) for digit in range(10)]
 LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)]
@@ -309,10 +316,7 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
     rect = zone.get("rect")
     if not isinstance(rect, (list, tuple)) or len(rect) != 4:
         raise TemplateModelError(f"Zone '{zone['name']}' needs a rectangle [x, y, w, h]")
-    x, y, w, h = (_num(value, f"Zone '{zone['name']}' rectangle") for value in rect)
-    if w < 2 or h < 2 or x < 0 or y < 0:
-        raise TemplateModelError(f"Zone '{zone['name']}' rectangle is too small or negative")
-    zone["rect"] = [round(x), round(y), round(w), round(h)]
+    zone["rect"] = _zone_rect(rect, f"Zone '{zone['name']}'")
     # A barcode/QR zone is drawn where a code is printed, so an unreadable code
     # is a review issue unless the template author says the code is optional.
     zone["required"] = bool(zone.get("required", kind in ("barcode", "qr")))
@@ -332,16 +336,59 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
         for output in outputs:
             if isinstance(output, str):
                 output = {"name": output}
-            cleaned.append(
-                {
-                    "name": _clean_label(output.get("name"), f"Zone '{zone['name']}' output"),
-                    "hint": str(output.get("hint", ""))[:200],
-                }
-            )
+            item = {
+                "name": _clean_label(output.get("name"), f"Zone '{zone['name']}' output"),
+                "hint": str(output.get("hint", ""))[:200],
+            }
+            if engine == "local":
+                if output.get("rect") is not None:
+                    item["rect"] = _zone_rect(output["rect"], f"Value '{item['name']}'")
+                if output.get("charset") is not None:
+                    item["charset"] = _text_charset(output["charset"], f"Value '{item['name']}'")
+            cleaned.append(item)
         zone["outputs"] = cleaned
+        if engine == "local":
+            zone["charset"] = _text_charset(zone.get("charset", "text"), f"Zone '{zone['name']}'")
+            # The offline reader returns the text of one box; it cannot split a
+            # box into several values the way Gemini does.
+            if len(cleaned) > 1 and any("rect" not in item for item in cleaned):
+                raise TemplateModelError(
+                    f"Zone '{zone['name']}' is read offline, which reads one value per box: "
+                    "draw one zone per value, or read this zone with Gemini"
+                )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")
     return zone
+
+
+def _zone_rect(rect: Any, what: str) -> List[int]:
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        raise TemplateModelError(f"{what} needs a rectangle [x, y, w, h]")
+    x, y, w, h = (_num(value, f"{what} rectangle") for value in rect)
+    if w < 2 or h < 2:
+        raise TemplateModelError(f"{what} rectangle is too small")
+    return [round(x), round(y), round(w), round(h)]
+
+
+def _text_charset(value: Any, what: str) -> str:
+    charset = str(value or "text")
+    if charset not in LOCAL_TEXT_CHARSETS:
+        raise TemplateModelError(f"{what} text kind must be one of {', '.join(LOCAL_TEXT_CHARSETS)}")
+    return charset
+
+
+def _zone_rect_in_reach(rect: Sequence[float], page_width: float, page_height: float) -> bool:
+    """Zones are cut from the original scan, so they may extend past the marker
+    frame by up to ZONE_MARGIN of the page (boxes printed outside the markers)."""
+    x, y, w, h = rect
+    mx, my = ZONE_MARGIN * page_width, ZONE_MARGIN * page_height
+    return x >= -mx and y >= -my and x + w <= page_width + mx + 1 and y + h <= page_height + my + 1
+
+
+def local_text_targets(zone: Dict[str, Any]) -> List[Tuple[str, List[int], str]]:
+    """(output column, page rect, charset) for each value of an offline handwriting zone."""
+    charset = zone.get("charset") or "text"
+    return [(output["name"], list(output.get("rect") or zone["rect"]), output.get("charset") or charset) for output in zone["outputs"]]
 
 
 def zone_columns(zone: Dict[str, Any]) -> List[str]:
@@ -391,9 +438,9 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
                 f"({page_width:g} x {page_height:g})"
             )
     for zone in zones:
-        x, y, w, h = zone["rect"]
-        if x + w > page_width + 1 or y + h > page_height + 1:
-            raise TemplateModelError(f"Zone '{zone['name']}' extends outside the page")
+        rects = [zone["rect"]] + [output["rect"] for output in zone.get("outputs") or [] if "rect" in output]
+        if not all(_zone_rect_in_reach(rect, page_width, page_height) for rect in rects):
+            raise TemplateModelError(f"Zone '{zone['name']}' extends too far outside the page")
 
     all_columns = output_columns(meta)
     seen = set()

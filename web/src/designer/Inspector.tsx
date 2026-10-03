@@ -30,6 +30,7 @@ import { elementName, TypeIcon, typeLabel } from "./catalog";
 import { ChipsField, ColorField, NumField, Row, Section, SelectInput, Tabs, TextArea, TextInput } from "./controls";
 import { bool, BUBBLE_TYPES, list, MCQ_TYPES, num, prop, serialText, sourceOf, str } from "./model";
 import { refreshAsset, useAsset } from "./SheetArt";
+import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 
 export type ElementTab = "content" | "layout" | "data";
 type Change = (patch: Partial<DesignElement>, coalesce?: string) => void;
@@ -950,23 +951,30 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 	}
 
 	if (type === "handwriting") {
+		const engine = str(el, schema, "engine", "gemini") as "gemini" | "local";
 		return (
 			<Section>
 				{nameRow()}
 				<Row label="Read with">
 					<Segmented
 						size="sm"
-						value={str(el, schema, "engine", "gemini") as "gemini" | "local"}
-						onChange={(engine) => onChange({ engine })}
+						value={engine}
+						onChange={(next) => onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next })}
 						options={[
 							{ value: "gemini", label: "Gemini (most accurate)" },
 							{ value: "local", label: "Offline" },
 						]}
 					/>
 				</Row>
-				<Row label="Hint" help="Tells the reader what to expect, e.g. “the candidate's full name”.">
-					<TextInput value={str(el, schema, "hint")} onCommit={(hint) => onChange({ hint })} placeholder="None" ariaLabel="Hint" maxLength={200} />
-				</Row>
+				{engine === "local" ? (
+					<Row label="Kind of text" help="Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading.">
+						<SelectInput value={str(el, schema, "charset", "text")} onChange={(charset) => onChange({ charset })} options={TEXT_KINDS} ariaLabel="Kind of text" />
+					</Row>
+				) : (
+					<Row label="Hint" help="Tells the reader what to expect, e.g. “the candidate's full name”.">
+						<TextInput value={str(el, schema, "hint")} onCommit={(hint) => onChange({ hint })} placeholder="None" ariaLabel="Hint" maxLength={200} />
+					</Row>
+				)}
 			</Section>
 		);
 	}

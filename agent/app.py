@@ -1595,11 +1595,13 @@ public static class ModernFolderPicker
 	def system_paths(
 		geminiEnabled: bool = False,
 		jpgEnabled: bool = False,
+		offlineHandwriting: bool = False,
 	):
 		downloads = Path(os.path.join(os.path.expanduser("~"), "Downloads")).resolve()
 		budget = calculate_cpu_budget(
 			gemini_enabled=geminiEnabled,
 			jpg_enabled=jpgEnabled,
+			offline_handwriting=offlineHandwriting,
 		)
 		platform_name = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else sys.platform)
 		return {
@@ -1985,6 +1987,10 @@ public static class ModernFolderPicker
 			if zone.get("kind") == "handwriting" and zone.get("engine", "gemini") == "gemini"
 		]
 
+	def offline_handwriting_zones(document: Dict[str, Any]) -> List[Dict[str, Any]]:
+		meta = document.get("crator") or {}
+		return [zone for zone in meta.get("zones", []) if zone.get("kind") == "handwriting" and zone.get("engine") == "local"]
+
 	def read_run_counts(outputs_dir: Path) -> Dict[str, Any]:
 		try:
 			summary = json.loads((outputs_dir / ".crator" / "run.json").read_text(encoding="utf-8"))
@@ -2067,16 +2073,28 @@ public static class ModernFolderPicker
 			outputs_dir = default_omr_output_dir()
 
 		handwriting_zones = gemini_handwriting_zones(document)
-		combined_mode = bool(extractContactInfo and handwriting_zones)
+		offline_zones = offline_handwriting_zones(document)
+		combined_mode = bool(extractContactInfo and (handwriting_zones or offline_zones))
+		uses_gemini = bool(combined_mode and handwriting_zones)
+		uses_offline = bool(combined_mode and offline_zones)
 		num_threads, cpu_budget = clamp_omr_threads(
 			numThreads,
-			gemini_enabled=combined_mode,
+			gemini_enabled=uses_gemini,
 			jpg_enabled=reserveForJpg,
+			offline_handwriting=uses_offline,
 		)
 		info_threads = clamp_info_threads(infoThreads)
 		formats = parse_output_formats(outputFormats)
 		gemini_api_key = ""
-		if combined_mode:
+		if uses_offline:
+			from src.generic.handwriting_local import available as offline_reader_available
+
+			if not offline_reader_available():
+				raise HTTPException(
+					status_code=400,
+					detail="This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.",
+				)
+		if uses_gemini:
 			gemini_api_key, _key_source = get_gemini_api_key()
 			if not gemini_api_key:
 				raise HTTPException(
@@ -2190,6 +2208,7 @@ public static class ModernFolderPicker
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
 						"--infoThreads", str(info_threads),
+						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 					] + config_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key
@@ -2263,7 +2282,7 @@ public static class ModernFolderPicker
 					except Exception:
 						pass
 				else:
-					warnings.append("Gemini handwriting did not finish; its columns were left blank.")
+					warnings.append("Handwriting reading did not finish; its columns were left blank.")
 			if finalizer_cancel_event.is_set():
 				raise RuntimeError("Finalisation was cancelled.")
 			log_stage("writing_outputs", "Writing result files")
@@ -2277,7 +2296,7 @@ public static class ModernFolderPicker
 
 			written = build_outputs(outputs_dir, formats=formats, progress=log_event)
 			if failed:
-				warnings.append(f"Gemini could not read handwriting on {failed} sheet(s); those cells are blank and listed for review.")
+				warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank and listed for review.")
 			if written.get("accessWarning"):
 				warnings.append(f"Access database was not created: {written['accessWarning']}")
 			return {"warnings": warnings, "written": written, "handwritingFailed": failed}
@@ -2317,7 +2336,7 @@ public static class ModernFolderPicker
 						final = finalize_outputs(handwriting_stage / "handwriting.jsonl")
 						warnings = list(final["warnings"])
 						if contact_rc != 0 or contact_cancelled:
-							warnings.insert(0, "Gemini stopped early; completed handwriting was kept and the rest left blank.")
+							warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
 						state = {
 							"state": "done",
 							"omrState": "done",

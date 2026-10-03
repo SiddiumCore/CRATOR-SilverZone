@@ -450,7 +450,7 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 						<span className="badge review">{formatNumber(counts.review)} to review</span>
 						{counts.error > 0 && <span className="badge error">{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}</span>}
 					</div>
-					{summary.handwritingZones.some((zone) => zone.engine !== "local") && (
+					{summary.handwritingZones.length > 0 && (
 						<Button size="sm" icon={<Signature size={14} />} onClick={readHandwriting} disabled={hwJob?.state === "running"}>
 							{hwJob?.state === "running" ? `Reading ${hwJob.progress.done}/${hwJob.progress.total || "…"}` : "Read handwriting"}
 						</Button>

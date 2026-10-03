@@ -126,6 +126,10 @@ class TemplateLibrary:
             "questions": questions,
             "fields": len(meta.get("fields") or []),
             "zones": {kind: sum(1 for zone in zones if zone.get("kind") == kind) for kind in ("barcode", "qr", "icr", "handwriting", "image")},
+            "handwritingEngines": {
+                engine: sum(1 for zone in zones if zone.get("kind") == "handwriting" and (zone.get("engine") or "gemini") == engine)
+                for engine in ("gemini", "local")
+            },
             "columns": len(columns),
             "hasThumbnail": (folder / THUMBNAIL_FILE).is_file(),
             "hasReference": (folder / REFERENCE_FILE).is_file(),

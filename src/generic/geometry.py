@@ -55,10 +55,14 @@ def padded_rect(
     pad_x = max(pad_min, w * pad_fraction)
     pad_y = max(pad_min, h * pad_fraction)
     page_width, page_height = float(page_dimensions[0]), float(page_dimensions[1])
-    x0 = max(0.0, x - pad_x)
-    y0 = max(0.0, y - pad_y)
-    x1 = min(page_width, x + w + pad_x)
-    y1 = min(page_height, y + h + pad_y)
+    # A zone may lie partly outside the marker frame (fields.ZONE_MARGIN); the
+    # padding stays within the zone's own reach instead of the frame.
+    lo_x, lo_y = min(0.0, x), min(0.0, y)
+    hi_x, hi_y = max(page_width, x + w), max(page_height, y + h)
+    x0 = max(lo_x, x - pad_x)
+    y0 = max(lo_y, y - pad_y)
+    x1 = min(hi_x, x + w + pad_x)
+    y1 = min(hi_y, y + h + pad_y)
     return x0, y0, max(1.0, x1 - x0), max(1.0, y1 - y0)
 
 

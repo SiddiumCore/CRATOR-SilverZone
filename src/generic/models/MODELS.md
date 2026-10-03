@@ -1,0 +1,173 @@
+# CRATOR ICR models
+
+Two engines read handwriting:
+
+| Engine | Code | Runs where | Model files |
+| --- | --- | --- | --- |
+| Boxed characters (one character per printed box) | `src/generic/icr.py` (`BoxedIcr`) | inside the OMR sheet worker threads, OpenCV `cv2.dnn` | `icr_digits.onnx`, `icr_letters.onnx`, `icr_alnum.onnx` |
+| Free-text handwriting (names, phone numbers, e-mails, usernames) | `src/generic/handwriting_local.py` (`LocalTextReader`) | a separate process, `onnxruntime` (1 intra-op thread) | `ppocr/PP-OCRv6_small_rec.onnx` + `ppocr/PP-OCRv6_small_rec.dict.txt` |
+
+## Files and SHA-256
+
+The test `tests/test_icr_boxed.py::test_model_files_match_models_md` checks every
+`.onnx` / `.txt` file in this folder against this table.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `icr_alnum.onnx` | 1,372,058 | `4f8e4397f7cf4291540a8e05db117a9f0fd55b5d5a4c8b550668e200cd9c636a` |
+| `icr_digits.onnx` | 1,358,638 | `2d5df1a410e79be2b5435a2224c19ae6ede1b54adef7c1e8870b38543788feb4` |
+| `icr_letters.onnx` | 1,366,894 | `035a1f0948f32d81bcc976e1d121cf358563c72467d3dbee23da6334ee90ba1e` |
+| `ppocr/PP-OCRv6_small_rec.dict.txt` | 74,947 | `b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d` |
+| `ppocr/PP-OCRv6_small_rec.onnx` | 21,159,378 | `5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634` |
+
+Total size about 25.4 MB.
+
+## Boxed-character CNNs (`icr_*.onnx`)
+
+* **Provenance:** trained for CRATOR by `src/tools/train_icr.py` (reproducible:
+  `python -m src.tools.train_icr --model digits|letters|alnum`). Weights are
+  original to this project and ship under the CRATOR licence.
+* **Architecture ("Slim-PF", 339,410 params, 1.36 MB):** 28x28 gray input
+  (white ink on black, MNIST-style) -> conv3x3(24)+BN+ReLU -> maxpool -> conv(24)
+  -> conv(48) -> maxpool -> conv(48) -> FC 128 -> dropout -> FC (10 / 26 / 36).
+  Only Conv/BN/ReLU/MaxPool/Flatten/Gemm, exported with
+  `torch.onnx.export(dynamo=False, opset_version=13)` so `cv2.dnn` loads it.
+  Output = logits; softmax is applied in numpy. Input blob `N x 1 x 28 x 28`
+  float32 in [0, 1].
+* **Classes:** digits `0-9`; letters `A-Z` (upper case); alnum `0-9A-Z` (in that order).
+* **Training data:**
+  * MNIST (LeCun, Cortes & Burges; torchvision S3 mirror
+    `ossci-datasets.s3.amazonaws.com/mnist`; distributed under CC BY-SA 3.0) -
+    train split, digits and alnum models.
+  * EMNIST ByClass (Cohen, Afshar, Tapson & van Schaik 2017, derived from NIST
+    SD-19; byte-identical IDX mirror `huggingface.co/datasets/Heliosoph/EMNIST`,
+    CC-BY-4.0) - train split: digits (labels 0-9) and upper case (10-35).
+  * Digits 405,035 glyphs (24 epochs), letters 188,958 (30 epochs),
+    alnum 593,993 (24 epochs); EMNIST class frequencies mildly re-balanced
+    (sampling weight count^-0.65).
+* **Augmentation (freshly rendered every epoch, up to 420k glyphs/epoch):** each
+  glyph is drawn into a synthetic printed comb (contiguous or separated boxes,
+  black or light/coloured borders 1-3 px, printed dashes, missing borders, faint
+  solid or dotted guide lines, neighbouring characters), with character height
+  30-120 % of the box (10 % small characters, 12 % overshooting the border),
+  stroke-width change (erode / dilate) plus a pen width that does not shrink
+  with small characters, ballpoint pressure variation / pen skips along the
+  strokes and ink blobs, rotation +-12 deg, slant +-0.28, aspect +-18 %, elastic
+  jitter, global rotation +-1.5 deg, blur sigma 0-1.1, noise, uneven light, JPEG
+  q30-95 and template-rect misregistration (+-8 % of a box). The **production** segmenter
+  (`icr.extract_glyphs`) then cuts and normalises the cells, so the network is
+  trained on exactly what it sees at run time (border remnants, clipped strokes).
+* **Licence of the data:** MNIST CC BY-SA 3.0, EMNIST CC-BY-4.0 (attribution
+  above). The CNN weights are a trained model, not a copy of the data.
+
+### Accuracy
+
+Held-out = test splits never used for training, each glyph normalised by the
+production code (no box). Synthetic boxed = EMNIST **test** glyphs placed in a
+printed comb on a template page, mapped to an "original scan" by a random
+rotation (+-3 deg) / scale (125-220 %, i.e. ~150-260 dpi) / slight perspective
+homography, blurred, noised and JPEG'd, then read end to end with
+`BoxedIcr.read_zone` (segmentation + normalisation + CNN). Contiguous and
+separated combs, black and light borders, internal blank boxes.
+
+| Model | Held-out test set | Accuracy | Synthetic boxed sheets (chars) | Blank boxes detected |
+| --- | --- | ---: | ---: | ---: |
+| digits | MNIST test (10,000) | 99.59 % | 99.43 % (14,500) | 100.00 % |
+| digits | MNIST test, SD-1 half (5,000; writers disjoint from all training data) | 99.86 % | | |
+| digits | EMNIST ByClass test digits (57,918) | 99.65 % | | |
+| letters | EMNIST ByClass test upper case (31,346) | 98.29 % | 96.82 % (11,500) | 98.00 % |
+| alnum | EMNIST ByClass test digits + upper case (89,264) | 92.34 % | 90.84 % (11,500) | 99.40 % |
+| alnum | MNIST test | 96.57 % | | |
+
+Clean benchmark for the recipe: the same network/augmentation trained on
+MNIST train only reaches **99.43 %** on the standard MNIST test set.
+
+Caveat on the digit numbers: NIST SD-19 writers overlap across sources - the
+first half of MNIST test (SD-3) shares writers with EMNIST train, and EMNIST
+test (hsf_4 = SD-1) shares writers with half of MNIST train. The **SD-1 half of
+MNIST test** is writer-disjoint from both training sources and is the honest
+held-out digit figure.
+
+Low-confidence flag (`p < 0.90` -> review): digits flag 2.90 % of EMNIST test
+glyphs and are 99.94 % correct when not flagged; letters flag 13.42 % (99.79 %
+correct when not flagged); alnum flag 33.40 % (99.75 %).
+
+Most frequent confusions (EMNIST test): digits 1->7 x21, 4->9 x13, 9->4 x11, 9->7 x9, 5->3 x9, 2->8 x8; letters O->D x81, V->U x57, U->V x28, C->L x19, D->O x19, I->L x16;
+alnum O->0 x2794, I->1 x1420, 0->O x435, 5->S x319, 2->Z x210, S->5 x185 (O/0, I/1, S/5, Z/2 are intrinsically ambiguous in a
+36-class field - use `digits` or `letters` combs whenever the field allows).
+
+Real sheet (`inputs/Input_1.jpeg`, phone photo, aligned with the built-in
+Silverzone template): 'Date of examination' 8 boxes read `12072026` (correct)
+as one 8-box zone and as DD / MM / YYYY zones; the first "1" is a short,
+pen-skipped stroke and gets p = 0.76, so that zone is (rightly) flagged `low`
+for review; the other seven digits have p >= 0.93. 'Class' box `1` correct
+(p 0.98); `inputs/Input_2.jpeg` (empty boxes) reads blank, not low.
+
+### Speed (i7-14700K, one thread, `cv2.setNumThreads(1)`)
+
+| Stage (10-box zone, ~200 dpi) | ms per character |
+| --- | ---: |
+| crop from the original (`warp_page_rect`) | 0.016 |
+| border location + cell cleaning + 28x28 normalisation | 0.123 |
+| `cv2.dnn` forward, one batch per zone | 0.144 |
+| **total** (median of per-zone minima / plain mean) | **0.279 / 0.298** |
+
+One thread reads ~3,400 characters/s. Inside one process 8 threads reach only
+~4,100 characters/s: the CNN forward releases the GIL and scales (37k chars/s on
+8 threads), the Python part of segmentation does not - the runner's process
+pool (one GIL per process) is what scales. A sheet with 20 boxed characters
+costs ~6 ms of CPU. (The end-to-end synthetic evaluation, which warps zones
+out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
+
+## Free-text recogniser (`ppocr/PP-OCRv6_small_rec.*`)
+
+* **Model:** PaddlePaddle **PP-OCRv6_small_rec** (5.2 M params, LCNetV4 backbone,
+  EncoderWithLightSVTR neck, CTC head; 50 languages incl. English handwriting).
+* **Source:** official PaddlePaddle ONNX export,
+  `https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx` (revision
+  `b8f84f0b80c529de40b4fbb3544b84fa7233a513`, file `inference.onnx`, renamed).
+  The dictionary `PP-OCRv6_small_rec.dict.txt` is the `PostProcess.character_dict`
+  list of that repository's `inference.yml` (18,708 entries, one per line;
+  CTC blank = index 0 and space = last index are added by the loader).
+* **Licence:** Apache-2.0 (model card and PaddleOCR repository). Redistribution
+  allowed with the licence notice; no changes to the weights.
+* **Training data:** PaddlePaddle's (see the PP-OCRv6 technical report,
+  arXiv:2606.13108). Their benchmark: handwritten English 61.1 % line accuracy vs
+  50.9 % for PP-OCRv5_mobile.
+* **Why this model:** compared on the 8 real handwritten contact fields of
+  Input_1/Input_2 and on 300 synthetic handwriting-font form fields:
+
+  | Candidate (official PaddlePaddle ONNX) | Size | CER, 8 real fields (99 chars) | CER, 300 synthetic fields | ms / line, 1 thread |
+  | --- | ---: | ---: | ---: | ---: |
+  | **PP-OCRv6_small_rec** (chosen) | 21.2 MB | 5.1 % | **0.44 %** | ~18 |
+  | en_PP-OCRv5_mobile_rec | 7.8 MB | 4.0 % | 0.93 % | ~17 |
+  | PP-OCRv6_tiny_rec | 4.5 MB | 10.1 % | 2.61 % | ~5 |
+
+  CER = character error rate, case-insensitive, spaces ignored, after the
+  charset restriction and post-fixes. Real fields: Input_1 name/mobile/e-mail/
+  WhatsApp ("Kriti Singh", "794812432", "kritisingh98@gmail.com", "kriti98") and
+  Input_2 ("ASHOK ATRI", "3333333333", "AshokAtri@gmail.com", "mynameisashok").
+  PP-OCRv6_small reads `Koiti Singh`, `794812432`, `keitisingh98@gmail.com`,
+  `koiti98`, `ASHOK ATRI`, `3333333333`, `ashokatei@gmail.com`, `mynameisashoe`;
+  every wrong field is flagged `low` (conf 0.48-0.78) and none of the exact
+  ones is (`ASHOK ATRI` 0.96, the phone numbers 0.99-1.00).
+
+  PP-OCRv6_small has the lowest error on the larger synthetic set and the
+  official handwriting benchmark at the same speed as en_PP-OCRv5_mobile (the
+  two are within one character on the 8 real fields). PP-OCRv6_tiny is 4x faster
+  but 2-4x less accurate. `cv2.dnn` cannot load these SVTR graphs, hence
+  onnxruntime in a separate process.
+* **Decoding:** greedy CTC restricted per field (`digits` = 0-9 and +, with
+  O/o/D/Q->0, I/l/|->1, Z->2, S->5, b/G->6, T->7, B->8, g/q->9 folded in;
+  `email` = a-z 0-9 @ . _ - + with upper case folded to lower case; `name` =
+  letters, space, `. ' -`; `alnum` = letters + digits; `text` = printable ASCII).
+  `conf` = minimum per-character probability; `low` when `conf < 0.90` or the
+  crop has ink but no text.
+
+### Speed (separate process, onnxruntime 1.23.2, `intra_op_num_threads=1`)
+
+* one text line: ~17-23 ms on one core (lines are batched by width);
+* Silverzone contact band (4 fields per sheet): 86 ms CPU per sheet ->
+  11.6 sheets/s for one process; 4 processes 43 sheets/s, 8 processes 70
+  sheets/s, 12 processes 80 sheets/s (~4,800 sheets/min, 321 lines/s) on the
+  i7-14700K (8 P + 12 E cores).

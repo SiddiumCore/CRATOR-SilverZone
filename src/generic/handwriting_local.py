@@ -1,0 +1,443 @@
+"""Offline free-text handwriting reader (PP-OCR text-line recogniser on onnxruntime).
+
+Runs in its OWN process (like the Gemini extractor), never inside the bubble
+workers: one text line costs ~10-25 ms on one core, i.e. far more than a whole
+OMR sheet. The caller hands over gray crops of handwriting zones (cut from the
+original scan) plus a charset per crop and gets text back.
+
+Pipeline per crop:
+    locate printed box / underline / guide lines (ignored as ink), drop border
+    fragments and dust, blank test
+      -> tight crop to the handwriting (borders far from it are cropped away),
+         split stacked lines (read top to bottom, joined with a space)
+      -> resize to 48 px height, normalise like PaddleOCR, pad, batch by width
+      -> CTC decoding restricted to the field's charset (look-alike classes are
+         merged, e.g. "O" counts as "0" in a digits field)
+      -> field post-fixes (e-mail domain repair, digit cleanup)
+
+Model: the official PaddlePaddle ONNX export of PP-OCRv6_small_rec (Apache-2.0),
+stored with its character dictionary in ``models/ppocr/`` (see MODELS.md).
+Use one ``LocalTextReader`` per process (one onnxruntime session, 1 thread);
+scale with a process pool.
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+import cv2
+import numpy as np
+
+MODEL_NAME = "PP-OCRv6_small_rec"  # overridden by CRATOR_HW_MODEL
+LOW_CONFIDENCE = 0.90
+REC_HEIGHT = 48
+MIN_WIDTH = 160
+MAX_WIDTH = 1600
+
+_LOWER = "abcdefghijklmnopqrstuvwxyz"
+_UPPER = _LOWER.upper()
+_DIGITS = "0123456789"
+CHARSETS = ("text", "name", "digits", "email", "alnum")
+
+# Look-alikes folded into an allowed class (probability mass is summed).
+_DIGIT_ALIASES = {
+    "0": "OoDQ", "1": "Il|i!", "2": "Zz", "5": "Ss$", "6": "bG", "7": "T", "8": "B", "9": "gq",
+}
+KNOWN_DOMAINS = (
+    "gmail.com", "yahoo.com", "yahoo.co.in", "yahoo.in", "hotmail.com", "outlook.com", "live.com",
+    "rediffmail.com", "icloud.com", "protonmail.com", "aol.com", "msn.com", "ymail.com", "zoho.com",
+)
+
+
+def default_model_dir() -> Path:
+    override = os.environ.get("CRATOR_HW_MODEL_DIR")
+    if override:
+        return Path(override)
+    here = Path(__file__).resolve().parent / "models" / "ppocr"
+    if here.is_dir():
+        return here
+    import sys
+
+    frozen = getattr(sys, "_MEIPASS", None)
+    if frozen and (Path(frozen) / "src" / "generic" / "models" / "ppocr").is_dir():
+        return Path(frozen) / "src" / "generic" / "models" / "ppocr"
+    return here
+
+
+def _model_paths(model_dir: Optional[os.PathLike] = None) -> Tuple[Path, Path]:
+    folder = Path(model_dir) if model_dir else default_model_dir()
+    name = os.environ.get("CRATOR_HW_MODEL", MODEL_NAME)
+    return folder / f"{name}.onnx", folder / f"{name}.dict.txt"
+
+
+def available(model_dir: Optional[os.PathLike] = None) -> bool:
+    """True when onnxruntime imports and the model + dictionary are present."""
+    try:
+        import onnxruntime  # noqa: F401
+    except Exception:
+        return False
+    onnx_path, dict_path = _model_paths(model_dir)
+    return onnx_path.is_file() and dict_path.is_file()
+
+
+# ---------------------------------------------------------------------------
+# Crop cleaning
+# ---------------------------------------------------------------------------
+
+
+def _levels(gray: np.ndarray) -> Tuple[float, float]:
+    sample = gray[::2, ::2] if gray.size > 20000 else gray
+    cum = np.cumsum(np.bincount(sample.ravel(), minlength=256))
+    total = int(cum[-1])
+    paper = float(np.searchsorted(cum, max(1, int(0.85 * total))))
+    dark = float(np.searchsorted(cum, max(1, int(0.005 * total))))
+    return paper, dark
+
+
+def clean_crop(gray: np.ndarray) -> Tuple[List[np.ndarray], bool]:
+    """Find the handwriting inside a zone crop: blank test, tight crop, line split.
+
+    Printed box borders / underlines are detected (long straight runs) and
+    ignored when locating the ink, so they neither count as writing nor widen
+    the crop; borders far from the writing are cropped away. Lines touching the
+    writing are NOT erased: measured on the real Silverzone fields and on 300
+    synthetic fields, erasing them cuts strokes that touch the border (the bar
+    of a 7, a capital K) and raised CER from 0.4-4 % to 6-10 %.
+
+    Returns ``(line_images, has_ink)``: gray uint8 crops of the original pixels.
+    """
+    if gray.ndim == 3:
+        gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+    H, W = gray.shape[:2]
+    if H < 8 or W < 8:
+        return [], False
+    paper, dark = _levels(gray)
+    contrast = paper - dark
+    if contrast < 40:
+        return [], False
+    sens = (gray < paper - max(20.0, 0.25 * contrast)).astype(np.uint8)
+    hl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, int(0.5 * W)), 1)))
+    vl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
+    lines = cv2.dilate(hl | vl, np.ones((3, 3), np.uint8))
+    # ink tone from the dark pixels that are not printed lines (a black box
+    # border must not make light pencil / blue ink look like background)
+    candidates = gray[(sens & (1 - lines)).astype(bool)]
+    if candidates.size < 20:
+        return [], False
+    cum = np.cumsum(np.bincount(candidates, minlength=256))
+    ink_dark = float(np.searchsorted(cum, max(1, int(0.02 * cum[-1]))))
+    if paper - ink_dark < 40:
+        return [], False
+    ink = (gray < paper - max(30.0, 0.45 * (paper - ink_dark))).astype(np.uint8) & (1 - lines)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if count <= 1:
+        return [], False
+    st = stats[1:]
+    x, y, w, h, area = st[:, 0], st[:, 1], st[:, 2], st[:, 3], st[:, 4]
+    min_area = max(8, int(0.0005 * H * W))
+    edge = (x <= 1) | (y <= 1) | (x + w >= W - 1) | (y + h >= H - 1)
+    sliver = ((w <= 4) & (h >= 0.4 * H)) | ((h <= 4) & (w >= 0.2 * W))  # border remnants
+    good = (area >= min_area) & ~(edge & (sliver | (area < 3 * min_area)))
+    if not good.any():
+        return [], False
+    tall = float(np.percentile(h[good], 75))
+    good &= (h >= 0.25 * tall) | (area >= 4 * min_area)  # dust far below the writing size
+    if not good.any() or int(area[good].sum()) < max(30, 0.002 * H * W):
+        return [], False
+    x0, y0 = int(x[good].min()), int(y[good].min())
+    x1, y1 = int((x + w)[good].max()), int((y + h)[good].max())
+    med_h = float(np.median(h[good]))
+    lut = np.zeros(count, np.uint8)
+    lut[np.flatnonzero(good) + 1] = 1
+    rows = lut[labels[y0:y1, x0:x1]].sum(axis=1)
+    segments = _split_rows(rows, med_h)
+    out = []
+    for a, b in segments:
+        ya, yb = y0 + a, y0 + b
+        band = lut[labels[ya:yb, x0:x1]].sum(axis=0)
+        nz = np.flatnonzero(band)
+        if nz.size == 0:
+            continue
+        xa, xb = x0 + int(nz[0]), x0 + int(nz[-1]) + 1
+        pad_y = max(6, int(0.35 * (yb - ya)))
+        pad_x = max(6, int(0.6 * min(med_h, yb - ya)))
+        cy0, cy1 = max(0, ya - pad_y), min(H, yb + pad_y)
+        cx0, cx1 = max(0, xa - pad_x), min(W, xb + pad_x)
+        if len(segments) == 1 and (cy1 - cy0) >= 0.85 * H and (cx1 - cx0) >= 0.85 * W:
+            out.append(gray)  # the writing fills the zone: keep it as it is
+        else:
+            out.append(gray[cy0:cy1, cx0:cx1])
+    return out, bool(out)
+
+
+def _split_rows(rows: np.ndarray, med_h: float) -> List[Tuple[int, int]]:
+    """Split a text block into stacked lines at empty row gaps (only for clear cases)."""
+    n = len(rows)
+    if n < 1.8 * max(med_h, 8):
+        return [(0, n)]
+    empty = rows <= max(0, 0.02 * rows.max())
+    segs: List[Tuple[int, int]] = []
+    start = None
+    for i, e in enumerate(empty.tolist() + [True]):
+        if not e and start is None:
+            start = i
+        elif e and start is not None:
+            segs.append((start, i))
+            start = None
+    segs = [sg for sg in segs if sg[1] - sg[0] >= 0.3 * med_h]  # dots / accents stay with a line
+    if len(segs) < 2:
+        return [(0, n)]
+    tallest = max(b - a for a, b in segs)
+    gaps = [segs[i + 1][0] - segs[i][1] for i in range(len(segs) - 1)]
+    # every part must look like a text line of its own, separated by a real gap
+    if min(b - a for a, b in segs) < 0.5 * tallest or min(gaps) < 0.15 * tallest or n < 1.7 * tallest:
+        return [(0, n)]
+    return segs
+
+
+# ---------------------------------------------------------------------------
+# Charset-restricted CTC decoding
+# ---------------------------------------------------------------------------
+
+
+def _charset_table(vocab: Sequence[str], charset: str) -> Tuple[np.ndarray, np.ndarray, List[str]]:
+    """(vocab indices, output group per index, output chars) for a charset; group 0 = CTC blank."""
+    if charset == "digits":
+        outputs = list(_DIGITS) + ["+"]
+        alias = {c: c for c in outputs}
+        for target, sources in _DIGIT_ALIASES.items():
+            for s in sources:
+                alias[s] = target
+    elif charset == "email":
+        outputs = list(_LOWER + _DIGITS + "@._-+")
+        alias = {c: c for c in outputs}
+        for u, low in zip(_UPPER, _LOWER):
+            alias[u] = low
+        alias[","] = "."
+    elif charset == "name":
+        outputs = list(_LOWER + _UPPER + " .'-")
+        alias = {c: c for c in outputs}
+    elif charset == "alnum":
+        outputs = list(_LOWER + _UPPER + _DIGITS)
+        alias = {c: c for c in outputs}
+    else:  # free text: printable ASCII
+        outputs = [chr(c) for c in range(32, 127)]
+        alias = {c: c for c in outputs}
+    pos = {c: i + 1 for i, c in enumerate(outputs)}
+    idx = [0]
+    grp = [0]
+    for i, ch in enumerate(vocab):
+        if i == 0:
+            continue
+        target = alias.get(ch)
+        if target is not None:
+            idx.append(i)
+            grp.append(pos[target])
+    order = np.argsort(grp, kind="stable")
+    return np.asarray(idx)[order], np.asarray(grp)[order], outputs
+
+
+def ctc_decode(probs: np.ndarray, table) -> Tuple[str, List[float]]:
+    """Greedy CTC over charset groups. ``probs``: (T, C) softmax output of one line."""
+    idx, grp, outputs = table
+    sub = probs[:, idx]
+    starts = np.flatnonzero(np.r_[True, grp[1:] != grp[:-1]])
+    group_ids = grp[starts]
+    merged = np.add.reduceat(sub, starts, axis=1)  # (T, groups) summed look-alike mass
+    best = merged.argmax(axis=1)
+    best_p = merged[np.arange(len(best)), best]
+    chars: List[str] = []
+    char_p: List[float] = []
+    prev = -1
+    for k, p in zip(best.tolist(), best_p.tolist()):
+        g = int(group_ids[k])
+        if g != 0 and g != prev:
+            chars.append(outputs[g - 1])
+            char_p.append(p)
+        elif g != 0 and g == prev:
+            char_p[-1] = max(char_p[-1], p)
+        prev = g
+    return "".join(chars), char_p
+
+
+# ---------------------------------------------------------------------------
+# Field post-fixes
+# ---------------------------------------------------------------------------
+
+
+def _edit_distance(a: str, b: str) -> int:
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def fix_email(text: str) -> str:
+    t = text.replace(" ", "").strip(".-_")
+    t = re.sub(r"\(om$", "com", t)
+    t = re.sub(r"\.{2,}", ".", t)
+    if t.count("@") > 1:  # keep the last @ (the domain separator)
+        head, _, dom = t.rpartition("@")
+        t = head.replace("@", "") + "@" + dom
+    if "@" not in t:
+        # "...98gmail.com" / "...98agmail.com": find a known domain at the end
+        for d in KNOWN_DOMAINS:
+            base = d.split(".")[0]
+            k = t.rfind(base)
+            if k > 0:
+                local = t[:k]
+                if local.endswith("a") and len(local) > 2 and _edit_distance(t[k:], d) <= 2:
+                    local = local[:-1]  # an "@" read as "a"
+                t = local + "@" + t[k:]
+                break
+    if "@" in t:
+        local, _, dom = t.partition("@")
+        dom = dom.strip(".")
+        if dom and "." not in dom:
+            for tld in ("com", "in", "org", "net", "co"):
+                if dom.endswith(tld) and len(dom) > len(tld):
+                    dom = dom[: -len(tld)] + "." + tld
+                    break
+        best, best_d = None, 99
+        for d in KNOWN_DOMAINS:
+            dist = _edit_distance(dom, d)
+            if dist < best_d:
+                best, best_d = d, dist
+        if best is not None and best_d <= max(1, len(best) // 4):
+            dom = best
+        t = local + "@" + dom
+    return t
+
+
+def fix_digits(text: str) -> str:
+    t = re.sub(r"[^0-9+]", "", text)
+    if "+" in t[1:]:
+        t = t[:1] + t[1:].replace("+", "")
+    return t
+
+
+def postfix(text: str, charset: str) -> str:
+    if charset == "email":
+        return fix_email(text)
+    if charset == "digits":
+        return fix_digits(text)
+    if charset == "alnum":
+        return text.replace(" ", "")
+    t = re.sub(r"\s+", " ", text).strip()
+    if charset == "name":
+        t = t.strip(".'- ")
+    return t
+
+
+# ---------------------------------------------------------------------------
+# Reader
+# ---------------------------------------------------------------------------
+
+
+class LocalTextReader:
+    """One onnxruntime session (1 intra-op thread); use one reader per process."""
+
+    def __init__(self, session, vocab: List[str]) -> None:
+        self.session = session
+        self.vocab = vocab
+        self.input_name = session.get_inputs()[0].name
+        self._tables: Dict[str, Any] = {}
+
+    @classmethod
+    def load(cls, model_dir: Optional[os.PathLike] = None) -> "LocalTextReader":
+        import onnxruntime as ort
+
+        onnx_path, dict_path = _model_paths(model_dir)
+        options = ort.SessionOptions()
+        options.intra_op_num_threads = 1
+        options.inter_op_num_threads = 1
+        options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        options.log_severity_level = 3
+        session = ort.InferenceSession(str(onnx_path), options, providers=["CPUExecutionProvider"])
+        chars = dict_path.read_text(encoding="utf-8").split("\n")
+        if chars and chars[-1] == "":
+            chars = chars[:-1]
+        vocab = ["<blank>"] + chars + [" "]
+        classes = session.get_outputs()[0].shape[-1]
+        if isinstance(classes, int) and classes != len(vocab):
+            vocab = (vocab + ["<unk>"] * classes)[:classes]
+        return cls(session, vocab)
+
+    def _table(self, charset: str):
+        table = self._tables.get(charset)
+        if table is None:
+            table = _charset_table(self.vocab, charset)
+            self._tables[charset] = table
+        return table
+
+    @staticmethod
+    def _prepare(line: np.ndarray) -> np.ndarray:
+        h, w = line.shape[:2]
+        new_w = int(min(MAX_WIDTH, max(8, math.ceil(REC_HEIGHT * w / max(1, h)))))
+        interp = cv2.INTER_AREA if h > REC_HEIGHT else cv2.INTER_CUBIC
+        img = cv2.resize(line, (new_w, REC_HEIGHT), interpolation=interp).astype(np.float32)
+        return img * (2.0 / 255.0) - 1.0  # PaddleOCR: (x/255 - 0.5) / 0.5
+
+    def recognise_lines(self, lines: Sequence[np.ndarray], charsets: Sequence[str]) -> List[Tuple[str, List[float]]]:
+        """Batch text lines by width (one onnxruntime run per width bucket)."""
+        prepared = [self._prepare(line) for line in lines]
+        order = sorted(range(len(prepared)), key=lambda i: prepared[i].shape[1])
+        results: List[Optional[Tuple[str, List[float]]]] = [None] * len(prepared)
+        k = 0
+        while k < len(order):
+            group = [order[k]]
+            base = prepared[order[k]].shape[1]
+            k += 1
+            # same bucket while the padding stays under ~30 % and the batch small
+            while k < len(order) and len(group) < 8 and prepared[order[k]].shape[1] <= max(MIN_WIDTH, base) * 1.3:
+                group.append(order[k])
+                k += 1
+            width = max(MIN_WIDTH, max(prepared[i].shape[1] for i in group))
+            width = int(math.ceil(width / 32.0) * 32)
+            batch = np.zeros((len(group), 3, REC_HEIGHT, width), np.float32)  # pad value 0 = PaddleOCR's
+            for j, i in enumerate(group):
+                img = prepared[i]
+                batch[j, :, :, : img.shape[1]] = img[None]
+            probs = self.session.run(None, {self.input_name: batch})[0]
+            for j, i in enumerate(group):
+                results[i] = ctc_decode(probs[j], self._table(charsets[i]))
+        return [r if r is not None else ("", []) for r in results]
+
+    def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str]) -> List[Dict[str, Any]]:
+        """Read handwriting crops. ``charsets[i]`` in text|name|digits|email|alnum."""
+        charsets = [c if c in CHARSETS else "text" for c in charsets]
+        jobs: List[Tuple[int, np.ndarray]] = []
+        inked: List[bool] = []
+        for i, crop in enumerate(crops):
+            lines, has_ink = clean_crop(np.asarray(crop))
+            inked.append(has_ink)
+            for line in lines:
+                jobs.append((i, line))
+        decoded = self.recognise_lines([j[1] for j in jobs], [charsets[j[0]] for j in jobs]) if jobs else []
+        texts: List[List[str]] = [[] for _ in crops]
+        probs: List[List[float]] = [[] for _ in crops]
+        for (i, _), (text, p) in zip(jobs, decoded):
+            if text.strip():
+                texts[i].append(text.strip())
+                probs[i].extend(p)
+        out = []
+        for i, cs in enumerate(charsets):
+            raw = " ".join(texts[i])
+            text = postfix(raw, cs)
+            conf = float(min(probs[i])) if probs[i] else (0.0 if inked[i] else 1.0)
+            out.append(
+                {
+                    "text": text,
+                    "conf": round(conf, 4),
+                    "low": bool(conf < LOW_CONFIDENCE or (inked[i] and not text)),
+                    "blank": not inked[i],
+                }
+            )
+        return out

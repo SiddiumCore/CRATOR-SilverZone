@@ -56,6 +56,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const template = templates.find((item) => item.id === prefs.templateId) ?? null;
 	const hasHandwriting = Boolean(template?.zones?.handwriting);
 	const readHandwriting = hasHandwriting && prefs.readHandwriting;
+	// Older summaries have no engine split: every handwriting zone was Gemini.
+	const geminiZones = template?.handwritingEngines?.gemini ?? template?.zones?.handwriting ?? 0;
+	const offlineZones = template?.handwritingEngines?.local ?? 0;
+	const needsGeminiKey = readHandwriting && geminiZones > 0;
 	const running = Boolean(status && ACTIVE.has(status.state));
 
 	useEffect(() => {
@@ -91,10 +95,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	}, [status?.state]);
 
 	useEffect(() => {
-		getSystemPaths(readHandwriting, false)
+		getSystemPaths(needsGeminiKey, false, readHandwriting && offlineZones > 0)
 			.then(setCapabilities)
 			.catch(() => void 0);
-	}, [readHandwriting]);
+	}, [needsGeminiKey, readHandwriting, offlineZones]);
 
 	const defaultOutput = useMemo(() => {
 		if (!capabilities || !prefs.inputDir) return null;
@@ -155,8 +159,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const start = async () => {
 		if (!template || !prefs.inputDir || !outputDir) return;
 		setStartError(null);
-		if (readHandwriting && gemini && !gemini.configured) {
-			setStartError("Handwriting reading needs a Gemini API key. Add it in Settings, or turn handwriting off.");
+		if (needsGeminiKey && gemini && !gemini.configured) {
+			setStartError("This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off.");
 			return;
 		}
 		// Warn before replacing results that a reviewer has corrected or graded.
@@ -216,7 +220,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		try {
 			setStatus(await stopContactRun(sessionId));
 		} catch (error) {
-			toast("error", "Could not stop Gemini", errorMessage(error));
+			toast("error", "Could not stop handwriting reading", errorMessage(error));
 		}
 	};
 
@@ -297,13 +301,20 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										<Switch
 											checked={prefs.readHandwriting}
 											onChange={(value) => setPrefs({ readHandwriting: value })}
-											label="Read handwriting with Gemini"
+											label={geminiZones > 0 ? (offlineZones > 0 ? "Read handwriting (Gemini and offline)" : "Read handwriting with Gemini") : "Read handwriting offline"}
 											description={
-												gemini?.configured
-													? "Runs alongside bubble reading in its own process, so OMR speed is unaffected. Uses your Gemini API key."
-													: platform === "macos"
+												geminiZones > 0 && !gemini?.configured
+													? platform === "macos"
 														? "Needs a Gemini API key. Add one in Settings."
 														: "Needs a Gemini API key in gemini_config.json."
+													: [
+															geminiZones > 0 ? "Gemini runs alongside bubble reading in its own process and uses your API key." : "",
+															offlineZones > 0
+																? `Offline zones are read on this computer by ${capabilities?.offline_handwriting_reserve || "a few"} reader processes beside the bubble workers, so slightly fewer workers are recommended.`
+																: "",
+														]
+															.filter(Boolean)
+															.join(" ")
 											}
 											disabled={running}
 										/>
@@ -433,7 +444,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					{status.mode === "combined" && contact && (
 						<div className="col gap-2 handwriting-progress">
 							<div className="row between">
-								<span className="small">Gemini handwriting</span>
+								<span className="small">Handwriting</span>
 								<span className="small num muted">
 									{formatNumber(contact.processed)} / {formatNumber(contact.total || total)}
 									{contact.failed ? ` · ${contact.failed} failed` : ""}

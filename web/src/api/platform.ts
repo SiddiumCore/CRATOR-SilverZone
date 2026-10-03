@@ -41,7 +41,7 @@ export type Zone = {
 	boxes?: number;
 	charset?: string;
 	engine?: "gemini" | "local";
-	outputs?: Array<{ name: string; hint?: string }>;
+	outputs?: Array<{ name: string; hint?: string; rect?: [number, number, number, number]; charset?: string }>;
 	value?: string;
 };
 
@@ -84,6 +84,7 @@ export type TemplateSummary = {
 	questions: number;
 	fields: number;
 	zones: Record<ZoneKind, number>;
+	handwritingEngines?: { gemini: number; local: number };
 	columns: number;
 	hasThumbnail: boolean;
 	hasReference: boolean;

@@ -1,11 +1,18 @@
-"""Gemini handwriting extraction for a template's handwriting zones.
+"""Handwriting extraction for a template's handwriting zones (Gemini and offline).
 
 Runs as its own process (``main.py --handwritingOnly``) so bubble reading never
-waits for the network. For each sheet it aligns the page with the template,
-cuts every Gemini handwriting zone from the ORIGINAL scan (sharp crops, minimal
-image bytes), and sends one request per sheet whose JSON schema has exactly the
-zone outputs as keys. Results are checkpointed per sheet so an interrupted run
-resumes without re-paying for completed sheets.
+waits for the network or for text recognition. For each sheet it aligns the
+page with the template once, then
+
+* Gemini zones: cuts every zone from the ORIGINAL scan (sharp crops, minimal
+  image bytes) and sends one request per sheet whose JSON schema has exactly
+  the zone outputs as keys;
+* offline zones (``engine: "local"``): cuts one crop per value and reads it
+  with the PP-OCR recogniser (``handwriting_local``) in a small pool of worker
+  processes (one onnxruntime session per process, one thread each).
+
+Results are checkpointed per sheet so an interrupted run resumes without
+re-paying for completed sheets.
 
 Output (in ``output_dir``)::
 
@@ -17,13 +24,14 @@ from __future__ import annotations
 
 import base64
 import json
+import multiprocessing
 import os
 import random
 import re
 import threading
 import time
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
@@ -33,7 +41,7 @@ import cv2
 import numpy as np
 
 from src.generic import geometry
-from src.generic.fields import compile_template
+from src.generic.fields import compile_template, local_text_targets
 from src.generic.runner import (
     build_tuning_config,
     discover_sheets,
@@ -47,6 +55,7 @@ GEMINI_MODEL = "gemini-3.1-flash-lite"
 FINAL_FILE = "handwriting.jsonl"
 CHECKPOINT_FILE = "handwriting.checkpoint.jsonl"
 MAX_ZONE_SIDE = 1400
+LOCAL_MAX_SIDE = 1600  # offline crops: the size the recogniser was validated with
 
 _PROMPT = """You are reading handwritten or typed entries on a scanned paper form.
 Each image below is one labelled zone of the same sheet. Return the requested
@@ -71,6 +80,101 @@ def gemini_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
         for zone in (meta or {}).get("zones", [])
         if zone.get("kind") == "handwriting" and zone.get("engine", "gemini") == "gemini"
     ]
+
+
+def local_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [
+        zone
+        for zone in (meta or {}).get("zones", [])
+        if zone.get("kind") == "handwriting" and zone.get("engine") == "local"
+    ]
+
+
+def default_local_processes() -> int:
+    """Offline reader processes when nothing else competes for the CPU."""
+    override = os.environ.get("CRATOR_HW_PROCESSES", "").strip()
+    if override.isdigit() and int(override) > 0:
+        return min(16, int(override))
+    return max(1, min(12, (os.cpu_count() or 2) - 2))
+
+
+# -- offline reader (worker-process entry points, module level for "spawn") --
+
+_LOCAL_READER = None
+
+
+def _local_init() -> None:
+    global _LOCAL_READER
+    try:
+        cv2.setNumThreads(1)
+    except Exception:
+        pass
+    from src.generic.handwriting_local import LocalTextReader
+
+    _LOCAL_READER = LocalTextReader.load()
+
+
+def _local_read(crops: List[np.ndarray], charsets: List[str]) -> List[Dict[str, Any]]:
+    if _LOCAL_READER is None:
+        _local_init()
+    return _LOCAL_READER.read(crops, charsets)  # type: ignore[union-attr]
+
+
+class LocalZoneReader:
+    """Reads offline handwriting crops in ``processes`` spawned workers.
+
+    ``processes == 0`` reads in this process (tests, tiny jobs); the reader is
+    then shared by the sheet threads behind a lock (one onnxruntime session).
+    """
+
+    def __init__(self, zones: Sequence[Dict[str, Any]], processes: int) -> None:
+        from src.generic.handwriting_local import available
+
+        if not available():
+            raise HandwritingError(
+                "The offline handwriting reader is not installed (onnxruntime or the PP-OCR model is missing)"
+            )
+        self.targets = [target for zone in zones for target in local_text_targets(zone)]
+        self.charsets = [target[2] for target in self.targets]
+        self.processes = max(0, int(processes))
+        self._pool: Optional[ProcessPoolExecutor] = None
+        self._lock = threading.Lock()
+        if self.processes > 0:
+            self._pool = ProcessPoolExecutor(
+                max_workers=self.processes,
+                mp_context=multiprocessing.get_context("spawn"),
+                initializer=_local_init,
+            )
+        else:
+            _local_init()
+
+    def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
+        return [geometry.warp_page_rect(image, page_to_original, rect, max_side=LOCAL_MAX_SIDE) for _, rect, _ in self.targets]
+
+    def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
+        if self._pool is not None:
+            return self._pool.submit(_local_read, crops, self.charsets)
+        future: "Future[List[Dict[str, Any]]]" = Future()
+        try:
+            with self._lock:
+                future.set_result(_local_read(crops, self.charsets))
+        except Exception as exc:
+            future.set_exception(exc)
+        return future
+
+    def values(self, results: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], List[str]]:
+        values: Dict[str, str] = {}
+        uncertain: List[str] = []
+        for (name, _, _), result in zip(self.targets, results):
+            values[name] = _clean(result.get("text"))
+            if result.get("low"):
+                uncertain.append(name)
+        return values, uncertain
+
+    def close(self) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+            self._pool = None
 
 
 def _json_key(name: str, used: set) -> str:
@@ -231,6 +335,14 @@ class _Aligner:
         return template
 
     def crops(self, path: Path, zones: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
+        image, page_to_original = self.align(path)
+        return self.zone_crops(image, page_to_original, zones)
+
+    def zone_crops(self, image: np.ndarray, page_to_original: np.ndarray, zones: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
+        return [crop_zone(image, page_to_original, zone, self.page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+
+    def align(self, path: Path) -> Tuple[np.ndarray, np.ndarray]:
+        """(original gray image, page -> original matrix) for one sheet."""
         image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         if image is None:
             raise HandwritingError("Image could not be opened")
@@ -255,7 +367,7 @@ class _Aligner:
         page_to_original = geometry.invert(page_matrix)
         if page_to_original is None:
             raise HandwritingError("Alignment failed")
-        return [crop_zone(image, page_to_original, zone, self.page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+        return image, page_to_original
 
 
 def run_handwriting_extraction(
@@ -265,7 +377,13 @@ def run_handwriting_extraction(
     info_threads: int = 8,
     resource_config: Optional[Path] = None,
     extractor: Optional[GeminiZoneExtractor] = None,
+    local_processes: Optional[int] = None,
 ) -> Dict[str, Any]:
+    """Read every handwriting zone of every sheet (see module docstring).
+
+    ``local_processes``: offline reader processes (None = default_local_processes(),
+    0 = read in this process).
+    """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
     template_path = Path(template_path).resolve()
@@ -275,14 +393,15 @@ def run_handwriting_extraction(
 
     document = compile_template(load_template_document(template_path))
     zones = gemini_zones(document.get("crator"))
+    offline = local_zones(document.get("crator"))
     final_path = output_dir / FINAL_FILE
     checkpoint_path = output_dir / CHECKPOINT_FILE
-    if not zones:
+    if not zones and not offline:
         final_path.write_text("", encoding="utf-8")
         emit("CRATOR_STAGE status=complete message=No handwriting zones in this template")
         return {"total": 0, "failed": 0}
 
-    if extractor is None:
+    if zones and extractor is None:
         extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
 
     snapshot_dir = output_dir / "handwriting_template"
@@ -298,6 +417,16 @@ def run_handwriting_extraction(
     total = len(sheets)
     done = load_checkpoint(checkpoint_path)
     workers = max(1, min(16, int(info_threads or 8)))
+    local_reader: Optional[LocalZoneReader] = None
+    if offline:
+        processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
+        pending_count = sum(1 for path in sheets if _path_key(path) not in done)
+        if pending_count < 4:
+            processes = 0  # starting worker processes costs more than a few sheets
+        local_reader = LocalZoneReader(offline, min(processes, pending_count))
+        # Sheet threads only align and cut crops; keep enough of them to feed
+        # every reader process.
+        workers = max(workers, min(24, local_reader.processes + 2))
     lock = threading.Lock()
     counters = {"processed": 0, "failed": 0}
     results: Dict[str, Dict[str, Any]] = {}
@@ -316,7 +445,8 @@ def run_handwriting_extraction(
             event += f" file={file_name}"
         emit(event)
 
-    emit("CRATOR_STAGE status=extracting_contact_info message=Reading handwriting with Gemini")
+    engines = " and ".join(name for name, used in (("Gemini", zones), ("offline", offline)) if used)
+    emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
     def work(path: Path) -> Dict[str, Any]:
@@ -325,32 +455,51 @@ def run_handwriting_extraction(
         except ValueError:
             relative = path.name
         row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "error": ""}
+        errors: List[str] = []
         try:
-            crops = aligner.crops(path, zones)
-            values, uncertain = extractor.extract(crops)
-            row["values"], row["uncertain"] = values, uncertain
+            image, page_to_original = aligner.align(path)
+            local_future = local_reader.submit(local_reader.crops(image, page_to_original)) if local_reader else None
+            if zones:
+                try:
+                    values, uncertain = extractor.extract(aligner.zone_crops(image, page_to_original, zones))  # type: ignore[union-attr]
+                    row["values"].update(values)
+                    row["uncertain"].extend(uncertain)
+                except HandwritingError as exc:
+                    errors.append(str(exc))
+            if local_future is not None:
+                try:
+                    values, uncertain = local_reader.values(local_future.result())  # type: ignore[union-attr]
+                    row["values"].update(values)
+                    row["uncertain"].extend(uncertain)
+                except Exception:
+                    errors.append("The offline handwriting reader failed on this sheet")
         except HandwritingError as exc:
-            row["error"] = str(exc)[:200]
+            errors.append(str(exc))
         except Exception:
-            row["error"] = "Unexpected handwriting extraction failure"
+            errors.append("Unexpected handwriting extraction failure")
+        row["error"] = "; ".join(errors)[:200]
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]
-    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
-        futures = {executor.submit(work, path): path for path in pending}
-        for future in as_completed(futures):
-            path = futures[future]
-            row = future.result()
-            with lock:
-                with checkpoint_path.open("a", encoding="utf-8") as handle:
-                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-                    handle.flush()
-                    os.fsync(handle.fileno())
-                results[_path_key(path)] = row
-                counters["processed"] += 1
-                if row["error"]:
-                    counters["failed"] += 1
-                progress("error" if row["error"] else "success", path.name)
+    try:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
+            futures = {executor.submit(work, path): path for path in pending}
+            for future in as_completed(futures):
+                path = futures[future]
+                row = future.result()
+                with lock:
+                    with checkpoint_path.open("a", encoding="utf-8") as handle:
+                        handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+                        handle.flush()
+                        os.fsync(handle.fileno())
+                    results[_path_key(path)] = row
+                    counters["processed"] += 1
+                    if row["error"]:
+                        counters["failed"] += 1
+                    progress("error" if row["error"] else "success", path.name)
+    finally:
+        if local_reader is not None:
+            local_reader.close()
 
     ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
     temp = final_path.with_suffix(".jsonl.tmp")

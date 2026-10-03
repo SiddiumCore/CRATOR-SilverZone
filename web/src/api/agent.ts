@@ -183,9 +183,10 @@ export type SystemCapabilities = {
 	max_omr_threads: number;
 	recommended_omr_threads: number;
 	jpg_max_workers: number;
+	offline_handwriting_reserve?: number;
 };
-export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false): Promise<SystemCapabilities> {
-	const query = new URLSearchParams({ geminiEnabled: String(geminiEnabled), jpgEnabled: String(jpgEnabled) });
+export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false, offlineHandwriting = false): Promise<SystemCapabilities> {
+	const query = new URLSearchParams({ geminiEnabled: String(geminiEnabled), jpgEnabled: String(jpgEnabled), offlineHandwriting: String(offlineHandwriting) });
 	const r = await fetch(`${BASE}/system/paths?${query}`);
 	if (!r.ok) throw new Error("Failed to get system paths");
 	return r.json();

@@ -112,7 +112,7 @@ ELEMENT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "qr": {"size": 20.0, "name": "QR", "source": {"type": "serial", "prefix": "", "start": 1, "digits": 6},
            "quiet": 4.0, "level": "M", "required": True, "sample": None},
     "icr": {"name": "ICR", "boxes": 10, "charset": "digits", "box": 6.0, "gap": 1.0, "required": False},
-    "handwriting": {"w": 90.0, "h": 12.0, "name": "Handwriting", "lines": 1, "engine": "gemini", "hint": ""},
+    "handwriting": {"w": 90.0, "h": 12.0, "name": "Handwriting", "lines": 1, "engine": "gemini", "hint": "", "charset": "text"},
     "signature": {"w": 60.0, "h": 18.0, "name": "Signature", "caption": "Signature", "capture": False},
     "photo": {"w": 30.0, "h": 38.0, "name": "Photo", "caption": "Affix recent passport-size photograph",
               "capture": False},
@@ -127,6 +127,7 @@ ROLES = ("question", "identity", "set", "info")
 SYMBOLOGIES = ("code128", "code39", "ean13")
 CHARSETS = ("digits", "letters", "alnum")
 ENGINES = ("gemini", "local")
+TEXT_KINDS = ("text", "name", "digits", "email", "alnum")  # offline handwriting (fields.LOCAL_TEXT_CHARSETS)
 DATE_TOKEN = re.compile(r"D+|M+|Y+")
 _HEX = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
@@ -480,6 +481,9 @@ def normalize_element(raw: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
         if el["engine"] not in ENGINES:
             raise DesignError(f"{_where(el)}engine must be gemini or local")
         el["hint"] = str(el.get("hint") or "")[:200]
+        el["charset"] = str(el.get("charset") or "text")
+        if el["charset"] not in TEXT_KINDS:
+            raise DesignError(f"{_where(el)}text kind must be one of {', '.join(TEXT_KINDS)}")
     elif kind in ("signature", "photo"):
         el["caption"] = str(el.get("caption") or "")
         el["capture"] = _bool(el["capture"])
@@ -563,6 +567,7 @@ def schema() -> Dict[str, Any]:
             "role": list(ROLES),
             "symbology": list(SYMBOLOGIES),
             "charset": list(CHARSETS),
+            "textKind": list(TEXT_KINDS),
             "engine": list(ENGINES),
             "align": ["left", "center", "right"],
             "valign": ["top", "middle", "bottom"],

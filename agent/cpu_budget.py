@@ -15,6 +15,7 @@ class CpuBudget:
     max_omr_threads: int
     recommended_omr_threads: int
     jpg_max_workers: int
+    offline_handwriting_reserve: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return asdict(self)
@@ -25,6 +26,7 @@ def calculate_cpu_budget(
     gemini_enabled: bool,
     jpg_enabled: bool,
     logical_processors: int | None = None,
+    offline_handwriting: bool = False,
 ) -> CpuBudget:
     logical = max(1, int(logical_processors or os.cpu_count() or 1))
 
@@ -47,6 +49,13 @@ def calculate_cpu_budget(
     gemini_reserve = min(requested_gemini, max(0, remaining - 1))
     remaining -= gemini_reserve
 
+    # Offline handwriting (PP-OCR, ~20 ms of CPU per text line) is real CPU
+    # work: one reader process keeps up with ~700 four-field sheets/min, so a
+    # quarter of the machine (2..8 processes) keeps pace with the OMR workers.
+    requested_offline = min(8, max(2, round(logical * 0.25))) if offline_handwriting else 0
+    offline_reserve = min(requested_offline, max(0, remaining - 1))
+    remaining -= offline_reserve
+
     max_omr = max(1, remaining)
     # The generic runner splits workers into processes x threads (ADR-012), so
     # throughput keeps rising past 8 workers: on 28 logical processors, 400
@@ -62,6 +71,7 @@ def calculate_cpu_budget(
         max_omr_threads=max_omr,
         recommended_omr_threads=recommended,
         jpg_max_workers=min(4, logical),
+        offline_handwriting_reserve=max(1, offline_reserve) if offline_handwriting else 0,
     )
 
 
@@ -70,10 +80,12 @@ def clamp_omr_threads(
     *,
     gemini_enabled: bool,
     jpg_enabled: bool,
+    offline_handwriting: bool = False,
 ) -> tuple[int, CpuBudget]:
     budget = calculate_cpu_budget(
         gemini_enabled=gemini_enabled,
         jpg_enabled=jpg_enabled,
+        offline_handwriting=offline_handwriting,
     )
     try:
         requested = int(value)  # type: ignore[arg-type]

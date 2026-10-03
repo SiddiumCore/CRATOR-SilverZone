@@ -12,6 +12,7 @@ import base64
 import json
 import shutil
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -124,6 +125,46 @@ def _write_temp_template(document: Dict[str, Any], asset_dir: Optional[Path], te
     return path
 
 
+_TEST_READER: Any = None
+_TEST_READER_LOCK = threading.Lock()
+
+
+def _read_offline_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]]) -> None:
+    """Fill offline handwriting values into test records (the batch run reads
+    them in the handwriting process; a test of a few sheets reads them here)."""
+    from src.generic.handwriting import local_zones
+
+    zones = local_zones(meta)
+    if not zones:
+        return
+    from src.generic import handwriting_local
+    from src.generic.assemble import issue, sheet_status
+    from src.generic.fields import local_text_targets
+
+    if not handwriting_local.available():
+        return
+    global _TEST_READER
+    targets = [target for zone in zones for target in local_text_targets(zone)]
+    with _TEST_READER_LOCK:
+        if _TEST_READER is None:
+            _TEST_READER = handwriting_local.LocalTextReader.load()
+        for record in records:
+            matrix = geometry.matrix_from_list(record.get("M"))
+            image = cv2.imread(str(record["path"]), cv2.IMREAD_GRAYSCALE) if matrix is not None else None
+            if image is None:
+                continue
+            crops = [geometry.warp_page_rect(image, matrix, rect, max_side=1600) for _, rect, _ in targets]
+            results = _TEST_READER.read(crops, [target[2] for target in targets])
+            values = record.setdefault("values", {})
+            issues = record.setdefault("issues", [])
+            for (name, _, _), result in zip(targets, results):
+                values[name] = str(result.get("text") or "")
+                if result.get("low"):
+                    issues.append(issue(name, "icr_low"))
+            if record.get("status") != "error":
+                record["status"] = sheet_status(issues)
+
+
 def test_template_on_sheets(
     document: Dict[str, Any],
     sheet_paths: Sequence[Path],
@@ -163,6 +204,7 @@ def test_template_on_sheets(
         compiled = json.loads(template_path.read_text(encoding="utf-8"))
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
+    _read_offline_handwriting(records, meta)
     results = []
     for record in records:
         entry = {

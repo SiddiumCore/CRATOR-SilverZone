@@ -761,7 +761,8 @@ def _layout_handwriting(lay: ElementLayout, ctx: Ctx) -> None:
             base = y + spacing * (i + 0.78)
             lay.line(x + 2.5, base, x + w - 2.5, base, ctx.pal.guide, lw=0.2, dash=[0.6, 0.9])
     lay.zones.append({"key": "z", "kind": "handwriting", "name": el["name"], "rect": (x, y, w, h),
-                      "engine": el["engine"], "outputs": [{"name": el["name"], "hint": el["hint"]}]})
+                      "engine": el["engine"], "charset": el.get("charset", "text"),
+                      "outputs": [{"name": el["name"], "hint": el["hint"]}]})
     lay.columns.append(el["name"])
 
 
