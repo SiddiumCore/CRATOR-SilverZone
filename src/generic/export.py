@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
-from src.generic.runstore import load_run
+from src.generic.runstore import load_run, write_current_counts
 
 LEAD_COLUMNS = ["File"]
 TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
@@ -159,6 +159,7 @@ def build_outputs(
 ) -> Dict[str, Any]:
     output_dir = Path(output_dir)
     summary, sheets = load_run(output_dir)
+    write_current_counts(output_dir, sheets)
     header, rows = table_rows(summary, sheets)
     stem = result_stem(output_dir)
     written: Dict[str, Any] = {}

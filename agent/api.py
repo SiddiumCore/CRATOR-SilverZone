@@ -502,6 +502,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             status_counts[sheet["status"]] = status_counts.get(sheet["status"], 0) + 1
             for item in sheet.get("issues", []):
                 issue_counts[item.get("code", "")] = issue_counts.get(item.get("code", ""), 0) + 1
+        runstore.write_current_counts(folder, sheets)  # the run list shows counts as they are now
         edited = sum(1 for sheet in sheets if sheet.get("edited") or sheet.get("verified"))
         stem = folder.name
         files = {kind: str(folder / f"{stem}.{kind}") for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()}

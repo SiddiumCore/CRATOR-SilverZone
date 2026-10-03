@@ -186,6 +186,14 @@ def test_full_run_reads_offline_handwriting_without_gemini(client, tmp_path, mon
     status = _wait_done(client, session_id, timeout=240)
     assert status["state"] == "done", status
     assert status["mode"] == "combined" and status["contactState"] == "done", status
-    rows = {row["File Name"] if "File Name" in row else next(iter(row.values())): row for row in csv.DictReader(open(output / "results.csv", encoding="utf-8-sig"))}
-    mobiles = sorted(row["Mobile_No"] for row in rows.values())
+    with open(output / "results.csv", encoding="utf-8-sig") as handle:
+        rows = list(csv.DictReader(handle))
+    mobiles = sorted(row["Mobile_No"] for row in rows)
     assert mobiles == sorted(truth["mobile"] for truth in TRUTH.values())
+    # Unclear handwriting flags a sheet after the bubble run finished: the
+    # finished-run panel and the run list count sheets as the CSV reports them.
+    review = sum(1 for row in rows if row["Status"] != "OK")
+    assert review >= 1  # misread contact fields are flagged (CER ~5%)
+    assert status["counts"]["review"] + status["counts"]["error"] == review, status["counts"]
+    listed = next(item for item in client.get("/api/runs").json()["runs"] if Path(item["dir"]) == output.resolve())
+    assert listed["counts"]["review"] + listed["counts"]["error"] == review

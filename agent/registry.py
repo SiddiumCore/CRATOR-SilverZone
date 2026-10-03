@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from src.generic.library import user_data_dir
-from src.generic.runstore import has_run, read_summary
+from src.generic.runstore import current_counts, has_run, read_summary
 
 MAX_ENTRIES = 60
 
@@ -80,7 +80,7 @@ class RunRegistry:
                     "template": summary.get("templateName"),
                     "templateId": summary.get("templateId"),
                     "created": summary.get("created"),
-                    "counts": summary.get("counts"),
+                    "counts": current_counts(folder, summary),
                     "rate": summary.get("sheetsPerMinute"),
                     "inputDir": summary.get("inputDir"),
                     "evaluated": evaluation.is_file(),

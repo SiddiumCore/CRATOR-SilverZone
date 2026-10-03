@@ -71,6 +71,41 @@ def read_summary(output_dir: Path) -> Dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+COUNTS_FILE = "counts.json"
+
+
+def write_current_counts(output_dir: Path, sheets: Iterable[Dict[str, Any]]) -> Dict[str, int]:
+    """Persist the status counts after handwriting and edits are applied.
+
+    ``run.json`` keeps the engine's counts at the end of the run; lists and the
+    finished-run panel read this file instead so a sheet flagged later (unclear
+    handwriting) or cleared by a reviewer is counted as it is now.
+    """
+    counts = {"total": 0, "ok": 0, "review": 0, "error": 0}
+    for sheet in sheets:
+        counts["total"] += 1
+        counts[sheet.get("status", "ok")] = counts.get(sheet.get("status", "ok"), 0) + 1
+    path = run_dir(output_dir) / COUNTS_FILE
+    try:
+        if not path.is_file() or json.loads(path.read_text(encoding="utf-8")) != counts:
+            _write_json_atomic(path, counts)
+    except (OSError, ValueError):
+        pass
+    return counts
+
+
+def current_counts(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Status counts as they are now (``counts.json``), else the engine's from ``run.json``."""
+    base = dict(((summary if summary is not None else read_summary(output_dir)).get("counts")) or {})
+    try:
+        saved = json.loads((run_dir(output_dir) / COUNTS_FILE).read_text(encoding="utf-8"))
+        if isinstance(saved, dict) and saved.get("total") == base.get("total", saved.get("total")):
+            base.update({key: int(value) for key, value in saved.items() if isinstance(value, (int, float))})
+    except (OSError, ValueError, TypeError):
+        pass
+    return base
+
+
 def read_edits(output_dir: Path) -> Dict[str, Any]:
     path = run_dir(output_dir) / "edits.json"
     if not path.is_file():

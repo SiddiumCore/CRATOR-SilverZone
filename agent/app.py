@@ -1996,8 +1996,11 @@ public static class ModernFolderPicker
 			summary = json.loads((outputs_dir / ".crator" / "run.json").read_text(encoding="utf-8"))
 		except Exception:
 			return {}
+		from src.generic.runstore import current_counts
+
 		return {
-			"counts": summary.get("counts"),
+			# Counts after handwriting is merged (unclear handwriting flags a sheet).
+			"counts": current_counts(outputs_dir, summary),
 			"rate": summary.get("sheetsPerMinute"),
 			"seconds": summary.get("seconds"),
 			"workers": summary.get("workers"),
