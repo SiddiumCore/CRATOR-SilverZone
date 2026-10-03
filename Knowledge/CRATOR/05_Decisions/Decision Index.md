@@ -2,14 +2,14 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-03
 tags: [crator, map/decisions]
 ---
 
 # Decision index
 
 - [[Knowledge/CRATOR/05_Decisions/ADR-001 - Local Browser UI and Loopback Agent|ADR-001 — Local browser UI and loopback agent]]
-- [[Knowledge/CRATOR/05_Decisions/ADR-002 - Single Main OMR Template|ADR-002 — Single Main OMR template]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-002 - Single Main OMR Template|ADR-002 — Single Main OMR template]] (superseded by ADR-011)
 - [[Knowledge/CRATOR/05_Decisions/ADR-003 - Independent OMR and Gemini Processes|ADR-003 — Independent OMR and Gemini processes]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-004 - Runtime CPU Budget|ADR-004 — Runtime CPU budget]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-005 - Platform Credential Policy|ADR-005 — Platform credential policy]]
@@ -18,5 +18,13 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-008 - Lazy Matplotlib Loading|ADR-008 — Lazy Matplotlib loading]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-009 - Platform Specific Access Export|ADR-009 — Platform-specific Access export]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-010 - Progress First UI and On Demand Logs|ADR-010 — Progress-first UI and on-demand logs]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-011 - Generic Template Model and Library|ADR-011 — Generic template model and library]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-012 - Hybrid Process and Thread Runner|ADR-012 — Hybrid process × thread runner]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-013 - Zone Codes and ICR|ADR-013 — Zone codes (barcode/QR) and ICR]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contract|ADR-014 — Run record and output contract]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-015 - Template Drawer Vision|ADR-015 — Template drawer vision]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-016 - Post Run Evaluation|ADR-016 — Post-run evaluation]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-017 - Sheet Designer and Printing|ADR-017 — Sheet designer and printing]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-018 - Sample Sheet Calibration|ADR-018 — Calibration on sample sheets]]
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
