@@ -354,6 +354,11 @@ def normalize_element(raw: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
         el["frame"] = _bool(el["frame"])
     if "required" in el:
         el["required"] = _bool(el["required"])
+    # Kept in place by the editor; stored only when set.
+    if el.get("locked"):
+        el["locked"] = True
+    else:
+        el.pop("locked", None)
     if "role" in el:
         if el["role"] not in ROLES:
             raise DesignError(f"{_where(el)}role must be one of {', '.join(ROLES)}")

@@ -12,13 +12,14 @@ they always agree on the current values.
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import threading
 import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from src.generic.assemble import issue, sheet_status
 
@@ -160,6 +161,7 @@ class _Handwriting:
     def __init__(self, rows: List[Dict[str, Any]]) -> None:
         self.exact = {str(row.get("path", "")): row for row in rows}
         self._resolved: Optional[Dict[str, Dict[str, Any]]] = None
+        self.quiet: set = set()  # columns read without flagging unclear handwriting
 
     def get(self, path: str) -> Optional[Dict[str, Any]]:
         if not self.exact:
@@ -192,12 +194,25 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     except (OSError, json.JSONDecodeError):
         meta = None
     identity = identity_columns(meta)
+    from src.generic.fields import quiet_columns
+
+    # Columns whose zone reads handwriting without flagging unclear text.
+    handwriting.quiet = quiet_columns(meta)
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity)
         while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
     return summary, rows, handwriting, identity
+
+
+def _merge_handwriting(values: Dict[str, Any], written: Optional[Dict[str, Any]]) -> None:
+    """Lay handwriting results over the engine values (only columns the run has)."""
+    if not written:
+        return
+    for column, value in (written.get("values") or {}).items():
+        if column in values:
+            values[column] = str(value or "")
 
 
 def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
@@ -219,13 +234,11 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         sheets.append(sheet)
         written = handwriting.get(str(sheet.get("path", "")))
         if written:
-            for column, value in (written.get("values") or {}).items():
-                if column in sheet["values"]:
-                    sheet["values"][column] = str(value or "")
+            _merge_handwriting(sheet["values"], written)
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
             for column in written.get("uncertain") or []:
-                if column in sheet["values"]:
+                if column in sheet["values"] and column not in handwriting.quiet:
                     sheet["issues"].append(issue(column, "icr_low"))
         sheet_edits = edits.get(sheet.get("rel") or sheet.get("path")) or {}
         edited_columns = set()
@@ -267,6 +280,154 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     return summary, sheets
 
 
+# ------------------------------------------------------------------ edits
+#
+# One sheet (``save_edit``) and many sheets (``bulk_edit``, ``undo_bulk_edit``)
+# share the helpers below, so validation, the edits.json entry format and the
+# audit lines are identical. Current values are computed inside the edit lock
+# from the cached engine/handwriting layer plus the freshly read edits.json,
+# so a concurrent edit can never leave a stale "from" value or skip a change.
+
+BULK_ACTIONS = ("verify", "unverify", "set", "revert")
+
+
+def _sheet_key(sheet: Dict[str, Any]) -> str:
+    return sheet.get("rel") or sheet.get("path")
+
+
+class _BaseView:
+    """Engine + handwriting values of a run (no edits), looked up by sheet reference."""
+
+    def __init__(self, output_dir: Path) -> None:
+        if not run_dir(output_dir).is_dir():
+            raise RunNotFound(f"No CRATOR results were found in {output_dir}")
+        _summary, self.rows, self.handwriting, _identity = _base_layer(output_dir)
+        self._by_ref: Optional[Dict[str, Dict[str, Any]]] = None
+
+    def find(self, ref: object) -> Optional[Dict[str, Any]]:
+        if self._by_ref is None:
+            by_ref: Dict[str, Dict[str, Any]] = {}
+            for row in self.rows:
+                if row.get("path"):
+                    by_ref.setdefault(str(row["path"]), row)
+            for row in self.rows:  # a relative name wins over an equal absolute path
+                if row.get("rel"):
+                    by_ref[str(row["rel"])] = row
+            self._by_ref = by_ref
+        return self._by_ref.get(str(ref))
+
+    def values(self, row: Dict[str, Any]) -> Dict[str, str]:
+        values = dict(row.get("values") or {})
+        _merge_handwriting(values, self.handwriting.get(str(row.get("path", ""))))
+        return values
+
+
+def _current_value(base_values: Dict[str, Any], entry: Dict[str, Any], column: str) -> str:
+    """The value a reviewer sees: their correction if any, else the engine/handwriting value."""
+    change = (entry.get("values") or {}).get(column)
+    if change is not None and column in base_values:
+        return str(change.get("v", ""))
+    return str(base_values.get(column, ""))
+
+
+def _audit(now: str, key: str, user: str, via: Optional[str], **fields: Any) -> Dict[str, Any]:
+    row: Dict[str, Any] = {"at": now, "sheet": key}
+    row.update(fields)
+    row["by"] = user
+    if via:
+        row["via"] = via
+    return row
+
+
+def _record_values(entry: Dict[str, Any], base_values: Dict[str, Any], key: str, values: Dict[str, Any], now: str, user: str, via: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Validate and record value corrections on one entry; returns the audit lines.
+
+    Raises ``KeyError`` for a column the run does not have. Setting the value a
+    sheet already shows is a no-op (no entry change, no audit line).
+    """
+    audit_rows = []
+    for column, value in values.items():
+        column = str(column)
+        if column not in base_values:
+            raise KeyError(f"Unknown column: {column}")
+        new_value = str(value if value is not None else "").strip()
+        old_value = _current_value(base_values, entry, column)
+        if new_value == old_value:
+            continue
+        entry.setdefault("values", {})[column] = {"v": new_value, "at": now, "from": old_value, "by": user}
+        audit_rows.append(_audit(now, key, user, via, column=column, **{"from": old_value, "to": new_value}))
+    return audit_rows
+
+
+def _record_verified(entry: Dict[str, Any], key: str, verified: bool, now: str, user: str, via: Optional[str] = None) -> List[Dict[str, Any]]:
+    verified = bool(verified)
+    if bool(entry.get("verified")) == verified:
+        return []
+    if verified:
+        entry["verified"] = True
+    else:
+        entry.pop("verified", None)
+    return [_audit(now, key, user, via, verified=verified)]
+
+
+def _clean_entry(entry: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """An edits.json entry without empty parts ({} means: no reviewer work on the sheet)."""
+    cleaned = dict(entry or {})
+    if not cleaned.get("values"):
+        cleaned.pop("values", None)
+    if not cleaned.get("verified"):
+        cleaned.pop("verified", None)
+    return cleaned
+
+
+def _store_entry(edits: Dict[str, Any], key: str, entry: Dict[str, Any]) -> bool:
+    """Put an entry into the edits map; returns whether the sheet's record changed."""
+    cleaned = _clean_entry(entry)
+    changed = _clean_entry(edits.get(key)) != cleaned
+    if cleaned:
+        edits[key] = cleaned
+    else:
+        edits.pop(key, None)
+    return changed
+
+
+def _restore_entry(edits: Dict[str, Any], key: str, base_values: Dict[str, Any], target: Optional[Dict[str, Any]], now: str, user: str, via: str) -> Tuple[List[Dict[str, Any]], bool]:
+    """Replace a sheet's entry with ``target`` (None removes it), auditing every difference."""
+    current = edits.get(key) or {}
+    target = copy.deepcopy(target) if target else {}
+    current_values = current.get("values") or {}
+    target_values = target.get("values") or {}
+    audit_rows = []
+    for column in dict.fromkeys(list(current_values) + list(target_values)):
+        if column not in base_values:
+            continue
+        old_value = _current_value(base_values, current, column)
+        new_value = _current_value(base_values, target, column)
+        if old_value != new_value or (column in current_values) != (column in target_values):
+            audit_rows.append(_audit(now, key, user, via, column=column, **{"from": old_value, "to": new_value}))
+    if bool(current.get("verified")) != bool(target.get("verified")):
+        audit_rows.append(_audit(now, key, user, via, verified=bool(target.get("verified"))))
+    changed = _store_entry(edits, key, target)
+    return audit_rows, changed
+
+
+def _edits_stat(folder: Path) -> Optional[Tuple[int, int]]:
+    try:
+        stat = (folder / "edits.json").stat()
+        return (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        return None
+
+
+def _commit_edits(folder: Path, edits: Dict[str, Any], audit_rows: List[Dict[str, Any]]) -> Optional[Tuple[int, int]]:
+    """The single write of edits.json (plus its audit lines); call with ``_EDIT_LOCK`` held."""
+    _write_json_atomic(folder / "edits.json", edits)
+    if audit_rows:
+        with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in audit_rows))
+    return _edits_stat(folder)
+
+
 def save_edit(
     output_dir: Path,
     sheet_ref: str,
@@ -275,44 +436,184 @@ def save_edit(
     user: str = "reviewer",
 ) -> Dict[str, Any]:
     """Record a correction (and/or verified flag) for one sheet, with audit trail."""
+    return save_edit_and_reload(output_dir, sheet_ref, values=values, verified=verified, user=user)["sheet"]
+
+
+def save_edit_and_reload(
+    output_dir: Path,
+    sheet_ref: str,
+    values: Optional[Dict[str, str]] = None,
+    verified: Optional[bool] = None,
+    user: str = "reviewer",
+) -> Dict[str, Any]:
+    """``save_edit`` that also returns the reloaded run.
+
+    Returns ``{"sheet", "summary", "sheets", "changed", "editsStat"}``; the run
+    is reloaded inside the edit lock, so ``editsStat`` (mtime_ns, size of
+    edits.json) describes exactly the file those sheets were built from.
+    """
     output_dir = Path(output_dir)
     folder = run_dir(output_dir)
-    if not folder.is_dir():
-        raise RunNotFound(f"No CRATOR results were found in {output_dir}")
-    _summary, sheets = load_run(output_dir)
-    current = next((sheet for sheet in sheets if sheet.get("rel") == sheet_ref or sheet.get("path") == sheet_ref), None)
-    if current is None:
+    base = _BaseView(output_dir)
+    row = base.find(sheet_ref)
+    if row is None:
         raise KeyError(f"Sheet not found in this run: {sheet_ref}")
-    key = current.get("rel") or current.get("path")
+    key = _sheet_key(row)
+    base_values = base.values(row)
     now = datetime.now(timezone.utc).isoformat()
     with _EDIT_LOCK:
         edits = read_edits(output_dir)
-        entry = edits.setdefault(key, {})
-        entry_values = entry.setdefault("values", {})
-        audit_rows = []
-        for column, value in (values or {}).items():
-            if column not in current["values"]:
-                raise KeyError(f"Unknown column: {column}")
-            new_value = str(value if value is not None else "").strip()
-            old_value = str(current["values"].get(column, ""))
-            if new_value == old_value and column not in entry_values:
-                continue
-            entry_values[column] = {"v": new_value, "at": now, "from": old_value, "by": user}
-            audit_rows.append({"at": now, "sheet": key, "column": column, "from": old_value, "to": new_value, "by": user})
+        entry = copy.deepcopy(edits.get(key) or {})
+        audit_rows = _record_values(entry, base_values, key, values or {}, now, user)
         if verified is not None:
-            entry["verified"] = bool(verified)
-            audit_rows.append({"at": now, "sheet": key, "verified": bool(verified), "by": user})
-        if not entry_values:
-            entry.pop("values", None)
-        if not entry:
-            edits.pop(key, None)
-        _write_json_atomic(folder / "edits.json", edits)
-        if audit_rows:
-            with (folder / "audit.jsonl").open("a", encoding="utf-8") as handle:
-                for row in audit_rows:
-                    handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    _summary, sheets = load_run(output_dir)
-    return next(sheet for sheet in sheets if (sheet.get("rel") or sheet.get("path")) == key)
+            audit_rows += _record_verified(entry, key, verified, now, user)
+        changed = _store_entry(edits, key, entry)
+        stat = _commit_edits(folder, edits, audit_rows) if changed else _edits_stat(folder)
+        summary, sheets = load_run(output_dir)
+    sheet = next(item for item in sheets if _sheet_key(item) == key)
+    return {"sheet": sheet, "summary": summary, "sheets": sheets, "changed": changed, "editsStat": stat}
+
+
+def bulk_edit(
+    output_dir: Path,
+    sheet_refs: Sequence[str],
+    action: str,
+    values: Optional[Dict[str, Any]] = None,
+    user: str = "reviewer",
+) -> Dict[str, Any]:
+    """Apply one action to many sheets with ONE write of edits.json.
+
+    ``action`` is ``verify``, ``unverify``, ``set`` (``values`` = column ->
+    value, validated exactly like ``save_edit``) or ``revert`` (drop every
+    reviewer correction and verified flag). Each change gets its own audit line
+    (``"via": "bulk"`` or ``"revert"``). Nothing is written when validation
+    fails. Returns ``{"summary", "sheets", "matched", "changed", "keys",
+    "before", "editsStat"}``; ``before`` is the previous entry (or None) of each
+    changed sheet, which ``undo_bulk_edit`` uses.
+    """
+    output_dir = Path(output_dir)
+    folder = run_dir(output_dir)
+    action = str(action or "").strip().lower()
+    if action not in BULK_ACTIONS:
+        raise ValueError(f"Unknown action '{action}'. Use one of: {', '.join(BULK_ACTIONS)}.")
+    if action == "set" and (not isinstance(values, dict) or not values):
+        raise ValueError("Choose a column and a value to set.")
+    base = _BaseView(output_dir)
+    targets: Dict[str, Dict[str, Any]] = {}
+    for ref in sheet_refs:
+        row = base.find(ref)
+        if row is None:
+            raise KeyError(f"Sheet not found in this run: {ref}")
+        targets.setdefault(_sheet_key(row), row)
+    if not targets:
+        raise ValueError("No sheets were selected.")
+    now = datetime.now(timezone.utc).isoformat()
+    via = "revert" if action == "revert" else "bulk"
+    with _EDIT_LOCK:
+        edits = read_edits(output_dir)
+        audit_rows: List[Dict[str, Any]] = []
+        before: Dict[str, Optional[Dict[str, Any]]] = {}
+        for key, row in targets.items():
+            previous = edits.get(key)
+            base_values = base.values(row)
+            if action == "revert":
+                sheet_audit, changed = _restore_entry(edits, key, base_values, None, now, user, via)
+            else:
+                entry = copy.deepcopy(previous) if previous else {}
+                if action == "set":
+                    sheet_audit = _record_values(entry, base_values, key, values, now, user, via)
+                else:
+                    sheet_audit = _record_verified(entry, key, action == "verify", now, user, via)
+                changed = _store_entry(edits, key, entry)
+            if changed:
+                before[key] = previous  # replaced in ``edits``, never mutated
+                audit_rows.extend(sheet_audit)
+        stat = _commit_edits(folder, edits, audit_rows) if before else _edits_stat(folder)
+        summary, sheets = load_run(output_dir)
+    return {
+        "summary": summary,
+        "sheets": sheets,
+        "matched": len(targets),
+        "changed": len(before),
+        "keys": list(before),
+        "before": before,
+        "editsStat": stat,
+    }
+
+
+def _undo_target(action: str, current: Dict[str, Any], previous: Dict[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
+    """What a sheet's entry becomes when a bulk action is undone.
+
+    Only what that action touched is put back, so corrections made on the same
+    sheets afterwards survive the undo.
+    """
+    if action in ("verify", "unverify"):
+        target = copy.deepcopy(current)
+        if previous.get("verified"):
+            target["verified"] = True
+        else:
+            target.pop("verified", None)
+        return target
+    if action == "set":
+        target = copy.deepcopy(current)
+        target_values = target.setdefault("values", {})
+        previous_values = previous.get("values") or {}
+        for column in columns:
+            if column in previous_values:
+                target_values[column] = copy.deepcopy(previous_values[column])
+            else:
+                target_values.pop(column, None)
+        return target
+    # revert: the old entry comes back; anything corrected since then is kept.
+    target = copy.deepcopy(previous)
+    target_values = target.setdefault("values", {})
+    for column, change in (current.get("values") or {}).items():
+        target_values[column] = copy.deepcopy(change)
+    if current.get("verified"):
+        target["verified"] = True
+    return target
+
+
+def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "reviewer") -> Dict[str, Any]:
+    """Put back what one ``bulk_edit`` changed, with ONE write and an audit line per change.
+
+    ``record`` is ``{"action", "before", "columns"}`` from that ``bulk_edit``
+    call (``columns``: the columns a ``set`` changed). Returns the same shape
+    as ``bulk_edit`` (``before`` is empty: an undo cannot be undone).
+    """
+    output_dir = Path(output_dir)
+    folder = run_dir(output_dir)
+    action = str(record.get("action") or "")
+    if action not in BULK_ACTIONS:
+        raise ValueError("This change cannot be undone.")
+    before: Dict[str, Optional[Dict[str, Any]]] = record.get("before") or {}
+    columns = [str(column) for column in record.get("columns") or []]
+    base = _BaseView(output_dir)
+    now = datetime.now(timezone.utc).isoformat()
+    with _EDIT_LOCK:
+        edits = read_edits(output_dir)
+        audit_rows: List[Dict[str, Any]] = []
+        changed_keys: List[str] = []
+        for key, previous in before.items():
+            row = base.find(key)
+            if row is None:  # the sheet is no longer part of this run
+                continue
+            target = _undo_target(action, edits.get(key) or {}, previous or {}, columns)
+            sheet_audit, changed = _restore_entry(edits, key, base.values(row), target, now, user, "undo")
+            if changed:
+                changed_keys.append(key)
+                audit_rows.extend(sheet_audit)
+        stat = _commit_edits(folder, edits, audit_rows) if changed_keys else _edits_stat(folder)
+        summary, sheets = load_run(output_dir)
+    return {
+        "summary": summary,
+        "sheets": sheets,
+        "matched": len(before),
+        "changed": len(changed_keys),
+        "keys": changed_keys,
+        "before": {},
+        "editsStat": stat,
+    }
 
 
 def write_handwriting_results(output_dir: Path, rows: Iterable[Dict[str, Any]]) -> Path:

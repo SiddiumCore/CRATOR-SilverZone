@@ -8,6 +8,7 @@ import "./styles/components.css";
 import "./styles/layout.css";
 import "./styles/viewer.css";
 import "./styles/pages.css";
+import "./styles/workspace.css";
 import "./styles/editor.css";
 import "./styles/designer.css";
 import "./styles/evaluate.css";

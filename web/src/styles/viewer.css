@@ -207,3 +207,330 @@
 	border: 1px solid var(--border);
 	box-shadow: var(--shadow-md);
 }
+
+/* =====================================================================
+   Results review: row selection, the bulk-action bar, instant saving.
+   (Results screen only. Selectors carry .selectable / .review-table-pane
+   so they win over pages.css, which loads after this file.)
+   ===================================================================== */
+
+/* Tick column: the first sticky column; Sheet and Status move right by its width. */
+.grid-table.selectable .sticky-col-0 {
+	position: sticky;
+	left: 0;
+	z-index: 1;
+	width: 34px;
+	min-width: 34px;
+	max-width: 34px;
+	padding: 0;
+	text-align: center;
+	background: var(--surface);
+	cursor: pointer;
+	user-select: none;
+}
+
+.grid-table.selectable th.sticky-col-0 {
+	z-index: 2;
+	background: var(--surface-2);
+}
+
+.grid-table.selectable .sticky-col-1 {
+	left: 34px;
+}
+
+.grid-table.selectable .sticky-col-2 {
+	left: 184px;
+}
+
+.grid-table.selectable tbody tr:hover td.sticky-col-0 {
+	background: linear-gradient(var(--accent-softer), var(--accent-softer)), var(--surface);
+}
+
+/* Ticked rows: a light tint plus an accent edge; the open sheet keeps its stronger tint. */
+.grid-table.selectable tr.checked td:not(.cell-issue):not(.cell-edited) {
+	background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.grid-table.selectable tr.checked td.sticky-col-0,
+.grid-table.selectable tr.checked td.sticky-col-1,
+.grid-table.selectable tr.checked td.sticky-col-2 {
+	background: linear-gradient(color-mix(in srgb, var(--accent) 7%, transparent), color-mix(in srgb, var(--accent) 7%, transparent)), var(--surface);
+}
+
+.grid-table.selectable tr.checked td.sticky-col-0 {
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.grid-table.selectable tr.selected td:not(.cell-issue):not(.cell-edited) {
+	background: var(--accent-soft);
+}
+
+.grid-table.selectable tr.selected td.sticky-col-0,
+.grid-table.selectable tr.selected td.sticky-col-1,
+.grid-table.selectable tr.selected td.sticky-col-2 {
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
+}
+
+/* The checkbox: square bubble in the product's bubble language. */
+.select-box {
+	appearance: none;
+	-webkit-appearance: none;
+	display: inline-grid;
+	place-content: center;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	vertical-align: middle;
+	border: 1.5px solid var(--bubble-ring);
+	border-radius: 5px;
+	background: var(--surface);
+	pointer-events: none;
+	transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.select-box::after {
+	content: "";
+	width: 10px;
+	height: 10px;
+	background: var(--text-on-accent);
+	clip-path: polygon(12% 50%, 0 64%, 38% 100%, 100% 22%, 86% 8%, 37% 70%);
+	transform: scale(0);
+	transition: transform var(--dur-base) var(--ease-out);
+}
+
+.select-box:checked,
+.select-box:indeterminate {
+	background: var(--accent);
+	border-color: var(--accent);
+}
+
+.select-box:checked::after {
+	transform: scale(1);
+}
+
+.select-box:indeterminate::after {
+	width: 8px;
+	height: 2px;
+	border-radius: 1px;
+	clip-path: none;
+	transform: scale(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.select-cell:hover .select-box:not(:checked):not(:indeterminate) {
+		border-color: var(--accent);
+	}
+}
+
+/* The table takes Ctrl/Cmd+A and J/K once clicked. No ring on the scroll box
+   itself: its sticky cells would hide all but one edge of it, and the open
+   sheet's row already shows where the keys act. */
+.review-table:focus,
+.review-table:focus-visible {
+	outline: none;
+}
+
+/* While sheets are ticked the top bar turns into the bulk-action bar (same height). */
+.topbar.bulk-mode {
+	container-type: inline-size;
+	padding-left: var(--s-3);
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
+	border-bottom-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+
+.review-table-pane .review-toolbar {
+	position: relative;
+}
+
+.bulk-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-3);
+	width: 100%;
+	min-width: 0;
+	animation: bulk-bar-in var(--dur-slow) var(--ease-out);
+}
+
+.bulk-bar-summary {
+	display: flex;
+	align-items: center;
+	gap: var(--s-2);
+	min-width: 0;
+}
+
+.bulk-count {
+	font-size: var(--text-lg);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--accent-text);
+	white-space: nowrap;
+}
+
+.bulk-scope {
+	min-width: 0;
+	font-size: var(--text-sm);
+	color: var(--text-2);
+}
+
+.bulk-link {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	padding: 2px 4px;
+	border: 0;
+	border-radius: 4px;
+	background: none;
+	color: var(--accent-text);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	white-space: nowrap;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.bulk-link:hover {
+	text-decoration-color: currentColor;
+}
+
+.bulk-link:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+}
+
+.bulk-bar-actions {
+	display: flex;
+	flex-shrink: 0;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
+
+/* Narrower windows: the filter name goes first, then a word of the link, then
+   button labels (their names stay in the tooltips). */
+@container (max-width: 1080px) {
+	.bulk-bar .bulk-scope {
+		display: none;
+	}
+}
+
+@container (max-width: 1000px) {
+	.bulk-bar .bulk-link-more {
+		display: none;
+	}
+}
+
+@container (max-width: 800px) {
+	.bulk-bar .btn .bulk-label {
+		display: none;
+	}
+	.bulk-bar .btn.sm {
+		width: 30px;
+		padding: 0;
+		justify-content: center;
+	}
+}
+
+@keyframes bulk-bar-in {
+	from {
+		opacity: 0;
+		transform: translateY(-3px);
+	}
+}
+
+/* "N sheets were unselected": floats under the toolbar for a few seconds, never shifts the table. */
+.selection-note {
+	position: absolute;
+	top: calc(100% + 8px);
+	left: 50%;
+	z-index: 4;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: calc(100% - 24px);
+	padding: 5px 12px;
+	border-radius: var(--radius-full);
+	background: var(--surface);
+	border: 1px solid var(--border);
+	box-shadow: var(--shadow-md);
+	color: var(--text-2);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	pointer-events: none;
+	transform: translateX(-50%);
+	animation: selection-note 5s ease forwards;
+}
+
+.selection-note svg {
+	flex-shrink: 0;
+	color: var(--accent);
+}
+
+@keyframes selection-note {
+	0% {
+		opacity: 0;
+		transform: translate(-50%, -4px);
+	}
+	5% {
+		opacity: 1;
+		transform: translate(-50%, 0);
+	}
+	85% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+/* Field editor: subtle saving / saved state next to the field name. */
+.field-editor .editor-status {
+	gap: 6px;
+}
+
+.save-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 18px;
+	font-size: var(--text-xs);
+	color: var(--text-3);
+	white-space: nowrap;
+}
+
+.save-state .spinner {
+	border-width: 1.5px;
+}
+
+.save-state.saved {
+	color: var(--success);
+	animation: save-state-fade 1.8s ease forwards;
+}
+
+.save-state.error {
+	color: var(--danger);
+}
+
+@keyframes save-state-fade {
+	0%,
+	70% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bulk-bar,
+	.save-state.saved {
+		animation: none;
+	}
+	.selection-note {
+		animation: none;
+	}
+}

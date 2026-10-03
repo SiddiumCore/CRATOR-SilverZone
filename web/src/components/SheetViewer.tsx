@@ -34,6 +34,8 @@ type Props = {
 	aligned?: boolean;
 	loading?: boolean;
 	minimal?: boolean;
+	/** Page-px rectangle the image covers when it reaches past the marker frame (zones outside it). */
+	extent?: [number, number, number, number] | null;
 };
 
 type Transform = { scale: number; x: number; y: number };
@@ -53,6 +55,7 @@ export function SheetViewer({
 	aligned = true,
 	loading,
 	minimal,
+	extent,
 }: Props) {
 	const [containerRef, size] = useElementSize<HTMLDivElement>();
 	const [transform, setTransform] = useState<Transform>({ scale: 0.4, x: 0, y: 0 });
@@ -65,7 +68,9 @@ export function SheetViewer({
 	const imageReady = Boolean(imageUrl) && loadedSrc === imageUrl;
 	const imageFailed = Boolean(imageUrl) && failedSrc === imageUrl;
 	const drag = useRef<{ startX: number; startY: number; originX: number; originY: number; moved: boolean } | null>(null);
-	const [pageW, pageH] = pageDimensions;
+	// The stage is the shown area: the frame, or the frame plus zones outside it.
+	// Overlay coordinates stay in page px; the SVG viewBox offsets them.
+	const [ex, ey, pageW, pageH] = aligned && extent ? extent : [0, 0, pageDimensions[0], pageDimensions[1]];
 
 	const issueColumns = useMemo(() => {
 		const map = new Map<string, string>();
@@ -91,12 +96,12 @@ export function SheetViewer({
 			const padW = Math.max(w * 1.5, 220);
 			const padH = Math.max(h * 1.8, 160);
 			const scale = Math.min(size.width / padW, size.height / padH, 3.2);
-			const centerX = x + w / 2;
-			const centerY = y + h / 2;
+			const centerX = x + w / 2 - ex;
+			const centerY = y + h / 2 - ey;
 			setAnimate(true);
 			setTransform({ scale, x: size.width / 2 - centerX * scale, y: size.height / 2 - centerY * scale });
 		},
-		[size.width, size.height],
+		[size.width, size.height, ex, ey],
 	);
 
 	useEffect(() => {
@@ -204,7 +209,7 @@ export function SheetViewer({
 					/>
 				)}
 				{aligned && (
-					<svg className="viewer-overlay" viewBox={`0 0 ${pageW} ${pageH}`} width={pageW} height={pageH}>
+					<svg className="viewer-overlay" viewBox={`${ex} ${ey} ${pageW} ${pageH}`} width={pageW} height={pageH}>
 						{overlay.fields.map((field) => {
 							const [bw, bh] = field.bubble;
 							const fieldSelected = field.joined && selectedColumn === field.column;

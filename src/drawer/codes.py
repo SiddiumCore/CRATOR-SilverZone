@@ -1,4 +1,9 @@
-"""Barcode / QR discovery and zone snapping for the drawer.
+"""Barcode / QR and write-in comb discovery, and zone snapping, for the drawer.
+
+Zones may lie outside the marker frame: the functions accept a view of the
+whole scan around it (``origin`` = page point of its top-left pixel).
+Write-in boxes printed in a drop-out colour are told from the pen that
+fills them by colour (``_print_ink``).
 
 zxing-cpp is always called with EXPLICIT format lists. Its family groups
 (Code39, AllLinear, AllReadable) also try pharmacy re-interpretations, e.g. a
@@ -367,6 +372,133 @@ def _grow_over_border(lines: np.ndarray, box: Cell, limit: int) -> Cell:
     return x0 - min(left, cap), y0 - min(top, cap), x1 + min(right, cap), y1 + min(bottom, cap)
 
 
+_BRIDGE = 9  # px of printed border a crossing pen stroke may hide
+
+
+def _print_ink(image: np.ndarray, ink: np.ndarray, stroke: int) -> np.ndarray:
+    """Keep only ink of the printed lines' colour when that colour is distinct.
+
+    Write-in boxes are often printed in a drop-out colour (pink) and filled
+    with a dark pen: the digits touch and cross the borders and split the
+    boxes. Long horizontal strokes are box borders (handwriting rarely draws
+    them); when most of them share one hue, ink of other colours (blue/black
+    pen, pencil) is not part of the boxes. Black print returns ``ink`` as is.
+    """
+    if image.ndim != 3 or image.shape[2] < 3:
+        return ink
+    borders = cv2.morphologyEx(ink, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(6, stroke), 1)))
+    on = borders > 0
+    total = int(on.sum())
+    if total < 60:
+        return ink
+    # Colour of the ink pixels only (borders are among them).
+    ys, xs = np.nonzero(ink)
+    pixels = np.ascontiguousarray(image[ys, xs, :3]).reshape(-1, 1, 3)
+    hsv = cv2.cvtColor(pixels, cv2.COLOR_BGR2HSV).reshape(-1, 3)
+    chroma = (pixels.max(axis=2).astype(np.int16) - pixels.min(axis=2).astype(np.int16)).reshape(-1)
+    hue, value = hsv[:, 0], hsv[:, 2]  # hue 0..179
+    border = on[ys, xs]
+    border_hue, border_chroma = hue[border], chroma[border]
+    coloured = border_chroma >= 25
+    if int(coloured.sum()) < 0.5 * total:
+        return ink  # black or grey print
+    counts = np.bincount(border_hue[coloured] // 5, minlength=36).astype(np.float64)
+    peak = int(np.argmax(counts + np.roll(counts, 1) + np.roll(counts, -1))) * 5 + 2
+
+    def far(values: np.ndarray) -> np.ndarray:
+        diff = np.abs(values.astype(np.int16) - peak)
+        return np.minimum(diff, 180 - diff) > 13  # ~26 degrees of hue
+
+    match = coloured & ~far(border_hue)
+    if int(match.sum()) < 0.5 * total:
+        return ink  # the long strokes are not of one colour
+    level = max(15.0, 0.35 * float(np.median(border_chroma[match])))
+    # Drop-out print is light; a dark pen of a similar hue (violet) is not.
+    bright = 0.6 * float(np.median(value[border][match]))
+    selected = (~far(hue)) & (chroma >= level) & (value >= bright)
+    same = np.zeros_like(ink)
+    same[ys[selected], xs[selected]] = 1
+    # Anti-aliased border edges are paler: keep ink right next to the colour.
+    kept = cv2.bitwise_and(ink, cv2.dilate(same, np.ones((3, 3), np.uint8)))
+    # A pen stroke crossing a border hid a few pixels of it: bridge them.
+    k = _BRIDGE
+    return cv2.bitwise_or(cv2.morphologyEx(kept, cv2.MORPH_CLOSE, np.ones((k, 1), np.uint8)),
+                          cv2.morphologyEx(kept, cv2.MORPH_CLOSE, np.ones((1, k), np.uint8)))
+
+
+def _boxes_from_borders(vertical: np.ndarray, lines: np.ndarray, chosen: List[Cell]) -> Optional[List[Cell]]:
+    """Comb boxes from the printed borders.
+
+    Handwriting touching the borders splits a box's hole into pieces (and the
+    bars of a 2, 3 or 5 split it across), so holes undercount small boxes
+    filled with digits. Printed vertical borders run unbroken from the top
+    border to the bottom one and repeat at the box pitch; tall pen strokes
+    may look like borders too. The boxes are the longest sequence of
+    border-to-border spans one pitch wide closed by a top and a bottom border
+    (a span may skip pen strokes; a gap between groups has no top/bottom
+    border and counts for nothing).
+    """
+    top = min(c[1] for c in chosen)
+    bottom = max(c[1] + c[3] for c in chosen)
+    height = bottom - top
+    if height < 6:
+        return None
+    widths = sorted(c[2] for c in chosen)
+    ref = float(np.median(widths[len(widths) // 2 :]))
+    lo, hi = ref + 2.0, 1.6 * ref + 8.0
+    ya, yb = max(0, top - 4), min(vertical.shape[0], bottom + 4)
+    band = vertical[ya:yb] > 0
+    if band.size == 0:
+        return None
+    idx = np.arange(band.shape[0])[:, None]
+    run = (idx - np.maximum.accumulate(np.where(band, -1, idx), axis=0)).max(axis=0)
+    columns = np.flatnonzero(run >= 0.85 * height)
+    xs: List[float] = []
+    group: List[int] = []
+    for col in columns.tolist() + [None]:
+        if col is not None and (not group or col - group[-1] <= 2):
+            group.append(col)
+            continue
+        if group:
+            xs.append(float(np.mean(group)))
+        group = [col] if col is not None else []
+    if len(xs) < 3:
+        return None
+    spans = [b - a for i, a in enumerate(xs) for b in xs[i + 1 : i + 3] if lo <= b - a <= hi]
+    if not spans:
+        return None
+    pitch = float(np.median(spans))
+    tol = 0.15 * pitch
+    above = lines[max(0, top - 5) : max(0, top), :].any(axis=0)
+    below = lines[bottom : min(lines.shape[0], bottom + 5), :].any(axis=0)
+
+    def is_box(a: float, b: float) -> bool:
+        if abs((b - a) - pitch) > tol:
+            return False
+        x0, x1 = int(round(a)) + 3, int(round(b)) - 3
+        if x1 <= x0 or above.size == 0 or below.size == 0:
+            return False
+        return float(above[x0:x1].mean()) >= 0.7 and float(below[x0:x1].mean()) >= 0.7
+
+    n = len(xs)
+    best = [0] * n  # most boxes in a sequence of spans ending at border i
+    back = [-1] * n
+    for i in range(1, n):
+        for j in range(i):
+            score = best[j] + (1 if is_box(xs[j], xs[i]) else 0)
+            if score > best[i]:
+                best[i], back[i] = score, j
+    end = int(np.argmax(best))
+    boxes: List[Cell] = []
+    while end > 0 and back[end] >= 0:
+        start = back[end]
+        if best[end] > best[start]:
+            a, b = xs[start], xs[end]
+            boxes.append((int(round(a)) + 2, top, max(1, int(round(b - a)) - 3), height))
+        end = start
+    return sorted(boxes) or None
+
+
 def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict[str, Any]:
     """Find the row of write-in boxes inside ``rect``."""
     height, width = gray.shape[:2]
@@ -389,6 +521,7 @@ def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict
     # Keep long straight strokes only (box borders), drop handwriting.
     lv = max(6, int(0.45 * min(h, rh)))
     lh = max(6, int(0.3 * min(h, rh)))
+    ink = _print_ink(region, ink, lh)
     cells, vertical, lines = _comb_cells(ink, lv, lh)
     chosen: List[Cell] = []
     if cells:
@@ -415,6 +548,10 @@ def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict
                 bx0, by0 = min(c[0] for c in piece), min(c[1] for c in piece)
                 bx1, by1 = max(c[0] + c[2] for c in piece), max(c[1] + c[3] for c in piece)
                 chosen = [(bx0, by0, bx1 - bx0, by1 - by0)]
+        if len(chosen) >= 2:
+            recount = _boxes_from_borders(vertical, lines, chosen)
+            if recount is not None and len(recount) > len(chosen):
+                chosen = recount
     if len(chosen) < 1:
         # Comb boxes (open top) -> vertical separators.
         profile = vertical.sum(axis=0).astype(np.float64)
@@ -450,6 +587,239 @@ def _snap_icr(gray: np.ndarray, rect: Tuple[float, float, float, float]) -> Dict
     }
 
 
+def _comb_rows(cells: List[Cell]) -> List[List[Cell]]:
+    """Chains of equally tall cells on one line, left to right.
+
+    Widths are not compared: handwriting touching the borders splits a box
+    into narrower pieces (``_snap_icr`` sorts that out). Neighbouring boxes
+    may be separated by a gap or a printed dash (DD-MM-YYYY groups).
+    """
+    rows: List[List[Cell]] = []
+    used = set()
+    for i in sorted(range(len(cells)), key=lambda k: (cells[k][1], cells[k][0])):
+        if i in used:
+            continue
+        h = cells[i][3]
+        cy = cells[i][1] + h / 2.0
+        same = sorted((j for j in range(len(cells)) if j not in used
+                       and abs(cells[j][1] + cells[j][3] / 2.0 - cy) < 0.35 * h and abs(cells[j][3] - h) < 0.25 * h),
+                      key=lambda j: cells[j][0])
+        chain: List[int] = []
+        for j in same + [None]:
+            if j is not None and (not chain or cells[j][0] - (cells[chain[-1]][0] + cells[chain[-1]][2]) <= max(6.0, 1.25 * h)):
+                chain.append(j)
+                continue
+            if len(chain) >= 2:
+                rows.append([cells[k] for k in chain])
+                used.update(chain)
+            chain = [j] if j is not None else []
+        used.add(i)
+    return rows
+
+
+Comb = Tuple[List[int], int, float]  # (rect, boxes, median cell width / height)
+
+
+def _comb_segments(image: np.ndarray, snapped: Dict[str, Any]) -> List[Comb]:
+    """Split a snapped comb where boxes are farther apart than usual with no
+    printed separator between them: DD-MM-YYYY groups are joined by dashes,
+    two neighbouring combs (five numeric answers side by side, a name comb
+    next to a roll-number comb) by blank paper."""
+    if not snapped["ok"] or not snapped["cells"]:
+        return []
+    cells = sorted(snapped["cells"])
+    rx, ry, rw, rh = snapped["rect"]
+    left = cells[0][0] - rx
+    right = rx + rw - (cells[-1][0] + cells[-1][2])
+    groups: List[List[List[int]]] = [[cells[0]]]
+    if len(cells) > 1:
+        gaps = [cells[k + 1][0] - (cells[k][0] + cells[k][2]) for k in range(len(cells) - 1)]
+        usual = float(np.percentile(gaps, 25))
+        height, width = image.shape[:2]
+        ox0, oy0 = max(0, rx), max(0, ry)
+        crop = image[oy0 : min(height, ry + rh), ox0 : min(width, rx + rw)]
+        light = ink_lightness(crop) if crop.ndim == 3 else crop
+        paper = float(np.percentile(light, 90)) if light.size else 255.0
+        for k, gap in enumerate(gaps):
+            nxt = cells[k + 1]
+            if gap > max(1.6 * usual, usual + 6):
+                # Middle third of the box height, clear of both borders.
+                gx0, gx1 = cells[k][0] + cells[k][2] + 4 - ox0, nxt[0] - 4 - ox0
+                cy0 = int(nxt[1] + nxt[3] / 3.0) - oy0
+                cy1 = int(nxt[1] + 2.0 * nxt[3] / 3.0) - oy0
+                band = light[max(0, cy0) : max(0, cy1), max(0, gx0) : max(0, gx1)]
+                if band.size == 0 or float((band < paper - 40).mean()) < 0.05:
+                    groups.append([nxt])
+                    continue
+            groups[-1].append(nxt)
+    out: List[Comb] = []
+    for group in groups:
+        gx0 = group[0][0] - left
+        gx1 = group[-1][0] + group[-1][2] + right
+        shape = float(np.median([c[2] / max(1.0, c[3]) for c in group]))
+        out.append(([int(gx0), int(ry), int(gx1 - gx0), int(rh)], len(group), shape))
+    return out
+
+
+def _one_ink(image: np.ndarray, rect: Sequence[int]) -> bool:
+    """Printed boxes: the vertical borders are the ink of the horizontal ones.
+
+    Letters written in a single write-in line (a pencil 'P' or 'R' joining
+    the box's top and bottom lines) close cells too, but their stems are not
+    of the print's colour. Black print always passes.
+    """
+    x, y, w, h = (int(v) for v in rect)
+    height, width = image.shape[:2]
+    roi = image[max(0, y) : min(height, y + h), max(0, x) : min(width, x + w)]
+    if image.ndim != 3 or roi.size == 0 or min(roi.shape[:2]) < 6:
+        return True
+    light = roi.min(axis=2)
+    ink = (light < float(np.percentile(light, 95)) - 40).astype(np.uint8)
+    rh = roi.shape[0]
+    vertical = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(5, int(0.6 * rh)), 1), np.uint8)) > 0
+    horizontal = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, max(5, int(0.6 * rh))), np.uint8)) > 0
+    if int(vertical.sum()) < 10 or int(horizontal.sum()) < 10:
+        return True
+    chroma = roi[:, :, :3].max(axis=2).astype(np.int16) - roi[:, :, :3].min(axis=2).astype(np.int16)
+    across = float((chroma[horizontal] >= 20).mean())  # coloured share of the horizontal borders
+    if across < 0.3:
+        return True  # black / grey print
+    return float((chroma[vertical] >= 20).mean()) >= 0.5 * across
+
+
+def find_combs(image: np.ndarray, avoid: Sequence[Sequence[float]] = ()) -> List[Dict[str, Any]]:
+    """Rows of three or more write-in boxes (ICR combs) as CRATOR icr zones.
+
+    The page's closed rectangular cells of box size are chained into rows;
+    each row is then snapped exactly like a drawn zone ("Detect boxes"), so a
+    proposal carries the same rectangle and box count. Single boxes (a class
+    box, name and e-mail lines) are left to the user. Rows overlapping an
+    ``avoid`` rectangle [x0, y0, x1, y1] (bubble fields; square bubbles look
+    like boxes) are skipped.
+    """
+    height, width = image.shape[:2]
+    if min(height, width) < 32:
+        return []
+    from src.drawer._detect import paper_stats
+
+    light = ink_lightness(image) if image.ndim == 3 else image
+    unit = float(max(height, width))
+    norm = normalize_background(light, odd(max(25.0, 0.04 * unit)))
+    smooth = cv2.GaussianBlur(norm, (0, 0), 0.8)
+    paper, noise = paper_stats(smooth)
+    ink = (smooth < paper - max(30.0, 6.0 * noise)).astype(np.uint8)
+    # The page's print colour drops the pen strokes filling coloured combs.
+    ink = _print_ink(image, ink, max(6, int(0.012 * unit)))
+    min_box, max_box = max(8.0, 0.008 * unit), 0.06 * unit
+    avoid_rects = [[a[0], a[1], a[2] - a[0], a[3] - a[1]] for a in avoid]
+    cells: List[Cell] = []
+    taken = np.zeros((0, 4), np.float64)  # x0, y0, x1, y1 of the cells so far
+    # Box borders are straight strokes as long as the box; handwriting in a
+    # box is shorter. Several stroke lengths cover small and large boxes.
+    for fraction in (0.0045, 0.009, 0.016):
+        stroke = max(6, int(fraction * unit))
+        found_cells, _, _ = _comb_cells(ink, stroke, stroke)
+        for c in found_cells:
+            if not (max(min_box, stroke) <= c[3] <= max_box and 0.5 * min_box <= c[2] <= max_box and 0.4 <= c[2] / c[3] <= 2.5):
+                continue
+            if any(_overlaps(c, a) for a in avoid_rects):
+                continue
+            if len(taken):
+                ix = np.minimum(taken[:, 2], c[0] + c[2]) - np.maximum(taken[:, 0], c[0])
+                iy = np.minimum(taken[:, 3], c[1] + c[3]) - np.maximum(taken[:, 1], c[1])
+                if bool(np.any((iy > 0) & (ix > 0.5 * np.minimum(taken[:, 2] - taken[:, 0], c[2])))):
+                    continue  # the same cell at another stroke length
+            cells.append(c)
+            taken = np.vstack([taken, [c[0], c[1], c[0] + c[2], c[1] + c[3]]])
+
+    def snap(rect: Sequence[float]) -> List[Comb]:
+        return _comb_segments(image, _snap_icr(image, (float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3]))))
+
+    found: List[Comb] = []
+    for row in _comb_rows(cells):
+        x0 = min(c[0] for c in row)
+        y0 = min(c[1] for c in row)
+        x1 = max(c[0] + c[2] for c in row)
+        y1 = max(c[1] + c[3] for c in row)
+        if any(_overlaps([x0, y0, x1 - x0, y1 - y0], a) for a in avoid_rects):
+            continue
+        for comb in snap([x0, y0, x1 - x0, y1 - y0]):
+            if comb[1] >= 2 and not any(_overlaps(comb[0], other[0]) for other in found):
+                found.append(comb)
+    # Groups of one comb (DD-MM-YYYY) may come apart: neighbours on one line
+    # join when the joint rectangle snaps to one comb with as many boxes.
+    merged = True
+    while merged:
+        merged = False
+        for a in range(len(found)):
+            for b in range(len(found)):
+                (ra, na, _), (rb, nb, _) = found[a], found[b]
+                if a == b or ra[0] > rb[0]:
+                    continue
+                gap = rb[0] - (ra[0] + ra[2])
+                if not (-2 <= gap <= 1.2 * max(ra[3], rb[3]) and abs(ra[3] - rb[3]) <= 0.25 * max(ra[3], rb[3])
+                        and abs((ra[1] + ra[3] / 2.0) - (rb[1] + rb[3] / 2.0)) <= 0.3 * max(ra[3], rb[3])):
+                    continue
+                ux0, uy0 = min(ra[0], rb[0]), min(ra[1], rb[1])
+                ux1, uy1 = max(ra[0] + ra[2], rb[0] + rb[2]), max(ra[1] + ra[3], rb[1] + rb[3])
+                joint = snap([ux0, uy0, ux1 - ux0, uy1 - uy0])
+                if len(joint) == 1 and joint[0][1] >= na + nb:
+                    found = [f for k, f in enumerate(found) if k not in (a, b)] + joint
+                    merged = True
+                    break
+            if merged:
+                break
+    # A comb found in part (boxes the page-wide pass missed) grows along its
+    # line while snapping a wider rectangle finds more boxes of the same comb.
+    grown: List[Comb] = []
+    for rect, boxes, shape in found:
+        for _ in range(4):
+            reach = 1.5 * rect[3]
+            wider = [c for c in snap([rect[0] - reach, rect[1], rect[2] + 2 * reach, rect[3]]) if _overlaps(c[0], rect)]
+            if len(wider) != 1:
+                break
+            more = wider[0][1] > boxes or (wider[0][1] == boxes and wider[0][0][2] > 1.2 * rect[2])
+            if not more or any(_overlaps(wider[0][0], a) for a in avoid_rects):
+                break
+            rect, boxes, shape = wider[0]
+        grown.append((rect, boxes, shape))
+    grown.sort(key=lambda item: -item[1])
+    kept: List[Tuple[List[int], int]] = []
+    for rect, boxes, shape in grown:
+        # Pieces of boxes split by handwriting are much narrower than tall.
+        if boxes >= 3 and shape >= 0.5 and not any(_overlaps(rect, other) for other, _ in kept) and _one_ink(image, rect):
+            kept.append((rect, boxes))
+    zones = [{"id": f"z_{secrets.token_hex(3)}", "kind": "icr", "rect": rect, "boxes": boxes, "charset": "digits"}
+             for rect, boxes in kept]
+    ordered = [zones[i] for i in _reading_order([z["rect"] for z in zones])]
+    return [{"id": z["id"], "kind": "icr", "name": f"icr_{k + 1}", "rect": z["rect"], "boxes": z["boxes"], "charset": z["charset"]}
+            for k, z in enumerate(ordered)]
+
+
+def find_zones(image: np.ndarray, origin: Sequence[float] = (0.0, 0.0),
+               avoid: Sequence[Sequence[float]] = ()) -> List[Dict[str, Any]]:
+    """Barcode/QR zones (find_codes) then write-in combs (find_combs).
+
+    ``image`` may be a view larger than the marker frame whose top-left pixel
+    is page point ``origin`` (one image px per page px); rectangles are
+    returned in page px. ``avoid``: page rectangles [x0, y0, x1, y1] of bubble
+    fields, where no comb is proposed.
+    """
+    ox, oy = int(round(float(origin[0]))), int(round(float(origin[1])))
+    codes = find_codes(image)
+    local_avoid = [[a[0] - ox, a[1] - oy, a[2] - ox, a[3] - oy] for a in avoid]
+    combs = [z for z in find_combs(image, local_avoid) if not any(_overlaps(z["rect"], c["rect"]) for c in codes)]
+    zones = codes + combs
+    for zone in zones:
+        x, y, w, h = zone["rect"]
+        zone["rect"] = [int(x) + ox, int(y) + oy, int(w), int(h)]
+    return zones
+
+
+def _overlaps(a: Sequence[float], b: Sequence[float]) -> bool:
+    return min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0]) > 0 and min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]) > 0
+
+
 def snap_zone(
     gray: np.ndarray,
     rect: Sequence[float],
@@ -457,6 +827,7 @@ def snap_zone(
     original: Optional[np.ndarray] = None,
     page_to_original: Optional[Sequence[float]] = None,
     symbology: Optional[str] = None,
+    origin: Sequence[float] = (0.0, 0.0),
 ) -> Dict[str, Any]:
     """Tighten a user-drawn zone rectangle and read what it can.
 
@@ -467,7 +838,11 @@ def snap_zone(
     align_document) to decode from the full-resolution scan.
     icr: {"rect" (around the boxes, printed borders included), "boxes"
     (count), "cells", "ok"}.
-    handwriting / image: {"rect"} clamped to the page.
+    handwriting / image: {"rect"} clamped to the image.
+
+    ``gray`` may be a view of the sheet larger than the marker frame (zones
+    may lie outside it) whose top-left pixel is page point ``origin`` (one
+    image px per page px). ``rect`` and every returned rectangle are page px.
     """
     if kind not in ZONE_KINDS:
         raise DrawerError(f"Unknown zone kind '{kind}'")
@@ -478,7 +853,9 @@ def snap_zone(
     rect_t = parse_rect(rect)
     if rect_t is None:
         raise DrawerError("Draw a rectangle for the zone")
-    bx0, by0, bx1, by1 = clamp_rect(rect_t, width, height)
+    ox, oy = int(round(float(origin[0]))), int(round(float(origin[1])))
+    local = (rect_t[0] - ox, rect_t[1] - oy, rect_t[2], rect_t[3])
+    bx0, by0, bx1, by1 = clamp_rect(local, width, height)
     if bx1 - bx0 < 2 or by1 - by0 < 2:
         raise DrawerError("Zone rectangle is outside the page or too small")
     clamped = (float(bx0), float(by0), float(bx1 - bx0), float(by1 - by0))
@@ -486,7 +863,14 @@ def snap_zone(
         matrix = None
         if page_to_original is not None:
             matrix = np.asarray(page_to_original, dtype=np.float64).reshape(3, 3)
-        return _snap_code(to_gray(image), clamped, kind, symbology, original, matrix)
-    if kind == "icr":
-        return _snap_icr(image, clamped)
-    return {"rect": [bx0, by0, bx1 - bx0, by1 - by0]}
+            if ox or oy:  # the code reader works in image px
+                matrix = matrix @ np.array([[1.0, 0.0, ox], [0.0, 1.0, oy], [0.0, 0.0, 1.0]])
+        result = _snap_code(to_gray(image), clamped, kind, symbology, original, matrix)
+    elif kind == "icr":
+        result = _snap_icr(image, clamped)
+        result["cells"] = [[c[0] + ox, c[1] + oy, c[2], c[3]] for c in result.get("cells") or []]
+    else:
+        result = {"rect": [bx0, by0, bx1 - bx0, by1 - by0]}
+    x, y, w, h = result["rect"]
+    result["rect"] = [int(x) + ox, int(y) + oy, int(w), int(h)]
+    return result

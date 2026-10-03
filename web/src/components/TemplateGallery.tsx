@@ -1,8 +1,10 @@
-import { ReactNode, useMemo, useState } from "react";
-import { Barcode, MagnifyingGlass, PenNib, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
-import { thumbnailUrl, type TemplateSummary } from "../api/platform";
+import { ReactNode, useMemo, useRef, useState } from "react";
+import { Barcode, Check, MagnifyingGlass, MagnifyingGlassPlus, PenNib, Play, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
+import { referenceUrl, thumbnailUrl, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
+import { useApp } from "../lib/store";
 import { Button, Dialog, EmptyState } from "../ui";
+import { ImageLightbox } from "./ImageLightbox";
 
 export function templateFacts(template: TemplateSummary): string {
 	const parts: string[] = [];
@@ -18,51 +20,133 @@ export function templateFacts(template: TemplateSummary): string {
 
 const SOURCE_LABEL: Record<string, string> = { designer: "Designed", drawer: "Drawn", legacy: "Imported" };
 
-export function TemplateCard({ template, selected, onClick, actions, version }: { template: TemplateSummary; selected?: boolean; onClick?: () => void; actions?: ReactNode; version?: string }) {
-	const [w, h] = template.pageDimensions ?? [1240, 1754];
+/** Elements inside a card that handle their own clicks (menu, zoom, links). */
+const OWN_CONTROLS = "button, a, input, select, textarea, label, [role='menu']";
+
+function TemplateBadges({ template }: { template: TemplateSummary }) {
 	const zones = template.zones ?? ({} as TemplateSummary["zones"]);
 	return (
-		<article className={`tpl-card ${selected ? "selected" : ""} ${onClick ? "clickable" : ""}`} onClick={onClick} aria-pressed={onClick ? selected : undefined} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined} onKeyDown={(event) => onClick && (event.key === "Enter" || event.key === " ") && (event.preventDefault(), onClick())}>
+		<>
+			{template.builtin ? (
+				<span className="badge outline">
+					<SealCheck size={12} /> Built-in
+				</span>
+			) : (
+				<span className="badge outline">{SOURCE_LABEL[template.source] ?? "Custom"}</span>
+			)}
+			{zones.barcode ? (
+				<span className="badge" title="Barcode zones">
+					<Barcode size={12} />
+				</span>
+			) : null}
+			{zones.qr ? (
+				<span className="badge" title="QR zones">
+					<QrCode size={12} />
+				</span>
+			) : null}
+			{zones.handwriting || zones.icr ? (
+				<span className="badge" title="Handwriting zones">
+					<Signature size={12} />
+				</span>
+			) : null}
+			{template.hasDesign ? (
+				<span className="badge" title="Printable design">
+					<PenNib size={12} />
+				</span>
+			) : null}
+		</>
+	);
+}
+
+/**
+ * One template in a grid. `onClick` makes the whole card a button (click,
+ * Enter or Space), except for its own controls: the actions menu and the zoom
+ * button keep their clicks. `selected` marks the template in use for processing.
+ */
+export function TemplateCard({
+	template,
+	selected,
+	onClick,
+	onZoom,
+	actions,
+	version,
+	clickHint,
+}: {
+	template: TemplateSummary;
+	selected?: boolean;
+	onClick?: () => void;
+	onZoom?: () => void;
+	actions?: ReactNode;
+	version?: string;
+	/** What a click does, shown on the thumbnail while hovering (e.g. "Use for processing"). */
+	clickHint?: string;
+}) {
+	const [w, h] = template.pageDimensions ?? [1240, 1754];
+	// A click that only closes an open menu must not also choose the template.
+	const menuWasOpen = useRef(false);
+	const ownTarget = (event: React.SyntheticEvent) => {
+		const target = event.target as HTMLElement;
+		// Clicks from a portal (an open menu) bubble through React but are not inside the card.
+		if (!event.currentTarget.contains(target)) return false;
+		const control = target.closest(OWN_CONTROLS);
+		return !control || control === event.currentTarget;
+	};
+	return (
+		<article
+			className={`tpl-card ${selected ? "selected" : ""} ${onClick ? "clickable" : ""} ${template.problem ? "has-problem" : ""}`}
+			onMouseDown={() => (menuWasOpen.current = Boolean(document.querySelector(".menu[role='menu']")))}
+			onClick={(event) => {
+				if (!onClick || !ownTarget(event) || menuWasOpen.current) return;
+				onClick();
+			}}
+			onKeyDown={(event) => {
+				if (!onClick || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+				event.preventDefault();
+				onClick();
+			}}
+			aria-pressed={onClick ? Boolean(selected) : undefined}
+			aria-label={onClick ? `${template.name}${selected ? ", in use" : ""}` : undefined}
+			aria-disabled={onClick && template.problem ? true : undefined}
+			role={onClick ? "button" : undefined}
+			tabIndex={onClick ? 0 : undefined}
+		>
 			<div className="tpl-thumb" style={{ aspectRatio: `${Math.max(0.55, Math.min(1.6, w / h))}` }}>
-				{template.hasThumbnail || !template.problem ? <img src={thumbnailUrl(template.id, version ?? template.updated)} alt="" loading="lazy" onError={(event) => ((event.currentTarget as HTMLImageElement).style.visibility = "hidden")} /> : null}
-				{selected && <span className="tpl-selected-mark" aria-hidden />}
+				{template.hasThumbnail || !template.problem ? <img src={thumbnailUrl(template.id, version ?? template.updated)} alt="" loading="lazy" draggable={false} onError={(event) => ((event.currentTarget as HTMLImageElement).style.visibility = "hidden")} /> : null}
+				{onClick && clickHint && !template.problem && (
+					<span className="tpl-hover-hint" aria-hidden>
+						<Play size={11} weight="fill" /> {clickHint}
+					</span>
+				)}
+				{selected && (
+					<span className="tpl-in-use">
+						<Check size={12} weight="bold" /> In use
+					</span>
+				)}
+				{onZoom && (
+					<button
+						type="button"
+						className="tpl-zoom"
+						aria-label={`Preview ${template.name} larger`}
+						data-tip="Preview larger"
+						data-tip-desc="Opens the sheet full size. Scroll to zoom, drag to move."
+						// No stopPropagation: the card ignores clicks and keys from its own buttons, and
+						// stopping native events here would hide them from document listeners (menus, tooltips).
+						onClick={onZoom}
+					>
+						<MagnifyingGlassPlus size={15} weight="bold" />
+					</button>
+				)}
 			</div>
 			<div className="tpl-meta">
-				<div className="row between top">
-					<h3 className="truncate" title={template.name}>
+				<div className="tpl-meta-head">
+					<h3 className="tpl-name" title={template.name}>
 						{template.name}
 					</h3>
-					{actions}
+					{actions && <span className="tpl-actions">{actions}</span>}
 				</div>
 				<p className="tpl-facts">{templateFacts(template)}</p>
 				<div className="row wrap" style={{ gap: 6 }}>
-					{template.builtin ? (
-						<span className="badge outline">
-							<SealCheck size={12} /> Built-in
-						</span>
-					) : (
-						<span className="badge outline">{SOURCE_LABEL[template.source] ?? "Custom"}</span>
-					)}
-					{zones.barcode ? (
-						<span className="badge" title="Barcode zones">
-							<Barcode size={12} />
-						</span>
-					) : null}
-					{zones.qr ? (
-						<span className="badge" title="QR zones">
-							<QrCode size={12} />
-						</span>
-					) : null}
-					{zones.handwriting || zones.icr ? (
-						<span className="badge" title="Handwriting zones">
-							<Signature size={12} />
-						</span>
-					) : null}
-					{template.hasDesign ? (
-						<span className="badge" title="Printable design">
-							<PenNib size={12} />
-						</span>
-					) : null}
+					<TemplateBadges template={template} />
 				</div>
 				{template.problem && (
 					<p className="tpl-problem">
@@ -74,13 +158,86 @@ export function TemplateCard({ template, selected, onClick, actions, version }: 
 	);
 }
 
+/** The large preview image for a template: its full-size reference when it has one. */
+export function templatePreviewSrc(template: TemplateSummary): { src: string; fallbackSrc: string } {
+	const thumbnail = thumbnailUrl(template.id, template.updated);
+	return { src: template.hasReference ? referenceUrl(template.id, template.updated) : thumbnail, fallbackSrc: thumbnail };
+}
+
+/**
+ * Zoomable full-size preview of the templates in a list, with "Use this
+ * template". ←/→ step through `templates`.
+ */
+export function TemplateLightbox({
+	templates,
+	index,
+	onIndexChange,
+	onClose,
+	selectedId,
+	onUse,
+	useDisabledReason,
+}: {
+	templates: TemplateSummary[];
+	index: number;
+	onIndexChange: (index: number) => void;
+	onClose: () => void;
+	selectedId?: string;
+	onUse: (template: TemplateSummary) => void;
+	/** Why "Use this template" is unavailable right now (e.g. a run is in progress). */
+	useDisabledReason?: string | null;
+}) {
+	const items = useMemo(() => templates.map((template) => ({ id: template.id, title: template.name, template, ...templatePreviewSrc(template) })), [templates]);
+	return (
+		<ImageLightbox
+			items={items}
+			index={index}
+			onIndexChange={onIndexChange}
+			onClose={onClose}
+			details={({ template }) => (
+				<div className="lightbox-details">
+					<span className="small secondary-text">{templateFacts(template)}</span>
+					<span className="row wrap" style={{ gap: 6 }}>
+						{template.id === selectedId && (
+							<span className="badge accent">
+								<Check size={12} weight="bold" /> In use
+							</span>
+						)}
+						<TemplateBadges template={template} />
+					</span>
+				</div>
+			)}
+			actions={({ template }) => {
+				const reason = template.problem ? `This template cannot be used: ${template.problem}` : useDisabledReason ?? null;
+				return (
+					<span data-tip={reason ? "Not available" : "Use this template"} data-tip-desc={reason ?? "Selects it for processing."} className="lightbox-use">
+						<Button variant="primary" size="sm" icon={<Play size={14} weight="fill" />} onClick={() => onUse(template)} disabled={Boolean(reason)}>
+							Use this template
+						</Button>
+					</span>
+				);
+			}}
+		/>
+	);
+}
+
 export function TemplatePickerDialog({ open, onClose, templates, selectedId, onSelect }: { open: boolean; onClose: () => void; templates: TemplateSummary[]; selectedId: string; onSelect: (id: string) => void }) {
+	const { toast } = useApp();
 	const [query, setQuery] = useState("");
+	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const filtered = useMemo(() => {
 		const needle = query.trim().toLowerCase();
 		if (!needle) return templates;
 		return templates.filter((item) => `${item.name} ${item.description}`.toLowerCase().includes(needle));
 	}, [templates, query]);
+	const choose = (template: TemplateSummary) => {
+		if (template.problem) {
+			toast("error", `“${template.name}” cannot be used`, template.problem);
+			return;
+		}
+		setZoomIndex(null);
+		onSelect(template.id);
+		onClose();
+	};
 	return (
 		<Dialog
 			open={open}
@@ -110,17 +267,8 @@ export function TemplatePickerDialog({ open, onClose, templates, selectedId, onS
 				</div>
 				{filtered.length ? (
 					<div className="tpl-grid">
-						{filtered.map((template) => (
-							<TemplateCard
-								key={template.id}
-								template={template}
-								selected={template.id === selectedId}
-								onClick={() => {
-									if (template.problem) return;
-									onSelect(template.id);
-									onClose();
-								}}
-							/>
+						{filtered.map((template, index) => (
+							<TemplateCard key={template.id} template={template} selected={template.id === selectedId} onClick={() => choose(template)} onZoom={() => setZoomIndex(index)} clickHint="Use this template" />
 						))}
 					</div>
 				) : (
@@ -129,6 +277,9 @@ export function TemplatePickerDialog({ open, onClose, templates, selectedId, onS
 					</EmptyState>
 				)}
 			</div>
+			{zoomIndex !== null && filtered.length > 0 && (
+				<TemplateLightbox templates={filtered} index={Math.min(zoomIndex, filtered.length - 1)} onIndexChange={setZoomIndex} onClose={() => setZoomIndex(null)} selectedId={selectedId} onUse={choose} />
+			)}
 		</Dialog>
 	);
 }

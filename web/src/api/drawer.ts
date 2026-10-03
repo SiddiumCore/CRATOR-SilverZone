@@ -12,6 +12,8 @@ export type AlignResult = {
 	markerRatio: number | null;
 	preProcessors?: Array<{ name: string; options: Record<string, unknown> }>;
 	centres?: Array<[number, number]>;
+	/** Page-px rectangle shown by reference-full: the scan around the marker frame, for zones outside it. */
+	referenceRect?: [number, number, number, number] | null;
 	version: number;
 };
 export type Proposal = BubbleField & { confidence?: number; detected?: Array<[number, number]> };
@@ -24,6 +26,9 @@ export function uploadDocument(file: File) {
 }
 export const draftPageUrl = (draftId: string, index: number, width = 900) => url(`/api/drawer/${draftId}/page/${index}`, { w: width });
 export const draftReferenceUrl = (draftId: string, version: number) => url(`/api/drawer/${draftId}/reference`, { v: version });
+export const draftReferenceFullUrl = (draftId: string, version: number) => url(`/api/drawer/${draftId}/reference-full`, { v: version });
+/** A saved template's scan including the area around the marker frame (404 when it has none). */
+export const templateReferenceFullUrl = (templateId: string, version?: string) => url(`/api/templates/${encodeURIComponent(templateId)}/reference-full`, { v: version });
 export const alignDraft = (draftId: string, body: { page: number; mode: AlignMode; markerRect?: [number, number, number, number] | null }) =>
 	sendJson<AlignResult>(`/api/drawer/${draftId}/align`, body);
 export const proposeField = (body: SourceRef & { rect: [number, number, number, number]; kind?: string | null; startLabel?: number }) =>

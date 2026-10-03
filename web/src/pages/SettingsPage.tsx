@@ -3,8 +3,14 @@ import { FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
 import { getGeminiSettings, getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type GeminiSettings, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
-import { useApp } from "../lib/store";
-import { BubbleCheck, Button, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
+import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { useApp, type Theme } from "../lib/store";
+import { BubbleCheck, Button, DefaultsButton, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
+
+/** The theme CRATOR starts with when none was chosen: the system's (see initialTheme in lib/store.tsx). */
+function systemTheme(): Theme {
+	return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 const SOURCE_TEXT: Record<string, string> = {
 	environment: "Environment variable",
@@ -64,6 +70,28 @@ export function SettingsPage() {
 		setPrefs({ formats: ["csv", "xlsx", "accdb"].filter((item) => next.has(item)) });
 	};
 
+	// "Use defaults" per section.
+	const restoreDefaults = useRestoreDefaults();
+	const defaultTheme = systemTheme();
+	const restoreAppearance = () => {
+		const previous = theme;
+		restoreDefaults(
+			() => setTheme(defaultTheme),
+			() => setTheme(previous),
+		);
+	};
+	const maxWorkers = caps?.max_omr_threads ?? 64;
+	const workers = Math.min(maxWorkers, prefs.workers ?? caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const defaultWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && workers === defaultWorkers && prefs.infoThreads === PROCESSING_DEFAULTS.infoThreads;
+	const restoreProcessing = () => {
+		const previous = { formats: prefs.formats, workers: prefs.workers, infoThreads: prefs.infoThreads };
+		restoreDefaults(
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], workers: PROCESSING_DEFAULTS.workers, infoThreads: PROCESSING_DEFAULTS.infoThreads }),
+			() => setPrefs(previous),
+		);
+	};
+
 	return (
 		<div className="page">
 			<div className="page-inner narrow">
@@ -74,7 +102,7 @@ export function SettingsPage() {
 					</div>
 				</div>
 
-				<Panel title="Appearance">
+				<Panel title="Appearance" actions={<DefaultsButton onClick={restoreAppearance} isDefault={theme === defaultTheme} what="the appearance settings" />}>
 					<Segmented
 						value={theme}
 						onChange={setTheme}
@@ -86,7 +114,7 @@ export function SettingsPage() {
 					/>
 				</Panel>
 
-				<Panel title="Processing defaults">
+				<Panel title="Processing defaults" actions={<DefaultsButton onClick={restoreProcessing} isDefault={processingIsDefault} what="the result files, workers and Gemini requests" />}>
 					<div className="col gap-4">
 						<Field label="Result files">
 							<div className="row wrap gap-6">
@@ -97,7 +125,7 @@ export function SettingsPage() {
 						</Field>
 						<div className="grid-2">
 							<Field label="Workers" help={caps ? `${caps.logical_processors} logical processors; up to ${caps.max_omr_threads} workers after headroom for the system.` : undefined}>
-								<NumberStepper value={Math.min(caps?.max_omr_threads ?? 64, prefs.workers ?? caps?.recommended_omr_threads ?? 8)} onChange={(value) => setPrefs({ workers: value })} min={1} max={caps?.max_omr_threads ?? 64} ariaLabel="Workers" />
+								<NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" />
 							</Field>
 							<Field label="Gemini requests at once" help="Network concurrency for handwriting; does not use OMR workers.">
 								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={16} ariaLabel="Gemini concurrency" />

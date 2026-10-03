@@ -2,14 +2,18 @@
 
 Drafts live in ``<user data>/drafts/<id>/`` until the template is saved:
 
-    meta.json        name + page sizes
-    page_<n>.png     uploaded pages (lossless, original resolution)
-    reference.jpg    aligned page in template coordinates (after /align)
-    omr_marker.jpg   marker image (marker alignment only)
-    align.json       last alignment result (page size, processing, ratio)
+    meta.json          name + page sizes
+    page_<n>.png       uploaded pages (lossless, original resolution)
+    reference.jpg      aligned page in template coordinates (after /align)
+    reference_full.jpg the whole scan in template coordinates around the frame
+                       (page-px rectangle ``referenceRect`` in align.json)
+    omr_marker.jpg     marker image (marker alignment only)
+    align.json         last alignment result (page size, processing, ratio)
 
 Vision calls read the aligned reference of either a draft or a saved
-template, so the same endpoints serve new and existing templates.
+template, so the same endpoints serve new and existing templates. Bubble
+fields come from the frame (reference.jpg); zones (codes, write-in boxes)
+may lie outside it and are found and snapped on reference_full.jpg.
 """
 
 from __future__ import annotations
@@ -30,12 +34,13 @@ from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-from src.generic.fields import TemplateModelError
+from src.generic.fields import ZONE_MARGIN, TemplateModelError
 from src.generic.library import user_data_dir
 
 DRAFT_ID = re.compile(r"^[0-9a-f]{32}$")
 MAX_UPLOAD = 80 * 1024 * 1024
 DRAFT_MAX_AGE_SECONDS = 3 * 24 * 3600
+REFERENCE_FULL = "reference_full.jpg"
 
 
 def _error(status: int, message: str) -> HTTPException:
@@ -62,7 +67,7 @@ def cleanup_old_drafts() -> None:
 def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
     router = APIRouter(prefix="/api/drawer")
     library = ctx.library
-    gray_cache: Dict[str, Tuple[Tuple[int, int], np.ndarray]] = {}
+    image_cache: Dict[str, Tuple[Tuple[int, int], np.ndarray]] = {}
     cache_lock = threading.Lock()
     cleanup_old_drafts()
 
@@ -89,35 +94,75 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "Request body must be a JSON object.")
         return body
 
-    def reference_gray(body: Dict[str, Any]) -> np.ndarray:
+    def cached_image(path: Path) -> Optional[np.ndarray]:
+        """Colour image (BGR) of a reference file, cached until it changes."""
+        stat = path.stat()
+        key = str(path)
+        signature = (stat.st_mtime_ns, stat.st_size)
+        with cache_lock:
+            cached = image_cache.get(key)
+            if cached and cached[0] == signature:
+                return cached[1]
+        # Colour matters: drop-out (pink) print is found on the darkest
+        # colour channel, and coloured write-in boxes are told from the pen.
+        image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if image is None:
+            return None
+        with cache_lock:
+            if len(image_cache) > 8:
+                image_cache.clear()
+            image_cache[key] = (signature, image)
+        return image
+
+    def template_folder(body: Dict[str, Any]) -> Path:
+        try:
+            return library.folder(str(body["templateId"]))
+        except (FileNotFoundError, TemplateModelError):
+            raise _error(404, "Template not found") from None
+
+    def reference_image(body: Dict[str, Any]) -> np.ndarray:
+        """The aligned frame (reference.jpg) of the draft or template."""
         if body.get("draftId"):
             path = draft_dir(str(body["draftId"])) / "reference.jpg"
             if not path.is_file():
                 raise _error(400, "Align the sheet before drawing on it.")
         elif body.get("templateId"):
-            try:
-                path = library.folder(str(body["templateId"])) / "reference.jpg"
-            except (FileNotFoundError, TemplateModelError):
-                raise _error(404, "Template not found") from None
+            path = template_folder(body) / "reference.jpg"
             if not path.is_file():
                 raise _error(400, "This template has no reference image to detect bubbles on.")
         else:
             raise _error(400, "No draft or template was given.")
-        stat = path.stat()
-        key = str(path)
-        signature = (stat.st_mtime_ns, stat.st_size)
-        with cache_lock:
-            cached = gray_cache.get(key)
-            if cached and cached[0] == signature:
-                return cached[1]
-        gray = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        if gray is None:
+        image = cached_image(path)
+        if image is None:
             raise _error(500, "The reference image could not be read.")
-        with cache_lock:
-            if len(gray_cache) > 8:
-                gray_cache.clear()
-            gray_cache[key] = (signature, gray)
-        return gray
+        return image
+
+    def full_reference(body: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[list]]:
+        """The whole scan around the frame (reference_full.jpg) and the page-px
+        rectangle it covers, when the draft or template has one."""
+        rect = None
+        if body.get("draftId"):
+            folder = draft_dir(str(body["draftId"]))
+            try:
+                rect = json.loads((folder / "align.json").read_text(encoding="utf-8")).get("referenceRect")
+            except (OSError, ValueError):
+                rect = None
+        elif body.get("templateId"):
+            folder = template_folder(body)
+            try:
+                full = (library.load(str(body["templateId"])).get("crator") or {}).get("referenceFull") or {}
+                rect = full.get("rect") if full.get("file") == REFERENCE_FULL else None
+            except Exception:
+                rect = None
+        else:
+            return None, None
+        path = folder / REFERENCE_FULL
+        if not rect or len(rect) != 4 or not path.is_file():
+            return None, None
+        image = cached_image(path)
+        if image is None:
+            return None, None
+        return image, [int(round(float(v))) for v in rect]
 
     def original_scan(body: Dict[str, Any]) -> Tuple[Optional[np.ndarray], Optional[np.ndarray]]:
         """The draft's full-resolution page and its page->original transform, when known."""
@@ -210,6 +255,14 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(404, "Not aligned yet")
         return FileResponse(str(path), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
+    @router.get("/{draft_id}/reference-full")
+    def draft_reference_full(draft_id: str, v: Optional[str] = None):
+        """The whole scan around the marker frame (``referenceRect`` of /align)."""
+        path = draft_dir(draft_id) / REFERENCE_FULL
+        if not path.is_file():
+            raise _error(404, "Not aligned yet")
+        return FileResponse(str(path), media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
+
     @router.post("/{draft_id}/align")
     async def align(draft_id: str, request: Request):
         from src.drawer import AlignmentError, DrawerError, align_document, find_corner_markers, marker_from_rect, synthetic_marker
@@ -254,10 +307,23 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         try:
             result = await run_in_threadpool(run_alignment)
         except (AlignmentError, DrawerError) as exc:
-            for stale in ("reference.jpg", "align.json", "omr_marker.jpg"):
+            for stale in ("reference.jpg", REFERENCE_FULL, "align.json", "omr_marker.jpg"):
                 (folder / stale).unlink(missing_ok=True)
-            return {"found": False, "message": str(exc), "pageDimensions": [0, 0], "processing": {"width": 0, "height": 0}, "markerRatio": None, "version": version}
+            return {"found": False, "message": str(exc), "pageDimensions": [0, 0], "processing": {"width": 0, "height": 0}, "markerRatio": None, "version": version, "referenceRect": None}
         cv2.imwrite(str(folder / "reference.jpg"), result["reference"], [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        # The whole scan around the frame, for zones printed outside the
+        # markers (one page px per image px; the frame part is reference.jpg).
+        reference_rect = None
+        if result.get("page_to_original"):
+            from src.generic.geometry import full_page_image
+
+            p2o = np.array(result["page_to_original"], dtype=np.float64).reshape(3, 3)
+            full, reference_rect = await run_in_threadpool(
+                lambda: full_page_image(image, p2o, result["pageDimensions"], ZONE_MARGIN)
+            )
+            cv2.imwrite(str(folder / REFERENCE_FULL), full, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
+        else:
+            (folder / REFERENCE_FULL).unlink(missing_ok=True)
         if result.get("marker_image") is not None:
             cv2.imwrite(str(folder / "omr_marker.jpg"), result["marker_image"], [int(cv2.IMWRITE_JPEG_QUALITY), 95])
         else:
@@ -273,6 +339,8 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             # Page -> original scan (3x3, row-major): lets zone snapping decode
             # barcodes from the full-resolution scan instead of the reference.
             "pageToOriginal": [float(v) for v in result.get("page_to_original") or []] or None,
+            # Page-px rectangle [x, y, w, h] covered by reference_full.jpg.
+            "referenceRect": reference_rect,
         }
         (folder / "align.json").write_text(json.dumps(summary), encoding="utf-8")
         return {
@@ -284,6 +352,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             "preProcessors": summary["preProcessors"],
             "centres": result.get("centres") or [],
             "version": version,
+            "referenceRect": reference_rect,
         }
 
     # ------------------------------------------------------------ vision
@@ -293,11 +362,11 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         from src.drawer import DrawerError, NoBubblesFound, propose_field
 
         body = await json_body(request)
-        gray = reference_gray(body)
+        page = reference_image(body)
         rect = parse_rect(body.get("rect"))
         try:
             field = await run_in_threadpool(
-                lambda: propose_field(gray, rect, kind=body.get("kind") or None, start_label=int(body.get("startLabel") or 1))
+                lambda: propose_field(page, rect, kind=body.get("kind") or None, start_label=int(body.get("startLabel") or 1))
             )
         except NoBubblesFound as exc:
             raise _error(422, str(exc)) from None
@@ -313,8 +382,16 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         from src.drawer import autodetect_page
 
         body = await json_body(request)
-        gray = reference_gray(body)
-        result = await run_in_threadpool(lambda: autodetect_page(gray, start_label=int(body.get("startLabel") or 1)))
+        page = reference_image(body)
+        full, full_rect = full_reference(body)
+        result = await run_in_threadpool(
+            lambda: autodetect_page(
+                page,
+                start_label=int(body.get("startLabel") or 1),
+                zone_image=full,
+                zone_origin=(full_rect[0], full_rect[1]) if full_rect else (0, 0),
+            )
+        )
         for field in result.get("fields", []):
             for key in ("printed", "missing", "residual_px"):
                 field.pop(key, None)
@@ -325,13 +402,18 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         from src.drawer import DrawerError, snap_zone
 
         body = await json_body(request)
-        gray = reference_gray(body)
+        # Zones may lie outside the marker frame: snap on the whole scan
+        # around it when there is one, else on the frame.
+        image, image_rect = full_reference(body)
+        if image is None:
+            image, image_rect = reference_image(body), [0, 0]
         rect = parse_rect(body.get("rect"))
         kind = str(body.get("kind") or "")
         original, page_to_original = original_scan(body)
         try:
             result = await run_in_threadpool(
-                lambda: snap_zone(gray, rect, kind, original=original, page_to_original=page_to_original, symbology=body.get("symbology") or None)
+                lambda: snap_zone(image, rect, kind, original=original, page_to_original=page_to_original,
+                                  symbology=body.get("symbology") or None, origin=(image_rect[0], image_rect[1]))
             )
         except DrawerError as exc:
             raise _error(400, str(exc)) from None
@@ -356,7 +438,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         document = body.get("document")
         if not isinstance(document, dict):
             raise _error(400, "No template was given.")
-        assets = {name: folder / name for name in ("reference.jpg", "omr_marker.jpg") if (folder / name).is_file()}
+        assets = {name: folder / name for name in ("reference.jpg", REFERENCE_FULL, "omr_marker.jpg") if (folder / name).is_file()}
         # The alignment record is authoritative for how sheets are aligned: the
         # engine was verified against exactly these settings and marker image.
         try:
@@ -369,7 +451,18 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             document["pageDimensions"] = aligned.get("pageDimensions") or document.get("pageDimensions")
             meta = dict(document.get("crator") or {})
             meta["processing"] = aligned.get("processing") or meta.get("processing")
+            # The view of the scan around the frame travels with the template
+            # (the editor shows zones outside the markers on it).
+            if aligned.get("referenceRect") and REFERENCE_FULL in assets:
+                meta["referenceFull"] = {"file": REFERENCE_FULL, "rect": [int(v) for v in aligned["referenceRect"]]}
+            else:
+                meta.pop("referenceFull", None)
+                assets.pop(REFERENCE_FULL, None)
             document["crator"] = meta
+        else:
+            assets.pop(REFERENCE_FULL, None)
+            if isinstance(document.get("crator"), dict) and "referenceFull" in document["crator"]:
+                document = dict(document, crator={k: v for k, v in document["crator"].items() if k != "referenceFull"})
         try:
             summary = await run_in_threadpool(lambda: library.save(document, None, assets=assets))
         except TemplateModelError as exc:

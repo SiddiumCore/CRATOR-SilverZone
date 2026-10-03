@@ -1,27 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowArcLeft, ArrowArcRight, CaretLeft, CheckCircle, Eye, FilePdf, FloppyDisk, Play, Printer, Warning, WarningCircle, X } from "@phosphor-icons/react";
+import { ArrowArcLeft, ArrowArcRight, CaretLeft, CheckCircle, Eye, FilePdf, FloppyDisk, Play, Printer, Scan, Warning, WarningCircle, X } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import { designPdf, getDesignSchema, layoutDesign, previewDesignPng, saveDesign, startDesign, type Design, type DesignElement, type DesignSchema, type DesignStart, type ElementType, type Rect4 } from "../api/design";
 import type { TemplateSummary } from "../api/platform";
+import type { AlignEdge } from "../editor/Inspector";
 import { href, navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, IconButton, Notice, useConfirm } from "../ui";
+import { PanelSplit, scrollLayerIntoView, ShortcutsDialog, useStoredState } from "../ui/workspace";
 import { SHORTCUTS, typeLabel } from "./catalog";
 import { Tabs } from "./controls";
 import { ElementInspector, IssuesList, LayersList, MultiInspector, PageSettings, tabsFor, type ElementTab } from "./Inspector";
 import {
 	completeDesign,
 	createElement,
+	elementIsDefault,
+	elementWithDefaults,
 	findFreeSpot,
+	isLocked,
 	issuesByElement,
+	keptOnDefaults,
 	markerKeepOut,
 	moveElement,
 	NAMED_TYPES,
 	nextQuestionNumber,
+	num,
 	pageSize,
 	placeElement,
 	QUESTION_TYPES,
+	restoreResettable,
 	shiftedBounds,
+	SIZED_TYPES,
 	snapValue,
 	str,
 	translationBetween,
@@ -29,12 +38,16 @@ import {
 	uniqueId,
 	uniqueName,
 	usedNames,
+	withLock,
 } from "./model";
 import { Palette } from "./Palette";
 import { setAssetProbing } from "./SheetArt";
 import { SheetCanvas, type CanvasApi } from "./SheetCanvas";
 import { StartScreen } from "./StartScreen";
+import { createViewStore, DESIGNER_SHORTCUTS, OptionsBar, StatusBar } from "./Toolbars";
 import { useSheetLayout } from "./useSheetLayout";
+
+const RAIL_KEY = "crator-designer-rail-expanded";
 
 export function DesignerEditor({ templateId, preset }: { templateId: string | null; preset?: string | null }) {
 	if (!templateId && !preset) return <StartScreen />;
@@ -46,6 +59,7 @@ export function DesignerEditor({ templateId, preset }: { templateId: string | nu
 function DesignerLoader({ templateId, preset }: { templateId: string | null; preset: string | null }) {
 	const [state, setState] = useState<{ schema: DesignSchema; start: DesignStart } | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const [railExpanded] = useStoredState(RAIL_KEY, true);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -72,17 +86,22 @@ function DesignerLoader({ templateId, preset }: { templateId: string | null; pre
 		);
 	}
 	if (!state) {
+		// The same frame as the editor (rail width included), so nothing jumps when it opens.
 		return (
-			<div className="page full">
+			<div className="page full dz-root">
 				<div className="topbar dz-topbar">
 					<div className="skeleton" style={{ width: 260, height: 22 }} />
 				</div>
+				<div className="ws-options" />
 				<div className="dz-layout">
 					<div className="dz-rail-wrap">
-						<div className="dz-rail" />
+						<nav className={`ws-rail ${railExpanded ? "expanded" : ""}`} aria-hidden />
 					</div>
-					<div className="dz-loading-canvas">
-						<div className="skeleton dz-loading-page" />
+					<div className="dz-center">
+						<div className="dz-loading-canvas">
+							<div className="skeleton dz-loading-page" />
+						</div>
+						<div className="ws-status" />
 					</div>
 					<aside className="dz-inspector" />
 				</div>
@@ -94,8 +113,11 @@ function DesignerLoader({ templateId, preset }: { templateId: string | null; pre
 
 // ------------------------------------------------------------------ editor
 
-type RightTab = "inspect" | "layers" | "issues";
+type LowerTab = "layers" | "issues";
 type History = { past: Design[]; future: Design[] };
+
+/** Same content: used to drop an undo step when typing returns to where it started. */
+const sameDesign = (a: Design, b: Design) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart }) {
 	const { toast, setPrefs } = useApp();
@@ -118,21 +140,27 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const [starter, setStarter] = useState(!start.templateId && Boolean(start.sourceId));
 	const [baseline, setBaseline] = useState({ design: start.design, name: start.name || "Untitled sheet", description: start.description || "" });
 	const [selection, setSelection] = useState<string[]>([]);
+	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 	const [hoverId, setHoverId] = useState<string | null>(null);
-	const [rightTab, setRightTab] = useState<RightTab>("inspect");
+	const [lowerTab, setLowerTab] = useState<LowerTab>("layers");
 	const [elementTab, setElementTab] = useState<ElementTab>("content");
 	const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(null);
-	const [showGuides, setShowGuides] = useState(true);
+	const [showGuides, setShowGuides] = useStoredState("crator-designer-guides", true);
+	const [snapOn, setSnapOn] = useStoredState("crator-designer-snap", true);
+	const [railExpanded, setRailExpanded] = useStoredState(RAIL_KEY, true);
+	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 	const [exact, setExact] = useState(false);
 	const [exactUrl, setExactUrl] = useState<string | null>(null);
 	const [exactLoading, setExactLoading] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [pdfBusy, setPdfBusy] = useState(false);
 	const [saved, setSaved] = useState<TemplateSummary | null>(null);
+	const [viewStore] = useState(createViewStore);
 	const canvas = useRef<CanvasApi>(null);
 	const lastCommit = useRef<{ key: string | null; time: number }>({ key: null, time: 0 });
 	const liveStart = useRef<Design | null>(null);
 	const clipboard = useRef<DesignElement[]>([]);
+	const anchor = useRef<string | null>(null);
 	const allowLeave = useRef(false);
 	const hereRef = useRef(window.location.hash);
 
@@ -147,9 +175,15 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const page = useMemo(() => pageSize(design, schema), [design.page, schema]); // eslint-disable-line react-hooks/exhaustive-deps
 	const byId = useMemo(() => new Map(design.elements.map((el) => [el.id, el])), [design.elements]);
 	const selected = useMemo(() => selection.filter((id) => byId.has(id)), [selection, byId]);
+	// The layers list follows a selection made on the page.
+	const lastSelectedId = selected.length ? selected[selected.length - 1] : null;
+	useEffect(() => scrollLayerIntoView(lastSelectedId), [lastSelectedId]);
+	const selectedEls = useMemo(() => selected.map((id) => byId.get(id)!), [selected, byId]);
+	const movable = useMemo(() => selected.filter((id) => !isLocked(byId.get(id))), [selected, byId]);
 	const issues = useMemo(() => issuesByElement(lint), [lint]);
 	const errorCount = lint.filter((item) => item.level === "error").length;
 	const warningCount = lint.length - errorCount;
+	const hiddenCount = useMemo(() => design.elements.filter((el) => hidden.has(el.id)).length, [design.elements, hidden]);
 	const dirty = design !== baseline.design || name !== baseline.name || description !== baseline.description;
 	const dirtyRef = useRef(dirty);
 	dirtyRef.current = dirty;
@@ -188,12 +222,28 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			const previous = designRef.current;
 			if (next === previous) return;
 			const now = Date.now();
-			const merge = Boolean(options.coalesce) && lastCommit.current.key === options.coalesce && now - lastCommit.current.time < 1200;
+			const key = options.coalesce ?? null;
+			// A typing visit (edit:…) is one step however long it lasts; other runs (nudges, stepper clicks) merge while quick.
+			const merge = key !== null && lastCommit.current.key === key && (key.startsWith("edit:") || now - lastCommit.current.time < 1200);
 			const current = historyRef.current;
-			setHistory(merge ? { past: current.past, future: [] } : { past: [...current.past.slice(-119), previous], future: [] });
-			lastCommit.current = { key: options.coalesce ?? null, time: now };
+			let value = next;
+			if (merge) {
+				const base = current.past[current.past.length - 1];
+				if (base && sameDesign(base, next)) {
+					// Typed back to where the run started (Esc): no empty undo step is left behind.
+					setHistory({ past: current.past.slice(0, -1), future: [] });
+					lastCommit.current = { key: null, time: 0 };
+					value = base;
+				} else {
+					setHistory({ past: current.past, future: [] });
+					lastCommit.current = { key, time: now };
+				}
+			} else {
+				setHistory({ past: [...current.past.slice(-119), previous], future: [] });
+				lastCommit.current = { key, time: now };
+			}
 			if (options.urgent) urgent.current = true;
-			setDesign(next);
+			setDesign(value);
 		},
 		[setDesign, setHistory, urgent],
 	);
@@ -245,11 +295,6 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 
 	// ------------------------------------------------------------- selection
 
-	const select = useCallback((ids: string[], from: "canvas" | "list" = "canvas") => {
-		setSelection(ids);
-		if (ids.length && from !== "list") setRightTab("inspect");
-	}, []);
-
 	const reveal = useCallback(
 		(ids: string[]) => {
 			const rect = unionRect(ids.map((id) => boundsOf(id)).filter((item): item is Rect4 => Boolean(item)));
@@ -263,7 +308,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			const el = byId.get(id);
 			if (!el) return;
 			setSelection([id]);
-			setRightTab("inspect");
+			anchor.current = id;
 			const textual = ["text", "instructions", "signature", "photo"].includes(el.type);
 			const tab: ElementTab = textual ? "content" : NAMED_TYPES.includes(el.type) || QUESTION_TYPES.includes(el.type) ? (tabsFor(el.type).includes("data") ? "data" : "content") : "content";
 			setElementTab(tab);
@@ -271,6 +316,28 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		},
 		[byId],
 	);
+
+	/** Layers list order: top of the stack first. Shift selects a range, Ctrl adds or removes. */
+	const selectFromLayers = (id: string, event: React.MouseEvent) => {
+		const order = [...designRef.current.elements].reverse().map((el) => el.id);
+		if (event.shiftKey && anchor.current) {
+			const a = order.indexOf(anchor.current);
+			const b = order.indexOf(id);
+			if (a >= 0 && b >= 0) {
+				const [from, to] = a < b ? [a, b] : [b, a];
+				setSelection(order.slice(from, to + 1));
+				return;
+			}
+		}
+		if (event.ctrlKey || event.metaKey) setSelection((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+		else {
+			setSelection([id]);
+			reveal([id]);
+		}
+		anchor.current = id;
+	};
+
+	const selectAll = () => setSelection(designRef.current.elements.filter((el) => !isLocked(el) && !hidden.has(el.id)).map((el) => el.id));
 
 	// ------------------------------------------------------------- add
 
@@ -328,7 +395,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			el = placeElement(el, snapValue(x - box.ox), snapValue(y - box.oy), schema);
 			commit({ ...current, elements: [...current.elements, el] }, { urgent: true });
 			setSelection([el.id]);
-			setRightTab("inspect");
+			anchor.current = el.id;
 			setElementTab("content");
 			window.setTimeout(() => canvas.current?.reveal([el.x, el.y, box.w, box.h]), 0);
 		},
@@ -337,18 +404,25 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 
 	// ------------------------------------------------------------- edit actions
 
+	/** Delete; locked elements are kept (with a short note). */
 	const remove = useCallback(
 		(ids: string[]) => {
 			if (!ids.length) return;
-			const set = new Set(ids);
 			const current = designRef.current;
-			commit({ ...current, elements: current.elements.filter((el) => !set.has(el.id)) }, { urgent: true });
-			setSelection([]);
+			const kept = current.elements.filter((el) => ids.includes(el.id) && isLocked(el)).length;
+			const doomed = new Set(ids.filter((id) => !isLocked(current.elements.find((el) => el.id === id))));
+			if (!doomed.size) {
+				toast("info", ids.length === 1 ? "This element is locked" : "These elements are locked", "Unlock first to delete (Ctrl+/).");
+				return;
+			}
+			commit({ ...current, elements: current.elements.filter((el) => !doomed.has(el.id)) }, { urgent: true });
+			setSelection((list) => list.filter((id) => !doomed.has(id)));
+			if (kept) toast("info", `${kept} locked element${kept === 1 ? " was" : "s were"} kept`, "Unlock to delete.");
 		},
-		[commit],
+		[commit, toast],
 	);
 
-	/** Copies of elements with fresh ids, unique names and continued question numbers, placed beside the originals. */
+	/** Copies of elements with fresh ids, unique names and continued question numbers, placed beside the originals (unlocked). */
 	const cloneInto = useCallback(
 		(source: DesignElement[], current: Design, offset?: [number, number]): DesignElement[] => {
 			const taken = new Set<string>();
@@ -356,7 +430,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			let working = current;
 			const copies: DesignElement[] = [];
 			for (const original of source) {
-				const copy = JSON.parse(JSON.stringify(original)) as DesignElement;
+				const copy = withLock(JSON.parse(JSON.stringify(original)) as DesignElement, false);
 				copy.id = uniqueId(working, original.type, taken);
 				taken.add(copy.id);
 				if (NAMED_TYPES.includes(copy.type) && typeof copy.name === "string" && copy.name) {
@@ -421,26 +495,33 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	}, [cloneInto, commit]);
 
 	const nudge = useCallback(
-		(ids: string[], dx: number, dy: number) => updateElements(ids, (el) => moveElement(el, dx, dy, schema), { coalesce: `nudge:${ids.join(",")}` }),
+		(ids: string[], dx: number, dy: number) => {
+			const free = ids.filter((id) => !isLocked(designRef.current.elements.find((el) => el.id === id)));
+			if (free.length) updateElements(free, (el) => moveElement(el, dx, dy, schema), { coalesce: `nudge:${free.join(",")}` });
+		},
 		[updateElements, schema],
 	);
 
+	/** Bring to front / send to back, keeping the order among the moved elements. */
 	const reorder = useCallback(
-		(id: string, where: "front" | "back") => {
+		(ids: string[], where: "front" | "back") => {
+			const set = new Set(ids);
 			const current = designRef.current;
-			const el = current.elements.find((item) => item.id === id);
-			if (!el) return;
-			const rest = current.elements.filter((item) => item.id !== id);
-			commit({ ...current, elements: where === "front" ? [...rest, el] : [el, ...rest] }, { urgent: true });
+			const moving = current.elements.filter((el) => set.has(el.id));
+			if (!moving.length) return;
+			const rest = current.elements.filter((el) => !set.has(el.id));
+			const elements = where === "front" ? [...rest, ...moving] : [...moving, ...rest];
+			if (elements.every((el, index) => el === current.elements[index])) return;
+			commit({ ...current, elements }, { urgent: true });
 		},
 		[commit],
 	);
 
 	const align = useCallback(
-		(edge: "left" | "center" | "right" | "top" | "middle" | "bottom") => {
-			const rects = new Map(selected.map((id) => [id, boundsOf(id)] as const).filter((entry): entry is [string, Rect4] => Boolean(entry[1])));
-			const group = unionRect(Array.from(rects.values()));
-			if (!group) return;
+		(edge: AlignEdge) => {
+			const rects = new Map(movable.map((id) => [id, boundsOf(id)] as const).filter((entry): entry is [string, Rect4] => Boolean(entry[1])));
+			if (rects.size < 2) return;
+			const group = unionRect(Array.from(rects.values()))!;
 			updateElements(
 				Array.from(rects.keys()),
 				(el) => {
@@ -458,12 +539,12 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				{ urgent: true },
 			);
 		},
-		[selected, boundsOf, updateElements, schema],
+		[movable, boundsOf, updateElements, schema],
 	);
 
 	const distribute = useCallback(
 		(axis: "x" | "y") => {
-			const entries = selected.map((id) => [id, boundsOf(id)] as const).filter((entry): entry is [string, Rect4] => Boolean(entry[1]));
+			const entries = movable.map((id) => [id, boundsOf(id)] as const).filter((entry): entry is [string, Rect4] => Boolean(entry[1]));
 			if (entries.length < 3) return;
 			const i = axis === "x" ? 0 : 1;
 			entries.sort((a, b) => a[1][i] - b[1][i]);
@@ -486,8 +567,87 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				{ urgent: true },
 			);
 		},
-		[selected, boundsOf, updateElements, schema],
+		[movable, boundsOf, updateElements, schema],
 	);
+
+	/** Unlocked, resizable elements after the first selected one (the reference for Match size). */
+	const matchTargets = useMemo(() => selected.slice(1).filter((id) => {
+		const el = byId.get(id);
+		return el && !isLocked(el) && (SIZED_TYPES.includes(el.type) || el.type === "qr");
+	}), [selected, byId]);
+
+	const matchSize = useCallback(
+		(dimension: "width" | "height") => {
+			const reference = selected[0] ? boundsOf(selected[0]) : null;
+			if (!reference) return;
+			const deltas = new Map<string, number>();
+			for (const id of matchTargets) {
+				const rect = boundsOf(id);
+				if (!rect) continue;
+				const delta = dimension === "width" ? reference[2] - rect[2] : reference[3] - rect[3];
+				if (Math.abs(delta) > 0.001) deltas.set(id, delta);
+			}
+			updateElements(
+				Array.from(deltas.keys()),
+				(el) => {
+					const delta = deltas.get(el.id)!;
+					// Drawn sizes match (heading bands and quiet zones included); a QR code stays square.
+					if (el.type === "qr") return { ...el, size: Number(Math.max(5, num(el, schema, "size", 20) + delta).toFixed(2)) };
+					const key = dimension === "width" ? "w" : "h";
+					return { ...el, [key]: Number(Math.max(0.5, num(el, schema, key, key === "w" ? 40 : 10) + delta).toFixed(2)) };
+				},
+				{ urgent: true },
+			);
+		},
+		[selected, matchTargets, boundsOf, updateElements, schema],
+	);
+
+	/** Lock or unlock; `quiet` from the Layers padlock, which shows the result where it was clicked. */
+	const toggleLock = useCallback(
+		(ids: string[], quiet = false) => {
+			if (!ids.length) return;
+			const lock = ids.some((id) => !isLocked(byId.get(id)));
+			updateElements(ids, (el) => withLock(el, lock));
+			if (quiet) return;
+			toast(
+				"info",
+				lock ? (ids.length === 1 ? "Locked in place" : `Locked ${ids.length} elements`) : ids.length === 1 ? "Unlocked" : `Unlocked ${ids.length} elements`,
+				lock ? "Clicks on the page now pass through to the elements beneath. Unlock from Layers or press Ctrl+/." : undefined,
+			);
+		},
+		[byId, updateElements, toast],
+	);
+
+	const toggleHidden = useCallback((ids: string[]) => {
+		if (!ids.length) return;
+		setHidden((current) => {
+			const next = new Set(current);
+			const hide = ids.some((id) => !current.has(id));
+			for (const id of ids) {
+				if (hide) next.add(id);
+				else next.delete(id);
+			}
+			return next;
+		});
+	}, []);
+
+	// ------------------------------------------------------------- defaults
+
+	const restoreElementDefaults = (id: string) => {
+		const before = byId.get(id);
+		if (!before) return;
+		const next = elementWithDefaults(before, schema);
+		if (next === before) return;
+		updateElements([id], () => next, { urgent: true });
+		// Undo puts back exactly what was reset, even after other edits.
+		toast("success", "Defaults restored", keptOnDefaults(before.type), { label: "Undo", onClick: () => updateElements([id], (current) => restoreResettable(current, before, schema), { urgent: true }) });
+	};
+
+	const restorePageDefaults = (part: "page" | "markers" | "theme") => {
+		const before = designRef.current[part];
+		changeDesign({ [part]: { ...schema[part] } } as Partial<Design>);
+		toast("success", "Defaults restored", undefined, { label: "Undo", onClick: () => changeDesign({ [part]: before } as Partial<Design>) });
+	};
 
 	// ------------------------------------------------------------- canvas callbacks
 
@@ -515,6 +675,11 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		lastCommit.current = { key: null, time: 0 };
 	}, [setHistory]);
 
+	const onCanvasSelect = useCallback((ids: string[]) => {
+		setSelection(ids);
+		if (ids.length === 1) anchor.current = ids[0];
+	}, []);
+
 	// ------------------------------------------------------------- save / pdf / preview
 
 	const flushInputs = () => {
@@ -532,8 +697,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		const errors = upToDate ? lint.filter((item) => item.level === "error") : [];
 		if (errors.length) {
 			toast("error", `Fix ${errors.length} problem${errors.length === 1 ? "" : "s"} before saving`, errors.slice(0, 2).map((item) => item.message).join(" · "));
-			setSelection([]);
-			setRightTab("issues");
+			setLowerTab("issues");
 			return null;
 		}
 		const finalName = name.trim() || "Untitled sheet";
@@ -556,10 +720,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			return id;
 		} catch (error) {
 			toast("error", "Not saved", errorMessage(error));
-			if (/fix these/i.test(errorMessage(error))) {
-				setSelection([]);
-				setRightTab("issues");
-			}
+			if (/fix these/i.test(errorMessage(error))) setLowerTab("issues");
 			return null;
 		} finally {
 			savingRef.current = false;
@@ -691,17 +852,46 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
+			// Keys pressed inside a dialog (shortcuts, confirm) belong to the dialog.
+			if (document.querySelector(".dialog-backdrop")) return;
 			const target = event.target as HTMLElement;
 			const typing = Boolean(target.closest?.("input, textarea, select, [contenteditable]"));
 			const mod = event.ctrlKey || event.metaKey;
 			const key = event.key.toLowerCase();
-			if (document.querySelector(".dialog-backdrop")) return;
 			if (mod && key === "s") {
 				event.preventDefault();
 				void save();
 				return;
 			}
 			if (typing) return;
+			// View
+			if (mod && (key === "=" || key === "+")) {
+				event.preventDefault();
+				canvas.current?.zoomBy(1.25);
+				return;
+			}
+			if (mod && (key === "-" || key === "_")) {
+				event.preventDefault();
+				canvas.current?.zoomBy(1 / 1.25);
+				return;
+			}
+			if (mod && (event.code === "Digit0" || event.code === "Numpad0" || key === "0")) {
+				event.preventDefault();
+				canvas.current?.fit();
+				return;
+			}
+			// 100%: Ctrl+1 as in desktop tools, Shift+0 where the browser keeps Ctrl+1 for tabs.
+			if ((mod && (event.code === "Digit1" || event.code === "Numpad1" || key === "1")) || (event.shiftKey && !mod && !event.altKey && event.code === "Digit0" && !typing)) {
+				event.preventDefault();
+				canvas.current?.actual();
+				return;
+			}
+			if (event.key === "?" && !mod) {
+				event.preventDefault();
+				setShortcutsOpen(true);
+				return;
+			}
+			// Edit
 			if (mod && key === "z") {
 				event.preventDefault();
 				if (event.shiftKey) redo();
@@ -729,22 +919,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			}
 			if (mod && key === "a") {
 				event.preventDefault();
-				setSelection(designRef.current.elements.map((el) => el.id));
-				return;
-			}
-			if (mod && (key === "0" || key === ")")) {
-				event.preventDefault();
-				canvas.current?.fit();
-				return;
-			}
-			if (mod && (key === "=" || key === "+")) {
-				event.preventDefault();
-				canvas.current?.zoomBy(1.25);
-				return;
-			}
-			if (mod && (key === "-" || key === "_")) {
-				event.preventDefault();
-				canvas.current?.zoomBy(1 / 1.25);
+				selectAll();
 				return;
 			}
 			if (event.key === "Escape") {
@@ -753,6 +928,30 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				return;
 			}
 			if (exact) return;
+			if (mod && (key === "/" || event.code === "Slash")) {
+				event.preventDefault();
+				toggleLock(selected);
+				return;
+			}
+			if (mod && (event.code === "BracketRight" || event.code === "BracketLeft")) {
+				event.preventDefault();
+				reorder(selected, event.code === "BracketRight" ? "front" : "back");
+				return;
+			}
+			// Arrange (Alt + letter, by physical key so it works on every keyboard layout)
+			if (event.altKey && !mod) {
+				if (event.shiftKey && (event.code === "KeyH" || event.code === "KeyV")) {
+					event.preventDefault();
+					distribute(event.code === "KeyH" ? "x" : "y");
+					return;
+				}
+				const edges: Record<string, AlignEdge> = { KeyA: "left", KeyD: "right", KeyH: "center", KeyW: "top", KeyS: "bottom", KeyV: "middle" };
+				if (edges[event.code]) {
+					event.preventDefault();
+					align(edges[event.code]);
+				}
+				return;
+			}
 			if ((event.key === "Delete" || event.key === "Backspace") && selected.length) {
 				event.preventDefault();
 				remove(selected);
@@ -775,25 +974,26 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [save, undo, redo, duplicate, paste, remove, nudge, addElement, selected, exact]);
+	});
 
 	// ------------------------------------------------------------- render
 
 	const single = selected.length === 1 ? byId.get(selected[0]) : undefined;
+	const showIssues = () => setLowerTab("issues");
 	const statusPill = layoutState.error ? (
-		<button type="button" className="dz-status error" onClick={() => (setSelection([]), setRightTab("issues"))}>
+		<button type="button" className="dz-status error" onClick={showIssues} data-tip="Show issues" data-tip-side="bottom">
 			<WarningCircle size={14} weight="fill" /> Needs a fix
 		</button>
 	) : errorCount ? (
-		<button type="button" className="dz-status error" onClick={() => (setSelection([]), setRightTab("issues"))} title="Show issues">
+		<button type="button" className="dz-status error" onClick={showIssues} data-tip="Show issues" data-tip-desc="Errors must be fixed before saving." data-tip-side="bottom">
 			<WarningCircle size={14} weight="fill" /> {errorCount} {errorCount === 1 ? "error" : "errors"}
 		</button>
 	) : warningCount ? (
-		<button type="button" className="dz-status warning" onClick={() => (setSelection([]), setRightTab("issues"))} title="Show issues">
+		<button type="button" className="dz-status warning" onClick={showIssues} data-tip="Show issues" data-tip-desc="Warnings do not stop saving; check them before printing." data-tip-side="bottom">
 			<Warning size={14} weight="fill" /> {warningCount} {warningCount === 1 ? "warning" : "warnings"}
 		</button>
 	) : (
-		<button type="button" className="dz-status ok" onClick={() => (setSelection([]), setRightTab("issues"))} title="Show issues">
+		<button type="button" className="dz-status ok" onClick={showIssues} data-tip="Show issues" data-tip-side="bottom">
 			<CheckCircle size={14} weight="fill" /> No issues
 		</button>
 	);
@@ -804,15 +1004,125 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				<strong>An empty page</strong>
 				<span>Pick blocks from the rail on the left, or drag them onto the page. A roll number and a block of questions make a complete sheet.</span>
 				<div className="row" style={{ justifyContent: "center" }}>
-					<Button size="sm" onClick={() => void addElement("id")}>
+					<Button size="sm" onClick={() => void addElement("id")} data-tip="Add a roll number" data-tip-key="R">
 						Add roll number
 					</Button>
-					<Button size="sm" variant="primary" onClick={() => void addElement("mcq")}>
+					<Button size="sm" variant="primary" onClick={() => void addElement("mcq")} data-tip="Add questions" data-tip-key="M">
 						Add questions
 					</Button>
 				</div>
 			</div>
 		) : null;
+
+	const lockedSelected = selected.length - movable.length;
+	const statusHint = exact
+		? "Exact print preview · Esc to edit"
+		: selected.length
+			? `${selected.length} selected${lockedSelected ? ` · ${lockedSelected} locked` : ""} · arrows nudge 0.5 mm (Shift 5 mm)`
+			: `${design.elements.length} element${design.elements.length === 1 ? "" : "s"}${hiddenCount ? ` · ${hiddenCount} hidden` : ""} · ? for shortcuts`;
+	const sizeName = design.page.size === "custom" ? "Custom" : design.page.size;
+	const idle = `${sizeName} · ${Number(page.width.toFixed(1))} × ${Number(page.height.toFixed(1))} mm`;
+
+	const typeSummary = (() => {
+		const counts = new Map<string, number>();
+		for (const el of selectedEls) counts.set(typeLabel(el.type), (counts.get(typeLabel(el.type)) ?? 0) + 1);
+		return Array.from(counts.entries())
+			.map(([label, count]) => `${count} × ${label}`)
+			.join(" · ");
+	})();
+
+	const properties = single ? (
+		<ElementInspector
+			key={single.id}
+			el={single}
+			schema={schema}
+			layoutEl={layoutById.get(single.id)}
+			issues={[...(issues.get(single.id)?.errors ?? []), ...(issues.get(single.id)?.warnings ?? [])]}
+			tab={elementTab}
+			onTab={setElementTab}
+			onChange={(patch, coalesce) => changeElement(single.id, patch, coalesce)}
+			onDuplicate={() => duplicate([single.id])}
+			onDelete={() => remove([single.id])}
+			onFront={() => reorder([single.id], "front")}
+			onBack={() => reorder([single.id], "back")}
+			onToggleLock={() => toggleLock([single.id])}
+			isDefault={elementIsDefault(single, schema)}
+			onDefaults={() => restoreElementDefaults(single.id)}
+			keptText={keptOnDefaults(single.type)}
+			knownColumns={knownColumns}
+			focus={focus}
+		/>
+	) : selected.length > 1 ? (
+		<MultiInspector
+			count={selected.length}
+			summary={typeSummary}
+			movable={movable.length}
+			resizable={matchTargets.length}
+			allLocked={movable.length === 0}
+			onAlign={align}
+			onDistribute={distribute}
+			onMatch={matchSize}
+			onToggleLock={() => toggleLock(selected)}
+			onDuplicate={() => duplicate(selected)}
+			onDelete={() => remove(selected)}
+		/>
+	) : (
+		<PageSettings design={design} schema={schema} description={description} onDescription={setDescription} onChange={changeDesign} onDefaults={restorePageDefaults} />
+	);
+
+	const lowerPanel = (
+		<>
+			<div className="ws-panel-head dz-lower-head">
+				<div className="dz-lower-tabs">
+					<Tabs
+						ariaLabel="Layers and issues"
+						value={lowerTab}
+						onChange={setLowerTab}
+						tabs={[
+							{ value: "layers", label: "Layers", badge: <span className="dz-tab-count">{design.elements.length}</span> },
+							{ value: "issues", label: "Issues", badge: <span className={`dz-tab-count ${errorCount ? "error" : warningCount ? "warning" : "ok"}`}>{lint.length}</span> },
+						]}
+					/>
+				</div>
+				<span className="ws-options-spacer" />
+				{lowerTab === "layers" && hiddenCount > 0 && (
+					<Button size="sm" variant="ghost" icon={<Eye size={13} />} onClick={() => setHidden(new Set())} data-tip="Show all" data-tip-desc={`${hiddenCount} element${hiddenCount === 1 ? " is" : "s are"} hidden while editing.`}>
+						Show all
+					</Button>
+				)}
+			</div>
+			<div className="ws-panel-body">
+				{lowerTab === "layers" ? (
+					<LayersList
+						design={design}
+						schema={schema}
+						selection={selected}
+						issues={issues}
+						hidden={hidden}
+						onSelect={selectFromLayers}
+						onHover={setHoverId}
+						onToggleLock={(id) => toggleLock([id], true)}
+						onToggleHidden={(id) => toggleHidden([id])}
+						onReveal={(id) => {
+							const rect = boundsOf(id);
+							if (rect) canvas.current?.focusRect(rect);
+						}}
+					/>
+				) : (
+					<IssuesList
+						lint={layoutState.error && !lint.length ? [{ level: "error", element: null, message: layoutState.error }] : lint}
+						design={design}
+						schema={schema}
+						onSelect={(id) => {
+							setSelection([id]);
+							anchor.current = id;
+							reveal([id]);
+						}}
+					/>
+				)}
+			</div>
+		</>
+	);
 
 	return (
 		<div className="page full dz-root">
@@ -831,6 +1141,9 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 						spellCheck={false}
 						maxLength={120}
 						style={{ width: `${Math.min(36, Math.max(8, name.length + 1))}ch` }}
+						data-tip="Sheet name"
+						data-tip-desc="Shown in the template library. Click to rename."
+						data-tip-side="bottom"
 					/>
 					{dirty ? <span className="badge review">Unsaved</span> : templateId ? <span className="badge ok">Saved</span> : <span className="badge outline">New</span>}
 					{starter && <span className="dz-starter-note">Starter · saving makes your own copy</span>}
@@ -838,31 +1151,63 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				<div className="topbar-actions">
 					{statusPill}
 					<span className="dz-sep" aria-hidden />
-					<IconButton label="Undo (Ctrl+Z)" tipSide="bottom" onClick={undo} disabled={!history.past.length}>
+					<IconButton label="Undo" data-tip-key="Ctrl+Z" tipSide="bottom" onClick={undo} disabled={!history.past.length}>
 						<ArrowArcLeft size={16} />
 					</IconButton>
-					<IconButton label="Redo (Ctrl+Shift+Z)" tipSide="bottom" onClick={redo} disabled={!history.future.length}>
+					<IconButton label="Redo" data-tip-key="Ctrl+Shift+Z" tipSide="bottom" onClick={redo} disabled={!history.future.length}>
 						<ArrowArcRight size={16} />
 					</IconButton>
 					<span className="dz-sep" aria-hidden />
-					<IconButton label={exact ? "Back to editing (Esc)" : "Exact preview: render with the print engine"} tipSide="bottom" active={exact} onClick={() => setExact((value) => !value)} aria-pressed={exact}>
-						<Eye size={16} />
+					<IconButton
+						label={exact ? "Back to editing" : "Exact preview"}
+						data-tip-key={exact ? "Esc" : undefined}
+						data-tip-desc={exact ? undefined : "Shows the page drawn by the print engine, exactly as it prints."}
+						tipSide="bottom"
+						active={exact}
+						onClick={() => setExact((value) => !value)}
+						aria-pressed={exact}
+					>
+						<Scan size={16} />
 					</IconButton>
-					<Button size="sm" icon={<FilePdf size={15} />} onClick={() => void previewPdf()} loading={pdfBusy}>
+					<Button size="sm" icon={<FilePdf size={15} />} onClick={() => void previewPdf()} loading={pdfBusy} data-tip="Preview PDF" data-tip-desc="Opens the print PDF of this sheet in a new tab." data-tip-side="bottom">
 						Preview PDF
 					</Button>
 					{templateId && (
-						<Button size="sm" icon={<Printer size={15} />} onClick={() => void goPrint()}>
+						<Button size="sm" icon={<Printer size={15} />} onClick={() => void goPrint()} data-tip="Print sheets" data-tip-desc="Blank sheets with serials, or one per candidate from a CSV/XLSX list." data-tip-side="bottom">
 							Print
 						</Button>
 					)}
-					<Button size="sm" variant="primary" icon={<FloppyDisk size={15} />} onClick={() => void save()} loading={saving} data-tip="Ctrl+S" data-tip-side="bottom">
+					<Button size="sm" variant="primary" icon={<FloppyDisk size={15} />} onClick={() => void save()} loading={saving} data-tip="Save" data-tip-key="Ctrl+S" data-tip-side="bottom">
 						Save
 					</Button>
 				</div>
 			</header>
+			<OptionsBar
+				exact={exact}
+				selected={selectedEls}
+				schema={schema}
+				boundsOf={boundsOf}
+				hidden={hidden}
+				movable={movable.length}
+				resizable={matchTargets.length}
+				onGeometry={(id, patch, coalesce) => changeElement(id, patch, coalesce)}
+				onAlign={align}
+				onDistribute={distribute}
+				onMatch={matchSize}
+				onToggleLock={() => toggleLock(selected)}
+				onToggleHidden={() => toggleHidden(selected)}
+				onDuplicate={() => duplicate(selected)}
+				onDelete={() => remove(selected)}
+				onFront={() => reorder(selected, "front")}
+				onBack={() => reorder(selected, "back")}
+				snapOn={snapOn}
+				onSnap={() => setSnapOn((value) => !value)}
+				guidesOn={showGuides}
+				onGuides={() => setShowGuides((value) => !value)}
+				onShortcuts={() => setShortcutsOpen(true)}
+			/>
 			<div className="dz-layout">
-				<Palette onAdd={(type) => void addElement(type)} disabled={exact} />
+				<Palette onAdd={(type) => void addElement(type)} disabled={exact} expanded={railExpanded} onToggle={() => setRailExpanded((value) => !value)} />
 				<div className="dz-center">
 					{saved && (
 						<div className="dz-saved-bar" role="status">
@@ -899,87 +1244,29 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 						hoverId={hoverId}
 						issues={issues}
 						showGuides={showGuides}
-						onToggleGuides={() => setShowGuides((value) => !value)}
+						hidden={hidden}
+						snap={snapOn}
 						exact={exact}
 						exactUrl={exactUrl}
 						exactLoading={exactLoading}
 						onExitExact={() => setExact(false)}
-						onSelect={(ids) => select(ids)}
+						onSelect={onCanvasSelect}
 						onMoveCommit={onMoveCommit}
 						onGeometryLive={onGeometryLive}
 						onGeometryCommit={onGeometryCommit}
 						onDropNew={(type, point) => void addElement(type, point)}
 						onOpenElement={openElement}
+						onScale={viewStore.setScale}
+						onCursor={viewStore.setCursor}
 						emptyHint={emptyHint}
 					/>
+					<StatusBar store={viewStore} canvas={canvas} idle={idle} hint={statusHint} />
 				</div>
-				<aside className="dz-inspector" aria-label="Properties">
-					<div className="dz-inspector-tabs">
-						<Tabs
-							ariaLabel="Panel"
-							value={rightTab}
-							onChange={setRightTab}
-							tabs={[
-								{ value: "inspect", label: single ? typeLabel(single.type) : selected.length > 1 ? "Selection" : "Page" },
-								{ value: "layers", label: "Layers", badge: <span className="dz-tab-count">{design.elements.length}</span> },
-								{ value: "issues", label: "Issues", badge: lint.length ? <span className={`dz-tab-count ${errorCount ? "error" : "warning"}`}>{lint.length}</span> : undefined },
-							]}
-						/>
-					</div>
-					<div className="dz-inspector-scroll">
-						{rightTab === "inspect" &&
-							(single ? (
-								<ElementInspector
-									key={single.id}
-									el={single}
-									schema={schema}
-									layoutEl={layoutById.get(single.id)}
-									issues={[...(issues.get(single.id)?.errors ?? []), ...(issues.get(single.id)?.warnings ?? [])]}
-									tab={elementTab}
-									onTab={setElementTab}
-									onChange={(patch, coalesce) => changeElement(single.id, patch, coalesce)}
-									onDuplicate={() => duplicate([single.id])}
-									onDelete={() => remove([single.id])}
-									onFront={() => reorder(single.id, "front")}
-									onBack={() => reorder(single.id, "back")}
-									knownColumns={knownColumns}
-									focus={focus}
-								/>
-							) : selected.length > 1 ? (
-								<MultiInspector count={selected.length} onAlign={align} onDistribute={distribute} onDuplicate={() => duplicate(selected)} onDelete={() => remove(selected)} />
-							) : (
-								<PageSettings design={design} schema={schema} description={description} onDescription={setDescription} onChange={changeDesign} />
-							))}
-						{rightTab === "layers" && (
-							<LayersList
-								design={design}
-								schema={schema}
-								selection={selected}
-								issues={issues}
-								onHover={setHoverId}
-								onSelect={(id, additive) => {
-									if (additive) setSelection((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
-									else {
-										select([id]);
-										reveal([id]);
-									}
-								}}
-							/>
-						)}
-						{rightTab === "issues" && (
-							<IssuesList
-								lint={layoutState.error && !lint.length ? [{ level: "error", element: null, message: layoutState.error }] : lint}
-								design={design}
-								schema={schema}
-								onSelect={(id) => {
-									select([id]);
-									reveal([id]);
-								}}
-							/>
-						)}
-					</div>
+				<aside className="dz-inspector" aria-label="Properties and layers">
+					<PanelSplit storageKey="crator-designer-layers-height" initial={260} top={<div className="dz-inspector-scroll">{properties}</div>} bottom={lowerPanel} />
 				</aside>
 			</div>
+			<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={DESIGNER_SHORTCUTS} />
 		</div>
 	);
 }

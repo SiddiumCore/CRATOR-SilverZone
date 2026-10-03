@@ -17,7 +17,7 @@ import { BASE } from "./api/http";
 import { getMeta } from "./api/platform";
 import { UpdaterControl } from "./components/Updater";
 import { navigate, useRoute } from "./lib/router";
-import { AppProvider, useApp } from "./lib/store";
+import { AppProvider, formatNumber, useApp } from "./lib/store";
 import { EvaluatePage } from "./pages/EvaluatePage";
 import { ProcessPage } from "./pages/ProcessPage";
 import { ResultsPage } from "./pages/ResultsPage";
@@ -25,6 +25,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { TemplatesPage } from "./pages/TemplatesPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { ConfirmProvider, IconButton, ToastStack, useConfirm } from "./ui";
+import { TooltipLayer } from "./ui/TooltipLayer";
 
 const WINDOWS_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR.zip";
 const MAC_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR-macOS-arm64.zip";
@@ -91,7 +92,7 @@ function useAgentHealth() {
 
 function Shell() {
 	const route = useRoute();
-	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount } = useApp();
+	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount, refreshReviewCount } = useApp();
 	const confirm = useConfirm();
 	const [agent, setAgent, everConnected] = useAgentHealth();
 	const [exited, setExited] = useState(false);
@@ -109,6 +110,15 @@ function Shell() {
 			.then((meta) => setPlatform(meta.platform))
 			.catch(() => void 0);
 	}, [agent, setPlatform]);
+
+	// Results badge: read it when the agent is (re)connected, and again when the
+	// window gets focus (result folders may have been deleted meanwhile). No polling.
+	useEffect(() => {
+		if (agent !== "ok") return;
+		refreshReviewCount();
+		window.addEventListener("focus", refreshReviewCount);
+		return () => window.removeEventListener("focus", refreshReviewCount);
+	}, [agent, refreshReviewCount]);
 
 	// Never unmount the app after a connection drop: designer, drawer and
 	// evaluation screens hold unsaved work. Only a first visit without an agent,
@@ -144,7 +154,11 @@ function Shell() {
 		>
 			<span className="nav-icon">{entry.icon}</span>
 			<span className="nav-label">{entry.label}</span>
-			{entry.key === "results" && reviewCount > 0 && <span className="nav-count">{reviewCount}</span>}
+			{entry.key === "results" && reviewCount > 0 && (
+				<span className="nav-count" data-tip={`${formatNumber(reviewCount)} ${reviewCount === 1 ? "sheet needs" : "sheets need"} review`} data-tip-desc="In the most recent results." data-tip-side="right">
+					{formatNumber(reviewCount)}
+				</span>
+			)}
 			<span className="nav-bubble" aria-hidden />
 		</button>
 	);
@@ -221,6 +235,7 @@ function Shell() {
 				</div>
 			)}
 			<ToastStack />
+			<TooltipLayer />
 		</div>
 	);
 }

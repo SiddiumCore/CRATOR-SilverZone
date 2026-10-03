@@ -1,5 +1,100 @@
-import { KeyboardEvent, ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Plus, X } from "@phosphor-icons/react";
+import { KeyboardEvent, ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Minus, Plus, X } from "@phosphor-icons/react";
+
+// ------------------------------------------------------------- live edits
+
+/** Pause after the last keystroke before typed text applies to the sheet. */
+const LIVE_DELAY = 300;
+
+let sessionCount = 0;
+
+/**
+ * Coalesce key for one visit to a control. Everything typed, stepped or
+ * scrubbed while the control keeps the focus is one undo step: the designer
+ * merges commits that carry the same `edit:` key however long the visit lasts.
+ */
+export const newEditSession = () => `edit:${++sessionCount}`;
+
+/**
+ * Shared behaviour of the designer's text and number boxes. The value applies
+ * while typing (after a short pause), on Enter and when the box loses focus;
+ * Esc puts back what the box held when it was focused. While the box has the
+ * focus its text belongs to the user: outside updates (the designer echoing a
+ * trimmed name, a clamped number) show once the box is left.
+ */
+function useLiveText(shown: string, apply: (text: string, session: string) => void) {
+	const [draft, setDraft] = useState(shown);
+	const [visits, setVisits] = useState(0);
+	const focused = useRef(false);
+	const pending = useRef<string | null>(null);
+	const timer = useRef<number | undefined>(undefined);
+	const atFocus = useRef(shown);
+	const session = useRef(newEditSession());
+	const applyRef = useRef(apply);
+	applyRef.current = apply;
+	const shownRef = useRef(shown);
+	shownRef.current = shown;
+
+	// Undo, another control or a drag on the page: follow at once unless typing here.
+	useEffect(() => {
+		if (!focused.current) setDraft(shown);
+	}, [shown, visits]);
+	// Leaving mid-pause (the panel switched element): what was typed still applies.
+	useEffect(
+		() => () => {
+			window.clearTimeout(timer.current);
+			if (pending.current !== null) applyRef.current(pending.current, session.current);
+		},
+		[],
+	);
+
+	const flush = useCallback(() => {
+		window.clearTimeout(timer.current);
+		const text = pending.current;
+		pending.current = null;
+		if (text !== null) applyRef.current(text, session.current);
+	}, []);
+
+	return {
+		draft,
+		change(text: string) {
+			setDraft(text);
+			pending.current = text;
+			window.clearTimeout(timer.current);
+			timer.current = window.setTimeout(flush, LIVE_DELAY);
+		},
+		flush,
+		/** Esc: the text the box had when it was focused, applied again. */
+		revert() {
+			window.clearTimeout(timer.current);
+			pending.current = null;
+			setDraft(atFocus.current);
+			if (atFocus.current !== shownRef.current) applyRef.current(atFocus.current, session.current);
+		},
+		/** Apply at once within this visit (arrow-key steps, scrubbing). */
+		applyNow(text: string) {
+			window.clearTimeout(timer.current);
+			pending.current = null;
+			setDraft(text);
+			applyRef.current(text, session.current);
+		},
+		/** A new undo step for a gesture that does not focus the box (scrubbing the label). */
+		startSession() {
+			flush();
+			session.current = newEditSession();
+		},
+		onFocus() {
+			focused.current = true;
+			atFocus.current = shownRef.current;
+			session.current = newEditSession();
+		},
+		onBlur() {
+			flush();
+			focused.current = false;
+			setVisits((count) => count + 1);
+		},
+	};
+}
 
 // ------------------------------------------------------------------- text
 
@@ -13,9 +108,11 @@ export function TextInput({
 	inputRef,
 	maxLength,
 	list,
+	disabled,
 }: {
 	value: string;
-	onCommit: (value: string) => void;
+	/** `session` merges every commit of one visit to the box into one undo step. */
+	onCommit: (value: string, session?: string) => void;
 	placeholder?: string;
 	ariaLabel?: string;
 	mono?: boolean;
@@ -23,62 +120,115 @@ export function TextInput({
 	inputRef?: React.Ref<HTMLInputElement>;
 	maxLength?: number;
 	list?: string;
+	disabled?: boolean;
 }) {
-	const [draft, setDraft] = useState(value);
-	useEffect(() => setDraft(value), [value]);
+	const valueRef = useRef(value);
+	valueRef.current = value;
+	const live = useLiveText(value, (text, session) => {
+		if (text !== valueRef.current) onCommit(text, session);
+	});
 	return (
 		<input
 			ref={inputRef}
 			id={id}
 			className={`input sm ${mono ? "mono" : ""}`}
-			value={draft}
+			value={live.draft}
 			placeholder={placeholder}
 			aria-label={ariaLabel}
 			maxLength={maxLength}
 			list={list}
-			onChange={(event) => setDraft(event.target.value)}
-			onBlur={() => draft !== value && onCommit(draft)}
+			disabled={disabled}
+			onFocus={live.onFocus}
+			onChange={(event) => live.change(event.target.value)}
+			onBlur={live.onBlur}
 			onKeyDown={(event) => {
-				if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+				if (event.key === "Enter") {
+					live.flush();
+					event.currentTarget.blur();
+				}
 				if (event.key === "Escape") {
-					setDraft(value);
 					event.stopPropagation();
+					live.revert();
+					event.currentTarget.blur();
 				}
 			}}
 		/>
 	);
 }
 
-export function TextArea({ value, onCommit, rows = 4, ariaLabel, placeholder, id, areaRef, mono }: { value: string; onCommit: (value: string) => void; rows?: number; ariaLabel?: string; placeholder?: string; id?: string; areaRef?: React.Ref<HTMLTextAreaElement>; mono?: boolean }) {
-	const [draft, setDraft] = useState(value);
-	useEffect(() => setDraft(value), [value]);
+export function TextArea({
+	value,
+	onCommit,
+	rows = 4,
+	ariaLabel,
+	placeholder,
+	id,
+	areaRef,
+	mono,
+}: {
+	value: string;
+	onCommit: (value: string, session?: string) => void;
+	rows?: number;
+	ariaLabel?: string;
+	placeholder?: string;
+	id?: string;
+	areaRef?: React.Ref<HTMLTextAreaElement>;
+	mono?: boolean;
+}) {
+	const valueRef = useRef(value);
+	valueRef.current = value;
+	const live = useLiveText(value, (text, session) => {
+		if (text !== valueRef.current) onCommit(text, session);
+	});
 	return (
 		<textarea
 			ref={areaRef}
 			id={id}
 			className={`textarea dz-textarea ${mono ? "mono" : ""}`}
 			rows={rows}
-			value={draft}
+			value={live.draft}
 			aria-label={ariaLabel}
 			placeholder={placeholder}
-			onChange={(event) => setDraft(event.target.value)}
-			onBlur={() => draft !== value && onCommit(draft)}
+			onFocus={live.onFocus}
+			onChange={(event) => live.change(event.target.value)}
+			onBlur={live.onBlur}
 			onKeyDown={(event) => {
 				if (event.key === "Escape") {
-					setDraft(value);
 					event.stopPropagation();
+					live.revert();
+					event.currentTarget.blur();
 				}
-				if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) (event.target as HTMLTextAreaElement).blur();
+				if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+					live.flush();
+					event.currentTarget.blur();
+				}
 			}}
 		/>
 	);
+}
+
+/**
+ * Type `text` at the caret of a text box as if the user had typed it, so it
+ * goes through the box's own live-edit path (one undo step with the typing
+ * around it) and the caret ends up after it.
+ */
+export function insertAtCaret(node: HTMLInputElement | HTMLTextAreaElement, text: string) {
+	if (document.activeElement !== node) node.focus();
+	const start = node.selectionStart ?? node.value.length;
+	const end = node.selectionEnd ?? start;
+	const next = `${node.value.slice(0, start)}${text}${node.value.slice(end)}`;
+	const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(node), "value")?.set;
+	setter?.call(node, next);
+	node.dispatchEvent(new Event("input", { bubbles: true }));
+	const caret = start + text.length;
+	node.setSelectionRange(caret, caret);
 }
 
 // ----------------------------------------------------------------- numbers
 
 /**
  * Compact numeric input with a unit, arrow-key stepping (Shift = ×10) and a
- * scrubbable label: drag the label left/right to change the value.
+ * scrubbable label: drag the label left/right to change the value live.
  */
 export function NumField({
 	label,
@@ -92,10 +242,14 @@ export function NumField({
 	ariaLabel,
 	disabled,
 	placeholder,
+	tip,
+	tipDesc,
+	tipSide,
+	className = "",
 }: {
 	label: ReactNode;
 	value: number | null;
-	onCommit: (value: number) => void;
+	onCommit: (value: number, session?: string) => void;
 	unit?: string;
 	step?: number;
 	min?: number;
@@ -104,36 +258,36 @@ export function NumField({
 	ariaLabel?: string;
 	disabled?: boolean;
 	placeholder?: string;
+	tip?: string;
+	tipDesc?: string;
+	tipSide?: "top" | "bottom" | "left" | "right";
+	className?: string;
 }) {
 	const id = useId();
 	const format = (input: number | null) => (input === null || !Number.isFinite(input) ? "" : String(Number(input.toFixed(decimals))));
-	const [draft, setDraft] = useState(format(value));
-	const scrub = useRef<{ x: number; start: number; moved: boolean } | null>(null);
-	useEffect(() => setDraft(format(value)), [value]); // eslint-disable-line react-hooks/exhaustive-deps
 	const clamp = (input: number) => Math.min(max, Math.max(min, Number(input.toFixed(decimals))));
-	const commit = (raw: string) => {
-		const parsed = Number(raw.replace(",", "."));
-		if (raw.trim() !== "" && Number.isFinite(parsed)) {
-			const next = clamp(parsed);
-			setDraft(format(next));
-			if (next !== value) onCommit(next);
-		} else setDraft(format(value));
-	};
-	const bump = (direction: number, big: boolean) => {
-		const base = value ?? 0;
-		const next = clamp(base + direction * step * (big ? 10 : 1));
-		setDraft(format(next));
-		onCommit(next);
-	};
+	const valueRef = useRef(value);
+	valueRef.current = value;
+	const live = useLiveText(format(value), (text, session) => {
+		const parsed = Number(text.replace(",", "."));
+		if (text.trim() === "" || !Number.isFinite(parsed)) return;
+		const next = clamp(parsed);
+		if (next !== valueRef.current) onCommit(next, session);
+	});
+	const scrub = useRef<{ x: number; start: number; last: number; moved: boolean } | null>(null);
+	const scrubbed = useRef(false);
+	const bump = (direction: number, big: boolean) => live.applyNow(format(clamp((valueRef.current ?? 0) + direction * step * (big ? 10 : 1))));
 	return (
-		<div className={`dz-num ${disabled ? "disabled" : ""}`}>
+		<div className={`dz-num ${disabled ? "disabled" : ""} ${className}`} data-tip={tip} data-tip-desc={tipDesc} data-tip-side={tipSide}>
 			<label
 				htmlFor={id}
 				className="dz-num-label"
 				onPointerDown={(event) => {
-					if (disabled || value === null) return;
+					if (disabled || value === null || event.button !== 0) return;
 					(event.target as HTMLElement).setPointerCapture(event.pointerId);
-					scrub.current = { x: event.clientX, start: value, moved: false };
+					scrub.current = { x: event.clientX, start: value, last: value, moved: false };
+					scrubbed.current = false;
+					live.startSession();
 				}}
 				onPointerMove={(event) => {
 					const state = scrub.current;
@@ -142,14 +296,19 @@ export function NumField({
 					if (!delta && !state.moved) return;
 					state.moved = true;
 					const next = clamp(state.start + delta * step * (event.shiftKey ? 10 : 1));
-					setDraft(format(next));
+					if (next === state.last) return;
+					state.last = next;
+					live.applyNow(format(next));
 				}}
-				onPointerUp={(event) => {
-					const state = scrub.current;
+				onPointerUp={() => {
+					scrubbed.current = Boolean(scrub.current?.moved);
 					scrub.current = null;
-					if (!state?.moved) return;
-					event.preventDefault();
-					commit(draft);
+				}}
+				onPointerCancel={() => (scrub.current = null)}
+				onClick={(event) => {
+					// A scrub ends with a click on the label: do not jump into the box.
+					if (scrubbed.current) event.preventDefault();
+					scrubbed.current = false;
 				}}
 			>
 				{label}
@@ -158,20 +317,24 @@ export function NumField({
 				id={id}
 				className="dz-num-input num"
 				inputMode="decimal"
-				value={draft}
+				value={live.draft}
 				disabled={disabled}
 				placeholder={placeholder}
 				aria-label={ariaLabel}
-				onChange={(event) => setDraft(event.target.value)}
-				onBlur={(event) => commit(event.target.value)}
+				onFocus={live.onFocus}
+				onChange={(event) => live.change(event.target.value)}
+				onBlur={live.onBlur}
 				onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-					if (event.key === "Enter") commit((event.target as HTMLInputElement).value);
-					else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+					if (event.key === "Enter") {
+						live.flush();
+						event.currentTarget.blur();
+					} else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
 						event.preventDefault();
 						bump(event.key === "ArrowUp" ? 1 : -1, event.shiftKey);
 					} else if (event.key === "Escape") {
-						setDraft(format(value));
 						event.stopPropagation();
+						live.revert();
+						event.currentTarget.blur();
 					}
 				}}
 			/>
@@ -180,31 +343,126 @@ export function NumField({
 	);
 }
 
+/** Whole-number stepper (counts: questions, digits, boxes) that applies while typing. */
+export function StepperField({
+	value,
+	onCommit,
+	min = 0,
+	max = 9999,
+	step = 1,
+	ariaLabel,
+	disabled,
+}: {
+	value: number;
+	/** Typing passes its visit's session; the − / + buttons pass none (the caller's own key merges a run of clicks). */
+	onCommit: (value: number, session?: string) => void;
+	min?: number;
+	max?: number;
+	step?: number;
+	ariaLabel?: string;
+	disabled?: boolean;
+}) {
+	const clamp = (input: number) => Math.min(max, Math.max(min, Math.round(input)));
+	const valueRef = useRef(value);
+	valueRef.current = value;
+	const live = useLiveText(String(value), (text, session) => {
+		const parsed = Number(text);
+		if (text.trim() === "" || !Number.isFinite(parsed)) return;
+		const next = clamp(parsed);
+		if (next !== valueRef.current) onCommit(next, session);
+	});
+	return (
+		<div className={`number-input ${disabled ? "disabled" : ""}`}>
+			<button type="button" aria-label="Decrease" tabIndex={-1} onClick={() => onCommit(clamp(value - step))} disabled={disabled || value <= min}>
+				<Minus size={12} weight="bold" />
+			</button>
+			<input
+				aria-label={ariaLabel}
+				value={live.draft}
+				disabled={disabled}
+				inputMode="numeric"
+				onFocus={live.onFocus}
+				onChange={(event) => live.change(event.target.value)}
+				onBlur={live.onBlur}
+				onKeyDown={(event) => {
+					if (event.key === "Enter") {
+						live.flush();
+						event.currentTarget.blur();
+					} else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+						event.preventDefault();
+						live.applyNow(String(clamp(valueRef.current + (event.key === "ArrowUp" ? step : -step) * (event.shiftKey ? 10 : 1))));
+					} else if (event.key === "Escape") {
+						event.stopPropagation();
+						live.revert();
+						event.currentTarget.blur();
+					}
+				}}
+			/>
+			<button type="button" aria-label="Increase" tabIndex={-1} onClick={() => onCommit(clamp(value + step))} disabled={disabled || value >= max}>
+				<Plus size={12} weight="bold" />
+			</button>
+		</div>
+	);
+}
+
 // ------------------------------------------------------------------ colour
 
-export function ColorField({ value, onChange, allowAuto, autoLabel = "Auto", ariaLabel }: { value: string | null; onChange: (value: string | null) => void; allowAuto?: boolean; autoLabel?: string; ariaLabel: string }) {
-	const [draft, setDraft] = useState(value ?? "");
-	useEffect(() => setDraft(value ?? ""), [value]);
-	const commit = (raw: string) => {
+export function ColorField({
+	value,
+	onChange,
+	allowAuto,
+	autoLabel = "Auto",
+	ariaLabel,
+}: {
+	value: string | null;
+	onChange: (value: string | null, session?: string) => void;
+	allowAuto?: boolean;
+	autoLabel?: string;
+	ariaLabel: string;
+}) {
+	const valueRef = useRef(value);
+	valueRef.current = value;
+	const picker = useRef(newEditSession());
+	const live = useLiveText(value ?? "", (raw, session) => {
+		if (!raw.trim()) {
+			if (allowAuto && valueRef.current !== null) onChange(null, session);
+			return;
+		}
 		const text = raw.trim().replace(/^#?/, "#").toUpperCase();
-		if (/^#[0-9A-F]{6}$/.test(text)) {
-			if (text !== value) onChange(text);
-		} else if (!raw.trim() && allowAuto) onChange(null);
-		else setDraft(value ?? "");
-	};
+		if (/^#[0-9A-F]{6}$/.test(text) && text !== valueRef.current) onChange(text, session);
+	});
 	return (
 		<div className="dz-color">
-			<label className={`dz-swatch ${value ? "" : "auto"}`} style={value ? { background: value } : undefined} title="Pick a colour">
-				<input type="color" aria-label={ariaLabel} value={value ?? "#1F2937"} onChange={(event) => onChange(event.target.value.toUpperCase())} />
+			<label className={`dz-swatch ${value ? "" : "auto"}`} style={value ? { background: value } : undefined} data-tip="Pick a colour">
+				<input
+					type="color"
+					aria-label={ariaLabel}
+					value={value ?? "#1F2937"}
+					// One undo step per visit to the colour picker, however far the colour is dragged.
+					onFocus={() => (picker.current = newEditSession())}
+					onClick={() => (picker.current = newEditSession())}
+					onChange={(event) => onChange(event.target.value.toUpperCase(), picker.current)}
+				/>
 			</label>
 			<input
 				className="input sm mono dz-color-text"
-				value={draft}
+				value={live.draft}
 				placeholder={allowAuto ? autoLabel : "#000000"}
 				aria-label={`${ariaLabel} hex`}
-				onChange={(event) => setDraft(event.target.value)}
-				onBlur={(event) => commit(event.target.value)}
-				onKeyDown={(event) => event.key === "Enter" && commit((event.target as HTMLInputElement).value)}
+				onFocus={live.onFocus}
+				onChange={(event) => live.change(event.target.value)}
+				onBlur={live.onBlur}
+				onKeyDown={(event) => {
+					if (event.key === "Enter") {
+						live.flush();
+						event.currentTarget.blur();
+					}
+					if (event.key === "Escape") {
+						event.stopPropagation();
+						live.revert();
+						event.currentTarget.blur();
+					}
+				}}
 			/>
 			{allowAuto && value && (
 				<button type="button" className="icon-btn sm" aria-label={`Reset ${ariaLabel.toLowerCase()} to automatic`} data-tip={autoLabel} onClick={() => onChange(null)}>
@@ -268,6 +526,10 @@ export function ChipsField({ values, onChange, ariaLabel, presets, maxLength = 1
 							if (event.key === "Enter") {
 								event.preventDefault();
 								add(draft);
+							}
+							if (event.key === "Escape" && draft) {
+								event.stopPropagation();
+								setDraft("");
 							}
 							if (event.key === "Backspace" && !draft && values.length > 1) onChange(values.slice(0, -1));
 						}}

@@ -1,7 +1,12 @@
 import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone, ZoneKind } from "../api/platform";
 
 export type Rect = [number, number, number, number];
-export type ToolKind = "select" | FieldKind | ZoneKind;
+export type ToolKind = "select" | "hand" | FieldKind | ZoneKind;
+
+/** A field or zone on the sheet. */
+export type ItemRef = { type: "field" | "zone"; id: string };
+export const refKey = (ref: ItemRef): string => `${ref.type}:${ref.id}`;
+export const sameRef = (a: ItemRef, b: ItemRef): boolean => a.type === b.type && a.id === b.id;
 
 export const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 export const LETTERS = Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index));
@@ -19,22 +24,22 @@ export const VALUE_PRESETS: Array<{ label: string; values: string[] }> = [
 ];
 
 export const FIELD_TOOLS: Array<{ kind: FieldKind; label: string; hint: string; key: string }> = [
-	{ kind: "mcq", label: "Questions", hint: "Multiple-choice block: one row per question", key: "m" },
-	{ kind: "id", label: "Roll / ID", hint: "Digit columns, 0-9 each, joined into one value", key: "i" },
-	{ kind: "alpha", label: "Name grid", hint: "Letter columns A-Z joined into a name", key: "n" },
-	{ kind: "date", label: "Date", hint: "DD MM YYYY digit columns", key: "d" },
-	{ kind: "choice", label: "Choice", hint: "One question with custom options (gender, set, stream)", key: "c" },
-	{ kind: "matrix", label: "Matrix", hint: "Matrix-match rows, several marks allowed per row", key: "x" },
-	{ kind: "numeric", label: "Numeric", hint: "JEE-style numeric answer columns", key: "u" },
-	{ kind: "truefalse", label: "True/False", hint: "T/F per question", key: "t" },
+	{ kind: "mcq", label: "Questions", hint: "Multiple-choice block: one row per question, options across (A B C D). Drag a box around the bubbles.", key: "m" },
+	{ kind: "id", label: "Roll / ID", hint: "Digit columns 0-9, one digit per column, joined into one number (roll, registration).", key: "r" },
+	{ kind: "alpha", label: "Name grid", hint: "Letter columns A-Z, one letter per column, joined into a name.", key: "n" },
+	{ kind: "date", label: "Date", hint: "Digit columns for DD MM YYYY, joined into one date.", key: "d" },
+	{ kind: "choice", label: "Choice", hint: "One answer from custom options: gender, stream, paper type or set.", key: "c" },
+	{ kind: "matrix", label: "Matrix", hint: "Matrix-match rows where several marks per row are allowed.", key: "x" },
+	{ kind: "numeric", label: "Numeric", hint: "JEE-style numeric answer: digit columns joined into a number.", key: "u" },
+	{ kind: "truefalse", label: "True / False", hint: "Two options (T F) per question.", key: "f" },
 ];
 
 export const ZONE_TOOLS: Array<{ kind: ZoneKind; label: string; hint: string; key: string }> = [
-	{ kind: "barcode", label: "Barcode", hint: "1D/2D barcode area (Code 128, Code 39, EAN, ITF, Data Matrix, PDF417)", key: "b" },
-	{ kind: "qr", label: "QR code", hint: "QR code area", key: "q" },
-	{ kind: "icr", label: "ICR boxes", hint: "Character-per-box handwriting read offline", key: "r" },
-	{ kind: "handwriting", label: "Handwriting", hint: "Free handwriting read by Gemini", key: "h" },
-	{ kind: "image", label: "Image crop", hint: "Save this area as an image (photo, signature)", key: "g" },
+	{ kind: "barcode", label: "Barcode", hint: "Area holding a barcode (Code 128, Code 39, EAN, ITF, Data Matrix, PDF417). Read on every sheet.", key: "b" },
+	{ kind: "qr", label: "QR code", hint: "Area holding a QR code. Read on every sheet.", key: "q" },
+	{ kind: "icr", label: "ICR boxes", hint: "Row of boxes with one handwritten character each (mobile number, date). Read offline.", key: "k" },
+	{ kind: "handwriting", label: "Handwriting", hint: "Free handwriting (name, e-mail) read by Gemini or offline.", key: "w" },
+	{ kind: "image", label: "Image crop", hint: "Save this area of every sheet as a picture (photo, signature).", key: "g" },
 ];
 
 const KIND_DEFAULTS: Record<FieldKind, Partial<BubbleField>> = {
@@ -133,6 +138,41 @@ export function clampRect(rect: Rect, page: [number, number]): Rect {
 	h = Math.max(4, Math.min(h, page[1]));
 	x = Math.max(0, Math.min(x, page[0] - w - 1));
 	y = Math.max(0, Math.min(y, page[1] - h - 1));
+	return [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
+}
+
+/** How far zones may extend beyond the marker frame (src/generic/fields.py ZONE_MARGIN). */
+export const ZONE_MARGIN = 0.5;
+
+/**
+ * Where zones may be placed: the marker frame, extended to the part of the
+ * scan shown around it (``imageRect``), never beyond ZONE_MARGIN. Bubble fields
+ * always stay inside the frame (the OMR engine reads them in that frame).
+ */
+export function zoneLimits(page: [number, number], imageRect?: Rect | null): Rect {
+	const mx = page[0] * ZONE_MARGIN;
+	const my = page[1] * ZONE_MARGIN;
+	let x0 = 0;
+	let y0 = 0;
+	let x1 = page[0];
+	let y1 = page[1];
+	if (imageRect) {
+		x0 = Math.max(-mx, Math.min(0, imageRect[0]));
+		y0 = Math.max(-my, Math.min(0, imageRect[1]));
+		x1 = Math.min(page[0] + mx, Math.max(page[0], imageRect[0] + imageRect[2]));
+		y1 = Math.min(page[1] + my, Math.max(page[1], imageRect[1] + imageRect[3]));
+	}
+	return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** Keep a rectangle inside ``limits`` (shrinks it only when it is larger). */
+export function clampInto(rect: Rect, limits: Rect): Rect {
+	let [x, y, w, h] = rect;
+	const [lx, ly, lw, lh] = limits;
+	w = Math.max(4, Math.min(w, lw));
+	h = Math.max(4, Math.min(h, lh));
+	x = Math.max(lx, Math.min(x, lx + lw - w - 1));
+	y = Math.max(ly, Math.min(y, ly + lh - h - 1));
 	return [Math.round(x), Math.round(y), Math.round(w), Math.round(h)];
 }
 

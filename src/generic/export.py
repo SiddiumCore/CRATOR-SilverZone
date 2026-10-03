@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import csv
 import os
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from src.generic.runstore import load_run, write_current_counts
 
@@ -83,6 +84,7 @@ def write_xlsx(
     rows: Sequence[Sequence[str]],
     summary: Dict[str, Any],
     sheets: Sequence[Dict[str, Any]],
+    extra_info: Sequence[Tuple[str, Any]] = (),
 ) -> Path:
     import xlsxwriter
 
@@ -141,6 +143,7 @@ def write_xlsx(
             ("Errors", sum(1 for sheet in sheets if sheet.get("status") == "error")),
             ("Processing speed (sheets/min)", summary.get("sheetsPerMinute", "")),
         ]
+        entries.extend(extra_info)
         for row_index, (name, value) in enumerate(entries):
             info.write_string(row_index, 0, name, label)
             info.write(row_index, 1, value)
@@ -150,6 +153,48 @@ def write_xlsx(
         workbook.close()
     os.replace(temp, path)
     return path
+
+
+def selected_stem(output_dir: Path, count: int, now: Optional[datetime] = None) -> str:
+    """File name (no extension) for an export of selected sheets; never reuses an existing name."""
+    output_dir = Path(output_dir)
+    moment = now or datetime.now()
+    base = f"{result_stem(output_dir)} - {count} selected - {moment:%Y-%m-%d %H.%M.%S}"
+    stem, counter = base, 2
+    while any((output_dir / f"{stem}.{ext}").exists() for ext in ("csv", "xlsx")):
+        stem = f"{base} ({counter})"
+        counter += 1
+    return stem
+
+
+def export_selected(
+    output_dir: Path,
+    summary: Dict[str, Any],
+    sheets: Sequence[Dict[str, Any]],
+    run_total: Optional[int] = None,
+) -> Dict[str, Any]:
+    """CSV + Excel of just these sheets, saved next to the full results under a distinct name.
+
+    ``sheets`` come from ``runstore.load_run`` (current values, with edits), in
+    the order they should be written. The full result files are not touched.
+    """
+    output_dir = Path(output_dir)
+    if not sheets:
+        raise ValueError("No sheets to export.")
+    header, rows = table_rows(summary, sheets)
+    stem = selected_stem(output_dir, len(sheets))
+    csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
+    info = dict(summary)
+    info["counts"] = {"total": len(sheets)}
+    selection = f"{len(sheets)} of {run_total} sheets" if run_total else f"{len(sheets)} sheets"
+    extra = [("Selection", selection), ("Exported", datetime.now().strftime("%d %b %Y, %H:%M").lstrip("0"))]
+    try:
+        xlsx_path = write_xlsx(output_dir / f"{stem}.xlsx", header, rows, info, sheets, extra_info=extra)
+    except BaseException:
+        # Leave no half-finished pair behind (the CSV alone would look complete).
+        csv_path.unlink(missing_ok=True)
+        raise
+    return {"csv": str(csv_path), "xlsx": str(xlsx_path), "name": stem, "count": len(sheets)}
 
 
 def build_outputs(

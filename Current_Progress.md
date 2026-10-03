@@ -66,6 +66,22 @@ decisions ADR-011…ADR-018.
   in-depth PDF analysis.
 - **Calibration** (ADR-018): test 1–12 sample sheets, nudge or auto-calibrate,
   then process all.
+- Owner review round 2 (4 October 2026), all done:
+  - **Editors (drawer and designer)** work like a desktop graphics tool:
+    - collapsible tool rail with names, key caps and delayed rich tooltips (one portal tooltip layer for the whole app, `ui/TooltipLayer.tsx`);
+    - options bar (position, align/distribute/match size, lock, hide, duplicate, delete, smart guides, shortcuts);
+    - properties above layers (lock and eye per layer), and a status bar with working zoom (−, %, +, fit, 100%);
+    - marquee and multi-select, smart guides (Ctrl during a drag moves freely), Space/hand pan;
+    - keys: wheel scrolls, Ctrl+wheel zooms, `?` opens the shortcut sheet, and element keys are the same in both editors.
+  - **Lock in place** is kept in templates and designs (`locked: true`): locked items are click-through on the page.
+  - **"Use defaults"** on every form and panel, with Undo.
+  - **Instant edits** everywhere: typed values apply after a short pause, Esc reverts, one undo step per field.
+  - **Templates:** clicking a card uses it; a zoomable preview; menus render in a portal and are never clipped.
+  - **Results:** multi-select with bulk verify/unverify/set/revert/export/copy (with Undo); instant field edits with race protection; a truthful sidebar badge; an "Unclear handwriting" filter.
+  - **Review and the template test** show zones outside the marker frame (`view_extent`), e.g. the mobile and date boxes below the EBSR markers.
+  - **Drawer vision** for the EBSR layout (faint pink rings: colour-aware matched filter): every field correct on 28/34 sheets, the remaining 6 being absent sheets whose filled "Absent" bubble is not proposed. The drawer also shows the scan around the frame (`reference_full.jpg`, `ZONE_MARGIN` 0.5) and detects/snaps ICR combs there.
+  - **Paper type (AA/BB/CC/DD):** a "Paper type / set" quick setup reads each column down and joins them into one value ("BB"; `tests/test_paper_type.py`). Grading then offers sets AA, BB, CC, DD.
+  - **ICR/handwriting zones:** an optional "Flag unclear handwriting" (`flagUnclear: false` reads but does not flag).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

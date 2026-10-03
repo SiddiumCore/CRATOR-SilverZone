@@ -17,11 +17,12 @@ import {
 import { createSession, getActiveSessions, getGeminiSettings, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type GeminiSettings, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
-import { TemplateCard, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
+import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { TemplateCard, TemplateLightbox, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
-import { BubbleCheck, Button, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Stat, Switch, useConfirm } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Stat, Switch, useConfirm } from "../ui";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
 
@@ -44,6 +45,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
 	const [gemini, setGemini] = useState<GeminiSettings | null>(null);
 	const [pickerOpen, setPickerOpen] = useState(false);
+	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [status, setStatus] = useState<Status | null>(null);
@@ -106,7 +108,21 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	}, [capabilities, prefs.inputDir]);
 	const outputDir = prefs.outputDir || defaultOutput;
 	const maxWorkers = capabilities?.max_omr_threads ?? 8;
-	const workers = Math.min(maxWorkers, prefs.workers ?? capabilities?.recommended_omr_threads ?? 8);
+	const workers = Math.min(maxWorkers, prefs.workers ?? capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
+
+	// "Use defaults" for the Output panel: result files, handwriting and workers
+	// (null = the count the agent recommends for this computer and template).
+	const restoreDefaults = useRestoreDefaults();
+	const defaultWorkers = Math.min(maxWorkers, capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const outputIsDefault =
+		sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && workers === defaultWorkers && (!hasHandwriting || prefs.readHandwriting === PROCESSING_DEFAULTS.readHandwriting);
+	const restoreOutputDefaults = () => {
+		const previous = { formats: prefs.formats, readHandwriting: prefs.readHandwriting, workers: prefs.workers };
+		restoreDefaults(
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], readHandwriting: PROCESSING_DEFAULTS.readHandwriting, workers: PROCESSING_DEFAULTS.workers }),
+			() => setPrefs(previous),
+		);
+	};
 
 	usePolling(
 		async () => {
@@ -253,7 +269,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 						>
 							{template ? (
 								<div className="current-template">
-									<TemplateCard template={template} />
+									<TemplateCard template={template} onZoom={() => setZoomIndex(Math.max(0, templates.findIndex((item) => item.id === template.id)))} />
 									<div className="col gap-3">
 										<div>
 											<h2>{template.name}</h2>
@@ -289,7 +305,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							</div>
 						</Panel>
 
-						<Panel title="Output">
+						<Panel title="Output" actions={<DefaultsButton onClick={restoreOutputDefaults} isDefault={outputIsDefault} disabled={running} disabledReason="Settings are locked while sheets are being processed" what="the output settings" />}>
 							<div className="col gap-4">
 								<div className="row wrap gap-6">
 									<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
@@ -374,6 +390,24 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				</div>
 			</div>
 			<TemplatePickerDialog open={pickerOpen} onClose={() => setPickerOpen(false)} templates={templates} selectedId={prefs.templateId} onSelect={(id) => setPrefs({ templateId: id })} />
+			{zoomIndex !== null && templates.length > 0 && (
+				<TemplateLightbox
+					templates={templates}
+					index={Math.min(zoomIndex, templates.length - 1)}
+					onIndexChange={setZoomIndex}
+					onClose={() => setZoomIndex(null)}
+					selectedId={prefs.templateId}
+					useDisabledReason={running ? "Wait for the current run to finish." : null}
+					onUse={(chosen) => {
+						setZoomIndex(null);
+						if (chosen.problem) return;
+						if (chosen.id !== prefs.templateId) {
+							setPrefs({ templateId: chosen.id });
+							toast("success", "Template selected for processing", chosen.name);
+						}
+					}}
+				/>
+			)}
 			{testOpen && template && (
 				<TestDialog
 					open={testOpen}

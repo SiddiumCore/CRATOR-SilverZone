@@ -22,10 +22,14 @@ import { openPrinted, planPrint, printDataRow, printPreviewPng, startPrint, uplo
 import { cancelJob, getJob, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
 import { formatNumber, middleTruncate, useApp } from "../lib/store";
-import { Button, EmptyState, IconButton, Notice, NumberStepper, PathPicker, ProgressBar, Segmented, Spinner, useElementSize } from "../ui";
+import { Button, DefaultsButton, EmptyState, IconButton, Notice, NumberStepper, PathPicker, ProgressBar, Segmented, Spinner, useElementSize } from "../ui";
+import { useRestoreDefaults } from "../components/defaults";
 import { pageSize, serialText } from "./model";
 
 type Mode = "blank" | "list";
+
+/** One sheet (blank mode) and one copy per row (list mode) until changed. */
+const DEFAULT_COUNT = 1;
 
 function defaultFileName(name: string): string {
 	const now = new Date();
@@ -110,8 +114,8 @@ export function PrintPage({ templateId }: { templateId: string }) {
 function PrintWorkspace({ templateId, summary, design }: { templateId: string; summary: TemplateSummary; design: Design }) {
 	const { toast } = useApp();
 	const [mode, setMode] = useState<Mode>("blank");
-	const [blankCount, setBlankCount] = useState(1);
-	const [copies, setCopies] = useState(1);
+	const [blankCount, setBlankCount] = useState(DEFAULT_COUNT);
+	const [copies, setCopies] = useState(DEFAULT_COUNT);
 	const [data, setData] = useState<PrintData | null>(null);
 	const [dataBusy, setDataBusy] = useState(false);
 	const [dataError, setDataError] = useState<string | null>(null);
@@ -358,6 +362,32 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 		return { row: row + 1, copy, values };
 	})();
 
+	// "Use defaults": the count shown for the current mode, and the serial numbers as the design sets them.
+	const restoreDefaults = useRestoreDefaults();
+	const countIsDefault = mode === "blank" ? blankCount === DEFAULT_COUNT : copies === DEFAULT_COUNT;
+	const restoreCount = () => {
+		if (mode === "blank") {
+			const previous = blankCount;
+			restoreDefaults(
+				() => setBlankCount(DEFAULT_COUNT),
+				() => setBlankCount(previous),
+			);
+		} else {
+			const previous = copies;
+			restoreDefaults(
+				() => setCopies(DEFAULT_COUNT),
+				() => setCopies(previous),
+			);
+		}
+	};
+	const restoreSerial = () => {
+		const previous = serialEdits;
+		restoreDefaults(
+			() => setSerialEdits({}),
+			() => setSerialEdits(previous),
+		);
+	};
+
 	const columnsUsed = plan?.columnsUsed ?? [];
 	const hasColumn = (column: string) => Boolean(data?.columns.some((item) => item.toLowerCase() === column.toLowerCase()));
 	const showSkeleton = !preview;
@@ -385,6 +415,7 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 					<section className="pr-section">
 						<div className="pr-section-head">
 							<h2>What to print</h2>
+							<DefaultsButton onClick={restoreCount} isDefault={countIsDefault} what={mode === "blank" ? "the number of sheets" : "the copies of each sheet"} />
 						</div>
 						<Segmented
 							value={mode}
@@ -529,11 +560,8 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 						<section className="pr-section">
 							<div className="pr-section-head">
 								<h2>Serial numbers</h2>
-								{Object.keys(serialEdits).length > 0 && (
-									<button type="button" className="btn sm ghost" onClick={() => setSerialEdits({})}>
-										Reset
-									</button>
-								)}
+								{/* The defaults are the serial settings saved in the design (replaces the former Reset). */}
+								<DefaultsButton onClick={restoreSerial} isDefault={Object.keys(serialEdits).length === 0} what="the serial numbers (as set in the design)" />
 							</div>
 							<p className="pr-help">
 								Used by {serialSources.map((item) => `${item.type === "qr" ? "QR" : "barcode"} “${item.name}”`).join(", ")}. Each page gets the next number.

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowsClockwise, DownloadSimple } from "@phosphor-icons/react";
 import { checkForUpdates, getUpdaterStatus, installUpdate, type UpdaterStatus } from "../api/agent";
+import { BASE } from "../api/http";
 import { Button, Dialog, ProgressBar } from "../ui";
 import { useApp } from "../lib/store";
 
@@ -138,7 +139,7 @@ export function UpdaterControl({ onConnectionLost }: { onConnectionLost: () => v
 			while (Date.now() < deadline) {
 				await wait(1500);
 				try {
-					const response = await fetch("http://127.0.0.1:5757/health");
+					const response = await fetch(`${BASE}/health`);
 					const health = await response.json();
 					if (response.ok && health.version === result.targetVersion) {
 						setUpdater({ ...result, state: "updated", currentVersion: result.targetVersion, updateAvailable: false, downloadPercent: 100 });

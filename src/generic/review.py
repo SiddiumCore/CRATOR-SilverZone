@@ -30,14 +30,49 @@ def encode_jpeg(image: np.ndarray, quality: int = 85) -> bytes:
     return encoded.tobytes()
 
 
-def sheet_image(record: Dict[str, Any], page_dimensions: Sequence[int], width: int = 1240, aligned: bool = True) -> np.ndarray:
-    """Aligned page (template frame) for a sheet, or the original if unaligned."""
+def view_extent(meta: Optional[Dict[str, Any]], page_dimensions: Sequence[int], pad: float = 16.0) -> List[int]:
+    """Page-px rectangle a review shows: the marker frame plus every zone.
+
+    Zones are cut from the original scan and may lie outside the frame (contact
+    boxes below the bottom markers); the review must show them to be checked.
+    Never beyond fields.ZONE_MARGIN of the page on any side.
+    """
+    from src.generic.fields import ZONE_MARGIN
+
+    width, height = float(page_dimensions[0]), float(page_dimensions[1])
+    x0, y0, x1, y1 = 0.0, 0.0, width, height
+    for zone in (meta or {}).get("zones") or []:
+        rects = [zone.get("rect")] + [output.get("rect") for output in zone.get("outputs") or [] if isinstance(output, dict)]
+        for rect in rects:
+            if not rect or len(rect) != 4:
+                continue
+            left, top = float(rect[0]), float(rect[1])
+            right, bottom = left + float(rect[2]), top + float(rect[3])
+            # Grow only on a side where the zone really lies outside the frame.
+            if left < 0:
+                x0 = min(x0, left - pad)
+            if top < 0:
+                y0 = min(y0, top - pad)
+            if right > width:
+                x1 = max(x1, right + pad)
+            if bottom > height:
+                y1 = max(y1, bottom + pad)
+    mx, my = ZONE_MARGIN * width, ZONE_MARGIN * height
+    x0, y0 = int(np.floor(max(x0, -mx))), int(np.floor(max(y0, -my)))
+    x1, y1 = int(np.ceil(min(x1, width + mx))), int(np.ceil(min(y1, height + my)))
+    return [x0, y0, x1 - x0, y1 - y0]
+
+
+def sheet_image(record: Dict[str, Any], page_dimensions: Sequence[int], width: int = 1240, aligned: bool = True, extent: Optional[Sequence[float]] = None) -> np.ndarray:
+    """Aligned page (template frame, or ``extent`` around it) for a sheet, or the original if unaligned."""
     image = cv2.imread(str(record["path"]), cv2.IMREAD_COLOR)
     if image is None:
         raise FileNotFoundError(f"Sheet image is missing or unreadable: {record['path']}")
     width = max(200, min(4000, int(width)))
     matrix = geometry.matrix_from_list(record.get("M"))
     if aligned and matrix is not None:
+        if extent is not None and [int(v) for v in extent] != [0, 0, int(page_dimensions[0]), int(page_dimensions[1])]:
+            return geometry.aligned_region_image(image, matrix, extent, width=width)
         return geometry.aligned_page_image(image, matrix, page_dimensions, width=width)
     height = max(1, int(round(image.shape[0] * width / float(image.shape[1]))))
     return cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
@@ -139,12 +174,13 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict
         return
     from src.generic import handwriting_local
     from src.generic.assemble import issue, sheet_status
-    from src.generic.fields import local_text_targets
+    from src.generic.fields import local_text_targets, quiet_columns
 
     if not handwriting_local.available():
         return
     global _TEST_READER
     targets = [target for zone in zones for target in local_text_targets(zone)]
+    quiet = quiet_columns(meta)
     with _TEST_READER_LOCK:
         if _TEST_READER is None:
             _TEST_READER = handwriting_local.LocalTextReader.load()
@@ -159,7 +195,7 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict
             issues = record.setdefault("issues", [])
             for (name, _, _), result in zip(targets, results):
                 values[name] = str(result.get("text") or "")
-                if result.get("low"):
+                if result.get("low") and name not in quiet:
                     issues.append(issue(name, "icr_low"))
             if record.get("status") != "error":
                 record["status"] = sheet_status(issues)
@@ -205,6 +241,9 @@ def test_template_on_sheets(
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
     _read_offline_handwriting(records, meta)
+    extent = view_extent(meta, page)
+    # Same detail per page pixel when the view reaches past the frame.
+    extent_width = int(round(image_width * extent[2] / float(page[0])))
     results = []
     for record in records:
         entry = {
@@ -221,7 +260,7 @@ def test_template_on_sheets(
         }
         if include_images:
             try:
-                image = sheet_image(record, page, width=image_width, aligned=True)
+                image = sheet_image(record, page, width=extent_width, aligned=True, extent=extent)
                 entry["image"] = "data:image/jpeg;base64," + base64.b64encode(encode_jpeg(image, 82)).decode("ascii")
                 entry["imageSize"] = [int(image.shape[1]), int(image.shape[0])]
             except Exception as exc:
@@ -229,6 +268,7 @@ def test_template_on_sheets(
         results.append(entry)
     return {
         "pageDimensions": page,
+        "extent": extent,
         "columns": processor.columns,
         "overlay": overlay_model(meta),
         "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", 8.0)),

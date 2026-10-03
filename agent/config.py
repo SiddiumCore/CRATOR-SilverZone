@@ -1,5 +1,21 @@
+import os
 from pathlib import Path
 from typing import List
+
+
+def _dev_origins() -> List[str]:
+	"""Extra loopback origins for development/testing (CRATOR_DEV_ORIGINS="http://127.0.0.1:5191,...").
+
+	Only http://127.0.0.1:<port> and http://localhost:<port> are accepted, so the
+	setting can never open the agent to another machine or website.
+	"""
+	origins = []
+	for item in os.environ.get("CRATOR_DEV_ORIGINS", "").split(","):
+		item = item.strip().rstrip("/")
+		host, _, port = item.rpartition(":")
+		if host in ("http://127.0.0.1", "http://localhost") and port.isdigit():
+			origins.append(item)
+	return origins
 
 
 class AgentConfig:
@@ -21,7 +37,7 @@ class AgentConfig:
 		"http://127.0.0.1:4173",
 		"http://localhost:4173",
 		"https://siddiumcore.github.io",
-	]
+	] + _dev_origins()
 
 
 def ensure_directories(config: AgentConfig) -> None:

@@ -210,7 +210,8 @@ function niceTicks(lo: number, hi: number, count: number): number[] {
 	const span = Math.max(1, hi - lo);
 	const raw = span / count;
 	const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
-	const step = [1, 2, 5, 10].map((m) => m * magnitude).find((candidate) => candidate >= raw) ?? raw;
+	// Ticks count students: whole numbers only (a 0.5 step rounded gave 0, 1, 1 and a duplicate key).
+	const step = Math.max(1, [1, 2, 5, 10].map((m) => m * magnitude).find((candidate) => candidate >= raw) ?? raw);
 	const ticks: number[] = [];
 	for (let value = Math.ceil(lo / step) * step; value <= hi + 1e-9; value += step) ticks.push(Math.round(value));
 	return ticks;

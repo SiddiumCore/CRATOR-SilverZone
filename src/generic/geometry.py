@@ -128,6 +128,68 @@ def aligned_page_image(
     )
 
 
+def aligned_region_image(
+    original: np.ndarray,
+    page_to_original: np.ndarray,
+    rect: Sequence[float],
+    width: Optional[int] = None,
+) -> np.ndarray:
+    """Render the page-px rectangle ``rect`` (which may extend past the marker
+    frame) from the original scan at ``width`` pixels (review of zones outside the frame)."""
+    x, y, w, h = (float(value) for value in rect)
+    out_width = max(1, int(width or round(w)))
+    out_height = max(1, int(round(h * out_width / max(w, 1.0))))
+    output_to_page = np.array([[w / out_width, 0.0, x], [0.0, h / out_height, y], [0.0, 0.0, 1.0]], dtype=np.float64)
+    return cv2.warpPerspective(
+        original,
+        np.asarray(page_to_original, dtype=np.float64) @ output_to_page,
+        (out_width, out_height),
+        flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255) if original.ndim == 3 else 255,
+    )
+
+
+def full_page_image(
+    original: np.ndarray,
+    page_to_original: np.ndarray,
+    page_dimensions: Sequence[int],
+    margin: float,
+) -> Tuple[np.ndarray, list]:
+    """The whole scan in page coordinates, around the marker frame.
+
+    Returns (image, [x, y, w, h]): the page-px rectangle the image covers (one
+    image px per page px) is the scan's extent clipped to the frame grown by
+    ``margin`` of the page size on every side. ``x``/``y`` are whole pixels, so
+    image[y0 - y, x0 - x] is exactly the pixel aligned_page_image(...)[y0, x0]
+    renders for the frame (same sampling); outside the scan it is white.
+    """
+    page_width, page_height = int(page_dimensions[0]), int(page_dimensions[1])
+    height, width = original.shape[:2]
+    inverse = invert(page_to_original)
+    if inverse is None:
+        raise ValueError("Degenerate page transform")
+    corners = map_points(inverse, [[0, 0], [width, 0], [width, height], [0, height]])
+    mx, my = margin * page_width, margin * page_height
+    x0 = int(np.floor(max(-mx, float(corners[:, 0].min()))))
+    y0 = int(np.floor(max(-my, float(corners[:, 1].min()))))
+    x1 = int(np.ceil(min(page_width + mx, float(corners[:, 0].max()))))
+    y1 = int(np.ceil(min(page_height + my, float(corners[:, 1].max()))))
+    # Never smaller than the frame itself.
+    x0, y0 = min(x0, 0), min(y0, 0)
+    x1, y1 = max(x1, page_width), max(y1, page_height)
+    output_to_page = np.array([[1.0, 0.0, float(x0)], [0.0, 1.0, float(y0)], [0.0, 0.0, 1.0]], dtype=np.float64)
+    image = cv2.warpPerspective(
+        original,
+        np.asarray(page_to_original, dtype=np.float64) @ output_to_page,
+        (x1 - x0, y1 - y0),
+        flags=cv2.INTER_AREA | cv2.WARP_INVERSE_MAP,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255) if original.ndim == 3 else 255,
+    )
+    return image, [x0, y0, x1 - x0, y1 - y0]
+
+
 def matrix_to_list(matrix: Optional[np.ndarray]) -> Optional[list]:
     if matrix is None:
         return None

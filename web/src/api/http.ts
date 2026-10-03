@@ -1,4 +1,19 @@
-export const BASE = "http://127.0.0.1:5757";
+/**
+ * The local agent's address. Always http://127.0.0.1:5757 in normal use; for
+ * development and parallel testing `?agent=<port>` in the page URL points the
+ * UI at an agent on another port of this computer (loopback only).
+ */
+function agentBase(): string {
+	try {
+		const requested = new URLSearchParams(window.location.search).get("agent");
+		if (requested && /^\d{2,5}$/.test(requested)) return `http://127.0.0.1:${requested}`;
+	} catch {
+		/* no window (tests) */
+	}
+	return "http://127.0.0.1:5757";
+}
+
+export const BASE = agentBase();
 
 export class ApiError extends Error {
 	status: number;

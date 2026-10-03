@@ -970,14 +970,16 @@ def default_config(meta: Optional[Mapping[str, Any]], name: Optional[str] = None
     student_columns: List[str] = []
     set_name = "A"
     if meta:
-        from src.generic.fields import question_columns, role_columns
+        from src.generic.fields import question_columns, role_columns, set_values
 
         questions_meta = question_columns(dict(meta))
         set_columns = role_columns(dict(meta), "set")
         student_columns = [column for column in _template_student_columns(meta) if column not in set_columns]
         for field in meta.get("fields") or []:
             if field.get("role") == "set" and isinstance(field.get("values"), list) and field["values"]:
-                first = field["values"][0]
+                # The first set as the sheet reads it: "A", or "AA" for a joined paper type (A A, B B ...).
+                names = set_values(field)
+                first = names[0] if names else field["values"][0]
                 if isinstance(first, str) and first.strip():
                     set_name = first.strip()[:40]
                 break

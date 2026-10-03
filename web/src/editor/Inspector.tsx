@@ -1,9 +1,93 @@
-import { useEffect, useState } from "react";
-import { ArrowsClockwise, Copy, Trash } from "@phosphor-icons/react";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import {
+	AlignBottom,
+	AlignCenterHorizontal,
+	AlignCenterVertical,
+	AlignLeft,
+	AlignRight,
+	AlignTop,
+	ArrowsClockwise,
+	ArrowsHorizontal,
+	ArrowsOutLineHorizontal,
+	ArrowsOutLineVertical,
+	ArrowsVertical,
+	Copy,
+	Lock,
+	LockSimpleOpen,
+	Trash,
+} from "@phosphor-icons/react";
 import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone } from "../api/platform";
-import { BubbleCheck, Button, Field, NumberStepper, Segmented, Switch } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
 import { DIGITS, fieldCount, generateLabels, kindDefaults, nextQuestionNumber, optionCount, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
+
+/** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
+const JOINED_KINDS: FieldKind[] = ["id", "alpha", "date", "numeric"];
+
+export type AlignEdge = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+/** Alignment commands shared by the options bar and the multi-selection panel. */
+export const ALIGN_COMMANDS: Array<{ edge: AlignEdge; label: string; keys: string; icon: ReactNode }> = [
+	{ edge: "left", label: "Align left edges", keys: "Alt+A", icon: <AlignLeft size={16} /> },
+	{ edge: "center", label: "Align horizontal centres", keys: "Alt+H", icon: <AlignCenterHorizontal size={16} /> },
+	{ edge: "right", label: "Align right edges", keys: "Alt+D", icon: <AlignRight size={16} /> },
+	{ edge: "top", label: "Align top edges", keys: "Alt+W", icon: <AlignTop size={16} /> },
+	{ edge: "middle", label: "Align vertical centres", keys: "Alt+V", icon: <AlignCenterVertical size={16} /> },
+	{ edge: "bottom", label: "Align bottom edges", keys: "Alt+S", icon: <AlignBottom size={16} /> },
+];
+
+// ------------------------------------------------------------- defaults
+
+/** The field's options as its type sets them; position, size, rows/columns and names are kept. */
+export function fieldDefaultsPatch(field: BubbleField): Partial<BubbleField> {
+	const defaults = kindDefaults(field.kind);
+	const options = optionCount(field);
+	const perColumn = field.values.length > 0 && Array.isArray(field.values[0]);
+	const patch: Partial<BubbleField> = {
+		role: defaults.role,
+		multi: defaults.multi ?? false,
+		required: false,
+		pattern: null,
+		join: defaults.join ? { column: field.join?.column || field.name, ...defaults.join } : null,
+	};
+	// Per-column values (date formats, signed numeric) are structural: keep them.
+	if (!perColumn && defaults.values) {
+		const preset = defaults.values as string[];
+		patch.values = preset.length >= options ? preset.slice(0, options) : Array.from({ length: options }, (_, index) => preset[index] ?? String(index + 1));
+	}
+	if (!patch.join && field.join) {
+		// Un-joining needs one output name per answer.
+		const count = fieldCount(field);
+		patch.labels = patch.role === "question" ? { prefix: "Q", start: 1 } : Array.from({ length: count }, (_, index) => (count === 1 ? field.name : `${field.name}_${index + 1}`));
+	}
+	return patch;
+}
+
+function samePatch<T extends object>(target: T, patch: Partial<T>): boolean {
+	return Object.entries(patch).every(([key, value]) => JSON.stringify((target as Record<string, unknown>)[key] ?? null) === JSON.stringify(value ?? null));
+}
+
+// A missing "required" means what the engine assumes (src/generic/fields.py), so a
+// block that was just drawn or detected already counts as using the defaults.
+export const fieldIsDefault = (field: BubbleField) => samePatch({ ...field, required: field.required ?? false }, fieldDefaultsPatch(field));
+
+/** The zone's options as its kind sets them; position, size, name and box count are kept. */
+export function zoneDefaultsPatch(zone: Zone): Partial<Zone> {
+	const patch: Partial<Zone> = { required: zone.kind === "barcode" || zone.kind === "qr" };
+	if (zone.kind === "barcode") patch.symbology = "any";
+	if (zone.kind === "icr") patch.charset = "digits";
+	if (zone.kind === "icr" || zone.kind === "handwriting") patch.flagUnclear = undefined; // flagged by default
+	if (zone.kind === "handwriting") {
+		patch.engine = "gemini";
+		patch.charset = undefined;
+		patch.outputs = [{ name: zone.name, hint: "" }];
+	}
+	return patch;
+}
+
+export const zoneIsDefault = (zone: Zone) => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone));
+
+export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8 };
 
 const KIND_LABEL: Record<FieldKind, string> = {
 	mcq: "Questions",
@@ -18,20 +102,64 @@ const KIND_LABEL: Record<FieldKind, string> = {
 	grid: "Custom grid",
 };
 
-function TextInput({ value, onCommit, mono, placeholder, ariaLabel }: { value: string; onCommit: (value: string) => void; mono?: boolean; placeholder?: string; ariaLabel?: string }) {
+/**
+ * Text that applies while typing (after a short pause), on Enter and when the
+ * box loses focus, so the sheet and the layers update without clicking away.
+ * Esc puts back the text the box had when it was focused.
+ */
+function TextInput({ value, onCommit, mono, placeholder, ariaLabel, disabled }: { value: string; onCommit: (value: string) => void; mono?: boolean; placeholder?: string; ariaLabel?: string; disabled?: boolean }) {
 	const [draft, setDraft] = useState(value);
-	useEffect(() => setDraft(value), [value]);
+	const timer = useRef<number | undefined>(undefined);
+	const atFocus = useRef(value);
+	const focused = useRef(false);
+	const pending = useRef<string | null>(null);
+	const commitRef = useRef(onCommit);
+	commitRef.current = onCommit;
+	// Follow outside changes (undo, another control) unless the user is typing here.
+	useEffect(() => {
+		if (!focused.current || pending.current === null) setDraft(value);
+	}, [value]);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
+	const flush = (text: string) => {
+		window.clearTimeout(timer.current);
+		pending.current = null;
+		if (text !== value) commitRef.current(text);
+	};
 	return (
 		<input
 			className={`input sm ${mono ? "mono" : ""}`}
 			value={draft}
 			placeholder={placeholder}
 			aria-label={ariaLabel}
-			onChange={(event) => setDraft(event.target.value)}
-			onBlur={() => draft !== value && onCommit(draft)}
+			disabled={disabled}
+			onFocus={() => {
+				focused.current = true;
+				atFocus.current = value;
+			}}
+			onChange={(event) => {
+				const text = event.target.value;
+				setDraft(text);
+				pending.current = text;
+				window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => flush(text), 320);
+			}}
+			onBlur={() => {
+				focused.current = false;
+				if (pending.current !== null) flush(pending.current);
+			}}
 			onKeyDown={(event) => {
-				if (event.key === "Enter") (event.target as HTMLInputElement).blur();
-				if (event.key === "Escape") setDraft(value);
+				if (event.key === "Enter") {
+					flush(draft);
+					(event.target as HTMLInputElement).blur();
+				}
+				if (event.key === "Escape") {
+					event.stopPropagation();
+					window.clearTimeout(timer.current);
+					pending.current = null;
+					setDraft(atFocus.current);
+					if (atFocus.current !== value) commitRef.current(atFocus.current);
+					(event.target as HTMLInputElement).blur();
+				}
 			}}
 		/>
 	);
@@ -51,6 +179,19 @@ const DATE_FORMATS: Record<string, string[][]> = {
 	YYYYMMDD: [["1", "2"], DIGITS, DIGITS, DIGITS, ["0", "1"], DIGITS, ["0", "1", "2", "3"], DIGITS],
 };
 
+/** "Locked in place" note with an Unlock button, shown above a locked item's properties. */
+export function LockedNote({ onUnlock }: { onUnlock: () => void }) {
+	return (
+		<div className="ws-locked-note">
+			<Lock size={14} weight="fill" />
+			<span>Locked in place: it cannot be moved, resized or deleted.</span>
+			<Button size="sm" variant="ghost" icon={<LockSimpleOpen size={13} />} onClick={onUnlock}>
+				Unlock
+			</Button>
+		</div>
+	);
+}
+
 export function FieldInspector({
 	field,
 	others,
@@ -59,17 +200,24 @@ export function FieldInspector({
 	onDuplicate,
 	onRedetect,
 	redetecting,
+	onToggleLock,
+	readOnly,
 }: {
 	field: BubbleField;
 	/** The template's other fields (label clashes, next free question number). */
 	others: BubbleField[];
-	onChange: (patch: Partial<BubbleField>) => void;
+	/** `coalesce` merges a run of edits to one control (typing) into one undo step. */
+	onChange: (patch: Partial<BubbleField>, coalesce?: string) => void;
 	onDelete: () => void;
 	onDuplicate: () => void;
 	onRedetect: () => void;
 	redetecting: boolean;
+	onToggleLock: () => void;
+	readOnly?: boolean;
 }) {
+	const locked = Boolean(field.locked);
 	const joined = Boolean(field.join);
+	const canCombine = !JOINED_KINDS.includes(field.kind) && field.role !== "question" && fieldCount(field) > 1;
 	const perColumnValues = field.values.length > 0 && Array.isArray(field.values[0]);
 	const sharedValues = perColumnValues ? [] : (field.values as string[]);
 	const labels = Array.isArray(field.labels) ? null : field.labels ?? { prefix: "Q", start: 1 };
@@ -120,11 +268,29 @@ export function FieldInspector({
 		onChange(patch);
 	};
 
+	/** One answer chosen per column (e.g. two letter columns: B and B), joined into one value such as BB. */
+	const paperTypeSetup = () => {
+		const optionsDown = field.rows >= field.cols;
+		const axis: BubbleField["axis"] = optionsDown ? "cols" : "rows";
+		const options = optionsDown ? field.rows : field.cols;
+		const name = /paper|set|booklet|type/i.test(field.name) ? field.name : "Paper_Type";
+		onChange({
+			kind: "choice",
+			role: "set",
+			axis,
+			multi: false,
+			values: Array.from({ length: options }, (_, index) => String.fromCharCode(65 + index)),
+			name,
+			join: { column: name },
+		});
+	};
+
 	return (
 		<div className="inspector-body">
+			{locked && <LockedNote onUnlock={onToggleLock} />}
 			<div className="inspector-section">
 				<Field label="Field name">
-					<TextInput value={field.name} onCommit={(name) => onChange({ name, ...(joined ? { join: { ...field.join, column: name } } : {}) })} ariaLabel="Field name" />
+					<TextInput value={field.name} onCommit={(name) => onChange({ name, ...(joined ? { join: { ...field.join, column: name } } : {}) }, "name")} ariaLabel="Field name" />
 				</Field>
 				<Field label="Type">
 					<select className="select sm" value={field.kind} onChange={(event) => setKind(event.target.value as FieldKind)}>
@@ -135,6 +301,17 @@ export function FieldInspector({
 						))}
 					</select>
 				</Field>
+				{field.rows > 1 && field.cols > 1 && Math.min(field.rows, field.cols) <= 3 && field.rows * field.cols <= 30 && !JOINED_KINDS.includes(field.kind) && !(field.role === "set" && joined) && (
+					<button
+						type="button"
+						className="chip quick-setup"
+						onClick={paperTypeSetup}
+						data-tip="Set up as paper type / set"
+						data-tip-desc="For boxes where the student marks one letter in each column (A A, B B …). Each column is read down and the letters are joined into one value, e.g. BB."
+					>
+						Paper type / set (AA, BB …)
+					</button>
+				)}
 				<Field label="Used as">
 					<select className="select sm" value={field.role ?? "info"} onChange={(event) => onChange({ role: event.target.value as FieldRole })}>
 						{(["question", "identity", "set", "info"] as FieldRole[]).map((role) => (
@@ -212,7 +389,7 @@ export function FieldInspector({
 							))}
 						</div>
 						<Field label="Values" help="Separate with spaces or commas, one per bubble in order.">
-							<TextInput mono value={sharedValues.join(" ")} onCommit={(text) => onChange({ values: parseValues(text) })} ariaLabel="Bubble values" />
+							<TextInput mono value={sharedValues.join(" ")} onCommit={(text) => onChange({ values: parseValues(text) }, "values")} ariaLabel="Bubble values" />
 						</Field>
 					</>
 				)}
@@ -220,10 +397,24 @@ export function FieldInspector({
 
 			<div className="inspector-section">
 				<h4>Output</h4>
+				{canCombine && (
+					<Switch
+						checked={joined}
+						onChange={(on) =>
+							onChange(
+								on
+									? { join: { column: field.name } }
+									: { join: null, labels: Array.from({ length: fieldCount(field) }, (_, index) => `${field.name}_${index + 1}`) },
+							)
+						}
+						label="Combine into one value"
+						description={`Joins the ${field.axis === "rows" ? "rows" : "columns"} into one column, e.g. paper type B + B gives BB.`}
+					/>
+				)}
 				{joined ? (
 					<>
-						<Field label="Column name" help="All columns are joined into this one value.">
-							<TextInput value={field.join?.column ?? field.name} onCommit={(column) => onChange({ join: { ...field.join, column } })} ariaLabel="Column name" />
+						<Field label="Column name" help={JOINED_KINDS.includes(field.kind) ? "All columns are joined into this one value." : "The answers are joined into this one value."}>
+							<TextInput value={field.join?.column ?? field.name} onCommit={(column) => onChange({ join: { ...field.join, column } }, "column")} ariaLabel="Column name" />
 						</Field>
 						{field.kind === "numeric" && (
 							<Field label="Decimal point before column" help="Printed point position; blank means a whole number.">
@@ -232,7 +423,7 @@ export function FieldInspector({
 									value={Object.keys(field.join?.literals ?? {})[0] ?? ""}
 									onCommit={(text) => {
 										const position = parseInt(text, 10);
-										onChange({ join: { ...field.join, literals: Number.isFinite(position) && position > 0 ? { [String(position)]: "." } : {} } });
+										onChange({ join: { ...field.join, literals: Number.isFinite(position) && position > 0 ? { [String(position)]: "." } : {} } }, "decimal");
 									}}
 									placeholder="e.g. 3"
 									ariaLabel="Decimal position"
@@ -240,14 +431,14 @@ export function FieldInspector({
 							</Field>
 						)}
 						<Field label="Expected format (optional)" help="A regular expression, e.g. ^\d{8}$ for an 8-digit roll number.">
-							<TextInput mono value={field.pattern ?? ""} onCommit={(pattern) => onChange({ pattern: pattern || null })} placeholder="^\d{6}$" ariaLabel="Validation pattern" />
+							<TextInput mono value={field.pattern ?? ""} onCommit={(pattern) => onChange({ pattern: pattern || null }, "pattern")} placeholder="^\d{6}$" ariaLabel="Validation pattern" />
 						</Field>
 					</>
 				) : labels ? (
 					<>
 						<div className="grid-3">
 							<Field label="Prefix">
-								<TextInput value={labels.prefix ?? ""} onCommit={(prefix) => onChange({ labels: { ...labels, prefix } })} ariaLabel="Label prefix" />
+								<TextInput value={labels.prefix ?? ""} onCommit={(prefix) => onChange({ labels: { ...labels, prefix } }, "prefix")} ariaLabel="Label prefix" />
 							</Field>
 							<Field label="Start">
 								<NumberStepper value={labels.start} onChange={(start) => onChange({ labels: { ...labels, start } })} min={0} max={9999} ariaLabel="First number" />
@@ -260,7 +451,7 @@ export function FieldInspector({
 					</>
 				) : (
 					<Field label="Column names" help="One per answer, separated by commas.">
-						<TextInput mono value={(field.labels as string[]).join(", ")} onCommit={(text) => onChange({ labels: text.split(",").map((part) => part.trim()).filter(Boolean) })} ariaLabel="Column names" />
+						<TextInput mono value={(field.labels as string[]).join(", ")} onCommit={(text) => onChange({ labels: text.split(",").map((part) => part.trim()).filter(Boolean) }, "labels")} ariaLabel="Column names" />
 					</Field>
 				)}
 				<div className="col gap-2">
@@ -273,35 +464,38 @@ export function FieldInspector({
 				<h4>Geometry</h4>
 				<div className="grid-2">
 					<Field label="X">
-						<NumberStepper value={field.origin[0]} onChange={(x) => onChange({ origin: [x, field.origin[1]] })} min={0} max={9999} ariaLabel="Origin X" />
+						<NumberStepper value={field.origin[0]} onChange={(x) => onChange({ origin: [x, field.origin[1]] })} min={0} max={9999} ariaLabel="Origin X" disabled={locked} />
 					</Field>
 					<Field label="Y">
-						<NumberStepper value={field.origin[1]} onChange={(y) => onChange({ origin: [field.origin[0], y] })} min={0} max={9999} ariaLabel="Origin Y" />
+						<NumberStepper value={field.origin[1]} onChange={(y) => onChange({ origin: [field.origin[0], y] })} min={0} max={9999} ariaLabel="Origin Y" disabled={locked} />
 					</Field>
 					<Field label="Bubble width">
-						<NumberStepper value={field.bubble[0]} onChange={(w) => onChange({ bubble: [w, field.bubble[1]] })} min={3} max={200} ariaLabel="Bubble width" />
+						<NumberStepper value={field.bubble[0]} onChange={(w) => onChange({ bubble: [w, field.bubble[1]] })} min={3} max={200} ariaLabel="Bubble width" disabled={locked} />
 					</Field>
 					<Field label="Bubble height">
-						<NumberStepper value={field.bubble[1]} onChange={(h) => onChange({ bubble: [field.bubble[0], h] })} min={3} max={200} ariaLabel="Bubble height" />
+						<NumberStepper value={field.bubble[1]} onChange={(h) => onChange({ bubble: [field.bubble[0], h] })} min={3} max={200} ariaLabel="Bubble height" disabled={locked} />
 					</Field>
 					<Field label="Column spacing">
-						<NumberStepper value={field.colGap} onChange={(colGap) => onChange({ colGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Column spacing" />
+						<NumberStepper value={field.colGap} onChange={(colGap) => onChange({ colGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Column spacing" disabled={locked} />
 					</Field>
 					<Field label="Row spacing">
-						<NumberStepper value={field.rowGap} onChange={(rowGap) => onChange({ rowGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Row spacing" />
+						<NumberStepper value={field.rowGap} onChange={(rowGap) => onChange({ rowGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Row spacing" disabled={locked} />
 					</Field>
 				</div>
 				<p className="xsmall muted">Arrow keys nudge the selection by 1 px (Shift: 10 px).</p>
 			</div>
 
 			<div className="inspector-actions">
-				<Button size="sm" icon={<ArrowsClockwise size={14} />} onClick={onRedetect} loading={redetecting}>
+				<Button size="sm" icon={<ArrowsClockwise size={14} />} onClick={onRedetect} loading={redetecting} disabled={locked || readOnly} data-tip="Snap to bubbles" data-tip-desc="Re-reads the printed bubbles under this block and fits rows, columns and spacing to them.">
 					Snap to bubbles
 				</Button>
-				<Button size="sm" icon={<Copy size={14} />} onClick={onDuplicate}>
+				<Button size="sm" icon={locked ? <LockSimpleOpen size={14} /> : <Lock size={14} />} onClick={onToggleLock} disabled={readOnly} data-tip={locked ? "Unlock" : "Lock in place"} data-tip-key="Ctrl+/">
+					{locked ? "Unlock" : "Lock"}
+				</Button>
+				<Button size="sm" icon={<Copy size={14} />} onClick={onDuplicate} disabled={readOnly} data-tip="Duplicate" data-tip-key="Ctrl+D">
 					Duplicate
 				</Button>
-				<Button size="sm" variant="danger" icon={<Trash size={14} />} onClick={onDelete}>
+				<Button size="sm" variant="danger" icon={<Trash size={14} />} onClick={onDelete} disabled={locked || readOnly} data-tip="Delete" data-tip-key="Del">
 					Delete
 				</Button>
 			</div>
@@ -309,13 +503,33 @@ export function FieldInspector({
 	);
 }
 
-export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, snapping }: { zone: Zone; symbologies: Record<string, string>; onChange: (patch: Partial<Zone> & { autoName?: boolean }) => void; onDelete: () => void; onSnap: () => void; snapping: boolean }) {
+export function ZoneInspector({
+	zone,
+	symbologies,
+	onChange,
+	onDelete,
+	onSnap,
+	snapping,
+	onToggleLock,
+	readOnly,
+}: {
+	zone: Zone;
+	symbologies: Record<string, string>;
+	onChange: (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => void;
+	onDelete: () => void;
+	onSnap: () => void;
+	snapping: boolean;
+	onToggleLock: () => void;
+	readOnly?: boolean;
+}) {
 	const outputs = zone.outputs ?? [{ name: zone.name, hint: "" }];
+	const locked = Boolean(zone.locked);
 	return (
 		<div className="inspector-body">
+			{locked && <LockedNote onUnlock={onToggleLock} />}
 			<div className="inspector-section">
 				<Field label="Name" help={(zone as Zone & { autoName?: boolean }).autoName ? "Named automatically by position (left to right, top to bottom). Type a name to keep it fixed." : undefined}>
-					<TextInput value={zone.name} onCommit={(name) => onChange({ name, autoName: false, ...(zone.kind === "handwriting" && outputs.length <= 1 ? { outputs: [{ name, hint: outputs[0]?.hint ?? "" }] } : {}) })} ariaLabel="Zone name" />
+					<TextInput value={zone.name} onCommit={(name) => onChange({ name, autoName: false, ...(zone.kind === "handwriting" && outputs.length <= 1 ? { outputs: [{ name, hint: outputs[0]?.hint ?? "" }] } : {}) }, "name")} ariaLabel="Zone name" />
 				</Field>
 				{zone.value && (
 					<p className="small">
@@ -323,6 +537,12 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 					</p>
 				)}
 				{(zone.kind === "barcode" || zone.kind === "qr") && <BubbleCheck square checked={zone.required !== false} onChange={(required) => onChange({ required })} label="Flag sheets where the code cannot be read" />}
+				{(zone.kind === "icr" || zone.kind === "handwriting") && (
+					<div className="col gap-1">
+						<BubbleCheck square checked={zone.flagUnclear !== false} onChange={(on) => onChange({ flagUnclear: on ? undefined : false })} label="Flag unclear handwriting for review" />
+						<span className="xsmall muted">Off: the text is still read and saved, but an unsure reading does not send the sheet to review.</span>
+					</div>
+				)}
 			</div>
 			{zone.kind === "barcode" && (
 				<div className="inspector-section">
@@ -390,8 +610,8 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
 								<div key={index} className="output-row">
-									<TextInput value={output.name} onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false })} ariaLabel="Output column" />
-									<TextInput value={output.hint ?? ""} placeholder="hint, e.g. mobile number" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) })} ariaLabel="Output hint" />
+									<TextInput value={output.name} onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false }, `output-${index}`)} ariaLabel="Output column" />
+									<TextInput value={output.hint ?? ""} placeholder="hint, e.g. mobile number" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel="Output hint" />
 									{outputs.length > 1 && (
 										<button type="button" className="icon-btn sm" aria-label="Remove value" onClick={() => onChange({ outputs: outputs.filter((_, i) => i !== index) })}>
 											<Trash size={13} />
@@ -412,18 +632,22 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 				<div className="grid-2">
 					{(["X", "Y", "Width", "Height"] as const).map((label, index) => (
 						<Field key={label} label={label}>
-							<NumberStepper value={zone.rect[index]} onChange={(value) => onChange({ rect: zone.rect.map((item, i) => (i === index ? value : item)) as Zone["rect"] })} min={index < 2 ? 0 : 4} max={9999} ariaLabel={label} />
+							<NumberStepper value={zone.rect[index]} onChange={(value) => onChange({ rect: zone.rect.map((item, i) => (i === index ? value : item)) as Zone["rect"] })} min={index < 2 ? -9999 : 4} max={9999} ariaLabel={label} disabled={locked} />
 						</Field>
 					))}
 				</div>
+				<p className="xsmall muted">Zones are cut from the original scan, so they may also sit outside the marker frame.</p>
 			</div>
 			<div className="inspector-actions">
 				{(zone.kind === "barcode" || zone.kind === "qr" || zone.kind === "icr") && (
-					<Button size="sm" icon={<ArrowsClockwise size={14} />} onClick={onSnap} loading={snapping}>
+					<Button size="sm" icon={<ArrowsClockwise size={14} />} onClick={onSnap} loading={snapping} disabled={snapping || readOnly} data-tip={zone.kind === "icr" ? "Detect boxes" : "Read code"} data-tip-desc={zone.kind === "icr" ? "Finds the printed boxes in this zone and counts them." : "Reads the code in this zone on the reference sheet and fits the zone to it."}>
 						{zone.kind === "icr" ? "Detect boxes" : "Read code"}
 					</Button>
 				)}
-				<Button size="sm" variant="danger" icon={<Trash size={14} />} onClick={onDelete}>
+				<Button size="sm" icon={locked ? <LockSimpleOpen size={14} /> : <Lock size={14} />} onClick={onToggleLock} disabled={readOnly} data-tip={locked ? "Unlock" : "Lock in place"} data-tip-key="Ctrl+/">
+					{locked ? "Unlock" : "Lock"}
+				</Button>
+				<Button size="sm" variant="danger" icon={<Trash size={14} />} onClick={onDelete} disabled={locked || readOnly} data-tip="Delete" data-tip-key="Del">
 					Delete
 				</Button>
 			</div>
@@ -431,34 +655,134 @@ export function ZoneInspector({ zone, symbologies, onChange, onDelete, onSnap, s
 	);
 }
 
-export function TemplateSettings({ document, onChange }: { document: TemplateDocument; onChange: (patch: Partial<TemplateDocument["crator"]>) => void }) {
+/** Description box that applies while typing (like TextInput) without resetting the caret. */
+function TextArea({ value, onCommit, ariaLabel }: { value: string; onCommit: (value: string) => void; ariaLabel?: string }) {
+	const [draft, setDraft] = useState(value);
+	const timer = useRef<number | undefined>(undefined);
+	const typing = useRef(false);
+	useEffect(() => {
+		if (!typing.current) setDraft(value);
+	}, [value]);
+	useEffect(() => () => window.clearTimeout(timer.current), []);
+	return (
+		<textarea
+			className="textarea"
+			value={draft}
+			rows={3}
+			aria-label={ariaLabel}
+			onFocus={() => (typing.current = true)}
+			onChange={(event) => {
+				const text = event.target.value;
+				setDraft(text);
+				window.clearTimeout(timer.current);
+				timer.current = window.setTimeout(() => text !== value && onCommit(text), 400);
+			}}
+			onBlur={() => {
+				typing.current = false;
+				window.clearTimeout(timer.current);
+				if (draft !== value) onCommit(draft);
+			}}
+		/>
+	);
+}
+
+export function TemplateSettings({ document, onChange, readOnly }: { document: TemplateDocument; onChange: (patch: Partial<TemplateDocument["crator"]>, coalesce?: string) => void; readOnly?: boolean }) {
 	const meta = document.crator;
 	const marker = document.preProcessors.find((item) => item.name === "CropOnMarkers");
+	const margin = meta.review?.lowConfidenceMargin ?? TEMPLATE_DEFAULTS.lowConfidenceMargin;
 	return (
 		<div className="inspector-body">
 			<div className="inspector-section">
 				<Field label="Template name">
-					<TextInput value={meta.name} onCommit={(name) => onChange({ name })} ariaLabel="Template name" />
+					<TextInput value={meta.name} onCommit={(name) => onChange({ name }, "name")} ariaLabel="Template name" disabled={readOnly} />
 				</Field>
 				<Field label="Description">
-					{/* Only a real change marks the template unsaved; the key re-syncs the text after undo / redo. */}
-					<textarea
-						className="textarea"
-						key={meta.description ?? ""}
-						defaultValue={meta.description ?? ""}
-						onBlur={(event) => event.target.value !== (meta.description ?? "") && onChange({ description: event.target.value })}
-						rows={3}
-					/>
+					<TextArea value={meta.description ?? ""} onCommit={(description) => onChange({ description }, "description")} ariaLabel="Description" />
 				</Field>
 			</div>
 			<div className="inspector-section">
-				<h4>Sheet</h4>
+				<div className="section-head">
+					<h4>Reading</h4>
+					<DefaultsButton isDefault={margin === TEMPLATE_DEFAULTS.lowConfidenceMargin} onClick={() => onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin: TEMPLATE_DEFAULTS.lowConfidenceMargin } })} what="the reading settings" />
+				</div>
 				<p className="small secondary-text">
 					Frame {document.pageDimensions[0]} × {document.pageDimensions[1]} px · {marker ? `aligned by corner markers (ratio ${marker.options.sheetToMarkerWidthRatio})` : document.preProcessors.length ? document.preProcessors.map((item) => item.name).join(", ") : "no alignment"}
 				</p>
-				<Field label="Unclear-mark sensitivity" help="Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious.">
-					<NumberStepper value={meta.review?.lowConfidenceMargin ?? 8} onChange={(lowConfidenceMargin) => onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Low confidence margin" />
+				<Field label="Unclear-mark sensitivity" help="Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default 8.">
+					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Low confidence margin" />
 				</Field>
+			</div>
+		</div>
+	);
+}
+
+/** Several items selected: arrange them, lock them, or delete them together. */
+export function MultiInspector({
+	count,
+	summary,
+	movable,
+	allLocked,
+	onAlign,
+	onDistribute,
+	onMatch,
+	onToggleLock,
+	onDuplicate,
+	onDelete,
+	readOnly,
+}: {
+	count: number;
+	summary: string;
+	movable: number;
+	allLocked: boolean;
+	onAlign: (edge: AlignEdge) => void;
+	onDistribute: (axis: "x" | "y") => void;
+	onMatch: (dimension: "width" | "height") => void;
+	onToggleLock: () => void;
+	onDuplicate: () => void;
+	onDelete: () => void;
+	readOnly?: boolean;
+}) {
+	return (
+		<div className="inspector-body">
+			<div className="inspector-section">
+				<p className="small secondary-text">{summary}</p>
+				{movable < count && <p className="xsmall muted">{count - movable} locked item{count - movable === 1 ? "" : "s"} stay in place.</p>}
+			</div>
+			<div className="inspector-section">
+				<h4>Align</h4>
+				<div className="align-grid">
+					{ALIGN_COMMANDS.map((command) => (
+						<IconButton key={command.edge} label={command.label} data-tip-key={command.keys} onClick={() => onAlign(command.edge)} disabled={readOnly || movable < 2}>
+							{command.icon}
+						</IconButton>
+					))}
+				</div>
+				<h4>Spacing and size</h4>
+				<div className="row wrap gap-2">
+					<IconButton label="Distribute horizontally" data-tip-key="Alt+Shift+H" data-tip-desc="Equal gaps between the items, left to right (three or more)." onClick={() => onDistribute("x")} disabled={readOnly || movable < 3}>
+						<ArrowsHorizontal size={16} />
+					</IconButton>
+					<IconButton label="Distribute vertically" data-tip-key="Alt+Shift+V" data-tip-desc="Equal gaps between the items, top to bottom (three or more)." onClick={() => onDistribute("y")} disabled={readOnly || movable < 3}>
+						<ArrowsVertical size={16} />
+					</IconButton>
+					<IconButton label="Match widths" data-tip-desc="Gives every item the width of the first one selected." onClick={() => onMatch("width")} disabled={readOnly || movable < 2}>
+						<ArrowsOutLineHorizontal size={16} />
+					</IconButton>
+					<IconButton label="Match heights" data-tip-desc="Gives every item the height of the first one selected." onClick={() => onMatch("height")} disabled={readOnly || movable < 2}>
+						<ArrowsOutLineVertical size={16} />
+					</IconButton>
+				</div>
+			</div>
+			<div className="inspector-actions">
+				<Button size="sm" icon={allLocked ? <LockSimpleOpen size={14} /> : <Lock size={14} />} onClick={onToggleLock} disabled={readOnly} data-tip={allLocked ? "Unlock all" : "Lock all in place"} data-tip-key="Ctrl+/">
+					{allLocked ? "Unlock all" : "Lock all"}
+				</Button>
+				<Button size="sm" icon={<Copy size={14} />} onClick={onDuplicate} disabled={readOnly} data-tip="Duplicate" data-tip-key="Ctrl+D">
+					Duplicate
+				</Button>
+				<Button size="sm" variant="danger" icon={<Trash size={14} />} onClick={onDelete} disabled={readOnly || movable === 0} data-tip="Delete" data-tip-key="Del">
+					Delete {movable < count ? `${movable} unlocked` : count}
+				</Button>
 			</div>
 		</div>
 	);

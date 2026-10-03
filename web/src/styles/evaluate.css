@@ -609,6 +609,14 @@ aside .decimal-input {
 	margin: 0 var(--s-5) var(--s-5);
 }
 
+.output-chooser-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-3);
+	min-height: 24px;
+}
+
 .files-bar {
 	display: flex;
 	align-items: center;
@@ -1044,6 +1052,24 @@ aside .decimal-input {
 
 .eval-key-main .panel-header > .row {
 	flex-shrink: 0;
+}
+
+/* Header actions ("Use defaults" last) keep to the right of the header: the
+   title gives way first, and actions that wrap under it stay right-aligned. */
+.eval-columns .panel-title {
+	flex: 1 1 260px;
+}
+
+.eval-columns aside .panel-title,
+.eval-key-side .panel-title {
+	flex: 1 1 120px;
+}
+
+.eval-columns .panel-header > .row,
+.eval-key-main .panel-header > .row {
+	margin-left: auto;
+	flex-wrap: wrap;
+	justify-content: flex-end;
 }
 
 .hbar-value {

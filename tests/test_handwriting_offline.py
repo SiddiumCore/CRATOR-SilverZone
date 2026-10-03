@@ -67,12 +67,16 @@ def test_offline_zone_defaults_and_validation():
 
 
 def test_zones_may_lie_outside_the_marker_frame():
+    """Zones may reach ZONE_MARGIN (half the page) beyond the marker frame."""
+    from src.generic.fields import ZONE_MARGIN
+
+    assert ZONE_MARGIN == 0.5
     document = _offline_document()
     width, height = document["pageDimensions"]
     below = {"id": "z_date", "kind": "icr", "name": "Exam date", "rect": [713, height + 40, 301, 36], "boxes": 8, "charset": "digits"}
     document["crator"]["zones"].append(below)
     compile_template(document)  # boxes printed below the bottom markers are fine
-    below["rect"] = [713, int(height * 1.4), 301, 36]
+    below["rect"] = [713, int(height * 1.6), 301, 36]
     with pytest.raises(TemplateModelError, match="too far outside"):
         compile_template(document)
 

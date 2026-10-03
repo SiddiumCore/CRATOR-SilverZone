@@ -1,7 +1,7 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CornersOut, MagnifyingGlassMinus, MagnifyingGlassPlus, Ruler } from "@phosphor-icons/react";
 import type { Design, DesignElement, DesignSchema, ElementType, LayoutElement, Rect4 } from "../api/design";
-import { IconButton, Spinner } from "../ui";
+import { Spinner } from "../ui";
+import { snapRect } from "../ui/workspace";
 import { DRAG_MIME } from "./catalog";
 import {
 	bool,
@@ -9,13 +9,13 @@ import {
 	fmt,
 	handlesFor,
 	intersects,
+	isLocked,
 	markerKeepOut,
 	num,
 	PX_PER_MM,
 	resizeGeometry,
 	resizeQr,
 	shiftedBounds,
-	smartSnap,
 	snapValue,
 	sourceLabel,
 	sourceOf,
@@ -32,7 +32,14 @@ export type CanvasApi = {
 	visibleRect: () => Rect4;
 	fit: () => void;
 	zoomBy: (factor: number) => void;
+	/** 100 %: one millimetre on paper is one millimetre on a 96 dpi screen. */
+	actual: () => void;
+	/** Zoom to a percentage, keeping the centre of the view in place. */
+	zoomTo: (percent: number) => void;
+	/** Scroll a rectangle into view (no zoom change when it already shows). */
 	reveal: (rect: Rect4) => void;
+	/** Zoom so a rectangle fills the view (double-click in Layers). */
+	focusRect: (rect: Rect4) => void;
 };
 
 type Props = {
@@ -43,8 +50,12 @@ type Props = {
 	selection: string[];
 	hoverId: string | null;
 	issues: Map<string, { errors: unknown[]; warnings: unknown[] }>;
+	/** Margin, marker frame and keep-out squares. */
 	showGuides: boolean;
-	onToggleGuides: () => void;
+	/** Elements hidden while editing (still saved and printed). */
+	hidden: Set<string>;
+	/** Smart guides: snap to other elements, the margin and the marker frame while moving and resizing. */
+	snap: boolean;
 	exact: boolean;
 	exactUrl: string | null;
 	exactLoading: boolean;
@@ -55,20 +66,25 @@ type Props = {
 	onGeometryCommit: () => void;
 	onDropNew: (type: ElementType, point: [number, number]) => void;
 	onOpenElement: (id: string) => void;
+	/** The view scale in screen px per mm, whenever it changes. */
+	onScale?: (scale: number) => void;
+	/** Pointer position on the paper in mm (null when the pointer leaves). */
+	onCursor?: (point: [number, number] | null) => void;
 	emptyHint?: React.ReactNode;
 };
 
 type View = { scale: number; x: number; y: number };
 
 type Interaction =
-	| { mode: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean; clearOnClick: boolean }
+	| { mode: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean }
 	| { mode: "move"; ids: string[]; start: [number, number]; startBounds: Rect4; others: Rect4[]; moved: boolean; narrowTo: string | null }
-	| { mode: "resize"; id: string; type: ElementType; handle: Handle; start: [number, number]; geom: Record<string, number>; title: boolean }
+	| { mode: "resize"; id: string; type: ElementType; handle: Handle; start: [number, number]; geom: Record<string, number>; title: boolean; bounds: Rect4 | null; others: Rect4[] }
 	| { mode: "marquee"; start: [number, number]; base: string[] };
 
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 40;
 const HIT_PX = 5;
+const SNAP_PX = 6;
 
 function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
 	const dx = x2 - x1;
@@ -78,8 +94,21 @@ function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: n
 	return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+const round3 = (value: number) => Number(value.toFixed(3));
+
+/** Small padlock drawn at a locked element's corner (constant screen size). */
+function LockBadge({ x, y, unit }: { x: number; y: number; unit: number }) {
+	return (
+		<g className="dz-lock-badge" transform={`translate(${x} ${y}) scale(${unit})`}>
+			<rect x={-7} y={-7} width={14} height={14} rx={4} />
+			<path d="M-2.6 -0.4V-1.9A2.6 2.6 0 0 1 2.6 -1.9V-0.4" />
+			<rect className="body" x={-3.8} y={-0.6} width={7.6} height={5.2} rx={1.1} />
+		</g>
+	);
+}
+
 export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(props, ref) {
-	const { design, schema, layoutState, page, selection, hoverId, issues, showGuides, exact, exactUrl, exactLoading } = props;
+	const { design, schema, layoutState, page, selection, hoverId, issues, showGuides, hidden, exact, exactUrl, exactLoading, onScale, onCursor } = props;
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [size, setSize] = useState({ width: 0, height: 0 });
 	const [view, setViewState] = useState<View>({ scale: 2, x: 0, y: 0 });
@@ -92,12 +121,13 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		});
 	}, []);
 	const [spaceDown, setSpaceDown] = useState(false);
-	const [drag, setDragState] = useState<{ ids: string[]; dx: number; dy: number; guides: GuideLine[] } | null>(null);
+	const [drag, setDragState] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
 	const dragRef = useRef<typeof drag>(null);
 	const setDrag = (value: typeof drag) => {
 		dragRef.current = value;
 		setDragState(value);
 	};
+	const [guides, setGuides] = useState<GuideLine[]>([]);
 	const [marquee, setMarqueeState] = useState<Rect4 | null>(null);
 	const marqueeRef = useRef<Rect4 | null>(null);
 	const setMarquee = (value: Rect4 | null) => {
@@ -106,9 +136,13 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	};
 	const [live, setLive] = useState<{ rect: Rect4 | null; line: [number, number, number, number] | null; label: string } | null>(null);
 	const [hover, setHover] = useState<string | null>(null);
+	/** A locked element under the pointer with nothing pickable on top: shown so a pass-through click makes sense. */
+	const [lockHover, setLockHover] = useState<string | null>(null);
 	const [dropActive, setDropActive] = useState(false);
 	const interaction = useRef<Interaction | null>(null);
 	const fittedFor = useRef<string>("");
+	const cursorFrame = useRef<number | null>(null);
+	const cursorPoint = useRef<[number, number] | null>(null);
 	const layout = layoutState.layout;
 	const elementsById = useMemo(() => new Map(design.elements.map((el) => [el.id, el])), [design.elements]);
 
@@ -125,10 +159,12 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		return () => observer.disconnect();
 	}, []);
 
+	const clampScale = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
+
 	const fit = useCallback(() => {
 		if (!size.width || !size.height) return;
 		const pad = 40;
-		const scale = Math.max(MIN_SCALE, Math.min((size.width - pad * 2) / page.width, (size.height - pad * 2) / page.height));
+		const scale = clampScale(Math.min((size.width - pad * 2) / page.width, (size.height - pad * 2) / page.height));
 		setView({ scale, x: (size.width - page.width * scale) / 2, y: Math.max(pad / 2, (size.height - page.height * scale) / 2) });
 	}, [size.width, size.height, page.width, page.height, setView]);
 
@@ -143,7 +179,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	const zoomAt = useCallback(
 		(factor: number, cx: number, cy: number) => {
 			setView((current) => {
-				const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, current.scale * factor));
+				const scale = clampScale(current.scale * factor);
 				const ratio = scale / current.scale;
 				return { scale, x: cx - (cx - current.x) * ratio, y: cy - (cy - current.y) * ratio };
 			});
@@ -152,6 +188,10 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	);
 
 	const zoomBy = useCallback((factor: number) => zoomAt(factor, size.width / 2, size.height / 2), [zoomAt, size.width, size.height]);
+
+	const zoomTo = useCallback((percent: number) => zoomAt(((percent / 100) * PX_PER_MM) / viewRef.current.scale, size.width / 2, size.height / 2), [zoomAt, size.width, size.height]);
+
+	const actual = useCallback(() => zoomTo(100), [zoomTo]);
 
 	const visibleRect = useCallback((): Rect4 => {
 		const v = viewRef.current;
@@ -171,7 +211,19 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		[size.width, size.height, setView],
 	);
 
-	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomBy, reveal }), [visibleRect, fit, zoomBy, reveal]);
+	const focusRect = useCallback(
+		(rect: Rect4) => {
+			if (!size.width || !size.height) return;
+			const pad = 64;
+			const scale = clampScale(Math.min(PX_PER_MM * 4, (size.width - pad * 2) / Math.max(rect[2], 1), (size.height - pad * 2) / Math.max(rect[3], 1)));
+			setView({ scale, x: size.width / 2 - (rect[0] + rect[2] / 2) * scale, y: size.height / 2 - (rect[1] + rect[3] / 2) * scale });
+		},
+		[size.width, size.height, setView],
+	);
+
+	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect }), [visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect]);
+
+	useEffect(() => onScale?.(view.scale), [view.scale, onScale]);
 
 	// Wheel: Ctrl/pinch zooms at the cursor, otherwise scroll pans (non-passive so the page never zooms).
 	useEffect(() => {
@@ -193,15 +245,18 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	}, [zoomAt, setView]);
 
 	useEffect(() => {
-		const typing = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.("input, textarea, select, button, [contenteditable]"));
+		// Space held = pan, as in desktop graphics tools, even while a rail or
+		// toolbar button has focus (its own Space activation is suppressed).
+		const typing = (target: EventTarget | null) => Boolean((target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable]"));
 		const down = (event: KeyboardEvent) => {
-			if (event.code === "Space" && !typing(event.target) && !event.repeat) {
-				event.preventDefault();
-				setSpaceDown(true);
-			}
+			if (event.code !== "Space" || typing(event.target) || document.querySelector(".dialog-backdrop")) return;
+			event.preventDefault();
+			if (!event.repeat) setSpaceDown(true);
 		};
 		const up = (event: KeyboardEvent) => {
-			if (event.code === "Space") setSpaceDown(false);
+			if (event.code !== "Space") return;
+			setSpaceDown(false);
+			if (!typing(event.target) && (event.target as HTMLElement | null)?.closest?.("button")) event.preventDefault();
 		};
 		const blur = () => setSpaceDown(false);
 		window.addEventListener("keydown", down);
@@ -213,6 +268,8 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			window.removeEventListener("blur", blur);
 		};
 	}, []);
+
+	useEffect(() => () => void (cursorFrame.current !== null && window.cancelAnimationFrame(cursorFrame.current)), []);
 
 	// ---------------------------------------------------------------- derived
 
@@ -231,7 +288,10 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		return map;
 	}, [design.elements, layoutState.source, schema]);
 
-	const visible = useMemo(() => (layout ? layout.elements.filter((el) => elementsById.has(el.id)) : []), [layout, elementsById]);
+	/** Drawn elements: everything in the layout except what is hidden while editing. */
+	const visible = useMemo(() => (layout ? layout.elements.filter((el) => elementsById.has(el.id) && !hidden.has(el.id)) : []), [layout, elementsById, hidden]);
+	/** Elements the pointer can pick: locked ones let clicks pass through to what is beneath. */
+	const pickable = useMemo(() => visible.filter((el) => !isLocked(elementsById.get(el.id))), [visible, elementsById]);
 
 	const codes = useMemo(() => {
 		const map = new Map<string, CodeInfo>();
@@ -256,6 +316,16 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		[shifts, drag],
 	);
 
+	const margin = Number(design.page.margin) || 0;
+
+	/** Smart-guide targets: visible elements other than `exclude` (locked ones included), the margin and the marker frame. */
+	const snapTargets = (exclude: Set<string>): Rect4[] => {
+		const rects = visible.filter((el) => !exclude.has(el.id)).map((el) => shiftedBounds(el, shifts.get(el.id)));
+		if (margin > 0) rects.push([margin, margin, page.width - margin * 2, page.height - margin * 2]);
+		if (layout) rects.push([layout.frame[0], layout.frame[1], layout.frame[2] - layout.frame[0], layout.frame[3] - layout.frame[1]]);
+		return rects;
+	};
+
 	const toMm = useCallback((clientX: number, clientY: number): [number, number] => {
 		const rect = containerRef.current!.getBoundingClientRect();
 		const v = viewRef.current;
@@ -266,8 +336,8 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		(point: [number, number]): string | null => {
 			const tolerance = HIT_PX / viewRef.current.scale;
 			let best: { id: string; area: number } | null = null;
-			for (let index = visible.length - 1; index >= 0; index -= 1) {
-				const el = visible[index];
+			for (let index = pickable.length - 1; index >= 0; index -= 1) {
+				const el = pickable[index];
 				const bounds = shiftedBounds(el, shifts.get(el.id));
 				if (!contains(bounds, point[0], point[1], tolerance)) continue;
 				if (el.type === "line") {
@@ -282,8 +352,31 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			}
 			return best?.id ?? null;
 		},
-		[visible, shifts],
+		[pickable, shifts],
 	);
+
+	/** Topmost (smallest) locked element at a point. */
+	const lockedAt = (point: [number, number]): string | null => {
+		let best: { id: string; area: number } | null = null;
+		for (const el of visible) {
+			if (!isLocked(elementsById.get(el.id))) continue;
+			const bounds = shiftedBounds(el, shifts.get(el.id));
+			if (!contains(bounds, point[0], point[1])) continue;
+			const area = bounds[2] * bounds[3];
+			if (!best || area < best.area) best = { id: el.id, area };
+		}
+		return best?.id ?? null;
+	};
+
+	const reportCursor = (point: [number, number] | null) => {
+		if (!onCursor) return;
+		cursorPoint.current = point;
+		if (cursorFrame.current !== null) return;
+		cursorFrame.current = window.requestAnimationFrame(() => {
+			cursorFrame.current = null;
+			onCursor(cursorPoint.current);
+		});
+	};
 
 	// ---------------------------------------------------------------- pointer
 
@@ -302,7 +395,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		const v = viewRef.current;
 		if (event.button === 1 || spaceDown || exact) {
 			event.preventDefault();
-			interaction.current = { mode: "pan", sx: event.clientX, sy: event.clientY, ox: v.x, oy: v.y, moved: false, clearOnClick: false };
+			interaction.current = { mode: "pan", sx: event.clientX, sy: event.clientY, ox: v.x, oy: v.y, moved: false };
 			return;
 		}
 		if (event.button !== 0) return;
@@ -310,16 +403,29 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		const handle = (event.target as Element).closest("[data-handle]")?.getAttribute("data-handle") as Handle | null;
 		if (handle && selection.length === 1) {
 			const el = elementsById.get(selection[0]);
-			if (el) {
-				interaction.current = { mode: "resize", id: el.id, type: el.type, handle, start: point, geom: geometryOf(el), title: Boolean((el.title ?? "").trim()) };
+			if (el && !isLocked(el) && !hidden.has(el.id)) {
+				const layoutEl = visible.find((item) => item.id === el.id);
+				interaction.current = {
+					mode: "resize",
+					id: el.id,
+					type: el.type,
+					handle,
+					start: point,
+					geom: geometryOf(el),
+					title: Boolean((el.title ?? "").trim()),
+					bounds: layoutEl ? shiftedBounds(layoutEl, shifts.get(el.id)) : null,
+					others: snapTargets(new Set([el.id])),
+				};
 				return;
 			}
 		}
+		// Shift or Ctrl at the click adds or removes; Ctrl held during a drag moves freely.
+		const additive = event.shiftKey || event.ctrlKey || event.metaKey;
 		const hit = hitTest(point);
 		if (hit) {
 			let ids = selection;
 			let narrowTo: string | null = null;
-			if (event.shiftKey) {
+			if (additive) {
 				ids = selection.includes(hit) ? selection.filter((id) => id !== hit) : [...selection, hit];
 				props.onSelect(ids);
 				if (!ids.includes(hit)) return;
@@ -329,24 +435,30 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			} else if (selection.length > 1) {
 				narrowTo = hit;
 			}
-			const el = visible.find((item) => item.id === hit);
-			if (!el) return;
-			const others = visible.filter((item) => !ids.includes(item.id)).map((item) => shiftedBounds(item, shifts.get(item.id)));
-			const group = unionRect(visible.filter((item) => ids.includes(item.id)).map((item) => shiftedBounds(item, shifts.get(item.id)))) ?? el.bounds;
-			interaction.current = { mode: "move", ids, start: point, startBounds: group, others, moved: false, narrowTo };
+			// Locked elements in the selection stay where they are.
+			const movers = ids.filter((id) => !isLocked(elementsById.get(id)));
+			const moving = new Set(movers);
+			const hitEl = visible.find((item) => item.id === hit);
+			if (!hitEl) return;
+			const group = unionRect(visible.filter((item) => moving.has(item.id)).map((item) => shiftedBounds(item, shifts.get(item.id)))) ?? hitEl.bounds;
+			interaction.current = { mode: "move", ids: movers, start: point, startBounds: group, others: snapTargets(moving), moved: false, narrowTo };
 			return;
 		}
-		interaction.current = { mode: "marquee", start: point, base: event.shiftKey ? selection : [] };
-		if (!event.shiftKey && selection.length) props.onSelect([]);
+		interaction.current = { mode: "marquee", start: point, base: additive ? selection : [] };
+		if (!additive && selection.length) props.onSelect([]);
 	};
 
 	const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
 		const state = interaction.current;
 		const v = viewRef.current;
+		if (state?.mode !== "pan") reportCursor(toMm(event.clientX, event.clientY));
 		if (!state) {
 			if (exact || spaceDown) return;
-			const id = hitTest(toMm(event.clientX, event.clientY));
+			const point = toMm(event.clientX, event.clientY);
+			const id = hitTest(point);
 			if (id !== hover) setHover(id);
+			const locked = id ? null : lockedAt(point);
+			if (locked !== lockHover) setLockHover(locked);
 			return;
 		}
 		if (state.mode === "pan") {
@@ -357,27 +469,42 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			return;
 		}
 		const point = toMm(event.clientX, event.clientY);
+		const free = event.ctrlKey || event.metaKey || event.altKey;
+		const smart = props.snap && !free;
+		const threshold = SNAP_PX / v.scale;
+		const pageSize: [number, number] = [page.width, page.height];
 		if (state.mode === "move") {
 			let dx = point[0] - state.start[0];
 			let dy = point[1] - state.start[1];
 			if (!state.moved && Math.hypot(dx * v.scale, dy * v.scale) < 3) return;
 			state.moved = true;
-			let guides: GuideLine[] = [];
-			if (event.altKey) {
+			// Shift keeps the move horizontal or vertical.
+			const lockY = event.shiftKey && Math.abs(dx) > Math.abs(dy);
+			const lockX = event.shiftKey && !lockY;
+			if (lockY) dy = 0;
+			if (lockX) dx = 0;
+			let found: GuideLine[] = [];
+			if (free) {
 				dx = Number(dx.toFixed(2));
 				dy = Number(dy.toFixed(2));
 			} else {
-				const snapped = smartSnap(state.startBounds, dx, dy, state.others, page, 6 / v.scale);
-				dx = snapped.dx;
-				dy = snapped.dy;
-				guides = snapped.guides;
+				const [bx, by, bw, bh] = state.startBounds;
+				let snappedX = false;
+				let snappedY = false;
+				if (smart) {
+					const result = snapRect([bx + dx, by + dy, bw, bh], state.others, pageSize, threshold, { x: lockX ? [] : [0, 0.5, 1], y: lockY ? [] : [0, 0.5, 1] });
+					snappedX = result.guides.some((guide) => guide.axis === "x");
+					snappedY = result.guides.some((guide) => guide.axis === "y");
+					dx += result.dx;
+					dy += result.dy;
+					found = result.guides;
+				}
+				// No guide close by: keep to the 0.5 mm grid.
+				if (!snappedX && !lockX) dx = snapValue(bx + dx) - bx;
+				if (!snappedY && !lockY) dy = snapValue(by + dy) - by;
 			}
-			if (event.shiftKey) {
-				if (Math.abs(dx) > Math.abs(dy)) dy = 0;
-				else dx = 0;
-				guides = [];
-			}
-			setDrag({ ids: state.ids, dx, dy, guides });
+			setDrag({ ids: state.ids, dx, dy });
+			setGuides(found);
 			const [bx, by] = state.startBounds;
 			setLive({ rect: null, line: null, label: `X ${fmt(bx + dx)}  Y ${fmt(by + dy)} mm` });
 			return;
@@ -385,32 +512,82 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		if (state.mode === "resize") {
 			const dx = point[0] - state.start[0];
 			const dy = point[1] - state.start[1];
-			const snap = !event.altKey;
 			const off = state.title ? TITLE_OFFSET : 0;
+			let found: GuideLine[] = [];
 			if (state.type === "line") {
 				let { x, y, x2, y2 } = state.geom;
-				const s = (value: number) => (snap ? snapValue(value) : Number(value.toFixed(2)));
-				if (state.handle === "p1") {
-					x = s(state.geom.x + dx);
-					y = s(state.geom.y + dy);
-					if (event.shiftKey) Math.abs(x - x2) > Math.abs(y - y2) ? (y = y2) : (x = x2);
-				} else {
-					x2 = s(state.geom.x2 + dx);
-					y2 = s(state.geom.y2 + dy);
-					if (event.shiftKey) Math.abs(x2 - x) > Math.abs(y2 - y) ? (y2 = y) : (x2 = x);
+				const first = state.handle === "p1";
+				const raw: [number, number] = first ? [state.geom.x + dx, state.geom.y + dy] : [state.geom.x2 + dx, state.geom.y2 + dy];
+				const other: [number, number] = first ? [x2, y2] : [x, y];
+				const s = (value: number) => (free ? Number(value.toFixed(2)) : snapValue(value));
+				let px = s(raw[0]);
+				let py = s(raw[1]);
+				let straight: "x" | "y" | null = null;
+				if (event.shiftKey) {
+					if (Math.abs(px - other[0]) > Math.abs(py - other[1])) {
+						py = other[1];
+						straight = "y";
+					} else {
+						px = other[0];
+						straight = "x";
+					}
 				}
+				if (smart) {
+					const result = snapRect([raw[0], raw[1], 0, 0], state.others, pageSize, threshold, { x: straight === "x" ? [] : [0], y: straight === "y" ? [] : [0] });
+					for (const guide of result.guides) {
+						if (guide.axis === "x") px = round3(raw[0] + result.dx);
+						else py = round3(raw[1] + result.dy);
+					}
+					found = result.guides;
+				}
+				if (first) [x, y] = [px, py];
+				else [x2, y2] = [px, py];
 				props.onGeometryLive(state.id, { x, y, x2, y2 });
 				setLive({ rect: null, line: [x, y, x2, y2], label: `${fmt(Math.hypot(x2 - x, y2 - y))} mm` });
 			} else if (state.type === "qr") {
-				const next = resizeQr({ x: state.geom.x, y: state.geom.y, size: state.geom.size }, state.handle, dx, dy, snap);
+				const next = resizeQr({ x: state.geom.x, y: state.geom.y, size: state.geom.size }, state.handle, dx, dy, !free);
 				const outer = next.size + state.geom.quiet * 2;
 				props.onGeometryLive(state.id, next);
 				setLive({ rect: [next.x, next.y, outer, outer + off], line: null, label: `${fmt(next.size)} mm` });
 			} else {
-				const next = resizeGeometry({ x: state.geom.x, y: state.geom.y, w: state.geom.w, h: state.geom.h }, state.handle, dx, dy, snap);
+				const start = { x: state.geom.x, y: state.geom.y, w: state.geom.w, h: state.geom.h };
+				const next = resizeGeometry(start, state.handle, dx, dy, !free);
+				if (smart && state.bounds) {
+					// The bounds can be larger than x/y/w/h (heading band): snap the edges as drawn.
+					const [bx, by, bw, bh] = state.bounds;
+					const ox = bx - start.x;
+					const oy = by - start.y;
+					const ew = bw - start.w;
+					const eh = bh - start.h;
+					const h = state.handle;
+					const north = h.includes("n");
+					const result = snapRect([next.x + ox, next.y + oy, next.w + ew, next.h + eh], state.others, pageSize, threshold, {
+						x: h.includes("w") ? [0] : h.includes("e") ? [1] : [],
+						y: north ? [0] : h.includes("s") ? [1] : [],
+					});
+					const candidate = { ...next };
+					if (result.dx) {
+						if (h.includes("e")) candidate.w += result.dx;
+						else {
+							candidate.x += result.dx;
+							candidate.w -= result.dx;
+						}
+					}
+					if (result.dy) {
+						if (north) {
+							candidate.y += result.dy;
+							candidate.h -= result.dy;
+						} else candidate.h += result.dy;
+					}
+					if (candidate.w >= 2 && candidate.h >= 2) {
+						Object.assign(next, { x: round3(candidate.x), y: round3(candidate.y), w: round3(candidate.w), h: round3(candidate.h) });
+						found = result.guides;
+					}
+				}
 				props.onGeometryLive(state.id, next);
 				setLive({ rect: [next.x, next.y, next.w, next.h + off], line: null, label: `${fmt(next.w)} × ${fmt(next.h)} mm` });
 			}
+			setGuides(found);
 			return;
 		}
 		if (state.mode === "marquee") {
@@ -426,6 +603,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		const state = interaction.current;
 		interaction.current = null;
 		containerRef.current?.releasePointerCapture?.(event.pointerId);
+		setGuides([]);
 		if (!state) return;
 		if (state.mode === "move") {
 			const moved = dragRef.current;
@@ -439,7 +617,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		} else if (state.mode === "marquee") {
 			const area = marqueeRef.current;
 			if (area) {
-				const ids = visible.filter((el) => intersects(shiftedBounds(el, shifts.get(el.id)), area, 0)).map((el) => el.id);
+				const ids = pickable.filter((el) => intersects(shiftedBounds(el, shifts.get(el.id)), area, 0)).map((el) => el.id);
 				props.onSelect(Array.from(new Set([...state.base, ...ids])));
 			}
 			setMarquee(null);
@@ -459,6 +637,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		event.preventDefault();
 		event.dataTransfer.dropEffect = "copy";
 		if (!dropActive) setDropActive(true);
+		reportCursor(toMm(event.clientX, event.clientY));
 	};
 	const onDrop = (event: React.DragEvent) => {
 		setDropActive(false);
@@ -474,15 +653,17 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	const px = (value: number) => value / s;
 	const selectedEls = visible.filter((el) => selection.includes(el.id));
 	const single = selection.length === 1 ? elementsById.get(selection[0]) : undefined;
+	const singleLocked = isLocked(single);
 	const singleLayout = single ? visible.find((el) => el.id === single.id) : undefined;
-	const handles = single && !exact ? handlesFor(single.type) : [];
+	const handles = single && singleLayout && !singleLocked && !exact ? handlesFor(single.type) : [];
 	const selectionBox = live?.rect ?? (selectedEls.length ? unionRect(selectedEls.map(boundsOf)) : null);
-	const hoverTarget = (hoverId ?? hover) && !selection.includes((hoverId ?? hover) as string) ? visible.find((el) => el.id === (hoverId ?? hover)) : undefined;
-	const marqueeHits = marquee ? visible.filter((el) => intersects(shiftedBounds(el, shifts.get(el.id)), marquee, 0)) : [];
+	const hoverKey = hoverId ?? hover;
+	const hoverTarget = hoverKey && !selection.includes(hoverKey) && !isLocked(elementsById.get(hoverKey)) ? visible.find((el) => el.id === hoverKey) : undefined;
+	const marqueeHits = marquee ? pickable.filter((el) => intersects(shiftedBounds(el, shifts.get(el.id)), marquee, 0)) : [];
+	// Padlocks only where they help: locked elements that are selected, hovered in Layers, or under the pointer.
+	const lockedShown = visible.filter((el) => isLocked(elementsById.get(el.id)) && (selection.includes(el.id) || el.id === hoverId || (el.id === lockHover && !interaction.current)));
 	const keepOut = useMemo(() => markerKeepOut(design, page, schema.markerClearance ?? 3), [design, page, schema.markerClearance]);
-	const margin = Number(design.page.margin) || 0;
 	const cursor = interaction.current?.mode === "pan" || spaceDown ? (interaction.current ? "grabbing" : "grab") : exact ? "grab" : hover ? "move" : "default";
-	const zoomPercent = Math.round((s / PX_PER_MM) * 100);
 
 	const labelPos = (() => {
 		if (!live) return null;
@@ -512,10 +693,19 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 				onPointerMove={onPointerMove}
 				onPointerUp={onPointerUp}
 				onPointerCancel={onPointerUp}
-				onPointerLeave={() => !interaction.current && hover && setHover(null)}
+				onPointerLeave={() => {
+					if (interaction.current) return;
+					if (hover) setHover(null);
+					if (lockHover) setLockHover(null);
+					reportCursor(null);
+				}}
 				onDoubleClick={onDoubleClick}
 				onDragOver={onDragOver}
-				onDragLeave={(event) => event.currentTarget === event.target && setDropActive(false)}
+				onDragLeave={(event) => {
+					if (event.currentTarget !== event.target) return;
+					setDropActive(false);
+					reportCursor(null);
+				}}
 				onDrop={onDrop}
 				aria-label="Sheet canvas"
 				role="application"
@@ -545,14 +735,14 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 										const dx = (shift?.[0] ?? 0) + (extra?.[0] ?? 0);
 										const dy = (shift?.[1] ?? 0) + (extra?.[1] ?? 0);
 										return (
-											<g key={el.id} transform={dx || dy ? `translate(${dx} ${dy})` : undefined} className={extra ? "dz-dragging" : undefined}>
+											<g key={el.id} data-el={el.id} transform={dx || dy ? `translate(${dx} ${dy})` : undefined} className={extra ? "dz-dragging" : undefined}>
 												<ElementArt el={el} palette={layout.palette} code={codes.get(el.id)} />
 											</g>
 										);
 									})}
 							</>
 						)}
-	
+
 						{!exact && (
 							<g className="dz-ui">
 								{visible.map((el) => {
@@ -582,16 +772,20 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 								{selection.length > 1 &&
 									selectedEls.map((el) => {
 										const [x, y, w, h] = boundsOf(el);
-										return <rect key={el.id} className="dz-selection-item" x={x - px(1.5)} y={y - px(1.5)} width={w + px(3)} height={h + px(3)} strokeWidth={px(1)} />;
+										return <rect key={el.id} className={`dz-selection-item ${isLocked(elementsById.get(el.id)) ? "locked" : ""}`} x={x - px(1.5)} y={y - px(1.5)} width={w + px(3)} height={h + px(3)} strokeWidth={px(1)} strokeDasharray={isLocked(elementsById.get(el.id)) ? `${px(2)} ${px(3)}` : undefined} />;
 									})}
 								{selectionBox && single?.type !== "line" && (
-									<rect className="dz-selection" x={selectionBox[0] - px(3)} y={selectionBox[1] - px(3)} width={selectionBox[2] + px(6)} height={selectionBox[3] + px(6)} strokeWidth={px(1.5)} />
+									<rect className={`dz-selection ${singleLocked ? "locked" : ""}`} x={selectionBox[0] - px(3)} y={selectionBox[1] - px(3)} width={selectionBox[2] + px(6)} height={selectionBox[3] + px(6)} strokeWidth={px(1.5)} strokeDasharray={singleLocked ? `${px(3)} ${px(3)}` : undefined} />
 								)}
 								{lineHandles && (
 									<>
-										<line className="dz-selection-line" x1={lineHandles[0]} y1={lineHandles[1]} x2={lineHandles[2]} y2={lineHandles[3]} strokeWidth={px(1.5)} />
-										<circle data-handle="p1" className="dz-handle round" cx={lineHandles[0]} cy={lineHandles[1]} r={px(5)} strokeWidth={px(1.5)} />
-										<circle data-handle="p2" className="dz-handle round" cx={lineHandles[2]} cy={lineHandles[3]} r={px(5)} strokeWidth={px(1.5)} />
+										<line className={`dz-selection-line ${singleLocked ? "locked" : ""}`} x1={lineHandles[0]} y1={lineHandles[1]} x2={lineHandles[2]} y2={lineHandles[3]} strokeWidth={px(1.5)} />
+										{!singleLocked && (
+											<>
+												<circle data-handle="p1" className="dz-handle round" cx={lineHandles[0]} cy={lineHandles[1]} r={px(5)} strokeWidth={px(1.5)} />
+												<circle data-handle="p2" className="dz-handle round" cx={lineHandles[2]} cy={lineHandles[3]} r={px(5)} strokeWidth={px(1.5)} />
+											</>
+										)}
 									</>
 								)}
 								{selectionBox &&
@@ -604,7 +798,16 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 										const size = px(8);
 										return <rect key={handle} data-handle={handle} className={`dz-handle h-${handle}`} x={hx - size / 2} y={hy - size / 2} width={size} height={size} rx={px(2)} strokeWidth={px(1.5)} />;
 									})}
-								{drag?.guides.map((guide, index) =>
+								{lockedShown.map((el) => {
+									const [x, y, w, h] = boundsOf(el);
+									return (
+										<g key={`lock-${el.id}`}>
+											{!selection.includes(el.id) && <rect className="dz-locked-hover" x={x - px(2)} y={y - px(2)} width={w + px(4)} height={h + px(4)} rx={px(2)} strokeWidth={px(1)} strokeDasharray={`${px(3)} ${px(3)}`} />}
+											<LockBadge x={x + px(10)} y={y + px(10)} unit={px(1)} />
+										</g>
+									);
+								})}
+								{guides.map((guide, index) =>
 									guide.axis === "x" ? (
 										<line key={index} className="dz-snap" x1={guide.at} x2={guide.at} y1={guide.from - px(8)} y2={guide.to + px(8)} strokeWidth={px(1)} />
 									) : (
@@ -647,25 +850,6 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 					<span className="truncate">{layoutState.error}</span>
 				</div>
 			)}
-
-			<div className="viewer-controls dz-overlay-ui" onPointerDown={(event) => event.stopPropagation()}>
-				<IconButton label="Zoom out (Ctrl -)" size="sm" onClick={() => zoomBy(1 / 1.25)}>
-					<MagnifyingGlassMinus size={15} />
-				</IconButton>
-				<button type="button" className="viewer-zoom num dz-zoom-btn" onClick={fit} title="Fit page (Ctrl 0)">
-					{zoomPercent}%
-				</button>
-				<IconButton label="Zoom in (Ctrl +)" size="sm" onClick={() => zoomBy(1.25)}>
-					<MagnifyingGlassPlus size={15} />
-				</IconButton>
-				<IconButton label="Fit page (Ctrl 0)" size="sm" onClick={fit}>
-					<CornersOut size={15} />
-				</IconButton>
-				<span className="dz-controls-sep" aria-hidden />
-				<IconButton label={showGuides ? "Hide guides" : "Show margin and marker guides"} size="sm" active={showGuides} onClick={props.onToggleGuides}>
-					<Ruler size={15} />
-				</IconButton>
-			</div>
 		</div>
 	);
 });

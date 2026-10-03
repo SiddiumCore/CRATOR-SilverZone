@@ -10,7 +10,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { CheckCircle, Info, Minus, Plus, WarningCircle, X, XCircle } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CheckCircle, Info, Minus, Plus, WarningCircle, X, XCircle } from "@phosphor-icons/react";
+import { createPortal } from "react-dom";
 import { useApp } from "../lib/store";
 
 type Size = "sm" | "md" | "lg";
@@ -127,7 +128,7 @@ export function Segmented<T extends string>({ value, onChange, options, size, ar
 	);
 }
 
-export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, ariaLabel, decimals = 0 }: { value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number; ariaLabel?: string; decimals?: number }) {
+export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, ariaLabel, decimals = 0, disabled }: { value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number; ariaLabel?: string; decimals?: number; disabled?: boolean }) {
 	const [text, setText] = useState(String(value));
 	useEffect(() => setText(String(value)), [value]);
 	const clamp = (next: number) => Math.min(max, Math.max(min, Number(next.toFixed(decimals))));
@@ -146,13 +147,14 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 		setText(String(next));
 	};
 	return (
-		<div className="number-input">
-			<button type="button" aria-label="Decrease" onClick={() => onChange(clamp(value - step))} disabled={value <= min}>
+		<div className={`number-input ${disabled ? "disabled" : ""}`}>
+			<button type="button" aria-label="Decrease" onClick={() => onChange(clamp(value - step))} disabled={disabled || value <= min}>
 				<Minus size={12} weight="bold" />
 			</button>
 			<input
 				aria-label={ariaLabel}
 				value={text}
+				disabled={disabled}
 				inputMode="decimal"
 				onChange={(event) => setText(event.target.value)}
 				onBlur={(event) => commit(event.target.value)}
@@ -168,7 +170,7 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 					}
 				}}
 			/>
-			<button type="button" aria-label="Increase" onClick={() => onChange(clamp(value + step))} disabled={value >= max}>
+			<button type="button" aria-label="Increase" onClick={() => onChange(clamp(value + step))} disabled={disabled || value >= max}>
 				<Plus size={12} weight="bold" />
 			</button>
 		</div>
@@ -394,6 +396,18 @@ export function ToastStack() {
 							<div className="toast-title">{toast.title}</div>
 							{toast.body && <div className="toast-body">{toast.body}</div>}
 						</div>
+						{toast.action && (
+							<button
+								type="button"
+								className="btn sm toast-action"
+								onClick={() => {
+									toast.action?.onClick();
+									dismissToast(toast.id);
+								}}
+							>
+								{toast.action.label}
+							</button>
+						)}
 						<IconButton label="Dismiss" size="sm" onClick={() => dismissToast(toast.id)}>
 							<X size={13} />
 						</IconButton>
@@ -406,29 +420,64 @@ export function ToastStack() {
 
 // ------------------------------------------------------------------- menus
 
+/**
+ * Dropdown menu. The list is rendered in a portal with fixed coordinates, so a
+ * card, table cell or scrolling panel with overflow hidden never cuts it off.
+ * It opens below the trigger (or above when there is no room), aligned to the
+ * trigger's right or left edge, and stays inside the window.
+ */
 export function Menu({ trigger, children, align = "right" }: { trigger: (props: { onClick: () => void; "aria-expanded": boolean }) => ReactNode; children: (close: () => void) => ReactNode; align?: "left" | "right" }) {
 	const [open, setOpen] = useState(false);
-	const [upward, setUpward] = useState(false);
+	const [position, setPosition] = useState<{ left: number; top: number; upward: boolean } | null>(null);
 	const ref = useRef<HTMLDivElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
-	// Open upwards when the menu would run off the bottom of the window.
 	useLayoutEffect(() => {
 		if (!open) {
-			setUpward(false);
+			setPosition(null);
 			return;
 		}
-		const menu = menuRef.current;
-		const anchor = ref.current;
-		if (!menu || !anchor) return;
-		const below = window.innerHeight - anchor.getBoundingClientRect().bottom;
-		setUpward(below < menu.offsetHeight + 12 && anchor.getBoundingClientRect().top > menu.offsetHeight + 12);
-	}, [open]);
+		const place = () => {
+			const menu = menuRef.current;
+			const anchor = ref.current?.getBoundingClientRect();
+			if (!menu || !anchor) return;
+			const width = menu.offsetWidth;
+			const height = menu.offsetHeight;
+			const upward = window.innerHeight - anchor.bottom < height + 12 && anchor.top > height + 12;
+			const left = Math.min(Math.max(8, align === "right" ? anchor.right - width : anchor.left), window.innerWidth - width - 8);
+			const top = Math.min(Math.max(8, upward ? anchor.top - 4 - height : anchor.bottom + 4), window.innerHeight - height - 8);
+			setPosition({ left, top, upward });
+		};
+		place();
+		// Follow the trigger when a panel scrolls or the window resizes.
+		window.addEventListener("resize", place);
+		window.addEventListener("scroll", place, true);
+		return () => {
+			window.removeEventListener("resize", place);
+			window.removeEventListener("scroll", place, true);
+		};
+	}, [open, align]);
 	useEffect(() => {
 		if (!open) return;
 		const onDown = (event: MouseEvent) => {
-			if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+			const target = event.target as Node;
+			if (ref.current?.contains(target) || menuRef.current?.contains(target)) return;
+			setOpen(false);
 		};
-		const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Escape") {
+				setOpen(false);
+				return;
+			}
+			// Arrow keys move between the items once focus is inside the menu.
+			const menu = menuRef.current;
+			if (!menu || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
+			const items = Array.from(menu.querySelectorAll<HTMLElement>("button:not(:disabled), a[href]"));
+			if (!items.length) return;
+			event.preventDefault();
+			const index = items.indexOf(document.activeElement as HTMLElement);
+			const next = index < 0 ? (event.key === "ArrowDown" ? 0 : items.length - 1) : (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+			items[next].focus();
+		};
 		document.addEventListener("mousedown", onDown);
 		document.addEventListener("keydown", onKey);
 		return () => {
@@ -439,21 +488,46 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 	return (
 		<div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
 			{trigger({ onClick: () => setOpen((value) => !value), "aria-expanded": open })}
-			{open && (
-				<div
-					ref={menuRef}
-					className="menu"
-					role="menu"
-					style={{
-						...(upward ? { bottom: "calc(100% + 4px)" } : { top: "calc(100% + 4px)" }),
-						[align]: 0,
-						transformOrigin: `${upward ? "bottom" : "top"} ${align === "right" ? "right" : "left"}`,
-					}}
-				>
-					{children(() => setOpen(false))}
-				</div>
-			)}
+			{open &&
+				createPortal(
+					<div
+						ref={menuRef}
+						className="menu"
+						role="menu"
+						style={{
+							position: "fixed",
+							left: position?.left ?? -9999,
+							top: position?.top ?? -9999,
+							visibility: position ? "visible" : "hidden",
+							transformOrigin: `${position?.upward ? "bottom" : "top"} ${align === "right" ? "right" : "left"}`,
+						}}
+					>
+						{children(() => setOpen(false))}
+					</div>,
+					document.body,
+				)}
 		</div>
+	);
+}
+
+/**
+ * "Use defaults": puts the values of one form or panel back to their defaults.
+ * Disabled (with a tooltip saying so) when nothing differs from the defaults.
+ */
+export function DefaultsButton({ onClick, isDefault, disabled, disabledReason, label = "Use defaults", what }: { onClick: () => void; isDefault?: boolean; disabled?: boolean; disabledReason?: string; label?: string; what?: string }) {
+	const off = Boolean(isDefault || disabled);
+	return (
+		<button
+			type="button"
+			className="defaults-btn"
+			onClick={onClick}
+			disabled={off}
+			data-tip={disabled ? (disabledReason ?? "Not available right now") : isDefault ? "Already using the defaults" : label}
+			data-tip-desc={off ? undefined : `Puts ${what ?? "these settings"} back to their default values.`}
+		>
+			<ArrowCounterClockwise size={13} weight="bold" />
+			<span>{label}</span>
+		</button>
 	);
 }
 

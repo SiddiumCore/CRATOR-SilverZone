@@ -162,7 +162,7 @@ def assemble_values(
                 issues.append(issue(zone["name"], "unread"))
         elif zone["kind"] == "icr":
             values[zone["name"]] = str(result.get("v", ""))
-            if result.get("low"):
+            if result.get("low") and zone.get("flagUnclear", True):
                 issues.append(issue(zone["name"], "icr_low"))
             elif zone.get("required") and not result.get("v"):
                 issues.append(issue(zone["name"], "blank"))

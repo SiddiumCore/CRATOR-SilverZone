@@ -1,38 +1,101 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowArcLeft,
 	ArrowArcRight,
+	ArrowsHorizontal,
+	ArrowsVertical,
 	Barcode,
 	CalendarBlank,
 	CaretLeft,
 	CheckSquare,
+	Copy,
+	CornersOut,
 	Cursor,
+	Eye,
+	EyeSlash,
 	Flask,
 	FloppyDisk,
 	GridFour,
+	Hand,
 	Hash,
 	IdentificationCard,
 	Image as ImageIcon,
+	Keyboard,
 	ListNumbers,
+	Lock,
+	LockSimpleOpen,
 	MagicWand,
+	Magnet,
+	MagnifyingGlassMinus,
+	MagnifyingGlassPlus,
 	NumberSquareOne,
 	QrCode,
 	RadioButton,
 	Signature,
 	TextAa,
 	Textbox,
+	Trash,
 	UploadSimple,
 	Warning,
 } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
-import { alignDraft, autodetectPage, draftPageUrl, draftReferenceUrl, proposeField, saveDraftTemplate, snapZone, uploadDocument, type AlignMode, type AlignResult, type DraftInfo, type Proposal } from "../api/drawer";
+import {
+	alignDraft,
+	autodetectPage,
+	draftPageUrl,
+	draftReferenceFullUrl,
+	draftReferenceUrl,
+	proposeField,
+	saveDraftTemplate,
+	snapZone,
+	templateReferenceFullUrl,
+	uploadDocument,
+	type AlignMode,
+	type AlignResult,
+	type DraftInfo,
+	type Proposal,
+} from "../api/drawer";
 import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
 import { TestDialog } from "../components/TestDialog";
+import { useLeaveGuard } from "../lib/leaveGuard";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
-import { Button, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
-import { useLeaveGuard } from "../lib/leaveGuard";
-import { EditorCanvas, type Selection } from "./EditorCanvas";
+import { Button, DefaultsButton, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
+import { LayerRow, PanelSplit, scrollLayerIntoView, ShortcutsDialog, ToolRail, unionBox, useStoredState, type RailSection, type ShortcutGroup } from "../ui/workspace";
+import { EditorCanvas, type CanvasApi } from "./EditorCanvas";
+import {
+	ALIGN_COMMANDS,
+	FieldInspector,
+	fieldDefaultsPatch,
+	fieldIsDefault,
+	MultiInspector,
+	TemplateSettings,
+	ZoneInspector,
+	zoneDefaultsPatch,
+	zoneIsDefault,
+	type AlignEdge,
+} from "./Inspector";
+import {
+	blankDocument,
+	clampInto,
+	clampRect,
+	FIELD_TOOLS,
+	fieldBounds,
+	fieldCount,
+	fieldSummary,
+	fitFieldToRect,
+	kindDefaults,
+	newId,
+	nextQuestionNumber,
+	readingOrder,
+	refKey,
+	renameAutoZones,
+	ZONE_TOOLS,
+	zoneLimits,
+	type ItemRef,
+	type Rect,
+	type ToolKind,
+} from "./model";
 
 /** Share of the smaller rectangle covered by the intersection of two [x, y, w, h] rectangles. */
 function overlapShare(a: [number, number, number, number], b: [number, number, number, number]): number {
@@ -46,27 +109,20 @@ function overlapShare(a: [number, number, number, number], b: [number, number, n
 function sameDocument(a: TemplateDocument, b: TemplateDocument): boolean {
 	return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
-import { FieldInspector, TemplateSettings, ZoneInspector } from "./Inspector";
-import {
-	blankDocument,
-	clampRect,
-	FIELD_TOOLS,
-	fieldBounds,
-	fieldSummary,
-	fitFieldToRect,
-	generateLabels,
-	kindDefaults,
-	newId,
-	nextQuestionNumber,
-	readingOrder,
-	renameAutoZones,
-	ZONE_TOOLS,
-	type Rect,
-	type ToolKind,
-} from "./model";
+
+/** Resolves true when an image loads (used to fall back when a template has no surrounding scan). */
+function imageLoads(url: string): Promise<boolean> {
+	return new Promise((resolve) => {
+		const image = new Image();
+		image.onload = () => resolve(true);
+		image.onerror = () => resolve(false);
+		image.src = url;
+	});
+}
 
 const TOOL_ICONS: Record<string, JSX.Element> = {
 	select: <Cursor size={18} />,
+	hand: <Hand size={18} />,
 	mcq: <ListNumbers size={18} />,
 	id: <IdentificationCard size={18} />,
 	alpha: <TextAa size={18} />,
@@ -75,6 +131,8 @@ const TOOL_ICONS: Record<string, JSX.Element> = {
 	matrix: <GridFour size={18} />,
 	numeric: <Hash size={18} />,
 	truefalse: <CheckSquare size={18} />,
+	grid: <GridFour size={18} />,
+	integer: <Hash size={18} />,
 	barcode: <Barcode size={18} />,
 	qr: <QrCode size={18} />,
 	icr: <NumberSquareOne size={18} />,
@@ -108,6 +166,66 @@ const DEFAULT_NAMES: Record<FieldKind, string> = {
 	grid: "Grid",
 };
 
+const ZONE_LABEL: Record<ZoneKind, string> = Object.fromEntries(ZONE_TOOLS.map((tool) => [tool.kind, tool.label])) as Record<ZoneKind, string>;
+
+const SHORTCUTS: ShortcutGroup[] = [
+	{
+		title: "Tools",
+		items: [
+			{ keys: ["V"], label: "Select and move" },
+			{ keys: ["H", "Space"], label: "Hand: move around the sheet (hold Space)" },
+			...FIELD_TOOLS.map((tool) => ({ keys: [tool.key.toUpperCase()], label: tool.label })),
+			...ZONE_TOOLS.map((tool) => ({ keys: [tool.key.toUpperCase()], label: tool.label })),
+			{ keys: ["Esc"], label: "Back to Select, or clear the selection" },
+		],
+	},
+	{
+		title: "Selection",
+		items: [
+			{ keys: ["Shift+Click", "Ctrl+Click"], label: "Add or remove an item" },
+			{ keys: ["Drag"], label: "On empty space: select everything the box touches" },
+			{ keys: ["Ctrl+A"], label: "Select all (except locked and hidden)" },
+			{ keys: ["Arrows"], label: "Nudge 1 px" },
+			{ keys: ["Shift+Arrows"], label: "Nudge 10 px" },
+			{ keys: ["Shift+Drag"], label: "Move straight across or down" },
+			{ keys: ["Ctrl+Drag"], label: "Move without snapping to guides" },
+		],
+	},
+	{
+		title: "Edit",
+		items: [
+			{ keys: ["Ctrl+Z"], label: "Undo" },
+			{ keys: ["Ctrl+Shift+Z", "Ctrl+Y"], label: "Redo" },
+			{ keys: ["Ctrl+C"], label: "Copy" },
+			{ keys: ["Ctrl+V"], label: "Paste" },
+			{ keys: ["Ctrl+D"], label: "Duplicate" },
+			{ keys: ["Del"], label: "Delete" },
+			{ keys: ["Ctrl+/"], label: "Lock or unlock in place" },
+			{ keys: ["Ctrl+S"], label: "Save" },
+		],
+	},
+	{
+		title: "Arrange",
+		items: [
+			...ALIGN_COMMANDS.map((command) => ({ keys: [command.keys], label: command.label })),
+			{ keys: ["Alt+Shift+H"], label: "Distribute horizontally" },
+			{ keys: ["Alt+Shift+V"], label: "Distribute vertically" },
+		],
+	},
+	{
+		title: "View",
+		items: [
+			{ keys: ["Ctrl+="], label: "Zoom in" },
+			{ keys: ["Ctrl+-"], label: "Zoom out" },
+			{ keys: ["Ctrl+0"], label: "Fit the sheet" },
+			{ keys: ["Shift+0", "Ctrl+1"], label: "Actual size (100%)" },
+			{ keys: ["Ctrl+Wheel"], label: "Zoom at the pointer" },
+			{ keys: ["Wheel", "Space+Drag"], label: "Move around the sheet" },
+			{ keys: ["?"], label: "This list" },
+		],
+	},
+];
+
 type History = { past: TemplateDocument[]; future: TemplateDocument[] };
 
 export function DrawerEditor({ templateId }: { templateId: string | null }) {
@@ -119,7 +237,6 @@ export function DrawerEditor({ templateId }: { templateId: string | null }) {
 // ------------------------------------------------------------- upload step
 
 function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult) => void }) {
-	const { toast } = useApp();
 	const [info, setInfo] = useState<DraftInfo | null>(null);
 	const [page, setPage] = useState(0);
 	const [mode, setMode] = useState<AlignMode>("markers");
@@ -291,44 +408,88 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 function Editor({ templateId, draft }: { templateId: string | null; draft: { info: DraftInfo; align: AlignResult } | null }) {
 	const { toast } = useApp();
 	const confirm = useConfirm();
-	const [document, setDocument] = useState<TemplateDocument | null>(null);
-	const [imageUrl, setImageUrl] = useState<string | null>(null);
-	const [history, setHistory] = useState<History>({ past: [], future: [] });
-	const [selection, setSelection] = useState<Selection>(null);
+	const [document, setDocumentState] = useState<TemplateDocument | null>(null);
+	const docRef = useRef<TemplateDocument | null>(null);
+	const setDocument = useCallback((next: TemplateDocument) => {
+		docRef.current = next;
+		setDocumentState(next);
+	}, []);
+	const [history, setHistoryState] = useState<History>({ past: [], future: [] });
+	const historyRef = useRef(history);
+	const setHistory = useCallback((next: History) => {
+		historyRef.current = next;
+		setHistoryState(next);
+	}, []);
+	const lastCommit = useRef<{ key: string | null; time: number }>({ key: null, time: 0 });
+	const [image, setImage] = useState<{ url: string; rect: Rect | null } | null>(null);
+	const [selection, setSelection] = useState<ItemRef[]>([]);
+	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
+	const [hoverKey, setHoverKey] = useState<string | null>(null);
 	const [tool, setTool] = useState<ToolKind>("select");
 	const [busyRect, setBusyRect] = useState<Rect | null>(null);
-	const [dirty, setDirty] = useState(false);
+	// The template as last saved (null for a new drawing): "Unsaved" means the
+	// document differs from it, so undoing back to the saved state is "Saved" again.
+	const [savedJson, setSavedJson] = useState<string | null>(null);
+	const dirty = useMemo(() => Boolean(document) && (savedJson === null || JSON.stringify(document) !== savedJson), [document, savedJson]);
 	const [saving, setSaving] = useState(false);
 	const [validation, setValidation] = useState<{ ok: boolean; error?: string; columns?: string[]; questions?: number } | null>(null);
 	const [symbologies, setSymbologies] = useState<Record<string, string>>({ any: "Any common barcode" });
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
+	const [shortcutsOpen, setShortcutsOpen] = useState(false);
 	const [detecting, setDetecting] = useState(false);
 	const [redetecting, setRedetecting] = useState(false);
 	const [snapping, setSnapping] = useState(false);
 	const [readOnly, setReadOnly] = useState(false);
+	const readOnlyRef = useRef(false);
+	readOnlyRef.current = readOnly;
+	const [zoom, setZoom] = useState(0.5);
+	const [cursor, setCursor] = useState<[number, number] | null>(null);
+	const [railExpanded, setRailExpanded] = useStoredState("crator-drawer-rail-expanded", true);
+	const [snapOn, setSnapOn] = useStoredState("crator-drawer-snap", true);
+	const canvas = useRef<CanvasApi>(null);
+	const dragStart = useRef<TemplateDocument | null>(null);
+	const clipboard = useRef<{ fields: BubbleField[]; zones: Zone[] }>({ fields: [], zones: [] });
+	const anchor = useRef<ItemRef | null>(null);
 	const source = useMemo(() => ({ templateId, draftId: draft?.info.draftId ?? null }), [templateId, draft]);
 
 	useEffect(() => {
+		let cancelled = false;
 		getMeta()
-			.then((meta) => setSymbologies(meta.symbologies))
+			.then((meta) => !cancelled && setSymbologies(meta.symbologies))
 			.catch(() => void 0);
 		if (templateId) {
 			getTemplate(templateId)
-				.then((response) => {
+				.then(async (response) => {
+					if (cancelled) return;
 					setDocument(response.document);
+					setSavedJson(JSON.stringify(response.document));
 					setReadOnly(response.summary.builtin);
-					setImageUrl(response.summary.hasReference ? referenceUrl(templateId, response.summary.updated) : null);
+					const frameUrl = response.summary.hasReference ? referenceUrl(templateId, response.summary.updated) : null;
+					const full = response.document.crator.referenceFull;
+					if (full?.rect) {
+						const fullUrl = templateReferenceFullUrl(templateId, response.summary.updated);
+						const ok = await imageLoads(fullUrl);
+						if (cancelled) return;
+						if (ok) {
+							setImage({ url: fullUrl, rect: full.rect });
+							return;
+						}
+					}
+					setImage(frameUrl ? { url: frameUrl, rect: null } : null);
 				})
-				.catch((error) => setLoadError(errorMessage(error)));
+				.catch((error) => !cancelled && setLoadError(errorMessage(error)));
 		} else if (draft) {
 			const blank = blankDocument(draft.align.pageDimensions, { markerRatio: draft.align.markerRatio, processing: draft.align.processing, name: draft.info.name.replace(/\.[^.]+$/, "") });
 			if (draft.align.preProcessors) blank.preProcessors = draft.align.preProcessors;
 			setDocument(blank);
-			setImageUrl(draftReferenceUrl(draft.info.draftId, draft.align.version));
-			setDirty(true);
+			const rect = draft.align.referenceRect ?? null;
+			setImage(rect ? { url: draftReferenceFullUrl(draft.info.draftId, draft.align.version), rect } : { url: draftReferenceUrl(draft.info.draftId, draft.align.version), rect: null });
 		}
-	}, [templateId, draft]);
+		return () => {
+			cancelled = true;
+		};
+	}, [templateId, draft, setDocument]);
 
 	// Live validation (debounced).
 	useEffect(() => {
@@ -343,48 +504,334 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const { leave: leaveTo, allowNext } = useLeaveGuard(dirty, "Leave without saving?", "Your changes to this template will be lost.");
 
+	// ------------------------------------------------------------- history
+
 	const commit = useCallback(
-		(next: TemplateDocument, previous?: TemplateDocument) => {
-			if (readOnly) return; // built-ins are read-only: no edits, no "unsaved" state
-			const before = previous ?? document!;
-			if (sameDocument(next, before)) return; // one undo step per real change
-			setHistory((current) => ({ past: [...current.past.slice(-80), before], future: [] }));
+		(next: TemplateDocument, options: { coalesce?: string } = {}) => {
+			if (readOnlyRef.current) return; // built-ins are read-only: no edits, no "unsaved" state
+			const before = docRef.current;
+			if (!before || sameDocument(next, before)) return; // one undo step per real change
+			const now = Date.now();
+			// A run of edits to one control (typing a name) is one undo step.
+			const merge = Boolean(options.coalesce) && lastCommit.current.key === options.coalesce && now - lastCommit.current.time < 1500;
+			const current = historyRef.current;
+			setHistory(merge ? { past: current.past, future: [] } : { past: [...current.past.slice(-100), before], future: [] });
+			lastCommit.current = { key: options.coalesce ?? null, time: now };
 			setDocument(next);
-			setDirty(true);
 		},
-		[document, readOnly],
+		[setDocument, setHistory],
 	);
 
 	const update = useCallback(
-		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], record = true) => {
-			if (!document || readOnly) return;
-			const next = { ...document, crator: mutator(document.crator) };
-			if (record) commit(next);
-			else setDocument(next);
+		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], options: { coalesce?: string } = {}) => {
+			const current = docRef.current;
+			if (!current || readOnlyRef.current) return;
+			commit({ ...current, crator: mutator(current.crator) }, options);
 		},
-		[document, commit, readOnly],
+		[commit],
 	);
 
-	const undo = () => {
-		if (!history.past.length || !document) return;
-		const previous = history.past[history.past.length - 1];
-		setHistory({ past: history.past.slice(0, -1), future: [document, ...history.future] });
-		setDocument(previous);
-		setDirty(true);
-	};
-	const redo = () => {
-		if (!history.future.length || !document) return;
-		const next = history.future[0];
-		setHistory({ past: [...history.past, document], future: history.future.slice(1) });
-		setDocument(next);
-		setDirty(true);
-	};
+	const undo = useCallback(() => {
+		const { past, future } = historyRef.current;
+		const current = docRef.current;
+		if (!past.length || !current) return;
+		setHistory({ past: past.slice(0, -1), future: [current, ...future] });
+		lastCommit.current = { key: null, time: 0 };
+		setDocument(past[past.length - 1]);
+	}, [setDocument, setHistory]);
+
+	const redo = useCallback(() => {
+		const { past, future } = historyRef.current;
+		const current = docRef.current;
+		if (!future.length || !current) return;
+		setHistory({ past: [...past, current], future: future.slice(1) });
+		lastCommit.current = { key: null, time: 0 };
+		setDocument(future[0]);
+	}, [setDocument, setHistory]);
+
+	// ------------------------------------------------------------- derived
 
 	const page = (document?.pageDimensions ?? [1240, 1754]) as [number, number];
 	const fields = document?.crator.fields ?? [];
 	const zones = document?.crator.zones ?? [];
-	const selectedField = selection?.type === "field" ? fields.find((item) => item.id === selection.id) ?? null : null;
-	const selectedZone = selection?.type === "zone" ? zones.find((item) => item.id === selection.id) ?? null : null;
+	const limits = useMemo(() => zoneLimits(page, image?.rect ?? null), [page, image?.rect]);
+	const fieldById = useMemo(() => new Map(fields.map((item) => [item.id, item])), [fields]);
+	const zoneById = useMemo(() => new Map(zones.map((item) => [item.id, item])), [zones]);
+	const itemOf = useCallback((ref: ItemRef): BubbleField | Zone | undefined => (ref.type === "field" ? fieldById.get(ref.id) : zoneById.get(ref.id)), [fieldById, zoneById]);
+	const boundsOf = useCallback((ref: ItemRef): Rect | null => {
+		if (ref.type === "field") {
+			const field = fieldById.get(ref.id);
+			return field ? fieldBounds(field) : null;
+		}
+		return zoneById.get(ref.id)?.rect ?? null;
+	}, [fieldById, zoneById]);
+	const isLocked = useCallback((ref: ItemRef) => Boolean(itemOf(ref)?.locked), [itemOf]);
+	const selected = useMemo(() => selection.filter((ref) => itemOf(ref)), [selection, itemOf]);
+	const movable = useMemo(() => selected.filter((ref) => !isLocked(ref)), [selected, isLocked]);
+	const singleField = selected.length === 1 && selected[0].type === "field" ? fieldById.get(selected[0].id) ?? null : null;
+	const singleZone = selected.length === 1 && selected[0].type === "zone" ? zoneById.get(selected[0].id) ?? null : null;
+
+	// Undo or delete can remove selected items: keep the selection to what exists.
+	useEffect(() => {
+		if (selected.length !== selection.length) setSelection(selected);
+	}, [selected, selection.length]);
+
+	// The layers list follows a selection made on the page.
+	const lastSelectedKey = selected.length ? refKey(selected[selected.length - 1]) : null;
+	useEffect(() => scrollLayerIntoView(lastSelectedKey), [lastSelectedKey]);
+
+	// ------------------------------------------------------------- geometry edits
+
+	/** Move items by (dx, dy) as one group, kept inside the frame (fields) or the zone area. */
+	const translate = useCallback(
+		(base: TemplateDocument, refs: ItemRef[], dx: number, dy: number): TemplateDocument => {
+			const keys = new Set(refs.map(refKey));
+			let minX = -Infinity;
+			let maxX = Infinity;
+			let minY = -Infinity;
+			let maxY = Infinity;
+			const bound = (rect: Rect, area: Rect) => {
+				minX = Math.max(minX, area[0] - rect[0]);
+				maxX = Math.min(maxX, area[0] + area[2] - (rect[0] + rect[2]) - 1);
+				minY = Math.max(minY, area[1] - rect[1]);
+				maxY = Math.min(maxY, area[1] + area[3] - (rect[1] + rect[3]) - 1);
+			};
+			const frame: Rect = [0, 0, base.pageDimensions[0], base.pageDimensions[1]];
+			for (const field of base.crator.fields) if (keys.has(`field:${field.id}`)) bound(fieldBounds(field), frame);
+			for (const zone of base.crator.zones) if (keys.has(`zone:${zone.id}`)) bound(zone.rect, limits);
+			const clampAxis = (value: number, low: number, high: number) => (low > high ? 0 : Math.round(Math.min(high, Math.max(low, value))));
+			const ox = clampAxis(dx, minX, maxX);
+			const oy = clampAxis(dy, minY, maxY);
+			if (!ox && !oy) return base;
+			return {
+				...base,
+				crator: {
+					...base.crator,
+					fields: base.crator.fields.map((field) => (keys.has(`field:${field.id}`) ? { ...field, origin: [field.origin[0] + ox, field.origin[1] + oy] as [number, number] } : field)),
+					zones: base.crator.zones.map((zone) => (keys.has(`zone:${zone.id}`) ? { ...zone, rect: [zone.rect[0] + ox, zone.rect[1] + oy, zone.rect[2], zone.rect[3]] as Zone["rect"] } : zone)),
+				},
+			};
+		},
+		[limits],
+	);
+
+	const reshape = useCallback(
+		(base: TemplateDocument, ref: ItemRef, rect: Rect): TemplateDocument => {
+			if (ref.type === "field") return { ...base, crator: { ...base.crator, fields: base.crator.fields.map((field) => (field.id === ref.id ? fitFieldToRect(field, clampRect(rect, page)) : field)) } };
+			return { ...base, crator: { ...base.crator, zones: base.crator.zones.map((zone) => (zone.id === ref.id ? { ...zone, rect: clampInto(rect, limits) } : zone)) } };
+		},
+		[page, limits],
+	);
+
+	/** End of a drag: the pre-drag state is the undo point; auto-named zones follow their new position. */
+	const finishDrag = useCallback(() => {
+		const before = dragStart.current;
+		dragStart.current = null;
+		const current = docRef.current;
+		if (!before || !current) return;
+		const renamed = { ...current, crator: { ...current.crator, zones: renameAutoZones(current.crator.zones) } };
+		setDocument(renamed);
+		if (sameDocument(renamed, before)) return; // a click on a handle, a nudge against the page edge
+		const h = historyRef.current;
+		setHistory({ past: [...h.past.slice(-100), before], future: [] });
+		lastCommit.current = { key: null, time: 0 };
+	}, [setDocument, setHistory]);
+
+	const onMove = useCallback(
+		(refs: ItemRef[], dx: number, dy: number, done: boolean) => {
+			if (readOnlyRef.current) return;
+			if (done) return finishDrag();
+			const base = dragStart.current ?? (dragStart.current = docRef.current);
+			if (base) setDocument(translate(base, refs, dx, dy));
+		},
+		[finishDrag, setDocument, translate],
+	);
+
+	const onResize = useCallback(
+		(ref: ItemRef, rect: Rect, done: boolean) => {
+			if (readOnlyRef.current) return;
+			if (done) return finishDrag();
+			const base = dragStart.current ?? (dragStart.current = docRef.current);
+			if (base) setDocument(reshape(base, ref, rect));
+		},
+		[finishDrag, reshape, setDocument],
+	);
+
+	const nudge = (dx: number, dy: number) => {
+		const current = docRef.current;
+		if (!current || !movable.length) return;
+		commit(translate(current, movable, dx, dy), { coalesce: `nudge:${movable.map(refKey).join(",")}` });
+	};
+
+	const arrange = (edge: AlignEdge) => {
+		const current = docRef.current;
+		if (!current || movable.length < 2) return;
+		const rects = movable.map((ref) => boundsOf(ref)!);
+		const group = unionBox(rects)!;
+		let next = current;
+		movable.forEach((ref, index) => {
+			const rect = rects[index];
+			let dx = 0;
+			let dy = 0;
+			if (edge === "left") dx = group[0] - rect[0];
+			if (edge === "right") dx = group[0] + group[2] - (rect[0] + rect[2]);
+			if (edge === "center") dx = group[0] + group[2] / 2 - (rect[0] + rect[2] / 2);
+			if (edge === "top") dy = group[1] - rect[1];
+			if (edge === "bottom") dy = group[1] + group[3] - (rect[1] + rect[3]);
+			if (edge === "middle") dy = group[1] + group[3] / 2 - (rect[1] + rect[3] / 2);
+			if (dx || dy) next = translate(next, [ref], dx, dy);
+		});
+		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } });
+	};
+
+	const distribute = (axis: "x" | "y") => {
+		const current = docRef.current;
+		if (!current || movable.length < 3) return;
+		const i = axis === "x" ? 0 : 1;
+		const entries = movable.map((ref) => [ref, boundsOf(ref)!] as const).sort((a, b) => a[1][i] - b[1][i]);
+		const first = entries[0][1];
+		const last = entries[entries.length - 1][1];
+		const total = entries.reduce((sum, [, rect]) => sum + rect[i + 2], 0);
+		const gap = (last[i] + last[i + 2] - first[i] - total) / (entries.length - 1);
+		let cursorAt = first[i];
+		let next = current;
+		for (const [ref, rect] of entries) {
+			const delta = cursorAt - rect[i];
+			if (Math.round(delta)) next = translate(next, [ref], axis === "x" ? delta : 0, axis === "y" ? delta : 0);
+			cursorAt += rect[i + 2] + gap;
+		}
+		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } });
+	};
+
+	const matchSize = (dimension: "width" | "height") => {
+		const current = docRef.current;
+		if (!current || movable.length < 2) return;
+		const reference = boundsOf(movable[0])!;
+		let next = current;
+		for (const ref of movable.slice(1)) {
+			const rect = boundsOf(ref)!;
+			const target: Rect = dimension === "width" ? [rect[0], rect[1], reference[2], rect[3]] : [rect[0], rect[1], rect[2], reference[3]];
+			next = reshape(next, ref, target);
+		}
+		commit(next);
+	};
+
+	const setLocked = (refs: ItemRef[], locked: boolean) => {
+		const keys = new Set(refs.map(refKey));
+		const apply = <T extends { id: string; locked?: boolean }>(item: T, type: string): T => {
+			if (!keys.has(`${type}:${item.id}`)) return item;
+			const next = { ...item };
+			if (locked) next.locked = true;
+			else delete next.locked;
+			return next;
+		};
+		update((meta) => ({ ...meta, fields: meta.fields.map((field) => apply(field, "field")), zones: meta.zones.map((zone) => apply(zone, "zone")) }));
+	};
+
+	const toggleLock = (refs: ItemRef[] = selected) => {
+		if (!refs.length) return;
+		const lock = refs.some((ref) => !isLocked(ref));
+		setLocked(refs, lock);
+		toast("info", lock ? `Locked ${refs.length === 1 ? "in place" : `${refs.length} items`}` : `Unlocked ${refs.length === 1 ? "" : `${refs.length} items`}`.trim(), lock ? "Clicks on the page now pass through to the items beneath. Unlock from the layers list or press Ctrl+/." : undefined);
+	};
+
+	const toggleHidden = (refs: ItemRef[]) => {
+		if (!refs.length) return;
+		setHidden((current) => {
+			const next = new Set(current);
+			const hide = refs.some((ref) => !current.has(refKey(ref)));
+			for (const ref of refs) {
+				if (hide) next.add(refKey(ref));
+				else next.delete(refKey(ref));
+			}
+			return next;
+		});
+	};
+
+	const removeItems = (refs: ItemRef[]) => {
+		const deletable = refs.filter((ref) => !isLocked(ref));
+		const kept = refs.length - deletable.length;
+		if (!deletable.length) {
+			toast("info", refs.length === 1 ? "This item is locked" : "These items are locked", "Unlock first to delete (Ctrl+/).");
+			return;
+		}
+		const keys = new Set(deletable.map(refKey));
+		update((meta) => ({ ...meta, fields: meta.fields.filter((item) => !keys.has(`field:${item.id}`)), zones: renameAutoZones(meta.zones.filter((item) => !keys.has(`zone:${item.id}`))) }));
+		setSelection((current) => current.filter((ref) => !keys.has(refKey(ref))));
+		if (kept) toast("info", `${kept} locked item${kept === 1 ? " was" : "s were"} kept`, "Unlock to delete.");
+	};
+
+	/** Copies of fields and zones beside the originals, with fresh ids, unique names and continued question numbers. */
+	const cloneItems = (sourceFields: BubbleField[], sourceZones: Zone[]) => {
+		const current = docRef.current;
+		if (!current || readOnlyRef.current || (!sourceFields.length && !sourceZones.length)) return;
+		const rects = [...sourceFields.map((field) => fieldBounds(field)), ...sourceZones.map((zone) => zone.rect)];
+		const group = unionBox(rects)!;
+		const [pw, ph] = current.pageDimensions;
+		const offset: [number, number] = group[0] + group[2] * 2 + 20 < pw ? [group[2] + 20, 0] : group[1] + group[3] * 2 + 20 < ph ? [0, group[3] + 20] : [20, 20];
+		const taken = new Set([...current.crator.fields.map((item) => item.name.toLowerCase()), ...current.crator.zones.map((item) => item.name.toLowerCase())]);
+		const unique = (base: string) => {
+			let name = base;
+			let counter = 2;
+			while (taken.has(name.toLowerCase())) name = `${base} ${counter++}`;
+			taken.add(name.toLowerCase());
+			return name;
+		};
+		const usedLabels = new Set(current.crator.fields.filter((item) => !item.join && Array.isArray(item.labels)).flatMap((item) => item.labels as string[]));
+		let nextQ = nextQuestionNumber(current.crator.fields);
+		const newFields: BubbleField[] = sourceFields.map((original) => {
+			const copy: BubbleField = JSON.parse(JSON.stringify(original));
+			copy.id = newId("f");
+			delete copy.locked;
+			const [x, y, w, h] = fieldBounds(copy);
+			const [cx, cy] = clampRect([x + offset[0], y + offset[1], w, h], current.pageDimensions);
+			copy.origin = [cx, cy];
+			if (copy.join) {
+				copy.name = unique(original.name.replace(/ copy( \d+)?$/, "") + " copy");
+				copy.join = { ...copy.join, column: copy.name };
+			} else if (!Array.isArray(copy.labels) && copy.role === "question") {
+				const count = fieldCount(copy);
+				copy.labels = { ...(copy.labels ?? { prefix: "Q", start: 1 }), start: nextQ };
+				copy.name = unique(count > 1 ? `Questions ${nextQ}-${nextQ + count - 1}` : `Question ${nextQ}`);
+				nextQ += count;
+			} else {
+				copy.name = unique(original.name.replace(/ copy( \d+)?$/, "") + " copy");
+				if (Array.isArray(copy.labels)) {
+					copy.labels = copy.labels.map((label) => {
+						let fresh = `${label}_2`;
+						let counter = 3;
+						while (usedLabels.has(fresh)) fresh = `${label}_${counter++}`;
+						usedLabels.add(fresh);
+						return fresh;
+					});
+				}
+			}
+			return copy;
+		});
+		const newZones: Zone[] = sourceZones.map((original) => {
+			const copy: Zone & { autoName?: boolean } = JSON.parse(JSON.stringify(original));
+			copy.id = newId("z");
+			delete copy.locked;
+			delete copy.value;
+			copy.rect = clampInto([original.rect[0] + offset[0], original.rect[1] + offset[1], original.rect[2], original.rect[3]], limits);
+			if (!(original as Zone & { autoName?: boolean }).autoName) {
+				copy.name = unique(`${original.name}_copy`);
+				if (copy.kind === "handwriting" && (copy.outputs?.length ?? 0) <= 1) copy.outputs = [{ name: copy.name, hint: copy.outputs?.[0]?.hint ?? "" }];
+			}
+			return copy;
+		});
+		commit({ ...current, crator: { ...current.crator, fields: [...current.crator.fields, ...newFields], zones: renameAutoZones([...current.crator.zones, ...newZones]) } });
+		setSelection([...newFields.map((field) => ({ type: "field" as const, id: field.id })), ...newZones.map((zone) => ({ type: "zone" as const, id: zone.id }))]);
+	};
+
+	const duplicateItems = (refs: ItemRef[] = selected) => {
+		cloneItems(
+			refs.filter((ref) => ref.type === "field").map((ref) => fieldById.get(ref.id)!).filter(Boolean),
+			refs.filter((ref) => ref.type === "zone").map((ref) => zoneById.get(ref.id)!).filter(Boolean),
+		);
+	};
+
+	// ------------------------------------------------------------- add items
 
 	const addFieldFromProposal = (proposal: Proposal | null, kind: FieldKind, rect: Rect) => {
 		const defaults = kindDefaults(kind);
@@ -431,14 +878,19 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			else if (Array.isArray(field.labels) && field.labels.length === 1) field.labels = [unique];
 		}
 		update((meta) => ({ ...meta, fields: [...meta.fields, field] }));
-		setSelection({ type: "field", id: field.id });
+		setSelection([{ type: "field", id: field.id }]);
 	};
 
 	const onDraw = async (rawRect: Rect) => {
 		if (!document || readOnly) return;
-		const rect = clampRect(rawRect, page);
 		if ((FIELD_TOOLS as Array<{ kind: string }>).some((item) => item.kind === tool)) {
 			const kind = tool as FieldKind;
+			// Bubble blocks are read in the marker frame; most of the box must be inside it.
+			if (overlapShare(rawRect, [0, 0, page[0], page[1]]) < 0.5) {
+				toast("info", "Bubble blocks go inside the marker frame", "Draw them within the dashed outline. Barcodes, ICR boxes and handwriting may sit outside it.");
+				return;
+			}
+			const rect = clampRect(rawRect, page);
 			setBusyRect(rect);
 			try {
 				const proposal = await proposeField({ ...source, rect, kind, startLabel: nextQuestionNumber(fields) });
@@ -453,29 +905,26 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			return;
 		}
 		const kind = tool as ZoneKind;
+		const rect = clampInto(rawRect, limits);
 		const zone: Zone & { autoName?: boolean } = { id: newId("z"), kind, name: kind, rect, autoName: true, ...(kind === "icr" ? { boxes: 10, charset: "digits" } : {}), ...(kind === "handwriting" ? { engine: "gemini", outputs: [] } : {}), ...(kind === "barcode" ? { symbology: "any" } : {}) };
 		update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }));
-		setSelection({ type: "zone", id: zone.id });
+		setSelection([{ type: "zone", id: zone.id }]);
 		if (kind === "barcode" || kind === "qr" || kind === "icr") {
 			setSnapping(true);
 			setBusyRect(rect);
 			try {
 				const snapped = await snapZone({ ...source, rect, kind });
-				setDocument((current) =>
-					current
-						? {
-								...current,
-								crator: {
-									...current.crator,
-									zones: renameAutoZones(
-										current.crator.zones.map((item) =>
-											item.id === zone.id ? { ...item, rect: snapped.rect ?? item.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) } : item,
-										),
-									),
-								},
-							}
-						: current,
-				);
+				// The snap result belongs to the zone just drawn; merge it into the drawing step.
+				const current = docRef.current;
+				if (current) {
+					setDocument({
+						...current,
+						crator: {
+							...current.crator,
+							zones: renameAutoZones(current.crator.zones.map((item) => (item.id === zone.id ? { ...item, rect: snapped.rect ?? item.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) } : item))),
+						},
+					});
+				}
 				if (kind !== "icr" && !snapped.value) toast("info", "No code read here yet", "That is fine for blank sheets. On filled sheets the code is read from each scan.");
 			} catch {
 				/* snapping is a convenience */
@@ -486,66 +935,26 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 	};
 
-	const onTransformItem = (target: NonNullable<Selection>, rawRect: Rect, record: boolean) => {
-		if (!document || readOnly) return;
-		const rect = clampRect(rawRect, page);
-		const mutate = (meta: TemplateDocument["crator"]) => {
-			if (target.type === "field") {
-				return { ...meta, fields: meta.fields.map((field) => (field.id === target.id ? fitFieldToRect(field, rect) : field)) };
-			}
-			return { ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === target.id ? { ...zone, rect } : zone))) };
-		};
-		if (record) {
-			// Record the pre-drag state as the undo point.
-			const before = dragStart.current ?? document;
-			const next = { ...document, crator: mutate(document.crator) };
-			dragStart.current = null;
-			setDocument(next);
-			if (sameDocument(next, before)) return; // a click on a handle, a nudge against the page edge
-			setHistory((current) => ({ past: [...current.past.slice(-80), before], future: [] }));
-			setDirty(true);
-		} else {
-			if (!dragStart.current) dragStart.current = document;
-			setDocument({ ...document, crator: mutate(document.crator) });
-		}
-	};
-	const dragStart = useRef<TemplateDocument | null>(null);
+	// ------------------------------------------------------------- inspector actions
 
-	const changeField = (patch: Partial<BubbleField>) => {
-		if (!selectedField) return;
-		update((meta) => ({ ...meta, fields: meta.fields.map((field) => (field.id === selectedField.id ? { ...field, ...patch } : field)) }));
+	const changeField = (patch: Partial<BubbleField>, coalesce?: string) => {
+		if (!singleField) return;
+		const id = singleField.id;
+		update((meta) => ({ ...meta, fields: meta.fields.map((field) => (field.id === id ? { ...field, ...patch } : field)) }), { coalesce: coalesce ? `field:${id}:${coalesce}` : undefined });
 	};
-	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }) => {
-		if (!selectedZone) return;
-		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === selectedZone.id ? { ...zone, ...patch } : zone))) }));
+	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => {
+		if (!singleZone) return;
+		const id = singleZone.id;
+		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? { ...zone, ...patch } : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined });
 	};
-	const removeSelection = () => {
-		if (!selection) return;
-		update((meta) => ({ ...meta, fields: meta.fields.filter((item) => item.id !== selection.id), zones: renameAutoZones(meta.zones.filter((item) => item.id !== selection.id)) }));
-		setSelection(null);
-	};
-	const duplicateField = () => {
-		if (!selectedField) return;
-		const [x, y, w, h] = fieldBounds(selectedField);
-		const copy: BubbleField = { ...JSON.parse(JSON.stringify(selectedField)), id: newId("f"), name: `${selectedField.name} copy` };
-		const [cx, cy] = clampRect([x + w + 20 < page[0] ? x + w + 20 : x, x + w + 20 < page[0] ? y : y + h + 20, w, h], page);
-		copy.origin = [cx, cy];
-		if (copy.join) copy.join = { ...copy.join, column: copy.name };
-		else if (!Array.isArray(copy.labels) && copy.role === "question") {
-			const count = copy.axis === "rows" ? copy.rows : copy.cols;
-			copy.labels = { ...(copy.labels ?? { prefix: "Q", start: 1 }), start: nextQuestionNumber(fields) };
-			copy.name = `Questions ${copy.labels.start}-${copy.labels.start + count - 1}`;
-		} else if (Array.isArray(copy.labels)) copy.labels = copy.labels.map((label) => `${label}_2`);
-		update((meta) => ({ ...meta, fields: [...meta.fields, copy] }));
-		setSelection({ type: "field", id: copy.id });
-	};
+
 	const redetect = async () => {
-		if (!selectedField) return;
+		if (!singleField) return;
 		setRedetecting(true);
-		const [x, y, w, h] = fieldBounds(selectedField);
-		const pad = Math.max(selectedField.bubble[0], 12);
+		const [x, y, w, h] = fieldBounds(singleField);
+		const pad = Math.max(singleField.bubble[0], 12);
 		try {
-			const proposal = await proposeField({ ...source, rect: clampRect([x - pad, y - pad, w + pad * 2, h + pad * 2], page), kind: selectedField.kind });
+			const proposal = await proposeField({ ...source, rect: clampRect([x - pad, y - pad, w + pad * 2, h + pad * 2], page), kind: singleField.kind });
 			changeField({ origin: proposal.origin, bubble: proposal.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap, rows: proposal.rows, cols: proposal.cols });
 		} catch (error) {
 			toast("error", "Could not snap", errorMessage(error));
@@ -553,13 +962,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			setRedetecting(false);
 		}
 	};
+
 	const snapSelectedZone = async () => {
 		// One read at a time: a second click while it runs is ignored.
-		if (!selectedZone || snapping) return;
+		if (!singleZone || snapping) return;
 		setSnapping(true);
 		try {
-			const snapped = await snapZone({ ...source, rect: selectedZone.rect, kind: selectedZone.kind });
-			changeZone({ rect: snapped.rect ?? selectedZone.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) });
+			const snapped = await snapZone({ ...source, rect: singleZone.rect, kind: singleZone.kind });
+			changeZone({ rect: snapped.rect ?? singleZone.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) });
 			if (snapped.value || snapped.boxes) toast("success", snapped.value ? `Read: ${snapped.value}` : `${snapped.boxes} box${snapped.boxes === 1 ? "" : "es"} found`);
 			else toast("info", "Nothing to read here", snapped.message ?? undefined);
 		} catch (error) {
@@ -604,8 +1014,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			update((meta) => ({ ...meta, fields: [...meta.fields, ...newFields], zones: renameAutoZones([...meta.zones, ...newZones]) }));
 			toast(
 				"success",
-				`Found ${newFields.length} bubble block${newFields.length === 1 ? "" : "s"} and ${newZones.length} code${newZones.length === 1 ? "" : "s"}`,
-				`${skipped ? `${skipped} already on the sheet were left as they are. ` : ""}Check names, types and question numbers in the list on the right.`,
+				`Found ${newFields.length} bubble block${newFields.length === 1 ? "" : "s"} and ${newZones.length} zone${newZones.length === 1 ? "" : "s"}`,
+				`${skipped ? `${skipped} already on the sheet were left as they are. ` : ""}Check names, types and question numbers in the layers list.`,
 			);
 		} catch (error) {
 			toast("error", "Auto-detect failed", errorMessage(error));
@@ -617,20 +1027,23 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const savingRef = useRef(false);
 	const save = async () => {
 		// One save at a time: repeated Ctrl+S must not create duplicate templates.
-		if (!document || savingRef.current) return;
+		const current = docRef.current;
+		if (!current || savingRef.current) return;
 		savingRef.current = true;
 		setSaving(true);
 		try {
-			const ordered = { ...document, crator: { ...document.crator, zones: renameAutoZones(document.crator.zones) } };
+			const ordered = { ...current, crator: { ...current.crator, zones: renameAutoZones(current.crator.zones) } };
 			if (!templateId && draft) {
 				const response = await saveDraftTemplate(ordered, draft.info.draftId);
-				setDirty(false);
+				setSavedJson(JSON.stringify(ordered));
 				toast("success", "Template saved", response.template.name);
 				allowNext();
 				navigate(`templates/edit/${response.template.id}`, undefined, true);
 			} else if (templateId) {
 				const response = await saveTemplate(ordered, templateId);
-				setDirty(false);
+				// Saved as ordered (auto-named zones by position); edits made while saving stay unsaved.
+				if (docRef.current === current) setDocument(ordered);
+				setSavedJson(JSON.stringify(ordered));
 				toast("success", "Template saved", response.template.name);
 			}
 		} catch (error) {
@@ -641,59 +1054,163 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 	};
 
-	// Keyboard shortcuts.
+	// ------------------------------------------------------------- selection helpers
+
+	const layers = useMemo(
+		() =>
+			readingOrder(
+				[
+					...fields.map((field) => ({ ref: { type: "field" as const, id: field.id }, rect: fieldBounds(field), name: field.name, detail: fieldSummary(field), kind: field.kind as string, locked: Boolean(field.locked) })),
+					...zones.map((zone) => ({ ref: { type: "zone" as const, id: zone.id }, rect: zone.rect, name: zone.name, detail: ZONE_LABEL[zone.kind] ?? zone.kind, kind: zone.kind as string, locked: Boolean(zone.locked) })),
+				],
+				(item) => item.rect,
+			),
+		[fields, zones],
+	);
+
+	const selectFromLayers = (ref: ItemRef, event: React.MouseEvent) => {
+		const key = refKey(ref);
+		if (event.shiftKey && anchor.current) {
+			const keys = layers.map((item) => refKey(item.ref));
+			const a = keys.indexOf(refKey(anchor.current));
+			const b = keys.indexOf(key);
+			if (a >= 0 && b >= 0) {
+				const [from, to] = a < b ? [a, b] : [b, a];
+				setSelection(layers.slice(from, to + 1).map((item) => item.ref));
+				return;
+			}
+		}
+		if (event.ctrlKey || event.metaKey) {
+			setSelection((current) => (current.some((item) => refKey(item) === key) ? current.filter((item) => refKey(item) !== key) : [...current, ref]));
+		} else setSelection([ref]);
+		anchor.current = ref;
+	};
+
+	const selectAll = () => setSelection(layers.filter((item) => !item.locked && !hidden.has(refKey(item.ref))).map((item) => item.ref));
+
+	const copySelection = () => {
+		clipboard.current = {
+			fields: selected.filter((ref) => ref.type === "field").map((ref) => JSON.parse(JSON.stringify(fieldById.get(ref.id)))),
+			zones: selected.filter((ref) => ref.type === "zone").map((ref) => JSON.parse(JSON.stringify(zoneById.get(ref.id)))),
+		};
+	};
+
+	// ------------------------------------------------------------- keyboard
+
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			// Keys pressed inside a dialog (Test, confirm) belong to the dialog.
+			// Keys pressed inside a dialog (Test, confirm, shortcuts) belong to the dialog.
 			if (window.document.querySelector(".dialog-backdrop")) return;
 			const target = event.target as HTMLElement;
-			const typing = Boolean(target.closest("input, textarea, select"));
+			const typing = Boolean(target.closest?.("input, textarea, select, [contenteditable]"));
 			const mod = event.ctrlKey || event.metaKey;
-			if (mod && event.key.toLowerCase() === "s") {
+			const key = event.key.toLowerCase();
+			if (mod && key === "s") {
 				event.preventDefault();
 				if (!readOnly) void save();
 				return;
 			}
 			if (typing) return;
-			if (mod && event.key.toLowerCase() === "z") {
+			// View
+			if (mod && (key === "=" || key === "+")) {
+				event.preventDefault();
+				canvas.current?.zoomBy(1.25);
+				return;
+			}
+			if (mod && (key === "-" || key === "_")) {
+				event.preventDefault();
+				canvas.current?.zoomBy(1 / 1.25);
+				return;
+			}
+			if (mod && key === "0") {
+				event.preventDefault();
+				canvas.current?.fit();
+				return;
+			}
+			// 100%: Ctrl+1 as in desktop tools, Shift+0 where the browser keeps Ctrl+1 for tabs.
+			if ((mod && key === "1") || (event.shiftKey && !mod && !event.altKey && event.code === "Digit0")) {
+				event.preventDefault();
+				canvas.current?.actual();
+				return;
+			}
+			// Edit
+			if (mod && key === "z") {
 				event.preventDefault();
 				if (event.shiftKey) redo();
 				else undo();
 				return;
 			}
-			if (mod && event.key.toLowerCase() === "y") {
+			if (mod && key === "y") {
 				event.preventDefault();
 				redo();
 				return;
 			}
-			if (mod && event.key.toLowerCase() === "d") {
+			if (mod && key === "a") {
 				event.preventDefault();
-				duplicateField();
+				selectAll();
+				return;
+			}
+			if (mod && key === "c") {
+				if (selected.length) copySelection();
+				return;
+			}
+			if (mod && key === "v") {
+				event.preventDefault();
+				cloneItems(clipboard.current.fields, clipboard.current.zones);
+				return;
+			}
+			if (mod && key === "d") {
+				event.preventDefault();
+				duplicateItems();
+				return;
+			}
+			if (mod && (key === "/" || event.code === "Slash")) {
+				event.preventDefault();
+				if (!readOnly) toggleLock();
+				return;
+			}
+			// Arrange (Alt + letter, by physical key so it works on every keyboard layout)
+			if (event.altKey && !mod) {
+				const align: Record<string, AlignEdge> = { KeyA: "left", KeyD: "right", KeyH: "center", KeyW: "top", KeyS: "bottom", KeyV: "middle" };
+				if (event.shiftKey && (event.code === "KeyH" || event.code === "KeyV")) {
+					event.preventDefault();
+					distribute(event.code === "KeyH" ? "x" : "y");
+					return;
+				}
+				if (align[event.code]) {
+					event.preventDefault();
+					arrange(align[event.code]);
+				}
+				return;
+			}
+			if (event.key === "?") {
+				event.preventDefault();
+				setShortcutsOpen(true);
 				return;
 			}
 			if (event.key === "Escape") {
-				setTool("select");
-				setSelection(null);
+				if (tool !== "select") setTool("select");
+				else setSelection([]);
 				return;
 			}
-			if ((event.key === "Delete" || event.key === "Backspace") && selection && !readOnly) {
+			if ((event.key === "Delete" || event.key === "Backspace") && selected.length && !readOnly) {
 				event.preventDefault();
-				removeSelection();
+				removeItems(selected);
 				return;
 			}
-			if (event.key.startsWith("Arrow") && selection && !readOnly) {
+			if (event.key.startsWith("Arrow") && selected.length && !readOnly) {
 				event.preventDefault();
 				const step = event.shiftKey ? 10 : 1;
-				const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
-				const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
-				const rect = selection.type === "field" ? (selectedField ? fieldBounds(selectedField) : null) : selectedZone?.rect ?? null;
-				if (rect) onTransformItem(selection, [rect[0] + dx, rect[1] + dy, rect[2], rect[3]], true);
+				nudge(event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0, event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0);
 				return;
 			}
 			if (mod || event.altKey) return;
-			if (event.key === "v") setTool("select");
-			const toolMatch = [...FIELD_TOOLS, ...ZONE_TOOLS].find((item) => item.key === event.key.toLowerCase());
-			if (toolMatch && !readOnly) setTool(toolMatch.kind);
+			if (key === "v") setTool("select");
+			else if (key === "h") setTool("hand");
+			else {
+				const match = [...FIELD_TOOLS, ...ZONE_TOOLS].find((item) => item.key === key);
+				if (match && !readOnly) setTool(match.kind);
+			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
@@ -718,22 +1235,271 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		);
 	}
 
-	const layers = readingOrder(
-		[...fields.map((field) => ({ type: "field" as const, id: field.id, rect: fieldBounds(field), name: field.name, detail: fieldSummary(field), kind: field.kind })), ...zones.map((zone) => ({ type: "zone" as const, id: zone.id, rect: zone.rect, name: zone.name, detail: zone.kind, kind: zone.kind }))],
-		(item) => item.rect,
+	// ------------------------------------------------------------- render pieces
+
+	const railSections: RailSection[] = [
+		{
+			id: "tools",
+			label: "Tools",
+			items: [
+				{ id: "select", label: "Select", icon: TOOL_ICONS.select, keys: "V", desc: "Click to select, drag to move. Drag on empty space to select an area; Shift+click adds.", active: tool === "select", onSelect: () => setTool("select") },
+				{ id: "hand", label: "Hand", icon: TOOL_ICONS.hand, keys: "H", desc: "Drag to move around the sheet. Hold Space for the hand while using any tool.", active: tool === "hand", onSelect: () => setTool("hand") },
+			],
+		},
+		{
+			id: "bubbles",
+			label: "Bubbles",
+			items: FIELD_TOOLS.map((item) => ({ id: item.kind, label: item.label, icon: TOOL_ICONS[item.kind], keys: item.key.toUpperCase(), desc: item.hint, active: tool === item.kind, disabled: readOnly, onSelect: () => setTool(item.kind) })),
+		},
+		{
+			id: "zones",
+			label: "Zones",
+			items: ZONE_TOOLS.map((item) => ({ id: item.kind, label: item.label, icon: TOOL_ICONS[item.kind], keys: item.key.toUpperCase(), desc: item.hint, active: tool === item.kind, disabled: readOnly, onSelect: () => setTool(item.kind) })),
+		},
+	];
+
+	const activeTool = [...FIELD_TOOLS, ...ZONE_TOOLS].find((item) => item.kind === tool);
+	const singleRect = selected.length === 1 ? boundsOf(selected[0]) : null;
+	const allSelectedLocked = selected.length > 0 && selected.every((ref) => isLocked(ref));
+	const allSelectedHidden = selected.length > 0 && selected.every((ref) => hidden.has(refKey(ref)));
+
+	const optionsBar = (
+		<div className="ws-options" role="toolbar" aria-label="Tool options">
+			{tool !== "select" && tool !== "hand" && activeTool ? (
+				<>
+					<span className="ws-options-tool">
+						{TOOL_ICONS[tool]} {activeTool.label}
+					</span>
+					<span className="ws-options-hint">Drag a box over the area on the sheet. {activeTool.hint} Esc to stop.</span>
+				</>
+			) : tool === "hand" ? (
+				<>
+					<span className="ws-options-tool">{TOOL_ICONS.hand} Hand</span>
+					<span className="ws-options-hint">Drag to move around the sheet. Ctrl+wheel to zoom. V for Select.</span>
+				</>
+			) : selected.length ? (
+				<>
+					<span className="ws-options-tool">
+						{selected.length === 1 ? (
+							<>
+								{TOOL_ICONS[(itemOf(selected[0]) as BubbleField)?.kind ?? (itemOf(selected[0]) as Zone)?.kind] ?? TOOL_ICONS.select} {(itemOf(selected[0]) as { name: string }).name}
+							</>
+						) : (
+							<>{selected.length} selected</>
+						)}
+					</span>
+					{singleRect && (
+						<span className="ws-options-group" aria-label="Position and size">
+							{(["X", "Y", "W", "H"] as const).map((label, index) => (
+								<OptionNumber
+									key={label}
+									label={label}
+									value={Math.round(singleRect[index])}
+									disabled={readOnly || isLocked(selected[0])}
+									onChange={(value) => {
+										const current = docRef.current;
+										if (!current) return;
+										const rect = [...singleRect] as Rect;
+										rect[index] = value;
+										commit(index < 2 ? translate(current, [selected[0]], rect[0] - singleRect[0], rect[1] - singleRect[1]) : reshape(current, selected[0], rect));
+									}}
+								/>
+							))}
+						</span>
+					)}
+					{selected.length > 1 && (
+						<span className="ws-options-group" aria-label="Align">
+							{ALIGN_COMMANDS.map((command) => (
+								<IconButton key={command.edge} size="sm" label={command.label} data-tip-key={command.keys} tipSide="bottom" onClick={() => arrange(command.edge)} disabled={readOnly || movable.length < 2}>
+									{command.icon}
+								</IconButton>
+							))}
+							<IconButton size="sm" label="Distribute horizontally" data-tip-key="Alt+Shift+H" tipSide="bottom" onClick={() => distribute("x")} disabled={readOnly || movable.length < 3}>
+								<ArrowsHorizontal size={16} />
+							</IconButton>
+							<IconButton size="sm" label="Distribute vertically" data-tip-key="Alt+Shift+V" tipSide="bottom" onClick={() => distribute("y")} disabled={readOnly || movable.length < 3}>
+								<ArrowsVertical size={16} />
+							</IconButton>
+						</span>
+					)}
+					<span className="ws-options-group">
+						<IconButton size="sm" label={allSelectedLocked ? "Unlock" : "Lock in place"} data-tip-key="Ctrl+/" tipSide="bottom" active={allSelectedLocked} onClick={() => toggleLock()} disabled={readOnly}>
+							{allSelectedLocked ? <Lock size={15} weight="fill" /> : <LockSimpleOpen size={15} />}
+						</IconButton>
+						<IconButton size="sm" label={allSelectedHidden ? "Show on the page" : "Hide on the page"} data-tip-desc="Only while editing: hidden items are still read and saved." tipSide="bottom" active={allSelectedHidden} onClick={() => toggleHidden(selected)}>
+							{allSelectedHidden ? <EyeSlash size={15} /> : <Eye size={15} />}
+						</IconButton>
+						<IconButton size="sm" label="Duplicate" data-tip-key="Ctrl+D" tipSide="bottom" onClick={() => duplicateItems()} disabled={readOnly}>
+							<Copy size={15} />
+						</IconButton>
+						<IconButton size="sm" label="Delete" data-tip-key="Del" tipSide="bottom" onClick={() => removeItems(selected)} disabled={readOnly || !movable.length}>
+							<Trash size={15} />
+						</IconButton>
+					</span>
+				</>
+			) : (
+				<>
+					<span className="ws-options-tool">{TOOL_ICONS.select} Select</span>
+					<span className="ws-options-hint">Click an item to select it · Shift+click to add · drag on empty space to select an area · Space+drag to move around</span>
+				</>
+			)}
+			<span className="ws-options-spacer" />
+			<span className="ws-options-group">
+				<IconButton size="sm" label={snapOn ? "Smart guides on" : "Smart guides off"} data-tip-desc="Snap edges and centres to other items and the page while moving, resizing and drawing. Hold Ctrl to move freely." tipSide="bottom" active={snapOn} aria-pressed={snapOn} onClick={() => setSnapOn(!snapOn)}>
+					<Magnet size={15} />
+				</IconButton>
+				<IconButton size="sm" label="Keyboard shortcuts" data-tip-key="?" tipSide="bottom" onClick={() => setShortcutsOpen(true)}>
+					<Keyboard size={15} />
+				</IconButton>
+			</span>
+		</div>
+	);
+
+	const statusBar = (
+		<div className="ws-status">
+			<span className="ws-status-pos">{cursor ? `x ${Math.round(cursor[0])}  y ${Math.round(cursor[1])} px` : `${page[0]} × ${page[1]} px`}</span>
+			<span className="ws-status-hint">
+				{selected.length
+					? `${selected.length} selected${movable.length < selected.length ? ` · ${selected.length - movable.length} locked` : ""} · arrows nudge · Ctrl+D duplicate · Del delete`
+					: `${fields.length} bubble block${fields.length === 1 ? "" : "s"} · ${zones.length} zone${zones.length === 1 ? "" : "s"}${image?.rect ? " · the dashed outline is the marker frame" : ""}`}
+			</span>
+			<span className="ws-zoom">
+				<IconButton size="sm" label="Zoom out" data-tip-key="Ctrl+-" onClick={() => canvas.current?.zoomBy(1 / 1.25)}>
+					<MagnifyingGlassMinus size={15} />
+				</IconButton>
+				<button type="button" className="ws-zoom-value" onClick={() => canvas.current?.actual()} data-tip="Actual size (100%)" data-tip-key="Shift+0">
+					{Math.round(zoom * 100)}%
+				</button>
+				<IconButton size="sm" label="Zoom in" data-tip-key="Ctrl+=" onClick={() => canvas.current?.zoomBy(1.25)}>
+					<MagnifyingGlassPlus size={15} />
+				</IconButton>
+				<IconButton size="sm" label="Fit the sheet" data-tip-key="Ctrl+0" onClick={() => canvas.current?.fit()}>
+					<CornersOut size={15} />
+				</IconButton>
+			</span>
+		</div>
+	);
+
+	let properties: ReactNode;
+	if (singleField) {
+		properties = (
+			<>
+				<div className="inspector-head">
+					<div className="inspector-head-row">
+						<div className="col" style={{ gap: 2 }}>
+							<h3>{singleField.name}</h3>
+							<span className="xsmall muted">{fieldSummary(singleField)}</span>
+						</div>
+						{!readOnly && <DefaultsButton isDefault={fieldIsDefault(singleField)} onClick={() => changeField(fieldDefaultsPatch(singleField))} what="this block's options (its type, position, size and names stay)" />}
+					</div>
+				</div>
+				<FieldInspector field={singleField} others={fields.filter((item) => item.id !== singleField.id)} onChange={changeField} onDelete={() => removeItems(selected)} onDuplicate={() => duplicateItems()} onRedetect={redetect} redetecting={redetecting} onToggleLock={() => toggleLock()} readOnly={readOnly} />
+			</>
+		);
+	} else if (singleZone) {
+		properties = (
+			<>
+				<div className="inspector-head">
+					<div className="inspector-head-row">
+						<div className="col" style={{ gap: 2 }}>
+							<h3>{singleZone.name}</h3>
+							<span className="xsmall muted">{ZONE_LABEL[singleZone.kind]}</span>
+						</div>
+						{!readOnly && <DefaultsButton isDefault={zoneIsDefault(singleZone)} onClick={() => changeZone(zoneDefaultsPatch(singleZone))} what="this zone's options (its position, size and name stay)" />}
+					</div>
+				</div>
+				<ZoneInspector zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly} />
+			</>
+		);
+	} else if (selected.length > 1) {
+		const fieldCountSel = selected.filter((ref) => ref.type === "field").length;
+		const zoneCountSel = selected.length - fieldCountSel;
+		properties = (
+			<>
+				<div className="inspector-head">
+					<h3>{selected.length} items selected</h3>
+				</div>
+				<MultiInspector
+					count={selected.length}
+					summary={[fieldCountSel ? `${fieldCountSel} bubble block${fieldCountSel === 1 ? "" : "s"}` : "", zoneCountSel ? `${zoneCountSel} zone${zoneCountSel === 1 ? "" : "s"}` : ""].filter(Boolean).join(" and ")}
+					movable={movable.length}
+					allLocked={allSelectedLocked}
+					onAlign={arrange}
+					onDistribute={distribute}
+					onMatch={matchSize}
+					onToggleLock={() => toggleLock()}
+					onDuplicate={() => duplicateItems()}
+					onDelete={() => removeItems(selected)}
+					readOnly={readOnly}
+				/>
+			</>
+		);
+	} else {
+		properties = (
+			<>
+				<div className="inspector-head">
+					<h3>Template</h3>
+					<span className="xsmall muted">Select an item on the sheet or in the layers to edit it.</span>
+				</div>
+				<TemplateSettings document={document} readOnly={readOnly} onChange={(patch, coalesce) => update((meta) => ({ ...meta, ...patch }), { coalesce: coalesce ? `template:${coalesce}` : undefined })} />
+			</>
+		);
+	}
+
+	const layersPanel = (
+		<>
+			<div className="ws-panel-head">
+				<h3>Layers</h3>
+				<span className="count">{layers.length}</span>
+				<span className="ws-options-spacer" />
+				{hidden.size > 0 && (
+					<Button size="sm" variant="ghost" icon={<Eye size={13} />} onClick={() => setHidden(new Set())}>
+						Show all
+					</Button>
+				)}
+			</div>
+			<div className="ws-panel-body">
+				{layers.length ? (
+					<div className="ws-layers" role="list">
+						{layers.map((layer) => {
+							const key = refKey(layer.ref);
+							return (
+								<LayerRow
+									key={key}
+									layerKey={key}
+									icon={TOOL_ICONS[layer.kind] ?? TOOL_ICONS.mcq}
+									name={layer.name}
+									detail={layer.detail}
+									selected={selected.some((ref) => refKey(ref) === key)}
+									locked={layer.locked}
+									hidden={hidden.has(key)}
+									onSelect={(event) => selectFromLayers(layer.ref, event)}
+									onToggleLock={() => (readOnly ? undefined : setLocked([layer.ref], !layer.locked))}
+									onToggleHidden={() => toggleHidden([layer.ref])}
+									onHover={(inside) => setHoverKey(inside ? key : null)}
+									onReveal={() => canvas.current?.reveal(layer.rect)}
+								/>
+							);
+						})}
+					</div>
+				) : (
+					<p className="ws-layers-empty">Pick a tool on the left and drag a box over the sheet, or use Auto-detect.</p>
+				)}
+			</div>
+		</>
 	);
 
 	return (
 		<div className="page full">
 			<div className="topbar">
 				<div className="topbar-title">
-					<IconButton label="Back to templates" onClick={leave}>
+					<IconButton label="Back to templates" tipSide="bottom" onClick={leave}>
 						<CaretLeft size={16} />
 					</IconButton>
 					<h1 className="truncate">{document.crator.name}</h1>
 					{readOnly ? <span className="badge outline">Built-in · read-only</span> : dirty ? <span className="badge review">Unsaved</span> : <span className="badge ok">Saved</span>}
 					{validation && !validation.ok && (
-						<span className="badge error" title={validation.error}>
+						<span className="badge error" data-tip="Fix this before saving" data-tip-desc={validation.error} data-tip-side="bottom">
 							<Warning size={12} weight="fill" /> {validation.error && validation.error.length > 60 ? `${validation.error.slice(0, 60)}…` : validation.error}
 						</span>
 					)}
@@ -744,49 +1510,52 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					)}
 				</div>
 				<div className="topbar-actions">
-					<IconButton label="Undo (Ctrl+Z)" onClick={undo} disabled={!history.past.length}>
+					<IconButton label="Undo" data-tip-key="Ctrl+Z" tipSide="bottom" onClick={undo} disabled={!history.past.length}>
 						<ArrowArcLeft size={16} />
 					</IconButton>
-					<IconButton label="Redo (Ctrl+Shift+Z)" onClick={redo} disabled={!history.future.length}>
+					<IconButton label="Redo" data-tip-key="Ctrl+Shift+Z" tipSide="bottom" onClick={redo} disabled={!history.future.length}>
 						<ArrowArcRight size={16} />
 					</IconButton>
-					<Button size="sm" icon={<MagicWand size={14} />} onClick={autodetect} loading={detecting} disabled={readOnly || !imageUrl}>
+					<Button size="sm" icon={<MagicWand size={14} />} onClick={autodetect} loading={detecting} disabled={readOnly || !image} data-tip="Auto-detect" data-tip-desc="Finds bubble blocks, barcodes, QR codes and box rows on the sheet and adds the ones not already drawn." data-tip-side="bottom">
 						Auto-detect
 					</Button>
-					<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!validation?.ok}>
+					<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!validation?.ok} data-tip="Test on sample sheets" data-tip-desc="Reads a few real sheets with this template exactly as a full run would." data-tip-side="bottom">
 						Test
 					</Button>
-					<Button size="sm" variant="primary" icon={<FloppyDisk size={14} />} onClick={save} loading={saving} disabled={readOnly || !validation?.ok}>
+					<Button size="sm" variant="primary" icon={<FloppyDisk size={14} />} onClick={save} loading={saving} disabled={readOnly || !validation?.ok} data-tip="Save" data-tip-key="Ctrl+S" data-tip-side="bottom">
 						Save
 					</Button>
 				</div>
 			</div>
+			{optionsBar}
 			<div className="editor-layout">
-				<nav className="tool-rail" aria-label="Drawing tools">
-					<button type="button" className="tool-btn" aria-pressed={tool === "select"} onClick={() => setTool("select")} data-tip="Select and move (V)" data-tip-side="right">
-						{TOOL_ICONS.select}
-					</button>
-					<div className="tool-sep">Bubbles</div>
-					{FIELD_TOOLS.map((item) => (
-						<button key={item.kind} type="button" className="tool-btn" aria-pressed={tool === item.kind} onClick={() => setTool(item.kind)} data-tip={`${item.label} (${item.key.toUpperCase()}): ${item.hint}`} data-tip-side="right" disabled={readOnly}>
-							{TOOL_ICONS[item.kind]}
-						</button>
-					))}
-					<div className="tool-sep">Zones</div>
-					{ZONE_TOOLS.map((item) => (
-						<button key={item.kind} type="button" className="tool-btn" aria-pressed={tool === item.kind} onClick={() => setTool(item.kind)} data-tip={`${item.label} (${item.key.toUpperCase()}): ${item.hint}`} data-tip-side="right" disabled={readOnly}>
-							{TOOL_ICONS[item.kind]}
-						</button>
-					))}
-				</nav>
+				<ToolRail ariaLabel="Drawing tools" sections={railSections} expanded={railExpanded} onToggle={() => setRailExpanded(!railExpanded)} />
 				<div className="editor-center">
-					{tool !== "select" && (
-						<div className="tool-hint">
-							Drag a box around the {[...FIELD_TOOLS, ...ZONE_TOOLS].find((item) => item.kind === tool)?.label.toLowerCase()} area. <kbd>Esc</kbd> to stop.
-						</div>
-					)}
-					{imageUrl ? (
-						<EditorCanvas imageUrl={imageUrl} page={page} fields={fields} zones={zones} selection={selection} tool={tool} busyRect={busyRect} onSelect={setSelection} onDraw={onDraw} onTransformItem={onTransformItem} />
+					{image ? (
+						<EditorCanvas
+							ref={canvas}
+							imageUrl={image.url}
+							imageRect={image.rect}
+							page={page}
+							fields={fields}
+							zones={zones}
+							selection={selected}
+							hidden={hidden}
+							hoverKey={hoverKey}
+							tool={tool}
+							snap={snapOn}
+							readOnly={readOnly}
+							busyRect={busyRect}
+							onSelect={(refs) => {
+								setSelection(refs);
+								if (refs.length === 1) anchor.current = refs[0];
+							}}
+							onDraw={onDraw}
+							onMove={onMove}
+							onResize={onResize}
+							onZoom={setZoom}
+							onCursor={setCursor}
+						/>
 					) : (
 						<div className="editor-noref">
 							<EmptyState icon={<Textbox size={22} />} title="This template has no reference image">
@@ -794,53 +1563,51 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 							</EmptyState>
 						</div>
 					)}
+					{statusBar}
 				</div>
-				<aside className="inspector">
-					{selectedField ? (
-						<>
-							<div className="inspector-head">
-								<h3>{selectedField.name}</h3>
-								<span className="xsmall muted">{fieldSummary(selectedField)}</span>
-							</div>
-							<FieldInspector field={selectedField} others={fields.filter((item) => item.id !== selectedField.id)} onChange={changeField} onDelete={removeSelection} onDuplicate={duplicateField} onRedetect={redetect} redetecting={redetecting} />
-						</>
-					) : selectedZone ? (
-						<>
-							<div className="inspector-head">
-								<h3>{selectedZone.name}</h3>
-								<span className="xsmall muted">{ZONE_TOOLS.find((item) => item.kind === selectedZone.kind)?.label}</span>
-							</div>
-							<ZoneInspector zone={selectedZone} symbologies={symbologies} onChange={changeZone} onDelete={removeSelection} onSnap={snapSelectedZone} snapping={snapping} />
-						</>
-					) : (
-						<>
-							<div className="inspector-head">
-								<h3>Template</h3>
-							</div>
-							<TemplateSettings document={document} onChange={(patch) => update((meta) => ({ ...meta, ...patch }))} />
-							<div className="inspector-section">
-								<h4>Fields and zones ({layers.length})</h4>
-								{layers.length ? (
-									<div className="layer-list">
-										{layers.map((layer) => (
-											<button key={layer.id} type="button" className="layer-item" onClick={() => setSelection({ type: layer.type, id: layer.id })}>
-												<span className="layer-icon">{TOOL_ICONS[layer.kind] ?? TOOL_ICONS.mcq}</span>
-												<span className="col grow" style={{ gap: 0 }}>
-													<span className="truncate">{layer.name}</span>
-													<span className="xsmall muted truncate">{layer.detail}</span>
-												</span>
-											</button>
-										))}
-									</div>
-								) : (
-									<p className="small muted">Pick a tool on the left and drag a box over the sheet, or use Auto-detect.</p>
-								)}
-							</div>
-						</>
-					)}
+				<aside className="editor-side" aria-label="Properties and layers">
+					<PanelSplit storageKey="crator-drawer-layers-height" initial={280} top={<div className="inspector">{properties}</div>} bottom={layersPanel} />
 				</aside>
 			</div>
 			{testOpen && <TestDialog open onClose={() => setTestOpen(false)} templateId={templateId ?? undefined} draftId={draft?.info.draftId} document={document} />}
+			<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SHORTCUTS} />
 		</div>
+	);
+}
+
+/** Compact number box for the options bar (applies on Enter or when it loses focus). */
+function OptionNumber({ label, value, onChange, disabled }: { label: string; value: number; onChange: (value: number) => void; disabled?: boolean }) {
+	const [text, setText] = useState(String(value));
+	useEffect(() => setText(String(value)), [value]);
+	const apply = () => {
+		const parsed = Number(text);
+		if (Number.isFinite(parsed) && Math.round(parsed) !== value) onChange(Math.round(parsed));
+		else setText(String(value));
+	};
+	return (
+		<label className="ws-num" data-tip={{ X: "Left edge", Y: "Top edge", W: "Width", H: "Height" }[label]} data-tip-desc="Page pixels. Type a value and press Enter." data-tip-side="bottom">
+			{label}
+			<input
+				value={text}
+				disabled={disabled}
+				inputMode="numeric"
+				onChange={(event) => setText(event.target.value)}
+				onBlur={apply}
+				onKeyDown={(event) => {
+					if (event.key === "Enter") {
+						apply();
+						(event.target as HTMLInputElement).blur();
+					}
+					if (event.key === "Escape") {
+						setText(String(value));
+						(event.target as HTMLInputElement).blur();
+					}
+					if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+						event.preventDefault();
+						onChange(value + (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 10 : 1));
+					}
+				}}
+			/>
+		</label>
 	);
 }

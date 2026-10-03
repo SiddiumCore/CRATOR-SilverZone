@@ -3,11 +3,14 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Flask, Play } fro
 import { errorMessage } from "../api/http";
 import { autoCalibrate, pickFolder, sampleFiles, saveCalibration, testTemplate, type Calibration, type TemplateDocument, type TemplateSummary, type TestResult } from "../api/platform";
 import { useApp, formatNumber } from "../lib/store";
-import { Button, Dialog, EmptyState, Field, IconButton, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
+import { Button, DefaultsButton, Dialog, EmptyState, Field, IconButton, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
+import { useRestoreDefaults } from "./defaults";
 import { SheetViewer, type ViewerFocus } from "./SheetViewer";
 import { ValuesList } from "./ValuesList";
 
 const NO_CALIBRATION: Calibration = { dx: 0, dy: 0 };
+/** Flag sensitivity of a template that never set one: DEFAULT_LOW_CONFIDENCE_MARGIN in src/generic/fields.py. */
+const DEFAULT_FLAG_SENSITIVITY = 8;
 
 export function TestDialog({
 	open,
@@ -50,6 +53,7 @@ export function TestDialog({
 	const [calibrationNote, setCalibrationNote] = useState<string | null>(null);
 	const calibrated = calibration.dx !== 0 || calibration.dy !== 0 || calibration.lowConfidenceMargin !== undefined;
 	const firstRun = useRef(true);
+	const restoreDefaults = useRestoreDefaults();
 
 	const choose = async () => {
 		try {
@@ -138,6 +142,8 @@ export function TestDialog({
 		try {
 			const saved = await saveCalibration(activeId, calibration);
 			setActiveId(saved.template.id);
+			// The saved template now holds this sensitivity; show it until the next test reads it back.
+			if (calibration.lowConfidenceMargin !== undefined) setResult((current) => (current ? { ...current, lowConfidenceMargin: calibration.lowConfidenceMargin } : current));
 			setCalibration(NO_CALIBRATION);
 			firstRun.current = true; // the saved template already contains the offset
 			setCalibrationNote(null);
@@ -148,6 +154,25 @@ export function TestDialog({
 		} finally {
 			setSavingCalibration(false);
 		}
+	};
+
+	// "Use defaults" for the calibration: no offset and the default flag sensitivity.
+	const savedSensitivity = result?.lowConfidenceMargin ?? DEFAULT_FLAG_SENSITIVITY;
+	const sensitivity = calibration.lowConfidenceMargin ?? savedSensitivity;
+	const calibrationIsDefault = calibration.dx === 0 && calibration.dy === 0 && sensitivity === DEFAULT_FLAG_SENSITIVITY;
+	const restoreCalibrationDefaults = () => {
+		const previous = calibration;
+		const previousNote = calibrationNote;
+		restoreDefaults(
+			() => {
+				setCalibrationNote(null);
+				setCalibration(savedSensitivity === DEFAULT_FLAG_SENSITIVITY ? NO_CALIBRATION : { dx: 0, dy: 0, lowConfidenceMargin: DEFAULT_FLAG_SENSITIVITY });
+			},
+			() => {
+				setCalibration(previous);
+				setCalibrationNote(previousNote);
+			},
+		);
 	};
 
 	const sheet = result?.sheets[index];
@@ -210,9 +235,12 @@ export function TestDialog({
 						</div>
 						{canCalibrate && (
 							<div className="calibrate-bar">
-								<div className="col" style={{ gap: 2, minWidth: 0 }}>
-									<strong className="small">Calibrate</strong>
-									<span className="xsmall muted">If the boxes sit off the bubbles on every sheet, move them all at once.</span>
+								<div className="calibrate-head">
+									<div className="col" style={{ gap: 2, minWidth: 0 }}>
+										<strong className="small">Calibrate</strong>
+										<span className="xsmall muted">If the boxes sit off the bubbles on every sheet, move them all at once.</span>
+									</div>
+									<DefaultsButton onClick={restoreCalibrationDefaults} isDefault={calibrationIsDefault} what="the box offset and flag sensitivity" />
 								</div>
 								<Button size="sm" icon={<Crosshair size={14} />} onClick={runAutoCalibrate} loading={calibrating} disabled={running}>
 									Auto-calibrate
@@ -232,10 +260,10 @@ export function TestDialog({
 									</IconButton>
 									<span className="xsmall num muted nudge-value">{describeOffset(calibration.dx, calibration.dy)}</span>
 								</div>
-								<label className="row xsmall" style={{ gap: 6 }} title="Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious.">
+								<label className="row xsmall" style={{ gap: 6 }} data-tip="Flag sensitivity" data-tip-desc={`Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default ${DEFAULT_FLAG_SENSITIVITY}.`}>
 									Flag sensitivity
 									<NumberStepper
-										value={calibration.lowConfidenceMargin ?? result.lowConfidenceMargin ?? 8}
+										value={sensitivity}
 										onChange={(value) => setCalibration((current) => ({ ...current, lowConfidenceMargin: value }))}
 										min={0}
 										max={40}
@@ -243,14 +271,14 @@ export function TestDialog({
 									/>
 								</label>
 								{calibrated && (
-									<>
-										<Button size="sm" variant="ghost" onClick={() => (setCalibration(NO_CALIBRATION), setCalibrationNote(null))}>
-											Reset
+									<span className="calibrate-save">
+										<Button size="sm" variant="ghost" onClick={() => (setCalibration(NO_CALIBRATION), setCalibrationNote(null))} data-tip="Discard changes" data-tip-desc="Goes back to the calibration saved in the template.">
+											Discard
 										</Button>
 										<Button size="sm" variant="primary" onClick={storeCalibration} loading={savingCalibration} disabled={running}>
 											Save calibration
 										</Button>
-									</>
+									</span>
 								)}
 							</div>
 						)}
@@ -266,6 +294,7 @@ export function TestDialog({
 							</div>
 							<SheetViewer
 								imageUrl={sheet.image ?? null}
+								extent={result.extent ?? null}
 								pageDimensions={result.pageDimensions}
 								overlay={result.overlay}
 								marked={sheet.marked}

@@ -145,7 +145,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
     @router.get("/context")
     def context(dir: str):
         """Everything the Evaluate screen needs to start: questions, columns, config."""
-        from src.generic.fields import output_columns, role_columns
+        from src.generic.fields import output_columns, role_columns, set_values
         from src.scoring.config import EvaluationConfigError, default_config
         from src.scoring.pipeline import load_config
 
@@ -161,12 +161,19 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         if config is None:
             saved = False
             config = default_config(meta, name=summary.get("templateName") or folder.name)
+        # The untouched defaults, for the UI's "Use defaults" buttons (student
+        # columns and the set field depend on the template).
+        try:
+            defaults = config if not saved else default_config(meta, name=summary.get("templateName") or folder.name)
+        except EvaluationConfigError:
+            defaults = None
         columns = output_columns(meta) if meta else list(summary.get("columns") or [])
         set_fields = []
         for field in (meta or {}).get("fields") or []:
             if field.get("role") == "set":
+                # What the sheet reads: A, B ... or AA, BB ... for a joined paper type.
                 set_fields.append({"column": (role_columns({"fields": [field], "zones": []}, "set") or [field.get("name")])[0],
-                                   "values": [str(v) for v in field.get("values") or []]})
+                                   "values": set_values(field)})
         last = read_summary_file(folder)
         return {
             "dir": str(folder),
@@ -177,6 +184,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             "columns": columns,
             "setFields": set_fields,
             "config": config,
+            "defaults": defaults,
             "saved": saved,
             "warnings": list(dict.fromkeys(warnings)),
             "last": last,

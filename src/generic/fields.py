@@ -15,8 +15,14 @@ A CRATOR template.json keeps the keys the proven OMR core reads
       "columns": [ optional explicit output column order ],
       "review": {"lowConfidenceMargin": 8.0},
       "reference": "reference.jpg",
+      "referenceFull": {"file": "reference_full.jpg", "rect": [x, y, w, h]},  # optional
       "design": { designer document, designer templates only }
     }
+
+``referenceFull`` (drawn templates): the whole scan in page coordinates around
+the marker frame, one image px per page px; ``rect`` is the page-px rectangle
+the image covers (it reaches outside the frame, so zones printed beyond the
+markers can be shown and drawn).
 
 Bubble field (one rectangular grid of bubbles)::
 
@@ -29,12 +35,15 @@ Bubble field (one rectangular grid of bubbles)::
      "multi": false, "role": "question", "required": false,
      "join": null | {"column": "Roll", "trim": true, "blank": "?", "multi": "*",
                      "literals": {"2": "."}},
-     "pattern": null}
+     "pattern": null,
+     "locked": true}                      # optional: the editor keeps it in place
 
 Zone (a rectangle read by a non-bubble reader)::
 
     {"id": "z1", "kind": "barcode" | "qr" | "icr" | "handwriting" | "image",
      "name": "barcode_1", "rect": [x, y, w, h], "required": false,
+     "locked": true,                      # optional: the editor keeps it in place
+     # icr, handwriting: "flagUnclear": false   (optional: read, but do not flag unclear text)
      # icr:          "boxes": 10, "charset": "digits" | "letters" | "alnum"
      # handwriting:  "engine": "gemini" | "local",
      #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
@@ -44,8 +53,9 @@ Zone (a rectangle read by a non-bubble reader)::
 
 All coordinates are in template page pixels (``pageDimensions``), i.e. the
 marker-aligned frame the OMR core reads. Zones are cut from the original scan,
-so they may lie partly outside that frame (up to ZONE_MARGIN of the page size),
-e.g. boxes printed below the bottom markers.
+so they may lie partly outside that frame (up to ZONE_MARGIN, half the page
+size, on every side), e.g. a contact section and date comb printed below the
+bottom markers. Bubble fields always lie inside the frame.
 """
 
 from __future__ import annotations
@@ -75,8 +85,10 @@ ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
 HANDWRITING_ENGINES = ("gemini", "local")
 LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
-# How far (fraction of the page size) a zone may extend beyond the marker frame.
-ZONE_MARGIN = 0.25
+# How far (fraction of the page size) a zone may extend beyond the marker frame
+# on each side. Half the page: e.g. a date comb ~25% below the bottom markers.
+ZONE_MARGIN = 0.5
+REFERENCE_FULL_FILE = "reference_full.jpg"
 
 DIGITS = [str(digit) for digit in range(10)]
 LETTERS = [chr(code) for code in range(ord("A"), ord("Z") + 1)]
@@ -298,7 +310,16 @@ def normalize_field(raw: Dict[str, Any]) -> Dict[str, Any]:
     engine_labels(field)
     if field.get("join") is None:
         field["labels"] = field.get("labels") if isinstance(field.get("labels"), list) else dict(field.get("labels") or {"prefix": "Q", "start": 1})
+    _normalize_locked(field)
     return field
+
+
+def _normalize_locked(item: Dict[str, Any]) -> None:
+    """``locked`` (kept in place by the editor) is stored only when set."""
+    if item.get("locked"):
+        item["locked"] = True
+    else:
+        item.pop("locked", None)
 
 
 def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -358,7 +379,38 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")
+    _normalize_locked(zone)
+    # Unclear handwriting is flagged for review unless the author turns it off
+    # (the value is still read). Stored only when off.
+    if kind in ("icr", "handwriting") and zone.get("flagUnclear") is False:
+        zone["flagUnclear"] = False
+    else:
+        zone.pop("flagUnclear", None)
     return zone
+
+
+def quiet_columns(meta: Optional[Dict[str, Any]]) -> set:
+    """Output columns whose unclear handwriting is not flagged (flagUnclear off)."""
+    columns = set()
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("flagUnclear") is False:
+            columns.update(zone_columns(zone))
+    return columns
+
+
+def _reference_full(value: Any) -> Dict[str, Any]:
+    """{"file": "reference_full.jpg", "rect": [x, y, w, h]} (page px)."""
+    if not isinstance(value, dict):
+        raise TemplateModelError("referenceFull must be an object")
+    if value.get("file") != REFERENCE_FULL_FILE:
+        raise TemplateModelError(f"referenceFull file must be {REFERENCE_FULL_FILE}")
+    rect = value.get("rect")
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        raise TemplateModelError("referenceFull needs a rectangle [x, y, w, h]")
+    x, y, w, h = (_num(item, "referenceFull rectangle") for item in rect)
+    if w < 1 or h < 1:
+        raise TemplateModelError("referenceFull rectangle is too small")
+    return {"file": REFERENCE_FULL_FILE, "rect": [round(x), round(y), round(w), round(h)]}
 
 
 def _zone_rect(rect: Any, what: str) -> List[int]:
@@ -428,6 +480,10 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
         review.get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN)
     )
     meta["review"] = review
+    if meta.get("referenceFull") is not None:
+        meta["referenceFull"] = _reference_full(meta["referenceFull"])
+    else:
+        meta.pop("referenceFull", None)
 
     page_width, page_height = (float(value) for value in page_dimensions)
     for field in fields:
@@ -531,6 +587,25 @@ def role_columns(meta: Dict[str, Any], role: str) -> List[str]:
         else:
             columns.extend(engine_labels(field))
     return columns
+
+
+def set_values(field: Dict[str, Any]) -> List[str]:
+    """The answer-key set names a set field reads as.
+
+    A plain field gives its options (A, B, C, D). A joined field (a paper type
+    marked once per column: A A, B B ...) is read as one value, so each option
+    is repeated once per column (AA, BB ...) when every column offers the same
+    options; otherwise its possible values are not listed.
+    """
+    try:
+        per_field = field_values(field)
+    except (TemplateModelError, KeyError, TypeError, ValueError):
+        return []
+    if field.get("join") is None or len(per_field) == 1:
+        return list(per_field[0]) if per_field else []
+    if any(column != per_field[0] for column in per_field):
+        return []
+    return [value * len(per_field) for value in per_field[0]]
 
 
 # ---------------------------------------------------------------------------

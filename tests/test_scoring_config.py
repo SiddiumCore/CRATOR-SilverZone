@@ -302,6 +302,20 @@ def test_default_config_from_template():
     assert default_config(None)["questions"] == []
 
 
+def test_default_config_names_a_joined_paper_type_set_as_read():
+    """A paper type marked once per column (A A, B B ...) reads as one value: the first set is AA, not A."""
+    from src.generic.fields import set_values
+
+    meta = _template_meta()
+    meta["fields"][3] = {"id": "pt", "kind": "choice", "name": "Paper_Type", "role": "set", "rows": 4, "cols": 2, "axis": "cols",
+                         "values": ["A", "B", "C", "D"], "join": {"column": "Paper_Type"}}
+    assert set_values(meta["fields"][3]) == ["AA", "BB", "CC", "DD"]
+    assert set_values(_template_meta()["fields"][3]) == ["P", "Q"]
+    config = default_config(meta)
+    assert config["setColumn"] == "Paper_Type"
+    assert list(config["sets"]) == ["AA"]
+
+
 def test_scheme_summary_is_readable():
     config = normalize_config(
         {

@@ -108,6 +108,28 @@ process handling and verification.
 - Expected results: recommended value is not slower than 8.
 - Completion evidence:
 
+## CHG-20261004-01 — Editor workspace, results bulk actions, review outside the frame
+
+- Status: Pending Mac verification
+- Windows/shared change:
+  - **Drawer and designer editors:**
+    - collapsible tool rail with rich tooltips, options and status bars;
+    - layers with lock and hide; marquee, smart guides, align/distribute;
+    - `locked: true` kept in templates and designs; "Use defaults" on every form.
+  - **Results:** multi-select with bulk actions; instant field edits.
+  - **Review and template test:** show zones outside the marker frame (`review.view_extent`, `/api/runs/sheet/image?extent=1`).
+  - **Drawer:** `reference_full.jpg` / `crator.referenceFull` (scan around the frame), `fields.ZONE_MARGIN` 0.5, colour-aware detection of faint dropout-ink rings, ICR comb detection.
+  - **ICR/handwriting zones:** `flagUnclear: false` option.
+  - **Dev-only, loopback:** `?agent=<port>` and `CRATOR_DEV_ORIGINS`.
+- Mac files likely affected: none (shared web UI and Python). The bundle must include the new web build.
+- Exact symbols/logic to check on Mac:
+  - **Keyboard:** shortcuts accept Cmd as Ctrl (`metaKey`). Align/distribute use `event.code` (Alt = Option), so Option+A/D/H/W/S/V must align and must not type characters into the page. Check Cmd+/ (lock), Cmd+= / Cmd+- / Cmd+0, Shift+0 (100%), `?`, and Space+drag pan in Safari/Chrome.
+  - **Trackpad:** a pinch zooms the sheet (Ctrl+wheel event), two-finger scroll pans.
+  - **Images:** run `python -m src.design.build_presets` only if the designer presets change (they did not in this round).
+- Mac commands and tests: `pytest -q tests` (580 on Windows); open the drawer on an EBSR sheet and check the dashed frame with the boxes below it; open a run in Results and click the mobile-number zone.
+- Expected results: tests pass; the shortcuts behave as on Windows; the review zooms to zones below the frame.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

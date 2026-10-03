@@ -1,4 +1,4 @@
-const BASE = "http://127.0.0.1:5757";
+import { BASE } from "./http";
 export type TemplateKind = "main" | "default";
 
 export async function createSession(): Promise<string> {

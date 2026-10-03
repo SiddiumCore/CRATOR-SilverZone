@@ -1,8 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { listRuns, type RunEntry } from "../api/platform";
 
 export type Theme = "light" | "dark";
 export type ToastKind = "success" | "error" | "info";
-export type Toast = { id: number; kind: ToastKind; title: string; body?: string };
+export type ToastAction = { label: string; onClick: () => void };
+export type Toast = { id: number; kind: ToastKind; title: string; body?: string; action?: ToastAction };
 
 export type Preferences = {
 	templateId: string;
@@ -15,7 +17,7 @@ export type Preferences = {
 	sidebarCollapsed: boolean;
 };
 
-const DEFAULT_PREFS: Preferences = {
+export const DEFAULT_PREFS: Preferences = {
 	templateId: "silverzone-olympiad",
 	inputDir: null,
 	outputDir: null,
@@ -50,13 +52,31 @@ type AppContextValue = {
 	prefs: Preferences;
 	setPrefs: (patch: Partial<Preferences>) => void;
 	toasts: Toast[];
-	toast: (kind: ToastKind, title: string, body?: string) => void;
+	/** `action` adds one button (e.g. Undo) to the toast; it closes the toast when used. */
+	toast: (kind: ToastKind, title: string, body?: string, action?: ToastAction) => void;
 	dismissToast: (id: number) => void;
 	platform: string;
 	setPlatform: (platform: string) => void;
+	/** Sidebar badge: sheets to review (review + error) in the most recent run of the results list. */
 	reviewCount: number;
+	/** Shows a count right away (a run just finished), then confirms it from the results list. */
 	setReviewCount: (count: number) => void;
+	/** Re-reads the badge from the results list (GET /api/runs). Bursts of calls make one request. */
+	refreshReviewCount: () => void;
+	/** Sets the badge from a results list the caller already loaded. */
+	syncReviewCount: (runs: RunEntry[]) => void;
 };
+
+/**
+ * The badge follows the most recent run in the results list. Result folders
+ * that were deleted or removed from the list drop out of it, so the badge
+ * never counts results that are gone; with no runs it is 0 (hidden).
+ */
+export function reviewCountOf(runs: RunEntry[]): number {
+	const latest = runs[0];
+	if (!latest?.counts) return 0;
+	return Math.max(0, (latest.counts.review ?? 0) + (latest.counts.error ?? 0));
+}
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -75,8 +95,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	const [prefs, setPrefsState] = useState<Preferences>(() => readStorage("crator-prefs-v2", DEFAULT_PREFS));
 	const [toasts, setToasts] = useState<Toast[]>([]);
 	const [platform, setPlatform] = useState("windows");
-	const [reviewCount, setReviewCount] = useState(0);
+	const [reviewCount, setReviewCountState] = useState(0);
 	const nextId = useRef(1);
+	const reviewRefresh = useRef<{ timer?: number; running: boolean; again: boolean }>({ running: false, again: false });
+
+	const refreshReviewCount = useCallback(() => {
+		const state = reviewRefresh.current;
+		window.clearTimeout(state.timer);
+		const run = async () => {
+			if (state.running) {
+				state.again = true; // one more read once the current one answers
+				return;
+			}
+			state.running = true;
+			try {
+				const { runs } = await listRuns();
+				setReviewCountState(reviewCountOf(runs));
+			} catch {
+				/* agent busy or offline: keep the last count */
+			} finally {
+				state.running = false;
+				if (state.again) {
+					state.again = false;
+					void run();
+				}
+			}
+		};
+		state.timer = window.setTimeout(() => void run(), 250);
+	}, []);
+
+	const syncReviewCount = useCallback((runs: RunEntry[]) => setReviewCountState(reviewCountOf(runs)), []);
+
+	const setReviewCount = useCallback(
+		(count: number) => {
+			setReviewCountState(Math.max(0, count));
+			refreshReviewCount();
+		},
+		[refreshReviewCount],
+	);
+
+	useEffect(() => () => window.clearTimeout(reviewRefresh.current.timer), []);
 
 	useEffect(() => {
 		document.documentElement.dataset.theme = theme;
@@ -100,17 +158,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	}, []);
 
 	const toast = useCallback(
-		(kind: ToastKind, title: string, body?: string) => {
+		(kind: ToastKind, title: string, body?: string, action?: ToastAction) => {
 			const id = nextId.current++;
-			setToasts((current) => [...current.slice(-3), { id, kind, title, body }]);
-			window.setTimeout(() => dismissToast(id), kind === "error" ? 8000 : 4200);
+			setToasts((current) => [...current.slice(-3), { id, kind, title, body, action }]);
+			// A toast with an action (Undo) stays a little longer so it can be used.
+			window.setTimeout(() => dismissToast(id), kind === "error" ? 8000 : action ? 7000 : 4200);
 		},
 		[dismissToast],
 	);
 
 	const value = useMemo(
-		() => ({ theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount }),
-		[theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount],
+		() => ({ theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount }),
+		[theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount],
 	);
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

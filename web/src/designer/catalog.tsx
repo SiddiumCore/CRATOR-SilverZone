@@ -35,10 +35,10 @@ export const CATALOG: CatalogGroup[] = [
 		icon: ListNumbers,
 		items: [
 			{ type: "mcq", label: "Multiple choice", hint: "Numbered questions with A–D bubbles", icon: ListNumbers, key: "m" },
-			{ type: "truefalse", label: "True / False", hint: "Two options per question", icon: CheckSquareOffset },
+			{ type: "truefalse", label: "True / False", hint: "Two options per question", icon: CheckSquareOffset, key: "f" },
 			{ type: "integer", label: "Integer", hint: "One digit 0–9 per question", icon: NumberCircleNine },
-			{ type: "matrix", label: "Matrix match", hint: "Rows matched to columns", icon: GridNine },
-			{ type: "numeric", label: "Numeric answer", hint: "Signed decimals, digit by digit", icon: Hash },
+			{ type: "matrix", label: "Matrix match", hint: "Rows matched to columns", icon: GridNine, key: "x" },
+			{ type: "numeric", label: "Numeric answer", hint: "Signed decimals, digit by digit", icon: Hash, key: "u" },
 		],
 	},
 	{
@@ -48,9 +48,9 @@ export const CATALOG: CatalogGroup[] = [
 		icon: IdentificationCard,
 		items: [
 			{ type: "id", label: "Roll number", hint: "Digit grid with write-in boxes", icon: IdentificationCard, key: "r" },
-			{ type: "alpha", label: "Name grid", hint: "One letter per column", icon: TextAa },
-			{ type: "date", label: "Date", hint: "Day, month and year grid", icon: CalendarBlank },
-			{ type: "choice", label: "Choice", hint: "Pick one, e.g. gender or set", icon: RadioButton },
+			{ type: "alpha", label: "Name grid", hint: "One letter per column", icon: TextAa, key: "n" },
+			{ type: "date", label: "Date", hint: "Day, month and year grid", icon: CalendarBlank, key: "d" },
+			{ type: "choice", label: "Choice", hint: "Pick one, e.g. gender or set", icon: RadioButton, key: "c" },
 		],
 	},
 	{
@@ -61,7 +61,7 @@ export const CATALOG: CatalogGroup[] = [
 		items: [
 			{ type: "barcode", label: "Barcode", hint: "Code 128, Code 39 or EAN-13", icon: Barcode, key: "b" },
 			{ type: "qr", label: "QR code", hint: "From a column, serial or fixed text", icon: QrCode, key: "q" },
-			{ type: "icr", label: "ICR boxes", hint: "Handwritten characters, read offline", icon: Password },
+			{ type: "icr", label: "ICR boxes", hint: "Handwritten characters, read offline", icon: Password, key: "k" },
 		],
 	},
 	{
@@ -70,9 +70,9 @@ export const CATALOG: CatalogGroup[] = [
 		blurb: "Space for handwriting",
 		icon: PencilLine,
 		items: [
-			{ type: "handwriting", label: "Handwriting", hint: "Free text, read by Gemini or offline", icon: PencilLine, key: "h" },
-			{ type: "signature", label: "Signature", hint: "Signature box with caption", icon: Signature },
-			{ type: "photo", label: "Photo", hint: "Passport-size photo box", icon: UserSquare },
+			{ type: "handwriting", label: "Handwriting", hint: "Free text, read by Gemini or offline", icon: PencilLine, key: "w" },
+			{ type: "signature", label: "Signature", hint: "Signature box with caption", icon: Signature, key: "s" },
+			{ type: "photo", label: "Photo", hint: "Passport-size photo box", icon: UserSquare, key: "p" },
 		],
 	},
 	{
@@ -83,9 +83,9 @@ export const CATALOG: CatalogGroup[] = [
 		items: [
 			{ type: "text", label: "Text", hint: "Headings and labels, with {placeholders}", icon: TextT, key: "t" },
 			{ type: "instructions", label: "Instructions", hint: "Bulleted rules and a marking guide", icon: ListBullets, key: "i" },
-			{ type: "image", label: "Logo / image", hint: "PNG, JPG or WEBP artwork", icon: ImageIcon },
+			{ type: "image", label: "Logo / image", hint: "PNG, JPG or WEBP artwork", icon: ImageIcon, key: "g" },
 			{ type: "line", label: "Line", hint: "Rule or divider", icon: LineSegment, key: "l" },
-			{ type: "box", label: "Box", hint: "Panel behind other elements", icon: Rectangle },
+			{ type: "box", label: "Box", hint: "Panel behind other elements", icon: Rectangle, key: "o" },
 		],
 	},
 ];

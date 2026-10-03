@@ -29,6 +29,8 @@ export type BubbleField = {
 	emptyValue?: string;
 	confidence?: number;
 	detected?: Array<[number, number]>;
+	/** Locked in place in the editors (kept in the template). */
+	locked?: boolean;
 };
 
 export type Zone = {
@@ -43,6 +45,10 @@ export type Zone = {
 	engine?: "gemini" | "local";
 	outputs?: Array<{ name: string; hint?: string; rect?: [number, number, number, number]; charset?: string }>;
 	value?: string;
+	/** Locked in place in the editors (kept in the template). */
+	locked?: boolean;
+	/** ICR / handwriting: false = read but do not flag unclear text for review. */
+	flagUnclear?: boolean;
 };
 
 export type CratorMeta = {
@@ -60,6 +66,8 @@ export type CratorMeta = {
 	columns?: string[];
 	review?: { lowConfidenceMargin?: number };
 	reference?: string;
+	/** The scan including the area around the marker frame (zones may lie there). */
+	referenceFull?: { file: string; rect: [number, number, number, number] };
 	design?: unknown;
 };
 
@@ -164,7 +172,7 @@ export type TestSheet = {
 	imageSize?: [number, number];
 	imageError?: string;
 };
-export type TestResult = { pageDimensions: [number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number };
+export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number };
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
@@ -210,6 +218,8 @@ export type RunSummary = {
 	issueCounts: Record<string, number>;
 	reviewedCount: number;
 	pageDimensions: [number, number];
+	/** Page-px area the review shows: the marker frame plus zones outside it. */
+	viewExtent?: [number, number, number, number];
 	overlay: Overlay;
 	questions: Array<{ column: string; field: string; kind: string; options: string[]; multi: boolean }>;
 	identityColumns: string[];
@@ -250,10 +260,38 @@ export const runSummary = (dir: string) => getJson<RunSummary>("/api/runs/summar
 export const runSheets = (dir: string, params: { status?: string; issue?: string; q?: string; offset?: number; limit?: number; columns?: string } = {}) =>
 	getJson<{ total: number; offset: number; columns: string[]; sheets: SheetRow[] }>("/api/runs/sheets", { dir, ...params });
 export const runSheet = (dir: string, i: number) => getJson<SheetDetail>("/api/runs/sheet", { dir, i });
-export const sheetImageUrl = (dir: string, i: number, width = 1240, aligned = true, version = 0) =>
-	url("/api/runs/sheet/image", { dir, i, w: width, aligned: aligned ? 1 : 0, v: version });
+/** `extent`: render the run's view extent (frame plus zones outside it) instead of the frame only. */
+export const sheetImageUrl = (dir: string, i: number, width = 1240, aligned = true, version = 0, extent = false) =>
+	url("/api/runs/sheet/image", { dir, i, w: width, aligned: aligned ? 1 : 0, v: version, extent: extent ? 1 : undefined });
+
+/** Counts the review screen shows; every edit answer carries them (no summary reload per edit). */
+export type RunCounts = { statusCounts: RunSummary["statusCounts"]; issueCounts: Record<string, number>; reviewedCount: number };
+export type SheetEditResult = RunCounts & { ok: boolean; sheet: SheetRow };
 export const editSheet = (dir: string, i: number, values: Record<string, string>, verified?: boolean) =>
-	sendJson<{ ok: boolean; sheet: SheetRow }>("/api/runs/sheet/edit", { dir, i, values, verified });
+	sendJson<SheetEditResult>("/api/runs/sheet/edit", { dir, i, values, verified });
+
+/** A review filter as the sheet list uses it (status list, issue codes, search text). */
+export type SheetFilter = { status?: string; issue?: string; q?: string };
+/** Sheets a bulk request acts on: listed sheet numbers, or every sheet matching a filter (resolved by the agent). */
+export type SheetSelection = { items: number[] } | { filter: SheetFilter };
+export type BulkAction = "verify" | "unverify" | "set" | "revert";
+export type BulkResult = RunCounts & {
+	ok: boolean;
+	action: BulkAction | "undo";
+	/** Sheets the request named. */
+	matched: number;
+	/** Sheets whose record actually changed (the rest already were that way). */
+	changed: number;
+	/** Pass back with action "undo" to put the change back; null when nothing changed. */
+	undo: string | null;
+};
+export const bulkEditSheets = (dir: string, selection: SheetSelection, action: BulkAction, values?: Record<string, string>) =>
+	sendJson<BulkResult>("/api/runs/sheets/bulk", { dir, action, ...selection, ...(values ? { values } : {}) });
+export const undoBulkEdit = (dir: string, token: string) => sendJson<BulkResult>("/api/runs/sheets/bulk", { dir, action: "undo", undo: token });
+export const exportSelectedSheets = (dir: string, selection: SheetSelection) =>
+	sendJson<{ ok: boolean; count: number; name: string; files: { csv: string; xlsx: string } }>("/api/runs/export-selected", { dir, ...selection });
+export const runSheetFiles = (dir: string, filter: SheetFilter) =>
+	getJson<{ total: number; items: number[]; files: string[] }>("/api/runs/sheets/files", { dir, ...filter });
 export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> }>("/api/runs/export", { dir, formats });
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });

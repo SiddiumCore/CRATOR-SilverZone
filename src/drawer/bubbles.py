@@ -35,6 +35,11 @@ Robustness
   bubbles (grid completion inside the user's rectangle).
 * Sheets without usable outlines (washed-out boxes, "[A]" brackets) fall
   back to a lattice of the printed option glyphs plus filled marks.
+* Outlines printed in drop-out ink (light pink rings 4-15 levels below the
+  paper even on the darkest colour channel) are below the thresholds or
+  broken by them. A matched filter with the page's own confirmed rings (a
+  thin synthetic ring when a rectangle holds none) integrates the whole
+  outline and recovers them (see "Faint printed outlines").
 """
 
 from __future__ import annotations
@@ -81,6 +86,9 @@ class _Detection:
         self.offset = offset
         self.paper = paper
         self._ink: Optional[np.ndarray] = None
+        self._float: Optional[np.ndarray] = None  # norm as float32 (template matching)
+        # Page mode: per printed ring look, its template correlation map.
+        self.ring_maps: Optional[List[Dict[str, Any]]] = None
 
 
 def _extract(image: np.ndarray, rect: Optional[Tuple[float, float, float, float]], page_mode: bool) -> _Detection:
@@ -186,6 +194,10 @@ def _consensus(
         lw, lh = math.log(w[i] / ref_w), math.log(h[i] / ref_h)
         if cands[i].kind == "solid":
             ok = -0.2 < lw < 0.42 and -0.2 < lh < 0.42 and cands[i].quality >= 0.3
+            if not ok and fill[i] >= 0.6 and cands[i].quality >= 0.5 and abs(log_aspect[i]) < 0.15:
+                # A dark round fill inside a faint printed outline is the
+                # pen mark alone, often smaller than the outline.
+                ok = -0.3 < lw < 0.42 and -0.3 < lh < 0.42
         else:
             ok = abs(lw) < 0.2 and abs(lh) < 0.2
             if ok and cands[i].kind == "ring":
@@ -213,6 +225,10 @@ def _consensus(
             if ok:
                 filtered.append(i)
         keep = filtered
+    if any(cands[i].kind != "solid" for i in keep):
+        # Printed letters (a 'C' or 'D' closed by a faint threshold) are solid
+        # blobs too; a filled bubble is round or dark.
+        keep = [i for i in keep if not (cands[i].kind == "solid" and cands[i].circularity < 0.75 and fill[i] < 0.6)]
     return keep, (ref_w, ref_h)
 
 
@@ -235,16 +251,240 @@ def _to_dicts(cands: Sequence[Candidate], fill: np.ndarray, idx: Sequence[int]) 
     return out
 
 
+# ---------------------------------------------------------------------------
+# Faint printed outlines
+# ---------------------------------------------------------------------------
+#
+# Sheets printed in drop-out colours leave unfilled bubbles as light pink
+# rings only 4-15 levels below the paper, even on the darkest colour channel:
+# below the first threshold, or broken into arcs by it. Normalised template
+# correlation integrates the whole outline (a few hundred pixels), so these
+# rings stand far above the paper noise (correlation 0.6-0.97 against ~0.05
+# on blank paper and printed boxes; text matches that high are dark and fail
+# the darkness test). A match only counts where the thresholds found nothing
+# and the outline really is faint: strong print the thresholds rejected was
+# rejected for its shape.
+
+FAINT_NCC = 0.60  # correlation with the ring template
+FAINT_DARKNESS = (3.0, 28.0)  # outline darkness below the local paper (levels)
+RING_MATCH = 0.8  # an outline this similar to the page's rings is one of them
+SIBLING_NCC = 0.40  # weaker match accepted on a lattice node a sibling block confirms
+_SYNTHETIC_SHAPE = {"circularity": 0.95, "solidity": 0.97, "extent": 0.79, "hole_ratio": 0.55, "uniformity": 1.0}
+
+
+def _clean_ring(det: _Detection, i: int) -> bool:
+    """An unfilled printed outline (constant stroke, centred hole)."""
+    c = det.cands[i]
+    return c.kind == "ring" and det.fill[i] < 0.3 and c.uniformity >= 0.6 and c.hole_ratio >= 0.45
+
+
+def _ring_shape(cands: Sequence[Candidate]) -> Dict[str, float]:
+    return {key: float(np.median([getattr(c, key) for c in cands]))
+            for key in ("circularity", "solidity", "extent", "hole_ratio", "uniformity")}
+
+
+def _ring_template(det: _Detection, idx: Sequence[int], w: float, h: float) -> Tuple[np.ndarray, int, int]:
+    """Median look of confirmed rings, with a margin of paper around them."""
+    hw, hh = int(round(0.75 * w)), int(round(0.75 * h))
+    patches = [
+        cv2.getRectSubPix(det.norm, (2 * hw + 1, 2 * hh + 1), (det.cands[i].cx - det.offset[0], det.cands[i].cy - det.offset[1]))
+        for i in idx
+    ]
+    return np.median(np.stack(patches).astype(np.float32), axis=0), hw, hh
+
+
+def _synthetic_ring(d: float) -> Tuple[np.ndarray, int, int]:
+    """A thin printed ring of outer diameter ``d`` on paper."""
+    hw = int(round(0.75 * d))
+    yy, xx = np.mgrid[0 : 2 * hw + 1, 0 : 2 * hw + 1].astype(np.float32) - hw
+    stroke = max(1.5, 0.08 * d)
+    radius = np.hypot(xx, yy)
+    ring = np.clip(1.0 - np.abs(radius - (d / 2.0 - stroke / 2.0)) / (stroke / 2.0 + 0.5), 0.0, 1.0)
+    return cv2.GaussianBlur((255.0 - 60.0 * ring).astype(np.float32), (0, 0), 0.8), hw, hw
+
+
+def _stroke_mask(template: np.ndarray) -> Optional[np.ndarray]:
+    """Outline pixels of a template (None when it shows no outline)."""
+    paper = float(np.percentile(template, 75))
+    depth = paper - float(template.min())
+    stroke = template < paper - 0.5 * depth
+    if depth < 6.0 or int(stroke.sum()) < 8:
+        return None
+    return stroke
+
+
+def _ring_ncc(det: _Detection, template: np.ndarray) -> Optional[np.ndarray]:
+    if det._float is None:
+        det._float = det.norm.astype(np.float32)
+    if template.shape[0] >= det._float.shape[0] or template.shape[1] >= det._float.shape[1]:
+        return None
+    return cv2.matchTemplate(det._float, template, cv2.TM_CCOEFF_NORMED)
+
+
+def _faint_matches(
+    det: _Detection,
+    ncc: np.ndarray,
+    stroke: np.ndarray,
+    half: Tuple[int, int],
+    size: Tuple[float, float],
+    shape: Dict[str, float],
+    rect: Optional[Tuple[float, float, float, float]] = None,
+    exclude: Sequence[Candidate] = (),
+) -> List[Candidate]:
+    """Faint rings: template matches where no candidate exists yet."""
+    hw, hh = half
+    w, h = size
+    th, tw = stroke.shape
+    k = (int(0.8 * w) | 1, int(0.8 * h) | 1)
+    peaks = (ncc >= FAINT_NCC) & (ncc >= cv2.dilate(ncc, np.ones((k[1], k[0]), np.uint8)))
+    ys, xs = np.nonzero(peaks)
+    if len(xs) == 0:
+        return []
+    centres = np.array([[c.cx, c.cy] for c in list(det.cands) + list(exclude)]) if det.cands or exclude else np.zeros((0, 2))
+    limit = 0.5 * min(w, h)
+    found: List[Candidate] = []
+    for y, x in sorted(zip(ys.tolist(), xs.tolist()), key=lambda p: -float(ncc[p[0], p[1]])):
+        dx = dy = 0.0  # sub-pixel peak
+        if 0 < x < ncc.shape[1] - 1:
+            a, b, c = float(ncc[y, x - 1]), float(ncc[y, x]), float(ncc[y, x + 1])
+            dx = float(np.clip(0.5 * (a - c) / (a - 2 * b + c), -0.5, 0.5)) if a - 2 * b + c < 0 else 0.0
+        if 0 < y < ncc.shape[0] - 1:
+            a, b, c = float(ncc[y - 1, x]), float(ncc[y, x]), float(ncc[y + 1, x])
+            dy = float(np.clip(0.5 * (a - c) / (a - 2 * b + c), -0.5, 0.5)) if a - 2 * b + c < 0 else 0.0
+        cx, cy = x + dx + hw + det.offset[0], y + dy + hh + det.offset[1]
+        if rect is not None and not (rect[0] <= cx <= rect[0] + rect[2] and rect[1] <= cy <= rect[1] + rect[3]):
+            continue
+        if len(centres) and bool((np.hypot(centres[:, 0] - cx, centres[:, 1] - cy) < limit).any()):
+            continue
+        if any(math.hypot(f.cx - cx, f.cy - cy) < limit for f in found):
+            continue
+        patch = det._float[y : y + th, x : x + tw]
+        darkness = float(np.median(patch[~stroke])) - float(patch[stroke].mean())
+        if not (FAINT_DARKNESS[0] <= darkness <= FAINT_DARKNESS[1]):
+            continue
+        found.append(
+            Candidate(
+                cx=float(cx), cy=float(cy), w=float(w), h=float(h), kind="ring", quality=float(min(1.0, ncc[y, x])),
+                circularity=shape["circularity"], solidity=shape["solidity"], extent=shape["extent"],
+                hole_ratio=shape["hole_ratio"], level=-2, x0=int(round(cx - w / 2.0)), y0=int(round(cy - h / 2.0)),
+                uniformity=shape["uniformity"],
+            )
+        )
+    return found
+
+
+def _page_ring_maps(det: _Detection, blocks: Sequence[Tuple[Dict[str, Any], List[int]]]) -> List[Dict[str, Any]]:
+    """Template correlation maps of the page's printed ring looks (from confirmed blocks)."""
+    looks: List[List[Any]] = []  # [w, h, ring indices]
+    for _, members in blocks:
+        rings = [i for i in members if _clean_ring(det, i)]
+        if len(rings) < 3:
+            continue
+        w = float(np.median([det.cands[i].w for i in rings]))
+        h = float(np.median([det.cands[i].h for i in rings]))
+        for look in looks:
+            if abs(math.log(w / look[0])) < 0.1 and abs(math.log(h / look[1])) < 0.1:
+                look[2].extend(rings)
+                break
+        else:
+            looks.append([w, h, list(rings)])
+    maps: List[Dict[str, Any]] = []
+    for w, h, rings in looks:
+        template, hw, hh = _ring_template(det, rings, w, h)
+        stroke = _stroke_mask(template)
+        ncc = _ring_ncc(det, template) if stroke is not None else None
+        if ncc is None:
+            continue
+        maps.append({"w": w, "h": h, "half": (hw, hh), "ncc": ncc, "stroke": stroke,
+                     "shape": _ring_shape([det.cands[i] for i in rings])})
+    det.ring_maps = maps
+    return maps
+
+
+def _page_faint_rings(det: _Detection) -> List[Candidate]:
+    found: List[Candidate] = []
+    for m in det.ring_maps or []:
+        found += _faint_matches(det, m["ncc"], m["stroke"], m["half"], (m["w"], m["h"]), m["shape"], exclude=found)
+    return found
+
+
+def _ring_match(det: _Detection, cand: Candidate) -> float:
+    """Best page-template correlation near a candidate (0 without maps)."""
+    best = 0.0
+    for m in det.ring_maps or []:
+        if abs(math.log(cand.w / m["w"])) > 0.25 or abs(math.log(cand.h / m["h"])) > 0.25:
+            continue
+        hw, hh = m["half"]
+        x = int(round(cand.cx - det.offset[0])) - hw
+        y = int(round(cand.cy - det.offset[1])) - hh
+        ncc = m["ncc"]
+        xa, xb, ya, yb = max(0, x - 2), min(ncc.shape[1], x + 3), max(0, y - 2), min(ncc.shape[0], y + 3)
+        if xb > xa and yb > ya:
+            best = max(best, float(ncc[ya:yb, xa:xb].max()))
+    return best
+
+
+def _rect_faint_rings(
+    det: _Detection, image: np.ndarray, rect: Tuple[float, float, float, float], inside: Sequence[int], keep: Sequence[int]
+) -> List[Candidate]:
+    """Faint rings inside a user rectangle: the rectangle's own rings are the
+    template; without any, thin synthetic rings at the size of the filled
+    marks (or over the plausible size range)."""
+    clean = [i for i in keep if _clean_ring(det, i)]
+    found: List[Candidate] = []
+    if clean:
+        w = float(np.median([det.cands[i].w for i in clean]))
+        h = float(np.median([det.cands[i].h for i in clean]))
+        rings = [i for i in clean if abs(math.log(det.cands[i].w / w)) < 0.15 and abs(math.log(det.cands[i].h / h)) < 0.15]
+        if rings:
+            template, hw, hh = _ring_template(det, rings, w, h)
+            stroke = _stroke_mask(template)
+            ncc = _ring_ncc(det, template) if stroke is not None else None
+            if ncc is not None:
+                found = _faint_matches(det, ncc, stroke, (hw, hh), (w, h), _ring_shape([det.cands[i] for i in rings]), rect)
+    else:
+        fills = [det.cands[i] for i in inside if det.cands[i].kind == "solid" and det.fill[i] >= 0.6
+                 and abs(math.log(det.cands[i].w / det.cands[i].h)) < 0.2]
+        if fills:
+            size = float(np.median([c.size for c in fills]))
+            d, top, step = 0.85 * size, 1.3 * size, 1.06
+        else:
+            d, top, step = 10.0, min(float(min(rect[2], rect[3])), max(0.12 * float(max(image.shape[:2])), 60.0)), 1.12
+        score = 0.0
+        d = max(8.0, d)
+        while d <= top:
+            template, hw, hh = _synthetic_ring(d)
+            stroke = _stroke_mask(template)
+            ncc = _ring_ncc(det, template) if stroke is not None else None
+            if ncc is not None:
+                matches = _faint_matches(det, ncc, stroke, (hw, hh), (d, d), _SYNTHETIC_SHAPE, rect)
+                total = sum(c.quality for c in matches)
+                if matches and total > 1.05 * score:
+                    found, score = matches, total
+            d *= step
+    return found if len(clean) + len(found) >= 2 else []
+
+
 def _detect_in_rect(image: np.ndarray, rect: Tuple[float, float, float, float]) -> Tuple[_Detection, List[int], Optional[Tuple[float, float]]]:
     det = _extract(image, rect, page_mode=False)
     rx, ry, rw, rh = rect
-    inside = [
-        i for i, c in enumerate(det.cands)
-        if rx <= c.cx <= rx + rw and ry <= c.cy <= ry + rh and c.quality >= 0.2
-    ]
-    sub = [det.cands[i] for i in inside]
-    keep_local, ref = _consensus(sub, det.fill[inside], rect)
-    keep = [inside[i] for i in keep_local]
+
+    def evaluate(d: _Detection) -> Tuple[List[int], List[int], Optional[Tuple[float, float]]]:
+        inside = [
+            i for i, c in enumerate(d.cands)
+            if rx <= c.cx <= rx + rw and ry <= c.cy <= ry + rh and c.quality >= 0.2
+        ]
+        sub = [d.cands[i] for i in inside]
+        keep_local, ref = _consensus(sub, d.fill[inside], rect)
+        return inside, [inside[i] for i in keep_local], ref
+
+    inside, keep, ref = evaluate(det)
+    faint = _rect_faint_rings(det, image, rect, inside, keep)
+    if faint:
+        merged = det.cands + faint
+        fill = _detect.fill_scores(det.norm, det.offset, merged, det.paper)
+        det = _Detection(merged, fill, det.norm, det.offset, det.paper)
+        inside, keep, ref = evaluate(det)
     good = [i for i in keep if det.cands[i].quality >= 0.45]
     if len(good) < 2:
         # Fallback: Hough circles for outlines broken into arcs.
@@ -258,13 +498,7 @@ def _detect_in_rect(image: np.ndarray, rect: Tuple[float, float, float, float]) 
             merged = _detect._nms(merged)
             fill = _detect.fill_scores(det.norm, det.offset, merged, det.paper)
             det = _Detection(merged, fill, det.norm, det.offset, det.paper)
-            inside = [
-                i for i, c in enumerate(det.cands)
-                if rx <= c.cx <= rx + rw and ry <= c.cy <= ry + rh and c.quality >= 0.2
-            ]
-            sub = [det.cands[i] for i in inside]
-            keep_local, ref = _consensus(sub, det.fill[inside], rect)
-            keep = [inside[i] for i in keep_local]
+            inside, keep, ref = evaluate(det)
     return det, keep, ref
 
 
@@ -1259,6 +1493,10 @@ def _group_candidates(det: _Detection, idx: List[int]) -> List[List[int]]:
     return list(groups.values())
 
 
+def _is_outline(c: Candidate) -> bool:
+    return c.kind == "ring" and c.uniformity >= 0.6 and c.hole_ratio >= 0.45
+
+
 def _split_group(det: _Detection, group: List[int], depth: int = 0) -> List[List[int]]:
     """Split a group where the column/row spacing jumps or occupancy drops."""
     if len(group) < 4 or depth > 6:
@@ -1281,6 +1519,16 @@ def _split_group(det: _Detection, group: List[int], depth: int = 0) -> List[List
             left = [group[i] for m in members[: cut + 1] for i in m]
             right = [group[i] for m in members[cut + 1 :] for i in m]
             return _split_group(det, left, depth + 1) + _split_group(det, right, depth + 1)
+        # Printed labels between two blocks (question numbers in the gap)
+        # fill it with a line off the pitch on both sides that holds no
+        # bubble outline: the blocks separate there and the line goes alone.
+        for k in range(1, len(centres) - 1):
+            if (abs(gaps[k - 1] - med) > 0.08 * med and abs(gaps[k] - med) > 0.08 * med
+                    and not any(_is_outline(det.cands[group[i]]) for i in members[k])):
+                left = [group[i] for m in members[:k] for i in m]
+                right = [group[i] for m in members[k + 1 :] for i in m]
+                line = [group[i] for i in members[k]]
+                return _split_group(det, left, depth + 1) + _split_group(det, right, depth + 1) + [line]
         # Pitch change between neighbouring lines (e.g. a 2-option column
         # next to a 10-digit roll grid) -> split at the first odd gap.
         odd_gap = np.flatnonzero(np.abs(gaps - med) > 0.12 * med)
@@ -1380,8 +1628,160 @@ def _attach_sign_columns(
                 break
 
 
-def _reading_bands(boxes: List[Tuple[float, float, float, float]]) -> List[int]:
-    """Order boxes column-major: blocks left-to-right, top-to-bottom inside a band."""
+def _trim_glyph_lines(
+    det: _Detection, fit: Dict[str, Any], members: List[int], box: Union[str, float]
+) -> Tuple[Optional[Dict[str, Any]], List[int]]:
+    """Drop edge rows/columns held only by unfilled solid blobs.
+
+    A printed header letter ('C' above option C) closed by a faint threshold
+    is a solid blob of bubble size sitting on the lattice; a real bubble line
+    always shows an outline or a filled mark.
+    """
+    for _ in range(4):
+        drop = set()
+        for axis, count in ((0, fit["rows"]), (1, fit["cols"])):
+            if count < 3:
+                continue
+            for edge in (0, count - 1):
+                line = [idx for r, c, idx in fit["_cells"] if (r if axis == 0 else c) == edge]
+                if line and all(det.cands[idx].kind == "solid" and det.fill[idx] < 0.3 for idx in line):
+                    drop.update(line)
+        if not drop:
+            return fit, members
+        members = [i for i in members if i not in drop]
+        if len(members) < 3:
+            return None, members
+        fit = _fit(det, members, None, None, None, box)
+        if fit is None:
+            return None, members
+    return fit, members
+
+
+def _look_matches(a: Sequence[float], b: Sequence[float], tol: float = 0.25) -> bool:
+    """Printed bubble looks [w, h] of similar size and aspect."""
+    size = 0.5 * (math.log(a[0] * a[1]) - math.log(b[0] * b[1]))
+    aspect = math.log(a[0] / a[1]) - math.log(b[0] / b[1])
+    return abs(size) < tol and abs(aspect) < tol
+
+
+def _drop_odd_tiny_blocks(blocks: List[Tuple[Dict[str, Any], List[int]]]) -> List[Tuple[Dict[str, Any], List[int]]]:
+    """Two or three glyphs of a word ("OO" in SCHOOL, the "008" of a class
+    number) can form a tiny regular block; real small fields share the look
+    of the page's big blocks."""
+    looks = [fit["printed"] for fit, members in blocks if len(members) >= 8]
+    if not looks:
+        return blocks
+    return [(fit, members) for fit, members in blocks
+            if fit["rows"] * fit["cols"] > 3 or any(_look_matches(fit["printed"], look) for look in looks)]
+
+
+def _block_box(fit: Dict[str, Any]) -> Tuple[float, float, float, float]:
+    x, y = fit["origin"]
+    bw, bh = fit["bubble"]
+    return (float(x), float(y), x + (fit["colGap"] or 0) * (fit["cols"] - 1) + bw, y + (fit["rowGap"] or 0) * (fit["rows"] - 1) + bh)
+
+
+def _cell_evidence(det: _Detection, x: float, y: float, pw: float, ph: float) -> Union[int, Candidate, None]:
+    """What marks a predicted bubble position: an existing candidate of the
+    bubble's size (its index), a faint outline or a dark fill (a new
+    candidate), or nothing."""
+    near = 0.3 * min(pw, ph)
+    for i, c in enumerate(det.cands):
+        if (abs(c.cx - x) < near and abs(c.cy - y) < near and c.kind in ("ring", "solid", "hough")
+                and abs(math.log(c.w / pw)) < 0.25 and abs(math.log(c.h / ph)) < 0.25):
+            return i
+    probe = Candidate(cx=x, cy=y, w=pw, h=ph, kind="ring", quality=0.6, circularity=_SYNTHETIC_SHAPE["circularity"],
+                      solidity=_SYNTHETIC_SHAPE["solidity"], extent=_SYNTHETIC_SHAPE["extent"],
+                      hole_ratio=_SYNTHETIC_SHAPE["hole_ratio"], level=-3, x0=int(round(x - pw / 2.0)), y0=int(round(y - ph / 2.0)))
+    if _ring_match(det, probe) >= SIBLING_NCC:
+        return probe
+    if _detect.fill_scores(det.norm, det.offset, [probe], det.paper)[0] >= 0.45:
+        return probe
+    return None
+
+
+def _harmonise_siblings(
+    det: _Detection, blocks: List[Tuple[Dict[str, Any], List[int]]], box: Union[str, float]
+) -> List[Tuple[Dict[str, Any], List[int]]]:
+    """Blocks printed side by side share their rows (stacked blocks their columns).
+
+    A block that stops one line short of its siblings (a row crossed by a pen
+    stroke, a nearly invisible ring) gains that line when the sibling's
+    lattice predicts it and at least one of its cells shows a bubble there.
+    """
+    for k in range(len(blocks)):
+        for axis in ("rows", "cols"):
+            for _ in range(3):
+                fit, members = blocks[k]
+                pitch = fit["rowGap"] if axis == "rows" else fit["colGap"]
+                if not pitch:
+                    break
+                ax = 1 if axis == "rows" else 0
+                start = fit["centres"][0][ax]
+                count = fit[axis]
+                want_lo, want_hi = 0, count - 1
+                box_k = _block_box(fit)
+                for j, (other, _) in enumerate(blocks):
+                    o_pitch = other["rowGap"] if axis == "rows" else other["colGap"]
+                    if j == k or not o_pitch or abs(o_pitch - pitch) > 0.03 * pitch:
+                        continue
+                    if not _look_matches(other["printed"], fit["printed"], 0.1):
+                        continue
+                    box_o = _block_box(other)
+                    if axis == "rows" and not (box_o[0] >= box_k[2] or box_o[2] <= box_k[0]):
+                        continue  # siblings for rows sit side by side
+                    if axis == "cols" and not (box_o[1] >= box_k[3] or box_o[3] <= box_k[1]):
+                        continue  # ... for columns one above the other
+                    offset = (other["centres"][0][ax] - start) / pitch
+                    if abs(offset - round(offset)) > 0.15:
+                        continue
+                    lo = int(round(offset))
+                    hi = lo + other[axis] - 1
+                    if hi < 0 or lo > count - 1:
+                        continue  # no shared line: not the same band of blocks
+                    want_lo, want_hi = min(want_lo, lo), max(want_hi, hi)
+                if want_lo == 0 and want_hi == count - 1:
+                    break
+                pw, ph = fit["printed"]
+                across = (fit["colGap"] if axis == "rows" else fit["rowGap"]) or 0.0
+                n_across = fit["cols"] if axis == "rows" else fit["rows"]
+                x0, y0 = fit["centres"][0]
+                grown = False
+                for line in ([count] if want_hi > count - 1 else []) + ([-1] if want_lo < 0 else []):
+                    if axis == "rows":
+                        cells = [(x0 + m * across, y0 + line * pitch) for m in range(n_across)]
+                    else:
+                        cells = [(x0 + line * pitch, y0 + m * across) for m in range(n_across)]
+                    if any(bx0 <= cx <= bx1 and by0 <= cy <= by1
+                           for j, (other, _) in enumerate(blocks) if j != k
+                           for bx0, by0, bx1, by1 in [_block_box(other)] for cx, cy in cells):
+                        continue
+                    evidence = [_cell_evidence(det, cx, cy, pw, ph) for cx, cy in cells]
+                    if all(e is None for e in evidence):
+                        continue
+                    added = list(members)
+                    for e in evidence:
+                        if isinstance(e, Candidate):
+                            det.cands.append(e)
+                            det.fill = np.append(det.fill, _detect.fill_scores(det.norm, det.offset, [e], det.paper))
+                            e = len(det.cands) - 1
+                        if e is not None and e not in added:
+                            added.append(e)
+                    refit = _fit(det, added, None, None, None, box)
+                    if refit is None or refit[axis] != count + 1:
+                        continue
+                    blocks[k] = (refit, added)
+                    grown = True
+                    break
+                if not grown:
+                    break
+    return blocks
+
+
+def _reading_bands(boxes: List[Tuple[float, float, float, float]], sizes: Optional[Sequence[float]] = None) -> List[int]:
+    """Order boxes column-major: blocks left-to-right, top-to-bottom inside a
+    band; blocks starting on the same line (tops within half a bubble, see
+    ``sizes``) read left to right."""
     n = len(boxes)
     if n == 0:
         return []
@@ -1405,27 +1805,48 @@ def _reading_bands(boxes: List[Tuple[float, float, float, float]]) -> List[int]:
             band_x1.append(x1)
     result: List[int] = []
     for members in sorted(bands, key=lambda m: min(boxes[i][0] for i in m)):
-        result.extend(sorted(members, key=lambda i: boxes[i][1]))
+        ordered = sorted(members, key=lambda i: boxes[i][1])
+        if sizes is None:
+            result.extend(ordered)
+            continue
+        lines: List[List[int]] = []
+        for i in ordered:
+            if lines and boxes[i][1] - boxes[lines[-1][0]][1] < 0.5 * min(sizes[i], sizes[lines[-1][0]]):
+                lines[-1].append(i)
+            else:
+                lines.append([i])
+        for line in lines:
+            result.extend(sorted(line, key=lambda i: boxes[i][0]))
     return result
 
 
-def autodetect_page(
-    gray: np.ndarray,
-    box: Union[str, float] = "auto",
-    start_label: int = 1,
-    read_codes: bool = True,
-) -> Dict[str, Any]:
-    """Detect every bubble block and barcode/QR code on an aligned page.
+def _field_box(f: Dict[str, Any]) -> Tuple[float, float, float, float]:
+    x, y = f["origin"]
+    return (float(x), float(y), x + f["colGap"] * (f["cols"] - 1) + f["bubble"][0], y + f["rowGap"] * (f["rows"] - 1) + f["bubble"][1])
 
-    Returns {"fields": [field proposals, see propose_field], "zones": [barcode/
-    QR zones], "stats": {"bubbles", "groups", "fields", "zones", "ms"}}.
-    MCQ-like blocks are numbered consecutively in exam reading order (blocks
-    left-to-right, top-to-bottom within a column band).
-    """
-    started = time.perf_counter()
-    image = _as_image(gray)
-    height, width = image.shape[:2]
-    det = _extract(image, None, page_mode=True)
+
+def _combs_off_fields(zones: List[Dict[str, Any]], boxes: Sequence[Tuple[float, float, float, float]]) -> List[Dict[str, Any]]:
+    """Square bubbles in a row look like write-in boxes: a comb proposal on
+    a bubble field is that field."""
+    kept = []
+    for zone in zones:
+        if zone["kind"] == "icr":
+            zx, zy, zw, zh = zone["rect"]
+            if any(min(zx + zw, x1) - max(zx, x0) > 0 and min(zy + zh, y1) - max(zy, y0) > 0 for x0, y0, x1, y1 in boxes):
+                continue
+        kept.append(zone)
+    count = 0
+    for zone in kept:
+        if zone["kind"] == "icr":
+            count += 1
+            zone["name"] = f"icr_{count}"
+    return kept
+
+
+def _strong_blocks(
+    det: _Detection, box: Union[str, float]
+) -> Tuple[List[int], List[List[int]], List[Tuple[Dict[str, Any], List[int]]], List[List[int]]]:
+    """Regular multi-bubble blocks of the page: (base, groups, strong, weak)."""
     base = [i for i, c in enumerate(det.cands) if c.quality >= 0.4 and (c.kind != "ring" or c.uniformity >= 0.3)]
     groups = _group_candidates(det, base)
     strong: List[Tuple[Dict[str, Any], List[int]]] = []
@@ -1449,6 +1870,9 @@ def autodetect_page(
             fit = _fit(det, members, None, None, None, box)
             if fit is None:
                 continue
+            fit, members = _trim_glyph_lines(det, fit, members, box)
+            if fit is None:
+                continue
             n_cells = fit["rows"] * fit["cols"]
             if len(fit["_inlier"]) < max(3, 0.35 * n_cells):
                 continue
@@ -1461,7 +1885,50 @@ def autodetect_page(
                 continue  # round letters inside words (O, o, 0 ...)
             strong.append((fit, members))
     strong = _drop_non_bubble_blocks(det, strong)
+    strong = _drop_odd_tiny_blocks(strong)
     _attach_sign_columns(det, strong, weak)
+    return base, groups, strong, weak
+
+
+def autodetect_page(
+    gray: np.ndarray,
+    box: Union[str, float] = "auto",
+    start_label: int = 1,
+    read_codes: bool = True,
+    zone_image: Optional[np.ndarray] = None,
+    zone_origin: Sequence[float] = (0.0, 0.0),
+) -> Dict[str, Any]:
+    """Detect every bubble block, barcode/QR code and write-in comb on an aligned page.
+
+    Returns {"fields": [field proposals, see propose_field], "zones": [barcode/
+    QR/icr zones], "stats": {"bubbles", "groups", "fields", "zones", "ms"}}.
+    MCQ-like blocks are numbered consecutively in exam reading order (blocks
+    left-to-right, top-to-bottom within a column band).
+
+    Zones are searched on ``zone_image`` when given: a larger view of the
+    sheet whose top-left pixel is page point ``zone_origin`` (one image px per
+    page px), e.g. the whole scan around the marker frame; zone rectangles
+    are returned in page px and may lie outside the frame. Bubble fields
+    always come from ``gray`` (the frame).
+    """
+    started = time.perf_counter()
+    image = _as_image(gray)
+    height, width = image.shape[:2]
+    det = _extract(image, None, page_mode=True)
+    base, groups, strong, weak = _strong_blocks(det, box)
+    # Outlines too faint for the thresholds (drop-out ink), recovered with
+    # the look of the rings found so far. The blocks are rebuilt only when a
+    # recovered ring lies outside every block found (a missed field or a
+    # fragmented one); rings inside them only fill known lattices.
+    _page_ring_maps(det, strong)
+    faint = _page_faint_rings(det)
+    if faint:
+        det.cands = det.cands + faint
+        det.fill = np.concatenate([det.fill, _detect.fill_scores(det.norm, det.offset, faint, det.paper)])
+        boxes_found = [_block_box(fit) for fit, _ in strong]
+        if any(not any(x0 <= c.cx <= x1 and y0 <= c.cy <= y1 for x0, y0, x1, y1 in boxes_found) for c in faint):
+            base, groups, strong, weak = _strong_blocks(det, box)
+    strong = _harmonise_siblings(det, strong, box)
     # Dominant bubble sizes/shapes on this page (from regular multi-bubble
     # blocks). One- and two-bubble fields are only trusted when they match.
     dominant: List[Tuple[float, float, float]] = []  # (w, h, ring extent)
@@ -1501,6 +1968,9 @@ def autodetect_page(
                     size_ok = abs(math.log(c.w / dw)) < 0.15 and abs(math.log(c.h / dh)) < 0.15
                     if c.kind == "ring":
                         shape_ok = abs(c.extent - de) <= 0.08 and c.uniformity >= 0.6 and c.circularity >= 0.8
+                        # A ring touched by a stray mark (or measured on a
+                        # faint threshold) still looks like the page's rings.
+                        shape_ok = shape_ok or (size_ok and _ring_match(det, c) >= RING_MATCH)
                     else:
                         shape_ok = abs(c.extent - de) <= 0.12 and c.circularity >= 0.75
                     if size_ok and shape_ok:
@@ -1522,7 +1992,7 @@ def autodetect_page(
         x1 = x + (fit["colGap"] or 0) * (fit["cols"] - 1) + bw
         y1 = y + (fit["rowGap"] or 0) * (fit["rows"] - 1) + bh
         boxes.append((float(x), float(y), float(x1), float(y1)))
-    order = _reading_bands(boxes)
+    order = _reading_bands(boxes, [float(fit["bubble"][1]) for fit, _ in blocks])
     fields: List[Dict[str, Any]] = []
     next_label = int(start_label)
     name_counts: Dict[str, int] = {}
@@ -1546,9 +2016,14 @@ def autodetect_page(
         fields.append(field)
     zones: List[Dict[str, Any]] = []
     if read_codes:
-        from src.drawer.codes import find_codes
+        from src.drawer.codes import find_zones
 
-        zones = find_codes(image)
+        field_boxes = [_field_box(f) for f in fields]
+        if zone_image is not None:
+            zones = find_zones(_as_image(zone_image), zone_origin, field_boxes)
+        else:
+            zones = find_zones(image, avoid=field_boxes)
+        zones = _combs_off_fields(zones, field_boxes)
     elapsed = (time.perf_counter() - started) * 1000.0
     return {
         "fields": fields,

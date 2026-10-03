@@ -94,6 +94,7 @@
 	--z-popover: 40;
 	--z-dialog: 60;
 	--z-toast: 80;
+	--z-tooltip: 90;
 }
 
 :root[data-theme="dark"] {

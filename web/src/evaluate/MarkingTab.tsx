@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import type { EvalConfig, EvalContext, Marks, Section } from "../api/evaluate";
-import { Button, Field, IconButton, Notice, Panel, Segmented, Switch } from "../ui";
+import { Button, DefaultsButton, Field, IconButton, Notice, Panel, Segmented, Switch } from "../ui";
+import { evalDefaults, sameValue, useRestoreEvalDefaults } from "./defaults";
 import { MARK_PRESETS, PARTIAL_OPTIONS, formatMarks, hasMarks, marksFor, maxMarks, newSection, parseRange, questionLabel, rangeText, sectionMax, sectionOwnMarks } from "./model";
 
 type Update = (fn: (config: EvalConfig) => EvalConfig) => void;
@@ -11,6 +12,16 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 	const hasMulti = context.questions.some((question) => question.multi || question.kind === "matrix");
 	const setMarks = (marks: Marks) => update((current) => ({ ...current, marks }));
 	const unassigned = config.questions.filter((column) => !config.sections.some((section) => section.questions.includes(column)));
+	const defaults = evalDefaults(context);
+	const restore = useRestoreEvalDefaults(config, update);
+	// Without sections, section pass minimums and section tie-breaks point at nothing: they go too.
+	const restoreSections = () => {
+		const entries: Array<[string, unknown]> = [["sections", defaults.sections]];
+		if (Object.keys(config.pass.sectionMin).length) entries.push(["pass.sectionMin", {}]);
+		const tieBreak = config.ranking.tieBreak.filter((token) => !token.startsWith("section:"));
+		if (tieBreak.length !== config.ranking.tieBreak.length) entries.push(["ranking.tieBreak", tieBreak]);
+		restore(entries);
+	};
 
 	const addSection = () =>
 		update((current) => {
@@ -56,7 +67,11 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 	return (
 		<div className="eval-columns">
 			<div className="col gap-5">
-				<Panel title="Marks per question" subtitle="Applies to every question unless a section or question sets its own.">
+				<Panel
+					title="Marks per question"
+					subtitle="Applies to every question unless a section or question sets its own."
+					actions={<DefaultsButton onClick={() => restore([["marks", defaults.marks]])} isDefault={sameValue(config.marks, defaults.marks)} what="the marks per question" />}
+				>
 					<div className="col gap-4">
 						<div className="preset-row" role="group" aria-label="Marking presets">
 							{MARK_PRESETS.map((preset) => {
@@ -93,6 +108,7 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 							<Button size="sm" icon={<Plus size={14} />} onClick={addSection}>
 								Add section
 							</Button>
+							<DefaultsButton onClick={restoreSections} isDefault={sameValue(config.sections, defaults.sections)} what="the sections" />
 						</>
 					}
 				>
@@ -120,7 +136,11 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 					)}
 				</Panel>
 
-				<OverridesPanel config={config} update={update} />
+				<OverridesPanel
+					config={config}
+					update={update}
+					defaultsAction={<DefaultsButton onClick={() => restore([["overrides", defaults.overrides]])} isDefault={sameValue(config.overrides, defaults.overrides)} what="the question adjustments" />}
+				/>
 			</div>
 
 			<aside className="col gap-5">
@@ -143,7 +163,7 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 						)}
 					</div>
 				</Panel>
-				<Panel title="Totals" flatHeader>
+				<Panel title="Totals" flatHeader actions={<DefaultsButton onClick={() => restore([["totals", defaults.totals]])} isDefault={sameValue(config.totals, defaults.totals)} what="the totals settings" />}>
 					<div className="col gap-4">
 						<Switch
 							checked={config.totals.floor === 0}
@@ -291,11 +311,11 @@ function SectionCard({ section, questions, defaultMarks, showPartial, onChange, 
 	);
 }
 
-function OverridesPanel({ config, update }: { config: EvalConfig; update: Update }) {
+function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig; update: Update; defaultsAction?: React.ReactNode }) {
 	const entries = Object.entries(config.overrides);
 	const [adding, setAdding] = useState("");
 	return (
-		<Panel title="Question adjustments" subtitle="Bonus, dropped, weighted or custom-marked questions. You can also set these from a question's menu in the answer key.">
+		<Panel title="Question adjustments" subtitle="Bonus, dropped, weighted or custom-marked questions. You can also set these from a question's menu in the answer key." actions={defaultsAction}>
 			<div className="col gap-3">
 				{entries.length ? (
 					<div className="override-list">

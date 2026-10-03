@@ -3,8 +3,9 @@ import { CheckCircle, FileImage, FolderOpen, MagnifyingGlass, Stop, Warning } fr
 import { createSession, getActiveSessions, getCompressionStatus, openOutput, runFileMatch, startCompression, stopCompression, type CompressStatus, type FileMatchResult } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { pickFolder } from "../api/platform";
+import { useRestoreDefaults } from "../components/defaults";
 import { formatNumber, useApp, usePolling } from "../lib/store";
-import { Button, Field, Notice, Panel, PathPicker, ProgressBar, Segmented, Stat } from "../ui";
+import { Button, DefaultsButton, Field, Notice, Panel, PathPicker, ProgressBar, Segmented, Stat } from "../ui";
 
 let toolsSession: string | null = null;
 async function session(): Promise<string> {
@@ -103,10 +104,25 @@ function CompressTool() {
 		}
 	};
 
+	// "Use defaults": the JPGs go to Downloads > CRATOR-Compressed-JPG (the agent's
+	// default_compress_output_dir) when no folder is chosen. The scans folder has no default.
+	const restoreDefaults = useRestoreDefaults();
+	const restoreCompressionDefaults = () => {
+		const previous = output;
+		restoreDefaults(
+			() => setOutput(null),
+			() => setOutput(previous),
+		);
+	};
+
 	const progress = status?.progress;
 	return (
 		<div className="split">
-			<Panel title="Compress scans to JPG" subtitle="Keeps the folder structure; output names never collide">
+			<Panel
+				title="Compress scans to JPG"
+				subtitle="Keeps the folder structure; output names never collide"
+				actions={<DefaultsButton onClick={restoreCompressionDefaults} isDefault={output === null} disabled={active} disabledReason="Settings are locked while compression runs" what="the compression settings" />}
+			>
 				<div className="col gap-4">
 					<Field label="Scans folder">
 						<PathPicker value={input} placeholder="Choose a folder of TIFF/JPEG scans" onPick={() => choose("input")} disabled={active} />

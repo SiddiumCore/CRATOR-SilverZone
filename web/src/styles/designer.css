@@ -4,7 +4,6 @@
  * (selection, guides, issue badges) use fixed colours that read on white.
  */
 :root {
-	--dz-rail: 76px;
 	--dz-inspector: 324px;
 	--dz-paper-select: #0d7480;
 	--dz-paper-hover: rgba(13, 116, 128, 0.55);
@@ -15,6 +14,7 @@
 	--dz-paper-error: #d92d20;
 	--dz-paper-warning: #e08a00;
 	--dz-paper-snap: #e5398a;
+	--dz-paper-locked: #66707b;
 }
 
 /* ------------------------------------------------------------ top bar */
@@ -165,14 +165,22 @@
 	flex: 1 1 auto;
 	min-height: 0;
 	display: grid;
-	grid-template-columns: var(--dz-rail) minmax(0, 1fr) var(--dz-inspector);
+	grid-template-columns: auto minmax(0, 1fr) var(--dz-inspector);
 }
 
+/* Canvas above, status bar below (as in the template drawer). */
 .dz-center {
 	position: relative;
 	min-width: 0;
 	min-height: 0;
 	display: flex;
+	flex-direction: column;
+}
+
+.dz-center > .dz-stage,
+.dz-center > .dz-loading-canvas {
+	flex: 1 1 auto;
+	min-height: 0;
 }
 
 .dz-loading-canvas {
@@ -189,6 +197,7 @@
 
 /* --------------------------------------------------------------- rail */
 
+/* The element palette is the shared tool rail (workspace.css); the wrapper anchors the group flyouts. */
 .dz-rail-wrap {
 	position: relative;
 	z-index: 5;
@@ -196,59 +205,17 @@
 	display: flex;
 }
 
-.dz-rail {
-	width: var(--dz-rail);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 4px;
-	padding: var(--s-2) 0;
-	background: var(--surface);
-	border-right: 1px solid var(--border);
-	overflow-y: auto;
+.dz-rail-wrap .ws-rail-item[draggable="true"]:not(:disabled) {
+	cursor: grab;
 }
 
-.dz-rail-btn {
-	width: 64px;
-	height: 60px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-	border: 1px solid transparent;
-	border-radius: var(--radius-md);
-	background: transparent;
-	color: var(--text-2);
-	font-size: 11px;
-	font-weight: 500;
-	flex-shrink: 0;
-	transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease, transform var(--dur-fast) var(--ease-out);
-}
-
-.dz-rail-btn:active:not(:disabled) {
-	transform: scale(0.96);
-}
-
-@media (hover: hover) and (pointer: fine) {
-	.dz-rail-btn:hover:not(:disabled) {
-		background: var(--surface-2);
-		color: var(--text);
-	}
-}
-
-.dz-rail-btn[aria-expanded="true"] {
-	background: var(--accent-soft);
-	color: var(--accent-text);
-}
-
-.dz-rail-btn:disabled {
-	opacity: 0.4;
+.dz-rail-wrap .ws-rail-item[draggable="true"]:not(:disabled):active {
+	cursor: grabbing;
 }
 
 .dz-flyout {
 	position: absolute;
-	left: calc(var(--dz-rail) + 6px);
+	left: calc(var(--ws-rail-collapsed) + 6px);
 	width: 304px;
 	max-height: calc(100% - 16px);
 	display: flex;
@@ -379,6 +346,11 @@
 		var(--surface-sunken);
 }
 
+/* The canvas takes the focus on a press (so keys reach the editor); it is not a control to ring. */
+.dz-canvas:focus-visible {
+	box-shadow: none;
+}
+
 .dz-canvas.drop-active {
 	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent);
 }
@@ -468,6 +440,39 @@
 .dz-selection-line {
 	stroke: var(--dz-paper-select);
 	opacity: 0.6;
+}
+
+/* A locked element picked from Layers: grey dashed outline, no handles. */
+.dz-selection.locked,
+.dz-selection-line.locked {
+	stroke: var(--dz-paper-locked);
+}
+
+.dz-selection-item.locked {
+	fill: none;
+	stroke: var(--dz-paper-locked);
+}
+
+.dz-locked-hover {
+	fill: none;
+	stroke: var(--dz-paper-locked);
+	opacity: 0.8;
+}
+
+/* Padlock inside a locked element's corner (editor only, never printed). */
+.dz-lock-badge rect:first-child {
+	fill: rgba(31, 41, 55, 0.78);
+}
+
+.dz-lock-badge path {
+	fill: none;
+	stroke: #fff;
+	stroke-width: 1.3;
+	stroke-linecap: round;
+}
+
+.dz-lock-badge .body {
+	fill: #fff;
 }
 
 .dz-handle {
@@ -625,29 +630,106 @@
 	box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.dz-zoom-btn {
-	height: 26px;
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
+/* -------------------------------------------------------- options bar */
+
+.dz-options-name {
+	min-width: 0;
+	max-width: 260px;
+	overflow: hidden;
 }
 
-@media (hover: hover) and (pointer: fine) {
-	.dz-zoom-btn:hover {
-		background: var(--surface-3);
-		color: var(--text);
-	}
+.dz-options-sub {
+	color: var(--text-3);
+	font-weight: 400;
 }
 
-.dz-controls-sep {
+.dz-options-fields {
+	gap: 4px;
+}
+
+.dz-options .dz-num-bar {
+	width: 86px;
+	height: 28px;
+	flex-shrink: 0;
+}
+
+.dz-options .dz-num-bar .dz-num-label {
+	min-width: 26px;
+	padding: 0 5px;
+	font-size: 11px;
+}
+
+.dz-options .dz-num-bar .dz-num-input {
+	padding: 0 4px 0 6px;
+	font-size: var(--text-xs);
+}
+
+.dz-options .dz-num-bar.disabled {
+	opacity: 0.7;
+}
+
+.dz-options .dz-num-bar.disabled .dz-num-label {
+	cursor: default;
+}
+
+.dz-options-unit {
+	padding: 0 2px 0 2px;
+	font-size: var(--text-xs);
+	color: var(--text-3);
+}
+
+.dz-options-sep {
 	width: 1px;
 	height: 16px;
-	margin: 0 3px;
+	margin: 0 4px;
 	background: var(--border);
+	flex-shrink: 0;
+}
+
+.dz-options-locked {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-shrink: 0;
+}
+
+/* --------------------------------------------------------- status bar */
+
+.dz-zoom-input {
+	width: 58px;
+	min-width: 58px;
+	padding: 0 4px;
+	text-align: center;
+	outline: none;
+}
+
+.dz-zoom-input:focus {
+	border-color: var(--accent);
+	background: var(--surface);
+	color: var(--text);
+	box-shadow: var(--focus-ring);
+}
+
+.dz-zoom-actual {
+	height: 24px;
+	padding: 0 7px;
+	border: 1px solid transparent;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--text-2);
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+}
+
+.dz-zoom-actual:hover {
+	background: var(--surface-2);
+	border-color: var(--border);
+	color: var(--text);
 }
 
 /* ---------------------------------------------------------- inspector */
 
+/* Properties above, layers / issues below (shared splitter, workspace.css). */
 .dz-inspector {
 	display: flex;
 	flex-direction: column;
@@ -656,10 +738,9 @@
 	border-left: 1px solid var(--border);
 }
 
-.dz-inspector-tabs {
-	flex-shrink: 0;
-	border-bottom: 1px solid var(--border);
-	padding: 0 var(--s-3);
+.dz-inspector > .ws-split {
+	flex: 1 1 auto;
+	height: auto;
 }
 
 .dz-inspector-scroll {
@@ -667,6 +748,46 @@
 	min-height: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
+}
+
+/* The heading of the properties stays in view while its form scrolls. */
+.dz-inspector-scroll > .dz-inspector-body > .dz-el-head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--surface);
+	box-shadow: 0 1px 0 var(--border);
+}
+
+.dz-inspector-body > .ws-locked-note {
+	margin: var(--s-3) var(--s-4);
+}
+
+.dz-lower-head {
+	gap: 4px;
+	padding-left: 6px;
+}
+
+.dz-lower-tabs {
+	display: flex;
+	align-self: stretch;
+}
+
+.dz-lower-tabs .dz-tabs.line button {
+	height: 37px;
+	padding: 0 10px;
+}
+
+.dz-multi-locked {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: var(--s-3) var(--s-4) 0;
+	padding: 7px 10px;
+	border-radius: var(--radius-sm);
+	background: var(--surface-2);
+	color: var(--text-2);
+	font-size: var(--text-xs);
 }
 
 .dz-tabs {
@@ -750,6 +871,11 @@
 	color: var(--warning);
 }
 
+.dz-tab-count.ok {
+	background: var(--success-soft);
+	color: var(--success);
+}
+
 .dz-inspector-body {
 	display: flex;
 	flex-direction: column;
@@ -771,6 +897,10 @@
 
 .dz-el-head h3 {
 	font-size: var(--text-md);
+}
+
+.dz-el-head .defaults-btn {
+	flex-shrink: 0;
 }
 
 .dz-el-actions {
@@ -1202,87 +1332,37 @@
 	background: var(--surface-2);
 }
 
+.dz-align-grid.four {
+	grid-template-columns: repeat(4, 1fr);
+}
+
 .dz-align-grid .icon-btn {
 	width: 100%;
 }
 
 .dz-actions {
 	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
 	gap: var(--s-2);
 	padding: var(--s-4);
 }
 
-/* layers + issues */
-.dz-layers {
-	list-style: none;
-	margin: 0;
-	padding: var(--s-2);
-	display: flex;
-	flex-direction: column;
-	gap: 1px;
+.dz-tab-panel + .dz-actions {
+	border-top: 1px solid var(--border);
 }
 
-.dz-layer {
-	display: flex;
+.dz-actions-icons {
+	display: inline-flex;
 	align-items: center;
-	gap: var(--s-3);
-	width: 100%;
-	padding: 7px var(--s-2);
-	border: 0;
-	border-radius: var(--radius-sm);
-	background: transparent;
-	text-align: left;
-	font-size: var(--text-sm);
-	min-width: 0;
-	transition: background-color var(--dur-fast) ease;
+	gap: 2px;
 }
 
-.dz-layer:hover {
-	background: var(--surface-2);
+.dz-actions .dz-actions-end {
+	margin-left: auto;
 }
 
-.dz-layer[aria-pressed="true"] {
-	background: var(--accent-soft);
-}
-
-.dz-layer-icon {
-	width: 28px;
-	height: 28px;
-	display: grid;
-	place-items: center;
-	flex-shrink: 0;
-	border-radius: var(--radius-sm);
-	background: var(--surface-2);
-	color: var(--text-2);
-}
-
-.dz-layer[aria-pressed="true"] .dz-layer-icon {
-	background: var(--surface);
-	color: var(--accent-text);
-}
-
-.dz-dot {
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	flex-shrink: 0;
-	margin-right: 4px;
-}
-
-.dz-dot.error {
-	background: var(--danger);
-}
-
-.dz-dot.warning {
-	background: var(--warning);
-}
-
-.dz-empty-note {
-	padding: var(--s-5) var(--s-4);
-	font-size: var(--text-sm);
-	color: var(--text-3);
-}
-
+/* issues (layers use the shared rows in workspace.css) */
 .dz-all-clear {
 	display: flex;
 	flex-direction: column;

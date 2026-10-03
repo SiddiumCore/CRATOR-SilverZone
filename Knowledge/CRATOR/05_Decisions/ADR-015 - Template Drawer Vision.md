@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, drawer, vision]
 ---
 
@@ -48,6 +48,38 @@ same sheet.
   the stored page→original transform; ICR snapping finds the box comb.
 - The alignment record (`align.json`) is authoritative on save: preprocessors,
   page size and processing size come from it, never from the browser.
+- **Faint dropout-ink rings** (owner's EBSR sheets, pink rings only 4–15 levels
+  below the paper): the reference is loaded in colour, and a matched filter
+  built from the page's own confirmed rings recovers the faint rings. Further
+  rules handle printed letters, label columns and question-number bridges.
+  Result: every field correct on 28/34 EBSR sheets; the other 6 are absent
+  sheets whose filled "Absent" bubble is not proposed (accepting lone filled
+  marks would make the designer's printed marking example a field).
+- **Outside the marker frame:** align writes `reference_full.jpg` (the scan
+  around the frame, up to `ZONE_MARGIN` = 0.5 of the page) with its page-px
+  `referenceRect`; saved templates keep it as `crator.referenceFull`. The
+  editor shows it with the frame dashed; zones (not bubble fields) may be
+  drawn there, and ICR combs there are auto-detected and snapped (border
+  colour separates printed boxes from pen strokes).
+- **Editor workspace** (`web/src/editor/*`, `web/src/ui/workspace.tsx`), shared
+  with the designer:
+  - a collapsible tool rail with names, keys and descriptions;
+  - an options bar and a status bar;
+  - properties above layers (lock and eye);
+  - marquee and multi-select, smart guides, lock in place (`locked: true`,
+    click-through), hide (editor only);
+  - align/distribute/match size, copy/paste/duplicate, live inputs with one
+    undo step per field;
+  - "Use defaults" and a "Paper type / set" quick setup.
+  - Keys:
+
+    | Group | Keys |
+    |---|---|
+    | Tools | V select, H hand, M R N D C X U F B Q K W G |
+    | Arrange | Alt+A/D/H/W/S/V align, Alt+Shift+H/V distribute |
+    | Lock | Ctrl+/ |
+    | View | Ctrl+=/−/0, Shift+0 (100%); wheel scrolls, Ctrl+wheel zooms |
+    | Help | ? opens the shortcut sheet |
 
 ## Accuracy
 

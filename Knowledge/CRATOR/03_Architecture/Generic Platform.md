@@ -26,7 +26,15 @@ prints new sheets. This note is the map; decisions live in the linked ADRs.
 | Tools / Settings | `#/tools`, `#/settings` | JPG compression, file-name check; theme, defaults, Gemini key, templates folder. |
 
 UI stack: React 18 + Vite + TypeScript, custom CSS tokens (`web/src/styles/tokens.css`,
-light and dark), Geist fonts, Phosphor icons. Shared UI kit in `web/src/ui`.
+light and dark), Geist fonts, Phosphor icons. Shared UI kit in `web/src/ui`:
+- `TooltipLayer`: one delayed portal tooltip driven by `data-tip`, `data-tip-key`, `data-tip-desc` and `data-tip-side`.
+- `Menu`: rendered in a portal, never clipped.
+- `DefaultsButton`: "Use defaults".
+- `ui/workspace.tsx`: the editor workspace shared by the drawer and the designer (`ToolRail`, `LayerRow`, `PanelSplit`, `ShortcutsDialog`, `snapRect` smart guides; styles in `styles/workspace.css`).
+
+Development switches (loopback only):
+- `?agent=<port>` in the page URL points the UI at another agent port.
+- `CRATOR_DEV_ORIGINS` lets an agent accept a dev page's origin. This allows parallel UI testing with Vite.
 A dropped agent connection shows a reconnecting overlay (work is never unmounted);
 editors with unsaved work use `lib/leaveGuard.ts`.
 

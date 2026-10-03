@@ -7,6 +7,7 @@ import { GradingTab } from "../evaluate/GradingTab";
 import { KeyTab } from "../evaluate/KeyTab";
 import { MarkingTab } from "../evaluate/MarkingTab";
 import { ResultsTab, type OutputOptions } from "../evaluate/ResultsTab";
+import { DEFAULT_OUTPUTS } from "../evaluate/defaults";
 import { answeredCount, maxMarks, num, setNames } from "../evaluate/model";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
@@ -15,7 +16,6 @@ import { Button, EmptyState, IconButton, Notice, Panel } from "../ui";
 
 type TabKey = "key" | "marking" | "grading" | "results";
 const OUTPUTS_KEY = "crator-eval-outputs";
-const DEFAULT_OUTPUTS: OutputOptions = { xlsx: true, csv: false, report: true, studentReports: false };
 
 function readOutputs(): OutputOptions {
 	try {

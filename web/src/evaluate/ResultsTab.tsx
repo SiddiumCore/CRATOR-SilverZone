@@ -4,7 +4,9 @@ import { evalStudent, evalStudents, studentReviewHref, type EvalContext, type Ev
 import { errorMessage } from "../api/http";
 import { openRunPath, type Job } from "../api/platform";
 import { formatDate, formatNumber, useApp } from "../lib/store";
-import { BubbleCheck, Button, Dialog, EmptyState, IconButton, Notice, Panel, ProgressBar, Spinner } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, ProgressBar, Spinner } from "../ui";
+import { DEFAULT_OUTPUTS, sameValue } from "./defaults";
+import { useRestoreDefaults } from "../components/defaults";
 import { HBars, Histogram, ItemMap, OptionShares, SectionBars } from "./charts";
 import { FLAG_TEXT, STUDENT_FLAG_TEXT, answerText, num, pct, questionLabel } from "./model";
 
@@ -78,9 +80,23 @@ export function ResultsTab({
 }
 
 function OutputChooser({ outputs, setOutputs }: { outputs: OutputOptions; setOutputs: (next: OutputOptions) => void }) {
+	const restoreDefaults = useRestoreDefaults();
 	return (
 		<div className="output-chooser">
-			<span className="xsmall muted strong">FILES TO WRITE</span>
+			<div className="output-chooser-head">
+				<span className="xsmall muted strong">FILES TO WRITE</span>
+				<DefaultsButton
+					onClick={() => {
+						const previous = outputs;
+						restoreDefaults(
+							() => setOutputs({ ...DEFAULT_OUTPUTS }),
+							() => setOutputs(previous),
+						);
+					}}
+					isDefault={sameValue(outputs, DEFAULT_OUTPUTS)}
+					what="the files to write"
+				/>
+			</div>
 			<div className="row wrap" style={{ gap: 16 }}>
 				<BubbleCheck square checked={outputs.xlsx} onChange={(xlsx) => setOutputs({ ...outputs, xlsx })} label="Excel results" />
 				<BubbleCheck square checked={outputs.csv} onChange={(csv) => setOutputs({ ...outputs, csv })} label="CSV" />

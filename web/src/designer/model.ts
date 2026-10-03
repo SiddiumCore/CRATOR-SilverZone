@@ -412,6 +412,7 @@ function signature(el: DesignElement): string {
 		delete rest.y;
 		delete rest.x2;
 		delete rest.y2;
+		delete rest.locked; // locking never changes what prints
 		cached = JSON.stringify(rest);
 		signatures.set(el, cached);
 	}
@@ -421,4 +422,126 @@ function signature(el: DesignElement): string {
 /** Bounds of an element from the layout, shifted by an optimistic translation. */
 export function shiftedBounds(el: LayoutElement, shift: [number, number] | undefined): Rect4 {
 	return shift ? offsetRect(el.bounds, shift[0], shift[1]) : el.bounds;
+}
+
+// ------------------------------------------------------------ lock
+
+/** Locked elements stay where they are: clicks on the page pass through them. */
+export const isLocked = (el: DesignElement | undefined): boolean => el?.locked === true;
+
+/** The element without the lock (copies, duplicates and pastes start unlocked). */
+export function withLock(el: DesignElement, locked: boolean): DesignElement {
+	if (isLocked(el) === locked) return el;
+	const next = { ...el };
+	if (locked) next.locked = true;
+	else delete next.locked;
+	return next;
+}
+
+// ------------------------------------------------------------ defaults
+
+/**
+ * What "Use defaults" keeps on every element: identity, position and size,
+ * the heading, output names and where the data comes from. Everything else the
+ * element type defines (style, bubble geometry, options such as frame, write-in
+ * boxes or several marks) goes back to the type's default.
+ */
+const KEPT_ALWAYS = ["id", "type", "x", "y", "x2", "y2", "w", "h", "size", "title", "name", "prefix", "source", "sample", "prefill", "locked"];
+
+/** Structure and content per type: what the sheet asks or says (questions, options, text). */
+const KEPT_BY_TYPE: Partial<Record<ElementType, string[]>> = {
+	mcq: ["questions", "start", "options", "columns", "rowsPerBlock", "rowLabels", "optionHeaders", "labelWidth"],
+	truefalse: ["questions", "start", "options", "columns", "rowsPerBlock", "rowLabels", "optionHeaders", "labelWidth"],
+	integer: ["questions", "start", "options", "columns", "rowsPerBlock", "rowLabels", "optionHeaders", "labelWidth"],
+	matrix: ["questions", "start", "rows", "cols", "columns"],
+	numeric: ["questions", "start", "before", "after", "sign", "columns"],
+	id: ["digits"],
+	alpha: ["letters"],
+	date: ["format"],
+	choice: ["options"],
+	icr: ["boxes"],
+	handwriting: ["hint"],
+	signature: ["caption"],
+	photo: ["caption"],
+	text: ["text"],
+	instructions: ["text"],
+	image: ["asset"],
+};
+
+/** Properties of this element that "Use defaults" puts back (keys of the type's defaults minus the kept ones). */
+export function resettableKeys(el: DesignElement, schema: DesignSchema | null): string[] {
+	const kept = new Set([...KEPT_ALWAYS, ...(KEPT_BY_TYPE[el.type] ?? [])]);
+	return Object.keys(defaultsOf(schema, el.type)).filter((key) => !kept.has(key));
+}
+
+export const sameJson = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/** Page settings that matter for the paper (width/height only count for a custom size). */
+export function pageIsDefault(page: Design["page"], schema: DesignSchema): boolean {
+	const base = schema.page;
+	const same = page.size === base.size && page.orientation === base.orientation && Number(page.margin) === Number(base.margin);
+	return same && (page.size !== "custom" || (Number(page.width) === Number(base.width) && Number(page.height) === Number(base.height)));
+}
+
+export const markersAreDefault = (markers: Design["markers"], schema: DesignSchema) => Number(markers.size) === Number(schema.markers.size) && Number(markers.inset) === Number(schema.markers.inset);
+
+export const themeIsDefault = (theme: Design["theme"], schema: DesignSchema) => (["ink", "accent", "bubbleLabels", "font"] as const).every((key) => String(theme[key]).toUpperCase() === String(schema.theme[key]).toUpperCase());
+
+/** True when every resettable property already has the type's default value. */
+export function elementIsDefault(el: DesignElement, schema: DesignSchema | null): boolean {
+	const defaults = defaultsOf(schema, el.type);
+	return resettableKeys(el, schema).every((key) => sameJson(prop(el, schema, key), defaults[key]));
+}
+
+/** The element with its resettable properties removed, so they follow the type's defaults. */
+export function elementWithDefaults(el: DesignElement, schema: DesignSchema | null): DesignElement {
+	const keys = resettableKeys(el, schema).filter((key) => key in el);
+	if (!keys.length) return el;
+	const next = { ...el };
+	for (const key of keys) delete next[key];
+	return next;
+}
+
+/** Put back the resettable properties `before` had (the Undo of "Use defaults"). */
+export function restoreResettable(current: DesignElement, before: DesignElement, schema: DesignSchema | null): DesignElement {
+	const next = { ...current };
+	for (const key of resettableKeys(before, schema)) {
+		if (key in before) next[key] = before[key];
+		else delete next[key];
+	}
+	return next;
+}
+
+const HEADED_TYPES: ElementType[] = ["mcq", "truefalse", "integer", "matrix", "numeric", "id", "alpha", "date", "choice", "barcode", "qr", "icr", "handwriting", "signature", "photo", "instructions"];
+
+const KEPT_WORDS: Partial<Record<ElementType, string[]>> = {
+	mcq: ["questions and numbering", "options", "arrangement", "statements"],
+	truefalse: ["questions and numbering", "options", "arrangement", "statements"],
+	integer: ["questions and numbering", "options", "arrangement", "statements"],
+	matrix: ["questions and numbering", "row and column labels", "arrangement"],
+	numeric: ["questions and numbering", "digits and sign", "arrangement"],
+	id: ["digits", "pre-printing"],
+	alpha: ["letters", "pre-printing"],
+	date: ["date format", "pre-printing"],
+	choice: ["options", "pre-printing"],
+	barcode: ["what it encodes"],
+	qr: ["what it encodes"],
+	icr: ["number of boxes"],
+	handwriting: ["reading hint"],
+	signature: ["caption"],
+	photo: ["caption"],
+	text: ["text"],
+	instructions: ["rules"],
+	image: ["image"],
+};
+
+/** One sentence naming what "Use defaults" keeps for this type (tooltip and toast). */
+export function keptOnDefaults(type: ElementType): string {
+	const parts = [type === "line" ? "both ends" : "position and size"];
+	if (HEADED_TYPES.includes(type)) parts.push("heading");
+	if (QUESTION_TYPES.includes(type)) parts.push(type === "numeric" ? "column names" : "column prefix");
+	else if (NAMED_TYPES.includes(type)) parts.push("column name");
+	parts.push(...(KEPT_WORDS[type] ?? []));
+	const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+	return `${list.charAt(0).toUpperCase()}${list.slice(1)} stay.`;
 }

@@ -7,6 +7,7 @@ import {
 	Flask,
 	FolderOpen,
 	MagnifyingGlass,
+	MagnifyingGlassPlus,
 	PencilSimple,
 	PenNib,
 	Play,
@@ -18,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import { deleteTemplate, duplicateTemplate, exportTemplateUrl, importTemplate, listTemplates, openUserTemplatesFolder, type TemplateSummary } from "../api/platform";
-import { TemplateCard } from "../components/TemplateGallery";
+import { TemplateCard, TemplateLightbox } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
 import { navigate, type Route } from "../lib/router";
 import { useApp } from "../lib/store";
@@ -37,12 +38,13 @@ export function TemplatesPage({ route }: { route: Route }) {
 }
 
 function TemplateLibrary() {
-	const { toast, setPrefs } = useApp();
+	const { toast, prefs, setPrefs } = useApp();
 	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [scope, setScope] = useState<"all" | "mine" | "builtin">("all");
 	const [testing, setTesting] = useState<string | null>(null);
+	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const importRef = useRef<HTMLInputElement>(null);
 
 	const load = useCallback(() => {
@@ -63,6 +65,18 @@ function TemplateLibrary() {
 			return !needle || `${item.name} ${item.description}`.toLowerCase().includes(needle);
 		});
 	}, [templates, query, scope]);
+
+	/** Card click, "Use for processing" in its menu, and "Use this template" in the preview. */
+	const selectForProcessing = (template: TemplateSummary) => {
+		if (template.problem) {
+			toast("error", `“${template.name}” cannot be used`, template.problem);
+			return;
+		}
+		setZoomIndex(null);
+		setPrefs({ templateId: template.id });
+		toast("success", "Template selected for processing", template.name);
+		navigate("process");
+	};
 
 	const onImport = async (file: File | undefined) => {
 		if (!file) return;
@@ -176,10 +190,14 @@ function TemplateLibrary() {
 					</div>
 				) : visible.length ? (
 					<div className="tpl-grid">
-						{visible.map((template) => (
+						{visible.map((template, index) => (
 							<TemplateCard
 								key={template.id}
 								template={template}
+								selected={template.id === prefs.templateId}
+								onClick={() => selectForProcessing(template)}
+								onZoom={() => setZoomIndex(index)}
+								clickHint="Use for processing"
 								actions={
 									<Menu
 										trigger={(props) => (
@@ -194,12 +212,14 @@ function TemplateLibrary() {
 													type="button"
 													onClick={() => {
 														close();
-														setPrefs({ templateId: template.id });
-														navigate("process");
+														selectForProcessing(template);
 													}}
 													disabled={Boolean(template.problem)}
 												>
 													<Play size={15} /> Use for processing
+												</button>
+												<button type="button" onClick={() => (close(), setZoomIndex(index))}>
+													<MagnifyingGlassPlus size={15} /> Preview larger
 												</button>
 												<button type="button" onClick={() => (close(), setTesting(template.id))} disabled={Boolean(template.problem)}>
 													<Flask size={15} /> Test on sample sheets
@@ -252,6 +272,9 @@ function TemplateLibrary() {
 				)}
 			</div>
 			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} onTemplateChanged={() => load()} />}
+			{zoomIndex !== null && visible.length > 0 && (
+				<TemplateLightbox templates={visible} index={Math.min(zoomIndex, visible.length - 1)} onIndexChange={setZoomIndex} onClose={() => setZoomIndex(null)} selectedId={prefs.templateId} onUse={selectForProcessing} />
+			)}
 		</div>
 	);
 }

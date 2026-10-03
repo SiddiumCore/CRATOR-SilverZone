@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Plus, Trash, X } from "@phosphor-icons/react";
 import type { EvalConfig, EvalContext } from "../api/evaluate";
-import { Button, Field, IconButton, Panel, Segmented, Switch } from "../ui";
+import { Button, DefaultsButton, Field, IconButton, Panel, Segmented, Switch } from "../ui";
+import { evalDefaults, sameValue, useRestoreEvalDefaults } from "./defaults";
 import { DecimalInput } from "./MarkingTab";
 import { GRADE_PRESETS, RANK_METHODS, TIE_BREAKS } from "./model";
 
@@ -13,6 +14,8 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 	const tieOptions = [...config.sections.map((section) => ({ value: `section:${section.name}`, label: `Higher ${section.name} marks` })), ...TIE_BREAKS];
 	const ranking = config.ranking;
 	const method = RANK_METHODS.find((item) => item.value === ranking.method) ?? RANK_METHODS[0];
+	const defaults = evalDefaults(context);
+	const restore = useRestoreEvalDefaults(config, update);
 
 	return (
 		<div className="eval-columns">
@@ -21,18 +24,17 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 					title="Grades"
 					subtitle="A student gets the first grade whose minimum percentage they reach."
 					actions={
-						<div className="preset-row">
-							{GRADE_PRESETS.map((preset) => (
-								<button key={preset.label} type="button" className="chip" onClick={() => setBands(preset.bands.map((band) => ({ ...band })))}>
-									{preset.label}
-								</button>
-							))}
-							{bands.length > 0 && (
-								<button type="button" className="chip" onClick={() => setBands([])}>
-									No grades
-								</button>
-							)}
-						</div>
+						<>
+							<div className="preset-row">
+								{GRADE_PRESETS.map((preset) => (
+									<button key={preset.label} type="button" className="chip" onClick={() => setBands(preset.bands.map((band) => ({ ...band })))}>
+										{preset.label}
+									</button>
+								))}
+							</div>
+							{/* The default is no grades, so this also replaces the former "No grades" chip. */}
+							<DefaultsButton onClick={() => restore([["grading", defaults.grading]])} isDefault={sameValue(config.grading, defaults.grading)} what="the grades (none by default)" />
+						</>
 					}
 				>
 					{bands.length ? (
@@ -70,7 +72,17 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 					)}
 				</Panel>
 
-				<Panel title="Ranking" subtitle={`How tied totals are ranked: ${method.label.toLowerCase()} ranking gives ${method.example}.`}>
+				<Panel
+					title="Ranking"
+					subtitle={`How tied totals are ranked: ${method.label.toLowerCase()} ranking gives ${method.example}.`}
+					actions={
+						<DefaultsButton
+							onClick={() => restore([["ranking", defaults.ranking], ["percentile", defaults.percentile]])}
+							isDefault={sameValue(config.ranking, defaults.ranking) && config.percentile === defaults.percentile}
+							what="the ranking settings"
+						/>
+					}
+				>
 					<div className="col gap-4">
 						<Segmented
 							value={ranking.method}
@@ -141,7 +153,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 			</div>
 
 			<aside className="col gap-5">
-				<Panel title="Pass mark" flatHeader>
+				<Panel title="Pass mark" flatHeader actions={<DefaultsButton onClick={() => restore([["pass", defaults.pass]])} isDefault={sameValue(config.pass, defaults.pass)} what="the pass mark settings" />}>
 					<div className="col gap-3">
 						<Switch
 							checked={config.pass.percent !== null}
@@ -189,7 +201,15 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 						)}
 					</div>
 				</Panel>
-				<Panel title="Student details in reports" flatHeader>
+				<Panel
+					title="Student details in reports"
+					flatHeader
+					actions={
+						defaults.studentColumns ? (
+							<DefaultsButton onClick={() => restore([["studentColumns", defaults.studentColumns]])} isDefault={sameValue(config.studentColumns, defaults.studentColumns)} what="the student details" />
+						) : undefined
+					}
+				>
 					<div className="col gap-3">
 						<p className="small muted">Columns shown next to each student in the Excel file, the PDF and the results table.</p>
 						<div className="preset-row">
@@ -215,7 +235,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 						</div>
 					</div>
 				</Panel>
-				<Panel title="Unreadable sheets" flatHeader>
+				<Panel title="Unreadable sheets" flatHeader actions={<DefaultsButton onClick={() => restore([["errorSheets", defaults.errorSheets]])} isDefault={config.errorSheets === defaults.errorSheets} what="the unreadable sheets setting" />}>
 					<Segmented
 						size="sm"
 						value={config.errorSheets}

@@ -10,10 +10,12 @@ from __future__ import annotations
 import base64
 import json
 import os
+import secrets
 import subprocess
 import sys
 import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
@@ -33,7 +35,7 @@ from src.generic.fields import (
     role_columns,
 )
 from src.generic.library import TemplateLibrary
-from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets
+from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets, view_extent
 from src.generic.runner import discover_sheets
 from src.generic.zones import SYMBOLOGY_LABELS
 
@@ -47,14 +49,16 @@ def _error(status: int, message: str) -> HTTPException:
 class RunCache:
     """Parsed runs keyed by folder; refreshed when any layer file changes."""
 
+    FILES = ("run.json", "sheets.jsonl", "edits.json", "handwriting.jsonl")
+
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._entries: Dict[str, Any] = {}
 
-    @staticmethod
-    def _signature(folder: Path):
+    @classmethod
+    def _signature(cls, folder: Path):
         parts = []
-        for name in ("run.json", "sheets.jsonl", "edits.json", "handwriting.jsonl"):
+        for name in cls.FILES:
             path = folder / ".crator" / name
             try:
                 stat = path.stat()
@@ -62,6 +66,15 @@ class RunCache:
             except OSError:
                 parts.append((name, 0, 0))
         return tuple(parts)
+
+    signature = _signature
+
+    def _store(self, key: str, signature, summary, bundle) -> None:
+        with self._lock:
+            self._entries[key] = (signature, summary, bundle, time.time())
+            if len(self._entries) > 6:
+                oldest = sorted(self._entries.items(), key=lambda item: item[1][3])[0][0]
+                self._entries.pop(oldest, None)
 
     def load(self, folder: Path):
         key = str(folder)
@@ -77,16 +90,76 @@ class RunCache:
             document, meta = {}, None
         by_index = {sheet["i"]: sheet for sheet in sheets}
         bundle = {"sheets": sheets, "byIndex": by_index, "document": document, "meta": meta}
-        with self._lock:
-            self._entries[key] = (signature, summary, bundle, time.time())
-            if len(self._entries) > 6:
-                oldest = sorted(self._entries.items(), key=lambda item: item[1][3])[0][0]
-                self._entries.pop(oldest, None)
+        self._store(key, signature, summary, bundle)
         return summary, bundle, time.time()
+
+    def prime(self, folder: Path, summary, sheets, before_signature, edits_stat) -> None:
+        """Keep a run that an edit just reloaded, so the next read needs no reload.
+
+        ``before_signature`` is ``signature()`` taken before the edit; only its
+        edits.json part is replaced, by the stat taken right after the write
+        (inside the edit lock). If any other layer changed meanwhile, the stored
+        signature no longer matches the files and the next read reloads.
+        """
+        key = str(folder)
+        edits_part = ("edits.json", *edits_stat) if edits_stat else ("edits.json", 0, 0)
+        signature = tuple(edits_part if part[0] == "edits.json" else part for part in before_signature)
+        with self._lock:
+            cached = self._entries.get(key)
+        if cached:
+            document, meta = cached[2]["document"], cached[2]["meta"]
+        else:
+            try:
+                document, meta = runstore.load_template_meta(folder)
+            except Exception:
+                document, meta = {}, None
+        bundle = {"sheets": sheets, "byIndex": {sheet["i"]: sheet for sheet in sheets}, "document": document, "meta": meta}
+        self._store(key, signature, summary, bundle)
 
     def invalidate(self, folder: Path) -> None:
         with self._lock:
             self._entries.pop(str(folder), None)
+
+
+def status_stats(sheets: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Counts the review screen shows (status chips, issue filters, edited)."""
+    status_counts = {"ok": 0, "review": 0, "error": 0}
+    issue_counts: Dict[str, int] = {}
+    reviewed = 0
+    for sheet in sheets:
+        status_counts[sheet["status"]] = status_counts.get(sheet["status"], 0) + 1
+        for item in sheet.get("issues", []):
+            issue_counts[item.get("code", "")] = issue_counts.get(item.get("code", ""), 0) + 1
+        if sheet.get("edited") or sheet.get("verified"):
+            reviewed += 1
+    return {"statusCounts": status_counts, "issueCounts": issue_counts, "reviewedCount": reviewed}
+
+
+def select_sheets(bundle: Dict[str, Any], status: str = "", issue: str = "", q: str = "") -> List[Dict[str, Any]]:
+    """Sheets matching a review filter (status list, issue codes, search text), in run order."""
+    wanted_status = {item for item in str(status or "").split(",") if item}
+    wanted_issue = {item for item in str(issue or "").split(",") if item}
+    needle = str(q or "").strip().lower()
+    # Search the file name, identity fields and code zones (barcode/QR/ICR
+    # often carry the roll number on templates without an ID grid).
+    identity = role_columns(bundle["meta"], "identity") if bundle["meta"] else []
+    if bundle["meta"]:
+        for zone in bundle["meta"].get("zones") or []:
+            if zone.get("kind") in ("barcode", "qr", "icr") and zone.get("name") not in identity:
+                identity.append(zone.get("name"))
+    selected = []
+    for sheet in bundle["sheets"]:
+        if wanted_status and sheet.get("status") not in wanted_status:
+            continue
+        if wanted_issue and not any(item.get("code") in wanted_issue for item in sheet.get("issues", [])):
+            if not ("edited" in wanted_issue and (sheet.get("edited") or sheet.get("verified"))):
+                continue
+        if needle:
+            haystack = [str(sheet.get("file", "")).lower()] + [str(sheet["values"].get(column, "")).lower() for column in identity]
+            if not any(needle in item for item in haystack):
+                continue
+        selected.append(sheet)
+    return selected
 
 
 def build_api_router(ctx: SimpleNamespace) -> APIRouter:
@@ -187,6 +260,16 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         path = folder / "reference.jpg"
         if not path.is_file():
             raise _error(404, "This template has no reference image.")
+        return file_response(path, "image/jpeg")
+
+    @router.get("/templates/{template_id}/reference-full")
+    def template_reference_full(template_id: str):
+        """The whole scan around the marker frame (crator.referenceFull.rect);
+        404 for templates without one (the editor then shows reference.jpg)."""
+        folder = template_or_404(template_id)
+        path = folder / "reference_full.jpg"
+        if not path.is_file():
+            raise _error(404, "This template has no full reference image.")
         return file_response(path, "image/jpeg")
 
     @router.get("/templates/{template_id}/asset/{name}")
@@ -496,14 +579,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary, bundle, _ = cache.load(folder)
         sheets = bundle["sheets"]
         meta = bundle["meta"]
-        status_counts = {"ok": 0, "review": 0, "error": 0}
-        issue_counts: Dict[str, int] = {}
-        for sheet in sheets:
-            status_counts[sheet["status"]] = status_counts.get(sheet["status"], 0) + 1
-            for item in sheet.get("issues", []):
-                issue_counts[item.get("code", "")] = issue_counts.get(item.get("code", ""), 0) + 1
+        stats = status_stats(sheets)
         runstore.write_current_counts(folder, sheets)  # the run list shows counts as they are now
-        edited = sum(1 for sheet in sheets if sheet.get("edited") or sheet.get("verified"))
         stem = folder.name
         files = {kind: str(folder / f"{stem}.{kind}") for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()}
         evaluation = None
@@ -513,10 +590,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return {
             "dir": str(folder),
             "summary": summary,
-            "statusCounts": status_counts,
-            "issueCounts": issue_counts,
-            "reviewedCount": edited,
+            "statusCounts": stats["statusCounts"],
+            "issueCounts": stats["issueCounts"],
+            "reviewedCount": stats["reviewedCount"],
             "pageDimensions": bundle["document"].get("pageDimensions") or summary.get("pageDimensions"),
+            # What the review shows: the frame plus zones outside it (contact boxes below the markers).
+            "viewExtent": view_extent(meta, bundle["document"].get("pageDimensions") or summary.get("pageDimensions")),
             "overlay": overlay_model(meta),
             "questions": question_columns(meta) if meta else [],
             "identityColumns": role_columns(meta, "identity") if meta else [],
@@ -531,29 +610,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     def run_sheets(dir: str, status: str = "", issue: str = "", q: str = "", offset: int = 0, limit: int = 200, columns: str = ""):
         folder = known_run(dir)
         summary, bundle, _ = cache.load(folder)
-        sheets = bundle["sheets"]
-        wanted_status = {item for item in status.split(",") if item}
-        wanted_issue = {item for item in issue.split(",") if item}
-        needle = q.strip().lower()
-        # Search the file name, identity fields and code zones (barcode/QR/ICR
-        # often carry the roll number on templates without an ID grid).
-        identity = role_columns(bundle["meta"], "identity") if bundle["meta"] else []
-        if bundle["meta"]:
-            for zone in bundle["meta"].get("zones") or []:
-                if zone.get("kind") in ("barcode", "qr", "icr") and zone.get("name") not in identity:
-                    identity.append(zone.get("name"))
-        selected = []
-        for sheet in sheets:
-            if wanted_status and sheet.get("status") not in wanted_status:
-                continue
-            if wanted_issue and not any(item.get("code") in wanted_issue for item in sheet.get("issues", [])):
-                if not ("edited" in wanted_issue and (sheet.get("edited") or sheet.get("verified"))):
-                    continue
-            if needle:
-                haystack = [str(sheet.get("file", "")).lower()] + [str(sheet["values"].get(column, "")).lower() for column in identity]
-                if not any(needle in item for item in haystack):
-                    continue
-            selected.append(sheet)
+        selected = select_sheets(bundle, status, issue, q)
         limit = max(1, min(2000, int(limit)))
         offset = max(0, int(offset))
         chosen_columns = [column for column in columns.split(",") if column] or None
@@ -586,7 +643,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return payload
 
     @router.get("/runs/sheet/image")
-    def run_sheet_image(dir: str, i: int, w: int = 1240, aligned: int = 1):
+    def run_sheet_image(dir: str, i: int, w: int = 1240, aligned: int = 1, extent: int = 0):
         folder = known_run(dir)
         summary, bundle, _ = cache.load(folder)
         sheet = bundle["byIndex"].get(int(i))
@@ -594,30 +651,176 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(404, "Sheet not found in this run.")
         page = bundle["document"].get("pageDimensions") or summary.get("pageDimensions")
         try:
-            image = sheet_image(sheet, page, width=w, aligned=bool(aligned))
+            image = sheet_image(sheet, page, width=w, aligned=bool(aligned), extent=view_extent(bundle["meta"], page) if extent else None)
         except FileNotFoundError as exc:
             raise _error(404, str(exc)) from None
         response = Response(content=encode_jpeg(image, 86), media_type="image/jpeg")
         response.headers["Cache-Control"] = "private, max-age=600"
         return response
 
+    def key_error_text(exc: KeyError) -> str:
+        return str(exc.args[0]) if exc.args else str(exc)
+
+    def check_values(values: Any) -> Dict[str, Any]:
+        if not isinstance(values, dict):
+            raise _error(400, "values must be an object of column -> value")
+        for value in values.values():
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (str, int, float))):
+                raise _error(400, "Each value must be text.")
+        return values
+
+    def sheet_number(value: Any) -> int:
+        if isinstance(value, bool):
+            raise ValueError("not a sheet number")
+        return int(value)
+
     @router.post("/runs/sheet/edit")
     async def edit_sheet(request: Request):
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         _summary, bundle, _ = cache.load(folder)
-        sheet = bundle["byIndex"].get(int(body.get("i", -1)))
+        try:
+            index = sheet_number(body.get("i", -1))
+        except (TypeError, ValueError):
+            raise _error(400, "i must be a sheet number.") from None
+        sheet = bundle["byIndex"].get(index)
         if sheet is None:
             raise _error(404, "Sheet not found in this run.")
-        values = body.get("values") or {}
-        if not isinstance(values, dict):
-            raise _error(400, "values must be an object of column -> value")
+        values = check_values(body.get("values") or {})
+        verified = body.get("verified")
+        if verified is not None and not isinstance(verified, bool):
+            raise _error(400, "verified must be true or false.")
+        before = cache.signature(folder)
         try:
-            updated = runstore.save_edit(folder, sheet.get("rel") or sheet["path"], values=values, verified=body.get("verified"))
+            result = await run_in_threadpool(
+                runstore.save_edit_and_reload, folder, sheet.get("rel") or sheet["path"], values, verified
+            )
         except KeyError as exc:
-            raise _error(400, str(exc)) from None
-        cache.invalidate(folder)
-        return {"ok": True, "sheet": sheet_public(updated)}
+            raise _error(400, key_error_text(exc)) from None
+        sheets = result["sheets"]
+        cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
+        runstore.write_current_counts(folder, sheets)  # keeps the run list (and the sidebar badge) current
+        # Counts ride along so the review screen needs no summary reload per edit.
+        return {"ok": True, "sheet": sheet_public(result["sheet"]), **status_stats(sheets)}
+
+    # ------------------------------------------------- several sheets at once
+
+    undo_log: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
+    undo_lock = threading.Lock()
+    UNDO_KEEP = 20
+
+    def remember_undo(folder: Path, action: str, before: Dict[str, Any], columns: List[str]) -> str:
+        token = secrets.token_urlsafe(12)
+        with undo_lock:
+            undo_log[token] = {"dir": str(folder), "action": action, "before": before, "columns": columns}
+            while len(undo_log) > UNDO_KEEP:
+                undo_log.popitem(last=False)
+        return token
+
+    def take_undo(folder: Path, token: str) -> Optional[Dict[str, Any]]:
+        with undo_lock:
+            record = undo_log.get(token)
+            if record is None or record["dir"] != str(folder):
+                return None
+            return undo_log.pop(token)
+
+    def selected_sheets(body: Dict[str, Any], bundle: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """The sheets a bulk request names: ``items`` (sheet numbers) or ``filter`` (status/issue/q)."""
+        items = body.get("items")
+        selection_filter = body.get("filter")
+        if items is not None:
+            if not isinstance(items, list):
+                raise _error(400, "items must be a list of sheet numbers.")
+            try:
+                indices = list(dict.fromkeys(sheet_number(item) for item in items))
+            except (TypeError, ValueError):
+                raise _error(400, "items must be a list of sheet numbers.") from None
+            by_index = bundle["byIndex"]
+            missing = sum(1 for index in indices if index not in by_index)
+            if missing:
+                raise _error(404, f"{missing} of the selected sheets {'is' if missing == 1 else 'are'} not in these results. Reload the results and try again.")
+            chosen = [by_index[index] for index in indices]
+        elif isinstance(selection_filter, dict):
+            chosen = select_sheets(bundle, selection_filter.get("status") or "", selection_filter.get("issue") or "", selection_filter.get("q") or "")
+        else:
+            raise _error(400, "Select at least one sheet.")
+        if not chosen:
+            raise _error(400, "No sheets match the selection.")
+        return chosen
+
+    @router.post("/runs/sheets/bulk")
+    async def bulk_sheets(request: Request):
+        """Verify, unverify, set a value on, or revert many sheets: one write of edits.json.
+
+        Body: ``{dir, action, items: [i, ...] | filter: {status, issue, q}, values?}``
+        or ``{dir, action: "undo", undo: <token from an earlier answer>}``.
+        """
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        action = str(body.get("action") or "").strip().lower()
+        if action not in (*runstore.BULK_ACTIONS, "undo"):
+            raise _error(400, "Unknown action. Use verify, unverify, set, revert or undo.")
+        values: Dict[str, Any] = {}
+        if action == "set":
+            values = check_values(body.get("values"))
+            if not values:
+                raise _error(400, "Choose a column and a value to set.")
+        before = cache.signature(folder)
+        record = None
+        if action == "undo":
+            record = take_undo(folder, str(body.get("undo") or ""))
+            if record is None:
+                raise _error(410, "This change can no longer be undone.")
+            work = lambda: runstore.undo_bulk_edit(folder, record)  # noqa: E731
+        else:
+            _summary, bundle, _ = cache.load(folder)
+            refs = [sheet.get("rel") or sheet["path"] for sheet in selected_sheets(body, bundle)]
+            work = lambda: runstore.bulk_edit(folder, refs, action, values or None)  # noqa: E731
+        try:
+            result = await run_in_threadpool(work)
+        except (KeyError, ValueError) as exc:
+            if record is not None:  # the undo did not happen: keep it available
+                with undo_lock:
+                    undo_log[str(body.get("undo"))] = record
+            raise _error(400, key_error_text(exc) if isinstance(exc, KeyError) else str(exc)) from None
+        sheets = result["sheets"]
+        cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
+        runstore.write_current_counts(folder, sheets)
+        token = remember_undo(folder, action, result["before"], list(values)) if action != "undo" and result["changed"] else None
+        return {
+            "ok": True,
+            "action": action,
+            "matched": result["matched"],
+            "changed": result["changed"],
+            "undo": token,
+            **status_stats(sheets),
+        }
+
+    @router.get("/runs/sheets/files")
+    def run_sheet_files(dir: str, status: str = "", issue: str = "", q: str = ""):
+        """File names of every sheet matching a filter (copying a large selection)."""
+        folder = known_run(dir)
+        _summary, bundle, _ = cache.load(folder)
+        chosen = select_sheets(bundle, status, issue, q)
+        return {"total": len(chosen), "items": [sheet["i"] for sheet in chosen], "files": [sheet.get("file") or "" for sheet in chosen]}
+
+    @router.post("/runs/export-selected")
+    async def export_selected_sheets(request: Request):
+        """CSV + Excel of the selected sheets only, saved in the results folder under a new name."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        summary, bundle, _ = cache.load(folder)
+        wanted = {id(sheet) for sheet in selected_sheets(body, bundle)}
+        ordered = [sheet for sheet in bundle["sheets"] if id(sheet) in wanted]  # run order, like the full results
+        from src.generic.export import export_selected
+
+        try:
+            written = await run_in_threadpool(export_selected, folder, summary, ordered, len(bundle["sheets"]))
+        except PermissionError:
+            raise _error(409, "The results folder cannot be written to (is a file open in Excel?). Close it and try again.") from None
+        except OSError as exc:
+            raise _error(500, f"The selected sheets could not be exported: {exc}") from None
+        return {"ok": True, "count": len(ordered), "files": {"csv": written["csv"], "xlsx": written["xlsx"]}, "name": written["name"]}
 
     @router.post("/runs/export")
     async def export_run(request: Request):

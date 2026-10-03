@@ -4,7 +4,8 @@ import { importKey, keyFromSheet, keyTemplateUrl, type AnswerValue, type EvalCon
 import { errorMessage } from "../api/http";
 import { runSheets, type SheetRow } from "../api/platform";
 import { useApp } from "../lib/store";
-import { Button, Dialog, Field, IconButton, Menu, Notice, Panel, ProgressBar, useConfirm } from "../ui";
+import { Button, DefaultsButton, Dialog, Field, IconButton, Menu, Notice, Panel, ProgressBar, useConfirm } from "../ui";
+import { evalDefaults, useRestoreEvalDefaults } from "./defaults";
 import {
 	answeredCount,
 	hasMarks,
@@ -110,7 +111,9 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 
 	const addSet = () => {
 		const used = new Set(names);
-		const next = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").find((letter) => !used.has(letter)) ?? `Set ${names.length + 1}`;
+		// The next set the sheet offers (AA, BB … for a paper type marked once per column), then the next free letter.
+		const offered = context.setFields.find((field) => field.column === config.setColumn)?.values ?? [];
+		const next = [...offered, ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("")].find((name) => !used.has(name)) ?? `Set ${names.length + 1}`;
 		update((current) => ({ ...current, sets: { ...current.sets, [next]: { answers: {}, map: {} } } }));
 		setActiveSet(next);
 	};
@@ -190,6 +193,8 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		return { counts: [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])), total };
 	}, [answers, questions]);
 	const missing = questions.filter((question) => answers[question.column] === undefined);
+	const defaults = evalDefaults(context);
+	const restore = useRestoreEvalDefaults(config, update);
 
 	return (
 		<div className="eval-key">
@@ -346,7 +351,17 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 						)}
 					</div>
 				</Panel>
-				<Panel title="Sets" flatHeader>
+				<Panel
+					title="Sets"
+					flatHeader
+					actions={
+						<DefaultsButton
+							onClick={() => restore([["setColumn", defaults.setColumn], ["defaultSet", defaults.defaultSet]])}
+							isDefault={config.setColumn === defaults.setColumn && config.defaultSet === defaults.defaultSet}
+							what="the set options"
+						/>
+					}
+				>
 					<SetColumnSettings context={context} config={config} update={update} />
 				</Panel>
 			</aside>
