@@ -79,7 +79,7 @@ def test_empty_answers_are_unkeyed(raw):
     assert parse_answer(raw, MCQ) is None
 
 
-@pytest.mark.parametrize("raw", ["E", "AZ", "2", {"value": 1}, True])
+@pytest.mark.parametrize("raw", ["E", "AZ", "9", {"value": 1}, True])  # "2" is now option B
 def test_invalid_option_answers_raise(raw):
     with pytest.raises(AnswerSyntaxError):
         parse_answer(raw, MCQ)

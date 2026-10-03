@@ -386,8 +386,36 @@ def parse_answer(value: Any, question: Optional[Mapping[str, Any]] = None) -> Op
         return _numeric_key(value)
     if isinstance(value, Mapping):
         raise AnswerSyntaxError("numeric answers are only allowed for numeric questions")
-    space = OptionSpace((question or {}).get("options") or ())
-    return _option_key(value, space)
+    options = (question or {}).get("options") or ()
+    space = OptionSpace(options)
+    return _option_key(_option_numbers_to_letters(value, options), space)
+
+
+_OPTION_NUMBERS = re.compile(r"^[1-9](?:\s*[,+/|&]?\s*[1-9])*$")
+
+
+def _option_numbers_to_letters(value: Any, options: Sequence[Any]) -> Any:
+    """Keys written as option numbers (1 = first option, "2" or 2.0 from Excel,
+    "1+3" for multi-correct) become option letters, when no option is a digit."""
+    option_texts = [str(option) for option in options]
+    if not option_texts or any(text.strip().isdigit() for text in option_texts):
+        return value
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        number = float(value)
+        if not number.is_integer():
+            return value
+        text = str(int(number))
+    elif isinstance(value, str):
+        text = value.strip()
+    else:
+        return value
+    if not _OPTION_NUMBERS.match(text):
+        return value
+    if any(int(ch) > len(option_texts) for ch in text if ch.isdigit()):
+        return value
+    return "".join(option_texts[int(ch) - 1] if ch.isdigit() else ch for ch in text if not ch.isspace())
 
 
 # ---------------------------------------------------------------------------

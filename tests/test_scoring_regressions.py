@@ -61,6 +61,18 @@ def test_set_without_a_key_is_not_scored_as_zero_out_of_zero():
     assert any("set B" in warning and "no answer key" in warning for warning in result["warnings"])
 
 
+def test_option_numbers_in_keys_become_letters():
+    from src.scoring.config import parse_answer
+
+    question = QUESTIONS[0]
+    assert parse_answer("2", question).display == "B"
+    assert parse_answer(3.0, question).display == "C"
+    assert parse_answer("1+3", question).display in ("AC", "A+C")
+    assert parse_answer("A", question).display == "A"
+    numeric_options = {"column": "Q9", "field": "q", "kind": "mcq", "options": ["1", "2", "3"], "multi": False}
+    assert parse_answer("2", numeric_options).display == "2"
+
+
 def test_default_config_keeps_sections_inheriting():
     meta = {"name": "T", "fields": [], "zones": [], "columns": [q["column"] for q in QUESTIONS]}
     config = default_config(meta)
