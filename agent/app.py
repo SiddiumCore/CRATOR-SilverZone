@@ -22,7 +22,9 @@ import signal
 from types import SimpleNamespace
 
 from .api import build_api_router
+from .api_design import build_design_router
 from .api_drawer import build_drawer_router
+from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
 from .jobs import JobManager
@@ -2637,7 +2639,11 @@ public static class ModernFolderPicker
 			r"CRATOR_CONTACT_PROGRESS processed=(\d+) total=(\d+)\s+failed=(\d+)"
 		),
 	)
-	app.include_router(build_api_router(api_context))
+	api_router = build_api_router(api_context)
+	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	app.include_router(api_router)
 	app.include_router(build_drawer_router(api_context))
+	app.include_router(build_eval_router(api_context))
+	app.include_router(build_design_router(api_context))
 
 	return app

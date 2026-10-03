@@ -1,0 +1,395 @@
+"""Evaluation API: answer keys, marking settings, scoring jobs and results.
+
+All routes take a results folder (``dir``) that must already be known to the
+run registry, exactly like the review routes in ``agent.api``. Scoring runs as
+a background job; its full result is cached in memory so the dashboard can page
+through students without re-reading ``evaluation_result.json``.
+"""
+
+from __future__ import annotations
+
+import json
+import tempfile
+import threading
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import Response
+
+from src.generic import runstore
+
+SUMMARY_FILE = "evaluation_summary.json"
+MAX_KEY_BYTES = 20 * 1024 * 1024
+
+
+def _error(status: int, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail=message)
+
+
+class ResultCache:
+    """Parsed evaluation results keyed by folder, refreshed when the file changes."""
+
+    def __init__(self, size: int = 2) -> None:
+        self._lock = threading.Lock()
+        self._entries: Dict[str, Any] = {}
+        self._size = size
+
+    def load(self, folder: Path) -> Optional[Dict[str, Any]]:
+        from src.scoring.pipeline import RESULT_FILE
+
+        path = runstore.run_dir(folder) / RESULT_FILE
+        try:
+            stat = path.stat()
+        except OSError:
+            return None
+        key = str(folder)
+        signature = (stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            cached = self._entries.get(key)
+            if cached and cached[0] == signature:
+                return cached[1]
+        with path.open("r", encoding="utf-8") as handle:
+            result = json.load(handle)
+        ranked = sorted(
+            result.get("students") or [],
+            key=lambda s: (s.get("rank") is None, s.get("rank") if s.get("rank") is not None else 0, s.get("index", 0)),
+        )
+        result["_ranked"] = ranked
+        with self._lock:
+            self._entries.pop(key, None)
+            self._entries[key] = (signature, result)
+            while len(self._entries) > self._size:
+                self._entries.pop(next(iter(self._entries)))
+        return result
+
+
+def _student_public(student: Dict[str, Any], columns: List[str]) -> Dict[str, Any]:
+    values = student.get("values") or {}
+    return {
+        "index": student.get("index"),
+        "file": student.get("file"),
+        "id": student.get("id"),
+        "status": student.get("status"),
+        "rank": student.get("rank"),
+        "groupRank": student.get("groupRank"),
+        "group": student.get("group"),
+        "set": student.get("set") or student.get("setValue"),
+        "values": {column: values.get(column, "") for column in columns},
+        "total": student.get("total"),
+        "max": student.get("max"),
+        "percent": student.get("percent"),
+        "percentile": student.get("percentile"),
+        "grade": student.get("grade"),
+        "pass": student.get("pass"),
+        "flags": student.get("flags") or [],
+        "excluded": student.get("excluded"),
+        "sections": {
+            name: {k: body.get(k) for k in ("marks", "max", "correct", "wrong", "blank", "partial", "percent")}
+            for name, body in (student.get("sections") or {}).items()
+        },
+    }
+
+
+def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
+    router = APIRouter(prefix="/api/eval")
+    registry = ctx.registry
+    jobs = ctx.jobs
+    results = ResultCache()
+    run_cache = ctx.run_cache
+
+    def known_run(folder: Optional[str]) -> Path:
+        if not folder:
+            raise _error(400, "No results folder was given.")
+        path = Path(folder).expanduser()
+        if not registry.is_known(path):
+            raise _error(403, "This results folder is not known to CRATOR. Open it from the Results screen first.")
+        if not runstore.has_run(path):
+            raise _error(404, "No CRATOR results were found in this folder.")
+        return path.resolve()
+
+    async def json_body(request: Request) -> Dict[str, Any]:
+        try:
+            body = await request.json()
+        except Exception:
+            raise _error(400, "Request body must be JSON.") from None
+        if not isinstance(body, dict):
+            raise _error(400, "Request body must be a JSON object.")
+        return body
+
+    def template_info(folder: Path):
+        from src.scoring.pipeline import _template
+
+        meta, questions_meta, warnings = _template(folder)
+        return meta, questions_meta, warnings
+
+    def read_summary_file(folder: Path) -> Optional[Dict[str, Any]]:
+        path = runstore.run_dir(folder) / SUMMARY_FILE
+        if not path.is_file():
+            return None
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    # ------------------------------------------------------------------ context
+
+    @router.get("/context")
+    def context(dir: str):
+        """Everything the Evaluate screen needs to start: questions, columns, config."""
+        from src.generic.fields import output_columns, role_columns
+        from src.scoring.config import EvaluationConfigError, default_config
+        from src.scoring.pipeline import load_config
+
+        folder = known_run(dir)
+        summary = runstore.read_summary(folder)
+        meta, questions_meta, warnings = template_info(folder)
+        saved = True
+        try:
+            config = load_config(folder, warnings=warnings)
+        except EvaluationConfigError as exc:
+            warnings.append(str(exc))
+            config = None
+        if config is None:
+            saved = False
+            config = default_config(meta, name=summary.get("templateName") or folder.name)
+        columns = output_columns(meta) if meta else list(summary.get("columns") or [])
+        set_fields = []
+        for field in (meta or {}).get("fields") or []:
+            if field.get("role") == "set":
+                set_fields.append({"column": (role_columns({"fields": [field], "zones": []}, "set") or [field.get("name")])[0],
+                                   "values": [str(v) for v in field.get("values") or []]})
+        last = read_summary_file(folder)
+        return {
+            "dir": str(folder),
+            "name": folder.name,
+            "templateName": summary.get("templateName"),
+            "sheets": summary.get("total") or summary.get("counts", {}).get("total"),
+            "questions": questions_meta,
+            "columns": columns,
+            "setFields": set_fields,
+            "config": config,
+            "saved": saved,
+            "warnings": list(dict.fromkeys(warnings)),
+            "last": last,
+        }
+
+    @router.post("/validate")
+    async def validate(request: Request):
+        from src.scoring.config import EvaluationConfigError, normalize_config
+
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        _meta, questions_meta, warnings = template_info(folder)
+        try:
+            normalized = normalize_config(body.get("config") or {}, questions_meta, warnings)
+        except EvaluationConfigError as exc:
+            return {"ok": False, "error": str(exc), "warnings": warnings}
+        return {"ok": True, "config": normalized, "warnings": list(dict.fromkeys(warnings))}
+
+    @router.post("/config")
+    async def save(request: Request):
+        from src.scoring.config import EvaluationConfigError
+        from src.scoring.pipeline import save_config
+
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        warnings: List[str] = []
+        try:
+            normalized = save_config(folder, body.get("config") or {}, warnings)
+        except EvaluationConfigError as exc:
+            raise _error(400, str(exc)) from None
+        return {"ok": True, "config": normalized, "warnings": list(dict.fromkeys(warnings))}
+
+    # --------------------------------------------------------------------- keys
+
+    @router.get("/key-template")
+    def key_template(dir: str, sets: str = "", filled: int = 1):
+        from src.scoring.config import EvaluationConfigError
+        from src.scoring.keys import key_template_xlsx
+        from src.scoring.pipeline import load_config
+
+        folder = known_run(dir)
+        _meta, questions_meta, _warnings = template_info(folder)
+        if not questions_meta:
+            raise _error(400, "This template has no question columns.")
+        config = None
+        if filled:
+            try:
+                config = load_config(folder, warnings=[])
+            except EvaluationConfigError:
+                config = None
+        wanted = [item.strip() for item in sets.split(",") if item.strip()] or None
+        with tempfile.TemporaryDirectory(prefix="crator_key_") as temp:
+            path = key_template_xlsx(Path(temp) / "answer_key.xlsx", questions_meta, sets=wanted, config=config)
+            data = path.read_bytes()
+        filename = f"{folder.name} - answer key.xlsx"
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
+
+    @router.post("/key-import")
+    async def key_import(dir: str = Form(...), file: UploadFile = File(...)):
+        from src.scoring.keys import KeyImportError, import_key
+
+        folder = known_run(dir)
+        data = await file.read(MAX_KEY_BYTES + 1)
+        if not data:
+            raise _error(400, "The uploaded file is empty.")
+        if len(data) > MAX_KEY_BYTES:
+            raise _error(413, "The answer key file is too large.")
+        _meta, questions_meta, _warnings = template_info(folder)
+        try:
+            imported = import_key(data, filename=file.filename or "key.xlsx", questions_meta=questions_meta)
+        except KeyImportError as exc:
+            raise _error(400, str(exc)) from None
+        except Exception as exc:
+            raise _error(400, f"The answer key could not be read: {exc}") from None
+        return imported
+
+    @router.post("/key-from-sheet")
+    async def key_from_master(request: Request):
+        from src.scoring.keys import key_from_sheet
+
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        _summary, bundle, _ = run_cache.load(folder)
+        sheet = None
+        if body.get("i") is not None:
+            sheet = bundle["byIndex"].get(int(body["i"]))
+        elif body.get("file"):
+            wanted = str(body["file"]).strip().lower()
+            sheet = next((item for item in bundle["sheets"] if str(item.get("file", "")).lower() == wanted), None)
+        if sheet is None:
+            raise _error(404, "That sheet is not in this run.")
+        _meta, questions_meta, _warnings = template_info(folder)
+        result = key_from_sheet(sheet["values"], questions_meta)
+        result["file"] = sheet.get("file")
+        result["i"] = sheet.get("i")
+        return result
+
+    # ------------------------------------------------------------------ scoring
+
+    @router.post("/run")
+    async def run(request: Request):
+        from src.scoring.config import EvaluationConfigError
+        from src.scoring.pipeline import run_evaluation, save_config
+
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        formats = [str(item).lower() for item in body.get("formats") or ["xlsx"]]
+        report = bool(body.get("report", True))
+        student_reports = bool(body.get("studentReports", False))
+        config = body.get("config")
+        warnings: List[str] = []
+        if config is not None:
+            try:
+                config = save_config(folder, config, warnings)
+            except EvaluationConfigError as exc:
+                raise _error(400, str(exc)) from None
+
+        def work(job):
+            steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",
+                     "Writing student report cards", "Saving evaluation record"]
+
+            def progress(message: str) -> None:
+                job.check()
+                index = steps.index(message) if message in steps else 0
+                job.progress(index, len(steps), message)
+
+            outcome = run_evaluation(folder, config=config, formats=formats, report=report,
+                                     student_reports=student_reports, progress=progress)
+            outcome["warnings"] = list(dict.fromkeys(warnings + list(outcome.get("warnings") or [])))
+            record = {
+                "summary": outcome["summary"],
+                "paths": outcome["paths"],
+                "warnings": outcome["warnings"],
+                "evaluatedAt": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+            }
+            path = runstore.run_dir(folder) / SUMMARY_FILE
+            temp = path.with_suffix(".json.tmp")
+            temp.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
+            temp.replace(path)
+            return record
+
+        try:
+            return jobs.start("evaluate", work, label=f"Grading {folder.name}", key=f"eval:{folder}")
+        except RuntimeError as exc:
+            raise _error(409, str(exc)) from None
+
+    # ------------------------------------------------------------------ results
+
+    @router.get("/result")
+    def result(dir: str):
+        """Dashboard data: summary, sections, items and grades (no per-student rows)."""
+        folder = known_run(dir)
+        data = results.load(folder)
+        if data is None:
+            raise _error(404, "This run has not been graded yet.")
+        config = data.get("config") or {}
+        return {
+            "summary": data.get("summary"),
+            "sections": data.get("sections"),
+            "items": data.get("items"),
+            "grades": data.get("grades"),
+            "warnings": data.get("warnings") or [],
+            "meta": data.get("meta"),
+            "studentColumns": config.get("studentColumns") or [],
+            "groupBy": (config.get("ranking") or {}).get("groupBy"),
+            "last": read_summary_file(folder),
+        }
+
+    @router.get("/students")
+    def students(dir: str, offset: int = 0, limit: int = 100, q: str = "", filter: str = "", sort: str = "rank"):
+        folder = known_run(dir)
+        data = results.load(folder)
+        if data is None:
+            raise _error(404, "This run has not been graded yet.")
+        config = data.get("config") or {}
+        columns = list(config.get("studentColumns") or [])
+        rows = data["_ranked"]
+        needle = q.strip().lower()
+        if needle:
+            rows = [s for s in rows if needle in str(s.get("file", "")).lower()
+                    or any(needle in str((s.get("values") or {}).get(c, "")).lower() for c in columns)]
+        if filter == "pass":
+            rows = [s for s in rows if s.get("pass") is True]
+        elif filter == "fail":
+            rows = [s for s in rows if s.get("pass") is False]
+        elif filter == "flagged":
+            rows = [s for s in rows if s.get("flags")]
+        if sort == "file":
+            rows = sorted(rows, key=lambda s: str(s.get("file", "")).lower())
+        elif sort == "-total":
+            rows = sorted(rows, key=lambda s: -(s.get("total") or 0))
+        offset = max(0, int(offset))
+        limit = max(1, min(1000, int(limit)))
+        return {
+            "total": len(rows),
+            "offset": offset,
+            "columns": columns,
+            "sections": [section["name"] for section in data.get("sections") or []],
+            "students": [_student_public(s, columns) for s in rows[offset:offset + limit]],
+        }
+
+    @router.get("/student")
+    def student(dir: str, index: int):
+        """One student's per-question responses and verdicts (for the detail drawer)."""
+        folder = known_run(dir)
+        data = results.load(folder)
+        if data is None:
+            raise _error(404, "This run has not been graded yet.")
+        match = next((s for s in data.get("students") or [] if s.get("index") == index), None)
+        if match is None:
+            raise _error(404, "Student not found.")
+        config = data.get("config") or {}
+        payload = _student_public(match, list(config.get("studentColumns") or []))
+        payload["questions"] = match.get("questions") or {}
+        payload["z"] = match.get("z")
+        return payload
+
+    router.results = results  # type: ignore[attr-defined]
+    return router
