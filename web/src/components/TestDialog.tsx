@@ -103,9 +103,14 @@ export function TestDialog({
 		return () => window.clearTimeout(timer);
 	}, [calibration]); // eslint-disable-line react-hooks/exhaustive-deps
 
+	const NUDGE_LIMIT = 40; // the server accepts offsets up to ±40 px
 	const nudge = (dx: number, dy: number) => {
 		setCalibrationNote(null);
-		setCalibration((current) => ({ ...current, dx: current.dx + dx, dy: current.dy + dy }));
+		setCalibration((current) => ({
+			...current,
+			dx: Math.max(-NUDGE_LIMIT, Math.min(NUDGE_LIMIT, current.dx + dx)),
+			dy: Math.max(-NUDGE_LIMIT, Math.min(NUDGE_LIMIT, current.dy + dy)),
+		}));
 	};
 
 	const runAutoCalibrate = async () => {
@@ -137,7 +142,7 @@ export function TestDialog({
 			firstRun.current = true; // the saved template already contains the offset
 			setCalibrationNote(null);
 			onTemplateChanged?.(saved.template);
-			toast("success", saved.copied ? `Saved as "${saved.template.name}"` : "Calibration saved", saved.copied ? "Built-in templates stay unchanged; your calibrated copy is now selected." : undefined);
+			toast("success", saved.copied ? `Saved as "${saved.template.name}"` : "Calibration saved", saved.copied ? "Built-in templates stay unchanged, so the calibration was saved as your own copy." : undefined);
 		} catch (saveError) {
 			toast("error", "The calibration could not be saved", errorMessage(saveError));
 		} finally {
@@ -213,16 +218,16 @@ export function TestDialog({
 									Auto-calibrate
 								</Button>
 								<div className="nudge-pad" role="group" aria-label="Move every box">
-									<IconButton label="Move left" size="sm" onClick={() => nudge(-2, 0)}>
+									<IconButton label="Move left" size="sm" onClick={() => nudge(-2, 0)} disabled={calibration.dx <= -NUDGE_LIMIT}>
 										<ArrowLeft size={13} />
 									</IconButton>
-									<IconButton label="Move up" size="sm" onClick={() => nudge(0, -2)}>
+									<IconButton label="Move up" size="sm" onClick={() => nudge(0, -2)} disabled={calibration.dy <= -NUDGE_LIMIT}>
 										<ArrowUp size={13} />
 									</IconButton>
-									<IconButton label="Move down" size="sm" onClick={() => nudge(0, 2)}>
+									<IconButton label="Move down" size="sm" onClick={() => nudge(0, 2)} disabled={calibration.dy >= NUDGE_LIMIT}>
 										<ArrowDown size={13} />
 									</IconButton>
-									<IconButton label="Move right" size="sm" onClick={() => nudge(2, 0)}>
+									<IconButton label="Move right" size="sm" onClick={() => nudge(2, 0)} disabled={calibration.dx >= NUDGE_LIMIT}>
 										<ArrowRight size={13} />
 									</IconButton>
 									<span className="xsmall num muted nudge-value">{describeOffset(calibration.dx, calibration.dy)}</span>

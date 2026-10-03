@@ -18,7 +18,7 @@ import {
 	X,
 } from "@phosphor-icons/react";
 import { ApiError, errorMessage } from "../api/http";
-import { openPrinted, planPrint, printPreviewPng, startPrint, uploadPrintData, type Design, type PrintData, type PrintPlan, type PrintRequest, type PrintResult, type SerialOverride } from "../api/design";
+import { openPrinted, planPrint, printDataRow, printPreviewPng, startPrint, uploadPrintData, type Design, type PrintData, type PrintPlan, type PrintRequest, type PrintResult, type SerialOverride } from "../api/design";
 import { cancelJob, getJob, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
 import { formatNumber, middleTruncate, useApp } from "../lib/store";
@@ -325,13 +325,27 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 		}
 	};
 
+	// Rows beyond the uploaded sample are fetched on demand for the preview caption.
+	const [fetchedRow, setFetchedRow] = useState<{ index: number; row: Record<string, string> } | null>(null);
+	const previewRow = mode === "list" && data ? Math.floor(pageIndex / Math.max(1, copies)) : -1;
+	useEffect(() => {
+		if (!data || previewRow < data.sample.length || previewRow >= data.count || fetchedRow?.index === previewRow) return;
+		let cancelled = false;
+		printDataRow(data.dataId, previewRow)
+			.then((response) => !cancelled && setFetchedRow(response))
+			.catch(() => undefined);
+		return () => {
+			cancelled = true;
+		};
+	}, [data, previewRow]); // eslint-disable-line react-hooks/exhaustive-deps
+
 	// ------------------------------------------------------------- render
 
 	const rowInfo = (() => {
 		if (mode !== "list" || !data || !pages) return null;
 		const row = Math.floor(pageIndex / Math.max(1, copies));
 		const copy = (pageIndex % Math.max(1, copies)) + 1;
-		const sample = data.sample[row];
+		const sample = data.sample[row] ?? (fetchedRow?.index === row ? fetchedRow.row : undefined);
 		const used = (plan?.columnsUsed ?? []).filter((column) => sample && Object.keys(sample).some((key) => key.toLowerCase() === column.toLowerCase()));
 		const values = sample
 			? (used.length ? used : data.columns.slice(0, 2))

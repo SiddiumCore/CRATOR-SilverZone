@@ -152,14 +152,10 @@ def test_layout_json_is_serialisable():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("preset", ["designer-quick-test-50", "designer-jee-pattern", "designer-survey-20"])
+@pytest.mark.parametrize("preset", ["designer-quick-test-50", "designer-jee-pattern", "designer-survey-20", "designer-standard-exam-100"])
 def test_polished_presets_lint_clean(preset):
+    # The dense standard exam (0.95 mm between bubbles) reads exactly, so it lints clean too.
     assert lint(PRESETS[preset][0]()) == []
-
-
-def test_dense_preset_only_has_spacing_warnings():
-    issues = lint(PRESETS["designer-standard-exam-100"][0]())
-    assert issues and all(i["level"] == "warning" and "tight" in i["message"] for i in issues)
 
 
 def test_overlaps():
@@ -191,7 +187,7 @@ def test_bubble_size_and_spacing():
 
     assert _levels(lint(mcq(bubble=3.0, pitch=5.0, row=5.0)), "m", "small") == ["warning"]
     assert _levels(lint(mcq(bubble=2.2, pitch=5.0, row=5.0)), "m", "too small") == ["error"]
-    assert _levels(lint(mcq(bubble=5.0, pitch=6.0, row=7.5)), "m", "tight") == ["warning"]
+    assert _levels(lint(mcq(bubble=5.0, pitch=5.8, row=7.5)), "m", "tight") == ["warning"]
     assert _levels(lint(mcq(bubble=5.0, pitch=5.3, row=7.5)), "m", "touching") == ["error"]
     assert lint(mcq(bubble=5.0, pitch=6.5, row=6.5)) == []
 

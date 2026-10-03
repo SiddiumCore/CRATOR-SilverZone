@@ -251,7 +251,7 @@ function TemplateLibrary() {
 					</EmptyState>
 				)}
 			</div>
-			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} />}
+			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} onTemplateChanged={() => load()} />}
 		</div>
 	);
 }

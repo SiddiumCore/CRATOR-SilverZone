@@ -419,6 +419,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, str(exc)) from None
         except SystemExit as exc:
             raise _error(400, f"Template could not be loaded (is the marker image missing?): {exc}") from None
+        except Exception as exc:  # engine rejected the template (bad preprocessor, options...)
+            raise _error(400, f"The engine could not use this template: {str(exc)[:300] or exc.__class__.__name__}") from None
         return result
 
     # ----------------------------------------------------------------- results

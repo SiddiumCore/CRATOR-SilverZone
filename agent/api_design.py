@@ -156,8 +156,9 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "Serial start must be a whole number.") from None
 
     def copies_from(body: Dict[str, Any]) -> int:
+        raw = body.get("copies", 1)
         try:
-            copies = int(body.get("copies") or 1)
+            copies = int(1 if raw in (None, "") else raw)
         except (TypeError, ValueError):
             raise _error(400, "Copies must be a whole number.") from None
         if copies < 1 or copies > 100000:
@@ -364,6 +365,14 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         (data_dir() / f"{data_id}.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return {"dataId": data_id, "filename": file.filename, "columns": columns, "count": len(rows), "sample": rows[:8]}
 
+    @router.get("/print/row")
+    def data_row(dataId: str, index: int):
+        """One row of an uploaded data list (the preview shows rows beyond the sample)."""
+        rows, _columns = load_rows(dataId)
+        if not rows or index < 0 or index >= len(rows):
+            raise _error(404, "No such row in the data list.")
+        return {"index": index, "row": rows[index]}
+
     @router.post("/print/plan")
     async def plan(request: Request):
         from src.design.print_jobs import plan_print
@@ -422,11 +431,23 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         if not output_dir.is_absolute():
             raise _error(400, "Choose an output folder.")
         name = (document.get("crator") or {}).get("name") or template_id
+        # Plan errors (missing data columns, invalid or too-long codes) block printing.
+        from src.design.print_jobs import plan_print
+
+        plan = plan_print(document, rows=rows, copies=copies, serial=serial, columns=_columns or None)
+        errors = [item["message"] for item in plan["warnings"] if item["level"] == "error"]
+        if errors:
+            raise _error(400, "Fix these before printing: " + "; ".join(errors[:4]))
         stamp = datetime.now().strftime("%Y-%m-%d %H%M")
         filename = _safe_filename(body.get("fileName") or f"{name} {stamp}")
-        if not filename.lower().endswith(".pdf"):
-            filename += ".pdf"
-        out_path = output_dir / filename
+        if filename.lower().endswith(".pdf"):
+            filename = filename[:-4]
+        # Never overwrite an earlier print silently: "name.pdf", "name (2).pdf", ...
+        out_path = output_dir / f"{filename}.pdf"
+        counter = 2
+        while out_path.exists():
+            out_path = output_dir / f"{filename} ({counter}).pdf"
+            counter += 1
 
         def work(job):
             print_job = PrintJob(document, out_path, rows=rows, copies=copies, serial=serial, asset_dir=folder, title=name)

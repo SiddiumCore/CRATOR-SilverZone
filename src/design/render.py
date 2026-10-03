@@ -607,22 +607,25 @@ def rasterize(pdf: Union[bytes, str, os.PathLike], dpi: float = 200.0, grayscale
     """Render PDF pages to numpy images (gray uint8 or BGR uint8)."""
     import pypdfium2 as pdfium
 
+    from src.utils.pdfium_lock import PDFIUM_LOCK
+
     source = pdf if isinstance(pdf, (bytes, bytearray)) else str(pdf)
-    document = pdfium.PdfDocument(source)
-    try:
-        indices = list(pages) if pages is not None else list(range(len(document)))
-        images = []
-        for index in indices:
-            page = document[index]
-            bitmap = page.render(scale=dpi / 72.0, grayscale=grayscale)
-            array = bitmap.to_numpy().copy()
-            if not grayscale and array.ndim == 3 and array.shape[2] == 4:
-                array = array[:, :, :3].copy()
-            images.append(array)
-            page.close()
-        return images
-    finally:
-        document.close()
+    with PDFIUM_LOCK:  # PDFium is not thread-safe (concurrent previews crashed the agent)
+        document = pdfium.PdfDocument(source)
+        try:
+            indices = list(pages) if pages is not None else list(range(len(document)))
+            images = []
+            for index in indices:
+                page = document[index]
+                bitmap = page.render(scale=dpi / 72.0, grayscale=grayscale)
+                array = bitmap.to_numpy().copy()
+                if not grayscale and array.ndim == 3 and array.shape[2] == 4:
+                    array = array[:, :, :3].copy()
+                images.append(array)
+                page.close()
+            return images
+        finally:
+            document.close()
 
 
 def render_pdf_bytes(document_or_design: Dict[str, Any], **kwargs) -> bytes:

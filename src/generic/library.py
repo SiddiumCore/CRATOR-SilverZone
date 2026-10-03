@@ -93,7 +93,8 @@ class TemplateLibrary:
 
     def load(self, template_id: str) -> Dict[str, Any]:
         folder = self.folder(template_id)
-        document = json.loads((folder / TEMPLATE_FILE).read_text(encoding="utf-8"))
+        # utf-8-sig: templates edited in Notepad and similar editors may start with a BOM.
+        document = json.loads((folder / TEMPLATE_FILE).read_text(encoding="utf-8-sig"))
         if "crator" not in document:
             document = import_legacy(document, name=template_id.replace("-", " ").title())
         document["crator"]["id"] = template_id
@@ -154,6 +155,25 @@ class TemplateLibrary:
 
     # -- writing --------------------------------------------------------------
 
+    def unique_name(self, name: str) -> str:
+        """``name``, or ``name (2)``, ``name (3)``... when another template already uses it."""
+        base = str(name or "Template").strip() or "Template"
+        taken = set()
+        for root in (self.user_root, self.builtin_root):
+            if not root.is_dir():
+                continue
+            for folder in root.iterdir():
+                try:
+                    meta = json.loads((folder / TEMPLATE_FILE).read_text(encoding="utf-8-sig")).get("crator") or {}
+                except (OSError, ValueError, AttributeError):
+                    continue
+                taken.add(str(meta.get("name") or "").strip().lower())
+        candidate, counter = base, 2
+        while candidate.lower() in taken:
+            candidate = f"{base} ({counter})"
+            counter += 1
+        return candidate
+
     def _new_id(self, name: str) -> str:
         base = slugify(name)
         candidate = base
@@ -187,6 +207,8 @@ class TemplateLibrary:
                 if existing is not None and existing.resolve().parent == self.builtin_root.resolve():
                     raise TemplateModelError("Built-in templates are read-only. Duplicate it to make changes.")
             else:
+                # A new template never shares its name with an existing one.
+                document = dict(document, crator=dict(document["crator"], name=self.unique_name(document["crator"].get("name") or "Template")))
                 template_id = self._new_id(document["crator"].get("name") or "template")
             compiled = compile_template(document)
             meta = compiled["crator"]
@@ -196,18 +218,41 @@ class TemplateLibrary:
             meta["updated"] = datetime.now(timezone.utc).isoformat()
             meta.setdefault("created", meta["updated"])
             folder = self.user_root / template_id
+            created = not folder.exists()
             folder.mkdir(parents=True, exist_ok=True)
+            # Keep the current files so a save that fails validation changes nothing.
+            backups: Dict[str, Optional[bytes]] = {}
+
+            def remember(path: Path) -> None:
+                if path.name not in backups:
+                    backups[path.name] = path.read_bytes() if path.is_file() else None
+
             for name, source in (assets or {}).items():
                 safe = Path(name).name
-                if Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
+                if safe == TEMPLATE_FILE or Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
                     continue
+                remember(folder / safe)
                 shutil.copyfile(source, folder / safe)
+            remember(folder / MARKER_FILE)
             self._ensure_marker(compiled, folder)
+            remember(folder / TEMPLATE_FILE)
             temp = folder / (TEMPLATE_FILE + ".tmp")
             temp.write_text(json.dumps(compiled, indent=2, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, folder / TEMPLATE_FILE)
             # Validate with the real engine loader so a saved template always runs.
-            self.validate_with_engine(template_id)
+            try:
+                self.validate_with_engine(template_id)
+            except Exception:
+                if created:
+                    shutil.rmtree(folder, ignore_errors=True)
+                else:
+                    for name, data in backups.items():
+                        target = folder / name
+                        if data is None:
+                            target.unlink(missing_ok=True)
+                        else:
+                            target.write_bytes(data)
+                raise
             try:
                 from src.generic.thumbnails import render_thumbnail
 
@@ -270,6 +315,8 @@ class TemplateLibrary:
 
     def save_asset(self, template_id: str, name: str, data: bytes) -> Path:
         name = Path(name).name
+        if name == TEMPLATE_FILE:
+            raise TemplateModelError("Save the template itself through the editor, not as an asset")
         if Path(name).suffix.lower() not in ALLOWED_ASSET_SUFFIXES:
             raise TemplateModelError("Unsupported template asset type")
         folder = self.folder(template_id)
@@ -314,11 +361,23 @@ class TemplateLibrary:
             template_file = temp / TEMPLATE_FILE
             if not template_file.is_file():
                 raise TemplateModelError("The archive has no template.json")
-            document = json.loads(template_file.read_text(encoding="utf-8"))
+            try:
+                document = json.loads(template_file.read_text(encoding="utf-8-sig"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise TemplateModelError(f"template.json is not valid JSON ({exc.__class__.__name__}: line {getattr(exc, 'lineno', '?')}).") from None
+            if not isinstance(document, dict):
+                raise TemplateModelError("template.json must contain a JSON object, not a list or a value.")
             if "crator" not in document:
-                document = import_legacy(document, name=Path(filename).stem.replace("_", " ").title())
+                stem = Path(filename).stem
+                # An OMRChecker "template.json" is named after its folder/zip, not "Template".
+                label = stem if stem.lower() != "template" else "Imported template"
+                try:
+                    document = import_legacy(document, name=label.replace("_", " ").title())
+                except (TemplateModelError, KeyError, TypeError, ValueError, AttributeError) as exc:
+                    raise TemplateModelError(f"This does not look like an OMR template ({exc}).") from None
             document["crator"].pop("id", None)
             document["crator"].pop("builtin", None)
+            document["crator"]["name"] = self.unique_name(document["crator"].get("name") or Path(filename).stem)
             new_id = self._new_id(document["crator"].get("name") or Path(filename).stem)
             folder = self.user_root / new_id
             folder.mkdir(parents=True, exist_ok=True)

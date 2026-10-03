@@ -263,7 +263,8 @@ def align_document(
         if not detection["found"]:
             raise AlignmentError(
                 "Could not find four corner markers (" + (detection.get("message") or "no candidates") + "). "
-                "Draw a box around one marker, or choose page / no alignment."
+                "For a phone photo choose 'Photo with markers'; for a sheet without corner marks choose 'Page edges' "
+                "or 'Already aligned'. A straighter scan also helps."
             )
         sizes = [max(b[2], b[3]) for b in detection["boxes"]]
         order = list(np.argsort(sizes))
@@ -288,8 +289,9 @@ def align_document(
                 break
         if attempt is None:
             raise AlignmentError(
-                "Corner markers were found, but the OMR engine re-finds a different mark at corner(s) "
-                + ", ".join(last_bad) + ". Draw a box around one marker to use it as the marker image."
+                "Corner markers were found, but the OMR engine finds a different mark at corner(s) "
+                + ", ".join(last_bad) + ". The scan may be too rotated or skewed: rescan it straighter, "
+                "or choose 'Photo with markers' for a photo, or 'Page edges'."
             )
     else:
         marker = to_gray(marker_image)

@@ -229,6 +229,13 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
                         return align_document(image, mode=mode, marker_image=clean)
                     except (AlignmentError, DrawerError):
                         pass
+                # Falling back to a marker cut from this one scan: it may not
+                # match other scans of the sheet, so say so clearly.
+                result.setdefault("warnings", []).append(
+                    "The corner marks were found, but CRATOR could only use a copy cut from this scan to recognise them. "
+                    "A template built on it may misread other sheets. For a phone photo choose 'Photo with markers'; "
+                    "otherwise upload a flatter, straighter scan, and always test the template on a few sheets."
+                )
             return result
 
         try:

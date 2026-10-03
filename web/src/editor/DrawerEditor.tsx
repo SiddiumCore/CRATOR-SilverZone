@@ -193,6 +193,8 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 						{info ? "Choose another file" : "Choose file"}
 					</Button>
 				</div>
+				{/* Upload errors before any file was accepted (damaged, too large, unsupported). */}
+				{!info && error && <Notice tone="error">{error}</Notice>}
 
 				{info && (
 					<div className="panel">
@@ -227,7 +229,7 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 							)}
 							<p className="small secondary-text">
 								{mode === "markers"
-									? "Best for sheets with printed corner marks (squares, circles or targets). Works with scans and phone photos, even slightly rotated."
+									? "Best for flat scans of sheets with printed corner marks (squares, circles or targets), straight or rotated by a degree or two."
 									: mode === "page+markers"
 										? "For a phone photo of a sheet on a table: finds the paper first, then the corner marks inside it."
 										: mode === "page"
@@ -235,6 +237,11 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 										: "Use when scans are already cropped exactly to the page by the scanner."}
 							</p>
 							{error && <Notice tone="warning">{error}</Notice>}
+							{!error && result?.found && result.message && (
+								<Notice tone="warning" title="Check this before drawing">
+									{result.message}
+								</Notice>
+							)}
 							<div className="align-preview">
 								<figure>
 									<img src={draftPageUrl(info.draftId, page, 700)} alt="Uploaded sheet" />
@@ -326,21 +333,22 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const commit = useCallback(
 		(next: TemplateDocument, previous?: TemplateDocument) => {
+			if (readOnly) return; // built-ins are read-only: no edits, no "unsaved" state
 			setHistory((current) => ({ past: [...current.past.slice(-80), previous ?? document!], future: [] }));
 			setDocument(next);
 			setDirty(true);
 		},
-		[document],
+		[document, readOnly],
 	);
 
 	const update = useCallback(
 		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], record = true) => {
-			if (!document) return;
+			if (!document || readOnly) return;
 			const next = { ...document, crator: mutator(document.crator) };
 			if (record) commit(next);
 			else setDocument(next);
 		},
-		[document, commit],
+		[document, commit, readOnly],
 	);
 
 	const undo = () => {
@@ -556,6 +564,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					delete (field as Proposal).detected;
 					return field;
 				});
+			// Field names must stay unique (a choice field's name is its output column).
+			const taken = new Set([...fields.map((field) => field.name.toLowerCase()), ...zones.map((zone) => zone.name.toLowerCase())]);
+			for (const field of newFields) {
+				const base = field.name.replace(/\s+\d+$/, "");
+				let name = field.name;
+				let counter = 2;
+				while (taken.has(name.toLowerCase())) name = `${base} ${counter++}`;
+				field.name = name;
+				taken.add(name.toLowerCase());
+			}
 			const newZones = result.zones.filter((zone) => !covered(zone.rect)).map((zone) => ({ ...zone, id: newId("z"), autoName: true }) as Zone);
 			const skipped = result.fields.length + result.zones.length - newFields.length - newZones.length;
 			update((meta) => ({ ...meta, fields: [...meta.fields, ...newFields], zones: renameAutoZones([...meta.zones, ...newZones]) }));
@@ -571,8 +589,11 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 	};
 
+	const savingRef = useRef(false);
 	const save = async () => {
-		if (!document) return;
+		// One save at a time: repeated Ctrl+S must not create duplicate templates.
+		if (!document || savingRef.current) return;
+		savingRef.current = true;
 		setSaving(true);
 		try {
 			const ordered = { ...document, crator: { ...document.crator, zones: renameAutoZones(document.crator.zones) } };
@@ -590,6 +611,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		} catch (error) {
 			toast("error", "Not saved", errorMessage(error));
 		} finally {
+			savingRef.current = false;
 			setSaving(false);
 		}
 	};
@@ -597,6 +619,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// Keyboard shortcuts.
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
+			// Keys pressed inside a dialog (Test, confirm) belong to the dialog.
+			if (window.document.querySelector(".dialog-backdrop")) return;
 			const target = event.target as HTMLElement;
 			const typing = Boolean(target.closest("input, textarea, select"));
 			const mod = event.ctrlKey || event.metaKey;

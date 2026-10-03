@@ -213,6 +213,8 @@ export function uploadPrintData(file: File) {
 
 export const planPrint = (body: PrintRequest) => sendJson<PrintPlan>("/api/print/plan", body);
 
+export const printDataRow = (dataId: string, index: number) => getJson<{ index: number; row: Record<string, string> }>("/api/print/row", { dataId, index });
+
 export const printPreviewPng = (body: PrintRequest & { page: number; width: number }, signal?: AbortSignal) => postBlob("/api/print/preview", body, signal);
 
 export const startPrint = (body: PrintRequest & { outputDir?: string | null; fileName?: string | null }) => sendJson<Job>("/api/print/start", body);

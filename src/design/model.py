@@ -99,7 +99,7 @@ ELEMENT_DEFAULTS: Dict[str, Dict[str, Any]] = {
                 "columns": None, "blockGap": 4.0, "role": "question"},
     "id": {**_GRID, "name": "Roll", "digits": 6, "bubble": 4.5, "pitch": 6.0, "row": 5.5,
            "writeIn": True, "prefill": None, "role": "identity"},
-    "alpha": {**_GRID, "name": "Name", "letters": 20, "bubble": 4.0, "pitch": 5.0, "row": 4.8,
+    "alpha": {**_GRID, "name": "Name", "letters": 20, "bubble": 4.0, "pitch": 5.0, "row": 5.0,
               "writeIn": True, "prefill": None, "role": "info"},
     "date": {**_GRID, "name": "DOB", "format": "DDMMYYYY", "separator": "/", "bubble": 4.5,
              "pitch": 6.0, "row": 5.5, "writeIn": True, "prefill": None, "role": "info"},
@@ -110,7 +110,7 @@ ELEMENT_DEFAULTS: Dict[str, Dict[str, Any]] = {
                 "source": {"type": "column", "column": "Roll"}, "humanReadable": True, "quiet": 3.0,
                 "required": True, "sample": None},
     "qr": {"size": 20.0, "name": "QR", "source": {"type": "serial", "prefix": "", "start": 1, "digits": 6},
-           "quiet": 2.5, "level": "M", "required": True, "sample": None},
+           "quiet": 4.0, "level": "M", "required": True, "sample": None},
     "icr": {"name": "ICR", "boxes": 10, "charset": "digits", "box": 6.0, "gap": 1.0, "required": False},
     "handwriting": {"w": 90.0, "h": 12.0, "name": "Handwriting", "lines": 1, "engine": "gemini", "hint": ""},
     "signature": {"w": 60.0, "h": 18.0, "name": "Signature", "caption": "Signature", "capture": False},
@@ -614,6 +614,30 @@ def _inside(inner: Sequence[float], outer: Sequence[float], eps: float = 0.01) -
     )
 
 
+_TYPE_LABELS = {
+    "mcq": "the multiple-choice block", "truefalse": "the true/false block", "integer": "the integer block",
+    "matrix": "the matrix block", "numeric": "the numeric answer", "id": "the roll number grid",
+    "alpha": "the name grid", "date": "the date grid", "choice": "the choice field", "barcode": "the barcode",
+    "qr": "the QR code", "icr": "the ICR boxes", "handwriting": "the handwriting box", "signature": "the signature box",
+    "photo": "the photo box", "text": "a text element", "instructions": "the instructions", "image": "the logo/image",
+    "line": "a line", "box": "a box",
+}
+
+
+def _friendly(el: Dict[str, Any]) -> str:
+    """How lint names an element: its heading or name, else its kind (never a bare id)."""
+    title = str(el.get("title") or "").strip()
+    if title:
+        return f"'{title.title() if title.isupper() else title}'"
+    name = str(el.get("name") or "").strip()
+    if name and el.get("type") not in ("text", "line", "box"):
+        return f"'{name}'"
+    if el.get("type") == "text" and str(el.get("text") or "").strip():
+        snippet = str(el["text"]).strip().splitlines()[0][:24]
+        return f"the text '{snippet}'"
+    return _TYPE_LABELS.get(str(el.get("type")), "another element")
+
+
 def _issue(level: str, element: Optional[str], message: str) -> Dict[str, Any]:
     return {"level": level, "element": element, "message": message}
 
@@ -676,12 +700,14 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                 issues.append(_issue("error", eid, f"Bubbles of {d:g} mm are too small to read (minimum 2.5 mm)"))
             elif d < 3.5:
                 issues.append(_issue("warning", eid, f"Bubbles of {d:g} mm are small; 4-5 mm is easier to fill"))
+            # Round-trip tests read sheets exactly with 0.95 mm between bubbles,
+            # so only gaps under 0.9 mm warn (under 0.6 mm is an error).
             for label, spacing in item.spacings():
                 gap = spacing - d
                 if gap < 0.6:
-                    issues.append(_issue("error", eid, f"{label} of {spacing:g} mm leaves bubbles touching (needs at least bubble + 1.5 mm)"))
-                elif gap < 1.5 - 1e-6:
-                    issues.append(_issue("warning", eid, f"{label} of {spacing:g} mm is tight; use at least bubble + 1.5 mm = {d + 1.5:g} mm"))
+                    issues.append(_issue("error", eid, f"{label} of {spacing:g} mm leaves bubbles touching (needs at least bubble + 1 mm = {d + 1:g} mm)"))
+                elif gap < 0.9 - 1e-6:
+                    issues.append(_issue("warning", eid, f"{label} of {spacing:g} mm is tight; use at least bubble + 1 mm = {d + 1:g} mm"))
         if kind in ("text", "instructions"):
             size = float(el["fontSize"])
             if size < 6:
@@ -713,15 +739,16 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
             level = "error" if reads else "warning"
             issues.append(_issue(
                 level, b.element["id"],
-                f"Overlaps element '{a.element['id']}'" + (" (this would disturb reading)" if reads else ""),
+                f"Overlaps {_friendly(a.element)}" + (" (this would disturb reading)" if reads else ""),
             ))
 
     # Duplicate output columns.
     owner: Dict[str, str] = {}
+    labels = {item.element["id"]: _friendly(item.element) for item in items}
     for item in items:
         for column in item.columns:
             if column in owner and owner[column] != item.element["id"]:
-                issues.append(_issue("error", item.element["id"], f"Output column '{column}' is also used by element '{owner[column]}'"))
+                issues.append(_issue("error", item.element["id"], f"Output column '{column}' is also used by {labels.get(owner[column], owner[column])}"))
             elif column in owner:
                 issues.append(_issue("error", item.element["id"], f"Output column '{column}' is used twice"))
             else:

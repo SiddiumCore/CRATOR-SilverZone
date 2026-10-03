@@ -522,7 +522,10 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		if (active && active.closest("input, textarea, select")) active.blur();
 	};
 
+	const savingRef = useRef(false);
 	const save = useCallback(async (): Promise<string | null> => {
+		// One save at a time: repeated Ctrl+S must not create duplicate templates.
+		if (savingRef.current) return null;
 		flushInputs();
 		const current = designRef.current;
 		const upToDate = layoutState.source === current;
@@ -534,6 +537,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			return null;
 		}
 		const finalName = name.trim() || "Untitled sheet";
+		savingRef.current = true;
 		setSaving(true);
 		try {
 			const response = await saveDesign({ design: { ...current, name: finalName, description }, name: finalName, description, templateId });
@@ -558,6 +562,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			}
 			return null;
 		} finally {
+			savingRef.current = false;
 			setSaving(false);
 		}
 	}, [layoutState.source, lint, name, description, templateId, toast]);

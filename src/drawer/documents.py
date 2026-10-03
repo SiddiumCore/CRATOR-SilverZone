@@ -150,6 +150,13 @@ def _load_image_cv(data: bytes, max_pages: int) -> List[Dict[str, Any]]:
 
 
 def _load_pdf(data: bytes, max_pages: int) -> List[Dict[str, Any]]:
+    from src.utils.pdfium_lock import PDFIUM_LOCK
+
+    with PDFIUM_LOCK:  # PDFium is not thread-safe
+        return _load_pdf_locked(data, max_pages)
+
+
+def _load_pdf_locked(data: bytes, max_pages: int) -> List[Dict[str, Any]]:
     try:
         import pypdfium2 as pdfium
     except Exception as exc:  # pragma: no cover
