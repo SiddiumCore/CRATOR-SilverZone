@@ -69,9 +69,20 @@ decisions ADR-011…ADR-018.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
-- Verification: full `tests/` suite green on Windows (see the validation record
-  at the end); Mac items CHG-20261003-01…08 in `mac_updates.md` are pending a
-  real Mac.
+- Verification (3 October 2026, Windows, i7-14700K):
+  - `python -m pytest -q tests`: 552 tests, 0 failures, 0 errors, 3 skipped
+    (two sample sheets marked as known limits, one environment skip).
+  - `src/tests` (upstream suite): the same 16 legacy failures as before the
+    generic work (14 obsolete sample snapshots, bubble-dimension edge case,
+    `test_no_template`).
+  - Speed on 401 Silverzone sheets: 3,643 sheets/min with 8 workers, 4,677
+    with 20.
+  - `npx tsc --noEmit` clean. `npm run build` passed, and `web/dist` and `docs/`
+    are byte-identical (active assets `index-He-zK9cv.js`, `index-EMvYrYMR.css`;
+    `docs/contact_info_extraction_plan.md` kept).
+  - Browser pass (dark, 1280×720): drawer offline zone, process,
+    test-on-samples, finished run and results.
+  - Mac items CHG-20261003-01…08 in `mac_updates.md` are pending a real Mac.
 
 ## What CRATOR is
 
