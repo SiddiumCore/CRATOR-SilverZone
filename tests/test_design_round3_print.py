@@ -51,12 +51,32 @@ def test_printed_pdf_has_no_logo_placeholder():
 
 
 def test_previews_choose_whether_to_show_the_placeholder():
-    # The designer canvas and thumbnails keep the dashed box (library default for previews) ...
+    # The designer canvas keeps the dashed box (library default for previews) ...
     assert "LOGO" in _text(render_pdf_bytes(_design(), preview=True))
     assert _logo_area(render_page_png(_design(), width=840)).min() < 230
     # ... exact previews and PDFs ask for none.
     assert "LOGO" not in _text(render_pdf_bytes(_design(), preview=True, placeholders=False))
     assert _logo_area(render_page_png(_design(), width=840, placeholders=False)).min() > 250
+
+
+def test_builtin_thumbnails_show_the_sheet_as_printed():
+    """Preset thumbnails (src/design/build_presets.py) have no "LOGO" box where an image has no picture."""
+    from pathlib import Path
+
+    from src.design.presets import PRESETS
+
+    library = Path(__file__).resolve().parents[1] / "templates" / "library"
+    for template_id, (function, name, description) in PRESETS.items():
+        folder = library / template_id
+        document = compile_design(function(), name=name, description=description, template_id=template_id, reference="reference.jpg")
+        printed = render_page_png(document, width=520, asset_dir=folder, placeholders=False).astype(int)
+        boxed = render_page_png(document, width=520, asset_dir=folder).astype(int)  # with the dashed box
+        shipped = cv2.imread(str(folder / "thumbnail.jpg")).astype(int)
+        assert shipped.shape == printed.shape, template_id
+        assert np.abs(shipped - printed).mean() < 4, template_id  # the same page (JPEG noise only)
+        box = np.abs(boxed - printed).max(axis=2) > 40  # where a placeholder would be drawn
+        if box.any():
+            assert np.abs(shipped - printed)[box].mean() * 4 < np.abs(shipped - boxed)[box].mean(), template_id
 
 
 def test_reference_image_shows_the_sheet_as_printed():

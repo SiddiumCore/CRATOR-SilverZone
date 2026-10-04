@@ -265,6 +265,22 @@
 	gap: 2px;
 }
 
+/* Light marks: its own row of the Calibrate bar (buttons, meaning, examples). */
+.calibrate-light {
+	flex: 1 1 100%;
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s-3);
+	min-width: 0;
+	padding-top: var(--s-2);
+	border-top: 1px solid var(--border);
+}
+
+.calibrate-light-label {
+	flex: 0 0 auto;
+	line-height: 34px;
+}
+
 .nudge-value {
 	min-width: 116px;
 	margin-left: 6px;
@@ -277,6 +293,11 @@
 	/* Leaves room for the calibrate bar and footer on 720 px tall windows. */
 	height: min(calc(100vh - 380px), 640px);
 	min-height: 280px;
+}
+
+/* The Calibrate bar's Light marks row takes about 65 px from the sheet view, so the window keeps its height. */
+.test-layout.with-calibrate {
+	height: min(calc(100vh - 445px), 575px);
 }
 
 .test-layout .viewer {

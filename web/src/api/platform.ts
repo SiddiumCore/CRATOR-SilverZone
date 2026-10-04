@@ -51,6 +51,9 @@ export type Zone = {
 	flagUnclear?: boolean;
 };
 
+/** How faint a mark may be and still be read (template setting "Light marks"). */
+export type LightMarksLevel = "standard" | "sensitive" | "very-sensitive";
+
 export type CratorMeta = {
 	schema?: number;
 	id?: string;
@@ -64,7 +67,8 @@ export type CratorMeta = {
 	zones: Zone[];
 	groups?: Array<{ column: string; labels: string[] }>;
 	columns?: string[];
-	review?: { lowConfidenceMargin?: number };
+	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */
+	review?: { lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
 	reference?: string;
 	/** The scan including the area around the marker frame (zones may lie there). */
 	referenceFull?: { file: string; rect: [number, number, number, number] };
@@ -172,11 +176,11 @@ export type TestSheet = {
 	imageSize?: [number, number];
 	imageError?: string;
 };
-export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number };
+export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
-export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number };
+export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
 export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null }) =>
 	sendJson<TestResult>("/api/templates/test", body);
 export const autoCalibrate = (body: { templateId: string; paths: string[]; calibration?: Calibration | null }) =>

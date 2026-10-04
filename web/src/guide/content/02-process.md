@@ -121,7 +121,7 @@ After **Run test**:
 
 - **Badges**: "5 OK", "1 needs review", "1 error", and "About 40 ms per sheet on one thread (full runs use every core)." (your numbers will differ).
 - **Sample list** (left): every sample sheet with its status (**OK**, **Needs review**, **Error**). Click one to show it.
-- **Scan** (middle): the sheet as CRATOR aligned it. Bubbles read as marked are filled in teal. A field with a problem has an amber box (dashed amber for an unclear mark). Zones show their name and the value read. Scroll to zoom, drag to move; the buttons zoom out, zoom in, **Fit page** and **Zoom to selected field**.
+- **Scan** (middle): the sheet as CRATOR aligned it. Bubbles read as marked are filled in teal. A field with a problem has an amber box (dashed amber for an unclear or light mark). Zones show their name and the value read. Scroll to zoom, drag to move; the buttons zoom out, zoom in, **Fit page** and **Zoom to selected field**.
 - **Values** (right): every column of the template with the value read, or "blank", and any problem in words (for example "Multiple marks" or "Code not read"). Problems that concern the whole sheet are listed at the top.
 
 Click a value in the list, or a field on the scan, to select it: the scan zooms to that field. If a sheet's corner markers were not found, the scan says "Alignment markers were not found on this sheet, so it is shown unaligned."
@@ -145,13 +145,13 @@ When the test looks right, click **Looks right - process all**. The window close
 **Close** (or [[Esc]], or the cross) closes the window without processing.
 
 ## Calibration {#process-calibrate}
-<!-- keywords: calibrate, calibration, offset, shift, boxes off bubbles, misaligned, nudge, auto-calibrate, flag sensitivity, scanner shift -->
+<!-- keywords: calibrate, calibration, offset, shift, boxes off bubbles, misaligned, nudge, auto-calibrate, unclear-mark sensitivity, flag sensitivity, light marks, scanner shift -->
 
 Different scanners and printers can shift the printed content by a few pixels relative to the corner markers. The template is still right, but every box sits a little off the bubbles, so marks are read less clearly and are flagged as unclear on every sheet. Calibration moves all boxes of the template at once to fix this.
 
 The **Calibrate** bar appears in the test window after a test, for templates saved in the library. (A template that is still being drawn is adjusted in the drawer instead.)
 
-![The Calibrate bar: Use defaults, Auto-calibrate, the four move arrows with the current offset, Flag sensitivity, and Discard and Save calibration after a change](shot:process-calibrate)
+![The Calibrate bar: Use defaults, Auto-calibrate, the four move arrows with the current offset, Unclear-mark sensitivity, Discard and Save calibration after a change, and Light marks with its example bubbles](shot:process-calibrate)
 
 Every change is applied to the same sample sheets straight away (after a short pause), so you see the effect before you save.
 
@@ -182,25 +182,30 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 > [!EXAMPLE]
 > On every sample the teal marks sit just to the left of the printed bubbles. Click **Move right** twice ("4 px right") and watch the marks settle on the bubbles.
 
-### Flag sensitivity {#process-calibrate-sensitivity}
-<!-- keywords: flag sensitivity, low confidence, unclear mark threshold, cautious, margin, too many flags, too few flags -->
+### Unclear-mark sensitivity {#process-calibrate-sensitivity}
+<!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, unclear mark threshold, cautious, margin, too many flags, too few flags -->
 
-**Flag sensitivity** (0 to 40, default 8): "Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious."
+**Unclear-mark sensitivity** (0 to 40, default 8): "Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 - Raise it if light or half-erased marks slip through without a flag.
 - Lower it if clean sheets are flagged "Unclear mark" too often.
 
-It changes only which marks are flagged, not which bubble is read as marked.
+It changes only which marks are flagged, not which bubble is read as marked. To read fainter marks, use **Light marks**.
+
+### Light marks {#process-calibrate-light-marks}
+<!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, marked but blank, not read -->
+
+**Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**), on its own row of the bar: "What counts as a mark: how faint a mark may be and still be read." The example bubbles next to the buttons show, from the strongest mark to the faintest, which ones the chosen level reads (teal border, up to a teal line). Choose **Sensitive** when you can see a light answer on a sample scan (a thin pen circle, a faint tick) but its value says "blank": the samples are read again and the answer appears, flagged "Light mark: read because Light marks is set to Sensitive". A higher level only fills answers that would be blank and flags each one, so nothing changes unseen. See [Light marks](guide:drawer-light-marks).
 
 ### Save, discard or use defaults {#process-calibrate-save}
 <!-- keywords: save calibration, discard, calibrated copy, built-in copy, use defaults calibration -->
 
-As soon as the offset or sensitivity differs from the template, two buttons appear:
+As soon as the offset, the Unclear-mark sensitivity or the Light marks level differs from the template, two buttons appear:
 
 - **Discard**: "Goes back to the calibration saved in the template."
-- **Save calibration**: writes the offset and sensitivity into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Silverzone Olympiad (calibrated)" and says "Saved as "Silverzone Olympiad (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
+- **Save calibration**: writes the offset, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Silverzone Olympiad (calibrated)" and says "Saved as "Silverzone Olympiad (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
-**Use defaults** (top right of the bar) sets the offset back to 0 and the flag sensitivity to 8, with **Undo**. If the template's saved sensitivity is not 8, this is an unsaved change: click **Save calibration** to keep it.
+**Use defaults** (top right of the bar) sets the offset back to 0, the Unclear-mark sensitivity to 8 and Light marks to Standard, with **Undo**. If the template's saved Unclear-mark sensitivity is not 8 or its Light marks level is not Standard, this is an unsaved change: click **Save calibration** to keep it.
 
 ## Sheets panel {#process-sheets}
 <!-- keywords: sheets panel, folders, input, output, scans folder -->
@@ -444,7 +449,7 @@ When the run ends, the panel shows **Finished** with the template name, three co
 | Count | Meaning |
 |---|---|
 | **OK** | Every field was read clearly. |
-| **Need review** | At least one problem: multiple marks, an unclear mark, an incomplete ID, a value in the wrong format, a code not read, a required field left blank, a duplicate roll number, or unclear handwriting. |
+| **Need review** | At least one problem: multiple marks, an unclear mark, a light mark read because of the template's Light marks setting, an incomplete ID, a value in the wrong format, a code not read, a required field left blank, a duplicate roll number, or unclear handwriting. |
 | **Errors** | CRATOR could not read the sheet properly: the corner markers were not found, or the image could not be read. You can still check and type its values on the Results screen. |
 
 The counts include handwriting: a sheet whose handwriting is unclear counts under **Need review**. The same numbers appear in the Results list and the CSV `Status` column, and the Results badge in the sidebar shows **Need review** plus **Errors**.

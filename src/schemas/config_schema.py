@@ -31,6 +31,27 @@ CONFIG_SCHEMA = {
                 },
             },
         },
+        "stroke_params": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "DARK_PIXEL_THRESHOLD": {"type": "number", "minimum": 1, "maximum": 255},
+                "MIN_INK_RATIO": {"type": "number", "minimum": 0, "maximum": 1},
+                "MIN_CONTRAST": {"type": "number", "minimum": 0, "maximum": 1},
+                "INNER_MARGIN_RATIO": {"type": "number", "minimum": 0, "maximum": 0.45},
+            },
+        },
+        "light_marks": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "INK_DROP": {"type": "number", "minimum": 1, "maximum": 255},
+                "MIN_INK_RATIO": {"type": "number", "minimum": 0, "maximum": 1},
+                "MIN_CONTRAST": {"type": "number", "minimum": 0, "maximum": 1},
+                "INNER_MARGIN_RATIO": {"type": "number", "minimum": 0, "maximum": 0.45},
+            },
+        },
         "alignment_params": {
             "type": "object",
             "additionalProperties": False,

@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, map/home]
 ---
 
@@ -16,14 +16,15 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 - [[Knowledge/CRATOR/01_Current/Status Dashboard|Status Dashboard]] — current cross-platform state.
 - [[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules and Definition of Done]].
 - [[Knowledge/CRATOR/01_Current/Platform Parity Matrix|Platform Parity Matrix]].
-- [[mac_updates]] — empty template for the next shared change requiring actual-Mac parity work; the 17 September queue was owner-accepted and reset.
-- [[macos/Mac_Progress|Mac Progress]] — last actual-Mac build and validation evidence.
+- [[mac_updates]] — pending actual-Mac parity queue: the October generic-platform items (CHG-20261003-01…08, CHG-20261004-01/02) await a real Mac. The 17 September queue was owner-accepted and reset.
+- [[macos/Mac_Progress|Mac Progress]] — last actual-Mac build and validation evidence (17 September 2026; predates the generic platform).
 
 ## Understand the product
 
 - [[Knowledge/CRATOR/02_Product/Product Scope and User Workflows|Product Scope and User Workflows]]
 - [[Knowledge/CRATOR/02_Product/Output Data Contract|Output Data Contract]]
 - [[Knowledge/CRATOR/03_Architecture/System Architecture|System Architecture]]
+- [[Knowledge/CRATOR/03_Architecture/Generic Platform|Generic Platform]] — screens, agent routers, engine pipeline and data locations of the template-driven platform.
 - [[Knowledge/CRATOR/03_Architecture/OMR Pipeline|OMR Pipeline]]
 - [[Knowledge/CRATOR/03_Architecture/Gemini Contact Pipeline|Gemini Contact Pipeline]]
 - [[Knowledge/CRATOR/03_Architecture/Platform Integration|Platform Integration]]
@@ -31,6 +32,7 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 ## Change, test, and ship
 
 - [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates|Test and Release Gates]]
+- [[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]] — chapter format, screenshots and the `tools/guide` scripts.
 - [[Knowledge/CRATOR/04_Runbooks/Safe Cleanup|Safe Cleanup]]
 - [[Knowledge/CRATOR/04_Runbooks/Windows Development and Release|Windows Development and Release]]
 - [[Knowledge/CRATOR/04_Runbooks/macOS Development and Release|macOS Development and Release]]

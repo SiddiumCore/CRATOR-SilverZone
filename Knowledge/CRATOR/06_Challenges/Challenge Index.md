@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, map/challenges]
 ---
 
@@ -10,6 +10,8 @@ tags: [crator, map/challenges]
 
 - [[Knowledge/CRATOR/06_Challenges/OMR Detection Challenges|OMR detection: marker brightness, light marks, barcode safety]]
 - [[Knowledge/CRATOR/06_Challenges/Concurrent Processing and Finalization|Concurrent processing and finalization]]
+- [[Knowledge/CRATOR/06_Challenges/Handwriting Reading Challenges|Handwriting: separator false flags, partial results on Stop, reader process tree, half-written checkpoint lines]]
+- [[Knowledge/CRATOR/06_Challenges/Generic UI and Output Challenges|Generic UI and outputs: non-Latin download names, marking-example numbering, grading temp files, zoom clicks and clipped tooltips]]
 - [[Knowledge/CRATOR/06_Challenges/Updater Safety Challenges|Updater file locks, paths, validation, and rollback]]
 - [[Knowledge/CRATOR/06_Challenges/macOS Portability Challenges|macOS workers, Keychain, Access, resources, metadata]]
 - [[Knowledge/CRATOR/06_Challenges/Build UI and Cleanup Challenges|Build/UI drift and cleanup safety]]

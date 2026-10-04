@@ -456,16 +456,52 @@ If the template already has items, CRATOR first asks "Add detected fields?" - "C
 Auto-detect is unavailable for read-only built-in templates and for templates without a reference image.
 
 ## Template settings {#drawer-template-settings}
-<!-- keywords: template settings, template name, description, reading, unclear-mark sensitivity, frame size, nothing selected -->
+<!-- keywords: template settings, template name, description, reading, light marks, unclear-mark sensitivity, frame size, nothing selected -->
 
 With the Select tool, click empty space on the sheet (or press [[Esc]] until nothing is selected) to see the **Template** panel ("Select an item on the sheet or in the layers to edit it."):
 
 - **Template name**: shown on the card in the Templates screen. A new drawing is named after the uploaded file. When you save a new template whose name another template already uses, CRATOR adds " (2)" (then " (3)" ...).
 - **Description**: a note for yourself and for search on the Templates screen.
 - **Reading**: the frame size and alignment, for example "Frame 1240 × 1356 px · aligned by corner markers (ratio 21.74)" (the ratio is a technical value used to find the markers).
-- **Unclear-mark sensitivity** (0 to 40, default 8): marks closer than this to the darkness threshold are flagged for review. Higher = more cautious. The same value can be tuned while testing, see [Flag sensitivity](guide:templates-flag-sensitivity).
+- **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "What counts as a mark: how faint a mark may be and still be read." See [Light marks](guide:drawer-light-marks).
+- **Unclear-mark sensitivity** (0 to 40, default 8): "Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
 
-For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
+For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Light marks**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
+
+### Light marks {#drawer-light-marks}
+<!-- keywords: light marks, faint marks, thin circle, pen circle, light pen, light pencil, faint tick, detection threshold, darkness threshold, sensitive, very sensitive, marked but blank, not read -->
+
+Some students mark very lightly: a thin pen circle drawn inside the bubble, a faint tick, a light scribble. With **Standard** such an answer can come out blank. **Light marks** decides how faint a mark may be and still be read:
+
+| Level | What it reads | Use it when |
+|---|---|---|
+| **Standard** (default) | "Reads filled, half-filled, ticked and crossed bubbles. Right for most sheets." Small dots and light pencil fills are read too. | Most batches. |
+| **Sensitive** | "Also reads thin pen circles and faint strokes. Each one is flagged for you to check." | Students marked lightly, or answers you can see on the scan come out blank. |
+| **Very sensitive** | "Also reads very faint strokes and light smudges. Expect more sheets to check." | Only when marks are very faint and Sensitive still misses them. |
+
+Under the buttons, a row of example bubbles runs from the strongest mark to the faintest: pen fill, pencil fill, half filled, tick, cross, small dot, light pencil, thin pen circle, faint scribble, very faint scribble, light smudge, erased mark and an empty bubble. The examples the chosen level reads have a teal border and a tick, a teal line after the last one marks "read up to here", and the rest are dimmed. Hover over an example to see its name and whether it is read. The line under the row says how far the level reads, for example "Read up to faint scribble (9 of 13 examples from a test scan)." The examples are real: they were cut from a scanned test sheet and read by CRATOR at each level.
+
+![Light marks set to Sensitive: the examples it reads have a teal border, up to the faint scribble](shot:drawer-light-marks)
+
+What a higher level never does:
+
+- It never changes an answer that **Standard** reads. It only takes a second look at answers that would otherwise be blank.
+- It never reads an answer silently. Every answer it reads that way is flagged for review as *Light mark, read because Light marks is set to Sensitive* (or *Very sensitive*), so it shows up under the Results filter **Light marks**.
+- It never reads an empty bubble with only its printed letter or digit. A cleanly erased mark is ignored at every level; a badly erased one can be read at **Very sensitive**.
+- It does not look at a question with a single bubble (for example an "Absent" bubble): with no other bubble to compare with, such a bubble is read as with **Standard**.
+
+> [!TIP]
+> Try a level on your own scans before you process a batch: open **Test on samples** and change **Light marks** in the Calibrate bar. The same sheets are read again straight away. See [Light marks while testing](guide:templates-light-marks).
+
+**Light marks** and **Unclear-mark sensitivity** are different settings:
+
+| | Light marks | Unclear-mark sensitivity |
+|---|---|---|
+| Decides | What counts as a mark | Which marks are sent to you for checking |
+| Can change the values read | Yes: a faint mark can be read instead of left blank | No: it only adds flags |
+| Its flag | *Light mark*: every answer read only because of this setting | *Unclear mark*: marks close to the line between marked and empty |
+
+A changed level applies to batches processed after you save the template; results that already exist keep the reading they were made with.
 
 ## Use defaults {#drawer-use-defaults}
 <!-- keywords: use defaults, reset, restore defaults, default settings -->
@@ -476,7 +512,7 @@ Each panel has a **Use defaults** button. It is greyed out ("Already using the d
 |---|---|---|
 | Field | Used as, Several marks allowed, Flag when left blank (off), Expected format (cleared), combining as the type sets it, and the values (for example A B C D) | Type, position, size, rows, columns and names |
 | Zone | Flag sheets where the code cannot be read (on for barcode and QR), Flag when left blank (off, ICR boxes), Barcode type (Any common barcode), Characters (Digits 0-9), Flag unclear handwriting for review (on), Read with (**Offline** with **Kind of text** **Any text**, the same as a new zone) and one value named after the zone | Position, size, name and number of boxes |
-| Template, Reading | Unclear-mark sensitivity back to 8 | Everything else |
+| Template, Reading | Light marks back to Standard and Unclear-mark sensitivity back to 8 | Everything else |
 
 The reset is one step in the undo history: [[Ctrl+Z]] brings the old settings back.
 

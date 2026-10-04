@@ -24,8 +24,10 @@ tags: [crator, challenge/macos]
 
 The merged canonical shared source passed its owner-accepted local
 Apple-silicon functional gate recorded in [[macos/Mac_Progress|Mac Progress]].
-The actual-Mac and Windows `v1.1.2` candidate gates passed, and [[mac_updates]]
-has no pending parity item. The unavailable
+The actual-Mac and Windows `v1.1.2` candidate gates passed and that parity queue
+was reset; the October 2026 generic-platform items now pending in
+[[mac_updates]] (frozen process pools, `killpg` of reader children, bundle
+dependencies, Mac keyboard) have not yet run on a Mac. The unavailable
 live Gemini success, stable Developer-ID signing/notarization, seamless Keychain
 replacement, and true newer-version assisted update remain documented
 distribution limitations rather than reasons to redo the completed port.

@@ -41,7 +41,8 @@ def build_preset(template_id: str, library_root: Optional[Path] = None) -> Path:
     temp.write_text(json.dumps(document, indent=2, ensure_ascii=True), encoding="utf-8")  # ASCII: engine loader uses the system code page
     os.replace(temp, folder / "template.json")
     write_marker(folder / "omr_marker.jpg")
-    thumbnail = render_page_png(document, width=520, asset_dir=folder)
+    # As the sheet prints: no dashed "LOGO" box where an image element has no picture.
+    thumbnail = render_page_png(document, width=520, asset_dir=folder, placeholders=False)
     cv2.imwrite(str(folder / "thumbnail.jpg"), thumbnail, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     reference = render_reference(document, asset_dir=folder)
     cv2.imwrite(str(folder / "reference.jpg"), reference, [int(cv2.IMWRITE_JPEG_QUALITY), 90])

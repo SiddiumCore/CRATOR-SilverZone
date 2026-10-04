@@ -26,5 +26,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-016 - Post Run Evaluation|ADR-016 — Post-run evaluation]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-017 - Sheet Designer and Printing|ADR-017 — Sheet designer and printing]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-018 - Sample Sheet Calibration|ADR-018 — Calibration on sample sheets]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-019 - Light Marks Setting|ADR-019 — Light marks setting]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-020 - In-app Guide|ADR-020 — In-app Guide]]
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

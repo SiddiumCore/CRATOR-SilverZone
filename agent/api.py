@@ -28,9 +28,11 @@ from starlette.concurrency import run_in_threadpool
 from src.generic import runstore
 from src.generic.fields import (
     BUBBLE_KINDS,
+    DEFAULT_LOW_CONFIDENCE_MARGIN,
     KIND_PRESETS,
     TemplateModelError,
     compile_template,
+    light_marks_level,
     output_columns,
     question_columns,
     role_columns,
@@ -461,10 +463,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         """Apply a calibration permanently. Built-ins are copied first (they are read-only)."""
         body = await json_body(request)
         template_or_404(template_id)
-        calibration = {key: body.get(key) for key in ("dx", "dy", "lowConfidenceMargin") if body.get(key) is not None}
+        calibration = {key: body.get(key) for key in ("dx", "dy", "lowConfidenceMargin", "lightMarks") if body.get(key) is not None}
         if not calibration:
             raise _error(400, "Nothing to save: the calibration is empty.")
         try:
+            # Checked first, so a bad value never leaves a calibrated copy of a built-in behind.
+            calibrated(library.load(template_id), calibration)
             target = template_id
             if library.is_builtin(template_id):
                 source = library.load(template_id)
@@ -499,6 +503,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 document = library.load(str(body["templateId"]))
         if not isinstance(document, dict):
             raise _error(400, "No template was given to test.")
+        saved = document
         document = calibrated(document, body.get("calibration"))
         paths = sample_paths(body)
         marker_bytes = marker_from(body)
@@ -519,6 +524,16 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, f"Template could not be loaded (is the marker image missing?): {exc}") from None
         except Exception as exc:  # engine rejected the template (bad preprocessor, options...)
             raise _error(400, f"The engine could not use this template: {str(exc)[:300] or exc.__class__.__name__}") from None
+        # The sheets are read with the calibration; the test window compares it
+        # with what the template has saved, so these report the saved values
+        # (the posted document is not validated: anything odd reads as the default).
+        crator = saved.get("crator") if isinstance(saved.get("crator"), dict) else {}
+        review = crator.get("review") if isinstance(crator.get("review"), dict) else {}
+        try:
+            result["lowConfidenceMargin"] = float(review.get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN))
+        except (TypeError, ValueError):
+            result["lowConfidenceMargin"] = DEFAULT_LOW_CONFIDENCE_MARGIN
+        result["lightMarks"] = light_marks_level(crator)
         return result
 
     # ----------------------------------------------------------------- results

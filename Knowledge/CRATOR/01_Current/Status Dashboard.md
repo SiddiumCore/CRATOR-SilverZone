@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, status/current]
 ---
 
@@ -10,15 +10,31 @@ tags: [crator, status/current]
 
 For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
 
-## Generic platform (source, 3 October 2026)
+## Generic platform (source: 3 October 2026, owner review rounds 2 and 3 on 4 October 2026)
 
 - Implemented and tested on Windows in source: template library, drawer,
   designer and printing, zone codes and ICR (boxed CNN + offline PP-OCR
   handwriting, Gemini kept), review with zoom-to-field, evaluation with PDF
-  analysis, calibration on sample sheets, hybrid runner (~4,500 sheets/min with
-  20 workers on the i7-14700K). Map: [[Knowledge/CRATOR/03_Architecture/Generic Platform|Generic Platform]].
+  analysis, calibration on sample sheets, hybrid runner (measured 3,740
+  sheets/min with 8 workers and 4,753 with 20 on the i7-14700K, round 3).
+  Map: [[Knowledge/CRATOR/03_Architecture/Generic Platform|Generic Platform]].
+- Owner review round 2 (`624f3e3` source, `4875fa6` UI build): Photoshop-style
+  drawer/designer workspace, lock in place, "Use defaults", instant edits,
+  Results bulk actions, EBSR drawer vision, zones outside the marker frame.
+- Owner review round 3 (`c6863d7` source, `4504a90` UI build): in-app Guide
+  ([[Knowledge/CRATOR/05_Decisions/ADR-020 - In-app Guide|ADR-020]]), review
+  reasons, handwriting Read/Continue/Retry/Read again with partial results kept
+  on Stop, Evaluate output folder, designer marker-area rules.
+- Round 3 verification: `tests/` 674 collected (671 passed, 1 Windows symlink
+  skip, 2 documented drawer xfails), `src/tests` 16 known legacy failures, `tsc`
+  clean, `web/dist` = `docs`. Gates: [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates|Test and Release Gates]].
 - Not yet versioned, packaged (no EXE built, owner instruction) or released.
-- Mac parity: `mac_updates.md` CHG-20261003-01…08 pending a real Mac.
+- Mac parity: [[mac_updates]] CHG-20261003-01…08 (dependencies, frozen process
+  pool, user data, outputs, UI build, PDF fonts, offline ICR, worker count),
+  CHG-20261004-01 (editor workspace, Cmd/Option shortcuts, results bulk actions,
+  review outside the frame) and CHG-20261004-02 (Guide, F1, handwriting states,
+  Evaluate and designer fixes) are all pending a real Mac. The Mac was last
+  verified on 17 September 2026, before the generic platform.
 
 ## Current product baseline
 
@@ -63,9 +79,10 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - The assisted updater passed packaged current-version/busy/failure checks and
   tested verified-download logic, but a true newer-version download, open, and
   signed-app replacement cycle has not run.
-- The owner accepted the shared Mac implementation and both release-version
-  candidates passed. [[mac_updates]] has no pending parity items. Detailed Mac
-  verification remains in [[macos/Mac_Progress|Mac Progress]].
+- The owner accepted the shared Mac implementation of 17 September and both
+  `v1.1.2` candidates passed; that queue was reset. The October generic-platform
+  items listed above are pending in [[mac_updates]]. Detailed Mac verification
+  remains in [[macos/Mac_Progress|Mac Progress]].
 
 ## Watch items
 

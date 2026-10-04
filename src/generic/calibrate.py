@@ -3,7 +3,7 @@
 Scanners and printers shift a sheet's content by a few pixels relative to its
 corner markers. Calibration moves every bubble field and code zone of a
 template by one ``(dx, dy)`` offset (template page pixels) and can tune the
-unclear-mark flag sensitivity.
+Unclear-mark sensitivity and the Light marks level.
 
 ``auto_calibrate`` finds the offset geometrically: it draws a disc at every
 expected bubble position and cross-correlates that mask with the darkness of
@@ -23,6 +23,8 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
+from src.generic.fields import LIGHT_MARK_LEVELS
+
 MAX_OFFSET = 40
 
 
@@ -32,7 +34,7 @@ def _shift_rect(rect: Sequence[float], dx: float, dy: float) -> List[float]:
 
 
 def apply_calibration(document: Dict[str, Any], calibration: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """A copy of ``document`` with the calibration applied (offset + sensitivity)."""
+    """A copy of ``document`` with the calibration applied (offset, Unclear-mark sensitivity, Light marks)."""
     if not calibration:
         return document
     dx = int(round(float(calibration.get("dx") or 0)))
@@ -58,6 +60,16 @@ def apply_calibration(document: Dict[str, Any], calibration: Optional[Dict[str, 
     if margin is not None:
         review = dict(meta.get("review") or {})
         review["lowConfidenceMargin"] = max(0.0, min(80.0, float(margin)))
+        meta["review"] = review
+    level = calibration.get("lightMarks")
+    if level is not None:
+        if level not in LIGHT_MARK_LEVELS:
+            raise ValueError("Light marks must be standard, sensitive or very-sensitive")
+        review = dict(meta.get("review") or {})
+        if level == "standard":
+            review.pop("lightMarks", None)
+        else:
+            review["lightMarks"] = level
         meta["review"] = review
     result["crator"] = meta
     return result

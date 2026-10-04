@@ -45,4 +45,5 @@ because their separate workers and progress-log writing remain necessary.
 - JPG in-memory diagnostic history is bounded and normal progress polling omits
   message history while retaining one error summary.
 - Windows and macOS share this behavior. It passed both platform candidate
-  gates for `v1.1.2`; [[mac_updates]] has no pending parity item.
+  gates for `v1.1.2`; this behavior has no pending item in [[mac_updates]]
+  (the queue now holds unrelated generic-platform work).

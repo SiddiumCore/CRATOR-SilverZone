@@ -89,7 +89,7 @@ You can leave the screen, or reload the page, while compression runs: when you c
 ## File name check {#tools-match}
 <!-- keywords: file name check, file match, folder names, prefix, naming, mismatch, nested folders, TIF count, JPG count -->
 
-**File name check**: "Each sub-folder's files should start with the folder name".
+**File name check**: "Each sub-folder's file names should start with the first 7 characters of the folder name".
 
 ![File name check: the folder chosen on the left, the report with Folders, Files, JPG/JPEG and TIF/TIFF counts and the lists of problems on the right](shot:tools-match-report)
 
@@ -116,12 +116,12 @@ Choosing another folder clears the previous report.
 
 | Part | What it shows |
 |---|---|
-| Result | **Everything looks right** ("All folder and file names look good.") or **Needs attention** with one line that sums up the problems, for example "2 folders have files whose names do not start with the folder name; 1 folder has folders inside it." (and "N folders could not be read" when some could not be opened). With no sub-folders: "No subfolders were found in the selected folder." |
+| Result | **Everything looks right** ("All folder and file names look good.") or **Needs attention** with one line that sums up the problems, for example "2 folders have files whose names do not start with the first 7 characters of the folder name; 1 folder has folders inside it." (and "N folders could not be read" when some could not be opened). With no sub-folders: "No subfolders were found in the selected folder." |
 | **Folders** | Number of sub-folders checked. |
 | **Files** | Number of files directly inside them. |
 | **JPG/JPEG** | Number of JPG and JPEG files. |
 | **TIF/TIFF** | Number of TIF and TIFF files. |
-| **Name mismatches** | Each sub-folder with files that do not start with its first 7 characters: "3 file(s) do not start with SCH0012". Or "No file name mismatches." |
+| **Name mismatches** | Each sub-folder with files that do not start with its first 7 characters: "3 files do not start with “SCH0012”" ("1 file does not start with …" for one). Or "No file name mismatches." |
 | **Nested folders** | Each sub-folder that contains folders, with their names. Or "No unexpected nested folders." |
 | **Folders CRATOR could not read** | Only when a sub-folder could not be opened: "Permission needed" and its path. |
 | **Folders with TIF files** | Each sub-folder with TIF files: "12 TIF, 40 JPG". At most 30 are listed. Or "No TIF/TIFF files." |
@@ -132,9 +132,9 @@ In each list, a row shows the sub-folder's name with the reason on the line unde
 <!-- keywords: example, school code, batch folder, naming convention -->
 
 > [!EXAMPLE]
-> `D:\Scans\Olympiad 2026` holds one sub-folder per school: `SCH0012 Green Valley`, `SCH0013 Hill Top`, ... Each scan is named like `SCH0012_0001.jpg`. **Run check** says **Needs attention**: "1 folder has files whose names do not start with the folder name; 1 folder has folders inside it." The lists below it show three things.
+> `D:\Scans\Olympiad 2026` holds one sub-folder per school: `SCH0012 Green Valley`, `SCH0013 Hill Top`, ... Each scan is named like `SCH0012_0001.jpg`. **Run check** says **Needs attention**: "1 folder has files whose names do not start with the first 7 characters of the folder name; 1 folder has folders inside it." The lists below it show three things.
 
-- **Name mismatches**: `SCH0013 Hill Top` - "2 file(s) do not start with SCH0013". Two Green Valley scans were dropped into the Hill Top folder; move them back.
+- **Name mismatches**: `SCH0013 Hill Top` - "2 files do not start with “SCH0013”". Two Green Valley scans were dropped into the Hill Top folder; move them back.
 - **Nested folders**: `SCH0012 Green Valley` - `rescans`. Move the re-scanned sheets up into the school folder (or process them separately).
 - **Folders with TIF files**: `SCH0013 Hill Top` - "5 TIF, 118 JPG". Fine for processing (CRATOR reads TIFF), or compress them first if all files must be JPG.
 

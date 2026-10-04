@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, templates]
 ---
 
@@ -30,9 +30,17 @@ barcodes/QR codes, ICR boxes and handwriting, chosen per batch from a library.
      (`question` / `identity` / `info` / `set`) and optional `join` (id/name/
      date/numeric columns joined into one output column).
    - `zones[]`: `barcode`, `qr`, `icr`, `handwriting`, `image` rectangles in
-     template-page pixels.
+     template-page pixels; they may extend outside the marker frame by up to
+     `ZONE_MARGIN` = 0.5 of the page ([[Knowledge/CRATOR/05_Decisions/ADR-013 - Zone Codes and ICR|ADR-013]]).
+   - Round 2 options, stored only when set (`_normalize_locked`,
+     `normalize_zone`): `locked: true` on a field or zone (the editors keep it
+     in place and clicks pass through it; reading ignores it) and
+     `flagUnclear: false` on an `icr`/`handwriting` zone (read but never
+     flagged as unclear).
    - `columns`, `review` (`lowConfidenceMargin`), `processing` size, optional
-     `design` (sheet designer source, see [[Knowledge/CRATOR/05_Decisions/ADR-017 - Sheet Designer and Printing|ADR-017]]).
+     `referenceFull` (`{file: "reference_full.jpg", rect}`: the scan around the
+     frame, [[Knowledge/CRATOR/05_Decisions/ADR-015 - Template Drawer Vision|ADR-015]]),
+     optional `design` (sheet designer source, see [[Knowledge/CRATOR/05_Decisions/ADR-017 - Sheet Designer and Printing|ADR-017]]).
    - Joined fields use internal engine labels `{fieldId}_{n}`; outputs use
      the field name.
 2. **Legacy import.** Documents without `crator` are imported
@@ -73,8 +81,10 @@ barcodes/QR codes, ICR boxes and handwriting, chosen per batch from a library.
 ## Validation
 
 `tests/test_generic_api.py` (library CRUD/import/export/read-only built-ins,
-quick test), `tests/test_design_*` (designer output passes `compile_template`
-and the engine), `tests/test_calibration.py`.
+quick test), `tests/test_library_safety.py`, `tests/test_design_*` (designer
+output passes `compile_template` and the engine), `tests/test_calibration.py`,
+`tests/test_review_extent.py` (`flagUnclear`, zones outside the frame),
+`tests/test_drawer_round3.py` (unique duplicate names).
 
 ## Related code and notes
 

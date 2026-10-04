@@ -41,7 +41,7 @@ When no topic has all of your words, the guide shows the topics that have most o
 > Search for what you want to do, not only for a button name. Example: `print blank sheets` or `bonus question`.
 
 ## Open the guide from any screen {#using-the-guide-f1}
-<!-- keywords: F1, help key, context help, question mark button -->
+<!-- keywords: F1, Fn F1, Mac F1, help key, context help, question mark button -->
 
 Press [[F1]] on any screen. The guide opens at the chapter for that screen:
 
@@ -58,6 +58,8 @@ Press [[F1]] on any screen. The guide opens at the chapter for that screen:
 | Settings | [Settings](guide:settings) |
 
 Pressing [[F1]] while the guide is open puts the cursor in its search box.
+
+On a Mac keyboard the top row controls brightness and sound, so press [[Fn+F1]] (unless the Mac is set to use F1, F2 and so on as standard function keys). [[F1]] together with [[Cmd]], [[Ctrl]] or [[Option]] does nothing. **Guide** in the sidebar always works.
 
 Most screens also have a small **?** button next to their title, and some next to a panel or a tab (for example the **Sets** panel on Evaluate). Point at it to see which topic it opens (for example "Guide: Process sheets"), and click it to open the guide at that topic.
 

@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, architecture/platform]
 ---
 
@@ -35,7 +35,13 @@ tags: [crator, architecture/platform]
 
 The September 2026 portability merge makes shared root source the basis for both
 builds. Its owner-accepted local Apple-silicon functional gate is recorded in
-[[macos/Mac_Progress|Mac Progress]]; [[mac_updates]] is reset for future work.
+[[macos/Mac_Progress|Mac Progress]] and that queue was reset. The October 2026
+generic platform (shared code) adds new parity work, pending in [[mac_updates]]
+(CHG-20261003-01…08, CHG-20261004-01/02): bundle dependencies and models,
+`freeze_support` in every frozen path that spawns processes (runner pool,
+offline reader pool, agent grading process), process-group stops, user data
+locations, the new UI build with the Guide, and Mac keyboard behaviour (Cmd as
+Ctrl, Option as Alt, Fn+F1). See [[Knowledge/CRATOR/01_Current/Platform Parity Matrix|Platform Parity Matrix]].
 Public distribution is still gated by a
 valid live Gemini success test, Developer-ID signing/notarization and signed-app
 replacement persistence, a newer-version assisted update, and same-source

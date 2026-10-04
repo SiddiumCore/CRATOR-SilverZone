@@ -26,6 +26,7 @@ The words used across CRATOR and this guide.
 | **Frame** | The rectangle between the centres of the four corner markers. Bubbles are read inside it. |
 | **Handwriting zone** | A box of free handwriting (name, e-mail) read by Gemini or by the offline reader. |
 | **ICR** | Reading of handwritten characters written one per printed box (a mobile number in boxes), done offline. |
+| **Light marks** | A template setting: what counts as a mark, that is how faint a mark may be and still be read (**Standard**, **Sensitive** or **Very sensitive**). Default **Standard**. Answers read only because of a higher level are flagged *Light mark*. |
 | **Needs attention** | The Results filter that lists every sheet that needs review or has an error. |
 | **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
 | **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
@@ -36,7 +37,7 @@ The words used across CRATOR and this guide.
 | **Scan** / **sheet** | One image file of one answer sheet. |
 | **Status** | *OK*, *Needs review* or *Error* for each sheet (plus *Verified* once a reviewer checked it). |
 | **Template** | The description of a sheet: where every field and zone sits, what each bubble means, and how the sheet is lined up. |
-| **Unclear-mark sensitivity** | How close to the line between marked and empty a bubble must be to be flagged as an unclear mark. Default 8. |
+| **Unclear-mark sensitivity** | Which marks are sent to you for checking: how close to the line between marked and empty a bubble must be to be flagged as an unclear mark. Default 8. It never changes what is read (that is **Light marks**). |
 | **Verify** | Mark a sheet as checked by a person: its remaining flags are cleared. |
 | **Workers** | How many sheets CRATOR reads at the same time. |
 | **Zone** | A rectangle on the template read by something other than bubble reading: barcode, QR code, ICR boxes, handwriting, or an image crop. |
@@ -54,7 +55,7 @@ The words used across CRATOR and this guide.
 A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
 
 ## Review issue codes {#reference-issue-codes}
-<!-- keywords: issue codes, flags, reasons, multi, low_conf, icr_low, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
 
 Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
 
@@ -70,6 +71,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
 | `icr_low` | *Handwriting unclear* (short: *Unclear handwriting*) | *Handwriting unclear* | **Unclear handwriting** |
 | `low_conf` | *Unclear mark (light or partly filled)* (short: *Unclear mark*) | *Unclear mark* | **Unclear marks** |
+| `light_mark` | *Light mark, read because Light marks is set to Sensitive* (short: *Light mark*) | *Light mark: read because Light marks is set to Sensitive* (in a roll number grid with *position 4,* first) | **Light marks** |
 
 The rows are in the order the Results screen ranks them, most important first.
 
@@ -87,7 +89,8 @@ The rows are in the order the Results screen ranks them, most important first.
 | `invalid` | A combined value does not match the field's **Expected format (optional)**. | Correct the value, or fix the expected format in the template. |
 | `blank` | A field with **Flag when left blank** has nothing marked, or an ICR box with **Flag when left blank** is empty. | Fill it in from the scan, or verify if it really is empty. |
 | `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline readers flag anything under 90% sure), or Gemini marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
-| `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). Not raised together with *Multiple marks* on the same answer. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
+| `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). Not raised together with *Multiple marks* or *Light mark* on the same answer. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
+| `light_mark` | An answer was read only because the template's **Light marks** is **Sensitive** or **Very sensitive**: **Standard** would have left it blank. A higher level never changes an answer Standard reads. | Check the scan: if the faint mark is a real answer, verify the sheet; if it is a smudge or an erased answer, correct the value. If most of them are wrong, set **Light marks** back to a lower level. |
 
 The **Edited** filter is not a flag: it lists sheets a reviewer corrected or verified.
 
@@ -316,6 +319,7 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 | Sheets shown in the Results table at once | 400 (bulk actions can cover all matching sheets) |
 | Typed value saves itself after | 0.5 seconds |
 | **Undo** button after a bulk action | About 7 seconds; the last 20 bulk actions are remembered until CRATOR closes |
+| **Light marks** | Default Standard (Standard, Sensitive, Very sensitive) |
 | **Unclear-mark sensitivity** | Default 8 (0 to 40) |
 | Offline handwriting and ICR: flagged below | 90% sure of a character |
 | **Gemini requests at once** | Default 8 (1 to 16) |

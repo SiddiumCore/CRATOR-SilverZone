@@ -21,6 +21,7 @@ import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone } from "
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
 import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
+import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel, withLightMarks } from "../components/LightMarks";
 
 /** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
 const JOINED_KINDS: FieldKind[] = ["id", "alpha", "date", "numeric"];
@@ -91,7 +92,7 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "gemi
 
 export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "gemini") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
 
-export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8 };
+export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS };
 
 const KIND_LABEL: Record<FieldKind, string> = {
 	mcq: "Questions",
@@ -696,6 +697,8 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 	const meta = document.crator;
 	const marker = document.preProcessors.find((item) => item.name === "CropOnMarkers");
 	const margin = meta.review?.lowConfidenceMargin ?? TEMPLATE_DEFAULTS.lowConfidenceMargin;
+	const lightMarks = lightMarksLevel(meta.review?.lightMarks);
+	const readingIsDefault = margin === TEMPLATE_DEFAULTS.lowConfidenceMargin && lightMarks === TEMPLATE_DEFAULTS.lightMarks;
 	return (
 		<div className="inspector-body">
 			{readOnly && <ReadOnlyNote />}
@@ -710,13 +713,20 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 			<div className="inspector-section">
 				<div className="section-head">
 					<h4>Reading</h4>
-					<DefaultsButton isDefault={margin === TEMPLATE_DEFAULTS.lowConfidenceMargin} onClick={() => onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin: TEMPLATE_DEFAULTS.lowConfidenceMargin } })} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings" />
+					<DefaultsButton isDefault={readingIsDefault} onClick={() => onChange({ review: withLightMarks({ ...(meta.review ?? {}), lowConfidenceMargin: TEMPLATE_DEFAULTS.lowConfidenceMargin }, TEMPLATE_DEFAULTS.lightMarks) })} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings" />
 				</div>
 				<p className="small secondary-text">
 					Frame {document.pageDimensions[0]} × {document.pageDimensions[1]} px · {marker ? `aligned by corner markers (ratio ${marker.options.sheetToMarkerWidthRatio})` : document.preProcessors.length ? document.preProcessors.map((item) => item.name).join(", ") : "no alignment"}
 				</p>
-				<Field label="Unclear-mark sensitivity" help="Marks closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default 8.">
-					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Unclear-mark sensitivity" disabled={readOnly} />
+				<div className="field">
+					<div className="col" style={{ gap: 2 }}>
+						<span className="field-label">Light marks</span>
+						<span className="field-help">What counts as a mark: how faint a mark may be and still be read.</span>
+					</div>
+					<LightMarksPicker value={lightMarks} onChange={(level) => onChange({ review: withLightMarks(meta.review, level) })} disabled={readOnly} />
+				</div>
+				<Field label="Unclear-mark sensitivity" help="Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default 8.">
+					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => lowConfidenceMargin !== margin && onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Unclear-mark sensitivity" disabled={readOnly} />
 				</Field>
 			</div>
 		</div>

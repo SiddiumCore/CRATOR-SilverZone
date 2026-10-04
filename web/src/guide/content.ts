@@ -10,7 +10,7 @@ import { chapterBlocks, parseChapter, walk, type Chapter, type Section, type Top
 const files = import.meta.glob("./content/*.md", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 const shotFiles = import.meta.glob("./shots/*.{webp,png,jpg}", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
-/** Icon names a chapter may use in its front matter (see GUIDE_FORMAT). */
+/** Icon names a chapter may use in its front matter (see Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md). */
 export const GUIDE_ICON_NAMES = ["Rocket", "Play", "ListChecks", "ChartBar", "SquaresFour", "PencilRuler", "Palette", "Printer", "Toolbox", "Gear", "Keyboard", "BookOpen", "Question"];
 
 /** Where an id points: a chapter (section null), a `##` section, or a `###` sub-section. */

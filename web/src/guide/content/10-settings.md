@@ -109,7 +109,7 @@ On a Mac the panel has a key box:
 ### Set or rotate the key on Windows {#settings-gemini-windows}
 <!-- keywords: windows, gemini_config.json, rotate key, change key, new key, config file -->
 
-On Windows the panel has no key box. It says: "On Windows, CRATOR reads the key from gemini_config.json next to the application each time it reads handwriting. Replace that file to rotate the key; no restart is needed (a GEMINI_API_KEY environment variable, if set, takes priority)."
+On Windows the panel has no key box. It says: "On Windows, CRATOR reads the key from this file each time it reads handwriting:", then the full path of the file on this computer (for example `C:\CRATOR\CRATOR_Files\gemini_config.json`), then "To change the key, replace the file; there is no need to restart. (If this computer has a GEMINI_API_KEY setting, that key is used instead.)" The panel never shows the key itself.
 
 The file is `CRATOR_Files\gemini_config.json` next to `CRATOR.exe`. Its content is one line: `{"gemini_api_key": "your-key-here"}` (your key between the second pair of quotes).
 

@@ -50,10 +50,27 @@ pass rules, ranking with tie-breaks, ranked Excel output and an analysis PDF.
   `*` key on a dropped or bonus question is removed, except a set's only answer,
   which is kept with a warning). Scores of earlier configs are unchanged.
 - **Output folder**: `/api/eval/run` takes `outputDir` (absolute; created when
-  its parent exists; never inside `.crator`); the xlsx/csv/pdf go there, the
-  record stays in `.crator`, and `evaluation_summary.json` remembers the folder.
-  `POST /api/eval/open` opens only the paths recorded there.
+  its parent exists; never inside `.crator`; `pipeline.resolve_files_dir`); the
+  xlsx/csv/pdf go there, the record stays in `.crator`, and
+  `evaluation_summary.json` remembers the folder. `POST /api/eval/open` opens
+  only the paths recorded there (Explorer/Finder through the platform adapter).
   `POST /api/eval/key-template` builds the Excel key from the on-screen config.
+- **Key import merges per field** (round 3): `keys.import_key` returns
+  `stated`, per question the override fields its row gives a value for
+  (`marks`, `bonus`, `drop`; an explicit "no" counts). The Key tab
+  (`mergeImportedOverrides` in `web/src/evaluate/KeyTab.tsx`) replaces only
+  those fields and keeps the rest of the question's settings (weight, own
+  marks, a bonus or drop the file does not mention).
+- **Downloads with any name**: the answer-key template is sent with
+  `Content-Disposition` holding an ASCII `filename` (non-ASCII dropped, fallback
+  `answer key.xlsx`) plus the real name as RFC 6266 `filename*=UTF-8''…`
+  (`api_eval._attachment`): header values must be Latin-1, so a Hindi folder
+  name used to fail the download.
+- **Stopped grading leaves no temporary files**: each grading file is built as
+  `<name>.tmp-<pid>` and moved into place; when the grading process is cancelled
+  or dies, `pipeline.remove_temp_files` deletes exactly the names
+  `temp_file_paths` lists for that pid (retrying a locked file for up to 5 s);
+  stale ones older than an hour are also cleared by later gradings.
 - The Students list state (`tab`, `student`, `sq`, `sf`, `sp`) lives in the
   evaluate URL (replaced, never pushed), so going back from a student's answer
   in Results reopens that student; Results shows a "Back to <name>" button from
@@ -72,14 +89,21 @@ pass rules, ranking with tie-breaks, ranked Excel output and an analysis PDF.
 ## Consequences and risks
 
 - Unknown-set sheets score 0, are flagged and left out of statistics/ranks.
-- Non-Latin names render as boxes in the PDF unless a Unicode font is bundled
-  (follow-up; see [[mac_updates]] for the font path on Mac).
+- Non-Latin names render as boxes in the analysis PDF and report cards on both
+  platforms: `report_pdf` uses reportlab's Helvetica unless a `fontPath` option
+  is passed, and the grading pipeline never passes one (known limitation;
+  follow-up: bundle or locate a Unicode font). The designer's own PDFs are
+  different: `src/design/fonts.py` falls back to installed TrueType fonts.
 
 ## Validation
 
-`tests/test_scoring_*.py` (230 tests: every answer syntax, partial scheme incl.
-the JEE table, ranks, statistics against hand-computed values),
-`tests/test_eval_design_api.py::test_evaluation_flow`.
+`tests/test_scoring_*.py` (237 collected, all passed in the round-3 full run:
+every answer syntax, partial scheme incl. the JEE table, ranks, statistics
+against hand-computed values), `tests/test_eval_design_api.py::test_evaluation_flow`,
+`tests/test_eval_round3.py` (one scoring choice per question, output folder
+rules, open only recorded files, key template from the screen),
+`tests/test_followups_round3.py` (non-Latin download names, `stated` in key
+import, temporary files of a stopped grading removed and nothing else).
 
 ## Related code and notes
 

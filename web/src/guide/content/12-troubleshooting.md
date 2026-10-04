@@ -83,7 +83,7 @@ This is verified by an automated test that reads a real sample sheet both ways: 
 > For offline boxes, set **Kind of text** to what the box holds (*Name (letters)*, *Number or phone (digits)*, *E-mail address* …). It limits what the reader may return, which removes most misreads, such as an O read in a phone number.
 
 ### Multiple marks or unclear marks {#troubleshooting-marks}
-<!-- keywords: multiple marks, double mark, unclear marks, light marks, faint pencil, erased, low confidence, sensitivity -->
+<!-- keywords: multiple marks, double mark, unclear marks, light marks, faint pencil, thin circle, faint pen, marked but blank, erased, low confidence, sensitivity -->
 
 **Multiple marks**: two or more bubbles are marked in an answer that allows only one. Usually a student changed their mind and did not erase well enough, or really marked two answers. Open the sheet, look at the zoomed answer and click the right bubble (or **Clear**).
 
@@ -97,9 +97,11 @@ If every sheet has multiple marks on the same field, the field is probably set u
 If a large share of sheets have unclear marks:
 
 - The boxes may sit slightly off the bubbles on every sheet. Open **Test on samples**, look at a few sheets, and use **Auto-calibrate** or the arrow buttons under **Calibrate**, then **Save calibration** (see [Calibrate a template](guide:templates-calibrate)).
-- The template's **Unclear-mark sensitivity** (in the template settings; **Flag sensitivity** in the test window) decides how close to the line a mark must be to be flagged. The default is 8. Higher is more cautious and flags more; lower flags less. Change it in small steps and test on samples.
+- The template's **Unclear-mark sensitivity** (in the drawer's template settings, and in the Calibrate bar of the test window) decides how close to the line a mark must be to be flagged. The default is 8. Higher is more cautious and flags more; lower flags less. Change it in small steps and test on samples.
 
 Both changes apply to batches processed afterwards.
+
+**A light mark comes out blank**: a student marked very lightly, for example a thin pen circle inside the bubble or a faint tick, and the answer is read as blank although you can see it on the scan. Set the template's [Light marks](guide:drawer-light-marks) to **Sensitive**: for any saved template in the Calibrate bar of **Test on samples**, where you see the result on the same sheets before you save, or for a drawn template also in the drawer's template settings. Answers read that way are flagged **Light marks** so you check them. **Unclear-mark sensitivity** does not help here: it never changes what is read, only which marks that are read get flagged.
 
 ### Duplicate IDs {#troubleshooting-duplicate-ids}
 <!-- keywords: duplicate id, same roll number, duplicate roll, two sheets same id -->
@@ -295,7 +297,7 @@ The button is also not shown when every sheet has already been read; **Read hand
 Each sheet is graded with the answer key of the set marked on it (read from the field chosen under **Which field tells the set?**). A sheet is reported as an **unknown set**, scored 0 and left out of ranks and statistics when:
 
 - the set read on it is blank, unreadable or matches no set you created (for example the sheet says `CD`, or `B` while your sets are `AA`–`DD`), and **If the set is blank or unreadable** is set to **Report it (score 0)**,
-- its set exists but has no answers yet (the notes then say *N sheet(s) use set BB, which has no answer key yet; they are scored 0 and flagged*).
+- its set exists but has no answers yet (the notes then say *N sheets use set BB, which has no answer key yet; they are scored 0 and flagged*).
 
 To fix it:
 

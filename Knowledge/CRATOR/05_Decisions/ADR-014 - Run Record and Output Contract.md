@@ -32,8 +32,10 @@ level), so a stopped or failed re-run never touches reviewed results.
 | `template/` | runner | snapshot of the compiled template and its assets |
 | `handwriting.jsonl` | Gemini/local handwriting worker | values per sheet path (+ uncertain columns, errors) |
 | `handwriting.checkpoint.jsonl` | handwriting worker | append-only attempts (last wins); lets a stopped or failed reading resume without re-reading done sheets |
+| `handwriting.jsonl.previous`, `handwriting.checkpoint.jsonl.previous` | `POST /api/runs/handwriting` with `again` | the earlier rows and checkpoint, set aside while every sheet is read again; put back on failure or cancel, removed on success |
+| `handwriting.log` | post-run handwriting job | worker output (progress is parsed from it) |
 | `edits.json` + `audit.jsonl` | review UI | reviewer corrections and verified flags; every change audited |
-| `evaluation.json`, `evaluation_result.json`, `evaluation_summary.json` | Evaluate | grading settings, full result, dashboard summary |
+| `evaluation.json`, `evaluation_result.json`, `evaluation_summary.json` | Evaluate | grading settings, full result, dashboard summary (+ the chosen `outputDir`) |
 
 `src/generic/runstore.load_run` is the only reader: it overlays handwriting,
 then edits, flags duplicate identity values batch-wide, and recomputes status
@@ -49,6 +51,16 @@ folder (`<folder>.csv`, `<folder>.xlsx`, optional `<folder>.accdb`):
 - CSV: UTF-8 with BOM, every field quoted (Excel-safe; leading zeros kept).
 - XLSX: colour-coded Results sheet (review/error/edited cells) + Run info sheet.
 - Access: optional, default **off** (owner decision); same columns.
+- **Selected sheets** (`POST /api/runs/export-selected`, `export.export_selected`):
+  a CSV and an XLSX of only the selected sheets, in run order, named
+  `<folder> - <n> selected - YYYY-MM-DD HH.MM.SS` (`export.selected_stem`
+  appends ` (2)`… instead of overwriting); a failed XLSX removes its CSV. The
+  full result files are not touched.
+
+**Several sheets at once** (round 2, `POST /api/runs/sheets/bulk`): verify,
+unverify, set a value, revert corrections or undo, for listed sheet numbers or
+a server-side filter; one `edits.json` write and one audit line per changed
+sheet; the answer carries an undo token (the last 20 are kept in memory).
 
 Issue codes: `multi`, `low_conf`, `incomplete`, `invalid`, `unread`,
 `duplicate`, `icr_low`, `blank`, `no_markers`, `unreadable`. The review API's
@@ -56,12 +68,20 @@ Issue codes: `multi`, `low_conf`, `incomplete`, `invalid`, `unread`,
 once), matching the filtered lists.
 
 **Handwriting after the run** (`POST /api/runs/handwriting`): the run summary
-carries a `handwriting` block (zones, engines, read, sheets, failed, missing,
-updated; `runstore.handwriting_progress`), from which Results offers Read,
-Continue (n left), Retry (n) or, in a menu, Read again (`again: true`: the
-checkpoint is set aside and restored on failure or cancel; a sheet whose new
-attempt fails keeps its earlier value). It always uses the run's template
-snapshot, and afterwards rebuilds every result file the batch already has.
+carries a `handwriting` block (`zones`, `engines`, `read`, `sheets`, `done`,
+`failed`, `missing`, `unsaved`, `updated`; `runstore.handwriting_progress`
+judges each sheet by its last checkpoint attempt; `unsaved` = read by a pass
+that stopped, so not in `handwriting.jsonl` yet), from which Results offers
+Read, Continue (n left), Retry (n) or, in a menu, Read again (`again: true`:
+both files are set aside as `.previous` and put back on failure or cancel; a
+sheet whose new attempt fails keeps its earlier value, reported as `kept`).
+`GET /api/runs/handwriting/job` returns the reading still running for a folder
+so the screen re-attaches after the user leaves; cancelling it stops the worker
+tree. It always uses the run's template snapshot, and afterwards rebuilds every
+result file the batch already has (Access included; an Access file that cannot
+be replaced comes back as `accessWarning`). A reading stopped during
+processing keeps its rows through `handwriting.keep_partial_results`
+([[Knowledge/CRATOR/03_Architecture/Gemini Contact Pipeline|Gemini Contact Pipeline]]).
 
 ## Consequences and risks
 
@@ -79,7 +99,14 @@ snapshot, and afterwards rebuilds every result file the batch already has.
 
 ## Validation
 
-`tests/test_runstore.py`, `tests/test_generic_api.py::test_full_run_review_edit_export`.
+`tests/test_runstore.py`, `tests/test_generic_api.py::test_full_run_review_edit_export`,
+`tests/test_rerun_safety.py` (staged record), `tests/test_results_bulk.py`
+(bulk actions, undo, one write, export selected), `tests/test_review_extent.py`
+(zones outside the frame in review), `tests/test_results_round3.py`
+(handwriting block, Retry/Continue/Read again, `.previous` restore, half-written
+checkpoint line, rebuilt result files, issue counts), `tests/test_followups_round3.py`
+(re-attach and Stop reading, reader tree stopped, kept values, Access warnings),
+`tests/test_handwriting_partial.py` (partial results on Stop).
 
 ## Related code and notes
 

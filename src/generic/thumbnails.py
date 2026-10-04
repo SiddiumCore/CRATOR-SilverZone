@@ -99,7 +99,7 @@ def render_thumbnail(folder: Path, width: int = THUMB_WIDTH) -> Path:
         try:
             from src.design.render import render_page_png
 
-            image = render_page_png(document, width=width)
+            image = render_page_png(document, width=width, placeholders=False)  # as printed: no "LOGO" box
         except Exception:
             image = None
     if image is None:

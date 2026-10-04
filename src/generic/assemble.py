@@ -7,8 +7,10 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from src.generic.fields import (
     DEFAULT_LOW_CONFIDENCE_MARGIN,
+    LIGHT_MARK_LABELS,
     engine_labels,
     join_column,
+    light_marks_level,
     output_columns,
 )
 
@@ -16,6 +18,7 @@ ISSUE_TEXT = {
     "multi": "Multiple marks",
     "blank": "Required but blank",
     "low_conf": "Unclear mark",
+    "light_mark": "Light mark",
     "incomplete": "Incomplete",
     "invalid": "Invalid value",
     "unread": "Code not read",
@@ -37,12 +40,25 @@ def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
     return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
 
 
-def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool]:
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool]:
+    """``(marked, margin, stroke, light)`` of a field label.
+
+    The engine gives ``(marked, margin, stroke_fallback, light_mark)``; the
+    last element is absent from older 3-value stats (then False).
+    """
     value = stats.get(label)
     if not value:
-        return 0, 999.0, False
-    marked, margin, stroke = value
-    return int(marked), float(margin), bool(stroke)
+        return 0, 999.0, False, False
+    marked, margin, stroke = value[0], value[1], value[2]
+    light = len(value) > 3 and bool(value[3])
+    return int(marked), float(margin), bool(stroke), light
+
+
+def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
+    reason = f"read because Light marks is set to {level_label}"
+    if positions:
+        return f"position {', '.join(map(str, positions))}, {reason}"
+    return reason
 
 
 def _assemble_joined(
@@ -51,6 +67,7 @@ def _assemble_joined(
     stats: Dict[str, Any],
     low_margin: float,
     issues: List[Dict[str, str]],
+    level_label: str,
 ) -> str:
     column = join_column(field)
     join = field.get("join") or {}
@@ -59,10 +76,11 @@ def _assemble_joined(
     parts: List[Any] = []
     unclear = False
     multi_positions = []
+    light_positions = []
     for index, label in enumerate(labels):
         if index in literals:
             parts.append(("lit", literals[index]))
-        marked, margin, _stroke = _stat(stats, label)
+        marked, margin, _stroke, light = _stat(stats, label)
         if marked == 0:
             parts.append(("val", _BLANK))
         elif marked > 1 and not field.get("multi"):
@@ -70,7 +88,9 @@ def _assemble_joined(
             multi_positions.append(index + 1)
         else:
             parts.append(("val", str(response.get(label, ""))))
-        if margin < low_margin:
+        if light and marked > 0:
+            light_positions.append(index + 1)
+        elif margin < low_margin:
             unclear = True
     if len(labels) in literals:
         parts.append(("lit", literals[len(labels)]))
@@ -114,6 +134,8 @@ def _assemble_joined(
         issues.append(issue(column, "incomplete", "blank position inside the value"))
     if unclear and not multi_positions:
         issues.append(issue(column, "low_conf"))
+    if light_positions:
+        issues.append(issue(column, "light_mark", _light_detail(level_label, light_positions)))
     pattern = field.get("pattern")
     if pattern and value and not multi_positions and not re.fullmatch(pattern, value):
         issues.append(issue(column, "invalid", f"'{value}' does not match the expected format"))
@@ -126,27 +148,36 @@ def assemble_values(
     stats: Dict[str, Any],
     zone_results: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> Tuple[Dict[str, str], List[Dict[str, str]], List[str]]:
-    """Return ``(values_by_column, issues, light_mark_columns)``."""
+    """Return ``(values_by_column, issues, light_mark_columns)``.
+
+    ``light_mark_columns``: labels read by the centre-ink (thin stroke)
+    fallback. Values read only because of the template's Light marks setting
+    get a ``light_mark`` issue instead of ``low_conf``, so they are checked.
+    """
     values: Dict[str, str] = {}
     issues: List[Dict[str, str]] = []
     light: List[str] = []
     low_margin = float((meta.get("review") or {}).get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN))
+    level_label = LIGHT_MARK_LABELS[light_marks_level(meta)]
     grouped = {label for group in meta.get("groups", []) for label in group["labels"]}
 
     for field in meta.get("fields", []):
         if field.get("join") is not None:
-            values[join_column(field)] = _assemble_joined(field, response, stats, low_margin, issues)
+            values[join_column(field)] = _assemble_joined(field, response, stats, low_margin, issues, level_label)
             continue
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
-            marked, margin, stroke = _stat(stats, label)
+            marked, margin, stroke, light_mark = _stat(stats, label)
+            light_mark = light_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))
             elif marked == 0 and field.get("required"):
                 issues.append(issue(label, "blank"))
-            if margin < low_margin and not (marked > 1 and not field.get("multi")):
+            if light_mark:
+                issues.append(issue(label, "light_mark", _light_detail(level_label)))
+            elif margin < low_margin and not (marked > 1 and not field.get("multi")):
                 issues.append(issue(label, "low_conf"))
             if stroke:
                 light.append(label)

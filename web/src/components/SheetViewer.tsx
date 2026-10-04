@@ -181,7 +181,7 @@ export function SheetViewer({
 	const fieldTone = (field: OverlayField, column: string) => {
 		if (editedSet.has(column)) return "edited";
 		const code = issueColumns.get(column);
-		if (code) return code === "low_conf" || code === "icr_low" ? "unclear" : "issue";
+		if (code) return code === "low_conf" || code === "light_mark" || code === "icr_low" ? "unclear" : "issue";
 		return field.role === "question" ? "question" : "info";
 	};
 

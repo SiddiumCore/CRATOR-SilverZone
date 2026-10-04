@@ -3,7 +3,7 @@ id: templates
 title: Templates
 icon: SquaresFour
 summary: The template library - choosing the template for processing, previewing, creating, importing, exporting, testing on sample sheets and calibrating.
-keywords: [template, templates, library, gallery, layout, sheet layout, answer sheet, form, built-in, my templates, import, export, zip, duplicate, copy, delete, calibrate, calibration, test, sample sheets, in use]
+keywords: [template, templates, library, gallery, layout, sheet layout, answer sheet, form, built-in, my templates, import, export, zip, duplicate, copy, delete, calibrate, calibration, test, sample sheets, in use, light marks]
 ---
 
 A template tells CRATOR where everything is on your answer sheet: every bubble block, barcode, QR code, box row and handwriting area. CRATOR reads every scan with the template you choose, so the template is the first thing to get right. This chapter covers the **Templates** screen: the library of templates, choosing one for processing, creating, importing and exporting templates, and testing and calibrating a template on a few real sheets.
@@ -20,7 +20,7 @@ Think of a template as a transparent overlay laid on top of every scan. It marks
 | Fields (bubble blocks) | Rectangular grids of bubbles and what each bubble means | 50 questions with options A B C D; a 6-digit roll number grid |
 | Zones | Rectangles read by something other than bubble reading | A barcode, a QR code, a row of boxes with a handwritten mobile number, a name written by hand, a photo area |
 | Alignment | How each scan is straightened and lined up before reading | Four printed corner markers |
-| Reading settings | How cautious CRATOR is about faint or unclear marks | Unclear-mark sensitivity 8 (the default) |
+| Reading settings | How faint a mark may be and still be read, and how cautious CRATOR is about unclear marks | Light marks Standard and Unclear-mark sensitivity 8 (the defaults) |
 | Reference image | A picture of the sheet, aligned, shown in the editor and in previews | The scan you drew the template on |
 
 Templates made in the sheet designer also contain the printable design of the sheet, so you can print more copies.
@@ -314,13 +314,21 @@ Click **Auto-calibrate**. CRATOR looks at where the filled marks really are on t
 
 The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right**) move every box by 2 px. The text beside them shows the total, for example "4 px right, 2 px up", or "not moved". The limit is 40 px in each direction. Pixels here are template pixels (a frame is usually 1240 px wide).
 
-### Flag sensitivity {#templates-flag-sensitivity}
-<!-- keywords: flag sensitivity, unclear mark sensitivity, low confidence, too many flags, faint marks -->
+### Unclear-mark sensitivity {#templates-flag-sensitivity}
+<!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, too many flags, faint marks -->
 
-**Flag sensitivity** (0 to 40, default 8): marks closer than this to the darkness threshold are flagged for review as "Unclear mark". Higher numbers are more cautious (more sheets flagged); lower numbers flag fewer sheets. The same setting is called **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 8): which marks are sent to you for checking. Marks read but closer than this to the darkness threshold are flagged for review as "Unclear mark". Higher numbers are more cautious (more sheets flagged); lower numbers flag fewer sheets. It never changes which bubble is read as marked. It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 > [!EXAMPLE]
 > Students used light pencils and almost every sheet needs review although the answers look clear: try 6 and run the test again. If wrong answers slip through without a flag, go back to 8 or higher.
+
+### Light marks while testing {#templates-light-marks}
+<!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, test light marks, marked but blank, re-test -->
+
+The last row of the Calibrate bar is **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): what counts as a mark. Next to the buttons are example bubbles from the strongest mark to the faintest; the ones the chosen level reads have a teal border, up to a teal line. Choose a level and the same sample sheets are read again: an answer read only because of the level shows "Light mark: read because Light marks is set to Sensitive" in the values list. **Save calibration** writes the level into the template. What each level reads is explained in [Light marks](guide:drawer-light-marks).
+
+> [!EXAMPLE]
+> A student drew a thin pen circle inside the bubble for the fourth digit of the roll number, and the test shows the roll number as `004?11` (*Incomplete*). Choose **Sensitive**: the roll number is read as `004311` and flagged as a light mark, so a reviewer confirms it.
 
 ### Saving or discarding a calibration {#templates-calibrate-save}
 <!-- keywords: save calibration, discard, use defaults calibration, calibrated copy -->
@@ -328,9 +336,9 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 As soon as something changed, two buttons appear:
 
 - **Discard** goes back to the calibration saved in the template.
-- **Save calibration** writes the shift and sensitivity into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
+- **Save calibration** writes the shift, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
 
-**Use defaults** in the Calibrate bar sets the shift to zero and the sensitivity back to 8 (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
+**Use defaults** in the Calibrate bar sets the shift to zero, the Unclear-mark sensitivity back to 8 and Light marks to Standard (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
 
 ## Where templates are stored {#templates-storage}
 <!-- keywords: folder, location, appdata, where saved, backup, templates folder, user data -->
@@ -365,7 +373,12 @@ Clicking it shows a message such as "“Class test” cannot be used" with the r
 ### Many marks are flagged as unclear on every sheet {#templates-trouble-unclear}
 <!-- keywords: unclear mark everywhere, too many flags, all sheets need review -->
 
-Run a test and look at the boxes. If they sit a little off the bubbles on every sheet, use [Auto-calibrate](guide:templates-auto-calibrate). If they sit well but marks are light, lower the [Flag sensitivity](guide:templates-flag-sensitivity) a little.
+Run a test and look at the boxes. If they sit a little off the bubbles on every sheet, use [Auto-calibrate](guide:templates-auto-calibrate). If they sit well but marks are light, lower the [Unclear-mark sensitivity](guide:templates-flag-sensitivity) a little.
+
+### Answers marked lightly come out blank {#templates-trouble-light}
+<!-- keywords: light marks not read, faint mark blank, thin circle not read, light pen, marked but blank, detection threshold -->
+
+A student marked so lightly (a thin pen circle inside the bubble, a faint tick) that the answer is read as blank. Raise [Light marks](guide:drawer-light-marks) to **Sensitive** and test again: see [Light marks while testing](guide:templates-light-marks). Every answer read that way is flagged *Light mark* for a person to check. **Unclear-mark sensitivity** does not help here: it only decides which marks that are read get flagged.
 
 ### I changed the template but old results did not change {#templates-trouble-old-results}
 <!-- keywords: old results, re-read, new boxes not read, template changed after run -->

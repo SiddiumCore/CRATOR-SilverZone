@@ -68,7 +68,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "icr_low" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -77,6 +77,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "error", label: "Errors", status: "error", tip: "Sheets that could not be read", tipDesc: "The corner markers were not found or the image could not be opened. Type the values by hand, or scan the sheet again." },
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
+	{ key: "light_mark", label: "Light marks", issue: "light_mark" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
 	{ key: "invalid", label: "Wrong format", issue: "invalid" },
@@ -114,14 +115,23 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	blank: { text: "Required answer left blank", one: "Required blank", many: "required blanks", sheets: "Sheets with a required answer left blank" },
 	icr_low: { text: "Unclear handwriting", one: "Unclear handwriting", many: "unclear handwriting boxes", sheets: "Sheets with handwriting the reader was unsure of" },
 	low_conf: { text: "Unclear mark (light or partly filled)", one: "Unclear mark", many: "unclear marks", sheets: "Sheets with a bubble marked lightly or only partly filled" },
+	light_mark: { text: "Light mark, read because of the template's Light marks setting", one: "Light mark", many: "light marks", sheets: "Sheets with a faint mark that is read only because the template's Light marks setting is above Standard" },
 };
 const ISSUE_ORDER = Object.keys(ISSUE_KINDS);
+
+/** A light mark's reason as the agent writes it: "read because Light marks is set to Sensitive" (joined grids put "position 3, " first). */
+const LIGHT_MARK_REASON = /(?:^|,\s*)read because Light marks is set to (.+)$/;
 const SEVERAL_FILTERS = "A sheet can have several issues, so it can be listed under more than one filter. Open a sheet to see all of its issues.";
 /** Issue lines a status tooltip lists before "…and N more". */
 const TIP_LINES = 12;
 
 function issueKind(item: Issue): IssueKind {
 	const known = ISSUE_KINDS[item.code];
+	if (known && item.code === "light_mark") {
+		// Name the level: "Light mark, read because Light marks is set to Sensitive".
+		const level = LIGHT_MARK_REASON.exec(item.msg.slice(item.msg.indexOf(": ") + 2))?.[1];
+		return level ? { ...known, text: `Light mark, read because Light marks is set to ${level}` } : known;
+	}
 	if (known) return known;
 	const text = item.msg.split(": ")[0] || item.code;
 	return { text, one: text, many: text };
@@ -134,6 +144,7 @@ function issueDetail(item: Issue): string {
 	const detail = item.msg.slice(at + 2).trim();
 	if (item.code === "incomplete") return ""; // "blank position inside the value": the wording says it
 	if (item.code === "invalid") return detail.replace(/\s*does not match the expected format$/, "");
+	if (item.code === "light_mark") return detail.replace(LIGHT_MARK_REASON, ""); // the wording names the level; a position stays
 	return detail;
 }
 
@@ -1638,7 +1649,7 @@ function SheetReasons({ detail, column, lead, onSelectColumn }: { detail: SheetD
 			<h3 className="reasons-title">Needs review because</h3>
 			<ul className="reasons-list">
 				{groupIssues(fieldIssues, lead).map((group) => (
-					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "icr_low" ? "unclear" : ""}`}>
+					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "icr_low" ? "unclear" : ""}`}>
 						<span className="reason-text">{group.kind.text}</span>
 						<span className="reason-fields">
 							{group.items.map((item, index) => {

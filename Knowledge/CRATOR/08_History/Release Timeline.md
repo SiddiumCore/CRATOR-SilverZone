@@ -2,7 +2,7 @@
 type: history
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, history/releases]
 ---
 
@@ -31,5 +31,24 @@ tags: [crator, history/releases]
   The app is arm64-only for macOS 26.0+, ad-hoc signed, rejected by Gatekeeper,
   and not notarized/stapled. Both platform candidates are ready; public
   dual-platform publication remains pending.
+- **3 October 2026 generic platform (source only, no release):** template
+  library and model, template drawer, sheet designer and printing, zone
+  codes/boxed ICR/offline handwriting, run record and review, evaluation,
+  sample-sheet calibration and the hybrid runner (ADR-011…ADR-018), committed
+  on Windows with the UI build synchronized to `docs` (`ac3737f`, record
+  `22ddb35`). Not versioned, packaged or released; Mac items
+  CHG-20261003-01…08.
+- **4 October 2026 owner review round 2 (source only):** `624f3e3` source and
+  `4875fa6` UI build — Photoshop-style editor workspace, lock in place, "Use
+  defaults", instant edits, Results bulk actions, EBSR drawer vision,
+  `ZONE_MARGIN` 0.5 and review outside the frame; `tests/` 580 collected (577
+  passed, 3 skipped or xfailed); Mac item CHG-20261004-01.
+- **4 October 2026 owner review round 3 (source only):** `c6863d7` source and
+  `4504a90` UI build — in-app Guide (ADR-020), review reasons, handwriting
+  partial results/Continue/Retry/Read again and process-tree stop, Evaluate
+  output folder and per-question scoring choice, designer marker-area rules;
+  `tests/` 674 collected (671 passed, 1 skip, 2 documented xfails), 3,740
+  sheets/min with 8 workers and 4,753 with 20; Mac item CHG-20261004-02. Still
+  no version bump, package or release.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

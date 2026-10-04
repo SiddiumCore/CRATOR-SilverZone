@@ -13,7 +13,8 @@ A CRATOR template.json keeps the keys the proven OMR core reads
       "zones":  [ <zone>, ... ],
       "groups": [ {"column": "Roll", "labels": ["r1", "r2"]} ],   # legacy only
       "columns": [ optional explicit output column order ],
-      "review": {"lowConfidenceMargin": 8.0},
+      "review": {"lowConfidenceMargin": 8.0,
+                 "lightMarks": "sensitive"},     # optional: "sensitive" | "very-sensitive" (absent = standard)
       "reference": "reference.jpg",
       "referenceFull": {"file": "reference_full.jpg", "rect": [x, y, w, h]},  # optional
       "design": { designer document, designer templates only }
@@ -120,6 +121,11 @@ KIND_PRESETS: Dict[str, Dict[str, Any]] = {
 
 FIELD_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
 DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
+# "Light marks" (``review.lightMarks``): how faint a mark may be and still be
+# read. Stored only when not standard; the engine limits of each level are in
+# src/defaults/config.py LIGHT_MARK_LEVEL_PARAMS.
+LIGHT_MARK_LEVELS = ("standard", "sensitive", "very-sensitive")
+LIGHT_MARK_LABELS = {"standard": "Standard", "sensitive": "Sensitive", "very-sensitive": "Very sensitive"}
 
 
 class TemplateModelError(ValueError):
@@ -389,6 +395,13 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
     return zone
 
 
+def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
+    """The template's Light marks level; anything unknown, missing or malformed is standard."""
+    review = meta.get("review") if isinstance(meta, dict) else None
+    level = review.get("lightMarks") if isinstance(review, dict) else None
+    return level if isinstance(level, str) and level in LIGHT_MARK_LEVELS else "standard"
+
+
 def quiet_columns(meta: Optional[Dict[str, Any]]) -> set:
     """Output columns whose unclear handwriting is not flagged (flagUnclear off)."""
     columns = set()
@@ -479,6 +492,11 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
     review["lowConfidenceMargin"] = float(
         review.get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN)
     )
+    level = light_marks_level({"review": review})
+    if level == "standard":
+        review.pop("lightMarks", None)
+    else:
+        review["lightMarks"] = level
     meta["review"] = review
     if meta.get("referenceFull") is not None:
         meta["referenceFull"] = _reference_full(meta["referenceFull"])

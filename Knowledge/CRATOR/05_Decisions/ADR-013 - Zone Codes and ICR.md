@@ -19,7 +19,8 @@ character per printed box (roll numbers, dates), and free handwriting (names,
 phone numbers, e-mails). The owner asked for page-wide barcode reading to be
 replaced by drawn zones (barcode_1, barcode_2 … by position), for QR support,
 and for the fastest, most accurate open-source ICR that keeps up with OMR speed
-(1,800+ sheets/min on the Mac reference, ~4,500/min on the i7-14700K). Gemini
+(1,800+ sheets/min on the Mac reference; on the i7-14700K the round-3 run
+measured 3,740 sheets/min with 8 workers and 4,753 with 20). Gemini
 handwriting stays available (owner decision: keep both).
 
 ## Decision
@@ -73,9 +74,19 @@ no sheet newly flagged and no value changed.
   record and copies the checkpoint beside them, so Results can continue without
   reading, or paying Gemini for, those sheets again.
 
+**Not flagging unclear text (round 2).** An `icr` or `handwriting` zone may set
+`flagUnclear: false`: it is still read, but a low-confidence value does not put
+the sheet in review. `fields.normalize_zone` stores the key only when it is
+`false` (and never on code zones, which keep `required`); `assemble` flags a low
+ICR read only when `zone.get("flagUnclear", True)`, and `fields.quiet_columns`
+tells `runstore` and the template test which handwriting columns stay quiet.
+
 **Zones outside the marker frame.** Zones are cut from the original scan, so
-they may extend up to 25% of the page beyond the frame (`fields.ZONE_MARGIN`):
-Silverzone prints its date and class boxes below the bottom markers.
+they may extend beyond the frame by up to `fields.ZONE_MARGIN` = 0.5 of the page
+width/height on each side (round 2; it was 25% before): Silverzone prints its
+date and class boxes below the bottom markers, and EBSR sheets print contact
+boxes outside the frame. The drawer shows that area from `reference_full.jpg`
+([[ADR-015 - Template Drawer Vision]]).
 
 ## Alternatives considered
 
@@ -100,7 +111,14 @@ Silverzone prints its date and class boxes below the bottom markers.
   both phone numbers exact; every wrong field flagged for review, no correct one
   flagged. Throughput: one process ~11.6 contact bands/s; 8 processes ~70/s
   (`tests/test_icr_handwriting_local.py`, `tests/test_handwriting_offline.py`,
-  including a full agent run with offline zones and no Gemini key).
+  including a full agent run with offline zones and no Gemini key). Separator
+  rule: `test_word_gaps_and_initial_dots_do_not_flag_a_name` and
+  `test_unsure_letter_still_flags` in `tests/test_icr_handwriting_local.py`.
+- Partial results: `tests/test_handwriting_partial.py` (rows read before a stop
+  are kept with their checkpoint; nothing read keeps nothing); post-run Stop
+  reading, `again` and kept values: `tests/test_followups_round3.py`,
+  `tests/test_results_round3.py`.
+- `flagUnclear` normalisation: `tests/test_review_extent.py`.
 - Model files are pinned by SHA-256 in `src/generic/models/MODELS.md` and
   checked by `tests/test_icr_boxed.py::test_model_files_match_models_md`.
 

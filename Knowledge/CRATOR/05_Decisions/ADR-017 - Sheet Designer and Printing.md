@@ -53,11 +53,24 @@ roll numbers/names/QR values or with unique serials — and read it back exactly
   paste, duplicate, typed values and align/distribute, from limits computed once
   per gesture (`web/src/designer/model.ts`). Page or marker changes never move
   elements: the lint flags them and "Move inside the markers" fixes them.
-- **Markers at least 6 mm**: the lint error `code: "marker_size"` blocks saving;
-  older designs with smaller markers still open, and `plan_print` turns it into
-  a warning so sheets already in use still print.
+- **Markers at least 6 mm** (`model.MIN_MARKER_SIZE`, published to the UI as
+  `markerMinSize`): the lint error `code: "marker_size"` blocks saving; older
+  designs with smaller markers still open, and `plan_print` turns it into the
+  warning "Corner markers are smaller than 6 mm; they may be hard to find on
+  poor scans" so sheets already in use still print.
 - Images without a picture print nothing (the dashed "LOGO" box is editor-only);
   pre-filled dates must be real calendar dates.
+- **Lock in place** (round 2): an element may carry `locked: true`; the model
+  stores it only when set and the editor keeps the element in place (clicks
+  pass through it). Printing and compiling ignore it.
+- **Numeric inputs** (round 3, `NumField` in `web/src/designer/controls.tsx`):
+  up/down step arrows (press and hold repeats, Shift = ×10), arrow-key stepping
+  and a scrubbable label; clicks closer than 1.2 s apart are one undo step.
+- **Preview and print details**: `POST /api/design/pdf` names the preview PDF
+  with an ASCII `filename` plus RFC 6266 `filename*` (any sheet name, e.g.
+  Hindi); `POST /api/print/preview` with `blank: true` shows blank sheets
+  exactly as they print (list-fed codes and fields stay empty) instead of
+  sample values.
 
 ## Accuracy and speed
 
@@ -68,7 +81,14 @@ per page). Scan at 200 dpi or more when a sheet has barcodes.
 
 ## Validation
 
-`tests/test_design_*.py` (93 tests), `tests/test_eval_design_api.py::test_designer_save_and_print`
+`tests/test_design_*.py` (134 collected, all passed in the round-3 full run;
+round 3 added `test_design_round3.py` (6 mm minimum, old small-marker designs
+still load, marker-area lint, presets follow the rules, save refuses small
+markers), `test_design_round3_print.py` (no printed LOGO placeholder, real
+dates, blank preview matches the print, old small-marker designs still print
+with a warning) and
+`test_design_pdf_name.py` (Hindi PDF name)),
+`tests/test_eval_design_api.py::test_designer_save_and_print`
 (save, re-open, update, print with a CSV, rasterise, read the barcode back).
 
 ## Related code and notes

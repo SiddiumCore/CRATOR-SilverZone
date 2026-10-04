@@ -2,13 +2,59 @@
 type: runbook
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, runbook/testing]
 ---
 
 # Test and release gates
 
-## Source gate
+## Generic platform source gate (current source)
+
+Run from the repository root with the `omr` conda environment (Python path on
+the owner's machine: `C:\Users\Siddh\.conda\envs\omr\python.exe`). The suite
+starts real subprocess runs; run it when the machine is otherwise quiet
+(timing checks skip themselves when the CPU is saturated).
+
+```powershell
+python -m pytest -q tests                       # the whole generic suite
+python -m pytest -q src/tests                   # legacy upstream suite (see below)
+cd web; npx tsc --noEmit -p .; npm run build; cd ..   # type check + production build (build = tsc -b && vite build)
+node tools/guide/check_content.mjs              # when Guide chapters or screenshots changed
+```
+
+- `tests/` must have 0 failures and 0 errors. Current baseline (v1.2.0, 4 October
+  2026, after the Light marks setting): 687 collected = 684 passed + 1 skip (directory symlinks unavailable
+  to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
+  bracket "[A]" bubbles, sample1 markers outside the search band). It covers
+  real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and
+  accuracy, offline handwriting, partial results and Stop, calibration, unicode
+  paths, re-run safety and PDFium concurrency.
+- `src/tests` (upstream suite): exactly the 16 known legacy failures (14
+  obsolete sample snapshots, a bubble-dimension edge case, `test_no_template`);
+  any other failure is a regression. Never change current behavior to satisfy
+  those obsolete fixtures.
+- UI: after `npm run build`, mirror `web/dist` into `docs/` (remove stale
+  hashed assets; keep the Pages-only `docs/contact_info_extraction_plan.md`),
+  then prove equality, for example:
+
+  ```powershell
+  python -c "import hashlib,pathlib as p; h=lambda r:{f.relative_to(r).as_posix():hashlib.sha256(f.read_bytes()).hexdigest() for f in p.Path(r).rglob('*') if f.is_file()}; a,b=h('web/dist'),h('docs'); print(sorted(set(a)-set(b)), sorted(set(b)-set(a)), [k for k in a if k in b and a[k]!=b[k]])"
+  ```
+
+  Expected: `[] ['contact_info_extraction_plan.md'] []` (round 3: 84 files in
+  `web/dist`, 80 of them in `assets/`).
+- Speed check when the runner or reading changed: 401 Silverzone sheets,
+  round-3 reference 3,740 sheets/min with 8 workers and 4,753 with 20 on the
+  i7-14700K; no change may reduce speed or accuracy.
+- Guide: chapters of every changed screen updated; screenshots re-captured with
+  synthetic data ([[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]]).
+- Mac impact recorded in [[mac_updates]].
+
+## Legacy/current-product focused gate
+
+The focused list in [[Current_Progress]] ("Validate source before packaging")
+remains the packaging gate for the legacy `Main` runner. The rules below apply
+to it.
 
 - Run focused tests for every touched subsystem, including failure/cancellation paths.
 - Compile/import shared modules and load `templates/main/template.json`.

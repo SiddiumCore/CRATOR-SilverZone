@@ -245,7 +245,7 @@ Searching ignores upper and lower case and finds the text anywhere in the value:
 The search works together with the filter: with **Errors** on and `room-3` typed, you see only the sheets with errors whose file name contains `room-3`. Click the **x** in the box to clear the search.
 
 ## Filters {#results-filters}
-<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, unclear handwriting, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
+<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, unclear handwriting, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
 
 The chips next to the search box show only the sheets with a certain kind of problem. Each chip counts sheets, not problems: a sheet with three double-marked questions counts once under **Multiple marks**. A sheet with several kinds of problem counts under each of their chips, so the issue chips can add up to more than **Needs attention**. Hover over a chip to see what it means: for example **Multiple marks** says *Sheets with more than one bubble marked in a question* and **Errors** says *Sheets that could not be read*.
 
@@ -263,6 +263,7 @@ The chips next to the search box show only the sheets with a certain kind of pro
 | **Errors** | *Sheets that could not be read* | The corner markers were not found, or the image could not be opened. |
 | **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). |
 | **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is so light, or a bubble so smudged, that it is close to the line between marked and not marked. |
+| **Light marks** | *Sheets with a faint mark that is read only because the template's Light marks setting is above Standard* | The template's [Light marks](guide:drawer-light-marks) is **Sensitive** or **Very sensitive**, and an answer was read only because of it (**Standard** would have left it blank). The reason says the level, for example *Light mark, read because Light marks is set to Sensitive*. Check the scan: confirm a real answer, or clear a smudge. |
 | **Unclear handwriting** | *Sheets with handwriting the reader was unsure of* | The handwriting or ICR reader was not sure of some letters or digits in a box. |
 | **Incomplete IDs** | *Sheets with a blank position inside an ID or number* | A roll number, date or numeric answer grid has a blank position inside the value (shown as `?`, for example `12?45`). |
 | **Wrong format** | *Sheets with a value that doesn't match its expected format* | A combined value (a roll number, for example) does not match the **Expected format (optional)** set for that field in the template, such as `^\d{8}$` for 8 digits. |
@@ -397,7 +398,7 @@ Selecting a field (in the table, the editor or the scan) zooms to it automatical
 | Filled teal circle | A bubble that was read as marked. |
 | Faint teal circle | A bubble that was read as empty. |
 | Amber box | A field or zone with a problem. |
-| Dashed amber box | A field with an unclear mark. |
+| Dashed amber box | A field with an unclear mark, or with a light mark read because of the template's Light marks setting. |
 | Blue box | A field or zone a reviewer corrected. |
 | Thick teal box | The selected field or zone. |
 | Blue outline | A barcode zone. |
@@ -662,7 +663,7 @@ These links name the results folder, and optionally the filter, search text and 
 ## The Results badge in the sidebar {#results-sidebar-badge}
 <!-- keywords: sidebar badge, number on results, red number, count in sidebar, notification -->
 
-The number next to **Results** in the sidebar is how many sheets still need review (including errors) in the **most recent results** in the list. Hover over it to read, for example, *12 sheets need review. In the most recent results.*
+The number next to **Results** in the sidebar is how many sheets still need review (including errors) in the **most recent results** in the list. Hover over it to read, for example, *11 sheets need review. In the most recent results.*
 
 It goes down as you correct and verify sheets, and up if handwriting read later flags more sheets. It is hidden when nothing needs review. If you delete that results folder or remove it from the list, the badge follows the next batch in the list. It is checked again after your changes on this screen and whenever you come back to the CRATOR window.
 

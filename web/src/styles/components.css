@@ -484,6 +484,11 @@
 	box-shadow: var(--shadow-sm);
 }
 
+/* The chosen option keeps the keyboard focus ring (its shadow above would hide it). */
+.segmented button:focus-visible {
+	box-shadow: var(--focus-ring);
+}
+
 .segmented.sm button {
 	height: 24px;
 	padding: 0 var(--s-2);
@@ -1171,6 +1176,108 @@ table.table {
 .defaults-btn:disabled {
 	opacity: 0.45;
 	cursor: default;
+}
+
+/* --------------------------------------------------- light marks setting */
+
+.light-marks {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+}
+
+.light-marks-desc {
+	margin: 0;
+}
+
+/* Calibrate bar: buttons and examples on one line, the explanation under them. */
+.light-marks.in-bar {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px var(--s-4);
+}
+
+.light-marks.in-bar .light-marks-desc {
+	flex: 1 1 100%;
+}
+
+.lm-examples {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 0;
+	min-width: 0;
+}
+
+.lm-strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	padding: 0 0 2px;
+	list-style: none;
+}
+
+.lm-item {
+	position: relative;
+	flex: 0 0 auto;
+	width: 34px;
+	height: 34px;
+	border-radius: var(--radius-sm);
+	/* The swatches are paper: they stay light in the dark theme too, like the scans. */
+	background: #fff;
+	box-shadow: 0 0 0 1px var(--border);
+	transition: opacity var(--dur-base) ease, box-shadow var(--dur-base) ease, filter var(--dur-base) ease;
+}
+
+.lm-item img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border-radius: inherit;
+	user-select: none;
+}
+
+.lm-item.read {
+	box-shadow: 0 0 0 2px var(--accent);
+}
+
+.lm-item.unread {
+	opacity: 0.42;
+	filter: grayscale(1);
+}
+
+.lm-tick {
+	position: absolute;
+	right: -3px;
+	bottom: -3px;
+	display: grid;
+	place-items: center;
+	width: 13px;
+	height: 13px;
+	border-radius: var(--radius-full);
+	background: var(--accent);
+	color: var(--text-on-accent);
+	box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* "Read up to here": the line after the last example the level reads. */
+.lm-cut {
+	flex: 0 0 auto;
+	align-self: stretch;
+	width: 2px;
+	min-height: 34px;
+	margin: 0 1px;
+	border-radius: 1px;
+	background: var(--accent);
+}
+
+.lm-last {
+	color: var(--text-2);
+	font-weight: 600;
 }
 
 /* --------------------------------------------------------------- menus */

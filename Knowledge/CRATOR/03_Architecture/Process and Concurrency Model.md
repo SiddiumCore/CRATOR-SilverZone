@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, architecture/concurrency]
 ---
 
@@ -10,7 +10,21 @@ tags: [crator, architecture/concurrency]
 
 - OMR and handwriting (Gemini and/or offline zones) run in separate, equal-priority processes. OMR must never block on Gemini network latency or on offline text recognition.
 - The generic OMR process is itself a spawn pool of processes × threads (ADR-012). The handwriting process aligns each sheet once in threads and sends offline crops to its own spawn pool of PP-OCR reader processes (ADR-013); Stop kills the whole tree (Windows `taskkill /T`, Mac `killpg`).
-- The agent spawns one extra process for grading (`agent/eval_worker.py`) so a big evaluation never slows the API.
+- Post-run handwriting (`POST /api/runs/handwriting`) is a background job in
+  `agent/jobs.py` whose worker is started with the platform process-group
+  options (`start_new_session` on macOS). The job registers
+  `terminate=ctx.terminate_tree` (`jobs.attach_process`), so **Stop reading**
+  stops the worker and its offline reader processes, not only the worker:
+  `terminate_tree` calls `terminate_child(proc, wait_for_exit=False)`, which on
+  Windows runs `taskkill /PID … /T /F` (then `kill()` if still alive) and on
+  macOS sends `killpg(SIGTERM)` once, without the SIGKILL follow-up used when
+  waiting. The job then waits up to 15 s for the worker to exit before it puts
+  a "read again" checkpoint back, so the worker cannot write after the restore.
+- The agent spawns one extra process for grading (`agent/eval_worker.py`) so a
+  big evaluation never slows the API. Cancel terminates it; a grading that
+  stopped before finishing has its `<name>.tmp-<pid>` files deleted
+  (`scoring.pipeline.remove_temp_files`, only those exact names, retried for a
+  few seconds while the file is still locked).
 - Their progress is independent. A tracked finalizer merges only after the required child work reaches a terminal state.
 - Fast child exit must not expose `done` before output discovery and finalization complete.
 - Stop/Quit cancels workers, merge/Access finalization, and watchers. On Mac, each worker has its own process group so descendants terminate together.

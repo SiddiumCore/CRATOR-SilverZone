@@ -38,9 +38,12 @@ Read this file first when continuing the project. It contains the current design
 
 The owner asked to turn CRATOR from a Silverzone-only tool into a generic OMR
 platform without losing speed or accuracy. That work is in source (local git,
-branch `main`), tested on Windows, and **not yet versioned, packaged or
+branch `master`), tested on Windows, and **not yet versioned, packaged or
 released**. Map: `Knowledge/CRATOR/03_Architecture/Generic Platform.md`;
-decisions ADR-011…ADR-018.
+decisions ADR-011…ADR-020 (ADR-019 Light marks, ADR-020 in-app Guide).
+Guide authoring: `Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md`; tooling `tools/guide/` (synthetic
+demo generator, screenshot capture, `node tools/guide/check_content.mjs`); challenges: Handwriting Reading
+Challenges, Generic UI and Output Challenges.
 
 - **Templates library** (ADR-011): any sheet is a template (`template.json`
   with a `crator` block: bubble fields, zones, review settings). Built-ins
@@ -56,8 +59,9 @@ decisions ADR-011…ADR-018.
 - **Zones** (ADR-013): barcode/QR read only inside zones (zxing-cpp); boxed ICR
   CNNs (~0.3 ms/char) in the sheet workers; free handwriting via Gemini or the
   offline PP-OCRv6 reader in its own processes.
-- **Runner** (ADR-012): processes × threads; ~4,500 sheets/min with 20 workers
-  on the i7-14700K, identical results for any split.
+- **Runner** (ADR-012): processes × threads; 3,740 sheets/min with 8 workers and
+  4,753 with 20 on the i7-14700K (401 Silverzone sheets, 4 October 2026),
+  identical results for any split.
 - **Results/review** (ADR-014): run record in `<output>/.crator`, review grid,
   sheet viewer that zooms to the clicked field, audited edits, re-export; a
   re-run builds its record aside and swaps it in only on success.
@@ -104,10 +108,34 @@ decisions ADR-011…ADR-018.
     built-in templates are read-only on every panel; unique duplicate names.
   - **Smaller**: dialogs focus the right button and return focus (also after menus); Process elapsed time survives
     leaving the screen; compression Stop is a calm notice; Settings shows where `gemini_config.json` is; plurals.
-  - Verification (4 October 2026): `pytest tests` 674 passed, 0 failures, 3 skipped; `src/tests` the same 16 legacy
+  - Verification (4 October 2026): `pytest tests` 674 collected: 671 passed, 0 failures, 3 skipped; `src/tests` the same 16 legacy
     failures; `tsc` clean; speed on 401 Silverzone sheets 3,740 sheets/min (8 workers) and 4,753 (20); browser QA of
     every screen in light and dark (agents' checks plus a final pass); `web/dist` and `docs/` identical (active assets
     `index-D_mIATVV.js`, `index-CwIJ_hCm.css`, lazy `GuidePage-DNbNb_2u.js`). Mac item CHG-20261004-02.
+- Light marks setting (4 October 2026, owner request: a thin light pen circle in a roll-number grid was read as blank),
+  done (ADR-019):
+  - **Template setting "Light marks"** (`crator.review.lightMarks`: Standard / Sensitive / Very sensitive, stored only
+    when above Standard) in the drawer's Template settings > Reading and in the test window's Calibrate bar (the same
+    samples are re-read live). Each level shows example bubbles from pen fill to an empty bubble, read ones in teal up
+    to a "read up to here" line; the examples and their table come from the real engine
+    (`src/tools/make_light_mark_examples.py`, checked by `tests/test_light_marks.py`).
+  - **Engine**: Standard is unchanged (1,964 of 1,964 sheets/files identical). A higher level takes a second look only
+    at questions Standard leaves blank (centre ink relative to the question's paper), so it never changes an answer;
+    every answer it reads is flagged "Light mark: read because Light marks is set to Sensitive" (Results filter
+    **Light marks**). Owner's 1,289 EBSR sheets: Sensitive adds 44 flagged answers on 32 sheets, Very sensitive 117.
+  - Also: "Unclear-mark sensitivity" says it decides which marks are sent for checking; the test window compares with
+    the template's saved settings; saving a design keeps its reading settings; guide sections and 5 screenshots
+    updated plus one new (`drawer-light-marks`). Two small fixes found on the way: the chosen option of a segmented
+    control keeps its keyboard focus ring, and the Results table's open row no longer turns see-through in the dark
+    theme when the table is scrolled sideways.
+  - Verification: `pytest tests` 687 collected: 684 passed, 0 failures, 3 skipped (13 new); `src/tests` the same 16 legacy failures;
+    `tsc` clean; browser checks in light and dark (drawer panel, read-only template, keyboard, calibration re-test,
+    Results reason); CPU per sheet at Standard unchanged, +1-5% at the higher levels. Mac item CHG-20261004-03.
+  - Follow-ups (independent review found no defects): "Flag sensitivity" is now "Unclear-mark sensitivity" in the
+    test window too (one name everywhere); choosing the active Light marks level or a stepper at its limit adds no
+    undo step and runs no re-test; the test endpoint falls back to defaults for malformed saved values (was a 500);
+    built-in preset thumbnails are rendered as printed, without the LOGO box; the guide notes Fn+F1 on a Mac and
+    that single-bubble questions never use the light look; guide screenshots re-shot from the current demo data.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
@@ -139,7 +167,7 @@ The Mac distributable is `CRATOR.app`. Packaged workers re-enter the same signed
 executable with `--crator-worker`; writable resources live in Application
 Support, credentials in Keychain, and Access output uses bundled Java/Jackcess.
 
-The UI (generic platform source) has six tabs:
+The UI (generic platform source) has seven sidebar entries:
 
 - **Process**: template + scans folder + output folder, test on samples with
   calibration, run with live rate/ETA, optional handwriting (Gemini/offline),
@@ -152,7 +180,10 @@ The UI (generic platform source) has six tabs:
 - **Templates**: library gallery, drawer (draw on a scan), designer (design a
   printable sheet), print.
 - **Tools**: JPG compression and input-file matching.
-- **Settings**: theme, defaults, Gemini key (Mac), templates folder.
+- **Settings**: theme, defaults, Gemini key (Mac: Keychain; Windows: shows where
+  `gemini_config.json` is), templates folder.
+- **Guide**: the in-app user guide (14 chapters, search, print; F1 opens the
+  current screen's chapter; ADR-020).
 
 ## Current user-facing behavior
 
@@ -163,9 +194,11 @@ The UI (generic platform source) has six tabs:
   `Knowledge/CRATOR/03_Architecture/Generic Platform.md`.
 - A dropped agent connection shows a reconnecting overlay instead of unmounting
   work; editors with unsaved changes ask before leaving.
-- Windows shows no Gemini-key editor; it continues to use `gemini_config.json`.
-  macOS alone shows Keychain create/replace/remove controls and the Mac-only
-  **Open Templates Folder** action.
+- Windows shows no Gemini-key editor; it continues to use `gemini_config.json`
+  and Settings shows that file's path (`configPath`; `null` on macOS). macOS
+  alone shows Keychain create/replace/remove controls. **Open folder** (Settings
+  and Templates) opens the user templates folder on both platforms
+  (`/api/templates/open-user-folder`).
 - The Process screen recommends a worker count from the CPU budget and allows up
   to the computed maximum.
 - The header shows the installed version and the updater action.
@@ -189,6 +222,7 @@ The UI (generic platform source) has six tabs:
 - The former `Input_2.jpeg` “Default template” result came from crop acceptance rejecting a valid marker crop because of page brightness/content. The acceptance logic was corrected. Do not restore that brightness-based rejection.
 - `setLayout` is a diagnostic/layout operation only. Normal marker-based processing must work without asking the user to use it.
 - Light/two-stroke marks use the bounded thin-stroke fallback only within the printed bubble-center region for the bubble currently being evaluated. It must not interpret arbitrary light lines elsewhere on the sheet or transfer a line to a different answer.
+- The template's Light marks level (ADR-019) only adds a second look, inside each bubble of a question the Standard reading leaves blank; it never changes an answer Standard reads, and every answer it reads is flagged `light_mark`. Standard must stay identical to the reading before the setting existed.
 - Both bundled sample sheets in `inputs/` must align with the built-in
   Silverzone template and populate all 50 `F001`–`F050` answer fields (legacy
   path: template `Main`).
@@ -318,7 +352,8 @@ is not ready, do not publish that shared tag as latest.
 - `src/tools/access_export.py` — Access output.
 - `src/tools/jpg_compressor.py` and `src/tools/file_match.py` — optional tools.
 - `templates/library/` — built-in generic templates (Silverzone + designer sheets); `templates/main/` — legacy production template and marker.
-- `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
+- `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/guide/*` (in-app Guide: chapters `content/*.md`, screenshots `shots/*.webp`, parser, search), `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
+- `tools/guide/` — synthetic demo data and screenshot capture for the Guide (runbook `Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md`); `src/tools/make_light_mark_examples.py` — the Light marks example bubbles and their engine table.
 - `docs/` — GitHub Pages remote UI. It must be synchronized from the same `web/dist/` build whenever the UI changes.
 - `CRATOR.spec` and `CRATORRunner.spec` — PyInstaller builds.
 - `agent/build_with_ui.bat` — canonical release build.
@@ -332,7 +367,9 @@ is not ready, do not publish that shared tag as latest.
 - `mac_updates.md` — temporary detailed queue for changes not yet replicated
   and verified on a real Mac. It now holds the generic-platform items
   CHG-20261003-01…08 (packages/spec, hybrid runner in a frozen app, user data
-  locations, evaluation, designer/printing, drawer, offline ICR, worker count).
+  locations, evaluation, designer/printing, drawer, offline ICR, worker count),
+  CHG-20261004-01…03 (owner review rounds 2 and 3, Light marks) and the sync
+  point / git-bundle transfer instructions for the Mac.
 - `Knowledge/CRATOR/CRATOR.md` — Obsidian home for durable architecture,
   decisions, challenges/solutions, owner rules, and reusable runbooks.
 - `.gitignore` — keeps caches, generated packages, Mac build products/Finder

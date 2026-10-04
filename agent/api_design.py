@@ -291,6 +291,15 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
                 template_id = None
         def build_and_save() -> Dict[str, Any]:
             document = compile_design(dict(design, name=name), name=name, description=description)
+            if template_id:
+                # Reading settings (Unclear-mark sensitivity, Light marks) are set while
+                # testing, not in the design: saving the design keeps them.
+                try:
+                    review = (library.load(template_id).get("crator") or {}).get("review")
+                except (FileNotFoundError, TemplateModelError):
+                    review = None
+                if isinstance(review, dict):
+                    document["crator"]["review"] = dict(review)
             with tempfile.TemporaryDirectory(prefix="crator_design_") as temp_name:
                 temp = Path(temp_name)
                 assets: Dict[str, Path] = {"omr_marker.jpg": write_marker(temp / "omr_marker.jpg")}

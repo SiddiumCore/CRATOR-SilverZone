@@ -44,6 +44,13 @@ same sheet.
 - **Auto-detect** finds every regular bubble grid plus barcode/QR zones
   (zxing-cpp safe formats), numbers questions left to right, and in the UI
   skips anything already covered by the user's fields.
+- **Printed marking example** (round 3): a one-row or one-column group of at
+  least three circles that are all partly inked (fill between 0.1 and 0.8) is
+  the "how to mark" legend (✓ ⊗ ⊙ ◐ beside a filled circle), not a question:
+  `autodetect_page` drops it (`marking_example` in `src/drawer/bubbles.py`). A
+  real row always has clearly empty or clearly filled bubbles. Proposed as a
+  question it took a number and shifted every block after it (designer quick
+  test: a "Question 18" between Q1–17 and Q18–34).
 - **Zone snapping** decodes barcodes from the full-resolution original scan via
   the stored page→original transform; ICR snapping finds the box comb.
 - The alignment record (`align.json`) is authoritative on save: preprocessors,
@@ -106,7 +113,14 @@ same sheet.
 
 ## Validation
 
-`tests/test_drawer_*.py` (96 passed, 2 documented xfails), `tests/test_drawer_api.py`.
+`tests/test_drawer_*.py`: 127 collected; in the round-3 full run 125 passed and
+2 are documented xfails (`test_drawer_samples.py`: bracket "[A]" bubbles of the
+WAEC sample, and sample1 whose markers sit outside the engine's search band).
+Includes `tests/test_drawer_api.py`, `tests/test_drawer_ebsr.py` (faint
+dropout-ink rings on blurred EBSR fixtures) and `tests/test_drawer_round3.py`
+(unique duplicate names, `GET /capabilities`, numbering from the start label,
+`test_autodetect_skips_the_printed_marking_example`); paper type / set quick
+setup: `tests/test_paper_type.py`.
 
 ## Related code and notes
 

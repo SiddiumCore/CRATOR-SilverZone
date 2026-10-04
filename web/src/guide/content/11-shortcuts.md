@@ -16,11 +16,11 @@ keywords: [keyboard, shortcuts, hotkeys, keys, key combinations, accelerators, k
 - **In the editors**, press [[?]] to see the shortcut list for that editor.
 
 ## Everywhere {#shortcuts-global}
-<!-- keywords: global shortcuts, F1, help key, guide key, tab -->
+<!-- keywords: global shortcuts, F1, Fn F1, Mac F1, help key, guide key, tab -->
 
 | Keys | What it does | Notes |
 |---|---|---|
-| [[F1]] | Opens this guide at the chapter for the screen you are on. | For example, on the Results screen it opens the Results chapter. In the drawer, the designer, the print screen and inside a batch open on Evaluate it opens the guide in a new browser tab, so your unsaved work stays open (the Evaluate list of batches opens it in the same tab). In the guide itself it puts the cursor in the search box. |
+| [[F1]] | Opens this guide at the chapter for the screen you are on. | For example, on the Results screen it opens the Results chapter. In the drawer, the designer, the print screen and inside a batch open on Evaluate it opens the guide in a new browser tab, so your unsaved work stays open (the Evaluate list of batches opens it in the same tab). In the guide itself it puts the cursor in the search box. On a Mac keyboard the top row controls brightness and sound, so press [[Fn+F1]] (unless the Mac is set to use F1, F2 and so on as standard function keys). [[F1]] together with [[Cmd]], [[Ctrl]] or [[Option]] does nothing. |
 | [[Tab]] / [[Shift+Tab]] | Moves to the next / previous button or box. | The focused control shows its tooltip. |
 | [[Enter]] or [[Space]] | Presses the focused button. | On a template card it uses that template; on a row of the results list it opens that batch. |
 | [[↑]] / [[↓]] in a number box | Adds / subtracts one step. | With [[Shift]]: ten steps. For example **Workers** or **Sheets**. [[Enter]] applies a typed number. |
@@ -73,7 +73,7 @@ The Process screen has no letter shortcuts. The usual keys apply:
 | Keys | What it does | Notes |
 |---|---|---|
 | [[Enter]] / [[Space]] on a template card in **Choose a template** | Uses that template. | The search box has focus when the dialog opens. |
-| [[↑]] / [[↓]] in **Workers**, **Sheets** or **Flag sensitivity** | One step up / down. | |
+| [[↑]] / [[↓]] in **Workers**, **Sheets** or **Unclear-mark sensitivity** | One step up / down. | |
 | [[Esc]] | Closes **Choose a template** or **Test on sample sheets**. | |
 
 ## Results: the list of batches {#shortcuts-results-list}

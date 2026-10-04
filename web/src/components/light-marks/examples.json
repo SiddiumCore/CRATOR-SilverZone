@@ -1,0 +1,127 @@
+{
+  "about": "Made by src/tools/make_light_mark_examples.py from a scan the engine read; tests/test_light_marks.py checks it. Do not edit.",
+  "levels": [
+    "standard",
+    "sensitive",
+    "very-sensitive"
+  ],
+  "examples": [
+    {
+      "id": "pen-fill",
+      "label": "Pen fill",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "pencil-fill",
+      "label": "Pencil fill",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "half-fill",
+      "label": "Half filled",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "tick",
+      "label": "Tick",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "cross",
+      "label": "Cross",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "dot",
+      "label": "Small dot",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "light-pencil",
+      "label": "Light pencil",
+      "read": {
+        "standard": true,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "thin-circle",
+      "label": "Thin pen circle",
+      "read": {
+        "standard": false,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "faint-scribble",
+      "label": "Faint scribble",
+      "read": {
+        "standard": false,
+        "sensitive": true,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "fainter-scribble",
+      "label": "Very faint scribble",
+      "read": {
+        "standard": false,
+        "sensitive": false,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "smudge",
+      "label": "Light smudge",
+      "read": {
+        "standard": false,
+        "sensitive": false,
+        "very-sensitive": true
+      }
+    },
+    {
+      "id": "erased",
+      "label": "Erased mark",
+      "read": {
+        "standard": false,
+        "sensitive": false,
+        "very-sensitive": false
+      }
+    },
+    {
+      "id": "empty",
+      "label": "Empty bubble",
+      "read": {
+        "standard": false,
+        "sensitive": false,
+        "very-sensitive": false
+      }
+    }
+  ]
+}

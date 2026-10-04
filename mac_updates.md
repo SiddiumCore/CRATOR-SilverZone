@@ -15,18 +15,38 @@ Overview of the October work: [[Knowledge/CRATOR/03_Architecture/Generic Platfor
 Almost everything is shared Python/TypeScript; the Mac work is packaging,
 process handling and verification.
 
+## Sync point and how to bring the source to the Mac
+
+- Mac baseline: commit `2511d0a` (CRATOR v1.1.2 source, last Mac verification 17 September 2026). Every file under
+  `macos/` is unchanged since then. All items below are pending; each names the Windows commit(s) it describes.
+- The repository has no remote. Move the source with git only, never by copying the working folder (a folder copy
+  carries the git-ignored root `gemini_config.json`, which holds the Windows key):
+  - Windows: `git bundle create crator.bundle master`
+  - Mac, first time: `git clone -b master crator.bundle OMR`; later: `git pull <path>/crator.bundle master`
+- Then on the Mac: `cd web && npm ci && npm run build` (the UI build is also committed in `web/dist` and `docs/`),
+  apply the items below in order, run the Mac gate, and record the completion evidence per item.
+- Expected Windows test numbers to compare with: `pytest -q tests` collects 687 tests after CHG-20261004-03
+  (674 after round 3, 580 after round 2): 0 failures, 3 skipped on Windows. Extra skips expected on a Mac until the
+  items are applied: the 4 tests in `tests/test_scoring_pipeline.py` (their `REAL_RUN` sample run is a Windows
+  temp path, `tests/test_scoring_pipeline.py:18`), the process-tree test in `tests/test_followups_round3.py` when
+  `psutil` is not installed (it is in `requirements.dev.txt` since CHG-20261004-02; add it to the Mac test
+  environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` has 16 known legacy
+  failures on Windows.
+
 ## CHG-20261003-01 — New runtime dependencies and bundle contents
 
 - Status: Pending Mac replication
+- Source commits: `e12b710` … `22ddb35` (3 October 2026, generic platform).
 - Windows/shared change: generic engine, drawer, designer, evaluation and ICR modules.
 - Shared files changed: `requirements.txt`, `CRATOR.spec`, `CRATORRunner.spec` (reference for what to bundle).
-- Mac files likely affected: `macos/requirements-macos.txt`, `macos/environment.yml`, `macos/CRATOR-macOS.spec`, `macos/verify_bundle.sh`.
+- Mac files likely affected: `macos/requirements-macos.txt`, `macos/environment.yml`, `macos/CRATOR-macOS.spec`, `macos/verify_bundle.sh`, `macos/build_app.sh` and `macos/setup.sh` (their import checks), `macos/launcher.py` (`_run_bundle_self_test`).
 - Exact symbols/logic to merge:
-  - Add packages: `zxing-cpp>=2.2`, `XlsxWriter>=3.1`, `reportlab>=4.2`, `openpyxl>=3.1`, `pypdfium2>=4.30`; `onnxruntime>=1.20` (offline handwriting reader, see CHG-20261003-07).
+  - Add packages. `requirements-macos.txt` uses exact pins; pin the versions tested on Windows: `zxing-cpp==3.1.1`, `XlsxWriter==3.2.9`, `reportlab==5.0.1`, `openpyxl==3.1.5`, `pypdfium2==5.1.0`, `onnxruntime==1.23.2` (offline handwriting reader, see CHG-20261003-07). Add the same modules to the import checks in `build_app.sh` and `setup.sh`.
   - Spec: `collect_submodules` for `src.generic`, `src.design`, `src.scoring`, `src.drawer`; `collect_data_files('reportlab')`, `collect_data_files('pypdfium2')`, `collect_dynamic_libs('pypdfium2_raw')` (libpdfium.dylib), `collect_dynamic_libs('zxingcpp')`; datas `templates/library/**` (built-ins) and `src/generic/models/**` (ICR models) when present; hidden import `matplotlib.backends.backend_agg`.
+  - `verify_bundle.sh`: also require `src/generic/models/icr_*.onnx`, `src/generic/models/ppocr/PP-OCRv6_small_rec.onnx`, the pdfium dylib and the onnxruntime dylib inside the app.
   - Do not exclude anything now used: no new torch/scipy/skimage dependency (`src/tools/train_icr.py` is an offline tool, not bundled).
 - Mac commands and tests:
-  - `python -c "import zxingcpp, xlsxwriter, reportlab, openpyxl, pypdfium2; print('ok')"` inside the bundle's Python (self-test path).
+  - A frozen app has no `python -c`: extend `macos/launcher.py` `_run_bundle_self_test` (run by `verify_bundle.sh` as `--crator-bundle-self-test`) to import `zxingcpp, xlsxwriter, reportlab, openpyxl, pypdfium2, onnxruntime` and render one PDF page with pypdfium2.
   - `pytest -q tests/test_generic_api.py tests/test_eval_design_api.py tests/test_drawer_api.py tests/test_calibration.py tests/test_runstore.py`
 - Expected results: all pass; bundle self-test imports succeed; `pypdfium2` renders a page (designer preview, drawer PDF upload).
 - Risks and rollback: missing dylib → PDF upload/preview errors; keep the previous bundle.
@@ -39,7 +59,7 @@ process handling and verification.
 - Behavioral contract: identical results for any split; Stop kills every worker.
 - Mac files likely affected: `macos/launcher.py` (`main`, `_run_worker`), `macos/runtime_hook.py`.
 - Exact symbols/logic to merge:
-  - The frozen worker path (`--crator-worker`) must call `multiprocessing.freeze_support()` **before** anything else so spawned pool children (`--multiprocessing-fork` argv) start as children, not as a second app.
+  - The frozen worker path (`--crator-worker`) must call `multiprocessing.freeze_support()` **before** anything else so spawned pool children (`--multiprocessing-fork` argv) start as children, not as a second app. `macos/launcher.py` `main` already calls it first (line ~214, before both the worker and the agent paths): verify, do not add a second call.
   - `agent/app.py` already starts workers with `start_new_session=True` on darwin and stops them with `os.killpg(proc.pid, …)`; pool children inherit the group, so `killpg` must stop them too — verify no orphan `CRATOR` processes after Stop.
   - `CRATOR_RUNNER_PROCESSES=0` forces threads only (diagnostic switch).
   - The **agent** also spawns child processes now: grading runs in a spawned process (`agent/api_eval.py` → `agent/eval_worker.py`) so big gradings do not slow the API. `agent/run_server.py` calls `multiprocessing.freeze_support()`; on Mac the launcher's agent path (`macos/launcher.py main`) must call it before starting uvicorn. `CRATOR_EVAL_INPROCESS=1` falls back to in-process grading.
@@ -74,12 +94,13 @@ process handling and verification.
 - Expected results: no console errors; Safari renders the designer canvas (SVG) and the drawer canvas correctly.
 - Completion evidence:
 
-## CHG-20261003-06 — PDF fonts on macOS (designer and analysis report)
+## CHG-20261003-06 — PDF fonts on macOS (designer PDFs)
 
 - Status: Pending Mac verification
-- Windows/shared change: `src/design/fonts.py` and `src/scoring/report_pdf.py` fall back to installed TrueType fonts for non-Latin text; Mac candidates include `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`, `Kohinoor.ttc` (Devanagari), `PingFang.ttc`.
-- Mac commands and tests: design a sheet with a Hindi title and a Chinese text element; render the PDF; grade a batch with Hindi names and open the Analysis PDF.
-- Expected results: glyphs render (no boxes); conjunct shaping is limited by reportlab (known).
+- Windows/shared change: `src/design/fonts.py` falls back to installed TrueType fonts for non-Latin text in **designer** PDFs (sheets, previews, print jobs); Mac candidates include `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`, `Kohinoor.ttc` (Devanagari), `PingFang.ttc`.
+- Not covered (both platforms): the evaluation Analysis PDF and report cards (`src/scoring/report_pdf.py`) use Helvetica unless a `fontPath` option is passed, and the grading pipeline never passes one, so non-Latin student names show as boxes there (known limitation, ADR-016). Do not test it as a Mac item.
+- Mac commands and tests: design a sheet with a Hindi title and a Chinese text element; render the PDF and print a job.
+- Expected results: glyphs render in the designer PDFs (no boxes); conjunct shaping is limited by reportlab (known).
 - Completion evidence:
 
 ## CHG-20261003-07 — Offline ICR and local handwriting reader
@@ -89,7 +110,7 @@ process handling and verification.
   - Boxed ICR (`kind: icr`): `src/generic/icr.py` `BoxedIcr`, three ~1.4 MB CNNs (`src/generic/models/icr_{digits,letters,alnum}.onnx`) on `cv2.dnn`, inside the OMR worker threads (one reader per thread).
   - Offline handwriting (`kind: handwriting`, `engine: "local"`, `charset` text|name|digits|email|alnum): `src/generic/handwriting_local.py` `LocalTextReader`, PP-OCRv6_small_rec ONNX (21 MB, `src/generic/models/ppocr/`) on **onnxruntime**, read in the handwriting process (`main.py --handwritingOnly --hwProcesses N`) by a spawn-context `ProcessPoolExecutor` (`handwriting.LocalZoneReader`).
   - `agent/cpu_budget.py` reserves `offline_handwriting_reserve` (2–8 processes) when a run reads offline zones; `agent/app.py start_run` passes it as `--hwProcesses`; a Gemini key is only required for Gemini zones.
-  - Zones may extend 25% beyond the marker frame (`fields.ZONE_MARGIN`, `geometry.padded_rect`).
+  - Zones may extend up to `fields.ZONE_MARGIN` = 0.5 of the page beyond the marker frame (was 25% before round 2; `geometry.padded_rect`).
 - Mac files likely affected: `macos/CRATOR.spec` (or the Mac spec equivalents), `macos/launcher.py` (worker path).
 - Exact symbols/logic to merge:
   - Add `onnxruntime>=1.20` to the Mac requirements (arm64 wheels exist); spec: `collect_dynamic_libs('onnxruntime')` + `collect_submodules('onnxruntime.capi')` for BOTH the agent and the runner bundles (the agent reads offline zones in template tests); datas `src/generic/models/**` (incl. `ppocr/`).
@@ -111,6 +132,7 @@ process handling and verification.
 ## CHG-20261004-01 — Editor workspace, results bulk actions, review outside the frame
 
 - Status: Pending Mac verification
+- Source commits: `624f3e3` (source) and `4875fa6` (UI build), 4 October 2026 (owner review round 2).
 - Windows/shared change:
   - **Drawer and designer editors:**
     - collapsible tool rail with rich tooltips, options and status bars;
@@ -126,13 +148,14 @@ process handling and verification.
   - **Keyboard:** shortcuts accept Cmd as Ctrl (`metaKey`). Align/distribute use `event.code` (Alt = Option), so Option+A/D/H/W/S/V must align and must not type characters into the page. Check Cmd+/ (lock), Cmd+= / Cmd+- / Cmd+0, Shift+0 (100%), `?`, and Space+drag pan in Safari/Chrome.
   - **Trackpad:** a pinch zooms the sheet (Ctrl+wheel event), two-finger scroll pans.
   - **Images:** run `python -m src.design.build_presets` only if the designer presets change (they did not in this round).
-- Mac commands and tests: `pytest -q tests` (580 on Windows); open the drawer on an EBSR sheet and check the dashed frame with the boxes below it; open a run in Results and click the mobile-number zone.
+- Mac commands and tests: `pytest -q tests` (580 collected on Windows at this commit; see the sync-point section for the current count); open the drawer on an EBSR sheet and check the dashed frame with the boxes below it; open a run in Results and click the mobile-number zone.
 - Expected results: tests pass; the shortcuts behave as on Windows; the review zooms to zones below the frame.
 - Completion evidence:
 
 ## CHG-20261004-02 — In-app guide, review reasons, handwriting states, evaluate and designer fixes
 
 - Status: Pending Mac verification
+- Source commits: `c6863d7` (source) and `4504a90` (UI build), 4 October 2026 (owner review round 3).
 - Windows/shared change:
   - **Guide:** new `#/guide` screen (`web/src/guide/*`, lazy chunk with the chapters in `content/*.md` and screenshots in `shots/*.webp`); sidebar entry; F1 opens the current screen's chapter; "?" `GuideLink`s next to page titles. In the editors and Evaluate the guide opens in a new browser tab (`window.open` / `target="_blank"`).
   - **Offline handwriting reader:** word gaps and the dots/apostrophes/hyphens of names no longer lower a value's confidence (`handwriting_local.SEPARATORS`).
@@ -141,14 +164,38 @@ process handling and verification.
   - **Designer:** elements stay inside the marker area, markers at least 6 mm (older designs still open and print), stepper arrows, no printed "LOGO" placeholder, real-date check.
   - **Drawer:** one column per answer for Choice blocks, Shift/Ctrl+drag moves, offline handwriting by default (`GET /api/drawer/capabilities`), auto-detect numbering continues, unique duplicate names.
   - **Process/Tools/Settings:** elapsed time survives leaving the screen (`/sessions/active` `startedAt`); stopping compression is a "stopped" notice, not an error; the Windows Gemini-key wording is platform specific (`ProcessPage`, `SettingsPage`).
-- Mac files likely affected: none (shared web UI and Python). The bundle must include the new web build, including the guide chunk and `web/src/guide/shots/*` assets.
+- Mac files likely affected: the Mac test environment needs `psutil` for the process-tree test (add it to the Mac dev/test requirements; it is not a runtime dependency). No spec change for the guide: Vite emits the chapters and the 65 screenshots as hashed files in `web/dist/assets`, the Mac spec bundles all of `web/dist` as `ui` (`macos/CRATOR-macOS.spec`), and `verify_bundle.sh` compares the bundle with `web/dist` and `docs`.
+- Mac documentation to correct while applying this item (stale since the generic platform): `macos/README.md` gives editable templates as `…/CRATOR/resources/templates/` (user templates are in `~/Library/Application Support/CRATOR/UserData/templates`, `src/generic/library.py`), describes "Advanced settings → Save key / Open Templates Folder" (now Settings → Add key / Replace key + Save, and Templates → **Open folder**), and lists only the v1.1.2 features; `macos/Mac_Progress.md` still heads with v1.1.1 and lacks the accepted v1.1.2 Mac evidence recorded in `Current_Progress.md`; `macos/smoke_candidate.py` checks only the legacy 65-column `Main` CSV (add a generic-template run).
 - Exact symbols/logic to check on Mac:
-  - **F1:** on Mac keyboards F1 may need Fn. The guide must also open from the sidebar, and Cmd is accepted where Ctrl is (Ctrl+K / `/` focus the guide search).
+  - **F1:** on Mac keyboards F1 may need Fn. The guide must also open from the sidebar, and Cmd is accepted where Ctrl is (Ctrl+K / `/` focus the guide search). In the guide Cmd+P prints the current chapter (`GuidePage.tsx`); in Results Cmd+A selects all rows and Cmd+click ticks a row (`ResultsPage.tsx`).
   - **New tab:** `window.open(..., "_blank", "noopener")` from the editors in Safari/Chrome; the source tab keeps its unsaved work.
-  - **Settings and Process wording:** on macOS the Gemini key texts still say "Add it in Settings" (Keychain), not `gemini_config.json`.
+  - **Settings and Process wording:** on macOS the Gemini key texts still say "Add it in Settings" (Keychain), not `gemini_config.json`; `GET /gemini/settings` returns `"configPath": null` on darwin (`agent/app.py`, `get_gemini_settings`) and never the key. Add a test for this to `macos/tests/test_app_platform.py`.
+  - **Stop reading handwriting:** the post-run reading job is stopped as a whole process tree (`agent/api.py` passes `terminate=ctx.terminate_tree`; `agent/jobs.py`). On darwin the reader is started with `start_new_session=True` and stopped with a single `os.killpg(pid, SIGTERM)` and no SIGKILL follow-up (`terminate_child(..., wait_for_exit=False)` in `agent/app.py`). Press Stop during a reading and check `pgrep -fl CRATOR`: no reader process may survive. The finished panel then says "Handwriting reading stopped after N sheet(s); what was read is kept" and Results offers **Continue reading handwriting**; `GET /api/runs/handwriting/job` re-attaches to a running reading after a page reload.
+  - **Open folder / Evaluate output:** the UI now opens the template folder with `/api/templates/open-user-folder` on both platforms (Finder should open `~/Library/Application Support/CRATOR/UserData/templates`; the Mac-only `/templates/open_folder` is no longer called). Evaluate's output folder is chosen with the AppleScript folder picker (`/api/pick/folder`) and opened with `POST /api/eval/open` (Finder `open`). The "output folder not found" message shows a Windows example path (`D:\Results`, `src/scoring/pipeline.py`); acceptable, but note it if it confuses Mac users.
+  - **Download names:** Evaluate and design downloads send an ASCII `filename` plus RFC 6266 `filename*` (`agent/api_eval.py`, `agent/api_design.py`); check that Safari saves a file with a Hindi or accented name under the right name.
+  - **Drawer:** auto-detect skips the printed "how to mark" example row (`src/drawer/bubbles.py` `marking_example`); after CHG-20261003-07 is applied, `GET /api/drawer/capabilities` must return `{"offlineHandwriting": true}` in the bundle (proves onnxruntime and the PP-OCR model are bundled).
   - **Print:** the guide's print styles in Safari (`@media print`).
-- Mac commands and tests: `pytest -q tests`; open the guide, search "paper type", open a screenshot (lightbox), print a chapter to PDF; in Results open a flagged sheet under "Unclear handwriting".
-- Expected results: tests pass; the guide renders all chapters with screenshots; Mac-specific Gemini wording is unchanged.
+- Mac commands and tests: `pytest -q tests` (674 collected on Windows at this commit); open the guide, search "paper type", open a screenshot (lightbox), print a chapter to PDF; in Results open a flagged sheet under "Unclear handwriting"; start a handwriting reading, press Stop, `pgrep -fl CRATOR`.
+- Expected results: tests pass (with the expected Mac skips listed at the top); the guide renders all chapters with screenshots; Mac-specific Gemini wording is unchanged; no orphan reader processes.
+- Completion evidence:
+
+## CHG-20261004-03 — Light marks setting (template reading level)
+
+- Status: Pending Mac verification
+- Windows/shared change: template setting `crator.review.lightMarks` (Standard / Sensitive / Very sensitive) and a second look at questions the Standard reading leaves blank (ADR-019). Standard reads exactly as before.
+- Behavioral contract: a higher level never changes an answer Standard reads; every answer it reads gets the issue `light_mark` ("Light mark: read because Light marks is set to Sensitive"); Results filter **Light marks**.
+- Shared files changed: `src/core.py`, `src/defaults/config.py` (`stroke_params`, `light_marks`, `LIGHT_MARK_LEVEL_PARAMS`), `src/schemas/config_schema.py`, `src/generic/{fields,runner,assemble,calibrate,review}.py`, `agent/api.py`, `agent/api_design.py`, `src/tools/make_light_mark_examples.py`, web UI (`web/src/components/LightMarks.tsx`, `web/src/components/light-marks/*`, `Inspector.tsx`, `TestDialog.tsx`, `ResultsPage.tsx`), guide chapters and screenshots.
+- Windows-only files changed: none.
+- Mac files likely affected: none (shared Python and web UI). The bundle must include the new web build (the 13 example bubbles are inlined into the bundle as small WebP data).
+- Exact symbols/logic to check on Mac:
+  - `tests/test_light_marks.py::test_examples_on_screen_are_what_the_engine_reads` renders the example sheet with pdfium and encodes JPEG/WebP with OpenCV. If it fails only on the Mac, report which example differs; do not regenerate `examples.json` on the Mac without telling the owner (the table is checked to hold under small rendering changes on Windows).
+  - A template saved on Windows with `lightMarks` reads the same on the Mac; Standard templates have no `lightMarks` key.
+- Mac commands and tests: `pytest -q tests/test_light_marks.py tests/test_calibration.py`; in the drawer, Template settings > Reading: switch Light marks and check the example strip in light and dark; in **Test on samples** change Light marks and see the samples re-read.
+- Expected results: tests pass; the strip shows 7 / 9 / 11 of 13 examples read for Standard / Sensitive / Very sensitive.
+- Also in this item: F1 on a Mac keyboard is Fn+F1 (Cmd+F1 is ignored by design); built-in preset thumbnails no longer
+  show the LOGO placeholder (`src/design/build_presets.py` / `thumbnails.py` render with `placeholders=False`; report any
+  difference rather than regenerating); "Flag sensitivity" is called "Unclear-mark sensitivity" everywhere.
+- Risks and rollback: none platform specific; set the template back to Standard to read exactly as before.
 - Completion evidence:
 
 ## Empty item template

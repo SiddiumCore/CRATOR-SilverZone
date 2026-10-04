@@ -20,7 +20,7 @@ import cv2
 import numpy as np
 
 from src.generic import geometry
-from src.generic.fields import compile_template, engine_labels, field_values, join_column, zone_columns
+from src.generic.fields import compile_template, engine_labels, field_values, join_column, light_marks_level, zone_columns
 
 
 def encode_jpeg(image: np.ndarray, quality: int = 85) -> bytes:
@@ -272,5 +272,6 @@ def test_template_on_sheets(
         "columns": processor.columns,
         "overlay": overlay_model(meta),
         "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", 8.0)),
+        "lightMarks": light_marks_level(meta),
         "sheets": results,
     }

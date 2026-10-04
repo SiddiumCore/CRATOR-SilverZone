@@ -261,8 +261,10 @@
 	box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/* Layered over the surface: this rule also reaches the sticky Sheet and Status
+   cells, which must stay opaque (the dark theme's accent-soft is translucent). */
 .grid-table.selectable tr.selected td:not(.cell-issue):not(.cell-edited) {
-	background: var(--accent-soft);
+	background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
 }
 
 .grid-table.selectable tr.selected td.sticky-col-0,

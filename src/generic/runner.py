@@ -106,12 +106,17 @@ def processing_dimensions(document: Dict[str, Any]) -> Optional[List[int]]:
 
 
 def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path] = None):
-    """Batch tuning config: template config.json > resource config > defaults."""
+    """Batch tuning config: template config.json > resource config > defaults.
+
+    The template's Light marks level (``crator.review.lightMarks``) decides
+    the ``light_marks`` section: off for Standard, else that level's limits.
+    """
     from copy import deepcopy
 
     from dotmap import DotMap
 
-    from src.defaults import CONFIG_DEFAULTS
+    from src.defaults import CONFIG_DEFAULTS, LIGHT_MARK_LEVEL_PARAMS
+    from src.generic.fields import light_marks_level
     from src.utils.parsing import open_config_with_defaults
 
     candidates = [Path(template_dir) / "config.json"]
@@ -128,6 +133,10 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     if dims:
         config.dimensions.processing_width = dims[0]
         config.dimensions.processing_height = dims[1]
+    level = light_marks_level(document.get("crator"))
+    config.light_marks.enabled = level != "standard"
+    for key, value in LIGHT_MARK_LEVEL_PARAMS.get(level, {}).items():
+        config.light_marks[key] = value
     # Batch runs never open diagnostic windows or write image stacks.
     config.outputs.show_image_level = 0
     config.outputs.save_image_level = 0

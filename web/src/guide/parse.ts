@@ -1,5 +1,6 @@
 /**
- * Parser for the guide's Markdown subset (the contract in GUIDE_FORMAT): front
+ * Parser for the guide's Markdown subset (the contract in
+ * Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md): front
  * matter, `##`/`###` sections with `{#id}`, keywords comments, paragraphs,
  * bold/italic/code, links, lists (one nested level), pipe tables, key caps
  * `[[Ctrl+S]]`, callouts `> [!TIP]` and screenshots `![caption](shot:id)`.

@@ -2,7 +2,7 @@
 type: governance
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, governance/rules]
 ---
 
@@ -15,6 +15,8 @@ tags: [crator, governance/rules]
 - Do not delete uncertain files. Present a review list to the owner instead.
 - Every release handoff must include exact GitHub tag, asset names, upload steps, Pages steps when relevant, and platform-specific first-run/update notes.
 - Every UI source change requires `npm run build` and complete `web/dist` → `docs` synchronization. Hashed assets move as a set.
+- Any change to a screen, button, option, label, shortcut or message updates its in-app Guide chapter (and its screenshot, captured with synthetic demo data only) in the same change ([[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]]).
+- Real student data never appears in documentation, Guide screenshots or demo data; screenshots use the synthetic `tools/guide` demo (the drawer chapter uses the blurred EBSR test fixture).
 - Do not reveal, print, log, hash-with-value, or copy a Gemini secret into documentation.
 - A fresh Windows ZIP deliberately contains the owner’s current `gemini_config.json`; the updater must preserve the installed config as unmanaged user state.
 - A Mac bundle has a blank seed and uses environment/Keychain credentials. Never copy the Windows/source key into the Mac artifact.
@@ -32,6 +34,7 @@ tags: [crator, governance/rules]
 - Focused tests and compilation pass; relevant negative/failure paths are exercised.
 - Windows behavior is not silently changed by a Mac-only feature; platform guards are tested.
 - Relevant vault notes, ADRs, or challenge records are updated without duplicating current facts.
+- The Guide chapters (and screenshots) of every changed screen are updated; `node tools/guide/check_content.mjs` reports no problems.
 - UI builds are synchronized when UI source changed.
 - No release build is produced unless requested.
 

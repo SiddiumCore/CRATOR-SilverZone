@@ -13,10 +13,55 @@ from src.utils.interaction import InteractionUtils
 # Average bubble darkness remains the primary detector. These conservative
 # center-ink thresholds are only used when that detector finds no marked option,
 # allowing thin slashes, crosses, hashes, and lightly drawn loops to be recorded.
+# They are the defaults of the tuning config's ``stroke_params``.
 STROKE_DARK_PIXEL_THRESHOLD = 180
 STROKE_MIN_INK_RATIO = 0.04
 STROKE_MIN_CONTRAST = 0.03
 STROKE_INNER_MARGIN_RATIO = 0.22
+
+STROKE_PARAM_DEFAULTS = {
+    "DARK_PIXEL_THRESHOLD": STROKE_DARK_PIXEL_THRESHOLD,
+    "MIN_INK_RATIO": STROKE_MIN_INK_RATIO,
+    "MIN_CONTRAST": STROKE_MIN_CONTRAST,
+    "INNER_MARGIN_RATIO": STROKE_INNER_MARGIN_RATIO,
+}
+LIGHT_MARK_PARAM_KEYS = (
+    "INK_DROP",
+    "MIN_INK_RATIO",
+    "MIN_CONTRAST",
+    "INNER_MARGIN_RATIO",
+)
+# The question's paper level for the Light marks look: this percentile of the
+# pixels inside its bubbles (marks and printed rings are darker, so 90% is paper).
+LIGHT_MARK_PAPER_PERCENTILE = 90
+
+
+def _config_section(tuning_config, name):
+    """A tuning-config section as a plain dict ({} when the config has none)."""
+    try:
+        section = tuning_config.get(name)
+    except (AttributeError, KeyError, TypeError):
+        section = None
+    return dict(section) if section else {}
+
+
+def stroke_params(tuning_config):
+    """Centre-ink fallback limits: ``stroke_params`` over the module defaults."""
+    configured = _config_section(tuning_config, "stroke_params")
+    return {
+        key: configured[key] if configured.get(key) is not None else default
+        for key, default in STROKE_PARAM_DEFAULTS.items()
+    }
+
+
+def light_mark_params(tuning_config):
+    """Limits of the Light marks second look, or None when it is off (Standard)."""
+    configured = _config_section(tuning_config, "light_marks")
+    if not configured.get("enabled"):
+        return None
+    if any(configured.get(key) is None for key in LIGHT_MARK_PARAM_KEYS):
+        return None
+    return {key: configured[key] for key in LIGHT_MARK_PARAM_KEYS}
 
 
 def resize_matrix(source_width, source_height, target_width, target_height):
@@ -53,33 +98,93 @@ class ImageInstanceOps:
         self.tuning_config = tuning_config
         self.save_image_level = tuning_config.outputs.save_image_level
         self.save_img_list: Any = defaultdict(list)
+        self.stroke_limits = stroke_params(tuning_config)
+        self.light_mark_limits = light_mark_params(tuning_config)
 
     @staticmethod
-    def get_bubble_stroke_score(bubble_image):
+    def get_bubble_stroke_score(
+        bubble_image,
+        inner_margin_ratio=STROKE_INNER_MARGIN_RATIO,
+        dark_pixel_threshold=STROKE_DARK_PIXEL_THRESHOLD,
+    ):
         """Return the dark-pixel ratio inside a bubble, excluding its printed ring."""
         if bubble_image is None or bubble_image.size == 0:
             return 0.0
         if bubble_image.ndim == 3:
             bubble_image = cv2.cvtColor(bubble_image, cv2.COLOR_BGR2GRAY)
         height, width = bubble_image.shape[:2]
-        margin_y = max(1, int(round(height * STROKE_INNER_MARGIN_RATIO)))
-        margin_x = max(1, int(round(width * STROKE_INNER_MARGIN_RATIO)))
+        margin_y = max(1, int(round(height * inner_margin_ratio)))
+        margin_x = max(1, int(round(width * inner_margin_ratio)))
         if height <= 2 * margin_y or width <= 2 * margin_x:
             return 0.0
         inner = bubble_image[margin_y : height - margin_y, margin_x : width - margin_x]
-        return float(np.mean(inner < STROKE_DARK_PIXEL_THRESHOLD))
+        return float(np.mean(inner < dark_pixel_threshold))
 
     @staticmethod
-    def get_stroke_mark_flags(stroke_scores):
+    def get_stroke_mark_flags(
+        stroke_scores,
+        min_ink_ratio=STROKE_MIN_INK_RATIO,
+        min_contrast=STROKE_MIN_CONTRAST,
+    ):
         """Find deliberate center ink relative to the cleanest option in a question."""
         if not stroke_scores:
             return []
         baseline = min(stroke_scores)
         return [
-            score >= STROKE_MIN_INK_RATIO
-            and score - baseline >= STROKE_MIN_CONTRAST
+            score >= min_ink_ratio and score - baseline >= min_contrast
             for score in stroke_scores
         ]
+
+    @staticmethod
+    def _plausible_light_marks(flags):
+        """At least one mark and at most half of the options: when half a
+        question or more looks darker, that is shading or print, not marks."""
+        marked = sum(1 for flag in flags if flag)
+        return marked >= 1 and marked * 2 <= len(flags)
+
+    def get_light_mark_flags(self, images, params):
+        """Second look at a question the reading left blank (Light marks setting).
+
+        Only called for questions where neither the average darkness nor the
+        centre-ink fallback found a mark, so it can fill a blank answer but
+        never change one. Ink is measured against the question's own paper
+        (a pixel counts when it is ``INK_DROP`` darker), so light pen strokes
+        count on white or tinted paper alike, and closer to the printed ring
+        than the fallback looks, so circles drawn inside a bubble count. As in
+        the fallback, a mark must stand out from the cleanest option, so
+        printed rings and letters that every option has do not count.
+        Measured on synthetic marks and real scans (ADR-019): a lower darkness
+        jump between the options was tried as well; it only added smudges.
+        ``images``: the question's bubble crops of the normalized page.
+        """
+        count = len(images)
+        if count < 2:
+            return [False] * count
+        inner_regions = []
+        for image in images:
+            height, width = image.shape[:2]
+            margin_y = max(1, int(round(height * params["INNER_MARGIN_RATIO"])))
+            margin_x = max(1, int(round(width * params["INNER_MARGIN_RATIO"])))
+            inner_regions.append(
+                image[margin_y : height - margin_y, margin_x : width - margin_x]
+            )
+        pixels = [region.ravel() for region in inner_regions if region.size]
+        if not pixels:
+            return [False] * count
+        paper = float(
+            np.percentile(np.concatenate(pixels), LIGHT_MARK_PAPER_PERCENTILE)
+        )
+        dark_below = paper - params["INK_DROP"]
+        scores = [
+            float(np.mean(region < dark_below)) if region.size else 0.0
+            for region in inner_regions
+        ]
+        flags = self.get_stroke_mark_flags(
+            scores, params["MIN_INK_RATIO"], params["MIN_CONTRAST"]
+        )
+        if self._plausible_light_marks(flags):
+            return flags
+        return [False] * count
 
     def apply_preprocessors(self, file_path, in_omr, template, context=None):
         """Resize and run the template pre-processors.
@@ -123,13 +228,17 @@ class ImageInstanceOps:
         """Read every field block.
 
         ``field_stats`` (optional dict) receives, per field label, a tuple of
-        ``(marked_count, threshold_margin, stroke_fallback_used)`` for review
-        and confidence flags. ``draw=False`` skips building the annotated image
-        (the returned ``final_marked`` is then the plain normalized page).
-        Neither option changes which bubbles are detected.
+        ``(marked_count, threshold_margin, stroke_fallback_used,
+        light_mark_used)`` for review and confidence flags; the last is True
+        when only the Light marks second look found the mark(s).
+        ``draw=False`` skips building the annotated image (the returned
+        ``final_marked`` is then the plain normalized page). Neither option
+        changes which bubbles are detected.
         """
         config = self.tuning_config
         auto_align = config.alignment_params.auto_align
+        stroke_limits = self.stroke_limits
+        light_limits = self.light_mark_limits
         try:
             img = image.copy()
             # origDim = img.shape[:2]
@@ -313,7 +422,11 @@ class ImageInstanceOps:
                             # detectCross(img, rect) ? 100 : 0
                         )
                         all_q_stroke_scores.append(
-                            self.get_bubble_stroke_score(bubble_image)
+                            self.get_bubble_stroke_score(
+                                bubble_image,
+                                stroke_limits["INNER_MARGIN_RATIO"],
+                                stroke_limits["DARK_PIXEL_THRESHOLD"],
+                            )
                         )
                     q_std_vals.append(round(np.std(q_strip_vals), 2))
                     all_q_strip_arrs.append(q_strip_vals)
@@ -398,8 +511,31 @@ class ImageInstanceOps:
                         marked_flags = mean_mark_flags
                     else:
                         marked_flags = self.get_stroke_mark_flags(
-                            all_q_stroke_scores[total_q_box_no:q_box_end]
+                            all_q_stroke_scores[total_q_box_no:q_box_end],
+                            stroke_limits["MIN_INK_RATIO"],
+                            stroke_limits["MIN_CONTRAST"],
                         )
+                    stroke_fallback_used = (not any(mean_mark_flags)) and any(
+                        marked_flags
+                    )
+
+                    # Light marks setting: a second look at a question the
+                    # reading above leaves blank (it never changes an answer).
+                    light_mark_used = False
+                    if light_limits is not None and not any(marked_flags):
+                        light_flags = self.get_light_mark_flags(
+                            [
+                                img[
+                                    bubble.y : bubble.y + box_h,
+                                    bubble.x + shift : bubble.x + shift + box_w,
+                                ]
+                                for bubble in field_block_bubbles
+                            ],
+                            light_limits,
+                        )
+                        if any(light_flags):
+                            marked_flags = light_flags
+                            light_mark_used = True
 
                     if field_stats is not None:
                         strip_values = all_q_vals[total_q_box_no:q_box_end]
@@ -414,7 +550,8 @@ class ImageInstanceOps:
                         field_stats[field_block_bubbles[0].field_label] = (
                             sum(1 for flag in marked_flags if flag),
                             round(float(margin), 1),
-                            (not any(mean_mark_flags)) and any(marked_flags),
+                            stroke_fallback_used,
+                            light_mark_used,
                         )
 
                     # TODO: get rid of total_q_box_no

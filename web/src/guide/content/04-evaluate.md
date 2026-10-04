@@ -326,7 +326,7 @@ If you were viewing the deleted set, the set next to it opens. If the deleted se
 
 When the set field can produce values that have no key yet, the Sets panel shows a warning such as "The sheet offers sets AA, BB, CC, DD; add a key for each one you use." Add a set for every version that was actually used.
 
-Sheets marked with a set that has no answers are scored 0, flagged as an unknown set and left out of the ranking; grading adds the note "N sheet(s) use set …, which has no answer key yet; they are scored 0 and flagged". If a version was printed but nobody used it, you can ignore the warning.
+Sheets marked with a set that has no answers are scored 0, flagged as an unknown set and left out of the ranking; grading adds the note "N sheets use set …, which has no answer key yet; they are scored 0 and flagged". If a version was printed but nobody used it, you can ignore the warning.
 
 ### Worked example: paper type AA, BB, CC, DD {#evaluate-sets-example}
 <!-- keywords: paper type example, AA BB CC DD, four versions, joined paper type, booklet AA -->
@@ -887,8 +887,8 @@ If a file was moved or deleted after grading you see **Could not open the file**
 A yellow box **N notes from grading** (**1 note from grading**) lists up to six things worth knowing. It shows every note of the last grading: the notes from scoring the sheets and the notes from writing the files (the same notes the "Grading finished" message counted). For example:
 
 - "Set BB: 3 question(s) have no answer (Q12, Q31, Q40) and are not scored"
-- "12 sheet(s) have a blank or unknown set in 'Paper type'; they are scored 0 and flagged. Correct the set value or choose a default set."
-- "4 sheet(s) use set DD, which has no answer key yet; they are scored 0 and flagged"
+- "12 sheets have a blank or unknown set in 'Paper type'; they are scored 0 and flagged. Correct the set value or choose a default set."
+- "4 sheets use set DD, which has no answer key yet; they are scored 0 and flagged"
 - "Set column 'Paper type' was not found on any sheet"
 - "Group-by column 'Class' was not found on any sheet"
 - "There are 4 answer-key sets but no set column; set AA is used for every sheet"
