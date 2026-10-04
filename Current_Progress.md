@@ -11,14 +11,14 @@ Read this file first when continuing the project. It contains the current design
 
 - **v1.2.0 Windows candidate (4 October 2026), built and verified locally, not
   published.** It contains the generic platform, owner review rounds 2 and 3, the
-  in-app Guide and the Light marks setting (commits `b758214` source, `a801d14`
-  UI build).
-  - `dist/CRATOR.zip`: `305,514,010` bytes, SHA-256
-    `5DA40BB76C038E987BB37A7C5E7AA79ECD5CC2DE8A75FDACCA5AB081160CD3E2`.
+  in-app Guide, the Light marks setting and the Windows throttling opt-out
+  (commits `b758214` source, `a801d14` UI build, `af8f04c` worker throttling fix).
+  - `dist/CRATOR.zip`: `305,519,812` bytes, SHA-256
+    `4EDE197933427E00D212C62B109F3EBC6C0F16F541DB2763A9D3236ED721B564`
+    (rebuilt from `af8f04c`; the first v1.2.0 build from `a801d14`, 305,514,010 bytes,
+    `5DA40BB7…160CD3E2`, lacked the throttling fix and was replaced, never published).
   - Roots exactly `CRATOR.exe`, `CRATOR_Files/`, `update-manifest.json`
     (117 entries). Validation record below.
-  - Built before the Windows throttling fix (`src/utils/power.py`, commit after
-    `0292896`); rebuild before any publication so the packaged workers include it.
   - Not publishable yet: the GitHub contract needs `CRATOR-macOS-arm64.zip` for
     the same version, and the Mac side has not applied the generic-platform queue
     (`mac_updates.md`). The owner chose not to publish.
@@ -534,13 +534,17 @@ test, and any first-time/manual-update warning.
   `update-manifest.json`, seeded `CRATOR_Files/gemini_config.json`; packaged
   Gemini config equals the root config; packaged UI == `web/dist` (85 files);
   five built-in library templates; legacy `templates/main` marker ratio 18;
-  `CRATOR.exe` 157,277,049 bytes, `CRATORRunner.exe` 141,516,958 bytes.
+  `CRATOR.exe` 157,277,950 bytes, `CRATORRunner.exe` 141,520,454 bytes (rebuild from
+  `af8f04c`; `src.utils.power` present in both builds' module graphs).
 - `smoke_release.ps1 -ExpectedVersion 1.2.0`: health ok, `crator-omr` 1.2.0,
   UI 200, updater packaged, Gemini configured, required routes present.
 - `smoke_omr_release.ps1` (updated to the generic output contract):
   `silverzone-olympiad`, 2 rows, 67 columns, both status OK, 50 answers each,
-  contacts blank, Excel 7,419 bytes, Access 454,656 bytes, port 5757 released,
+  contacts blank, Excel 7,426 bytes, Access 454,656 bytes, port 5757 released,
   temporary folder removed.
+- Packaged speed (the extracted ZIP's own agent, owner's 1,289 EBSR scans, 27
+  workers = 12 × 2): 14.5 s, 5,338 and 5,354 sheets/min, all 28 logical CPUs
+  busy, workers opted out of power throttling.
 - Post-validation safe cleanup run; only `dist/CRATOR.zip` remains in `dist/`.
 
 ## v1.1.1 validation record

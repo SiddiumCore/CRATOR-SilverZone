@@ -54,8 +54,11 @@ tags: [crator, history/releases]
   (Light marks setting, ADR-019; knowledge base and Mac queue brought up to date;
   version 1.2.0) and `a801d14` UI build. Windows `dist/CRATOR.zip` built with
   `agent/build_with_ui.bat` and verified (ZIP audit, `smoke_release.ps1`,
-  `smoke_omr_release.ps1` updated to the generic output contract): 305,514,010
-  bytes, SHA-256 `5DA40BB76C038E987BB37A7C5E7AA79ECD5CC2DE8A75FDACCA5AB081160CD3E2`.
+  `smoke_omr_release.ps1` updated to the generic output contract), then rebuilt
+  from `af8f04c` after workers were found confined to the efficiency cores
+  (Windows background throttling; fix `src/utils/power.py`): 305,519,812 bytes,
+  SHA-256 `4EDE197933427E00D212C62B109F3EBC6C0F16F541DB2763A9D3236ED721B564`; packaged speed 5,338/min on the
+  owner's 1,289 EBSR scans.
   Not published (no Mac v1.2.0 yet; owner instruction).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

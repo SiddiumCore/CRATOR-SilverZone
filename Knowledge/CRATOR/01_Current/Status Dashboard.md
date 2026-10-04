@@ -33,8 +33,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   blanks and flag each one; Standard reads exactly as before. `tests/` 687
   collected (684 passed, 1 skip, 2 xfails).
 - **v1.2.0 Windows candidate** built and smoke-tested locally on 4 October 2026
-  (`a801d14` UI build; `dist/CRATOR.zip` 305,514,010 bytes, SHA-256
-  `5DA40BB7…60CD3E2`, full record in [[Current_Progress]]). Not published: the
+  (rebuilt from `af8f04c` with the Windows throttling fix; `dist/CRATOR.zip`
+  305,519,812 bytes, SHA-256 `4EDE1979…ED721B564`, packaged speed 5,338/min on the
+  owner's 1,289 scans; full record in [[Current_Progress]]). Not published: the
   Mac v1.2.0 package needs the parity queue first.
 - Mac parity: [[mac_updates]] CHG-20261003-01…08 (dependencies, frozen process
   pool, user data, outputs, UI build, PDF fonts, offline ICR, worker count),
