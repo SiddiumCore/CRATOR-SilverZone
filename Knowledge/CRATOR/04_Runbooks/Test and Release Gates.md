@@ -23,7 +23,7 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
 ```
 
 - `tests/` must have 0 failures and 0 errors. Current baseline (v1.2.0, 4 October
-  2026, after the Light marks setting): 687 collected = 684 passed + 1 skip (directory symlinks unavailable
+  2026, after the Light marks setting and the throttling opt-out): 690 collected = 687 passed + 1 skip (directory symlinks unavailable
   to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
   bracket "[A]" bubbles, sample1 markers outside the search band). It covers
   real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and
@@ -60,6 +60,10 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
   - the owner's 1,289 EBSR scans (A4 at 150 dpi, about 280 KB) with his drawer
     template: 4,456/min with 8, 5,290 with 18, 5,297 with 24 (whole command
     4,196 / 4,919 / 4,923).
+  If a run in the app is clearly slower than `bench_speed.py`, sample CPU per
+  core during the run: workers confined to the efficiency cores (logical CPUs
+  16-27 on the i7-14700K busy, 0-15 idle) means Windows background throttling;
+  the workers opt out of it since 4 October 2026 (`src/utils/power.py`).
   The live "Sheets / min" on the Process screen is a moving reading over the
   last seconds and fluctuates; compare with the finished line. Handwriting
   reading (Gemini or offline) is a separate phase and not in this rate.

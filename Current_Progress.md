@@ -17,6 +17,8 @@ Read this file first when continuing the project. It contains the current design
     `5DA40BB76C038E987BB37A7C5E7AA79ECD5CC2DE8A75FDACCA5AB081160CD3E2`.
   - Roots exactly `CRATOR.exe`, `CRATOR_Files/`, `update-manifest.json`
     (117 entries). Validation record below.
+  - Built before the Windows throttling fix (`src/utils/power.py`, commit after
+    `0292896`); rebuild before any publication so the packaged workers include it.
   - Not publishable yet: the GitHub contract needs `CRATOR-macOS-arm64.zip` for
     the same version, and the Mac side has not applied the generic-platform queue
     (`mac_updates.md`). The owner chose not to publish.
@@ -66,6 +68,8 @@ Challenges, Generic UI and Output Challenges.
   identical results for any split. On the owner's 1,289 EBSR scans with his
   template: 5,297/min with 24 workers (reading phase; 4,923 including start-up and
   export). Measure with `tools/bench_speed.py` on an idle machine (Test and Release Gates).
+  Worker processes opt out of Windows background throttling (`src/utils/power.py`): without it, a run started
+  from an agent in a background console window ran on the efficiency cores only (21 s instead of 14.6 s).
 - **Results/review** (ADR-014): run record in `<output>/.crator`, review grid,
   sheet viewer that zooms to the clicked field, audited edits, re-export; a
   re-run builds its record aside and swaps it in only on success.

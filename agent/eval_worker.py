@@ -18,7 +18,9 @@ def evaluation_worker(output_dir: str, config: Optional[Dict[str, Any]], formats
     """
     try:
         from src.scoring.pipeline import run_evaluation
+        from src.utils.power import keep_full_speed
 
+        keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
         outcome = run_evaluation(
             output_dir,
             config=config,

@@ -105,6 +105,9 @@ _LOCAL_READER = None
 
 def _local_init() -> None:
     global _LOCAL_READER
+    from src.utils.power import keep_full_speed
+
+    keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
         cv2.setNumThreads(1)
     except Exception:

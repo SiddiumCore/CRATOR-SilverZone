@@ -2,7 +2,7 @@
 type: challenge
 status: resolved-pending-mac-rerun
 platforms: [shared, windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-04
 tags: [crator, challenge/concurrency]
 ---
 
@@ -26,4 +26,24 @@ Individual Gemini failures are recorded and merged as blank contacts. They never
 ## Regression rule
 
 Test rapid completion, duplicate start, partial failure, Stop/Quit, checkpoint resume, output discovery, and released port. Actual Mac process-group validation remains required after the shared merge.
+
+## Runs from the app slower than the benchmark (4 October 2026)
+
+- **Symptom:** the owner's batch of 1,289 EBSR scans took 21 s in the app
+  (3,758/min) while the same command measured 14.5 s (5,300/min).
+- **Investigation:** engine, Python environment, output folder, console window
+  state and the agent's HTTP path all measured 14.5 s; only the owner's own agent
+  (started with `python -m agent.run_server` in a Command Prompt) was slow.
+  Sampling CPU per core during its run showed logical CPUs 16-27 (the 12
+  efficiency cores) at 95 % and 0-15 (the 8 performance cores with
+  hyper-threading) at 10-56 %.
+- **Root cause:** Windows 11 classed the workers as background work and gave them
+  EcoQoS, so Thread Director kept them on the efficiency cores. Nothing was set
+  explicitly (`GetProcessInformation` showed no throttling flags); it is the
+  scheduler's own background heuristic.
+- **Fix:** every worker process opts out of execution-speed throttling at start
+  (`src/utils/power.py`). Same agent, same batch, no restart: 14.6 s, 5,294/min,
+  all 28 logical CPUs busy.
+- **Evidence:** `tests/test_power.py`; measurement with `tools/bench_speed.py`
+  and a per-core sampler (Test and Release Gates).
 

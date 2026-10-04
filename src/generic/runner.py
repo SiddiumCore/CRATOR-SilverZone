@@ -425,6 +425,9 @@ _WORKER_POOL: Optional[ThreadPoolExecutor] = None
 
 def _worker_init(processor_args: Tuple[Any, ...], threads: int) -> None:
     global _WORKER_PROCESSOR, _WORKER_POOL
+    from src.utils.power import keep_full_speed
+
+    keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
         cv2.setNumThreads(1)
     except Exception:

@@ -326,5 +326,8 @@ if __name__ == "__main__":
     import multiprocessing
 
     multiprocessing.freeze_support()
+    from src.utils.power import keep_full_speed
+
+    keep_full_speed()  # a batch the user waits for is not background work (src/utils/power.py)
     args = parse_args()
     entry_point_for_args(args)

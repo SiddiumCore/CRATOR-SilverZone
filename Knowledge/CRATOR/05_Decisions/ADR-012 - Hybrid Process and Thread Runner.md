@@ -51,6 +51,13 @@ A/B against the legacy output: 0 mismatches over 24,800 cells.
 ## Consequences and risks
 
 - Each process loads its own template/engine (~100 MB RSS each).
+- Windows quality of service (4 October 2026): Windows 11 may treat the workers as background work (for example
+  when the agent runs in a console window behind the browser) and give them EcoQoS, which on Intel hybrid CPUs
+  confines them to the efficiency cores. Measured on the i7-14700K with the owner's 1,289 EBSR scans: 20.9 s
+  (3,690/min) with logical CPUs 0-15 (the performance cores) mostly idle, against 14.6 s (5,290/min) with all 28
+  busy. Every worker process therefore opts out of execution-speed throttling at start-up
+  (`src/utils/power.py` `keep_full_speed`, called in `main.py`, the runner's `_worker_init`, the offline
+  handwriting pool's `_local_init` and the grading child). No effect on macOS (see [[mac_updates]]).
 - Stopping a run must kill the whole tree: Windows uses `taskkill /T /F`; macOS
   uses `killpg` on the worker's process group (verify on Mac — see [[mac_updates]]).
 

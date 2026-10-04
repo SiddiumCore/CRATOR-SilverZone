@@ -28,7 +28,7 @@ process handling and verification.
   the Mac gate before any GitHub release (both fixed-name assets are required).
 - Then on the Mac: `cd web && npm ci && npm run build` (the UI build is also committed in `web/dist` and `docs/`),
   apply the items below in order, run the Mac gate, and record the completion evidence per item.
-- Expected Windows test numbers to compare with: `pytest -q tests` collects 687 tests after CHG-20261004-03
+- Expected Windows test numbers to compare with: `pytest -q tests` collects 690 tests after CHG-20261004-04 (687 after CHG-20261004-03)
   (674 after round 3, 580 after round 2): 0 failures, 3 skipped on Windows. Extra skips expected on a Mac until the
   items are applied: the 4 tests in `tests/test_scoring_pipeline.py` (their `REAL_RUN` sample run is a Windows
   temp path, `tests/test_scoring_pipeline.py:18`), the process-tree test in `tests/test_followups_round3.py` when
@@ -200,6 +200,22 @@ process handling and verification.
   show the LOGO placeholder (`src/design/build_presets.py` / `thumbnails.py` render with `placeholders=False`; report any
   difference rather than regenerating); "Flag sensitivity" is called "Unclear-mark sensitivity" everywhere.
 - Risks and rollback: none platform specific; set the template back to Standard to read exactly as before.
+- Completion evidence:
+
+## CHG-20261004-04 — Worker processes opt out of Windows background throttling
+
+- Status: Pending Mac verification
+- Source commits: the commit after `0292896` (4 October 2026).
+- Windows/shared change: `src/utils/power.py` `keep_full_speed()` (Windows `SetProcessInformation`,
+  `ProcessPowerThrottling`, execution speed off), called in `main.py`, `src/generic/runner.py` `_worker_init`,
+  `src/generic/handwriting.py` `_local_init` and `agent/eval_worker.py`. On macOS it returns False and does nothing.
+- Why: Windows 11 kept the workers of an agent in a background console window on the efficiency cores (owner's
+  1,289 sheets: 21 s instead of 14.6 s on an i7-14700K).
+- Mac files likely affected: none required. macOS has a similar mechanism (App Nap / background QoS for apps that
+  are not frontmost): run a 1,200-sheet batch with the browser in front and CRATOR in the background, then again
+  with Activity Monitor watching CPU; if the workers drop to efficiency cores or the rate falls clearly, report it
+  (a Mac counterpart would be an `NSProcessInfo` user-initiated activity or `setpriority` QoS in the launcher).
+- Mac commands and tests: `pytest -q tests/test_power.py` (the Windows test skips; the no-op test runs).
 - Completion evidence:
 
 ## Empty item template
