@@ -43,9 +43,26 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
 
   Expected: `[] ['contact_info_extraction_plan.md'] []` (round 3: 84 files in
   `web/dist`, 80 of them in `assets/`).
-- Speed check when the runner or reading changed: 401 Silverzone sheets,
-  round-3 reference 3,740 sheets/min with 8 workers and 4,753 with 20 on the
-  i7-14700K; no change may reduce speed or accuracy.
+- Speed check when the runner or reading changed; no change may reduce speed or
+  accuracy. Measure on an otherwise idle machine (other heavy programs, video
+  encoding or test suites running at the same time cut the rate by a third or
+  more) with `python tools/bench_speed.py --input <scans> --template
+  <template.json> --workers 8,18,24`: it runs the exact command the app starts
+  (`main.py --generic`, CSV + Excel) into a temporary folder and prints the
+  reading rate (what the finished Process panel shows, run.json
+  `sheetsPerMinute`) and the whole-command rate (with start-up and export),
+  best of 2 attempts. References on the i7-14700K (28 logical processors),
+  4 October 2026, v1.2.0:
+  - the 401-sheet Silverzone set (the two sample scans copied about 200 times
+    each, half of them 1600×1133): 3,750/min with 8 workers, 4,770 with 18,
+    4,800 with 20, 4,620 with 24 (the "up to 4,700 sheets a minute" in the
+    film; round 3 measured 3,740 and 4,753);
+  - the owner's 1,289 EBSR scans (A4 at 150 dpi, about 280 KB) with his drawer
+    template: 4,456/min with 8, 5,290 with 18, 5,297 with 24 (whole command
+    4,196 / 4,919 / 4,923).
+  The live "Sheets / min" on the Process screen is a moving reading over the
+  last seconds and fluctuates; compare with the finished line. Handwriting
+  reading (Gemini or offline) is a separate phase and not in this rate.
 - Guide: chapters of every changed screen updated; screenshots re-captured with
   synthetic data ([[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]]).
 - Mac impact recorded in [[mac_updates]].

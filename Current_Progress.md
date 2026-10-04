@@ -63,7 +63,9 @@ Challenges, Generic UI and Output Challenges.
   offline PP-OCRv6 reader in its own processes.
 - **Runner** (ADR-012): processes × threads; 3,740 sheets/min with 8 workers and
   4,753 with 20 on the i7-14700K (401 Silverzone sheets, 4 October 2026),
-  identical results for any split.
+  identical results for any split. On the owner's 1,289 EBSR scans with his
+  template: 5,297/min with 24 workers (reading phase; 4,923 including start-up and
+  export). Measure with `tools/bench_speed.py` on an idle machine (Test and Release Gates).
 - **Results/review** (ADR-014): run record in `<output>/.crator`, review grid,
   sheet viewer that zooms to the clicked field, audited edits, re-export; a
   re-run builds its record aside and swaps it in only on success.
