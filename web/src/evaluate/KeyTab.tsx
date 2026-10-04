@@ -1,27 +1,66 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DotsThree, DownloadSimple, FileArrowUp, Keyboard, MagnifyingGlass, PencilSimple, Plus, Scan, Trash } from "@phosphor-icons/react";
-import { importKey, keyFromSheet, keyTemplateUrl, type AnswerValue, type EvalConfig, type EvalContext, type Override, type QuestionMeta } from "../api/evaluate";
+import { Check, DotsThree, DownloadSimple, FileArrowUp, Keyboard, MagnifyingGlass, PencilSimple, Plus, Scan, Trash, X } from "@phosphor-icons/react";
+import { importKey, keyFromSheet, keyTemplateFile, type AnswerValue, type EvalConfig, type EvalContext, type Override, type QuestionMeta } from "../api/evaluate";
 import { errorMessage } from "../api/http";
 import { runSheets, type SheetRow } from "../api/platform";
+import { GuideLink } from "../guide/GuideLink";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, Dialog, Field, IconButton, Menu, Notice, Panel, ProgressBar, useConfirm } from "../ui";
 import { evalDefaults, useRestoreEvalDefaults } from "./defaults";
 import {
-	answeredCount,
+	applyScoringMode,
 	hasMarks,
 	isNumeric,
+	needsNoKey,
+	onlyAnswerSets,
 	parseQuickEntry,
 	questionLabel,
 	rangeText,
 	readNumericAnswer,
 	readOptionAnswer,
+	SCORING_CHOICES,
+	scoringMode,
 	setNames,
+	settledCount,
 	writeNumericAnswer,
 	writeOptionAnswer,
 	type OptionAnswer,
+	type ScoringMode,
 } from "./model";
 
 type Update = (fn: (config: EvalConfig) => EvalConfig) => void;
+
+type OverrideField = "marks" | "bonus" | "drop";
+/** An imported key file; `stated`: per question, the override fields its row gives a value for. */
+type ImportedKey = Awaited<ReturnType<typeof importKey>> & { stated?: Record<string, OverrideField[]> };
+
+/**
+ * Lay a key file's adjustments over the config question by question: only the
+ * fields the file gives for a question replace the config's, the rest (weight,
+ * own marks, bonus or drop it does not mention) are kept. Bonus and drop are
+ * one scoring choice, so a file that sets one makes it the question's only
+ * choice. An older agent sends no `stated`: then the fields in its overrides count.
+ */
+function mergeImportedOverrides(config: EvalConfig, imported: ImportedKey): EvalConfig {
+	const fields: OverrideField[] = ["marks", "bonus", "drop"];
+	const stated = imported.stated ?? Object.fromEntries(Object.entries(imported.overrides).map(([column, override]) => [column, fields.filter((field) => override[field] !== undefined)]));
+	let next = config;
+	for (const [column, given] of Object.entries(stated)) {
+		const file = imported.overrides[column] ?? {};
+		const overrides = { ...next.overrides };
+		const override: Override = { ...(overrides[column] ?? {}) };
+		if (given.includes("marks")) override.marks = file.marks ?? null; // the same as its section's: no own marks
+		if (given.includes("bonus") && !file.bonus) override.bonus = null;
+		if (given.includes("drop") && !file.drop) override.drop = false;
+		const ownMarks = Boolean(override.marks && Object.keys(override.marks).length);
+		if (!ownMarks && !override.bonus && !override.drop && (override.weight ?? 1) === 1) delete overrides[column];
+		else overrides[column] = override;
+		next = { ...next, overrides };
+		const mode: ScoringMode | null = file.drop ? "drop" : file.bonus === "all" ? "bonus-all" : file.bonus === "attempted" ? "bonus-attempted" : null;
+		if (mode) next = applyScoringMode(next, column, mode);
+	}
+	return next;
+}
 
 export function KeyTab({ context, config, update, activeSet, setActiveSet }: { context: EvalContext; config: EvalConfig; update: Update; activeSet: string; setActiveSet: (name: string) => void }) {
 	const { toast } = useApp();
@@ -29,6 +68,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 	const [typing, setTyping] = useState(false);
 	const [masterOpen, setMasterOpen] = useState(false);
 	const [importing, setImporting] = useState(false);
+	const [downloading, setDownloading] = useState(false);
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const fileRef = useRef<HTMLInputElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
@@ -38,7 +78,10 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 	}, [config.questions, context.questions]);
 	const names = setNames(config);
 	const answers = config.sets[activeSet]?.answers ?? {};
-	const done = answeredCount(config, activeSet);
+	const done = settledCount(config, activeSet);
+	// The latest config, for an Undo that runs after later edits.
+	const configRef = useRef(config);
+	configRef.current = config;
 
 	const setAnswer = useCallback(
 		(column: string, value: AnswerValue | undefined) =>
@@ -66,6 +109,25 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 			}),
 		[update],
 	);
+	const setScoring = useCallback(
+		(column: string, mode: ScoringMode) => {
+			if (mode === "drop" || mode === "bonus-all" || mode === "bonus-attempted") {
+				// A set whose only answer is this "any answer" key keeps it (applyScoringMode): say why.
+				const keeping = onlyAnswerSets(configRef.current, column);
+				if (keeping.length) {
+					const label = `question ${questionLabel(column)}`;
+					const sets = keeping.length === 1 ? `Set ${keeping[0]}` : `Sets ${keeping.slice(0, -1).join(", ")} and ${keeping[keeping.length - 1]}`;
+					toast(
+						"info",
+						`${sets} ${keeping.length === 1 ? "keeps" : "keep"} "Any answer is correct" for ${label}`,
+						`It is the only answer in ${keeping.length === 1 ? "that set" : "those sets"}; without any answer, ${keeping.length === 1 ? "its" : "their"} sheets would not be scored. It has no effect while ${label} is ${mode === "drop" ? "dropped" : "a bonus"}.`,
+					);
+				}
+			}
+			update((current) => applyScoringMode(current, column, mode, activeSet));
+		},
+		[activeSet, update, toast],
+	);
 
 	const applyAnswers = (incoming: Record<string, AnswerValue>, target = activeSet, replace = false) =>
 		update((current) => {
@@ -82,7 +144,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 	const onImport = async (file: File) => {
 		setImporting(true);
 		try {
-			const imported = await importKey(context.dir, file);
+			const imported: ImportedKey = await importKey(context.dir, file);
 			const importedSets = Object.entries(imported.sets);
 			update((current) => {
 				let sets = { ...current.sets };
@@ -92,13 +154,15 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 				} else {
 					for (const [name, set] of importedSets) sets = { ...sets, [name]: { answers: { ...set.answers }, map: sets[name]?.map ?? {} } };
 				}
-				return {
-					...current,
-					sets,
-					marks: imported.marks ?? current.marks,
-					sections: imported.sections.length ? imported.sections : current.sections,
-					overrides: { ...current.overrides, ...imported.overrides },
-				};
+				return mergeImportedOverrides(
+					{
+						...current,
+						sets,
+						marks: imported.marks ?? current.marks,
+						sections: imported.sections.length ? imported.sections : current.sections,
+					},
+					imported,
+				);
 			});
 			toast("success", `Imported ${imported.count} answers`, imported.warnings.slice(0, 3).join(" ") || `From ${file.name}`);
 		} catch (error) {
@@ -117,16 +181,43 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		update((current) => ({ ...current, sets: { ...current.sets, [next]: { answers: {}, map: {} } } }));
 		setActiveSet(next);
 	};
+	/** Delete a set: after a confirmation when it has answers, otherwise at once with Undo. */
 	const removeSet = async (name: string) => {
 		if (names.length < 2) return;
-		const ok = await confirm({ title: `Delete set ${name}?`, body: "Its answer key is removed. Sheets marked with this set will be reported as an unknown set.", confirmLabel: "Delete set", danger: true });
-		if (!ok) return;
+		const body = config.sets[name] ?? { answers: {}, map: {} };
+		const keyed = Object.keys(body.answers).length > 0;
+		if (keyed) {
+			const ok = await confirm({ title: `Delete set ${name}?`, body: "Its answer key is removed. Sheets marked with this set will be reported as an unknown set.", confirmLabel: "Delete set", danger: true });
+			if (!ok) return;
+		}
+		const position = names.indexOf(name);
+		const wasDefault = config.defaultSet === name;
+		const wasActive = activeSet === name;
 		update((current) => {
 			const sets = { ...current.sets };
 			delete sets[name];
 			return { ...current, sets, defaultSet: current.defaultSet === name ? null : current.defaultSet };
 		});
-		setActiveSet(names.find((item) => item !== name) ?? "A");
+		if (wasActive) setActiveSet(names[position + 1] ?? names[position - 1] ?? "A");
+		if (keyed) return;
+		const taken = (sets: EvalConfig["sets"]) => Object.keys(sets).some((other) => other.toLowerCase() === name.toLowerCase());
+		toast("info", `Set ${name} deleted`, undefined, {
+			label: "Undo",
+			onClick: () => {
+				if (taken(configRef.current.sets)) {
+					toast("error", `Set ${name} could not be restored`, "A set with that name was added since.");
+					return;
+				}
+				update((current) => {
+					if (taken(current.sets)) return current;
+					// Back at the same position, with its answers and column map.
+					const entries = Object.entries(current.sets);
+					entries.splice(Math.min(position, entries.length), 0, [name, body]);
+					return { ...current, sets: Object.fromEntries(entries), defaultSet: wasDefault && !current.defaultSet ? name : current.defaultSet };
+				});
+				if (wasActive) setActiveSet(name);
+			},
+		});
 	};
 	const renameSet = (from: string, raw: string) => {
 		const to = raw.trim().slice(0, 40);
@@ -143,13 +234,39 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		setActiveSet(to);
 		return true;
 	};
+	/** Undo for copy and clear: the set's answers as they were (if the set still exists). */
+	const undoAnswers = (target: string) => {
+		const previous = { ...(config.sets[target]?.answers ?? {}) };
+		return { label: "Undo", onClick: () => update((current) => (current.sets[target] ? { ...current, sets: { ...current.sets, [target]: { ...current.sets[target], answers: previous } } } : current)) };
+	};
 	const copySet = (from: string) => {
+		const undo = undoAnswers(activeSet);
 		update((current) => ({ ...current, sets: { ...current.sets, [activeSet]: { answers: { ...(current.sets[from]?.answers ?? {}) }, map: current.sets[activeSet]?.map ?? {} } } }));
-		toast("info", `Copied set ${from} into set ${activeSet}`);
+		toast("info", `Copied set ${from} into set ${activeSet}`, undefined, undo);
 	};
 	const clearSet = async () => {
-		const ok = await confirm({ title: `Clear the key for set ${activeSet}?`, body: "All answers in this set are removed.", confirmLabel: "Clear answers", danger: true });
-		if (ok) applyAnswers({}, activeSet, true);
+		const target = activeSet;
+		const ok = await confirm({ title: `Clear the key for set ${target}?`, body: "All answers in this set are removed.", confirmLabel: "Clear answers", danger: true });
+		if (!ok) return;
+		const undo = undoAnswers(target);
+		applyAnswers({}, target, true);
+		toast("info", `Cleared set ${target}`, undefined, undo);
+	};
+	/** The Excel template, filled with the key as it is on screen (saved or not). */
+	const downloadTemplate = async () => {
+		setDownloading(true);
+		try {
+			const file = await keyTemplateFile(context.dir, names, config);
+			const link = document.createElement("a");
+			link.href = URL.createObjectURL(file);
+			link.download = `${context.name} - answer key.xlsx`;
+			link.click();
+			window.setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+		} catch (error) {
+			toast("error", "The template could not be made", errorMessage(error));
+		} finally {
+			setDownloading(false);
+		}
 	};
 
 	const groups = useMemo(() => {
@@ -192,7 +309,8 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 		}
 		return { counts: [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0])), total };
 	}, [answers, questions]);
-	const missing = questions.filter((question) => answers[question.column] === undefined);
+	// Bonus and dropped questions need no key.
+	const missing = questions.filter((question) => answers[question.column] === undefined && !needsNoKey(config, question.column));
 	const defaults = evalDefaults(context);
 	const restore = useRestoreEvalDefaults(config, update);
 
@@ -210,7 +328,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 							</Button>
 							<Menu
 								trigger={(props) => (
-									<Button size="sm" icon={<FileArrowUp size={15} />} loading={importing} {...props}>
+									<Button size="sm" icon={<FileArrowUp size={15} />} loading={importing || downloading} {...props}>
 										Import
 									</Button>
 								)}
@@ -223,9 +341,9 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 										<button type="button" onClick={() => (close(), setMasterOpen(true))}>
 											<Scan size={15} /> From a scanned master sheet…
 										</button>
-										<a role="menuitem" href={keyTemplateUrl(context.dir, names)} download onClick={close}>
+										<button type="button" onClick={() => (close(), void downloadTemplate())}>
 											<DownloadSimple size={15} /> Download Excel template
-										</a>
+										</button>
 									</>
 								)}
 							</Menu>
@@ -236,15 +354,29 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 						<div className="set-bar">
 							<div className="row wrap" role="tablist" aria-label="Answer key sets">
 								{names.map((name) => {
-									const count = answeredCount(config, name);
+									const count = settledCount(config, name);
+									const deletable = names.length > 1;
+									const empty = !Object.keys(config.sets[name]?.answers ?? {}).length;
 									return (
-										<div key={name} className="set-chip-wrap">
+										<div key={name} className={`set-chip-wrap ${deletable ? "deletable" : ""}`}>
 											<button type="button" role="tab" aria-selected={name === activeSet} className="chip set-chip" aria-pressed={name === activeSet} onClick={() => setActiveSet(name)}>
 												{names.length > 1 || config.setColumn ? `Set ${name}` : "Key"}
 												<span className="count">
 													{count}/{config.questions.length}
 												</span>
 											</button>
+											{deletable && (
+												<button
+													type="button"
+													className="set-chip-delete"
+													aria-label={`Delete set ${name}`}
+													data-tip={`Delete set ${name}`}
+													data-tip-desc={empty ? "This set has no answers yet. You can undo it." : "Removes this set and its answer key. Asks first."}
+													onClick={() => void removeSet(name)}
+												>
+													<X size={11} weight="bold" />
+												</button>
+											)}
 										</div>
 									);
 								})}
@@ -288,7 +420,7 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 								<section key={group.title} className="key-group">
 									<h3 className="key-group-title">
 										{group.title}
-										<span className="muted small num">{group.items.filter(({ question }) => answers[question.column] !== undefined).length}/{group.items.length}</span>
+										<span className="muted small num">{group.items.filter(({ question }) => answers[question.column] !== undefined || needsNoKey(config, question.column)).length}/{group.items.length}</span>
 									</h3>
 									<div className="key-grid">
 										{group.items.map(({ question, index }) => (
@@ -298,8 +430,10 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 												question={question}
 												value={answers[question.column]}
 												override={config.overrides[question.column]}
+												setLabel={names.length > 1 || config.setColumn ? activeSet : null}
 												onChange={setAnswer}
 												onOverride={setOverride}
+												onScoring={setScoring}
 												onMove={focusQuestion}
 											/>
 										))}
@@ -355,11 +489,14 @@ export function KeyTab({ context, config, update, activeSet, setActiveSet }: { c
 					title="Sets"
 					flatHeader
 					actions={
-						<DefaultsButton
-							onClick={() => restore([["setColumn", defaults.setColumn], ["defaultSet", defaults.defaultSet]])}
-							isDefault={config.setColumn === defaults.setColumn && config.defaultSet === defaults.defaultSet}
-							what="the set options"
-						/>
+						<>
+							<GuideLink id="evaluate-sets" title="Sets (several paper versions)" newTab />
+							<DefaultsButton
+								onClick={() => restore([["setColumn", defaults.setColumn], ["defaultSet", defaults.defaultSet]])}
+								isDefault={config.setColumn === defaults.setColumn && config.defaultSet === defaults.defaultSet}
+								what="the set options"
+							/>
+						</>
 					}
 				>
 					<SetColumnSettings context={context} config={config} update={update} />
@@ -379,21 +516,26 @@ const KeyCell = memo(function KeyCell({
 	question,
 	value,
 	override,
+	setLabel,
 	onChange,
 	onOverride,
+	onScoring,
 	onMove,
 }: {
 	index: number;
 	question: QuestionMeta;
 	value: AnswerValue | undefined;
 	override: Override | undefined;
+	/** The active set's name when the key has sets ("any answer" applies to it only). */
+	setLabel: string | null;
 	onChange: (column: string, value: AnswerValue | undefined) => void;
 	onOverride: (column: string, patch: Override | null) => void;
+	onScoring: (column: string, mode: ScoringMode) => void;
 	onMove: (index: number) => void;
 }) {
 	const numeric = isNumeric(question);
+	const mode = scoringMode(override, value);
 	const parsed = numeric ? null : readOptionAnswer(value, question.options);
-	const bonusKey = parsed === "bonus";
 	const answer: OptionAnswer | null = parsed && parsed !== "bonus" ? parsed : null;
 	const toggle = (option: string, additive: boolean) => {
 		const current = answer?.options ?? [];
@@ -423,7 +565,7 @@ const KeyCell = memo(function KeyCell({
 		}
 		if (key === "*") {
 			event.preventDefault();
-			onChange(question.column, "*");
+			onScoring(question.column, "any");
 			onMove(index + 1);
 			return;
 		}
@@ -444,19 +586,25 @@ const KeyCell = memo(function KeyCell({
 		onChange(question.column, writeOptionAnswer({ mode: answer?.mode ?? "all", options: [option] }, question.options));
 		onMove(index + 1);
 	};
+	// Only the scoring choice in effect is shown; weight and own marks do not
+	// matter while the question is dropped.
+	const dropped = mode === "drop";
+	const bonus = mode === "bonus-all" || mode === "bonus-attempted";
 	const badges: string[] = [];
-	if (override?.drop) badges.push("Dropped");
-	if (override?.bonus) badges.push(override.bonus === "all" ? "Bonus" : "Bonus if tried");
-	if (override?.weight && override.weight !== 1) badges.push(`×${override.weight}`);
-	if (hasMarks(override?.marks)) badges.push("Custom marks");
-	const keyed = value !== undefined;
+	if (dropped) badges.push("Dropped");
+	if (mode === "bonus-all") badges.push("Bonus");
+	if (mode === "bonus-attempted") badges.push("Bonus if tried");
+	if (!dropped && override?.weight && override.weight !== 1) badges.push(`×${override.weight}`);
+	if (!dropped && hasMarks(override?.marks)) badges.push("Custom marks");
+	// Bonus and dropped questions need no key.
+	const keyed = value !== undefined || dropped || bonus;
 	return (
-		<div className={`key-cell ${keyed ? "keyed" : ""} ${override?.drop ? "dropped" : ""}`} tabIndex={0} data-q-index={index} onKeyDown={onKeyDown} aria-label={`Question ${questionLabel(question.column)}`}>
+		<div className={`key-cell ${keyed ? "keyed" : ""} ${dropped ? "dropped" : ""}`} tabIndex={0} data-q-index={index} onKeyDown={onKeyDown} aria-label={`Question ${questionLabel(question.column)}`}>
 			<span className="key-num num">{questionLabel(question.column)}</span>
-			{numeric ? (
-				<NumericKey value={value} onChange={(next) => onChange(question.column, next)} />
-			) : bonusKey ? (
+			{mode === "any" ? (
 				<span className="badge accent">Any answer is correct</span>
+			) : numeric ? (
+				<NumericKey value={value === "*" ? undefined : value} onChange={(next) => onChange(question.column, next)} />
 			) : (
 				<span className="key-options">
 					{question.options.map((option) => {
@@ -487,26 +635,42 @@ const KeyCell = memo(function KeyCell({
 			>
 				{(close) => (
 					<>
+						{/* One scoring choice: picking one clears the others. */}
+						<div role="group" aria-label="Scoring" className="scoring-group">
+							<span className="scoring-heading" aria-hidden>
+								SCORING
+							</span>
+							{SCORING_CHOICES.map((choice) => (
+								<button
+									key={choice.mode}
+									type="button"
+									role="menuitemradio"
+									aria-checked={mode === choice.mode}
+									className="scoring-choice"
+									data-tip={choice.label}
+									data-tip-desc={choice.help}
+									data-tip-side="right"
+									onClick={() => (close(), mode !== choice.mode && onScoring(question.column, choice.mode))}
+								>
+									<span className="scoring-check" aria-hidden>
+										{mode === choice.mode && <Check size={14} weight="bold" />}
+									</span>
+									{choice.label}
+									{choice.mode === "any" && setLabel && <span className="scoring-note">set {setLabel}</span>}
+								</button>
+							))}
+						</div>
+						<hr />
 						{answer && answer.options.length > 1 && (
 							<button type="button" onClick={() => (close(), onChange(question.column, writeOptionAnswer({ mode: answer.mode === "any" ? "all" : "any", options: answer.options }, question.options)))}>
 								{answer.mode === "any" ? "Require all marked options" : "Accept any one of the marked options"}
 							</button>
 						)}
-						<button type="button" onClick={() => (close(), onChange(question.column, bonusKey ? undefined : "*"))}>
-							{bonusKey ? "Remove 'any answer is correct'" : "Any answer is correct"}
-						</button>
-						<button type="button" onClick={() => (close(), onOverride(question.column, { bonus: override?.bonus === "all" ? null : "all" }))}>
-							{override?.bonus === "all" ? "Remove bonus" : "Bonus: full marks for everyone"}
-						</button>
-						<button type="button" onClick={() => (close(), onOverride(question.column, { bonus: override?.bonus === "attempted" ? null : "attempted" }))}>
-							{override?.bonus === "attempted" ? "Remove bonus" : "Bonus: full marks if attempted"}
-						</button>
-						<button type="button" onClick={() => (close(), onOverride(question.column, { drop: !override?.drop }))}>
-							{override?.drop ? "Score this question again" : "Drop question (not scored)"}
-						</button>
-						<button type="button" onClick={() => (close(), onOverride(question.column, { weight: (override?.weight ?? 1) === 2 ? 1 : 2 }))}>
-							{(override?.weight ?? 1) === 2 ? "Count once" : "Count double"}
-						</button>
+						{!dropped && (
+							<button type="button" onClick={() => (close(), onOverride(question.column, { weight: (override?.weight ?? 1) === 2 ? 1 : 2 }))}>
+								{(override?.weight ?? 1) === 2 ? "Count once" : "Count double"}
+							</button>
+						)}
 						{override && (
 							<button type="button" onClick={() => (close(), onOverride(question.column, null))}>
 								Clear adjustments
@@ -652,7 +816,7 @@ function RenameSetDialog({ name, onClose, onRename }: { name: string; onClose: (
 			}
 		>
 			<Field label="Set name">
-				<input className="input" value={text} autoFocus maxLength={40} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === "Enter" && submit()} />
+				<input className="input" value={text} autoFocus maxLength={40} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === "Enter" && submit()} />
 			</Field>
 		</Dialog>
 	);

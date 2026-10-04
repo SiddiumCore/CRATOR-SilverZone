@@ -192,6 +192,16 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, "The box is too small")
         return rect
 
+    # ---------------------------------------------------------- capabilities
+
+    @router.get("/capabilities")
+    def capabilities():
+        """What the editor may offer: new handwriting zones are read offline
+        (no paid requests) when this computer has the offline reader."""
+        from src.generic.handwriting_local import available
+
+        return {"offlineHandwriting": bool(available())}
+
     # ------------------------------------------------------------- documents
 
     @router.post("/document")

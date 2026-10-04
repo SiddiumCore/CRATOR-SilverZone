@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, outputs]
 ---
 
@@ -31,6 +31,7 @@ level), so a stopped or failed re-run never touches reviewed results.
 | `sheets.jsonl` | runner | one record per sheet: `i, file, rel, path, folder, status, issues[], values{}, raw, stats, zones, light, M (original→page), size, t` |
 | `template/` | runner | snapshot of the compiled template and its assets |
 | `handwriting.jsonl` | Gemini/local handwriting worker | values per sheet path (+ uncertain columns, errors) |
+| `handwriting.checkpoint.jsonl` | handwriting worker | append-only attempts (last wins); lets a stopped or failed reading resume without re-reading done sheets |
 | `edits.json` + `audit.jsonl` | review UI | reviewer corrections and verified flags; every change audited |
 | `evaluation.json`, `evaluation_result.json`, `evaluation_summary.json` | Evaluate | grading settings, full result, dashboard summary |
 
@@ -50,7 +51,17 @@ folder (`<folder>.csv`, `<folder>.xlsx`, optional `<folder>.accdb`):
 - Access: optional, default **off** (owner decision); same columns.
 
 Issue codes: `multi`, `low_conf`, `incomplete`, `invalid`, `unread`,
-`duplicate`, `icr_low`, `blank`, `no_markers`, `unreadable`.
+`duplicate`, `icr_low`, `blank`, `no_markers`, `unreadable`. The review API's
+`issueCounts` count sheets (a sheet with two multiple-mark questions counts
+once), matching the filtered lists.
+
+**Handwriting after the run** (`POST /api/runs/handwriting`): the run summary
+carries a `handwriting` block (zones, engines, read, sheets, failed, missing,
+updated; `runstore.handwriting_progress`), from which Results offers Read,
+Continue (n left), Retry (n) or, in a menu, Read again (`again: true`: the
+checkpoint is set aside and restored on failure or cancel; a sheet whose new
+attempt fails keeps its earlier value). It always uses the run's template
+snapshot, and afterwards rebuilds every result file the batch already has.
 
 ## Consequences and risks
 

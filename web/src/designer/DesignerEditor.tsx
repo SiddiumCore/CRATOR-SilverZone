@@ -2,43 +2,65 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowArcLeft, ArrowArcRight, CaretLeft, CheckCircle, Eye, FilePdf, FloppyDisk, Play, Printer, Scan, Warning, WarningCircle, X } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import { designPdf, getDesignSchema, layoutDesign, previewDesignPng, saveDesign, startDesign, type Design, type DesignElement, type DesignSchema, type DesignStart, type ElementType, type Rect4 } from "../api/design";
+import { getDrawerCapabilities } from "../api/drawer";
 import type { TemplateSummary } from "../api/platform";
 import type { AlignEdge } from "../editor/Inspector";
 import { href, navigate } from "../lib/router";
 import { useApp } from "../lib/store";
+import { GuideLink } from "../guide/GuideLink";
 import { Button, IconButton, Notice, useConfirm } from "../ui";
 import { PanelSplit, scrollLayerIntoView, ShortcutsDialog, useStoredState } from "../ui/workspace";
 import { SHORTCUTS, typeLabel } from "./catalog";
 import { Tabs } from "./controls";
 import { ElementInspector, IssuesList, LayersList, MultiInspector, PageSettings, tabsFor, type ElementTab } from "./Inspector";
 import {
+	areaFor,
 	completeDesign,
+	contactsOf,
 	createElement,
 	elementIsDefault,
 	elementWithDefaults,
+	endpointLimits,
 	findFreeSpot,
+	fmt,
 	isLocked,
 	issuesByElement,
 	keptOnDefaults,
+	limitQr,
+	limitResize,
+	limitsAllow,
+	markerAreas,
 	markerKeepOut,
 	moveElement,
+	moveLimits,
 	NAMED_TYPES,
+	nearestAllowed,
 	nextQuestionNumber,
 	num,
+	offsetRect,
 	pageSize,
 	placeElement,
 	QUESTION_TYPES,
+	readsMarks,
+	rectAllowed,
 	restoreResettable,
+	sameJson,
 	shiftedBounds,
 	SIZED_TYPES,
+	slideAxis,
+	slideInto,
 	snapValue,
 	str,
+	touchingContacts,
 	translationBetween,
 	unionRect,
 	uniqueId,
 	uniqueName,
 	usedNames,
 	withLock,
+	type Contact,
+	type LocalDefaults,
+	type Placed,
 } from "./model";
 import { Palette } from "./Palette";
 import { setAssetProbing } from "./SheetArt";
@@ -156,10 +178,16 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const [pdfBusy, setPdfBusy] = useState(false);
 	const [saved, setSaved] = useState<TemplateSummary | null>(null);
 	const [viewStore] = useState(createViewStore);
+	// How new handwriting boxes are read, and what Use defaults puts back: the offline
+	// reader (free) when this computer has it, else Gemini (as in the template drawer).
+	const [handwritingEngine, setHandwritingEngine] = useState<"local" | "gemini">("local");
+	const localDefaults = useMemo<LocalDefaults>(() => (handwritingEngine === "local" ? { handwriting: { engine: "local" } } : {}), [handwritingEngine]);
 	const canvas = useRef<CanvasApi>(null);
 	const lastCommit = useRef<{ key: string | null; time: number }>({ key: null, time: 0 });
 	const liveStart = useRef<Design | null>(null);
 	const clipboard = useRef<DesignElement[]>([]);
+	/** Bounds of the copied elements when they were copied (they may be gone or changed by the time of a paste). */
+	const clipboardPlaced = useRef<Map<string, Placed>>(new Map());
 	const anchor = useRef<string | null>(null);
 	const allowLeave = useRef(false);
 	const hereRef = useRef(window.location.hash);
@@ -169,6 +197,16 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		setAssetProbing(Boolean(start.templateId) && !start.builtin);
 		return () => setAssetProbing(false);
 	}, [start.templateId, start.builtin]);
+
+	useEffect(() => {
+		let cancelled = false;
+		getDrawerCapabilities()
+			.then((capabilities) => !cancelled && setHandwritingEngine(capabilities.offlineHandwriting === false ? "gemini" : "local"))
+			.catch(() => void 0);
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	const layoutState = useSheetLayout(design);
 	const { layout, lint, urgent } = layoutState;
@@ -189,19 +227,60 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	dirtyRef.current = dirty;
 
 	const layoutById = useMemo(() => new Map((layout?.elements ?? []).map((el) => [el.id, el])), [layout]);
+	const renderedById = useMemo(() => new Map((layoutState.source?.elements ?? []).map((el) => [el.id, el])), [layoutState.source]);
 
-	/** Element bounds in mm including optimistic moves made since the last layout. */
+	/**
+	 * Element bounds in mm including optimistic moves made since the last
+	 * layout. A box or QR code resized since then keeps its drawn extras
+	 * (heading band, quiet zone) around the new size.
+	 */
 	const boundsOf = useCallback(
 		(id: string): Rect4 | null => {
 			const el = layoutById.get(id);
 			const current = byId.get(id);
 			if (!el || !current) return null;
-			const rendered = layoutState.source?.elements.find((item) => item.id === id);
+			const rendered = renderedById.get(id);
 			const shift = rendered ? translationBetween(current, rendered, schema) : null;
-			return shiftedBounds(el, shift ?? undefined);
+			if (shift || !rendered || rendered.type !== current.type) return shiftedBounds(el, shift ?? undefined);
+			const [bx, by, bw, bh] = el.bounds;
+			if (current.type === "qr") {
+				const was = num(rendered, schema, "size", 20) + 2 * num(rendered, schema, "quiet", 4);
+				const now = num(current, schema, "size", 20) + 2 * num(current, schema, "quiet", 4);
+				const titled = bw - was > 0.01;
+				return [current.x + bx - rendered.x, current.y + by - rendered.y, titled ? Math.max(now, bw) : now + bw - was, now + bh - was];
+			}
+			if (SIZED_TYPES.includes(current.type)) {
+				const wasW = num(rendered, schema, "w", 40);
+				const nowW = num(current, schema, "w", 40);
+				const titled = bw - wasW > 0.01;
+				return [current.x + bx - rendered.x, current.y + by - rendered.y, titled ? Math.max(nowW, bw) : nowW + bw - wasW, num(current, schema, "h", 10) + bh - num(rendered, schema, "h", 10)];
+			}
+			return el.bounds;
 		},
-		[layoutById, byId, layoutState.source, schema],
+		[layoutById, byId, renderedById, schema],
 	);
+
+	/** The corner markers' frame, outer edges and clear squares: elements stay inside, off the squares. */
+	const areas = useMemo(() => markerAreas(design, page, schema.markerClearance ?? 3), [design.markers, page, schema.markerClearance]); // eslint-disable-line react-hooks/exhaustive-deps
+	const readsOf = useCallback((id: string) => readsMarks(layoutById.get(id)), [layoutById]);
+	/** Bounds and kind (read by the scanner or not) of an element, for the marker rules. */
+	const placedOf = useCallback(
+		(id: string) => {
+			const rect = boundsOf(id);
+			return rect ? { rect, reads: readsOf(id) } : null;
+		},
+		[boundsOf, readsOf],
+	);
+	/** Elements outside the area their kind may use (or on a marker's clear square). */
+	const outside = useMemo(() => {
+		const ids = new Set<string>();
+		if (!layout) return ids;
+		for (const el of design.elements) {
+			const placed = placedOf(el.id);
+			if (placed && !rectAllowed(placed.rect, areaFor(areas, placed.reads), areas.keepOut)) ids.add(el.id);
+		}
+		return ids;
+	}, [design.elements, layout, placedOf, areas]);
 
 	const knownColumns = useMemo(() => {
 		const names: string[] = [];
@@ -284,11 +363,105 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		[commit],
 	);
 
+	/** A short note beside the position fields when a typed value was kept inside the corner markers. */
+	const [geometryNote, setGeometryNote] = useState<{ id: string; nonce: number } | null>(null);
+	useEffect(() => {
+		if (!geometryNote) return;
+		const timer = window.setTimeout(() => setGeometryNote(null), 3500);
+		return () => window.clearTimeout(timer);
+	}, [geometryNote]);
+
+	/**
+	 * Typed position and size values (inspector, options bar, image proportions)
+	 * kept inside the area the element may use and off the marker squares.
+	 * Returns the patch to apply and the edges it was stopped at (null: as typed).
+	 */
+	const keepInside = useCallback(
+		(el: DesignElement, patch: Partial<DesignElement>): { patch: Partial<DesignElement>; contacts: Contact[] | null } => {
+			const rect = boundsOf(el.id);
+			if (!rect || isLocked(el)) return { patch, contacts: null };
+			const reads = readsOf(el.id);
+			const area = areaFor(areas, reads);
+			const out: Partial<DesignElement> = { ...patch };
+			let contacts: Contact[] | null = null;
+			const stopped = (moved: Rect4) => (contacts = touchingContacts(moved, area, areas.keepOut));
+			const value = (key: string) => Number(patch[key]);
+			if (el.type === "line") {
+				// X1/Y1 and X2/Y2 move one end; the other end stays.
+				const lw = num(el, schema, "width", 0.3);
+				const ends: Array<[string, string, [number, number], [number, number]]> = [
+					["x", "y", [el.x, el.y], [num(el, schema, "x2", el.x + 60), num(el, schema, "y2", el.y)]],
+					["x2", "y2", [num(el, schema, "x2", el.x + 60), num(el, schema, "y2", el.y)], [el.x, el.y]],
+				];
+				for (const [kx, ky, at, fixed] of ends) {
+					for (const [key, axis] of [[kx, "x"], [ky, "y"]] as const) {
+						if (!(key in patch) || !Number.isFinite(value(key))) continue;
+						const limits = endpointLimits(fixed, lw / 2, area, areas.keepOut);
+						const kept = slideAxis(limits, axis, value(key), axis === "x" ? at[1] : at[0], false);
+						const next = kept === null ? (axis === "x" ? at[0] : at[1]) : Number(kept.toFixed(3));
+						if (Math.abs(next - value(key)) > 1e-6) {
+							out[key] = next;
+							const point: [number, number] = axis === "x" ? [next, at[1]] : [at[0], next];
+							stopped([Math.min(point[0], fixed[0]) - lw / 2, Math.min(point[1], fixed[1]) - lw / 2, Math.abs(point[0] - fixed[0]) + lw, Math.abs(point[1] - fixed[1]) + lw]);
+						}
+					}
+				}
+				return { patch: out, contacts };
+			}
+			if ("x" in patch || "y" in patch) {
+				const limits = moveLimits([{ rect, reads }], areas);
+				for (const axis of ["x", "y"] as const) {
+					if (!(axis in patch) || !Number.isFinite(value(axis))) continue;
+					const wanted = value(axis) - el[axis];
+					const kept = slideAxis(limits, axis, wanted, 0, false);
+					const next = Number((el[axis] + (kept ?? 0)).toFixed(3));
+					if (Math.abs(next - value(axis)) > 1e-6) {
+						out[axis] = next;
+						stopped(offsetRect(rect, axis === "x" ? next - el.x : 0, axis === "y" ? next - el.y : 0));
+					}
+				}
+			}
+			if (el.type === "qr" && "size" in patch && Number.isFinite(value("size"))) {
+				const start = { x: el.x, y: el.y, size: num(el, schema, "size", 20) };
+				const kept = limitQr(start, num(el, schema, "quiet", 4), rect, "se", { ...start, size: value("size") }, area, areas.keepOut);
+				if (Math.abs(kept.size - value("size")) > 1e-6) {
+					out.size = kept.size;
+					stopped([rect[0], rect[1], rect[2] + kept.size - start.size, rect[3] + kept.size - start.size]);
+				}
+			}
+			if (SIZED_TYPES.includes(el.type) && ("w" in patch || "h" in patch)) {
+				const start = { x: el.x, y: el.y, w: num(el, schema, "w", 40), h: num(el, schema, "h", 10) };
+				const next = { ...start, w: "w" in patch ? value("w") : start.w, h: "h" in patch ? value("h") : start.h };
+				if (Number.isFinite(next.w) && Number.isFinite(next.h)) {
+					const handle = "w" in patch && "h" in patch ? "se" : "w" in patch ? "e" : "s";
+					const kept = limitResize(start, rect, handle, next, area, areas.keepOut, 0.5);
+					for (const key of ["w", "h"] as const) {
+						if (key in patch && Math.abs(kept[key] - next[key]) > 1e-6) {
+							out[key] = kept[key];
+							stopped([rect[0], rect[1], rect[2] + kept.w - start.w, rect[3] + kept.h - start.h]);
+						}
+					}
+				}
+			}
+			return { patch: out, contacts };
+		},
+		[boundsOf, readsOf, areas, schema],
+	);
+
 	const changeElement = useCallback(
 		(id: string, patch: Partial<DesignElement>, coalesce?: string) => {
-			updateElements([id], (el) => ({ ...el, ...patch }) as DesignElement, { coalesce });
+			const el = designRef.current.elements.find((item) => item.id === id);
+			if (!el) return;
+			const { patch: kept, contacts } = keepInside(el, patch);
+			if (contacts) {
+				setGeometryNote({ id, nonce: Date.now() });
+				canvas.current?.flashContacts(contacts);
+			}
+			// Kept where it already was: nothing to change (and no empty undo step).
+			if (Object.keys(kept).every((key) => sameJson(kept[key], el[key]))) return;
+			updateElements([id], (current) => ({ ...current, ...kept }) as DesignElement, { coalesce });
 		},
-		[updateElements],
+		[updateElements, keepInside],
 	);
 
 	const changeDesign = useCallback((patch: Partial<Design>, coalesce?: string) => commit({ ...designRef.current, ...patch }, { coalesce, urgent: !coalesce }), [commit]);
@@ -353,23 +526,51 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const addElement = useCallback(
 		async (type: ElementType, at?: [number, number]) => {
 			const base = designRef.current;
-			const draft = createElement(type, base, layout, schema);
+			// Set as Use defaults sets it (handwriting read offline when this computer has the reader).
+			const draft = { ...createElement(type, base, layout, schema), ...localDefaults[type] };
 			let box = { w: 40, h: 20, ox: 0, oy: 0 };
+			let reads = !["text", "box", "image", "line", "instructions", "signature", "photo"].includes(type);
 			try {
 				const measured = await layoutDesign({ ...base, elements: [draft] });
-				const bounds = measured.ok ? measured.layout.elements[0]?.bounds : null;
-				if (bounds) box = { w: bounds[2], h: bounds[3], ox: bounds[0] - draft.x, oy: bounds[1] - draft.y };
+				const item = measured.ok ? measured.layout.elements[0] : undefined;
+				if (item) {
+					box = { w: item.bounds[2], h: item.bounds[3], ox: item.bounds[0] - draft.x, oy: item.bounds[1] - draft.y };
+					reads = readsMarks(item);
+				}
 			} catch {
 				/* fall back to a nominal size */
 			}
 			const current = designRef.current;
+			// The design may have changed while measuring: keep ids/names/numbers unique against the latest one.
+			let el = draft;
+			if (current !== base) el = { ...createElement(type, current, layout, schema), ...localDefaults[type], x: 0, y: 0 };
+			// Too big for the area inside the corner markers: a box-like element shrinks to fit, others cannot be added.
+			const area = areaFor(areas, reads);
+			const room = { w: area.x1 - area.x0, h: area.y1 - area.y0 };
+			if (box.w > room.w + 0.01 || box.h > room.h + 0.01) {
+				const overW = Math.max(0, box.w - room.w);
+				const overH = Math.max(0, box.h - room.h);
+				const w = num(el, schema, "w", 40) - overW;
+				const h = num(el, schema, "h", 10) - overH;
+				const size = num(el, schema, "size", 20) - Math.max(overW, overH);
+				if (SIZED_TYPES.includes(type) && w >= 2 && h >= 2) {
+					el = { ...el, w: Number(w.toFixed(2)), h: Number(h.toFixed(2)) };
+					box = { ...box, w: box.w - overW, h: box.h - overH };
+				} else if (type === "qr" && size >= 5) {
+					el = { ...el, size: Number(size.toFixed(2)) };
+					box = { ...box, w: box.w - Math.max(overW, overH), h: box.h - Math.max(overW, overH) };
+				} else {
+					toast("info", "Not enough room inside the corner markers", `${typeLabel(type)} needs ${fmt(box.w)} × ${fmt(box.h)} mm. Use a larger page or smaller markers.`);
+					return;
+				}
+			}
 			const frame = layout?.frame ?? [10.5, 10.5, page.width - 10.5, page.height - 10.5];
 			const region: Rect4 = [frame[0] + 1, frame[1] + 1, frame[2] - frame[0] - 2, frame[3] - frame[1] - 2];
 			let x: number;
 			let y: number;
 			if (at) {
-				x = Math.min(Math.max(at[0] - box.w / 2, 0), Math.max(0, page.width - box.w));
-				y = Math.min(Math.max(at[1] - Math.min(box.h / 2, 8), 0), Math.max(0, page.height - box.h));
+				x = at[0] - box.w / 2;
+				y = at[1] - Math.min(box.h / 2, 8);
 			} else {
 				const occupied = occupiedRects();
 				const view = canvas.current?.visibleRect();
@@ -389,17 +590,25 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 					y = Math.max(region[1], visible[1] + visible[3] / 2 - box.h / 2);
 				}
 			}
-			// The design may have changed while measuring: keep ids/names/numbers unique against the latest one.
-			let el = draft;
-			if (current !== base) el = { ...createElement(type, current, layout, schema), x: 0, y: 0 };
-			el = placeElement(el, snapValue(x - box.ox), snapValue(y - box.oy), schema);
+			// The nearest place inside the corner markers' area, off their clear squares.
+			const nearest = nearestAllowed(moveLimits([{ rect: [x, y, box.w, box.h], reads }], areas), [0, 0]);
+			if (!nearest) {
+				toast("info", "Not enough room inside the corner markers", "Use a larger page or smaller markers.");
+				return;
+			}
+			x += nearest[0];
+			y += nearest[1];
+			// On the 0.5 mm grid unless that would step over the edge.
+			const snapped: [number, number] = [snapValue(x - box.ox), snapValue(y - box.oy)];
+			const onGrid = rectAllowed([snapped[0] + box.ox, snapped[1] + box.oy, box.w, box.h], area, areas.keepOut);
+			el = placeElement(el, onGrid ? snapped[0] : Number((x - box.ox).toFixed(3)), onGrid ? snapped[1] : Number((y - box.oy).toFixed(3)), schema);
 			commit({ ...current, elements: [...current.elements, el] }, { urgent: true });
 			setSelection([el.id]);
 			anchor.current = el.id;
 			setElementTab("content");
 			window.setTimeout(() => canvas.current?.reveal([el.x, el.y, box.w, box.h]), 0);
 		},
-		[layout, schema, page, occupiedRects, commit],
+		[layout, schema, localDefaults, page, occupiedRects, commit, areas, toast],
 	);
 
 	// ------------------------------------------------------------- edit actions
@@ -422,9 +631,14 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		[commit, toast],
 	);
 
-	/** Copies of elements with fresh ids, unique names and continued question numbers, placed beside the originals (unlocked). */
+	/**
+	 * Copies of elements with fresh ids, unique names and continued question
+	 * numbers, placed beside the originals (unlocked) and inside the corner
+	 * markers' area. `known` gives the originals' bounds when they may no longer
+	 * be on the sheet (paste).
+	 */
 	const cloneInto = useCallback(
-		(source: DesignElement[], current: Design, offset?: [number, number]): DesignElement[] => {
+		(source: DesignElement[], current: Design, known?: Map<string, Placed>): DesignElement[] => {
 			const taken = new Set<string>();
 			const used = usedNames(current, layout, schema);
 			let working = current;
@@ -445,15 +659,17 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				copies.push(copy);
 				working = { ...working, elements: [...working.elements, copy] };
 			}
-			// placement: beside the group (right, then below), else a small offset
-			const group = unionRect(source.map((el) => boundsOf(el.id)).filter((item): item is Rect4 => Boolean(item)));
-			let shift: [number, number] = offset ?? [5, 5];
-			if (!offset && group) {
+			// placement: beside the group (right, then below), else a free spot, else a small offset; always inside the markers' area
+			const placed = source.map((el) => (known ? known.get(el.id) : placedOf(el.id))).filter((item): item is Placed => Boolean(item));
+			const group = unionRect(placed.map((item) => item.rect));
+			const limits = placed.length ? moveLimits(placed, areas) : null;
+			const allowed = (dx: number, dy: number) => !limits || limitsAllow(limits, [dx, dy]);
+			let shift: [number, number] = [5, 5];
+			if (group) {
 				const occupied = occupiedRects();
 				const fits = (dx: number, dy: number) => {
 					const moved: Rect4 = [group[0] + dx, group[1] + dy, group[2], group[3]];
-					const inside = moved[0] >= 6 && moved[1] >= 6 && moved[0] + moved[2] <= page.width - 6 && moved[1] + moved[3] <= page.height - 6;
-					return inside && !occupied.some((rect) => moved[0] < rect[0] + rect[2] + 1 && rect[0] < moved[0] + moved[2] + 1 && moved[1] < rect[1] + rect[3] + 1 && rect[1] < moved[1] + moved[3] + 1);
+					return allowed(dx, dy) && !occupied.some((rect) => moved[0] < rect[0] + rect[2] + 1 && rect[0] < moved[0] + moved[2] + 1 && moved[1] < rect[1] + rect[3] + 1 && rect[1] < moved[1] + moved[3] + 1);
 				};
 				const candidates: Array<[number, number]> = [
 					[group[2] + 4, 0],
@@ -466,12 +682,16 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				else {
 					const frame = layout?.frame ?? [10.5, 10.5, page.width - 10.5, page.height - 10.5];
 					const spot = findFreeSpot([frame[0] + 1, frame[1] + 1, frame[2] - frame[0] - 2, frame[3] - frame[1] - 2], { w: group[2], h: group[3] }, occupied);
-					shift = spot ? [spot[0] - group[0], spot[1] - group[1]] : [5, 5];
+					if (spot && allowed(spot[0] - group[0], spot[1] - group[1])) shift = [spot[0] - group[0], spot[1] - group[1]];
+					else if (limits) shift = slideInto(limits, [5, 5], [0, 0]);
 				}
 			}
-			return copies.map((copy) => moveElement(copy, snapValue(shift[0]), snapValue(shift[1]), schema));
+			// On the 0.5 mm grid unless that would step over the edge.
+			const snapped: [number, number] = [snapValue(shift[0]), snapValue(shift[1])];
+			const [dx, dy] = allowed(snapped[0], snapped[1]) ? snapped : [Number(shift[0].toFixed(3)), Number(shift[1].toFixed(3))];
+			return copies.map((copy) => moveElement(copy, dx, dy, schema));
 		},
-		[layout, schema, boundsOf, occupiedRects, page],
+		[layout, schema, placedOf, occupiedRects, areas, page],
 	);
 
 	const duplicate = useCallback(
@@ -489,17 +709,30 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const paste = useCallback(() => {
 		if (!clipboard.current.length) return;
 		const current = designRef.current;
-		const copies = cloneInto(clipboard.current, current);
+		const copies = cloneInto(clipboard.current, current, clipboardPlaced.current);
 		commit({ ...current, elements: [...current.elements, ...copies] }, { urgent: true });
 		setSelection(copies.map((el) => el.id));
 	}, [cloneInto, commit]);
 
+	/** Arrow keys: a step stops at the corner markers' area (the edge flashes) and never jumps the other way. */
 	const nudge = useCallback(
 		(ids: string[], dx: number, dy: number) => {
 			const free = ids.filter((id) => !isLocked(designRef.current.elements.find((el) => el.id === id)));
-			if (free.length) updateElements(free, (el) => moveElement(el, dx, dy, schema), { coalesce: `nudge:${free.join(",")}` });
+			if (!free.length) return;
+			const placed = free.map((id) => placedOf(id)).filter((item): item is Placed => Boolean(item));
+			let [mx, my] = [dx, dy];
+			if (placed.length) {
+				const limits = moveLimits(placed, areas);
+				[mx, my] = slideInto(limits, [dx, dy], [0, 0], dy === 0 ? "x" : dx === 0 ? "y" : undefined);
+				if (mx * dx < 0) mx = 0;
+				if (my * dy < 0) my = 0;
+				mx = Number(mx.toFixed(3));
+				my = Number(my.toFixed(3));
+				if (Math.abs(mx - dx) > 1e-6 || Math.abs(my - dy) > 1e-6) canvas.current?.flashContacts(contactsOf(limits, placed, areas, [mx, my], [dx, dy]));
+			}
+			if (mx || my) updateElements(free, (el) => moveElement(el, mx, my, schema), { coalesce: `nudge:${free.join(",")}` });
 		},
-		[updateElements, schema],
+		[updateElements, schema, placedOf, areas],
 	);
 
 	/** Bring to front / send to back, keeping the order among the moved elements. */
@@ -515,6 +748,16 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			commit({ ...current, elements }, { urgent: true });
 		},
 		[commit],
+	);
+
+	/** One element's move along one axis, stopped inside the corner markers' area and off their squares. */
+	const keepAxis = useCallback(
+		(id: string, axis: "x" | "y", delta: number): number => {
+			const placed = placedOf(id);
+			if (!placed || !delta) return delta;
+			return slideAxis(moveLimits([placed], areas), axis, delta, 0, false) ?? 0;
+		},
+		[placedOf, areas],
 	);
 
 	const align = useCallback(
@@ -534,12 +777,15 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 					if (edge === "top") dy = group[1] - rect[1];
 					if (edge === "bottom") dy = group[1] + group[3] - (rect[1] + rect[3]);
 					if (edge === "middle") dy = group[1] + group[3] / 2 - (rect[1] + rect[3] / 2);
+					// A frame-bound element aligned to one in the band between the markers stops at the frame.
+					dx = keepAxis(el.id, "x", dx);
+					dy = keepAxis(el.id, "y", dy);
 					return dx || dy ? moveElement(el, Number(dx.toFixed(2)), Number(dy.toFixed(2)), schema) : el;
 				},
 				{ urgent: true },
 			);
 		},
-		[movable, boundsOf, updateElements, schema],
+		[movable, boundsOf, updateElements, schema, keepAxis],
 	);
 
 	const distribute = useCallback(
@@ -561,13 +807,13 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			updateElements(
 				entries.map(([id]) => id),
 				(el) => {
-					const delta = Number((targets.get(el.id) ?? 0).toFixed(2));
+					const delta = Number(keepAxis(el.id, axis, targets.get(el.id) ?? 0).toFixed(2));
 					return delta ? moveElement(el, axis === "x" ? delta : 0, axis === "y" ? delta : 0, schema) : el;
 				},
 				{ urgent: true },
 			);
 		},
-		[movable, boundsOf, updateElements, schema],
+		[movable, boundsOf, updateElements, schema, keepAxis],
 	);
 
 	/** Unlocked, resizable elements after the first selected one (the reference for Match size). */
@@ -591,15 +837,25 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				Array.from(deltas.keys()),
 				(el) => {
 					const delta = deltas.get(el.id)!;
+					const rect = boundsOf(el.id);
+					const area = areaFor(areas, readsOf(el.id));
 					// Drawn sizes match (heading bands and quiet zones included); a QR code stays square.
-					if (el.type === "qr") return { ...el, size: Number(Math.max(5, num(el, schema, "size", 20) + delta).toFixed(2)) };
+					// Growing stops at the corner markers' area and their clear squares.
+					if (el.type === "qr") {
+						const start = { x: el.x, y: el.y, size: num(el, schema, "size", 20) };
+						const asked = { ...start, size: Number(Math.max(5, start.size + delta).toFixed(2)) };
+						return { ...el, size: rect ? limitQr(start, num(el, schema, "quiet", 4), rect, "se", asked, area, areas.keepOut).size : asked.size };
+					}
 					const key = dimension === "width" ? "w" : "h";
-					return { ...el, [key]: Number(Math.max(0.5, num(el, schema, key, key === "w" ? 40 : 10) + delta).toFixed(2)) };
+					const start = { x: el.x, y: el.y, w: num(el, schema, "w", 40), h: num(el, schema, "h", 10) };
+					const asked = { ...start, [key]: Number(Math.max(0.5, start[key] + delta).toFixed(2)) };
+					const kept = rect ? limitResize(start, rect, key === "w" ? "e" : "s", asked, area, areas.keepOut, 0.5) : asked;
+					return { ...el, [key]: Number(kept[key].toFixed(2)) };
 				},
 				{ urgent: true },
 			);
 		},
-		[selected, matchTargets, boundsOf, updateElements, schema],
+		[selected, matchTargets, boundsOf, updateElements, schema, areas, readsOf],
 	);
 
 	/** Lock or unlock; `quiet` from the Layers padlock, which shows the result where it was clicked. */
@@ -631,12 +887,50 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		});
 	}, []);
 
+	/**
+	 * "Move inside the markers": each element outside the area its kind may use
+	 * (or on a marker's clear square) moves the shortest way back in. Locked
+	 * elements stay; an element too big for the area is left as it is.
+	 */
+	const moveInside = useCallback(
+		(ids: string[]) => {
+			const moves = new Map<string, [number, number]>();
+			let locked = 0;
+			let tooBig = 0;
+			for (const id of ids) {
+				const el = byId.get(id);
+				const placed = placedOf(id);
+				if (!el || !placed) continue;
+				const area = areaFor(areas, placed.reads);
+				if (rectAllowed(placed.rect, area, areas.keepOut)) continue;
+				if (isLocked(el)) {
+					locked += 1;
+					continue;
+				}
+				const target = nearestAllowed(moveLimits([placed], areas), [0, 0]);
+				const delta: [number, number] | null = target ? [Number(target[0].toFixed(3)), Number(target[1].toFixed(3))] : null;
+				if (!delta || !rectAllowed(offsetRect(placed.rect, delta[0], delta[1]), area, areas.keepOut)) {
+					tooBig += 1;
+					continue;
+				}
+				moves.set(id, delta);
+			}
+			if (moves.size) {
+				updateElements(Array.from(moves.keys()), (el) => moveElement(el, moves.get(el.id)![0], moves.get(el.id)![1], schema), { urgent: true });
+				if (moves.size > 1) toast("success", `Moved ${moves.size} elements inside the markers`);
+			}
+			if (locked) toast("info", locked === 1 ? "A locked element was not moved" : `${locked} locked elements were not moved`, "Unlock to move inside the markers (Ctrl+/).");
+			if (tooBig) toast("info", tooBig === 1 ? "One element does not fit inside the markers" : `${tooBig} elements do not fit inside the markers`, "Make it smaller, or use a larger page or smaller markers.");
+		},
+		[byId, placedOf, areas, updateElements, schema, toast],
+	);
+
 	// ------------------------------------------------------------- defaults
 
 	const restoreElementDefaults = (id: string) => {
 		const before = byId.get(id);
 		if (!before) return;
-		const next = elementWithDefaults(before, schema);
+		const next = elementWithDefaults(before, schema, localDefaults);
 		if (next === before) return;
 		updateElements([id], () => next, { urgent: true });
 		// Undo puts back exactly what was reset, even after other edits.
@@ -910,6 +1204,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			}
 			if (mod && key === "c" && selected.length) {
 				clipboard.current = designRef.current.elements.filter((el) => selected.includes(el.id));
+				clipboardPlaced.current = new Map(selected.map((id) => [id, placedOf(id)] as const).filter((entry): entry is [string, Placed] => Boolean(entry[1])));
 				return;
 			}
 			if (mod && key === "v") {
@@ -1046,11 +1341,14 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			onFront={() => reorder([single.id], "front")}
 			onBack={() => reorder([single.id], "back")}
 			onToggleLock={() => toggleLock([single.id])}
-			isDefault={elementIsDefault(single, schema)}
+			isDefault={elementIsDefault(single, schema, localDefaults)}
 			onDefaults={() => restoreElementDefaults(single.id)}
 			keptText={keptOnDefaults(single.type)}
 			knownColumns={knownColumns}
 			focus={focus}
+			outside={outside.has(single.id)}
+			onMoveInside={() => moveInside([single.id])}
+			keptInside={geometryNote?.id === single.id}
 		/>
 	) : selected.length > 1 ? (
 		<MultiInspector
@@ -1118,6 +1416,8 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 							anchor.current = id;
 							reveal([id]);
 						}}
+						outside={outside}
+						onMoveInside={moveInside}
 					/>
 				)}
 			</div>
@@ -1147,6 +1447,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 					/>
 					{dirty ? <span className="badge review">Unsaved</span> : templateId ? <span className="badge ok">Saved</span> : <span className="badge outline">New</span>}
 					{starter && <span className="dz-starter-note">Starter · saving makes your own copy</span>}
+					<GuideLink id="designer" title="Sheet designer" newTab />
 				</div>
 				<div className="topbar-actions">
 					{statusPill}
@@ -1191,6 +1492,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 				movable={movable.length}
 				resizable={matchTargets.length}
 				onGeometry={(id, patch, coalesce) => changeElement(id, patch, coalesce)}
+				keptInside={Boolean(geometryNote && selected.length === 1 && geometryNote.id === selected[0])}
 				onAlign={align}
 				onDistribute={distribute}
 				onMatch={matchSize}

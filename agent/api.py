@@ -11,6 +11,7 @@ import base64
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -106,15 +107,25 @@ class RunCache:
         signature = tuple(edits_part if part[0] == "edits.json" else part for part in before_signature)
         with self._lock:
             cached = self._entries.get(key)
+        carried: Dict[str, Any] = {}
         if cached:
             document, meta = cached[2]["document"], cached[2]["meta"]
+            # The handwriting state comes from the engine and handwriting layers
+            # (and the checkpoint, checked on use) only: an edit leaves it as it was.
+            if "handwriting" in cached[2] and self._same_layers(cached[0], signature):
+                carried["handwriting"] = cached[2]["handwriting"]
         else:
             try:
                 document, meta = runstore.load_template_meta(folder)
             except Exception:
                 document, meta = {}, None
-        bundle = {"sheets": sheets, "byIndex": {sheet["i"]: sheet for sheet in sheets}, "document": document, "meta": meta}
+        bundle = {"sheets": sheets, "byIndex": {sheet["i"]: sheet for sheet in sheets}, "document": document, "meta": meta, **carried}
         self._store(key, signature, summary, bundle)
+
+    @staticmethod
+    def _same_layers(first, second) -> bool:
+        """Two signatures agree on every file except edits.json."""
+        return [part for part in first if part[0] != "edits.json"] == [part for part in second if part[0] != "edits.json"]
 
     def invalidate(self, folder: Path) -> None:
         with self._lock:
@@ -122,14 +133,18 @@ class RunCache:
 
 
 def status_stats(sheets: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Counts the review screen shows (status chips, issue filters, edited)."""
+    """Counts the review screen shows (status chips, issue filters, edited).
+
+    ``issueCounts`` counts sheets, like the filtered list: a sheet with two
+    multiple-mark questions is one sheet under "Multiple marks".
+    """
     status_counts = {"ok": 0, "review": 0, "error": 0}
     issue_counts: Dict[str, int] = {}
     reviewed = 0
     for sheet in sheets:
         status_counts[sheet["status"]] = status_counts.get(sheet["status"], 0) + 1
-        for item in sheet.get("issues", []):
-            issue_counts[item.get("code", "")] = issue_counts.get(item.get("code", ""), 0) + 1
+        for code in {item.get("code", "") for item in sheet.get("issues", [])}:
+            issue_counts[code] = issue_counts.get(code, 0) + 1
         if sheet.get("edited") or sheet.get("verified"):
             reviewed += 1
     return {"statusCounts": status_counts, "issueCounts": issue_counts, "reviewedCount": reviewed}
@@ -522,6 +537,38 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "values": values if columns is None else {column: values.get(column, "") for column in columns},
         }
 
+    def handwriting_state(folder: Path, bundle: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """What the Results screen needs to offer handwriting reading; None without handwriting zones.
+
+        Worked out once per loaded run (the summary is asked for often): kept
+        with the run until handwriting.jsonl or sheets.jsonl change, or the
+        checkpoint does (a read that stopped part-way only wrote that).
+        """
+        cached = bundle.get("handwriting")
+        if cached is not None and cached[1] is None:
+            return None
+        try:
+            stat = (folder / ".crator" / runstore.HANDWRITING_CHECKPOINT).stat()
+            mark = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            mark = None
+        if cached is not None and cached[0] == mark:
+            return cached[1]
+        from src.generic.handwriting import gemini_zones, local_zones
+
+        gemini, offline = gemini_zones(bundle["meta"]), local_zones(bundle["meta"])
+        state = None
+        if gemini or offline:
+            progress = runstore.handwriting_progress(folder)
+            state = {
+                "zones": len(gemini) + len(offline),
+                "engines": [name for name, zones in (("local", offline), ("gemini", gemini)) if zones],
+                "read": progress["sheets"] > 0,
+                **progress,
+            }
+        bundle["handwriting"] = (mark, state)
+        return state
+
     @router.get("/runs")
     def list_runs():
         return {"runs": registry.list()}
@@ -602,6 +649,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "setColumns": role_columns(meta, "set") if meta else [],
             "infoColumns": role_columns(meta, "info") if meta else [],
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
+            # Read / retry / read again: which handwriting command the screen offers.
+            "handwriting": handwriting_state(folder, bundle),
             "files": files,
             "evaluation": evaluation,
         }
@@ -822,6 +871,15 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(500, f"The selected sheets could not be exported: {exc}") from None
         return {"ok": True, "count": len(ordered), "files": {"csv": written["csv"], "xlsx": written["xlsx"]}, "name": written["name"]}
 
+    def output_notes(written: Dict[str, Any]) -> Dict[str, Any]:
+        """The Access problem of a result-file rebuild, worded like the finished-run panel."""
+        reason = written.get("accessWarning")
+        if reason and any(code in reason for code in ("[WinError 5]", "[WinError 32]", "[Errno 13]")):
+            # The new database could not replace the old one (open in Access, or
+            # read-only): say so instead of the system message with two paths.
+            reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
+        return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
+
     @router.post("/runs/export")
     async def export_run(request: Request):
         body = await json_body(request)
@@ -833,7 +891,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             written = build_outputs(folder, formats=formats)
         except PermissionError:
             raise _error(409, "A result file is open in another program (Excel?). Close it and try again.") from None
-        return {"ok": True, "files": written}
+        return {"ok": True, "files": written, **output_notes(written)}
 
     @router.post("/runs/open-path")
     async def open_run_path(request: Request):
@@ -865,13 +923,24 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.post("/runs/handwriting")
     async def run_handwriting(request: Request):
-        """Read the handwriting zones (Gemini and offline) of an existing run (post-run enrichment)."""
+        """Read the handwriting zones (Gemini and offline) of an existing run (post-run enrichment).
+
+        Sheets already read without an error are skipped (the worker resumes
+        from handwriting.checkpoint.jsonl). ``again: true`` reads every sheet:
+        the checkpoint is moved aside (and handwriting.jsonl copied aside)
+        first and both are put back if the job fails or is cancelled;
+        handwriting.jsonl is only replaced when the job finishes, and a sheet
+        whose new reading failed keeps the values it had (``kept`` in the result).
+        """
         body = await json_body(request)
         folder = known_run(body.get("dir"))
+        again = body.get("again", False)
+        if not isinstance(again, bool):
+            raise _error(400, "again must be true or false.")
         summary = runstore.read_summary(folder)
         template_path = folder / ".crator" / "template" / "template.json"
         from src.generic.fields import compile_template
-        from src.generic.handwriting import gemini_zones, local_zones
+        from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, gemini_zones, keep_earlier_values, local_zones, read_rows
 
         try:
             meta = compile_template(json.loads(template_path.read_text(encoding="utf-8-sig"))).get("crator") or {}
@@ -901,36 +970,119 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "--resourceConfig", str(ctx.resource_path("templates", "config.json")),
         ]
 
+        record = folder / ".crator"
+        checkpoint = record / CHECKPOINT_FILE
+        set_aside = record / f"{CHECKPOINT_FILE}.previous"
+        final_aside = record / f"{FINAL_FILE}.previous"
+
+        def prepare_checkpoint() -> bool:
+            """Returns whether an earlier checkpoint was moved aside (``again``)."""
+            if again:
+                # The values read before: a sheet whose new reading fails keeps them.
+                if (record / FINAL_FILE).is_file():
+                    shutil.copyfile(record / FINAL_FILE, final_aside)
+                if checkpoint.is_file():
+                    try:
+                        os.replace(checkpoint, set_aside)
+                    except OSError:
+                        final_aside.unlink(missing_ok=True)
+                        raise
+                    return True
+                return False
+            if not checkpoint.is_file() and (record / FINAL_FILE).is_file():
+                # Handwriting read while processing keeps its checkpoint in a
+                # working folder: start from the rows already read, so only the
+                # sheets not read yet (or that failed) are read now.
+                shutil.copyfile(record / FINAL_FILE, checkpoint)
+            return False
+
+        def restore_checkpoint(moved: bool) -> None:
+            """``again`` failed or was cancelled: the checkpoint and handwriting.jsonl are as they were before."""
+            if not again:
+                return
+            try:
+                if moved:
+                    os.replace(set_aside, checkpoint)
+                else:
+                    checkpoint.unlink(missing_ok=True)
+            except OSError:
+                pass
+            try:
+                if final_aside.is_file():
+                    os.replace(final_aside, record / FINAL_FILE)
+            except OSError:
+                pass
+
         def work(job):
             env = os.environ.copy()
             env["GEMINI_API_KEY"] = api_key
-            log_path = folder / ".crator" / "handwriting.log"
-            with log_path.open("wb") as log:
-                process = subprocess.Popen(command, cwd=str(ctx.project_root), stdout=log, stderr=subprocess.STDOUT, env=env, **ctx.worker_popen_options)
-                jobs.attach_process(job.id, process)
-                while process.poll() is None:
-                    time.sleep(0.5)
-                    text = log_path.read_text(encoding="utf-8", errors="ignore") if log_path.exists() else ""
-                    matches = ctx.contact_progress_pattern.findall(text)
-                    if matches:
-                        last = matches[-1]
-                        job.progress(int(last[0]), int(last[1]), f"{last[2]} failed")
-                    if job.cancelled:
-                        ctx.terminate_tree(process)
-                        break
+            log_path = record / "handwriting.log"
+            moved = prepare_checkpoint()
+            try:
+                with log_path.open("wb") as log:
+                    process = subprocess.Popen(command, cwd=str(ctx.project_root), stdout=log, stderr=subprocess.STDOUT, env=env, **ctx.worker_popen_options)
+                    # Cancel stops the worker's offline-reader processes too (not only the worker).
+                    jobs.attach_process(job.id, process, terminate=ctx.terminate_tree)
+                    while process.poll() is None:
+                        time.sleep(0.5)
+                        text = log_path.read_text(encoding="utf-8", errors="ignore") if log_path.exists() else ""
+                        matches = ctx.contact_progress_pattern.findall(text)
+                        if matches:
+                            last = matches[-1]
+                            job.progress(int(last[0]), int(last[1]), f"{last[2]} failed")
+                        if job.cancelled:
+                            ctx.terminate_tree(process)
+                            break
+                if job.cancelled:
+                    try:
+                        process.wait(timeout=15)  # it must not write the checkpoint after it is put back
+                    except subprocess.TimeoutExpired:
+                        pass
+            except BaseException:
+                restore_checkpoint(moved)
+                raise
+            if process.returncode != 0:
+                # Stopped before the end: handwriting.jsonl was not replaced.
+                restore_checkpoint(moved)
+                if job.cancelled:
+                    return {"cancelled": True}
+                raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+            kept = 0
+            if again:
+                # Checkpoint rows first: a sheet's row in handwriting.jsonl (what
+                # the results showed) wins over an earlier attempt.
+                try:
+                    kept = keep_earlier_values(record, read_rows(set_aside) + read_rows(final_aside))
+                except Exception:
+                    restore_checkpoint(moved)  # as before the pass: nothing is lost
+                    raise
+                final_aside.unlink(missing_ok=True)
+            if moved:
+                set_aside.unlink(missing_ok=True)
             if job.cancelled:
                 return {"cancelled": True}
-            if process.returncode != 0:
-                raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
             cache.invalidate(folder)
-            from src.generic.export import build_outputs
+            from src.generic.export import build_outputs, result_stem
 
-            return {"files": build_outputs(folder, formats=formats)}
+            # Every result file the batch already has is rebuilt too (as "Save
+            # result files" does), so none is left without the handwriting.
+            stem = result_stem(folder)
+            present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
+            written = build_outputs(folder, formats=formats + present)
+            return {"files": written, "kept": kept, **output_notes(written)}
 
         try:
             return jobs.start("handwriting", work, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
         except RuntimeError as exc:
             raise _error(409, str(exc)) from None
+
+    @router.get("/runs/handwriting/job")
+    def running_handwriting_job(dir: str):
+        """The handwriting reading running for this folder (so the review screen can re-attach), or null."""
+        folder = known_run(dir)
+        key = f"hw:{folder}"
+        active = [job for job in jobs.list("handwriting") if job.get("key") == key and job["state"] in ("queued", "running")]
+        return {"job": active[-1] if active else None}
 
     # --------------------------------------------------------------------- jobs
 

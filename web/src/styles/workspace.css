@@ -490,7 +490,17 @@
 	color: var(--accent-text);
 }
 
-.ws-layer-toggle:hover {
+/* Read-only templates: the lock still shows on hover (with the reason), dimmed. */
+.ws-layer-toggle.disabled {
+	cursor: not-allowed;
+}
+
+.ws-layer:hover .ws-layer-toggle.disabled,
+.ws-layer-toggle.disabled.on {
+	opacity: 0.4;
+}
+
+.ws-layer-toggle:not(.disabled):hover {
 	background: var(--surface-3);
 	color: var(--text);
 }

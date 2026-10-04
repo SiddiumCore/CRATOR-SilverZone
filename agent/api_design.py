@@ -56,6 +56,14 @@ def _safe_filename(text: str, fallback: str = "sheet") -> str:
     return cleaned[:100] or fallback
 
 
+def _inline_disposition(filename: str, fallback: str) -> str:
+    """Header values must be Latin-1: an ASCII ``filename`` plus the real name as ``filename*`` (a Hindi sheet name)."""
+    from urllib.parse import quote
+
+    ascii_name = " ".join("".join(ch for ch in filename if 32 <= ord(ch) < 127 and ch not in '"\\').split()).strip(" -.")
+    return f"inline; filename=\"{ascii_name or fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+
+
 def build_design_router(ctx: SimpleNamespace) -> APIRouter:
     router = APIRouter(prefix="/api")
     library = ctx.library
@@ -237,7 +245,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         design = design_from(body)
         width = max(200, min(2400, int(body.get("width") or 900)))
         try:
-            image = await run_in_threadpool(lambda: render_page_png(design, width=width, asset_dir=assets_dir()))
+            # The exact preview shows what prints: no "LOGO" box where an image has no picture.
+            image = await run_in_threadpool(lambda: render_page_png(design, width=width, asset_dir=assets_dir(), placeholders=False))
         except DesignError as exc:
             raise _error(400, str(exc)) from None
         return Response(content=_png(image), media_type="image/png", headers={"Cache-Control": "no-store"})
@@ -250,12 +259,12 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         design = design_from(body)
         try:
-            data = await run_in_threadpool(lambda: render_pdf_bytes(design, asset_dir=assets_dir(), preview=True))
+            data = await run_in_threadpool(lambda: render_pdf_bytes(design, asset_dir=assets_dir(), preview=True, placeholders=False))
         except DesignError as exc:
             raise _error(400, str(exc)) from None
         name = _safe_filename(body.get("name") or design.get("name") or "sheet")
         return Response(content=data, media_type="application/pdf",
-                        headers={"Content-Disposition": f'inline; filename="{name}.pdf"', "Cache-Control": "no-store"})
+                        headers={"Content-Disposition": _inline_disposition(f"{name}.pdf", "sheet.pdf"), "Cache-Control": "no-store"})
 
     @router.post("/design/save")
     async def save(request: Request):
@@ -411,9 +420,12 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         row, _copy = pages[page]
         width = max(200, min(2000, int(body.get("width") or 820)))
         serial = serial_from(body)
+        # Blank sheets preview exactly as they print (codes and fields fed from a list stay empty);
+        # a list that is not uploaded yet shows sample values where its data will go.
+        sample = row is None and not body.get("blank")
         image = await run_in_threadpool(
-            lambda: render_page_png(document, width=width, row=row, asset_dir=folder, preview=row is None,
-                                    page_index=page, serial=serial, total_pages=len(pages))
+            lambda: render_page_png(document, width=width, row=row, asset_dir=folder, preview=sample,
+                                    page_index=page, serial=serial, total_pages=len(pages), placeholders=False)
         )
         return Response(content=_png(image), media_type="image/png", headers={"Cache-Control": "no-store"})
 

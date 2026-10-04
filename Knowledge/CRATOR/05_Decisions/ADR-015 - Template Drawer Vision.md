@@ -71,6 +71,13 @@ same sheet.
   - align/distribute/match size, copy/paste/duplicate, live inputs with one
     undo step per field;
   - "Use defaults" and a "Paper type / set" quick setup.
+  - Round 3: a block with several answers gets one column per answer
+    (`Choice_1`, `Choice_2`, like `src/drawer/bubbles.py`); renaming a block
+    renames columns derived from its name; Shift/Ctrl+click toggles while
+    Shift/Ctrl+drag moves (straight / without guides); new handwriting zones use
+    the offline reader when installed (`GET /api/drawer/capabilities`);
+    auto-detect continues the question numbering; built-in templates show every
+    panel read-only.
   - Keys:
 
     | Group | Keys |

@@ -1,5 +1,6 @@
-import { Component, ErrorInfo, ReactNode, useEffect, useRef, useState } from "react";
+import { Component, ErrorInfo, lazy, ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import {
+	BookOpen,
 	CaretDoubleLeft,
 	CaretDoubleRight,
 	ChartBar,
@@ -16,6 +17,7 @@ import { shutdownAgent } from "./api/agent";
 import { BASE } from "./api/http";
 import { getMeta } from "./api/platform";
 import { UpdaterControl } from "./components/Updater";
+import { guideChapterFor, guideHref, guideOpensInNewTab } from "./guide/GuideLink";
 import { navigate, useRoute } from "./lib/router";
 import { AppProvider, formatNumber, useApp } from "./lib/store";
 import { EvaluatePage } from "./pages/EvaluatePage";
@@ -31,7 +33,10 @@ const WINDOWS_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/down
 const MAC_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR-macOS-arm64.zip";
 const UI_BUILD_ID = "crator-generic-2026-10";
 
-type NavEntry = { key: string; label: string; icon: ReactNode };
+// The guide (chapters, search, screenshots) is its own chunk: it loads the first time it opens.
+const GuidePage = lazy(() => import("./guide/GuidePage").then((module) => ({ default: module.GuidePage })));
+
+type NavEntry = { key: string; label: string; icon: ReactNode; keys?: string };
 const PRIMARY_NAV: NavEntry[] = [
 	{ key: "process", label: "Process", icon: <Play size={18} /> },
 	{ key: "results", label: "Results", icon: <ListChecks size={18} /> },
@@ -39,6 +44,7 @@ const PRIMARY_NAV: NavEntry[] = [
 	{ key: "templates", label: "Templates", icon: <SquaresFour size={18} /> },
 ];
 const SECONDARY_NAV: NavEntry[] = [
+	{ key: "guide", label: "Guide", icon: <BookOpen size={18} />, keys: "F1" },
 	{ key: "tools", label: "Tools", icon: <Toolbox size={18} /> },
 	{ key: "settings", label: "Settings", icon: <Gear size={18} /> },
 ];
@@ -97,6 +103,30 @@ function Shell() {
 	const [agent, setAgent, everConnected] = useAgentHealth();
 	const [exited, setExited] = useState(false);
 	const page = route.path[0] ?? "process";
+	const routePath = useRef(route.path);
+	routePath.current = route.path;
+	const routeQuery = useRef(route.query);
+	routeQuery.current = route.query;
+
+	// F1 opens the guide at the chapter for this screen (never the browser's own help page).
+	// Capture phase: it works even where a screen stops key events from bubbling.
+	useEffect(() => {
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key !== "F1" || event.ctrlKey || event.metaKey || event.altKey) return;
+			event.preventDefault();
+			if (event.repeat) return;
+			const path = routePath.current;
+			if (path[0] === "guide") {
+				document.querySelector<HTMLInputElement>(".gd-search-input")?.focus();
+				return;
+			}
+			// Editors and the answer key keep their (possibly unsaved) work: the guide opens in a new tab.
+			if (guideOpensInNewTab(path, routeQuery.current)) window.open(guideHref(guideChapterFor(path)), "_blank", "noopener");
+			else window.location.hash = guideHref(guideChapterFor(path));
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, []);
 
 	// While reconnecting, the page behind the overlay must not take keys or clicks.
 	useEffect(() => {
@@ -150,10 +180,17 @@ function Shell() {
 			aria-current={page === entry.key ? "page" : undefined}
 			onClick={() => navigate(entry.key)}
 			data-tip={prefs.sidebarCollapsed ? entry.label : undefined}
+			data-tip-key={prefs.sidebarCollapsed ? entry.keys : undefined}
 			data-tip-side="right"
+			aria-keyshortcuts={entry.keys}
 		>
 			<span className="nav-icon">{entry.icon}</span>
 			<span className="nav-label">{entry.label}</span>
+			{entry.keys && (
+				<kbd className="nav-key" aria-hidden>
+					{entry.keys}
+				</kbd>
+			)}
 			{entry.key === "results" && reviewCount > 0 && (
 				<span className="nav-count" data-tip={`${formatNumber(reviewCount)} ${reviewCount === 1 ? "sheet needs" : "sheets need"} review`} data-tip-desc="In the most recent results." data-tip-side="right">
 					{formatNumber(reviewCount)}
@@ -179,6 +216,21 @@ function Shell() {
 			break;
 		case "settings":
 			content = <SettingsPage />;
+			break;
+		case "guide":
+			content = (
+				<Suspense
+					fallback={
+						<div className="page">
+							<div className="empty" role="status" aria-label="Loading the guide">
+								<span className="spinner" aria-hidden />
+							</div>
+						</div>
+					}
+				>
+					<GuidePage route={route} />
+				</Suspense>
+			);
 			break;
 		default:
 			content = <ProcessPage route={route} />;

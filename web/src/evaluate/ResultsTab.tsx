@@ -1,16 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowSquareOut, CaretLeft, CaretRight, ChartBar, FileCsv, FilePdf, FileXls, FolderOpen, MagnifyingGlass, X } from "@phosphor-icons/react";
-import { evalStudent, evalStudents, studentReviewHref, type EvalContext, type EvalItem, type EvalResult, type StudentDetail, type StudentRow } from "../api/evaluate";
-import { errorMessage } from "../api/http";
-import { openRunPath, type Job } from "../api/platform";
+import { evalStudent, evalStudents, openEvalOutput, studentReviewHref, type EvalContext, type EvalItem, type EvalResult, type StudentDetail, type StudentRow } from "../api/evaluate";
+import { ApiError, errorMessage } from "../api/http";
+import { pickFolder, type Job } from "../api/platform";
+import { href } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
-import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, ProgressBar, Spinner } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, PathPicker, ProgressBar, Spinner } from "../ui";
 import { DEFAULT_OUTPUTS, sameValue } from "./defaults";
 import { useRestoreDefaults } from "../components/defaults";
 import { HBars, Histogram, ItemMap, OptionShares, SectionBars } from "./charts";
 import { FLAG_TEXT, STUDENT_FLAG_TEXT, answerText, num, pct, questionLabel } from "./model";
 
 export type OutputOptions = { xlsx: boolean; csv: boolean; report: boolean; studentReports: boolean };
+
+export type StudentFilter = "" | "pass" | "fail" | "flagged";
+/** The Students list as the Evaluate URL keeps it: the open student, search, filter and page. */
+export type StudentsView = { student: number | null; q: string; filter: StudentFilter; offset: number };
+/**
+ * Connects the Students list to the Evaluate URL. `initial` is the list to
+ * restore (after a reload or Back), until `restored` says it was used; `write`
+ * updates the URL in place.
+ */
+export type StudentsViewLink = { initial: () => StudentsView | null; restored: () => void; write: (patch: Partial<StudentsView>) => void };
+
+/** Where grading saves its files: null = the results folder. */
+export type OutputFolder = { value: string | null; set: (dir: string | null) => void; resultsDir: string };
 
 export function ResultsTab({
 	context,
@@ -19,6 +33,8 @@ export function ResultsTab({
 	job,
 	outputs,
 	setOutputs,
+	folder,
+	studentsView,
 	onGrade,
 	onCancel,
 	canGrade,
@@ -30,6 +46,8 @@ export function ResultsTab({
 	job: Job | null;
 	outputs: OutputOptions;
 	setOutputs: (next: OutputOptions) => void;
+	folder: OutputFolder;
+	studentsView: StudentsViewLink;
 	onGrade: () => void;
 	onCancel: () => void;
 	canGrade: boolean;
@@ -71,16 +89,37 @@ export function ResultsTab({
 					<EmptyState icon={<ChartBar size={28} />} title="Not graded yet" actions={<Button variant="primary" onClick={onGrade} disabled={!canGrade}>Grade {formatNumber(context.sheets ?? 0)} sheets</Button>}>
 						{gradeBlocker ?? "Set up the answer key and marking, then grade. You get an Excel results file with ranks, an analysis PDF with charts, and this dashboard."}
 					</EmptyState>
-					<OutputChooser outputs={outputs} setOutputs={setOutputs} />
+					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} />
 				</Panel>
 			</div>
 		);
 	}
-	return <Dashboard context={context} result={result} outputs={outputs} setOutputs={setOutputs} onGrade={onGrade} canGrade={canGrade} />;
+	return <Dashboard context={context} result={result} outputs={outputs} setOutputs={setOutputs} folder={folder} studentsView={studentsView} onGrade={onGrade} canGrade={canGrade} />;
 }
 
-function OutputChooser({ outputs, setOutputs }: { outputs: OutputOptions; setOutputs: (next: OutputOptions) => void }) {
+/** Same folder (Windows paths: case and trailing slashes do not matter). */
+const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase() === b.replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase();
+
+function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder }) {
+	const { toast } = useApp();
 	const restoreDefaults = useRestoreDefaults();
+	const [picking, setPicking] = useState(false);
+	const choose = async () => {
+		setPicking(true);
+		try {
+			const response = await pickFolder("Choose where to save the grading files");
+			if (!response.path) return;
+			if (/[\\/]\.crator([\\/]|$)/i.test(response.path)) {
+				toast("error", "Choose another folder", "Files cannot be saved inside a .crator folder (CRATOR's own records).");
+				return;
+			}
+			folder.set(samePath(response.path, folder.resultsDir) ? null : response.path);
+		} catch (error) {
+			if (!(error instanceof ApiError && error.status === 400)) toast("error", "Could not choose a folder", errorMessage(error));
+		} finally {
+			setPicking(false);
+		}
+	};
 	return (
 		<div className="output-chooser">
 			<div className="output-chooser-head">
@@ -88,13 +127,20 @@ function OutputChooser({ outputs, setOutputs }: { outputs: OutputOptions; setOut
 				<DefaultsButton
 					onClick={() => {
 						const previous = outputs;
+						const previousFolder = folder.value;
 						restoreDefaults(
-							() => setOutputs({ ...DEFAULT_OUTPUTS }),
-							() => setOutputs(previous),
+							() => {
+								setOutputs({ ...DEFAULT_OUTPUTS });
+								folder.set(null);
+							},
+							() => {
+								setOutputs(previous);
+								folder.set(previousFolder);
+							},
 						);
 					}}
-					isDefault={sameValue(outputs, DEFAULT_OUTPUTS)}
-					what="the files to write"
+					isDefault={sameValue(outputs, DEFAULT_OUTPUTS) && !folder.value}
+					what="the files to write and their folder"
 				/>
 			</div>
 			<div className="row wrap" style={{ gap: 16 }}>
@@ -103,21 +149,29 @@ function OutputChooser({ outputs, setOutputs }: { outputs: OutputOptions; setOut
 				<BubbleCheck square checked={outputs.report} onChange={(report) => setOutputs({ ...outputs, report })} label="Analysis PDF" />
 				<BubbleCheck square checked={outputs.studentReports} onChange={(studentReports) => setOutputs({ ...outputs, studentReports })} label="Student report cards (PDF)" />
 			</div>
+			<div className="output-folder">
+				<span className="small strong">Save files in</span>
+				<PathPicker value={folder.value} placeholder="This results folder (default)" onPick={() => void choose()} onClear={() => folder.set(null)} buttonLabel="Change" loading={picking} />
+			</div>
 		</div>
 	);
 }
 
-function Dashboard({ context, result, outputs, setOutputs, onGrade, canGrade }: { context: EvalContext; result: EvalResult; outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; onGrade: () => void; canGrade: boolean }) {
+type OpenTarget = "xlsx" | "csv" | "pdf" | "studentPdf" | "folder";
+
+function Dashboard({ context, result, outputs, setOutputs, folder, studentsView, onGrade, canGrade }: { context: EvalContext; result: EvalResult; outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder; studentsView: StudentsViewLink; onGrade: () => void; canGrade: boolean }) {
 	const { toast } = useApp();
 	const summary = result.summary;
 	const stats = summary.stats;
 	const paths = result.last?.paths ?? {};
+	// Where the last grading saved its files (older records: the results folder).
+	const savedIn = result.last ? result.last.outputDir || context.dir : null;
 	const [selectedItem, setSelectedItem] = useState<string | null>(null);
-	const open = async (which: "xlsx" | "pdf" | "csv" | "folder", path?: string | null) => {
+	const open = async (which: OpenTarget) => {
 		try {
-			await openRunPath(context.dir, which, path ? { file: path.split(/[\\/]/).pop() } : {});
+			await openEvalOutput(context.dir, which);
 		} catch (error) {
-			toast("error", "Could not open the file", errorMessage(error));
+			toast("error", which === "folder" ? "Could not open the folder" : "Could not open the file", errorMessage(error));
 		}
 	};
 	const gradeItems = result.grades.bands.length
@@ -126,40 +180,56 @@ function Dashboard({ context, result, outputs, setOutputs, onGrade, canGrade }: 
 				...(result.grades.ungraded ? [{ label: "No grade", value: result.grades.ungraded, tone: "muted" }] : []),
 			]
 		: [];
-	const warnings = result.warnings.filter(Boolean);
+	// Every note the "Grading finished" toast counted: the scoring notes plus the
+	// grading record's (settings and file-writing problems such as a PDF that failed).
+	const warnings = Array.from(new Set([...result.warnings, ...(result.last?.warnings ?? [])].filter(Boolean)));
+	// Cronbach's alpha, or KR-20 when alpha cannot be computed.
+	const reliability = summary.reliability;
+	const coefficient = reliability?.alpha ?? reliability?.kr20 ?? null;
+	const reliabilityNote = coefficient === null ? "needs more students" : `${coefficient >= 0.8 ? "consistent test" : coefficient >= 0.6 ? "acceptable" : "low consistency"}${reliability?.alpha === null || reliability?.alpha === undefined ? " (KR-20)" : ""}`;
 	return (
 		<div className="page-inner wide">
 			<div className="files-bar">
-				<div className="col" style={{ gap: 2 }}>
+				<div className="col files-bar-info" style={{ gap: 2 }}>
 					<strong>Graded {result.last?.evaluatedAt ? formatDate(result.last.evaluatedAt) : ""}</strong>
 					<span className="small muted">
 						{formatNumber(summary.counts.evaluated)} of {formatNumber(summary.counts.sheets)} sheets scored · max {num(summary.maxMarks, 2)} marks
 					</span>
+					{savedIn && (
+						<span className="small muted files-bar-path" title={savedIn}>
+							<span>Saved in</span>
+							<span className="files-bar-dir">
+								<bdi dir="ltr">{savedIn}</bdi>
+							</span>
+						</span>
+					)}
 				</div>
 				<div className="row wrap">
 					{paths.xlsx && (
-						<Button size="sm" icon={<FileXls size={15} />} onClick={() => open("xlsx", paths.xlsx)}>
+						<Button size="sm" icon={<FileXls size={15} />} onClick={() => open("xlsx")}>
 							Excel
 						</Button>
 					)}
 					{paths.csv && (
-						<Button size="sm" icon={<FileCsv size={15} />} onClick={() => open("csv", paths.csv)}>
+						<Button size="sm" icon={<FileCsv size={15} />} onClick={() => open("csv")}>
 							CSV
 						</Button>
 					)}
 					{paths.pdf && (
-						<Button size="sm" icon={<FilePdf size={15} />} onClick={() => open("pdf", paths.pdf)}>
+						<Button size="sm" icon={<FilePdf size={15} />} onClick={() => open("pdf")}>
 							Analysis PDF
 						</Button>
 					)}
 					{paths.studentPdf && (
-						<Button size="sm" icon={<FilePdf size={15} />} onClick={() => open("pdf", paths.studentPdf)}>
+						<Button size="sm" icon={<FilePdf size={15} />} onClick={() => open("studentPdf")}>
 							Report cards
 						</Button>
 					)}
-					<IconButton label="Open results folder" onClick={() => open("folder")}>
-						<FolderOpen size={16} />
-					</IconButton>
+					{savedIn && (
+						<IconButton label="Open the folder with these files" onClick={() => open("folder")}>
+							<FolderOpen size={16} />
+						</IconButton>
+					)}
 				</div>
 			</div>
 
@@ -183,11 +253,7 @@ function Dashboard({ context, result, outputs, setOutputs, onGrade, canGrade }: 
 				) : (
 					<Kpi label="Spread (SD)" value={num(stats?.sd)} note={`middle half ${num(stats?.q1, 0)}–${num(stats?.q3, 0)}`} />
 				)}
-				<Kpi
-					label="Reliability"
-					value={summary.reliability?.alpha !== null && summary.reliability?.alpha !== undefined ? num(summary.reliability.alpha, 2) : "-"}
-					note={summary.reliability?.alpha !== null && summary.reliability?.alpha !== undefined ? (summary.reliability.alpha >= 0.8 ? "consistent test" : summary.reliability.alpha >= 0.6 ? "acceptable" : "low consistency") : "needs more students"}
-				/>
+				<Kpi label="Reliability" value={coefficient !== null ? num(coefficient, 2) : "-"} note={reliabilityNote} />
 			</div>
 
 			<div className="dash-grid">
@@ -210,11 +276,11 @@ function Dashboard({ context, result, outputs, setOutputs, onGrade, canGrade }: 
 			)}
 
 			<QuestionsPanel items={result.items} selected={selectedItem} onSelect={setSelectedItem} />
-			<StudentsPanel context={context} result={result} />
+			<StudentsPanel context={context} result={result} view={studentsView} />
 
 			<Panel title="Grade again" subtitle="Change the key or marking in the other tabs, then grade again. Files are overwritten.">
 				<div className="row between wrap" style={{ gap: 16 }}>
-					<OutputChooser outputs={outputs} setOutputs={setOutputs} />
+					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} />
 					<Button variant="primary" onClick={onGrade} disabled={!canGrade}>
 						Grade again
 					</Button>
@@ -357,11 +423,33 @@ function OptionStrip({ item }: { item: EvalItem }) {
 
 const STUDENT_PAGE = 100;
 
-function StudentsPanel({ context, result }: { context: EvalContext; result: EvalResult }) {
+/**
+ * Bring `node` to the top of its scrolling area. Unlike scrollIntoView, this
+ * scrolls only the nearest scrolling ancestor, so the app layout never moves.
+ */
+function scrollToTop(node: HTMLElement) {
+	let area = node.parentElement;
+	while (area && !/(auto|scroll)/.test(window.getComputedStyle(area).overflowY)) area = area.parentElement;
+	if (!area) return;
+	const scroller = area;
+	let placed = 0;
+	const place = () => {
+		scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
+		placed = scroller.scrollTop;
+	};
+	place();
+	// Charts above size themselves after the first layout and push the panel
+	// down: place it again once they settle, unless the user has scrolled.
+	for (const delay of [150, 500]) window.setTimeout(() => node.isConnected && Math.abs(scroller.scrollTop - placed) < 2 && place(), delay);
+}
+
+function StudentsPanel({ context, result, view }: { context: EvalContext; result: EvalResult; view: StudentsViewLink }) {
 	const { toast } = useApp();
-	const [query, setQuery] = useState("");
-	const [filter, setFilter] = useState<"" | "pass" | "fail" | "flagged">("");
-	const [offset, setOffset] = useState(0);
+	// After a reload or Back: the list as it was left, and the student that was open.
+	const [initial] = useState(view.initial);
+	const [query, setQuery] = useState(initial?.q ?? "");
+	const [filter, setFilter] = useState<StudentFilter>(initial?.filter ?? "");
+	const [offset, setOffset] = useState(initial?.offset ?? 0);
 	const [rows, setRows] = useState<StudentRow[]>([]);
 	const [total, setTotal] = useState(0);
 	const [columns, setColumns] = useState<string[]>([]);
@@ -369,18 +457,33 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 	const [loading, setLoading] = useState(false);
 	const [detail, setDetail] = useState<StudentDetail | null>(null);
 	const [opening, setOpening] = useState<number | null>(null);
-	useEffect(() => setOffset(0), [query, filter]);
+	const tableRef = useRef<HTMLDivElement>(null);
+	const scrollPending = useRef(Boolean(initial));
+	const reopenPending = useRef(initial?.student ?? null);
+	useEffect(() => view.restored(), [view]);
 	useEffect(() => {
 		let cancelled = false;
 		const timer = window.setTimeout(() => {
 			setLoading(true);
+			// The URL follows the list, so Back from Results returns to it.
+			view.write({ q: query, filter, offset });
 			evalStudents(context.dir, { offset, limit: STUDENT_PAGE, q: query, filter })
 				.then((response) => {
 					if (cancelled) return;
+					// A page from an older URL that no longer exists: back to the first page.
+					if (offset > 0 && offset >= response.total) {
+						setOffset(0);
+						return;
+					}
 					setRows(response.students);
 					setTotal(response.total);
 					setColumns(response.columns);
 					setSections(response.sections);
+					if (scrollPending.current) {
+						scrollPending.current = false;
+						const panel = tableRef.current?.closest<HTMLElement>(".students-panel");
+						if (panel) scrollToTop(panel);
+					}
 				})
 				.catch((error) => toast("error", "Students could not be loaded", errorMessage(error)))
 				.finally(() => !cancelled && setLoading(false));
@@ -389,30 +492,51 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 			cancelled = true;
 			window.clearTimeout(timer);
 		};
-	}, [context.dir, filter, offset, query, result, toast]);
-	const openDetail = async (row: StudentRow) => {
-		setOpening(row.index);
+	}, [context.dir, filter, offset, query, result, toast, view]);
+	const openDetail = async (index: number) => {
+		setOpening(index);
 		try {
-			setDetail(await evalStudent(context.dir, row.index));
+			setDetail(await evalStudent(context.dir, index));
+			view.write({ student: index });
 		} catch (error) {
 			toast("error", "Student details could not be loaded", errorMessage(error));
+			view.write({ student: null });
 		} finally {
 			setOpening(null);
 		}
 	};
+	useEffect(() => {
+		const index = reopenPending.current;
+		reopenPending.current = null;
+		if (index !== null) void openDetail(index);
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
+	const closeDetail = () => {
+		setDetail(null);
+		view.write({ student: null });
+	};
+	const changeQuery = (next: string) => {
+		setQuery(next);
+		setOffset(0);
+	};
+	const changeFilter = (next: StudentFilter) => {
+		setFilter(next);
+		setOffset(0);
+	};
+	const backHref = detail ? href("evaluate", { dir: context.dir, tab: "results", student: detail.index, sq: query, sf: filter, sp: offset || null }) : "";
 	const showSections = sections.length > 1;
 	return (
 		<Panel
+			className="students-panel"
 			title="Students"
 			subtitle={`${formatNumber(total)} shown · ranked by total`}
 			actions={
 				<div className="row wrap">
 					<div className="search-box" style={{ width: 220 }}>
 						<MagnifyingGlass size={15} />
-						<input className="input" placeholder="Search name, roll or file" value={query} onChange={(event) => setQuery(event.target.value)} />
+						<input className="input" placeholder="Search name, roll or file" value={query} onChange={(event) => changeQuery(event.target.value)} />
 					</div>
 					{(["", "pass", "fail", "flagged"] as const).map((key) => (
-						<button key={key || "all"} type="button" className="chip" aria-pressed={filter === key} onClick={() => setFilter(key)} disabled={(key === "pass" || key === "fail") && !result.summary.pass.enabled}>
+						<button key={key || "all"} type="button" className="chip" aria-pressed={filter === key} onClick={() => changeFilter(key)} disabled={(key === "pass" || key === "fail") && !result.summary.pass.enabled}>
 							{key === "" ? "All" : key === "pass" ? "Passed" : key === "fail" ? "Failed" : "Flagged"}
 						</button>
 					))}
@@ -420,7 +544,7 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 			}
 			bodyClass=""
 		>
-			<div className="students-table-wrap">
+			<div className="students-table-wrap" ref={tableRef}>
 				<table className="table students-table">
 					<thead>
 						<tr>
@@ -440,7 +564,7 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 					</thead>
 					<tbody>
 						{rows.map((row) => (
-							<tr key={row.index} className="clickable-row" onClick={() => openDetail(row)}>
+							<tr key={row.index} className="clickable-row" onClick={() => openDetail(row.index)}>
 								<td className="num strong">{row.rank ?? "-"}</td>
 								{columns.map((column) => (
 									<td key={column} className="truncate-cell" title={row.values[column]}>
@@ -482,17 +606,23 @@ function StudentsPanel({ context, result }: { context: EvalContext; result: Eval
 					</IconButton>
 				</div>
 			)}
-			<StudentDialog dir={context.dir} detail={detail} columns={columns} onClose={() => setDetail(null)} />
+			<StudentDialog dir={context.dir} detail={detail} columns={columns} backHref={backHref} onClose={closeDetail} />
 		</Panel>
 	);
 }
 
-function StudentDialog({ dir, detail, columns, onClose }: { dir: string; detail: StudentDetail | null; columns: string[]; onClose: () => void }) {
+/**
+ * One student's answers. Links into Results carry `back` (this Evaluate view
+ * with the student open) so Results can offer a way back; they do not close
+ * the dialog, so Back in the browser lands on the same view.
+ */
+function StudentDialog({ dir, detail, columns, backHref, onClose }: { dir: string; detail: StudentDetail | null; columns: string[]; backHref: string; onClose: () => void }) {
 	if (!detail) return null;
 	// Prefer a name, then a roll/ID-like column, for the dialog title.
 	const named = columns.find((column) => /name/i.test(column) && detail.values[column]);
 	const idLike = columns.find((column) => /roll|id\b|admission|reg|code|barcode|serial/i.test(column) && detail.values[column]);
 	const title = (named && detail.values[named]) || (idLike && detail.values[idLike]) || detail.file;
+	const back = { href: backHref, label: title };
 	const entries = Object.entries(detail.questions);
 	const counts = entries.reduce<Record<string, number>>((acc, [, q]) => ((acc[q.v] = (acc[q.v] ?? 0) + 1), acc), {});
 	return (
@@ -504,7 +634,7 @@ function StudentDialog({ dir, detail, columns, onClose }: { dir: string; detail:
 			description={[title !== detail.file ? detail.file : "", idLike && idLike !== named && title !== detail.values[idLike] ? detail.values[idLike] : "", detail.set ? `set ${detail.set}` : "", detail.rank ? `rank ${detail.rank}` : "unranked"].filter(Boolean).join(" · ")}
 			footer={
 				<>
-					<a className="btn" href={studentReviewHref(dir, detail.file)} onClick={onClose}>
+					<a className="btn" href={studentReviewHref(dir, detail.file, undefined, back)}>
 						<ArrowSquareOut size={15} /> Open the scan in Results
 					</a>
 					<Button variant="primary" onClick={onClose}>
@@ -540,9 +670,9 @@ function StudentDialog({ dir, detail, columns, onClose }: { dir: string; detail:
 							key={column}
 							role="listitem"
 							className={`verdict ${q.v}`}
-							href={studentReviewHref(dir, detail.file, column)}
-							onClick={onClose}
-							title={`Q${questionLabel(column)}: marked ${q.r || "nothing"}, key ${answerText(q.k ?? undefined) || "-"}, ${q.v} (${q.m > 0 ? "+" : ""}${q.m})`}
+							href={studentReviewHref(dir, detail.file, column, back)}
+							data-tip={`Question ${questionLabel(column)}`}
+							data-tip-desc={`Marked ${q.r || "nothing"}, key ${answerText(q.k ?? undefined) || "-"}: ${q.v} (${q.m > 0 ? "+" : ""}${q.m}). Click to open the scan at this question.`}
 						>
 							<span className="verdict-q num">{questionLabel(column)}</span>
 							<span className="verdict-r">{q.r || "–"}</span>

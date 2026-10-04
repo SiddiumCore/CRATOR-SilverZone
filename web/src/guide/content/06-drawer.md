@@ -1,0 +1,789 @@
+---
+id: drawer
+title: Template drawer
+icon: PencilRuler
+summary: Turn a scan or PDF of an existing answer sheet into a template - upload, alignment, every tool, field and zone option, auto-detect, testing, saving and a full worked example.
+keywords: [drawer, draw template, scanned sheet, scan, pdf, upload, alignment, markers, bubble block, field, zone, auto-detect, snap, tool, layers, properties, lock, smart guides, shortcuts, paper type, roll number, handwriting, icr, barcode, qr]
+---
+
+The template drawer turns a scan, photo or PDF of an answer sheet you already use into a template. You draw rough boxes over the bubbles and other areas; CRATOR finds the exact printed bubbles inside each box and builds the reading grid for you. No coordinates to type, no measuring.
+
+This chapter follows the order in which you work: upload, alignment, the workspace, drawing bubble blocks and zones, checking every option, testing and saving. A complete worked example is at the end: [Worked example](guide:drawer-example).
+
+## What the drawer is for {#drawer-overview}
+<!-- keywords: drawer purpose, when to draw, existing sheet, printed sheets -->
+
+Use the drawer when the answer sheets already exist on paper: sheets from a printer or publisher, an exam board's sheet, or a sheet from an older system. If you want to create and print a new sheet, use **Design a new template** instead (see [Creating a new template](guide:templates-new) and [Sheet designer](guide:designer-overview)).
+
+To start, open **Templates**, click **New template** and choose **Draw on a scanned template**. To change a template you drew earlier, use **Edit** in its **⋯** menu.
+
+The small **?** button beside the page title (on the upload page and in the drawer's top bar) opens the matching part of this guide in a new browser tab, so your drawing stays open. [[F1]] does the same for this chapter.
+
+## Step 1: upload a scan or PDF {#drawer-upload}
+<!-- keywords: upload, choose file, drop, scan, photo, pdf, which sheet, blank or filled -->
+
+The first page is titled **Draw on a scanned template**: "Upload a scan or photo of the answer sheet (blank or filled). CRATOR finds its alignment marks, then you draw boxes over the bubbles, barcodes and handwriting areas." The back arrow (**Back to templates**) returns to the Templates screen.
+
+1. Drop the file on the box ("Drop a sheet here") or click **Choose file**.
+2. CRATOR opens the file and immediately tries to align it with **Corner markers** (the default).
+3. To try another file, click **Choose another file**.
+
+A blank sheet or a filled one both work. A clean, flat, straight scan gives the best template. A filled sheet has one advantage: you can see right away that the grid lands on the marks.
+
+![The upload page after a sheet was uploaded and aligned](shot:drawer-upload)
+
+### Supported files and limits {#drawer-upload-limits}
+<!-- keywords: file types, formats, jpg, png, tiff, bmp, webp, pdf, size limit, megapixels, pages, dpi, sideways, rotated -->
+
+| Item | Limit or rule |
+|---|---|
+| File types | JPG, PNG, TIFF, BMP, WEBP or PDF (multi-page TIFF and PDF too). |
+| Best resolution | Scans at 150 to 300 dpi. |
+| File size | Up to 80 MB. |
+| Page size | Up to 80 megapixels per page. Scan at a lower resolution (200 to 300 dpi) if a page is larger. |
+| Pages | Up to 20 pages are loaded. With more you see "This file has N pages; only pages 1-20 were loaded." |
+| PDF | Each page is rendered at 200 dpi (very large pages at a lower dpi). Password-protected PDFs cannot be opened. |
+
+When a file has several pages, buttons **Page 1**, **Page 2** ... appear. Click the page that shows the answer sheet; CRATOR aligns that page.
+
+If a sheet was scanned turned on its side, CRATOR warns "The sheet looks turned on its side. Rotate the scan upright and upload it again." Rotate it in any image program first.
+
+## Step 2: choose how sheets are aligned {#drawer-alignment}
+<!-- keywords: alignment, align, alignment mode, corner markers, photo with markers, page edges, already aligned, none -->
+
+The **Alignment** panel ("How CRATOR lines up every scan with the template") decides how every future scan is straightened before reading. The choice is saved in the template and used for every sheet you process with it. Clicking another option re-aligns the sheet at once.
+
+| Option | Use it for | How it works |
+|---|---|---|
+| **Corner markers** | Flat scans of sheets with printed corner marks (squares, circles or targets), straight or rotated by a degree or two. The best choice whenever the sheet has corner marks. | Finds the four corner marks and maps the area between them to a fixed frame. |
+| **Photo with markers** | A phone photo of a sheet on a table. | Finds the paper first, then the corner marks inside it. |
+| **Page edges** | Photos of sheets without markers, on a darker plain background. | Uses the paper edge on the dark background. |
+| **Already aligned** | Scans that the scanner already crops exactly to the page. | No alignment; every scan is read as it is. |
+
+### Corner markers {#drawer-align-markers}
+<!-- keywords: corner markers, marks, targets, squares, circles, marker image -->
+
+CRATOR finds the four marks near the corners, then runs the real reading engine to make sure it finds exactly the same four marks. It keeps a clean picture of the marker style it found, so other scans of the same sheet are recognised reliably, not just this one. The aligned frame is 1240 px wide; its height follows the shape of the marker rectangle.
+
+If CRATOR can only use a copy cut from this one scan, it warns that the template may misread other sheets. Then try **Photo with markers** for a photo, or upload a flatter, straighter scan, and always test the template on a few sheets.
+
+### Photo with markers {#drawer-align-photo}
+<!-- keywords: phone photo, camera, mobile photo, photo on table -->
+
+For sheets photographed with a phone. Photograph the whole sheet with all four edges visible on a darker surface. At processing time both steps (find the paper, then the marks) run on every photo.
+
+### Page edges {#drawer-align-page}
+<!-- keywords: page edges, no markers, paper edge, crop page -->
+
+For sheets without corner marks, photographed or scanned on a dark background with all four edges visible. If the edges are not found you see "The page edges were not found. Photograph the sheet on a darker, plain background with all four edges visible, or use marker / no alignment."
+
+### Already aligned {#drawer-align-none}
+<!-- keywords: already aligned, no alignment, cropped scans, none -->
+
+Use only when every scan is cropped to exactly the same page area by the scanner. Nothing corrects a shifted or crooked scan, so a few pixels of shift can move the grid off the bubbles.
+
+### Checking the aligned frame {#drawer-align-check}
+<!-- keywords: aligned frame, preview, start drawing, check this before drawing, warning -->
+
+Two pictures appear side by side: **Uploaded** (your file) and **Aligned frame** with its size, for example "Aligned frame · 1240 × 1356 px". Check that the aligned picture is upright, straight and shows the area between the corner marks.
+
+- A yellow notice "Check this before drawing" means alignment worked but something deserves attention; read it.
+- If alignment failed, a notice explains why (for example "Could not find four corner markers (...)") and **Start drawing** stays disabled. Try another option or a better scan.
+
+Click **Start drawing** to open the workspace.
+
+## The workspace at a glance {#drawer-workspace}
+<!-- keywords: workspace, layout, tour, screen parts, panels, interface -->
+
+The drawer works like a desktop graphics program.
+
+![The drawer workspace: tool rail, options bar, sheet, status bar, properties and layers](shot:drawer-workspace)
+
+| Area | Where | What it holds |
+|---|---|---|
+| Top bar | Top | Back arrow, template name, Saved / Unsaved badge, problem or counts, guide link (**?**), **Undo**, **Redo**, **Auto-detect**, **Test**, **Save**. |
+| Options bar | Under the top bar | Hints and options for the current tool or selection; smart guides and keyboard shortcuts buttons on the right. |
+| Tool rail | Left | Every tool, grouped as Tools, Bubbles and Zones. |
+| Canvas | Middle | The sheet with your fields and zones drawn on it. |
+| Status bar | Under the canvas | Pointer position, counts or selection hints, zoom. |
+| Properties | Right, top | Settings of the selected item, or of the whole template when nothing is selected. |
+| Layers | Right, bottom | Every field and zone in reading order, with lock and hide toggles. |
+
+### Top bar {#drawer-topbar}
+<!-- keywords: top bar, back, saved, unsaved, badge, counts, red message -->
+
+| Element | Meaning |
+|---|---|
+| Back arrow (**Back to templates**) | Returns to the Templates screen. Asks first if there are unsaved changes. |
+| Name | The template name (change it in the template settings, see [Template settings](guide:drawer-template-settings)). |
+| **Unsaved** / **Saved** | Whether the template differs from what was last saved. A new drawing stays **Unsaved** until its first save. Built-in templates show **Built-in · read-only**. |
+| Red message | The template has a problem that must be fixed before testing or saving. Hover over it for the full text ("Fix this before saving"). See [What makes a template invalid](guide:drawer-validation). |
+| "50 questions · 53 columns" | Shown when the template is valid: how many questions it grades and how many columns it produces (for example "1 question · 1 column" for a single one). |
+| **?** (**Guide: Template drawer**) | Opens this chapter in a new browser tab ("Opens in a new tab, so your unsaved work here stays open."). |
+| **Undo** [[Ctrl+Z]], **Redo** [[Ctrl+Shift+Z]] | See [Undo and redo](guide:drawer-undo). |
+| **Auto-detect** | Finds bubble blocks, barcodes, QR codes and box rows and adds the ones not already drawn. See [Auto-detect](guide:drawer-autodetect). |
+| **Test** | Reads a few real sheets with the current drawing. Available when the template is valid. See [Testing the template on sheets](guide:drawer-test). |
+| **Save** [[Ctrl+S]] | Saves the template. Available when the template is valid. |
+
+### Tool rail {#drawer-tool-rail}
+<!-- keywords: tool rail, toolbar, tools panel, show tool names, hide names, collapse, expand, tooltip -->
+
+The rail on the left lists every tool in three groups: **Tools** (Select, Hand), **Bubbles** (eight kinds of bubble blocks) and **Zones** (five kinds of zones).
+
+- **Expanded** (the default): each row shows the icon, the name and the key, for example "Questions M".
+- **Collapsed**: icons only. Click the button at the bottom (**Hide names**, tooltip **Hide tool names**; when collapsed **Show tool names**) to switch. CRATOR remembers your choice.
+- Hover over a tool for about half a second and a tooltip shows its name, its key and one sentence about what it is for. Once a tooltip is showing, moving to the next tool shows its tooltip almost at once.
+
+The full list is in [Tools and their keys](guide:drawer-tools).
+
+![The collapsed tool rail with the tooltip of the Questions tool](shot:drawer-tool-rail)
+
+### Options bar {#drawer-options-bar}
+<!-- keywords: options bar, hints, x y w h, smart guides button, keyboard button -->
+
+The bar under the top bar changes with what you are doing:
+
+- **Nothing selected**: "Select" and a hint ("Click an item to select it · Shift+click to add · drag on empty space to select an area · Space+drag to move around").
+- **A drawing tool is active**: the tool name and "Drag a box over the area on the sheet." followed by the tool's description and "Esc to stop."
+- **Hand tool**: "Drag to move around the sheet. Ctrl+wheel to zoom. V for Select."
+- **One item selected**: its name, the number boxes **X**, **Y**, **W**, **H** (see [Exact position with numbers](guide:drawer-exact-position)), then **Lock in place**, **Hide on the page**, **Duplicate** and **Delete**.
+- **Several items selected**: "N selected", the six align buttons and two distribute buttons (see [Align, distribute and match size](guide:drawer-arrange)), then lock, hide, duplicate and delete.
+
+On the right, always: the magnet button (**Smart guides on** / **Smart guides off**, see [Smart guides](guide:drawer-smart-guides)) and the keyboard button (**Keyboard shortcuts**, [[?]]).
+
+### Canvas {#drawer-canvas}
+<!-- keywords: canvas, sheet, colours, dashed outline, frame, colors -->
+
+The sheet is shown with your items on top:
+
+- Bubble blocks show a dashed outline and a circle for every bubble. Colour shows the role: teal for questions, purple for student ID and answer-key set, blue for information fields.
+- Zones are rectangles with their name above them (and the value read on this sheet, for example "barcode_1: 0123456"). Barcode zones are blue, QR zones purple, ICR and handwriting zones green, image crops grey.
+- When the scan around the frame is shown, a dashed outline marks the marker frame. See [Zones outside the marker frame](guide:drawer-outside-frame).
+- Locked items look faded; hidden items are not drawn.
+
+### Status bar and zoom {#drawer-status-bar}
+<!-- keywords: status bar, position, coordinates, zoom percent, fit, 100% -->
+
+- Left: the pointer position in page pixels ("x 412  y 980 px"), or the frame size ("1240 × 1356 px") when the pointer is not over the canvas.
+- Middle: with nothing selected, "10 bubble blocks · 5 zones" (and "the dashed outline is the marker frame" when it is shown); with a selection, "2 selected · arrows nudge · Ctrl+D duplicate · Del delete" (plus how many are locked).
+- Right: **Zoom out** [[Ctrl+-]], the zoom percentage (click it for 100%, [[Shift+0]]), **Zoom in** [[Ctrl+=]] and **Fit the sheet** [[Ctrl+0]].
+
+### Properties and layers panels {#drawer-panels}
+<!-- keywords: properties panel, inspector, layers panel, right panel, resize panels, splitter -->
+
+The right column has **Properties** on top and **Layers** below. Drag the thin handle between them to give one more room (or focus it and use the up and down arrow keys); CRATOR remembers the height.
+
+What Properties shows depends on the selection:
+
+- nothing selected: the template settings, see [Template settings](guide:drawer-template-settings),
+- one bubble block: the field panel, see [The field panel](guide:drawer-field-panel),
+- one zone: the zone panel, see [Zones](guide:drawer-zones),
+- several items: arrange, lock, duplicate and delete them together, see [Align, distribute and match size](guide:drawer-arrange).
+
+## Tools and their keys {#drawer-tools}
+<!-- keywords: tools list, keys, shortcuts, V, H, M, R, N, D, C, X, U, F, B, Q, K, W, G -->
+
+Press the key (without [[Ctrl]]) or click the tool. A drawing tool stays active, so you can draw several boxes in a row; press [[Esc]] or [[V]] to go back to Select.
+
+| Tool | Key | What it is for |
+|---|---|---|
+| **Select** | [[V]] | Click to select, drag to move. Drag on empty space to select an area; Shift+click adds. |
+| **Hand** | [[H]] | Drag to move around the sheet. Hold [[Space]] for the hand while using any tool. |
+| **Questions** | [[M]] | Multiple-choice block: one row per question, options across (A B C D). |
+| **Roll / ID** | [[R]] | Digit columns 0-9, one digit per column, joined into one number (roll, registration). |
+| **Name grid** | [[N]] | Letter columns A-Z, one letter per column, joined into a name. |
+| **Date** | [[D]] | Digit columns for DD MM YYYY, joined into one date. |
+| **Choice** | [[C]] | One answer from custom options: gender, stream, paper type or set. |
+| **Matrix** | [[X]] | Matrix-match rows where several marks per row are allowed. |
+| **Numeric** | [[U]] | JEE-style numeric answer: digit columns joined into a number. |
+| **True / False** | [[F]] | Two options (T F) per question. |
+| **Barcode** | [[B]] | Area holding a barcode (Code 128, Code 39, EAN, ITF, Data Matrix, PDF417). Read on every sheet. |
+| **QR code** | [[Q]] | Area holding a QR code. Read on every sheet. |
+| **ICR boxes** | [[K]] | Row of boxes with one handwritten character each (mobile number, date). Read offline. |
+| **Handwriting** | [[W]] | Free handwriting (name, e-mail) read by Gemini or offline. |
+| **Image crop** | [[G]] | Save this area of every sheet as a picture (photo, signature). |
+
+The bubble and zone tools are disabled for read-only built-in templates.
+
+## Drawing bubble blocks {#drawer-draw-blocks}
+<!-- keywords: draw block, draw box, bubble block, drag rectangle, questions block, rough box -->
+
+1. Pick a bubble tool, for example **Questions** ([[M]]).
+2. Drag a box around one block of bubbles. Rough is fine: include all the bubbles, a little paper around them is no problem.
+3. Let go. The box shows a busy outline for a moment while CRATOR finds the printed bubbles, then the exact grid appears and the new block is selected.
+
+Draw one box per printed block. A sheet with five columns of ten questions needs five boxes, or use [Auto-detect](guide:drawer-autodetect).
+
+> [!NOTE]
+> Bubble blocks must lie inside the marker frame (the reading engine reads them there). If most of your box is outside it, CRATOR says "Bubble blocks go inside the marker frame - Draw them within the dashed outline. Barcodes, ICR boxes and handwriting may sit outside it." and nothing is added.
+
+### How snapping to the printed grid works {#drawer-snap-grid}
+<!-- keywords: snap, detect bubbles, printed grid, exact, check this block, bubbles not detected, default grid -->
+
+CRATOR looks for the printed bubble outlines inside your box, works out the rows, columns, spacing and bubble size, and fits the block exactly to them. The reading box of each bubble is made slightly larger than the printed circle (it grows into blank paper but never reaches a neighbour or a printed letter); that is intended, so a mark that strays over the outline still counts. Rows and columns that belong to the block but sit outside your box are not added, so include the whole block.
+
+- **"Check this block"**: detection was unsure. Compare the circles with the sheet and fix rows, columns or spacing if they do not line up.
+- **"Bubbles not detected"**: nothing bubble-like was found, so a default grid was placed in your box. Set rows, columns and spacing so the circles line up with the sheet, or try **Snap to bubbles** after moving the block over the printed bubbles.
+
+Default grids (rows × columns) when nothing is detected: Questions 10 × 4, True / False 10 × 2, Matrix 4 × 5, Numeric 10 × 5, Roll / ID 10 × 6, Name grid 26 × 15, Date 10 × 8, Choice 1 × 3.
+
+### Question numbering {#drawer-numbering}
+<!-- keywords: question numbers, numbering, Q1, start number, continue numbering, order of questions -->
+
+A new question block continues from the highest question number already on the template. The first block gets Q1-Q10, the next Q11-Q20 and so on, and the block is named "Questions 11-20". So draw question blocks in the order the questions are numbered on the paper (usually column by column, top to bottom).
+
+If a block got the wrong numbers, select it and change **Start** in the field panel (see [Output: column names, numbering and combining](guide:drawer-field-output)).
+
+## Field types {#drawer-field-types}
+<!-- keywords: field type, kind, questions, true false, integer, matrix, numeric, roll, id, name grid, date, single choice, custom grid -->
+
+Each bubble block has a type. The tool you draw with sets it, and you can change it later in **Type**. Changing the type applies that type's usual settings (role, values, combining) and keeps the position, size and grid.
+
+| Type (in **Type**) | Tool | Example | Each answer | Output |
+|---|---|---|---|---|
+| **Questions** | Questions [[M]] | 50 questions, options A B C D | a row | one column per question (`Q1` ... `Q50`) |
+| **True / False** | True / False [[F]] | 20 statements T F | a row | one column per question |
+| **Integer (0-9 per question)** | (Type list, or found by auto-detect) | each question answered with one digit 0-9 across | a row | one column per question |
+| **Matrix match** | Matrix [[X]] | 4 rows P Q R S T, several marks per row | a row | one column per row, for example `PR` |
+| **Numeric answer** | Numeric [[U]] | JEE numeric answer, 5 digit columns | a column of digits | one combined value, for example `12.75` |
+| **Roll / ID number** | Roll / ID [[R]] | 6-digit roll number grid | a column of digits 0-9 | one combined value, for example `204517` |
+| **Name grid** | Name grid [[N]] | 20 letter columns A-Z | a column of letters | one combined value, for example `ANITA SHARMA` |
+| **Date** | Date [[D]] | DD MM YYYY digit columns | a column of digits | one combined value, for example `12112025` |
+| **Single choice** | Choice [[C]] | gender M F, stream, paper type | a row or column | one column per answer, or one combined value |
+| **Custom grid** | (Type list, or found by auto-detect) | any other grid | a row or column | one column per answer |
+
+## The field panel {#drawer-field-panel}
+<!-- keywords: field panel, field properties, inspector, bubble block settings -->
+
+Select a bubble block to see its panel. The head shows the name, a summary (for example "Q1 to Q10" or "Roll No · 6 columns") and **Use defaults**. Below are these sections.
+
+![The field panel of a question block](shot:drawer-field-panel)
+
+### Name, type and Used as {#drawer-field-basics}
+<!-- keywords: field name, type, used as, role, question, student id, answer-key set, information -->
+
+- **Field name**: the block's name in the layers list. For a combined field it is also the column name. Changes apply as you type. For a block that is not combined, the column names are listed under **Output** (see [Output: column names, numbering and combining](guide:drawer-field-output)). Column names made from the field name follow a rename: renaming `Gender` to `Sex` turns `Gender_1`, `Gender_2` into `Sex_1`, `Sex_2`. Column names you typed yourself are kept. Question numbers (`Q1` ...) do not depend on the name.
+- **Type**: see [Field types](guide:drawer-field-types).
+- **Used as** (the role):
+
+| Used as | What CRATOR does with it | Example |
+|---|---|---|
+| **Question** | Counted in "N questions" and graded in Evaluate. | Q1-Q50 |
+| **Student ID** | Identifies the student in Results and Evaluate; Results search finds it; two sheets with the same ID are flagged for review (Results filter **Duplicate IDs**). | Roll number |
+| **Answer-key set** | Evaluate uses its value to pick the answer key (set AA, BB ...). | Paper type, booklet series |
+| **Information** | Saved as a column only. | Gender, stream, class |
+
+### Paper type / set quick setup {#drawer-paper-type}
+<!-- keywords: paper type, set, booklet, series, AA, BB, CC, DD, answer key set, quick setup, two columns, test paper type -->
+
+Many sheets have a paper type box where the student marks the same letter twice, once in each column: A A, B B, C C or D D. The button **Paper type / set (AA, BB …)** sets such a block up in one click. It appears on blocks with more than one row and column, at most 3 rows or columns on the short side and at most 30 bubbles, for types other than Roll / ID, Name grid, Date and Numeric, unless the block is already a combined answer-key set.
+
+One click sets:
+
+- **Type**: Single choice; **Used as**: Answer-key set,
+- each column read top to bottom (**Each answer is a**: Column, options down) with the values A, B, C ... (or across when the block is wider than tall),
+- **Combine into one value** on, so the columns are joined: B + B gives `BB`,
+- the name `Paper_Type`, unless the name already contains "paper", "set", "booklet" or "type".
+
+> [!EXAMPLE]
+> A test paper type box with two columns of A B C D: draw one box around both columns with **Choice** ([[C]]), then click **Paper type / set (AA, BB …)**. A student who marks B in both columns gets `BB` in the `Paper_Type` column, and Evaluate offers the sets AA, BB, CC and DD for the answer keys.
+
+![The Paper type / set (AA, BB …) button on a two-column paper type block](shot:drawer-paper-type)
+
+### Grid: rows, columns and direction {#drawer-field-grid}
+<!-- keywords: rows, columns, each answer is a, row options across, column options down, axis, direction -->
+
+- **Rows** (1 to 120) and **Columns** (1 to 60): the size of the grid.
+- **Each answer is a**: **Row (options across)** for question blocks where each row is one question with options A B C D side by side; **Column (options down)** for roll numbers, names and dates where each column is one digit or letter with the options below each other.
+- The line under it confirms the result, for example "10 rows × 4 bubbles" or "6 columns × 10 bubbles" ("1 row × 3 bubbles" for a single answer).
+
+When you change **Rows**, **Columns** or **Each answer is a** (and when **Snap to bubbles** finds a different grid), CRATOR keeps the values and column names in step: one value per bubble and one column name per answer. Column names made from the field name are made again (`Choice_1`, `Choice_2` ...); names you typed yourself are kept, and extra answers get free names made from the field name.
+
+### Bubble values {#drawer-field-values}
+<!-- keywords: values, options, A B C D, 0 to 9, presets, date format, DDMMYYYY -->
+
+The value each bubble stands for, in order:
+
+- Preset buttons for the current number of options, for example **A B C D**, **1 2 3 4** (4 options), **A B C D E**, **P Q R S T**, **1 to 5** (5 options), **T F**, **Y N** (2 options), **0 to 9** (10 options) and **A to Z** (26 options).
+- **Values**: type your own, separated with spaces or commas, one per bubble in order. Example for gender: `M F`; for streams: `PCB PCM`.
+- For a **Date** field, **Date format** offers **DDMMYYYY**, **DDMMYY**, **MMDDYYYY** and **YYYYMMDD**. Choosing one sets the number of columns and the allowed digits of each column (the first day digit is 0-3, the first month digit 0-1 ...).
+- Fields where each column has its own values (set by a date format or a signed numeric answer) say so; change the type to reset them.
+
+### Output: column names, numbering and combining {#drawer-field-output}
+<!-- keywords: output, column name, prefix, start, digits, padding, combine into one value, join, expected format, pattern, regex, decimal point -->
+
+What the block writes into the results:
+
+- Question blocks get numbered column names: **Prefix** (default `Q`), **Start** (the first number, 0 to 9999) and **Digits** (zero padding, 0 to 5). A preview shows the names, for example "Q1, Q2 … Q10"; with **Digits** 3 they become `Q001`, `Q002` ...
+- Other blocks that are not combined (for example a **Single choice** or **Custom grid** block) have **Column names** ("One per answer, separated by commas."), for example `Stream_IOS, Stream_IIO`. A new block gets one column per answer, named after the block: `Choice` when it has one answer, `Choice_1`, `Choice_2` ... when it has several. Type your own names to replace them.
+- **Combine into one value** (shown for blocks that are not questions and have more than one answer, except Roll / ID, Name grid, Date and Numeric, which are always combined): "Joins the columns into one column, e.g. paper type B + B gives BB." ("the rows" when each answer is a row). Turning it off gives one column per answer named like `Choice_1`, `Choice_2`.
+- **Column name** (combined blocks): the name of that one column ("All columns are joined into this one value." for Roll / ID, Name grid, Date and Numeric; "The answers are joined into this one value." for the others).
+- **Digits before the point** (Numeric answer only): where the printed decimal point is. The help says "3 = the point is printed after the third column. Leave blank for a whole number." Count the columns from the left; a sign column counts too. Example: sign, two digits, point, two digits: type `3` to get values like `+12.75`.
+- **Expected format (optional)**: a pattern the combined value must match, written as a regular expression ("A regular expression, e.g. ^\d{8}$ for an 8-digit roll number."). Example: `^\d{6}$` for a 6-digit roll number. Values that do not match are flagged for review (Results filter **Wrong format**).
+
+How combined values are written: an empty column inside the value appears as `?` (a space in a name), two marks in one column appear as `*`, and empty columns at the start or end are dropped. Example: a roll number with the third digit left empty reads `20?517` and is flagged for review (Results filter **Incomplete IDs**).
+
+### Several marks and blank answers {#drawer-field-flags}
+<!-- keywords: several marks allowed, multi, multiple marks, flag when left blank, required, blank answer -->
+
+- **Several marks allowed** (not shown for combined blocks): "Off: two marks in one answer are flagged for review." (Results filter **Multiple marks**). Turn it on for questions where more than one option may be right (Matrix match has it on by default). The value then holds every marked option, for example `AC`.
+- **Flag when left blank** (off by default): on means an unanswered question (or an empty combined value) sends the sheet to review (Results filter **Required blanks**). Use it for the roll number and paper type, not for questions students may skip.
+
+### Geometry {#drawer-field-geometry}
+<!-- keywords: geometry, x, y, bubble width, bubble height, column spacing, row spacing, position, size -->
+
+All in page pixels:
+
+| Setting | Meaning | Range |
+|---|---|---|
+| **X**, **Y** | Top-left corner of the first bubble's reading box. | 0 to 9999 |
+| **Bubble width**, **Bubble height** | Size of each bubble's reading box. | 3 to 200 |
+| **Column spacing**, **Row spacing** | Distance from one bubble's centre to the next, across and down. | 1 to 500, in steps of 0.5 |
+
+"Arrow keys nudge the selection by 1 px (Shift: 10 px)." These boxes are disabled while the block is locked.
+
+### Field buttons {#drawer-field-actions}
+<!-- keywords: snap to bubbles, redetect, lock, duplicate, delete field -->
+
+| Button | What it does |
+|---|---|
+| **Snap to bubbles** | Re-reads the printed bubbles under this block (with a small margin around it) and fits rows, columns and spacing to them. When the grid changes, the values and column names follow it, as with **Rows** and **Columns**. Use it after moving a block roughly into place. |
+| **Lock** / **Unlock** ([[Ctrl+/]]) | Keeps the block from moving, resizing or being deleted. See [Lock in place and hide](guide:drawer-lock-hide). |
+| **Duplicate** ([[Ctrl+D]]) | Adds a copy beside it. See [Copy, paste and duplicate](guide:drawer-copy-paste). |
+| **Delete** ([[Del]]) | Removes the block. Not available while locked. |
+
+## Zones {#drawer-zones}
+<!-- keywords: zone, zones, barcode, qr, icr, handwriting, image crop, zone panel -->
+
+Zones are rectangles read by something other than bubble reading. Select a zone to see its panel: the head shows the name, the kind and **Use defaults**.
+
+### Drawing a zone {#drawer-draw-zone}
+<!-- keywords: draw zone, zone name, automatic name, barcode_1, rename zone -->
+
+Pick a zone tool and drag a box over the area. New zones are named automatically by position: `barcode_1`, `barcode_2`, `qr_1`, `icr_1`, `handwriting_1`, `image_1`, counted left to right and top to bottom. The help under **Name** says "Named automatically by position (left to right, top to bottom). Type a name to keep it fixed." Type a meaningful name (it becomes the column name), for example `Mobile_No`.
+
+For barcode, QR and ICR zones CRATOR immediately reads the area on this sheet and fits the zone to the code or to the printed boxes. If no code is found you see "No code read here yet - That is fine for blank sheets. On filled sheets the code is read from each scan."
+
+Zone names must be unique, must not contain a dot, and can be up to 64 characters.
+
+### Barcode and QR code zones {#drawer-zone-codes}
+<!-- keywords: barcode, qr code, symbology, barcode type, code 128, code 39, read code, code not read -->
+
+- **Read on the reference sheet**: the value found on this scan, if any.
+- **Flag sheets where the code cannot be read** (on by default): a sheet whose code cannot be read is flagged for review (Results filter **Codes not read**). Turn it off for an optional code.
+- **Barcode type** (barcodes only): **Any common barcode** (default), **Any 1D barcode**, **Code 128**, **Code 39**, **Code 39 Extended**, **Code 93**, **Codabar**, **EAN-13**, **EAN-8**, **UPC-A**, **UPC-E**, **Interleaved 2 of 5**, **Data Matrix**, **PDF417** or **Aztec**. "Choosing the exact type is slightly faster and avoids misreads between similar symbologies."
+- **Read code**: reads the code in this zone on the reference sheet and fits the zone to it. Shows "Read: ..." or "Nothing to read here".
+
+### ICR boxes {#drawer-zone-icr}
+<!-- keywords: icr, boxes, handwritten digits, mobile number boxes, characters, detect boxes, comb -->
+
+For a row of printed boxes with one handwritten character in each (a mobile number, a date, a PIN code).
+
+- **Flag when left blank** (off by default): on means a row of boxes left empty sends the sheet to review (Results filter **Required blanks**). Use it for boxes that must be filled in, such as a mobile number every student has to write.
+- **Flag unclear handwriting for review**: see [Flag unclear handwriting for review](guide:drawer-flag-unclear).
+- **Boxes** (1 to 60): how many boxes the row has.
+- **Characters**: **Digits 0-9** (default), **Capital letters** or **Letters and digits**.
+- **Detect boxes**: finds the printed boxes in this zone and counts them.
+
+ICR is read offline on this computer, about 0.2 ms per character, so it never slows processing.
+
+### Handwriting zones {#drawer-zone-handwriting}
+<!-- keywords: handwriting, name box, email, gemini, offline, read with, kind of text, values in this box, hint -->
+
+For free handwriting: a name, an e-mail address, a phone number written on a line.
+
+**Read with**:
+
+- **Offline**: the free reader on this computer, and the default for a new handwriting zone (with **Kind of text** set to **Any text**). It reads about 20 ms per box, in separate processes so bubble reading keeps its speed; no key and no cost. Offline reading gives one value per box, in the column named after the zone, so draw one zone for each value (name, mobile, e-mail ...). **Offline** is unavailable while a Gemini zone has more than one value. **Kind of text** ("Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).") offers **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** and **Any text**. When you switch a zone to Offline that has no kind of text yet (for example one that was read with Gemini from the start), CRATOR picks a kind from the zone's name (a zone called `Mobile_No` gets digits, `Email` gets e-mail, `Student_Name` gets a name). Renaming a zone never changes its kind of text: set it yourself.
+- **Gemini (most accurate)**: needs a Gemini API key in Settings (see [Gemini API key](guide:settings-gemini)) and makes paid requests when handwriting is read. **Values in this box** lists the columns Gemini fills, each with a hint (for example `Parent_Name` with the hint "parent's name"). **Add value** adds another column from the same box; the bin button (**Remove value**) removes one.
+
+The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) does a new handwriting zone start on **Gemini** instead.
+
+Handwriting is read during processing only when handwriting reading is turned on in the Process screen (see [Handwriting](guide:process-handwriting)).
+
+### Image crop zones {#drawer-zone-image}
+<!-- keywords: image crop, photo, signature, save area as picture, crop -->
+
+The area is saved as a JPG picture for every sheet, in the results folder under `zone_images`, in a subfolder named after the zone. The zone's column holds the path of each picture. Use it for a photo box or a signature you want to keep.
+
+### Flag unclear handwriting for review {#drawer-flag-unclear}
+<!-- keywords: flag unclear handwriting, handwriting unclear, review, unsure reading -->
+
+ICR and handwriting zones have **Flag unclear handwriting for review** (on by default). On: when the reader is unsure about a value, the sheet is flagged for review (Results filter **Unclear handwriting**) so someone checks it. Off: "the text is still read and saved, but an unsure reading does not send the sheet to review." Turn it off for boxes that do not matter much (for example an optional e-mail) so they do not fill the review list.
+
+The offline reader flags a value only for unsure letters or digits. In a box read as **Name (letters)** or **Any text**, the spaces between words and a dot, apostrophe, comma or hyphen (as in *R. K. D'Souza-Rao*) never flag it on their own.
+
+### Zone position and buttons {#drawer-zone-position}
+<!-- keywords: zone position, x, y, width, height, lock zone, delete zone -->
+
+- **Position**: **X**, **Y**, **Width**, **Height** in page pixels (disabled while locked). "Zones are cut from the original scan, so they may also sit outside the marker frame."
+- **Read code** / **Detect boxes** (barcode, QR and ICR zones), **Lock** / **Unlock**, **Delete**.
+
+![The panel of a handwriting zone read offline](shot:drawer-zone-panel)
+
+## Zones outside the marker frame {#drawer-outside-frame}
+<!-- keywords: outside frame, outside markers, below markers, dashed frame, mobile box below, date boxes below, beyond markers -->
+
+Some sheets print boxes outside the corner markers, for example a mobile number and a date of examination below the bottom markers. When you upload a sheet, CRATOR keeps the scan around the frame too (up to half a page beyond each side), shows it in the drawer, and draws the marker frame as a dashed outline.
+
+- Zones (barcode, QR, ICR, handwriting, image) may be drawn, moved and resized anywhere in the shown scan, inside or outside the dashed outline. They are cut from the original scan of every sheet.
+- Bubble blocks must stay inside the dashed outline.
+- Auto-detect also finds codes and box rows outside the frame.
+
+Templates drawn before this was available, and templates without a scan around the frame, show only the frame.
+
+![ICR boxes for a mobile number and a date below the bottom markers](shot:drawer-outside-frame)
+
+## Auto-detect {#drawer-autodetect}
+<!-- keywords: auto-detect, autodetect, automatic, detect fields, find bubbles, magic wand -->
+
+**Auto-detect** in the top bar looks at the whole sheet and adds what it finds:
+
+- every regular bubble block, with rows, columns and spacing. Question blocks are numbered in reading order (column by column from left to right, top to bottom within each column; blocks that start on the same line read left to right), starting after the highest question number already on the template, so Q1 on an empty template and Q51 when Q1-Q50 are already drawn,
+- barcodes and QR codes it can decode,
+- rows of printed write-in boxes (as ICR zones), also outside the frame.
+
+It guesses each block's type from its shape and from the printed letters beside the bubbles. For example, 4 or 5 options across become Questions, 10 bubbles down each column become Roll / ID number, 26 down become Name grid, 10 options across become Integer, a single column of a few bubbles becomes Choice, and 2 options across become True / False. Check the type of every block: a roll number grid with 4 or 5 digit columns, or a paper type box with two columns, can look like a question block.
+
+What it skips:
+
+- anything that mostly overlaps a field or zone you already drew (those stay as they are),
+- handwriting areas and image areas: draw these yourself with [[W]] and [[G]],
+- a lone filled mark without a printed ring around it (for example a filled "Absent" bubble standing alone), and grids of letters in brackets such as "[A]", which it may miss.
+
+If the template already has items, CRATOR first asks "Add detected fields?" - "CRATOR adds every bubble block, barcode and QR code it finds that is not already covered by your fields and zones." Click **Detect and add**. Afterwards a message says, for example, "Found 10 bubble blocks and 5 zones" and how many were already on the sheet ("3 already on the sheet were left as they are."). Blocks that were skipped leave no gap in the numbering, and new blocks get names and columns that no other item uses (a second choice block becomes "Choice 2"). Then check names, types and question numbers in the layers list.
+
+Auto-detect is unavailable for read-only built-in templates and for templates without a reference image.
+
+## Template settings {#drawer-template-settings}
+<!-- keywords: template settings, template name, description, reading, unclear-mark sensitivity, frame size, nothing selected -->
+
+With the Select tool, click empty space on the sheet (or press [[Esc]] until nothing is selected) to see the **Template** panel ("Select an item on the sheet or in the layers to edit it."):
+
+- **Template name**: shown on the card in the Templates screen. A new drawing is named after the uploaded file. When you save a new template whose name another template already uses, CRATOR adds " (2)" (then " (3)" ...).
+- **Description**: a note for yourself and for search on the Templates screen.
+- **Reading**: the frame size and alignment, for example "Frame 1240 × 1356 px · aligned by corner markers (ratio 21.74)" (the ratio is a technical value used to find the markers).
+- **Unclear-mark sensitivity** (0 to 40, default 8): marks closer than this to the darkness threshold are flagged for review. Higher = more cautious. The same value can be tuned while testing, see [Flag sensitivity](guide:templates-flag-sensitivity).
+
+For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
+
+## Use defaults {#drawer-use-defaults}
+<!-- keywords: use defaults, reset, restore defaults, default settings -->
+
+Each panel has a **Use defaults** button. It is greyed out ("Already using the defaults") when nothing differs. On a read-only built-in template it is always greyed out, and its tooltip gives the reason: "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen."
+
+| Panel | What it resets | What it keeps |
+|---|---|---|
+| Field | Used as, Several marks allowed, Flag when left blank (off), Expected format (cleared), combining as the type sets it, and the values (for example A B C D) | Type, position, size, rows, columns and names |
+| Zone | Flag sheets where the code cannot be read (on for barcode and QR), Flag when left blank (off, ICR boxes), Barcode type (Any common barcode), Characters (Digits 0-9), Flag unclear handwriting for review (on), Read with (**Offline** with **Kind of text** **Any text**, the same as a new zone) and one value named after the zone | Position, size, name and number of boxes |
+| Template, Reading | Unclear-mark sensitivity back to 8 | Everything else |
+
+The reset is one step in the undo history: [[Ctrl+Z]] brings the old settings back.
+
+> [!NOTE]
+> On a handwriting zone, **Use defaults** puts back what a new zone gets: **Offline** with **Any text**. So on a normal installation it never switches a zone to paid Gemini reading. On a computer without the offline reader, the default (and what **Use defaults** sets) is **Gemini**.
+
+## Selecting items {#drawer-select}
+<!-- keywords: select, selection, click, shift click, ctrl click, marquee, drag select, select all, deselect -->
+
+With the **Select** tool ([[V]]):
+
+| Action | Result |
+|---|---|
+| Click an item | Selects it. |
+| [[Shift]]+click or [[Ctrl]]+click an item | Adds it to the selection, or removes it. |
+| [[Shift]]+drag or [[Ctrl]]+drag an item | Moves the selection, with the item added to it first: [[Shift]] keeps the move straight across or down, [[Ctrl]] moves without snapping to smart guides. See [Moving and resizing](guide:drawer-move-resize). |
+| Drag on empty space | Draws a selection box and selects every item it touches (except locked and hidden items). |
+| [[Shift]]+drag or [[Ctrl]]+drag on empty space | Adds the touched items to the selection. |
+| Click empty space | Clears the selection. |
+| Click one item of a selected group (without dragging) | Selects just that item. |
+| [[Ctrl+A]] | Selects all items except locked and hidden ones. |
+| [[Esc]] | Back to Select if a drawing tool is active, otherwise clears the selection. |
+
+You can also select in the layers list, see [The layers list](guide:drawer-layers). Locked items cannot be clicked on the sheet; select them in the layers list.
+
+## Moving and resizing {#drawer-move-resize}
+<!-- keywords: move, drag, resize, handles, nudge, arrow keys, straight line, shift drag -->
+
+- **Move**: drag a selected item. Dragging any item of a selection moves the whole selection; locked items in it stay where they are. Dragging an item that is not selected selects it and moves it alone.
+- **Move straight**: hold [[Shift]] to keep the move horizontal or vertical.
+- **Move without smart guides**: hold [[Ctrl]] (see [Smart guides](guide:drawer-smart-guides)).
+- **Nudge**: arrow keys move the selection 1 px, [[Shift]]+arrow keys 10 px.
+- **Resize**: when one unlocked item is selected, eight square handles appear around it. Drag a handle. For a bubble block, resizing changes the spacing between bubbles (rows, columns and bubble size stay the same); for a zone it changes the rectangle.
+
+Bubble blocks cannot be moved or resized beyond the marker frame; zones cannot go beyond the shown scan (half a page around the frame at most).
+
+> [!TIP]
+> [[Shift]] and [[Ctrl]] work whether you press them before or during the drag. On an item, a click with [[Shift]] or [[Ctrl]] held (the pointer moves less than about 3 screen pixels) adds the item to the selection or removes it; a drag with the key held moves the selection, and an item that was not selected joins it first.
+
+### Smart guides {#drawer-smart-guides}
+<!-- keywords: smart guides, snapping, magnet, guide lines, align while dragging, move freely, ctrl -->
+
+While you move, resize or draw, edges and centres snap to the edges and centres of other visible items and of the frame, and a guide line shows what they lined up with. To move freely for a moment, hold [[Ctrl]] while dragging. To turn smart guides off, click the magnet button at the right of the options bar (**Smart guides on** / **Smart guides off**); CRATOR remembers the setting.
+
+### Exact position with numbers {#drawer-exact-position}
+<!-- keywords: x y w h, exact position, type coordinates, pixel position, options bar numbers -->
+
+With one item selected, the options bar shows **X** (Left edge), **Y** (Top edge), **W** (Width) and **H** (Height) in page pixels. Type a value and press [[Enter]] (or click elsewhere); [[Esc]] puts the old value back; the up and down arrow keys change the value by 1 ([[Shift]]: 10). For a bubble block, **W** and **H** change the spacing between bubbles, like resizing.
+
+## Align, distribute and match size {#drawer-arrange}
+<!-- keywords: align, align left, align top, distribute, equal spacing, match width, match height, arrange -->
+
+Select two or more items. The options bar and the **N items selected** panel offer:
+
+| Command | Key | What it does |
+|---|---|---|
+| **Align left edges** | [[Alt+A]] | Moves the items so their left edges line up with the leftmost edge of the selection. |
+| **Align horizontal centres** | [[Alt+H]] | Lines up their centres on one vertical line (the centre of the selection). |
+| **Align right edges** | [[Alt+D]] | Lines up the right edges with the rightmost edge. |
+| **Align top edges** | [[Alt+W]] | Lines up the top edges with the topmost edge. |
+| **Align vertical centres** | [[Alt+V]] | Lines up their centres on one horizontal line. |
+| **Align bottom edges** | [[Alt+S]] | Lines up the bottom edges with the lowest edge. |
+| **Distribute horizontally** | [[Alt+Shift+H]] | Equal gaps between the items, left to right (three or more). |
+| **Distribute vertically** | [[Alt+Shift+V]] | Equal gaps between the items, top to bottom (three or more). |
+| **Match widths** | (panel only) | Gives every item the width of the first one selected. |
+| **Match heights** | (panel only) | Gives every item the height of the first one selected. |
+
+Locked items are not moved ("N locked items stay in place"). Matching the size of bubble blocks changes their spacing, like resizing. The panel also has **Lock all** / **Unlock all**, **Duplicate** and **Delete** (which says how many unlocked items it will delete). The Alt keys work on every keyboard layout.
+
+![Five question blocks selected, with the align commands](shot:drawer-arrange)
+
+## Copy, paste and duplicate {#drawer-copy-paste}
+<!-- keywords: copy, paste, duplicate, ctrl+c, ctrl+v, ctrl+d, clone -->
+
+- [[Ctrl+C]] copies the selected items, [[Ctrl+V]] pastes copies, [[Ctrl+D]] (or **Duplicate**) copies and pastes in one step.
+- Copies are placed beside the originals: to the right if there is room, otherwise below. Each further paste of the same copy lands one step further along (the second paste twice as far, the third three times as far, or diagonally when there is no room), so repeated pastes never pile up on top of each other. [[Ctrl+D]] copies the current selection, which is the new copy after a duplicate, so pressing it again keeps stepping along too.
+- Copied question blocks get the next free question numbers and a matching name, for example a copy of "Questions 41-50" on a 50-question template becomes "Questions 51-60" with Q51-Q60.
+- Other copies get " copy" added to the name (zones get "_copy", automatically named zones are simply renumbered). Copies are never locked.
+- The copy is kept only inside this drawer while it is open; it cannot be pasted into another template or another program.
+
+## Lock in place and hide {#drawer-lock-hide}
+<!-- keywords: lock, unlock, lock in place, ctrl+/, hide, show, eye, show all, click through -->
+
+**Lock in place** ([[Ctrl+/]], the lock button in the options bar, the field or zone panel, or the layers list) keeps an item from being moved, resized or deleted by accident. A locked item:
+
+- looks faded, and clicks on the sheet pass through it to the items beneath, so you can work on a zone that lies over a locked block,
+- is skipped by the selection box and by [[Ctrl+A]], and arrow keys do not move it,
+- can still be selected in the layers list; its panel says "Locked in place: it cannot be moved, resized or deleted." with an **Unlock** button. Name, type and values can still be changed,
+- stays locked after saving and when you open the template again.
+
+Pressing [[Del]] on locked items says "This item is locked - Unlock first to delete (Ctrl+/)." When a selection mixes locked and unlocked items, only the unlocked ones are deleted.
+
+**Hide on the page** (the eye button in the options bar or the layers list) hides an item from the sheet while you edit, for example to see the printed sheet under a block. "Only while editing: hidden items are still read and saved." Hidden items are not snapped to and not selected by the selection box or [[Ctrl+A]]. **Show all** at the top of the layers list shows everything again. Hiding is forgotten when you leave the drawer.
+
+## The layers list {#drawer-layers}
+<!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item -->
+
+The **Layers** panel lists every field and zone (with the count beside the title) in reading order: top to bottom, then left to right. Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
+
+| Action | Result |
+|---|---|
+| Click a row | Selects the item. |
+| [[Shift]]+click a row | Selects every row between the last clicked row and this one. |
+| [[Ctrl]]+click a row | Adds the item to the selection, or removes it. |
+| Double-click a row | Zooms the sheet to the item. |
+| Hover over a row | Highlights the item on the sheet. |
+| Lock toggle | Locks or unlocks the item. |
+| Eye toggle | Hides or shows the item on the page. |
+
+When you select an item on the sheet, the list scrolls to its row. An empty list says "Pick a tool on the left and drag a box over the sheet, or use Auto-detect."
+
+![The layers list with one locked and one hidden item](shot:drawer-layers)
+
+## Undo and redo {#drawer-undo}
+<!-- keywords: undo, redo, ctrl+z, ctrl+y, history, mistake -->
+
+- **Undo**: [[Ctrl+Z]] or the curved left arrow in the top bar.
+- **Redo**: [[Ctrl+Shift+Z]], [[Ctrl+Y]] or the curved right arrow.
+
+Every change is one step, up to about 100 steps. Typing in one box without long pauses counts as one step, and so do quick arrow-key nudges of the same items. A click that changes nothing is not a step. Undoing back to the last saved state shows **Saved** again. The history is cleared when you leave the drawer, and once more at the first save of a new drawing.
+
+## Zoom and moving around the sheet {#drawer-zoom}
+<!-- keywords: zoom, pan, scroll, mouse wheel, ctrl wheel, space drag, fit, 100%, actual size, move around -->
+
+| Action | How |
+|---|---|
+| Scroll up and down | Mouse wheel |
+| Scroll sideways | [[Shift]]+mouse wheel |
+| Zoom at the pointer | [[Ctrl]]+mouse wheel, or pinch on a trackpad |
+| Zoom in / out | [[Ctrl+=]] / [[Ctrl+-]] (25% steps), or the buttons in the status bar |
+| Fit the sheet | [[Ctrl+0]]: the whole frame and the scan around it |
+| Actual size (100%) | [[Shift+0]] or [[Ctrl+1]], or click the percentage |
+| Drag the sheet | Hold [[Space]] and drag, drag with the middle mouse button, or use the **Hand** tool ([[H]]) |
+| Zoom to one item | Double-click its row in the layers list |
+
+Zoom ranges from 5% to 800%.
+
+## Testing the template on sheets {#drawer-test}
+<!-- keywords: test, test in drawer, sample sheets, check before saving -->
+
+Click **Test** in the top bar (available when the template is valid). The test dialog reads a few real sheets with your current drawing, saved or not, exactly as a full run would. How to use it is described in [Testing a template on sample sheets](guide:templates-test).
+
+In the drawer the dialog has no **Calibrate** bar. To calibrate, save the template and use **Test on sample sheets** from the Templates screen or the test on the Process screen.
+
+> [!TIP]
+> Test with filled sheets from the real batch, not only the sheet you drew on. A template that reads its own scan perfectly can still be off on sheets from another scanner.
+
+## Saving {#drawer-save}
+<!-- keywords: save, ctrl+s, save template, template saved, not saved -->
+
+Click **Save** or press [[Ctrl+S]] (it works even while you are typing in a box). Save is available when the template is valid and not read-only.
+
+- The first save of a new drawing creates the template in My templates (badge **Drawn**) and shows "Template saved". From then on you are editing that template; the undo history starts fresh at that point.
+- Before saving, CRATOR checks the template with the real reading engine, so a saved template always runs. If the check fails you see "Not saved" with the reason, and nothing is changed.
+- Automatically named zones are renumbered by position when you save.
+- The output columns follow the order in which the bubble blocks were added, followed by the zones.
+
+Nothing is saved until you click **Save**. The uploaded scan of a new drawing is kept for three days; after that (when CRATOR restarts) saving a drawing that was never saved shows "This draft has expired. Upload the sheet again."
+
+### Unsaved changes and leaving the drawer {#drawer-unsaved}
+<!-- keywords: unsaved, leave without saving, lose changes, close, back, stay -->
+
+The badge next to the name shows **Unsaved** while the drawing differs from the last save, and **Saved** otherwise. If you leave with unsaved work, with the back arrow, the sidebar or the browser's back button, CRATOR asks "Leave without saving? - Your changes to this template will be lost." Click **Stay** to go back, or **Leave** to discard the changes. Closing the window also asks first.
+
+### What makes a template invalid {#drawer-validation}
+<!-- keywords: invalid, red message, error, fix this before saving, labels used twice, used twice, outside the page -->
+
+CRATOR checks the template while you work. While it has a problem, the red message in the top bar says what is wrong, and **Test** and **Save** are disabled. Common messages:
+
+| Message | Fix |
+|---|---|
+| Output column '...' is used twice; rename one field or zone | Two fields or zones produce a column with the same name. Rename one. |
+| Bubble labels used twice: Q11, Q12 ... | Two question blocks use the same numbers. Change **Start** of one block. |
+| Field '...': 3 labels given for 2 fields | You typed a different number of **Column names** than the block has answers. Give exactly one name per answer, separated by commas. (Rows, Columns and Snap to bubbles keep the names in step by themselves.) |
+| Field '...' has 5 values but only 4 bubbles per field | More values than bubbles. Fix **Values** or the grid. |
+| Field '...' extends outside the page | A bubble block reaches beyond the frame. Move it or make it smaller. |
+| Zone '...' extends too far outside the page | A zone reaches more than half a page beyond the frame. |
+| ... label '...' must not contain '.' | Remove the dot from the name. |
+| '...' validation pattern is invalid | Fix **Expected format**. |
+| Zone '...' is read offline, which reads one value per box ... | An offline handwriting zone has several values. Draw one zone per value, or read it with Gemini. |
+
+## Editing an existing template {#drawer-edit-existing}
+<!-- keywords: edit template, open template, reference image, no reference image, built-in read-only -->
+
+Open **Templates**, click **⋯** on the card and choose **Edit**. The drawer opens with the template's saved picture of the sheet (and the scan around the frame, when it has one). Everything in this chapter applies; the template keeps its alignment.
+
+- Built-in templates open read-only (**Built-in · read-only**): you can look, select, hide items while you look, and test, but not change anything. Every panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." and all its controls are greyed out, including **Use defaults** and the lock toggles in the layers list (their tooltip gives the same reason); the drawing tools, **Auto-detect** and **Save** are greyed out too, and the hint about nudging with the arrow keys is not shown. Use **Copy and edit** on the Templates screen instead: CRATOR asks first ("Built-in templates are read-only" - **Make a copy and edit**), then opens an editable copy named like `Name (copy)` (a second copy is `Name (copy 2)`).
+- A template without a reference image (for example one imported from an older program) shows "This template has no reference image - Fields can still be edited numerically in the panel on the right." Select items in the layers list and use the number boxes. Auto-detect is not available.
+
+## Keyboard shortcuts {#drawer-shortcuts}
+<!-- keywords: keyboard shortcuts, keys, hotkeys, shortcut list, question mark, ? -->
+
+Press [[?]] or click the keyboard button in the options bar to open the **Keyboard shortcuts** sheet ("Press ? any time to open this list."). Shortcuts do not work while you type in a box (except [[Ctrl+S]]) or while a dialog is open. [[F1]] opens this chapter of the guide in a new browser tab, so your drawing stays open. All of CRATOR's shortcuts are collected in [Keyboard shortcuts](guide:shortcuts-drawer-tools).
+
+![The keyboard shortcuts sheet](shot:drawer-shortcuts)
+
+| Group | Keys |
+|---|---|
+| Tools | [[V]] Select, [[H]] Hand (or hold [[Space]]), [[M]] Questions, [[R]] Roll / ID, [[N]] Name grid, [[D]] Date, [[C]] Choice, [[X]] Matrix, [[U]] Numeric, [[F]] True / False, [[B]] Barcode, [[Q]] QR code, [[K]] ICR boxes, [[W]] Handwriting, [[G]] Image crop, [[Esc]] back to Select or clear the selection |
+| Selection | [[Shift]]+click or [[Ctrl]]+click add or remove, drag on empty space to select an area, [[Ctrl+A]] select all (except locked and hidden), arrow keys nudge 1 px, [[Shift]]+arrow keys nudge 10 px, [[Shift]]+drag moves straight across or down, [[Ctrl]]+drag moves without snapping to guides |
+| Edit | [[Ctrl+Z]] undo, [[Ctrl+Shift+Z]] or [[Ctrl+Y]] redo, [[Ctrl+C]] copy, [[Ctrl+V]] paste, [[Ctrl+D]] duplicate, [[Del]] delete, [[Ctrl+/]] lock or unlock, [[Ctrl+S]] save |
+| Arrange | [[Alt+A]] [[Alt+H]] [[Alt+D]] align left, centre, right; [[Alt+W]] [[Alt+V]] [[Alt+S]] align top, middle, bottom; [[Alt+Shift+H]] [[Alt+Shift+V]] distribute |
+| View | [[Ctrl+=]] zoom in, [[Ctrl+-]] zoom out, [[Ctrl+0]] fit, [[Shift+0]] or [[Ctrl+1]] 100%, [[Ctrl]]+wheel zoom at the pointer, wheel or [[Space]]+drag move around, [[?]] this list, [[F1]] this guide chapter in a new browser tab |
+
+## Worked example: a 50-question sheet with roll number, paper type and name {#drawer-example}
+<!-- keywords: example, tutorial, step by step, walkthrough, how to make a template, first template, 50 questions, roll number, paper type, name box -->
+
+The sheet: four corner markers; 50 questions in five columns of ten, options A B C D; a roll number grid of 6 digit columns (0-9 down each column); a paper type box with two columns of A B C D where the student marks the same letter twice; and a box where the student writes their name. The goal: one row per student with `Q1` to `Q50`, the roll number, the paper type (AA, BB, CC or DD) and the name.
+
+### 1. Scan and upload {#drawer-example-upload}
+<!-- keywords: example scan, example upload -->
+
+1. Scan one sheet (blank or filled) at 200 to 300 dpi as JPG or PDF. Make sure all four corner markers are on the scan.
+2. Open **Templates** > **New template** > **Draw on a scanned template**, and click **Choose file**.
+3. Leave **Alignment** on **Corner markers**. Check that the **Aligned frame** picture shows the sheet straight, from marker to marker.
+4. Click **Start drawing**.
+
+### 2. Let auto-detect do the bubble blocks {#drawer-example-autodetect}
+<!-- keywords: example auto-detect -->
+
+1. Click **Auto-detect**.
+2. Look at the layers list. You should see five blocks "Questions 1-10" to "Questions 41-50", a block called "ID" (the roll number) and one or more blocks for the paper type box.
+3. Click each question block and check the summary: Q1 to Q10, Q11 to Q20 and so on. If a block has the wrong numbers, change **Start**.
+4. Delete anything you do not need (for example a decorative grid that was picked up): select it and press [[Del]].
+
+> [!TIP]
+> No auto-detect? Draw the blocks yourself: press [[M]] and drag a box around each column of ten questions, in question order; numbering continues by itself. Then press [[R]] and drag one box around the whole roll number grid.
+
+### 3. Set up the roll number {#drawer-example-roll}
+<!-- keywords: example roll number -->
+
+1. Select the "ID" block (or the "Roll No" block if you drew it with [[R]]). Its type is **Roll / ID number**, **Used as** is **Student ID**, and the summary says "6 columns".
+2. Change **Field name** to `Roll No`. For a combined field this is also the column name.
+3. Under **Output**, type `^\d{6}$` in **Expected format (optional)**, so a roll number that is not exactly six digits is flagged.
+4. Tick **Flag when left blank**, so a sheet without a roll number goes to review.
+
+### 4. Set up the paper type {#drawer-example-paper-type}
+<!-- keywords: example paper type -->
+
+1. If auto-detect added the paper type as two separate blocks (one per column, for example "Choice" and "Choice 2"), select both ([[Ctrl]]+click in the layers list) and press [[Del]]. Then press [[C]] and drag one box around both columns. (If it came in as one block of 2 columns × 4 bubbles, just select it.) Until the next step, such a block writes one column per answer (`Choice_1`, `Choice_2`).
+2. Click **Paper type / set (AA, BB …)**. The block becomes `Paper_Type`: **Single choice**, **Answer-key set**, each column read down, **Combine into one value** on.
+3. Tick **Flag when left blank**.
+4. If auto-detect had taken the paper type box for a **True / False** question block, it also gave it question numbers, so the real question blocks may now start at Q5 instead of Q1. Select each question block again and set **Start** to 1, 11, 21, 31 and 41.
+
+### 5. Add the name box {#drawer-example-name}
+<!-- keywords: example name, example handwriting -->
+
+1. Press [[W]] (Handwriting) and drag a box over the area where the name is written. It appears as `handwriting_1`, read **Offline** (free, on this computer) with **Kind of text** **Any text**.
+2. Change **Name** to `Student_Name`.
+3. Set **Kind of text** to **Name (letters)**. Or choose **Gemini (most accurate)** under **Read with** if you have a Gemini API key and accept the cost.
+4. Leave **Flag unclear handwriting for review** on.
+
+The top bar now shows "50 questions · 53 columns": 50 questions plus `Roll No`, `Paper_Type` and `Student_Name` (more if you kept barcodes or box rows that auto-detect found).
+
+### 6. Test, name and save {#drawer-example-save}
+<!-- keywords: example test, example save -->
+
+1. Click **Test**, click **Browse**, choose a folder with a few filled sheets and click **Run test**. Click through the sheets: the answers, the roll number, `BB`-style paper types and the names should be right. Click a value to zoom to it on the sheet.
+2. Click empty space on the sheet and type a clear **Template name**, for example "Class 10 unit test (50 Q)", and a **Description**.
+3. Press [[Ctrl+S]]. You see "Template saved".
+
+### 7. Use it {#drawer-example-use}
+<!-- keywords: example use template, answer keys per set -->
+
+1. Go back to **Templates** and click the new card: it is marked **In use** and the Process screen opens.
+2. Optional: before a big batch, use **⋯** > **Test on sample sheets** on the card to [calibrate](guide:templates-calibrate) with sheets from the real batch.
+3. After processing, open [Evaluate](app:evaluate): because `Paper_Type` is an answer-key set, you can enter one answer key per set (AA, BB, CC, DD). See [Sets](guide:evaluate-sets).
+
+## Troubleshooting {#drawer-troubleshooting}
+<!-- keywords: drawer problems, help, error, not working -->
+
+### "Could not find four corner markers" {#drawer-trouble-markers}
+<!-- keywords: could not find four corner markers, markers not found, alignment failed -->
+
+- Make sure all four marks are on the scan and not cut off, covered or folded.
+- For a phone photo choose **Photo with markers**; for a sheet without corner marks choose **Page edges** or **Already aligned**.
+- A straighter, flatter scan helps. Messages such as "the OMR engine finds a different mark at corner(s) ..." mean the scan is too rotated or skewed, or another dark mark near a corner looks like a marker.
+- If the template works but some scans fail during processing, see [Alignment markers not found](guide:troubleshooting-markers).
+
+### The grid does not sit on the bubbles {#drawer-trouble-grid}
+<!-- keywords: circles do not line up, grid off, wrong rows, wrong columns, spacing -->
+
+- Check **Rows** and **Columns** first, then move the block onto the bubbles and click **Snap to bubbles**.
+- Fine-tune with **Column spacing** and **Row spacing**, or drag a corner handle (resizing changes the spacing).
+- Draw the box around the whole block; rows outside your box are not included.
+
+### "Bubbles not detected" or "Check this block" {#drawer-trouble-detect}
+<!-- keywords: bubbles not detected, check this block, detection unsure -->
+
+Faint or unusual bubbles (letters in brackets, very light print) can defeat detection. A default grid is placed; set rows and columns, then adjust spacing until every circle sits on a printed bubble. Test the template on filled sheets afterwards.
+
+### The paper type comes out as two columns {#drawer-trouble-paper-type}
+<!-- keywords: paper type two columns, Choice_1 Choice_2, separate values -->
+
+Use the quick setup **Paper type / set (AA, BB …)** on a block that covers both columns, see [Paper type / set quick setup](guide:drawer-paper-type). If the columns were detected as two separate blocks, delete them and draw one box around both with **Choice** ([[C]]).
+
+### A barcode is not read {#drawer-trouble-barcode}
+<!-- keywords: barcode not read, no code read here yet, nothing to read here, code not read -->
+
+"No code read here yet" is normal on a blank sheet without a printed code. Otherwise make the zone a little larger than the code, with some white space around it, and click **Read code**. Setting the exact **Barcode type** helps during processing, because similar barcode types can no longer be confused. Very small or blurry codes need a better scan.
+
+### Test or Save is disabled {#drawer-trouble-disabled}
+<!-- keywords: save disabled, test disabled, cannot save, greyed out -->
+
+The template has a problem; read the red message in the top bar and see [What makes a template invalid](guide:drawer-validation). Built-in templates are read-only and cannot be saved; use **Copy and edit**.
+
+### Keys do nothing {#drawer-trouble-keys}
+<!-- keywords: shortcuts not working, keys not working -->
+
+Click on the sheet first: shortcuts are ignored while the cursor is in a text or number box, and while a dialog is open.

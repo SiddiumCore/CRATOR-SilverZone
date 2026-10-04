@@ -765,13 +765,14 @@ def _split_sheets(sheets: Sequence[Mapping[str, Any]], plan: _Plan, warnings: Li
             f"{plan.set_names[plan.reference_set]} is used for every sheet"
         )
     for name, count in unkeyed_counts.items():
-        warnings.append(f"{count} sheet(s) use set {name}, which has no answer key yet; they are scored 0 and flagged")
+        warnings.append(f"{count} sheet{'' if count == 1 else 's'} {'uses' if count == 1 else 'use'} set {name}, which has no answer key yet; "
+                        f"{'it is' if count == 1 else 'they are'} scored 0 and flagged")
     set_idx = np.array([entry["set"] for entry in rows], dtype=np.int64)
     unknown_count = int((set_idx == plan.unknown).sum()) - sum(unkeyed_counts.values())
     if unknown_count:
         warnings.append(
-            f"{unknown_count} sheet(s) have a blank or unknown set in '{set_column}'; they are scored 0 and "
-            "flagged. Correct the set value or choose a default set."
+            f"{unknown_count} sheet{'' if unknown_count == 1 else 's'} {'has' if unknown_count == 1 else 'have'} a blank or unknown set "
+            f"in '{set_column}'; {'it is' if unknown_count == 1 else 'they are'} scored 0 and flagged. Correct the set value or choose a default set."
         )
     groups = {int(value): np.nonzero(set_idx == value)[0] for value in np.unique(set_idx).tolist()}
     return _Batch(entries, rows, excluded, set_idx, groups)
@@ -1543,7 +1544,7 @@ def _item_analysis(
             item["flags"].append("dropped")
         if question.bonus:
             item["flags"].append("bonus")
-        if key is None and not question.bonus:
+        if key is None and not question.bonus and not question.drop:
             item["flags"].append("unkeyed")
         _difficulty(item, context, j)
         _distribution(item, question, key, consistent, context, grid.texts[j], grid.parsed[j])

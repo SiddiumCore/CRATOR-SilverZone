@@ -1392,6 +1392,10 @@ public static class ModernFolderPicker
 			error_text = None
 			try:
 				future.result()
+			except InterruptedError:
+				if stop_event.is_set():
+					return  # an image left half-way by Stop is neither done nor an error
+				error_text = "JPG compression was interrupted"
 			except Exception as e:
 				error_text = str(e)
 
@@ -1514,6 +1518,8 @@ public static class ModernFolderPicker
 			"configured": bool(api_key),
 			"source": source,
 			"model": "gemini-3.1-flash-lite",
+			# Where the Windows build reads the key (Settings shows it); macOS uses the Keychain.
+			"configPath": None if sys.platform == "darwin" else str(gemini_config_path),
 		}
 
 	@app.put("/gemini/settings")
@@ -1660,6 +1666,7 @@ public static class ModernFolderPicker
 					"mode": mode,
 					"numThreads": proc_info.get("num_threads") if proc_info else None,
 					"infoThreads": proc_info.get("info_threads") if proc_info else None,
+					"startedAt": proc_info.get("started_at") if proc_info else None,
 					"compressState": compress_state,
 					"inputPath": str(info.selected_input_dir) if info.selected_input_dir else None,
 					"omrInputPath": str(omr_input_path) if omr_input_path else None,
@@ -1864,7 +1871,7 @@ public static class ModernFolderPicker
 		except Exception:
 			status = {"state": "running", "mode": "combined", "omrState": "running"}
 		status["contactState"] = "stopping"
-		status["warnings"] = ["Gemini stop requested; completed contacts will be kept and the rest left blank."]
+		status["warnings"] = ["Handwriting stop requested; sheets already read are kept and the rest left blank."]
 		(info.working_dir / "status.json").write_text(json.dumps(status), encoding="utf-8")
 		return attach_progress(session_id, status)
 
@@ -2250,6 +2257,7 @@ public static class ModernFolderPicker
 					"finalizer_cancel_event": finalizer_cancel_event,
 					"watcher_ready": watcher_ready,
 					"watcher": None,
+					"started_at": time.time(),  # the Process screen's elapsed time after leaving and coming back
 				}
 			except Exception as exc:
 				for child in (locals().get("proc"), contact_proc):
@@ -2274,6 +2282,7 @@ public static class ModernFolderPicker
 
 			warnings: List[str] = []
 			failed = 0
+			stopped_note = False  # a warning already explains a reading that stopped early
 			if handwriting_rows_path is not None:
 				if handwriting_rows_path.exists():
 					target = outputs_dir / ".crator" / "handwriting.jsonl"
@@ -2285,7 +2294,22 @@ public static class ModernFolderPicker
 					except Exception:
 						pass
 				else:
-					warnings.append("Handwriting reading did not finish; its columns were left blank.")
+					# Stopped part-way: keep the sheets already read (and their checkpoint, so
+					# Results can continue without reading or paying for them again).
+					from src.generic.handwriting import keep_partial_results
+
+					try:
+						kept, failed = keep_partial_results(handwriting_rows_path.parent, outputs_dir / ".crator")
+					except Exception:
+						kept, failed = 0, 0
+					if kept or failed:
+						warnings.append(
+							f"Handwriting reading stopped after {kept + failed} sheet(s); what was read is kept. "
+							"Continue reading handwriting on the Results screen reads the rest."
+						)
+					else:
+						warnings.append("Handwriting reading did not finish; its columns were left blank.")
+					stopped_note = True
 			if finalizer_cancel_event.is_set():
 				raise RuntimeError("Finalisation was cancelled.")
 			log_stage("writing_outputs", "Writing result files")
@@ -2299,10 +2323,14 @@ public static class ModernFolderPicker
 
 			written = build_outputs(outputs_dir, formats=formats, progress=log_event)
 			if failed:
-				warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank and listed for review.")
+				warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
 			if written.get("accessWarning"):
-				warnings.append(f"Access database was not created: {written['accessWarning']}")
-			return {"warnings": warnings, "written": written, "handwritingFailed": failed}
+				reason = str(written["accessWarning"])
+				if any(code in reason for code in ("[WinError 5]", "[WinError 32]", "[Errno 13]")):
+					# Same plain wording as the Results screen (api.output_notes), not the system message with two paths.
+					reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
+				warnings.append(f"Access database was not created: {reason}")
+			return {"warnings": warnings, "written": written, "handwritingFailed": failed, "handwritingStoppedNote": stopped_note}
 
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
@@ -2338,7 +2366,7 @@ public static class ModernFolderPicker
 					try:
 						final = finalize_outputs(handwriting_stage / "handwriting.jsonl")
 						warnings = list(final["warnings"])
-						if contact_rc != 0 or contact_cancelled:
+						if (contact_rc != 0 or contact_cancelled) and not final.get("handwritingStoppedNote"):
 							warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
 						state = {
 							"state": "done",

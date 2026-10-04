@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 3 October 2026  
+Last updated: 4 October 2026  
 Canonical release-candidate version: `1.1.2` (published candidates); the generic-platform source below is newer and not yet versioned or packaged  
 Source state: generic OMR platform implemented and tested in source (Windows); Mac parity queued in `mac_updates.md`; no EXE/ZIP built for it  
 Application identity: `crator-omr` / `CRATOR`
@@ -82,6 +82,32 @@ decisions ADR-011…ADR-018.
   - **Drawer vision** for the EBSR layout (faint pink rings: colour-aware matched filter): every field correct on 28/34 sheets, the remaining 6 being absent sheets whose filled "Absent" bubble is not proposed. The drawer also shows the scan around the frame (`reference_full.jpg`, `ZONE_MARGIN` 0.5) and detects/snaps ICR combs there.
   - **Paper type (AA/BB/CC/DD):** a "Paper type / set" quick setup reads each column down and joins them into one value ("BB"; `tests/test_paper_type.py`). Grading then offers sets AA, BB, CC, DD.
   - **ICR/handwriting zones:** an optional "Flag unclear handwriting" (`flagUnclear: false` reads but does not flag).
+- Owner review round 3 (4 October 2026), all done:
+  - **In-app Guide** (`#/guide`, `web/src/guide/*`): 14 chapters covering every screen, button and option, with worked
+    examples, troubleshooting, a full shortcut reference and 65 screenshots of synthetic demo data
+    (`web/src/guide/shots`). Instant search, deep links, print; F1 opens the current screen's chapter; "?" links beside
+    page titles (new tab in the editors and an open Evaluate batch). Lazy chunk: no start-up cost.
+  - **Offline handwriting**: word gaps and the `.` `'` `-` `,` of names no longer make a value "unclear". Owner's
+    1,289-sheet EBSR batch: 88 flagged → 29, all genuine (misreads, shifted or crossed-out names), values unchanged.
+  - **Results**: why a sheet needs review (status reasons, "Needs review because" list, filter tooltips, a Wrong
+    format chip, chip counts count sheets); an issue filter zooms to that issue; handwriting Read / Continue (n left) /
+    Retry (n) / Read again (keeps earlier values when a re-read fails), Stop reading, re-attach after leaving; "Back to
+    <student>" from Evaluate. Stopping handwriting during processing keeps what was read.
+  - **Evaluate**: one scoring choice per question; × delete on set chips; output folder for graded files (`outputDir`,
+    `/api/eval/open`); Students state in the URL (back returns to the student); Undo for copy/clear/remove section;
+    first grade band from an empty list; key import merges per field; the Excel key template uses the on-screen key.
+  - **Templates / designer**: "Draw on a scanned template" / "Design a new template"; elements stay inside the marker
+    area; markers at least 6 mm (older designs still open and print); stepper arrows; no printed "LOGO" placeholder;
+    real-date check.
+  - **Drawer**: one column per answer for Choice blocks; Shift/Ctrl+drag moves; renaming a block renames its columns;
+    offline handwriting by default; auto-detect continues the numbering and skips the printed "how to mark" example;
+    built-in templates are read-only on every panel; unique duplicate names.
+  - **Smaller**: dialogs focus the right button and return focus (also after menus); Process elapsed time survives
+    leaving the screen; compression Stop is a calm notice; Settings shows where `gemini_config.json` is; plurals.
+  - Verification (4 October 2026): `pytest tests` 674 passed, 0 failures, 3 skipped; `src/tests` the same 16 legacy
+    failures; `tsc` clean; speed on 401 Silverzone sheets 3,740 sheets/min (8 workers) and 4,753 (20); browser QA of
+    every screen in light and dark (agents' checks plus a final pass); `web/dist` and `docs/` identical (active assets
+    `index-D_mIATVV.js`, `index-CwIJ_hCm.css`, lazy `GuidePage-DNbNb_2u.js`). Mac item CHG-20261004-02.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

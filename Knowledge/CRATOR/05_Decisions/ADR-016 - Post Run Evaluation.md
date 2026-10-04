@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, evaluation]
 ---
 
@@ -43,6 +43,21 @@ pass rules, ranking with tie-breaks, ranked Excel output and an analysis PDF.
   optional student report cards PDF.
 - The agent runs grading as a background job (`/api/eval/run`) and caches the
   parsed result for the dashboard (`/api/eval/result`, paged `/api/eval/students`).
+- **One scoring choice per question** (owner review, round 3): use the key /
+  any answer is correct (`*` in that set) / bonus for everyone / bonus if
+  attempted / drop. The engine applies drop, then bonus, then the key;
+  `normalize_config` never keeps two of them (dropped + bonus stays dropped, a
+  `*` key on a dropped or bonus question is removed, except a set's only answer,
+  which is kept with a warning). Scores of earlier configs are unchanged.
+- **Output folder**: `/api/eval/run` takes `outputDir` (absolute; created when
+  its parent exists; never inside `.crator`); the xlsx/csv/pdf go there, the
+  record stays in `.crator`, and `evaluation_summary.json` remembers the folder.
+  `POST /api/eval/open` opens only the paths recorded there.
+  `POST /api/eval/key-template` builds the Excel key from the on-screen config.
+- The Students list state (`tab`, `student`, `sq`, `sf`, `sp`) lives in the
+  evaluate URL (replaced, never pushed), so going back from a student's answer
+  in Results reopens that student; Results shows a "Back to <name>" button from
+  the `back`/`backLabel` link parameters (only `#/evaluate` targets).
 
 ## Performance
 

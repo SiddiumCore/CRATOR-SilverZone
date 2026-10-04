@@ -157,6 +157,18 @@
 	box-shadow: var(--shadow-sm);
 }
 
+/* Content scrolling under the sticky bar must not show through the gap beneath it. */
+.start-bar::after {
+	content: "";
+	position: absolute;
+	left: -1px;
+	right: -1px;
+	top: 100%;
+	height: var(--s-6);
+	background: var(--bg);
+	pointer-events: none;
+}
+
 .run-figure {
 	display: flex;
 	align-items: baseline;
@@ -720,10 +732,12 @@
 	border-radius: var(--radius-md);
 }
 
+/* Icon and folder name on one line, the reason under the name (the report sits in a narrow panel). */
 .report-row {
 	display: grid;
-	grid-template-columns: auto minmax(0, 200px) minmax(0, 1fr);
-	gap: var(--s-2);
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--s-2);
+	row-gap: 2px;
 	align-items: center;
 	padding: var(--s-2) var(--s-3);
 	border-bottom: 1px solid var(--border);
@@ -731,6 +745,10 @@
 
 .report-row:last-child {
 	border-bottom: 0;
+}
+
+.report-row > .small {
+	grid-column: 2;
 }
 
 .report-icon {

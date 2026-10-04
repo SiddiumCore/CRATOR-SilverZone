@@ -130,6 +130,27 @@ process handling and verification.
 - Expected results: tests pass; the shortcuts behave as on Windows; the review zooms to zones below the frame.
 - Completion evidence:
 
+## CHG-20261004-02 — In-app guide, review reasons, handwriting states, evaluate and designer fixes
+
+- Status: Pending Mac verification
+- Windows/shared change:
+  - **Guide:** new `#/guide` screen (`web/src/guide/*`, lazy chunk with the chapters in `content/*.md` and screenshots in `shots/*.webp`); sidebar entry; F1 opens the current screen's chapter; "?" `GuideLink`s next to page titles. In the editors and Evaluate the guide opens in a new browser tab (`window.open` / `target="_blank"`).
+  - **Offline handwriting reader:** word gaps and the dots/apostrophes/hyphens of names no longer lower a value's confidence (`handwriting_local.SEPARATORS`).
+  - **Results:** status reasons, "Needs review because" list, filter tooltips, a "Wrong format" chip, chip counts count sheets; run summary `handwriting` block; `POST /api/runs/handwriting {again}`; Read / Continue / Retry / Read again states; "Back to …" from Evaluate.
+  - **Evaluate:** one scoring choice per question (`config.normalize_config`), per-chip set delete, `outputDir` for graded files with `POST /api/eval/open`, `POST /api/eval/key-template`, Students state in the URL.
+  - **Designer:** elements stay inside the marker area, markers at least 6 mm (older designs still open and print), stepper arrows, no printed "LOGO" placeholder, real-date check.
+  - **Drawer:** one column per answer for Choice blocks, Shift/Ctrl+drag moves, offline handwriting by default (`GET /api/drawer/capabilities`), auto-detect numbering continues, unique duplicate names.
+  - **Process/Tools/Settings:** elapsed time survives leaving the screen (`/sessions/active` `startedAt`); stopping compression is a "stopped" notice, not an error; the Windows Gemini-key wording is platform specific (`ProcessPage`, `SettingsPage`).
+- Mac files likely affected: none (shared web UI and Python). The bundle must include the new web build, including the guide chunk and `web/src/guide/shots/*` assets.
+- Exact symbols/logic to check on Mac:
+  - **F1:** on Mac keyboards F1 may need Fn. The guide must also open from the sidebar, and Cmd is accepted where Ctrl is (Ctrl+K / `/` focus the guide search).
+  - **New tab:** `window.open(..., "_blank", "noopener")` from the editors in Safari/Chrome; the source tab keeps its unsaved work.
+  - **Settings and Process wording:** on macOS the Gemini key texts still say "Add it in Settings" (Keychain), not `gemini_config.json`.
+  - **Print:** the guide's print styles in Safari (`@media print`).
+- Mac commands and tests: `pytest -q tests`; open the guide, search "paper type", open a screenshot (lightbox), print a chapter to PDF; in Results open a flagged sheet under "Unclear handwriting".
+- Expected results: tests pass; the guide renders all chapters with screenshots; Mac-specific Gemini wording is unchanged.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

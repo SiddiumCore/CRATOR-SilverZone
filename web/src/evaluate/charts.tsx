@@ -7,7 +7,8 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 	const [hover, setHover] = useState<number | null>(null);
 	const width = 640;
 	const height = 220;
-	const pad = { l: 34, r: 12, t: 14, b: 28 };
+	// The top band holds the mean / median labels, so they never sit on a bar.
+	const pad = { l: 34, r: 12, t: 32, b: 28 };
 	const max = Math.max(1, ...counts);
 	const lo = edges[0];
 	const hi = edges[edges.length - 1];
@@ -15,6 +16,19 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 	const y = (value: number) => height - pad.b - (value / max) * (height - pad.t - pad.b);
 	const ticks = niceTicks(0, max, 4);
 	const labelEvery = Math.max(1, Math.ceil(edges.length / 9));
+	const showMedian = median !== null && median !== undefined && Math.abs(median - (mean ?? 0)) > (hi - lo) * 0.04;
+	// Each label points away from the other marker (the median's label sits on the lower row, so it must
+	// never reach across the mean line, which runs from the top); at the plot's edge a label turns inward.
+	const LABEL_W = 84;
+	const labelSide = (value: number, other: number | null | undefined) => {
+		const prefer = other === null || other === undefined ? 1 : value >= other ? 1 : -1;
+		const px = x(value);
+		if (prefer > 0 && px + 4 + LABEL_W > width - pad.r) return -1;
+		if (prefer < 0 && px - 4 - LABEL_W < pad.l) return 1;
+		return prefer;
+	};
+	const meanSide = mean !== null && mean !== undefined ? labelSide(mean, showMedian ? median : null) : 1;
+	const medianSide = showMedian ? labelSide(median!, mean) : 1;
 	return (
 		<div className="chart">
 			<svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Score distribution" onMouseLeave={() => setHover(null)}>
@@ -45,16 +59,16 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 				)}
 				{mean !== null && mean !== undefined && (
 					<g>
-						<line x1={x(mean)} x2={x(mean)} y1={pad.t - 4} y2={height - pad.b} className="chart-marker mean" />
-						<text x={x(mean) + 4} y={pad.t + 4} className="chart-marker-label">
+						<line x1={x(mean)} x2={x(mean)} y1={4} y2={height - pad.b} className="chart-marker mean" />
+						<text x={x(mean) + 4 * meanSide} y={12} textAnchor={meanSide > 0 ? "start" : "end"} className="chart-marker-label">
 							mean {num(mean)}
 						</text>
 					</g>
 				)}
-				{median !== null && median !== undefined && Math.abs((median ?? 0) - (mean ?? 0)) > (hi - lo) * 0.04 && (
+				{showMedian && (
 					<g>
-						<line x1={x(median)} x2={x(median)} y1={pad.t + 10} y2={height - pad.b} className="chart-marker median" />
-						<text x={x(median) + 4} y={pad.t + 18} className="chart-marker-label muted">
+						<line x1={x(median!)} x2={x(median!)} y1={16} y2={height - pad.b} className="chart-marker median" />
+						<text x={x(median!) + 4 * medianSide} y={25} textAnchor={medianSide > 0 ? "start" : "end"} className="chart-marker-label muted">
 							median {num(median)}
 						</text>
 					</g>

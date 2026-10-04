@@ -4,6 +4,7 @@ import { createSession, getActiveSessions, getCompressionStatus, openOutput, run
 import { errorMessage } from "../api/http";
 import { pickFolder } from "../api/platform";
 import { useRestoreDefaults } from "../components/defaults";
+import { GuideLink } from "../guide/GuideLink";
 import { formatNumber, useApp, usePolling } from "../lib/store";
 import { Button, DefaultsButton, Field, Notice, Panel, PathPicker, ProgressBar, Segmented, Stat } from "../ui";
 
@@ -20,7 +21,10 @@ export function ToolsPage() {
 			<div className="page-inner">
 				<div className="page-head">
 					<div>
-						<h1>Tools</h1>
+						<div className="page-title">
+							<h1>Tools</h1>
+							<GuideLink id="tools" title="Tools" size="md" />
+						</div>
 						<p className="lede">Helpers for preparing scans: shrink large TIFF/JPEG scans into compact JPGs, and check that folder and file names line up before processing.</p>
 					</div>
 					<Segmented
@@ -158,6 +162,11 @@ function CompressTool() {
 								Compression finished.
 							</Notice>
 						)}
+						{status.state === "stopped" && (
+							<Notice tone="info">
+								Compression stopped. {formatNumber(progress?.processed ?? 0)} of {formatNumber(progress?.total ?? 0)} images were compressed; the originals are untouched.
+							</Notice>
+						)}
 						{status.errors?.length ? <Notice tone="error">{status.errors[status.errors.length - 1]}</Notice> : null}
 					</div>
 				) : (
@@ -200,7 +209,7 @@ function FileMatchTool() {
 
 	return (
 		<div className="split">
-			<Panel title="File name check" subtitle="Each sub-folder's files should start with the folder name">
+			<Panel title="File name check" subtitle="Each sub-folder's file names should start with the first 7 characters of the folder name">
 				<div className="col gap-4">
 					<Field label="Folder to check">
 						<PathPicker value={input} placeholder="Choose a batch folder" onPick={choose} />
@@ -217,7 +226,7 @@ function FileMatchTool() {
 				{result ? (
 					<div className="col gap-4">
 						<Notice tone={result.ok ? "success" : "warning"} title={result.ok ? "Everything looks right" : "Needs attention"}>
-							{result.remark}
+							{result.ok || !result.folderCount ? result.remark : matchProblems(result)}
 						</Notice>
 						<div className="grid-2">
 							<Stat value={formatNumber(result.folderCount)} label="Folders" />
@@ -225,7 +234,7 @@ function FileMatchTool() {
 							<Stat value={formatNumber(result.totalJpg)} label="JPG/JPEG" />
 							<Stat value={formatNumber(result.totalTif)} label="TIF/TIFF" />
 						</div>
-						<ReportList title="Name mismatches" empty="No file name mismatches." items={result.mismatches.map((item) => [item.folder, `${item.mismatchCount} file(s) do not start with ${item.expectedPrefix}`])} />
+						<ReportList title="Name mismatches" empty="No file name mismatches." items={result.mismatches.map((item) => [item.folder, `${formatNumber(item.mismatchCount)} ${item.mismatchCount === 1 ? "file does" : "files do"} not start with “${item.expectedPrefix}”`])} />
 						<ReportList title="Nested folders" empty="No unexpected nested folders." items={result.nestedFolders.map((item) => [item.folder, item.nestedFolders.join(", ")])} />
 						{result.permissionErrors.length > 0 && <ReportList title="Folders CRATOR could not read" empty="" items={result.permissionErrors.map((path) => ["Permission needed", path])} />}
 						<ReportList title="Folders with TIF files" empty="No TIF/TIFF files." items={result.foldersWithTif.slice(0, 30).map((item) => [item.folder, `${item.tifCount} TIF, ${item.jpgCount} JPG`])} />
@@ -236,6 +245,17 @@ function FileMatchTool() {
 			</Panel>
 		</div>
 	);
+}
+
+/** What the check found, in one sentence (the agent's remark only says "Needs attention."). */
+function matchProblems(result: FileMatchResult): string {
+	const count = (n: number, one: string, many: string) => `${formatNumber(n)} ${n === 1 ? one : many}`;
+	const parts = [
+		result.mismatches.length ? `${count(result.mismatches.length, "folder has", "folders have")} files whose names do not start with the first 7 characters of the folder name` : "",
+		result.nestedFolders.length ? `${count(result.nestedFolders.length, "folder has", "folders have")} folders inside it` : "",
+		result.permissionErrors.length ? `${count(result.permissionErrors.length, "folder", "folders")} could not be read` : "",
+	].filter(Boolean);
+	return parts.length ? `${parts.join("; ")}.` : result.remark;
 }
 
 function ReportList({ title, empty, items }: { title: string; empty: string; items: Array<[string, string]> }) {

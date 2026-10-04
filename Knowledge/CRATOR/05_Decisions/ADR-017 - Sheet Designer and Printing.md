@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, designer, printing]
 ---
 
@@ -46,6 +46,18 @@ roll numbers/names/QR values or with unique serials — and read it back exactly
   duplicates before printing; `PrintJob` writes to a temp file then
   `os.replace` (a cancelled job leaves no partial PDF).
 - Templates drawn on a scanned sheet have no artwork and cannot be printed.
+- **Marker area** (owner review, round 3): in the editor, elements the scanner
+  reads keep their whole outline inside the frame (0.5 mm in, like the lint);
+  other elements stay inside the markers' outer edges; nothing enters the 3 mm
+  clear squares. Enforced for drag (slides along keep-outs), resize, nudge, add,
+  paste, duplicate, typed values and align/distribute, from limits computed once
+  per gesture (`web/src/designer/model.ts`). Page or marker changes never move
+  elements: the lint flags them and "Move inside the markers" fixes them.
+- **Markers at least 6 mm**: the lint error `code: "marker_size"` blocks saving;
+  older designs with smaller markers still open, and `plan_print` turns it into
+  a warning so sheets already in use still print.
+- Images without a picture print nothing (the dashed "LOGO" box is editor-only);
+  pre-filled dates must be real calendar dates.
 
 ## Accuracy and speed
 

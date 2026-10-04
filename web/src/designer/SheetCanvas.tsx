@@ -4,26 +4,38 @@ import { Spinner } from "../ui";
 import { snapRect } from "../ui/workspace";
 import { DRAG_MIME } from "./catalog";
 import {
+	areaFor,
 	bool,
+	contactsOf,
 	contains,
+	endpointLimits,
 	fmt,
 	handlesFor,
 	intersects,
 	isLocked,
-	markerKeepOut,
+	limitQr,
+	limitResize,
+	markerAreas,
+	moveLimits,
 	num,
 	PX_PER_MM,
+	readsMarks,
 	resizeGeometry,
 	resizeQr,
 	shiftedBounds,
+	slideInto,
 	snapValue,
 	sourceLabel,
 	sourceOf,
 	TITLE_OFFSET,
+	touchingContacts,
 	translationBetween,
 	unionRect,
+	type Area,
+	type Contact,
 	type GuideLine,
 	type Handle,
+	type Limits,
 } from "./model";
 import { ElementArt, MarkerArt, type CodeInfo } from "./SheetArt";
 import type { LayoutState } from "./useSheetLayout";
@@ -40,6 +52,8 @@ export type CanvasApi = {
 	reveal: (rect: Rect4) => void;
 	/** Zoom so a rectangle fills the view (double-click in Layers). */
 	focusRect: (rect: Rect4) => void;
+	/** Briefly highlight the marker-area edges or squares something was stopped at (arrow keys, typed values). */
+	flashContacts: (contacts: Contact[]) => void;
 };
 
 type Props = {
@@ -75,11 +89,44 @@ type Props = {
 
 type View = { scale: number; x: number; y: number };
 
+type MoveItem = { rect: Rect4; reads: boolean };
+
 type Interaction =
 	| { mode: "pan"; sx: number; sy: number; ox: number; oy: number; moved: boolean }
-	| { mode: "move"; ids: string[]; start: [number, number]; startBounds: Rect4; others: Rect4[]; moved: boolean; narrowTo: string | null }
-	| { mode: "resize"; id: string; type: ElementType; handle: Handle; start: [number, number]; geom: Record<string, number>; title: boolean; bounds: Rect4 | null; others: Rect4[] }
+	| {
+			mode: "move";
+			ids: string[];
+			start: [number, number];
+			startBounds: Rect4;
+			others: Rect4[];
+			moved: boolean;
+			narrowTo: string | null;
+			/** What may move where, worked out once at the press (no layout round-trips while dragging). */
+			items: MoveItem[];
+			limits: Limits;
+			/** The last allowed offset: a blocked drag slides from here along the edge. */
+			last: [number, number];
+			reads: boolean;
+	  }
+	| {
+			mode: "resize";
+			id: string;
+			type: ElementType;
+			handle: Handle;
+			start: [number, number];
+			geom: Record<string, number>;
+			title: boolean;
+			bounds: Rect4 | null;
+			others: Rect4[];
+			/** Where the element may be: the frame for what the scanner reads, else the markers' outer edges. */
+			area: Area;
+			/** A line end: where it may go while the other end stays, and where it was last allowed. */
+			end: { limits: Limits; last: [number, number] } | null;
+	  }
 	| { mode: "marquee"; start: [number, number]; base: string[] };
+
+/** The allowed area shaded during a move or resize, and the edges or squares it is pressed against. */
+type Fence = { area: Area | null; contacts: Contact[] };
 
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 40;
@@ -139,6 +186,8 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	/** A locked element under the pointer with nothing pickable on top: shown so a pass-through click makes sense. */
 	const [lockHover, setLockHover] = useState<string | null>(null);
 	const [dropActive, setDropActive] = useState(false);
+	const [fence, setFence] = useState<Fence | null>(null);
+	const fenceTimer = useRef<number | undefined>(undefined);
 	const interaction = useRef<Interaction | null>(null);
 	const fittedFor = useRef<string>("");
 	const cursorFrame = useRef<number | null>(null);
@@ -221,7 +270,16 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		[size.width, size.height, setView],
 	);
 
-	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect }), [visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect]);
+	const flashContacts = useCallback((contacts: Contact[]) => {
+		window.clearTimeout(fenceTimer.current);
+		if (!contacts.length || interaction.current) return;
+		setFence({ area: null, contacts });
+		fenceTimer.current = window.setTimeout(() => setFence(null), 900);
+	}, []);
+
+	useEffect(() => () => window.clearTimeout(fenceTimer.current), []);
+
+	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect, flashContacts }), [visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect, flashContacts]);
 
 	useEffect(() => onScale?.(view.scale), [view.scale, onScale]);
 
@@ -317,12 +375,20 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	);
 
 	const margin = Number(design.page.margin) || 0;
+	/** The marker frame, the markers' outer edges and the clear squares (elements are kept inside, off the squares). */
+	const areas = useMemo(() => markerAreas(design, page, schema.markerClearance ?? 3), [design.markers, page, schema.markerClearance]); // eslint-disable-line react-hooks/exhaustive-deps
 
-	/** Smart-guide targets: visible elements other than `exclude` (locked ones included), the margin and the marker frame. */
-	const snapTargets = (exclude: Set<string>): Rect4[] => {
+	/**
+	 * Smart-guide targets: visible elements other than `exclude` (locked ones
+	 * included), the margin and the edges an element may go up to (the frame
+	 * 0.5 mm in for what the scanner reads; otherwise the markers' outer edges and the frame).
+	 */
+	const snapTargets = (exclude: Set<string>, reads: boolean): Rect4[] => {
 		const rects = visible.filter((el) => !exclude.has(el.id)).map((el) => shiftedBounds(el, shifts.get(el.id)));
 		if (margin > 0) rects.push([margin, margin, page.width - margin * 2, page.height - margin * 2]);
-		if (layout) rects.push([layout.frame[0], layout.frame[1], layout.frame[2] - layout.frame[0], layout.frame[3] - layout.frame[1]]);
+		const area = areaFor(areas, reads);
+		rects.push([area.x0, area.y0, area.x1 - area.x0, area.y1 - area.y0]);
+		if (!reads && layout) rects.push([layout.frame[0], layout.frame[1], layout.frame[2] - layout.frame[0], layout.frame[3] - layout.frame[1]]);
 		return rects;
 	};
 
@@ -381,7 +447,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	// ---------------------------------------------------------------- pointer
 
 	const geometryOf = (el: DesignElement): Record<string, number> => {
-		if (el.type === "line") return { x: el.x, y: el.y, x2: num(el, schema, "x2", el.x + 60), y2: num(el, schema, "y2", el.y) };
+		if (el.type === "line") return { x: el.x, y: el.y, x2: num(el, schema, "x2", el.x + 60), y2: num(el, schema, "y2", el.y), lw: num(el, schema, "width", 0.3) };
 		if (el.type === "qr") return { x: el.x, y: el.y, size: num(el, schema, "size", 20), quiet: num(el, schema, "quiet", 2.5) };
 		return { x: el.x, y: el.y, w: num(el, schema, "w", 40), h: num(el, schema, "h", 10) };
 	};
@@ -392,6 +458,8 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		if (!container) return;
 		container.setPointerCapture(event.pointerId);
 		container.focus({ preventScroll: true });
+		window.clearTimeout(fenceTimer.current);
+		if (fence) setFence(null);
 		const v = viewRef.current;
 		if (event.button === 1 || spaceDown || exact) {
 			event.preventDefault();
@@ -405,16 +473,26 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			const el = elementsById.get(selection[0]);
 			if (el && !isLocked(el) && !hidden.has(el.id)) {
 				const layoutEl = visible.find((item) => item.id === el.id);
+				const reads = readsMarks(layoutEl);
+				const area = areaFor(areas, reads);
+				const geom = geometryOf(el);
+				let end: { limits: Limits; last: [number, number] } | null = null;
+				if (el.type === "line") {
+					const first = handle === "p1";
+					end = { limits: endpointLimits(first ? [geom.x2, geom.y2] : [geom.x, geom.y], geom.lw / 2, area, areas.keepOut), last: first ? [geom.x, geom.y] : [geom.x2, geom.y2] };
+				}
 				interaction.current = {
 					mode: "resize",
 					id: el.id,
 					type: el.type,
 					handle,
 					start: point,
-					geom: geometryOf(el),
+					geom,
 					title: Boolean((el.title ?? "").trim()),
 					bounds: layoutEl ? shiftedBounds(layoutEl, shifts.get(el.id)) : null,
-					others: snapTargets(new Set([el.id])),
+					others: snapTargets(new Set([el.id]), reads),
+					area,
+					end,
 				};
 				return;
 			}
@@ -441,7 +519,10 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			const hitEl = visible.find((item) => item.id === hit);
 			if (!hitEl) return;
 			const group = unionRect(visible.filter((item) => moving.has(item.id)).map((item) => shiftedBounds(item, shifts.get(item.id)))) ?? hitEl.bounds;
-			interaction.current = { mode: "move", ids: movers, start: point, startBounds: group, others: snapTargets(moving), moved: false, narrowTo };
+			// Every mover, hidden ones included (they move with the selection).
+			const items: MoveItem[] = (layout?.elements ?? []).filter((item) => moving.has(item.id)).map((item) => ({ rect: shiftedBounds(item, shifts.get(item.id)), reads: readsMarks(item) }));
+			const reads = items.some((item) => item.reads);
+			interaction.current = { mode: "move", ids: movers, start: point, startBounds: group, others: snapTargets(moving, reads), moved: false, narrowTo, items, limits: moveLimits(items, areas), last: [0, 0], reads };
 			return;
 		}
 		interaction.current = { mode: "marquee", start: point, base: additive ? selection : [] };
@@ -503,8 +584,17 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 				if (!snappedX && !lockX) dx = snapValue(bx + dx) - bx;
 				if (!snappedY && !lockY) dy = snapValue(by + dy) - by;
 			}
+			// Hard limit: inside the corner markers' area and off their clear squares; a blocked move slides along the edge.
+			const wanted: [number, number] = [dx, dy];
+			const [cx, cy] = slideInto(state.limits, wanted, state.last, lockY ? "x" : lockX ? "y" : undefined);
+			state.last = [cx, cy];
+			if (Math.abs(cx - dx) > 1e-6) found = found.filter((guide) => guide.axis !== "x");
+			if (Math.abs(cy - dy) > 1e-6) found = found.filter((guide) => guide.axis !== "y");
+			dx = cx;
+			dy = cy;
 			setDrag({ ids: state.ids, dx, dy });
 			setGuides(found);
+			setFence({ area: areaFor(areas, state.reads), contacts: contactsOf(state.limits, state.items, areas, [cx, cy], wanted) });
 			const [bx, by] = state.startBounds;
 			setLive({ rect: null, line: null, label: `X ${fmt(bx + dx)}  Y ${fmt(by + dy)} mm` });
 			return;
@@ -540,15 +630,37 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 					}
 					found = result.guides;
 				}
+				// The line's bounds stay inside the markers' outer edges and off their clear squares.
+				let contacts: Contact[] = [];
+				if (state.end) {
+					const [lx, ly] = slideInto(state.end.limits, [px, py], state.end.last, straight === "y" ? "x" : straight === "x" ? "y" : undefined);
+					if (Math.abs(lx - px) > 1e-6) found = found.filter((guide) => guide.axis !== "x");
+					if (Math.abs(ly - py) > 1e-6) found = found.filter((guide) => guide.axis !== "y");
+					if (Math.abs(lx - px) > 1e-6 || Math.abs(ly - py) > 1e-6) {
+						const half = state.geom.lw / 2;
+						contacts = touchingContacts([Math.min(lx, other[0]) - half, Math.min(ly, other[1]) - half, Math.abs(lx - other[0]) + half * 2, Math.abs(ly - other[1]) + half * 2], state.area, areas.keepOut);
+					}
+					state.end.last = [lx, ly];
+					[px, py] = [round3(lx), round3(ly)];
+				}
 				if (first) [x, y] = [px, py];
 				else [x2, y2] = [px, py];
 				props.onGeometryLive(state.id, { x, y, x2, y2 });
 				setLive({ rect: null, line: [x, y, x2, y2], label: `${fmt(Math.hypot(x2 - x, y2 - y))} mm` });
+				setFence({ area: state.area, contacts });
 			} else if (state.type === "qr") {
-				const next = resizeQr({ x: state.geom.x, y: state.geom.y, size: state.geom.size }, state.handle, dx, dy, !free);
+				const start = { x: state.geom.x, y: state.geom.y, size: state.geom.size };
+				const asked = resizeQr(start, state.handle, dx, dy, !free);
+				const next = state.bounds ? limitQr(start, state.geom.quiet, state.bounds, state.handle, asked, state.area, areas.keepOut) : asked;
 				const outer = next.size + state.geom.quiet * 2;
 				props.onGeometryLive(state.id, next);
 				setLive({ rect: [next.x, next.y, outer, outer + off], line: null, label: `${fmt(next.size)} mm` });
+				let contacts: Contact[] = [];
+				if (state.bounds && Math.abs(next.size - asked.size) > 1e-6) {
+					const titled = state.bounds[2] - (start.size + state.geom.quiet * 2) > 0.01;
+					contacts = touchingContacts([next.x + state.bounds[0] - start.x, next.y + state.bounds[1] - start.y, titled ? Math.max(outer, state.bounds[2]) : outer, outer + off], state.area, areas.keepOut);
+				}
+				setFence({ area: state.area, contacts });
 			} else {
 				const start = { x: state.geom.x, y: state.geom.y, w: state.geom.w, h: state.geom.h };
 				const next = resizeGeometry(start, state.handle, dx, dy, !free);
@@ -584,8 +696,24 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 						found = result.guides;
 					}
 				}
+				// The dragged edges stop at the edge of the allowed area and at the markers' clear squares.
+				let contacts: Contact[] = [];
+				if (state.bounds) {
+					const limited = limitResize(start, state.bounds, state.handle, next, state.area, areas.keepOut);
+					const stoppedX = Math.abs(limited.x - next.x) > 1e-6 || Math.abs(limited.w - next.w) > 1e-6;
+					const stoppedY = Math.abs(limited.y - next.y) > 1e-6 || Math.abs(limited.h - next.h) > 1e-6;
+					if (stoppedX) found = found.filter((guide) => guide.axis !== "x");
+					if (stoppedY) found = found.filter((guide) => guide.axis !== "y");
+					if (stoppedX || stoppedY) {
+						const [bx, by, bw, bh] = state.bounds;
+						const titled = bw - start.w > 0.01;
+						contacts = touchingContacts([limited.x + bx - start.x, limited.y + by - start.y, titled ? Math.max(limited.w, bw) : limited.w + bw - start.w, limited.h + bh - start.h], state.area, areas.keepOut);
+					}
+					Object.assign(next, limited);
+				}
 				props.onGeometryLive(state.id, next);
 				setLive({ rect: [next.x, next.y, next.w, next.h + off], line: null, label: `${fmt(next.w)} × ${fmt(next.h)} mm` });
+				setFence({ area: state.area, contacts });
 			}
 			setGuides(found);
 			return;
@@ -604,6 +732,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		interaction.current = null;
 		containerRef.current?.releasePointerCapture?.(event.pointerId);
 		setGuides([]);
+		if (state?.mode === "move" || state?.mode === "resize") setFence(null);
 		if (!state) return;
 		if (state.mode === "move") {
 			const moved = dragRef.current;
@@ -662,7 +791,10 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 	const marqueeHits = marquee ? pickable.filter((el) => intersects(shiftedBounds(el, shifts.get(el.id)), marquee, 0)) : [];
 	// Padlocks only where they help: locked elements that are selected, hovered in Layers, or under the pointer.
 	const lockedShown = visible.filter((el) => isLocked(elementsById.get(el.id)) && (selection.includes(el.id) || el.id === hoverId || (el.id === lockHover && !interaction.current)));
-	const keepOut = useMemo(() => markerKeepOut(design, page, schema.markerClearance ?? 3), [design, page, schema.markerClearance]);
+	const keepOut = areas.keepOut;
+	/** Paper outside an area, as one even-odd path (the page with the area cut out). */
+	const outside = (area: Area) => `M0 0H${page.width}V${page.height}H0Z M${area.x0} ${area.y0}V${area.y1}H${area.x1}V${area.y0}Z`;
+	const activeArea = fence?.area ?? null;
 	const cursor = interaction.current?.mode === "pan" || spaceDown ? (interaction.current ? "grabbing" : "grab") : exact ? "grab" : hover ? "move" : "default";
 
 	const labelPos = (() => {
@@ -718,6 +850,8 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 							exactUrl && <image href={exactUrl} x={0} y={0} width={page.width} height={page.height} preserveAspectRatio="none" />
 						) : (
 							<>
+								{/* Nothing may sit outside the markers' outer edges; while moving, the area for what moves is shown. */}
+								{activeArea ? <path className="dz-fence active" d={outside(activeArea)} fillRule="evenodd" /> : showGuides && layout && <path className="dz-fence" d={outside(areas.outer)} fillRule="evenodd" />}
 								{showGuides && layout && (
 									<g className="dz-guides">
 										{margin > 0 && <rect className="dz-guide-margin" x={margin} y={margin} width={page.width - margin * 2} height={page.height - margin * 2} strokeWidth={px(1)} strokeDasharray={`${px(2)} ${px(3)}`} />}
@@ -812,6 +946,15 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 										<line key={index} className="dz-snap" x1={guide.at} x2={guide.at} y1={guide.from - px(8)} y2={guide.to + px(8)} strokeWidth={px(1)} />
 									) : (
 										<line key={index} className="dz-snap" y1={guide.at} y2={guide.at} x1={guide.from - px(8)} x2={guide.to + px(8)} strokeWidth={px(1)} />
+									),
+								)}
+								{fence?.contacts.map((contact, index) =>
+									contact.kind === "zone" ? (
+										<rect key={`z${index}`} className="dz-fence-zone" x={contact.rect[0]} y={contact.rect[1]} width={contact.rect[2]} height={contact.rect[3]} rx={px(3)} strokeWidth={px(1.5)} />
+									) : contact.axis === "x" ? (
+										<line key={`e${index}`} className="dz-fence-edge" x1={contact.at} x2={contact.at} y1={contact.from} y2={contact.to} strokeWidth={px(2.5)} />
+									) : (
+										<line key={`e${index}`} className="dz-fence-edge" y1={contact.at} y2={contact.at} x1={contact.from} x2={contact.to} strokeWidth={px(2.5)} />
 									),
 								)}
 								{marquee && <rect className="dz-marquee" x={marquee[0]} y={marquee[1]} width={marquee[2]} height={marquee[3]} strokeWidth={px(1)} />}

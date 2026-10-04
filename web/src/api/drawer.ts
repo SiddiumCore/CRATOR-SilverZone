@@ -1,4 +1,4 @@
-import { sendForm, sendJson, url } from "./http";
+import { getJson, sendForm, sendJson, url } from "./http";
 import type { BubbleField, TemplateDocument, TemplateSummary, Zone } from "./platform";
 
 export type DraftPage = { index: number; width: number; height: number };
@@ -33,7 +33,10 @@ export const alignDraft = (draftId: string, body: { page: number; mode: AlignMod
 	sendJson<AlignResult>(`/api/drawer/${draftId}/align`, body);
 export const proposeField = (body: SourceRef & { rect: [number, number, number, number]; kind?: string | null; startLabel?: number }) =>
 	sendJson<Proposal>("/api/drawer/propose", body);
-export const autodetectPage = (body: SourceRef) => sendJson<{ fields: Proposal[]; zones: Zone[]; stats?: Record<string, unknown> }>("/api/drawer/autodetect", body);
+/** ``startLabel``: the first question number for detected question blocks (default 1). */
+export const autodetectPage = (body: SourceRef & { startLabel?: number }) => sendJson<{ fields: Proposal[]; zones: Zone[]; stats?: Record<string, unknown> }>("/api/drawer/autodetect", body);
+/** What the editor may offer: ``offlineHandwriting`` is true when this computer has the offline handwriting reader. */
+export const getDrawerCapabilities = () => getJson<{ offlineHandwriting: boolean }>("/api/drawer/capabilities");
 export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string }) =>
 	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null; found?: boolean; message?: string | null }>("/api/drawer/snap", body);
 export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>

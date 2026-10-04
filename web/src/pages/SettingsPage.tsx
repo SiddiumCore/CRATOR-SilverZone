@@ -4,6 +4,7 @@ import { getGeminiSettings, getSystemPaths, removeGeminiApiKey, saveGeminiApiKey
 import { errorMessage } from "../api/http";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
 import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { GuideLink } from "../guide/GuideLink";
 import { useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
@@ -97,7 +98,10 @@ export function SettingsPage() {
 			<div className="page-inner narrow">
 				<div className="page-head">
 					<div>
-						<h1>Settings</h1>
+						<div className="page-title">
+							<h1>Settings</h1>
+							<GuideLink id="settings" title="Settings" size="md" />
+						</div>
 						<p className="lede">Preferences are stored on this computer.</p>
 					</div>
 				</div>
@@ -161,7 +165,11 @@ export function SettingsPage() {
 								)}
 							</>
 						) : (
-							<Notice tone="info">On Windows, CRATOR reads the key from gemini_config.json next to the application. Replace that file to rotate the key, then restart CRATOR.</Notice>
+							<Notice tone="info">
+								On Windows, CRATOR reads the key from this file each time it reads handwriting:
+								<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{gemini?.configPath ?? "gemini_config.json in the CRATOR_Files folder"}</code>
+								To change the key, replace the file; there is no need to restart. (If this computer has a GEMINI_API_KEY setting, that key is used instead.)
+							</Notice>
 						)}
 						<p className="xsmall muted">Only the handwriting zones of each sheet are sent to Gemini, never the whole page. Bubble reading, barcodes and boxed-digit ICR always run offline.</p>
 					</div>

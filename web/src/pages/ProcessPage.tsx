@@ -18,6 +18,7 @@ import { createSession, getActiveSessions, getGeminiSettings, getRecentLogs, get
 import { errorMessage } from "../api/http";
 import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
 import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { GuideLink } from "../guide/GuideLink";
 import { TemplateCard, TemplateLightbox, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
 import { navigate, type Route } from "../lib/router";
@@ -83,6 +84,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				const active = response.sessions.find((item) => ACTIVE.has(item.state) || ACTIVE.has(item.omrState ?? ""));
 				if (active) {
 					setSessionId(active.sessionId);
+					// Elapsed time keeps counting from the real start after leaving and coming back.
+					if (active.startedAt) startedAt.current = active.startedAt * 1000;
 					setStatus({ state: "running" });
 				}
 			})
@@ -176,7 +179,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		if (!template || !prefs.inputDir || !outputDir) return;
 		setStartError(null);
 		if (needsGeminiKey && gemini && !gemini.configured) {
-			setStartError("This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off.");
+			setStartError(
+				platform === "macos"
+					? "This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off."
+					: "This template reads handwriting with Gemini, which needs a Gemini API key in gemini_config.json (Settings shows where). Add it there, or turn handwriting off.",
+			);
 			return;
 		}
 		// Warn before replacing results that a reviewer has corrected or graded.
@@ -247,7 +254,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			<div className="page-inner">
 				<div className="page-head">
 					<div>
-						<h1>Process sheets</h1>
+						<div className="page-title">
+							<h1>Process sheets</h1>
+							<GuideLink id="process" title="Process sheets" size="md" />
+						</div>
 						<p className="lede">Choose a template and a folder of scanned sheets. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV and Excel results you can review and grade.</p>
 					</div>
 				</div>
@@ -281,7 +291,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								</div>
 							) : templatesLoaded ? (
 								<EmptyState title="No template yet" actions={<Button variant="primary" onClick={() => navigate("templates")}>Create a template</Button>}>
-									Create a template by drawing on a scanned sheet or designing a new one.
+									Create one in Templates: Draw on a scanned template, or Design a new template.
 								</EmptyState>
 							) : (
 								<div className="skeleton" style={{ height: 140 }} />
@@ -485,7 +495,8 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 								</span>
 							</div>
 							<ProgressBar value={contact.processed} max={Math.max(1, contact.total || total)} thin label="Handwriting progress" />
-							{status.contactState === "running" && (
+							{/* Nothing left to stop once every sheet's handwriting is read (the results are still being written). */}
+							{status.contactState === "running" && !(contact.total > 0 && contact.processed >= contact.total) && (
 								<Button size="sm" variant="ghost" onClick={onStopHandwriting}>
 									Stop handwriting only
 								</Button>
@@ -511,7 +522,15 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					</div>
 					<p className="small muted">
 						{formatNumber(counts.total)} sheets in {formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
-						{status.workers ? ` (${status.workers.processes} × ${status.workers.threadsPerProcess} workers)` : ""}.
+						{status.workers ? (
+							<span style={{ whiteSpace: "nowrap" }}>
+								{" "}
+								({status.workers.processes} × {status.workers.threadsPerProcess} workers)
+							</span>
+						) : (
+							""
+						)}
+						.
 					</p>
 					{status.warnings?.map((warning) => (
 						<Notice key={warning} tone="warning">

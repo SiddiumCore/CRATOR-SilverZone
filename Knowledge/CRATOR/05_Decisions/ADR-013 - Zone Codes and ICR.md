@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, decision/adr, accuracy, performance]
 ---
 
@@ -44,8 +44,13 @@ are not thread-safe); no locks on the hot path.
 ONNX export of **PP-OCRv6_small_rec** (Apache-2.0) on onnxruntime, one session
 with one thread per process, CTC decoding restricted to the zone's text kind
 (`name`, `digits`, `email`, `alnum`, `text`; look-alikes folded, e.g. O→0 in a
-phone number) plus e-mail/digit post-fixes. Minimum character probability
-< 0.90 → the value is flagged "Handwriting unclear" for review.
+phone number) plus e-mail/digit post-fixes. Minimum probability over the
+letters and digits < 0.90 → the value is flagged "Handwriting unclear" for
+review. Word gaps never count, and in `name`/`text` fields neither do `.`, `'`,
+`-` and `,` (`handwriting_local.SEPARATORS`): on the owner's 1,289-sheet EBSR
+batch 59 of 88 flags came from such a character alone while every letter scored
+0.94 or more; with the rule 29 remain (misreads, shifted or crossed-out names),
+no sheet newly flagged and no value changed.
 
 - A text line costs ~20 ms, far more than a whole OMR sheet, so offline zones
   are read in the **handwriting process** (`main.py --handwritingOnly`), never in
@@ -63,6 +68,10 @@ phone number) plus e-mail/digit post-fixes. Minimum character probability
   required when the template has Gemini zones.
 - Template tests (`/api/templates/test`) read offline zones in-process so authors
   see the values before a run.
+- A reading stopped part-way (Stop handwriting only, a crash) keeps what it read:
+  `handwriting.keep_partial_results` writes the checkpoint's rows into the run
+  record and copies the checkpoint beside them, so Results can continue without
+  reading, or paying Gemini for, those sheets again.
 
 **Zones outside the marker frame.** Zones are cut from the original scan, so
 they may extend up to 25% of the page beyond the frame (`fields.ZONE_MARGIN`):

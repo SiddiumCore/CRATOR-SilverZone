@@ -543,6 +543,8 @@ class _Collector:
         self.section: Dict[str, str] = {}
         self.bonus: Dict[str, str] = {}
         self.drop: Dict[str, bool] = {}
+        # Override fields a question's row gives a value for (an empty cell states nothing).
+        self.stated: Dict[str, set] = {}
         self.warnings: List[str] = []
 
     def warn(self, message: str) -> None:
@@ -579,20 +581,28 @@ class _Collector:
                     marks[role] = number
         if marks and column not in self.marks:
             self.marks[column] = marks
+        if marks:
+            self.stated.setdefault(column, set()).add("marks")
         section = cells.get("section", "").strip()
         if section and column not in self.section:
             self.section[column] = section[:60]
         bonus = cells.get("bonus", "").strip().lower()
         if bonus:
+            understood = True
             if bonus in ("all", "yes", "y", "true", "1", "x", "everyone"):
                 self.bonus[column] = "all"
             elif bonus in ("attempted", "attempt", "any"):
                 self.bonus[column] = "attempted"
             elif bonus not in ("no", "n", "false", "0", "none"):
                 self.warn(f"{where} ({column}): bonus '{bonus}' not understood (use all or attempted)")
+                understood = False
+            if understood:  # "no" states it too: no bonus
+                self.stated.setdefault(column, set()).add("bonus")
         drop = cells.get("drop", "").strip().lower()
         if drop in _YES:
             self.drop[column] = True
+        if drop:  # any other value: not dropped
+            self.stated.setdefault(column, set()).add("drop")
 
     def result(self, layout: str) -> Dict[str, Any]:
         sections: List[Dict[str, Any]] = []
@@ -639,6 +649,9 @@ class _Collector:
             "sections": sections,
             "overrides": ordered_overrides,
             "marks": default_marks,
+            # Per question, the override fields ("marks", "bonus", "drop") its row
+            # gives: merging into a config replaces those and keeps the others.
+            "stated": {column: sorted(self.stated[column]) for column in self.matcher.columns if column in self.stated},
             "warnings": list(self.warnings),
             "layout": layout,
             "count": count,
@@ -769,10 +782,14 @@ def import_key(
     """Read an answer key file.
 
     Returns ``{"sets": {name: {"answers": {...}}}, "sections": [...],
-    "overrides": {...}, "marks": {...} | None, "warnings": [...],
+    "overrides": {...}, "marks": {...} | None, "stated": {column: [...]},
+    "warnings": [...],
     "layout": "template" | "long" | "wide" | "two-column" | "answers-only",
     "count": answers}``. Answers use canonical config syntax; ``sections`` and
     ``overrides`` use the config shapes and can be merged into a config.
+    ``stated`` lists, per question, the override fields its row gives a value
+    for (``marks``, ``bonus``, ``drop``; "no" counts): only those replace a
+    config's own.
     Raises :class:`KeyImportError` when the file cannot be read at all.
     """
     matcher = QuestionMatcher(list(questions_meta or []))

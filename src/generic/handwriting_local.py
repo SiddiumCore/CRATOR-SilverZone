@@ -34,6 +34,13 @@ import numpy as np
 
 MODEL_NAME = "PP-OCRv6_small_rec"  # overridden by CRATOR_HW_MODEL
 LOW_CONFIDENCE = 0.90
+# Characters left out of a field's confidence: whether there is a gap between
+# words (or a dot after an initial) says nothing about whether the letters were
+# read. On a 1,289-sheet EBSR batch, 59 of 88 "unclear" names were flagged only
+# for such a character while every letter scored 0.94 or more; the 29 left are
+# misreads, shifted or crossed-out names.
+SEPARATORS = {"name": frozenset(" .'-,"), "text": frozenset(" .'-,")}
+_SPACE_ONLY = frozenset(" ")
 REC_HEIGHT = 48
 MIN_WIDTH = 160
 MAX_WIDTH = 1600
@@ -426,7 +433,8 @@ class LocalTextReader:
         for (i, _), (text, p) in zip(jobs, decoded):
             if text.strip():
                 texts[i].append(text.strip())
-                probs[i].extend(p)
+                skip = SEPARATORS.get(charsets[i], _SPACE_ONLY)
+                probs[i].extend(prob for ch, prob in zip(text, p) if ch not in skip)
         out = []
         for i, cs in enumerate(charsets):
             raw = " ".join(texts[i])

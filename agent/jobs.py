@@ -53,6 +53,7 @@ class JobManager:
         self._jobs: Dict[str, Dict[str, Any]] = {}
         self._contexts: Dict[str, JobContext] = {}
         self._processes: Dict[str, subprocess.Popen] = {}
+        self._terminators: Dict[str, Callable[[subprocess.Popen], None]] = {}
         self._lock = threading.Lock()
         self._keep = keep
 
@@ -100,13 +101,18 @@ class JobManager:
                 with self._lock:
                     job["finished"] = time.time()
                     self._processes.pop(job_id, None)
+                    self._terminators.pop(job_id, None)
 
         threading.Thread(target=runner, name=f"crator-job-{kind}", daemon=True).start()
         return self.get(job_id)
 
-    def attach_process(self, job_id: str, process: subprocess.Popen) -> None:
+    def attach_process(self, job_id: str, process: subprocess.Popen, terminate: Optional[Callable[[subprocess.Popen], None]] = None) -> None:
+        """Stop ``process`` when the job is cancelled; ``terminate`` stops it instead of
+        ``process.terminate()`` (a worker with child processes needs its whole tree stopped)."""
         with self._lock:
             self._processes[job_id] = process
+            if terminate is not None:
+                self._terminators[job_id] = terminate
 
     def get(self, job_id: str) -> Dict[str, Any]:
         with self._lock:
@@ -127,12 +133,16 @@ class JobManager:
         with self._lock:
             context = self._contexts.get(job_id)
             process = self._processes.get(job_id)
+            terminate = self._terminators.get(job_id)
         if context is None:
             raise KeyError(job_id)
         context.cancel_event.set()
         if process is not None and process.poll() is None:
             try:
-                process.terminate()
+                if terminate is not None:
+                    terminate(process)
+                else:
+                    process.terminate()
             except Exception:
                 pass
         return self.get(job_id)

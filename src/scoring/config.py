@@ -694,16 +694,59 @@ def _normalize_overrides(raw: Any, questions: Sequence[str], warn) -> Dict[str, 
         weight = _finite(body.get("weight", 1.0) if body.get("weight") is not None else 1.0, f"{what} weight")
         if weight < 0:
             raise EvaluationConfigError(f"{what} weight must not be negative")
+        drop = bool(body.get("drop", False))
+        if drop:
+            # One scoring choice per question (see _one_scoring_choice): the
+            # engine applies drop before bonus, so "dropped and bonus" is dropped.
+            bonus = None
         entry = {
             # None (not {}) when the question has no marks of its own.
             "marks": normalize_marks(body.get("marks"), what=what, partial=True) or None,
             "bonus": bonus,
-            "drop": bool(body.get("drop", False)),
+            "drop": drop,
             "weight": weight,
         }
         if entry["marks"] or entry["bonus"] or entry["drop"] or entry["weight"] != 1.0:
             result[column] = entry
     return result
+
+
+def _set_column(mapping: Mapping[str, str], master: str) -> Optional[str]:
+    """The column that holds master question ``master`` in a set (as the engine maps it)."""
+    for column, target in mapping.items():
+        if target == master:
+            return column
+    return None if master in mapping else master
+
+
+def _one_scoring_choice(sets: Mapping[str, Dict[str, Any]], overrides: Mapping[str, Dict[str, Any]], warn) -> None:
+    """Keep one scoring choice per question.
+
+    A question is scored in exactly one way: with its key, "any answer is
+    correct" (a ``*`` key, per set), bonus for everyone, bonus if attempted, or
+    dropped. The engine applies them in this order: drop, then bonus, then the
+    key (``engine._effective``), so conflicting settings are resolved the same
+    way here and never kept:
+
+    * dropped and bonus: the question stays dropped (:func:`_normalize_overrides`);
+    * a ``*`` key on a dropped or bonus question has no effect and is removed
+      from the set, except when it is that set's only answer: removing it would
+      leave the set without a key, and the engine would then report the set's
+      sheets as an unknown set. It is kept, with a warning.
+    """
+    for column, override in overrides.items():
+        if not (override["drop"] or override["bonus"]):
+            continue
+        choice = "dropped" if override["drop"] else "a bonus question"
+        for set_name, body in sets.items():
+            answers = body["answers"]
+            set_column = _set_column(body["map"], column)
+            if set_column is None or answers.get(set_column) != "*":
+                continue
+            if len(answers) > 1:
+                del answers[set_column]
+            else:
+                warn(f"Set {set_name}: {column} is {choice}, so its 'any answer is correct' key is not used")
 
 
 def _normalize_totals(raw: Any) -> Dict[str, Any]:
@@ -862,6 +905,7 @@ def normalize_config(
 
     sections = _normalize_sections(raw.get("sections"), questions, top_marks, warn)
     overrides = _normalize_overrides(raw.get("overrides"), questions, warn)
+    _one_scoring_choice(sets, overrides, warn)
     totals = _normalize_totals(raw.get("totals"))
     grading = _normalize_grading(raw.get("grading"), warn)
     pass_rule = _normalize_pass(raw.get("pass"))
@@ -1032,6 +1076,21 @@ def _marks_text(marks: Mapping[str, Any]) -> str:
     )
 
 
+TIE_BREAK_TEXT = {
+    "fewerWrong": "fewer wrong answers",
+    "moreCorrect": "more correct answers",
+    "lowerWrongToCorrect": "lower wrong-to-correct ratio",
+    # "id" orders by the scan's file name (engine._sheet_id), a stable order.
+    "id": "file name (stable order)",
+}
+
+
+def _tie_break_text(token: str) -> str:
+    if token.startswith(TIE_BREAK_SECTION_PREFIX):
+        return f"higher {token[len(TIE_BREAK_SECTION_PREFIX):]} marks"
+    return TIE_BREAK_TEXT.get(token, token)
+
+
 def scheme_summary(config: Mapping[str, Any]) -> List[Tuple[str, str]]:
     """The marking scheme as ``(label, text)`` lines for people to read."""
     lines: List[Tuple[str, str]] = [
@@ -1102,7 +1161,7 @@ def scheme_summary(config: Mapping[str, Any]) -> List[Tuple[str, str]]:
     }[ranking.get("method", "standard")]
     lines.append(("Ranking", rank_text))
     if ranking.get("tieBreak"):
-        lines.append(("Tie-breaks", " > ".join(ranking["tieBreak"])))
+        lines.append(("Tie-breaks", " > ".join(_tie_break_text(token) for token in ranking["tieBreak"])))
     if ranking.get("groupBy"):
         lines.append(("Group ranks by", str(ranking["groupBy"])))
     lines.append(

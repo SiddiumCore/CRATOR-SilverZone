@@ -14,6 +14,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
@@ -22,10 +23,23 @@ from src.generic import runstore
 
 SUMMARY_FILE = "evaluation_summary.json"
 MAX_KEY_BYTES = 20 * 1024 * 1024
+# Files of the last grading that /open may open, with the extensions they must have.
+OPENABLE_FILES = {"xlsx": (".xlsx",), "csv": (".csv",), "pdf": (".pdf",), "studentPdf": (".pdf",)}
 
 
 def _error(status: int, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail=message)
+
+
+def _attachment(filename: str, fallback: str) -> str:
+    """Content-Disposition for a download whose name may hold any characters (a Hindi folder name).
+
+    Header values must be Latin-1: an ASCII ``filename`` (non-ASCII characters
+    dropped, ``fallback`` when nothing is left) plus the real name as
+    ``filename*`` (RFC 6266), which browsers prefer.
+    """
+    ascii_name = " ".join("".join(ch for ch in filename if 32 <= ord(ch) < 127 and ch not in '"\\').split()).strip(" -.")
+    return f"attachment; filename=\"{ascii_name or fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 class ResultCache:
@@ -219,10 +233,23 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
 
     # --------------------------------------------------------------------- keys
 
+    def key_template_response(folder: Path, questions_meta, wanted: Optional[List[str]], config: Optional[Dict[str, Any]]) -> Response:
+        """The answer-key template workbook (filled from ``config`` when given) as a download."""
+        from src.scoring.keys import key_template_xlsx
+
+        with tempfile.TemporaryDirectory(prefix="crator_key_") as temp:
+            path = key_template_xlsx(Path(temp) / "answer_key.xlsx", questions_meta, sets=wanted, config=config)
+            data = path.read_bytes()
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": _attachment(f"{folder.name} - answer key.xlsx", "answer key.xlsx")},
+        )
+
     @router.get("/key-template")
     def key_template(dir: str, sets: str = "", filled: int = 1):
+        """The template filled with the saved key."""
         from src.scoring.config import EvaluationConfigError
-        from src.scoring.keys import key_template_xlsx
         from src.scoring.pipeline import load_config
 
         folder = known_run(dir)
@@ -236,15 +263,29 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             except EvaluationConfigError:
                 config = None
         wanted = [item.strip() for item in sets.split(",") if item.strip()] or None
-        with tempfile.TemporaryDirectory(prefix="crator_key_") as temp:
-            path = key_template_xlsx(Path(temp) / "answer_key.xlsx", questions_meta, sets=wanted, config=config)
-            data = path.read_bytes()
-        filename = f"{folder.name} - answer key.xlsx"
-        return Response(
-            content=data,
-            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-        )
+        return key_template_response(folder, questions_meta, wanted, config)
+
+    @router.post("/key-template")
+    async def key_template_from_screen(request: Request):
+        """The template filled with the key as it is on screen (saved or not)."""
+        from src.scoring.config import EvaluationConfigError, normalize_config
+
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        _meta, questions_meta, _warnings = template_info(folder)
+        if not questions_meta:
+            raise _error(400, "This template has no question columns.")
+        config = None
+        if body.get("config") is not None:
+            try:
+                config = normalize_config(body["config"], questions_meta, [])
+            except EvaluationConfigError as exc:
+                raise _error(400, str(exc)) from None
+        sets = body.get("sets") or []
+        if isinstance(sets, str):
+            sets = sets.split(",")
+        wanted = [str(item).strip() for item in sets if str(item).strip()] if isinstance(sets, list) else []
+        return key_template_response(folder, questions_meta, wanted or None, config)
 
     @router.post("/key-import")
     async def key_import(dir: str = Form(...), file: UploadFile = File(...)):
@@ -291,13 +332,22 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
     @router.post("/run")
     async def run(request: Request):
         from src.scoring.config import EvaluationConfigError
-        from src.scoring.pipeline import run_evaluation, save_config
+        from src.scoring.pipeline import OutputFolderError, remove_temp_files, resolve_files_dir, run_evaluation, save_config
 
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         formats = [str(item).lower() for item in body.get("formats") or ["xlsx"]]
         report = bool(body.get("report", True))
         student_reports = bool(body.get("studentReports", False))
+        # Where the Excel/CSV/PDF files go (None: this results folder). The
+        # evaluation record always stays in the run's .crator folder.
+        chosen = body.get("outputDir")
+        if chosen is not None and not isinstance(chosen, str):
+            raise _error(400, "The folder for the result files must be a folder path.")
+        try:
+            files_dir = resolve_files_dir(folder, chosen)
+        except OutputFolderError as exc:
+            raise _error(400, str(exc)) from None
         config = body.get("config")
         warnings: List[str] = []
         if config is not None:
@@ -319,6 +369,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 process = context.Process(
                     target=evaluation_worker,
                     args=(str(folder), config, formats, report, student_reports, messages),
+                    kwargs={"files_dir": str(files_dir) if files_dir else None},
                     daemon=True,
                     name="crator-grading",
                 )
@@ -352,6 +403,11 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 process.join(10)
                 if process.is_alive():
                     process.terminate()
+                    process.join(5)
+                if outcome is None:
+                    # Stopped (or died) before it finished: a file it was writing
+                    # must not stay beside the Excel/PDF files as "<name>.tmp-<pid>".
+                    remove_temp_files(folder, files_dir, process.pid)
             if failure:
                 raise RuntimeError(failure)
             if outcome is None:
@@ -373,7 +429,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                     progress(message)
 
                 outcome = run_evaluation(folder, config=config, formats=formats, report=report,
-                                         student_reports=student_reports, progress=progress_inline)
+                                         student_reports=student_reports, progress=progress_inline,
+                                         files_dir=files_dir)
             if outcome.get("cancelled"):
                 return {"cancelled": True}
             outcome["warnings"] = list(dict.fromkeys(warnings + list(outcome.get("warnings") or [])))
@@ -382,6 +439,9 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 "paths": outcome["paths"],
                 "warnings": outcome["warnings"],
                 "evaluatedAt": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+                # The folder chosen for the files (None: this results folder);
+                # the Evaluate screen offers it again next time.
+                "outputDir": str(files_dir) if files_dir else None,
             }
             path = runstore.run_dir(folder) / SUMMARY_FILE
             temp = path.with_suffix(".json.tmp")
@@ -401,6 +461,43 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         key = f"eval:{folder}"
         active = [job for job in jobs.list("evaluate") if job.get("key") == key and job["state"] in ("queued", "running")]
         return {"job": active[-1] if active else None}
+
+    @router.post("/open")
+    async def open_output(request: Request):
+        """Open a file written by the last grading, or the folder the files are in.
+
+        The request names which file (``xlsx``, ``csv``, ``pdf``, ``studentPdf``
+        or ``folder``), never a path: only paths recorded in this run's
+        evaluation_summary.json are opened.
+        """
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        which = str(body.get("which") or "")
+        if which != "folder" and which not in OPENABLE_FILES:
+            raise _error(400, "Unknown file to open.")
+        record = read_summary_file(folder)
+        if not record:
+            raise _error(404, "This run has not been graded yet.")
+        if which == "folder":
+            # The folder chosen for the files, or this results folder (older
+            # records did not store it: their files are always here).
+            target = Path(str(record.get("outputDir") or folder))
+            if not target.is_absolute() or not target.is_dir():
+                raise _error(404, "The folder with the result files no longer exists.")
+        else:
+            recorded = (record.get("paths") or {}).get(which)
+            if not recorded:
+                raise _error(404, "The last grading did not write that file.")
+            target = Path(str(recorded))
+            if not target.is_absolute() or target.suffix.lower() not in OPENABLE_FILES[which]:
+                raise _error(400, "That file cannot be opened from here.")
+            if not target.is_file():
+                raise _error(404, "That file is no longer there. Grade again to write it.")
+        try:
+            ctx.open_path(target)
+        except Exception as exc:
+            raise _error(500, f"Could not open: {exc}") from None
+        return {"ok": True, "path": str(target)}
 
     # ------------------------------------------------------------------ results
 

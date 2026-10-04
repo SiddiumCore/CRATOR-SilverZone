@@ -42,6 +42,10 @@ DEFAULT_THEME = {"ink": "#1F2937", "accent": "#D7263D", "bubbleLabels": "inside"
 FONTS = ("Helvetica", "Times-Roman", "Courier")
 
 MARKER_CLEARANCE = 3.0  # mm of white space required around each corner marker
+# Smallest marker a design may be saved or printed with. Older designs with 4-6 mm
+# markers still load (normalize_design keeps its lower bound); lint reports them.
+MIN_MARKER_SIZE = 6.0
+FRAME_INSET = 0.5  # mm between the marker frame and anything the scanner reads
 
 DEFAULT_INSTRUCTIONS = (
     "Use a black or blue ball-point pen.\n"
@@ -581,6 +585,8 @@ def schema() -> Dict[str, Any]:
             "qrLevel": ["L", "M", "Q", "H"],
         },
         "markerClearance": MARKER_CLEARANCE,
+        "markerMinSize": MIN_MARKER_SIZE,
+        "frameInset": FRAME_INSET,
     })
 
 
@@ -648,8 +654,11 @@ def _friendly(el: Dict[str, Any]) -> str:
     return _TYPE_LABELS.get(str(el.get("type")), "another element")
 
 
-def _issue(level: str, element: Optional[str], message: str) -> Dict[str, Any]:
-    return {"level": level, "element": element, "message": message}
+def _issue(level: str, element: Optional[str], message: str, code: Optional[str] = None) -> Dict[str, Any]:
+    issue = {"level": level, "element": element, "message": message}
+    if code:
+        issue["code"] = code
+    return issue
 
 
 def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -675,7 +684,9 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
     page_rect = (0.0, 0.0, width, height)
     printable = (margin, margin, width - 2 * margin, height - 2 * margin)
     fx0, fy0, fx1, fy1 = marker_frame(normalized)
-    frame_rect = (fx0 + 0.5, fy0 + 0.5, fx1 - fx0 - 1.0, fy1 - fy0 - 1.0)
+    frame_rect = (fx0 + FRAME_INSET, fy0 + FRAME_INSET, fx1 - fx0 - 2 * FRAME_INSET, fy1 - fy0 - 2 * FRAME_INSET)
+    inset = float(normalized["markers"]["inset"])
+    outer_rect = (inset, inset, width - 2 * inset, height - 2 * inset)
     clear_zones = marker_clear_zones(normalized)
     items = layout["elements"]
 
@@ -686,7 +697,8 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
         if bounds[2] <= 0.05 or bounds[3] <= 0.05:
             issues.append(_issue("error", eid, "Element has no size"))
             continue
-        if not _inside(bounds, page_rect):
+        on_page = _inside(bounds, page_rect)
+        if not on_page:
             issues.append(_issue("error", eid, "Element extends beyond the page edge"))
         elif not _inside(bounds, printable):
             issues.append(_issue("warning", eid, f"Element is outside the {margin:g} mm printable margin"))
@@ -695,13 +707,19 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                 issues.append(_issue("error", eid, "Element is too close to a corner marker (keep 3 mm clear)"))
                 break
         # Everything the scanner reads must sit inside the marker frame.
+        reads_outside = False
         for rect in item.read_rects():
             if not _inside(rect, frame_rect):
+                reads_outside = True
                 issues.append(_issue(
                     "error", eid,
                     "Bubbles and code/zone areas must lie inside the rectangle between the four markers",
                 ))
                 break
+        # The designer keeps an element the scanner reads (heading included) inside
+        # the frame, and anything else inside the markers' outer edges.
+        if on_page and not reads_outside and not _inside(bounds, frame_rect if item.reads else outer_rect):
+            issues.append(_issue("warning", eid, "Element is outside the area enclosed by the corner markers"))
 
         kind = el["type"]
         if kind in BUBBLE_TYPES:
@@ -786,8 +804,9 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not any(item.reads for item in items):
         issues.append(_issue("warning", None, "The sheet has nothing to read yet (add bubbles, a barcode or a zone)"))
     markers = normalized["markers"]
-    if markers["size"] < 6:
-        issues.append(_issue("warning", None, "Markers smaller than 6 mm are harder to detect on poor scans"))
+    if markers["size"] < MIN_MARKER_SIZE:
+        issues.append(_issue("error", None, f"Corner markers must be at least {MIN_MARKER_SIZE:g} mm "
+                             f"(now {markers['size']:g} mm); smaller ones are hard to find on scans", code="marker_size"))
     if markers["inset"] < 4:
         issues.append(_issue("warning", None, "Markers closer than 4 mm to the edge may be cut off by printers"))
 

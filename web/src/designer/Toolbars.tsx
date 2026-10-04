@@ -81,7 +81,7 @@ export const DESIGNER_SHORTCUTS: ShortcutGroup[] = [
 			{ keys: ["Arrows"], label: "Nudge 0.5 mm" },
 			{ keys: ["Shift+Arrows"], label: "Nudge 5 mm" },
 			{ keys: ["Shift+Drag"], label: "Move straight across or down" },
-			{ keys: ["Ctrl+Drag"], label: "Move or resize freely (no guides, no grid)" },
+			{ keys: ["Ctrl+Drag", "Alt+Drag"], label: "Move or resize freely (no guides, no grid)" },
 		],
 	},
 	{
@@ -134,7 +134,7 @@ const POSITION_TIPS: Record<string, [string, string]> = {
 	Y2: ["End, down", "Millimetres from the top of the page."],
 	Size: ["Code size", "Width and height of the code in millimetres, without the quiet zone."],
 };
-const HOW = " Type a value, press ↑ ↓ (Shift ×10) or drag the letter.";
+const HOW = " Type a value, use the arrows or ↑ ↓ (Shift ×10), or drag the letter. Stays inside the corner markers.";
 
 type Field = { label: string; key: string; value: number; min: number; max: number; readOnly?: boolean };
 
@@ -172,6 +172,7 @@ export function OptionsBar({
 	movable,
 	resizable,
 	onGeometry,
+	keptInside = false,
 	onAlign,
 	onDistribute,
 	onMatch,
@@ -196,6 +197,8 @@ export function OptionsBar({
 	movable: number;
 	resizable: number;
 	onGeometry: (id: string, patch: Partial<DesignElement>, coalesce: string) => void;
+	/** A typed position or size was just kept inside the corner markers: say so beside the fields. */
+	keptInside?: boolean;
 	onAlign: (edge: AlignEdge) => void;
 	onDistribute: (axis: "x" | "y") => void;
 	onMatch: (dimension: "width" | "height") => void;
@@ -250,6 +253,7 @@ export function OptionsBar({
 									min={field.min}
 									max={field.max}
 									disabled={field.readOnly}
+									arrows={!field.readOnly}
 									ariaLabel={POSITION_TIPS[field.label][0]}
 									tip={field.readOnly ? `${POSITION_TIPS[field.label][0]} (set by the content)` : POSITION_TIPS[field.label][0]}
 									tipDesc={field.readOnly ? "Bubble blocks take their size from the questions, options and bubble spacing." : POSITION_TIPS[field.label][1] + HOW}
@@ -258,6 +262,11 @@ export function OptionsBar({
 								/>
 							))}
 							<span className="dz-options-unit">mm</span>
+							{keptInside && (
+								<span className="dz-options-note" role="status">
+									Kept inside the corner markers
+								</span>
+							)}
 						</span>
 					)}
 					{single && isLocked(single) && (
@@ -320,10 +329,10 @@ export function OptionsBar({
 			)}
 			<span className="ws-options-spacer" />
 			<span className="ws-options-group" aria-label="View options">
-				<IconButton size="sm" label={snapOn ? "Smart guides on" : "Smart guides off"} data-tip-desc="Snap edges and centres to other elements, the margin and the marker frame while moving and resizing. Hold Ctrl to move freely." tipSide="bottom" active={snapOn} aria-pressed={snapOn} onClick={onSnap} disabled={exact}>
+				<IconButton size="sm" label={snapOn ? "Smart guides on" : "Smart guides off"} data-tip-desc="Snap edges and centres to other elements, the margin and the marker frame while moving and resizing. Hold Ctrl or Alt to move freely. Elements always stay inside the corner markers." tipSide="bottom" active={snapOn} aria-pressed={snapOn} onClick={onSnap} disabled={exact}>
 					<Magnet size={15} />
 				</IconButton>
-				<IconButton size="sm" label={guidesOn ? "Margin and marker guides shown" : "Margin and marker guides hidden"} data-tip-desc="The printable margin, the frame between the corner markers (bubbles and codes stay inside it) and the clear squares around the markers." tipSide="bottom" active={guidesOn} aria-pressed={guidesOn} onClick={onGuides} disabled={exact}>
+				<IconButton size="sm" label={guidesOn ? "Margin and marker guides shown" : "Margin and marker guides hidden"} data-tip-desc="The printable margin, the frame between the corner markers (bubbles, codes and read boxes stay inside it), the clear squares around the markers and the shaded edge outside the markers, where nothing may go." tipSide="bottom" active={guidesOn} aria-pressed={guidesOn} onClick={onGuides} disabled={exact}>
 					<Ruler size={15} />
 				</IconButton>
 				<IconButton size="sm" label="Keyboard shortcuts" data-tip-key="?" tipSide="bottom" onClick={onShortcuts}>

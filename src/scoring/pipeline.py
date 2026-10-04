@@ -3,15 +3,16 @@
 ``run_evaluation(output_dir)`` loads the run record (with handwriting results
 and reviewer edits applied), the template and the saved evaluation config,
 scores every sheet and writes the requested outputs next to the normal
-results::
+results (or in another folder, ``files_dir``)::
 
     <output>/<folder>_Results.xlsx          (and/or _Results.csv)
     <output>/<folder>_Analysis.pdf          when report=True
     <output>/<folder>_Student_Reports.pdf   when student_reports=True
-    <output>/.crator/evaluation_result.json the full result dict
+    <output>/.crator/evaluation_result.json the full result dict (always in the run folder)
 
 The config lives at ``<output>/.crator/evaluation.json``
-(:func:`save_config` / :func:`load_config`).
+(:func:`save_config` / :func:`load_config`). A grading process that is stopped
+mid-write leaves a ``.tmp-<pid>`` file: :func:`remove_temp_files` removes it.
 """
 
 from __future__ import annotations
@@ -19,6 +20,9 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
@@ -33,6 +37,51 @@ RESULT_FILE = "evaluation_result.json"
 SUPPORTED_FORMATS = ("xlsx", "csv")
 
 PathLike = Union[str, Path]
+
+
+class OutputFolderError(ValueError):
+    """The folder chosen for the result files cannot be used (message for people)."""
+
+
+def resolve_files_dir(output_dir: PathLike, files_dir: Optional[PathLike]) -> Optional[Path]:
+    """Check (and create) the folder chosen for the result files.
+
+    Returns None when the files go to the run folder itself (nothing chosen,
+    or the run folder chosen). The folder must be a full path outside any
+    ``.crator`` folder (CRATOR's own records); a missing folder is created
+    when the folder that would contain it exists.
+    """
+    if files_dir is None or not str(files_dir).strip():
+        return None
+    path = Path(str(files_dir).strip()).expanduser()
+    if not path.is_absolute():
+        raise OutputFolderError("Choose a full folder path for the result files (for example D:\\Results).")
+
+    def inside_records(candidate: Path) -> bool:
+        return any(part.lower() == ".crator" for part in candidate.parts)
+
+    if inside_records(path):
+        raise OutputFolderError("Result files cannot be saved inside a .crator folder (CRATOR's own records). Choose another folder.")
+    path = path.resolve()
+    if inside_records(path):
+        raise OutputFolderError("Result files cannot be saved inside a .crator folder (CRATOR's own records). Choose another folder.")
+    if path == Path(output_dir).resolve():
+        return None
+    if path.exists() and not path.is_dir():
+        raise OutputFolderError(f"{path} is a file, not a folder. Choose a folder for the result files.")
+    if not path.exists():
+        if not path.parent.is_dir():
+            raise OutputFolderError(f"The folder {path} cannot be created because {path.parent} does not exist.")
+        try:
+            path.mkdir()
+        except OSError as exc:
+            raise OutputFolderError(f"The folder {path} could not be created: {exc.strerror or exc}") from None
+    try:
+        with tempfile.TemporaryFile(dir=path):
+            pass
+    except OSError:
+        raise OutputFolderError(f"CRATOR cannot write to {path}. Choose another folder.") from None
+    return path
 
 
 def _template(output_dir: Path) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]], List[str]]:
@@ -54,12 +103,96 @@ def _template(output_dir: Path) -> Tuple[Optional[Dict[str, Any]], List[Dict[str
 def _write_json_atomic(path: Path, payload: Any, compact: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
-    with temp.open("w", encoding="utf-8") as handle:
-        if compact:
-            json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
-        else:
-            json.dump(payload, handle, ensure_ascii=False, indent=1)
-    os.replace(temp, path)
+    try:
+        with temp.open("w", encoding="utf-8") as handle:
+            if compact:
+                json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
+            else:
+                json.dump(payload, handle, ensure_ascii=False, indent=1)
+        os.replace(temp, path)
+    except BaseException:
+        _discard(temp)
+        raise
+
+
+def _discard(temp: Path) -> None:
+    """Remove a half-written temporary file (a failure to do so must not hide the real error)."""
+    try:
+        temp.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+# Every file a grading writes is built as "<name>.tmp-<pid>" beside it and moved
+# into place when complete (Excel and PDF: "<stem>.tmp-<pid>.<ext>", see
+# excel_results and report_pdf). A grading process that is stopped mid-write
+# leaves that file behind: these find it again.
+_STALE_TEMP_SECONDS = 3600  # no single file takes this long to write
+
+
+def temp_file_paths(output_dir: PathLike, files_dir: Optional[PathLike], pid: int) -> List[Path]:
+    """The temporary files grading process ``pid`` may have left (``files_dir``: None = the run folder)."""
+    output_dir = Path(output_dir)
+    target = Path(files_dir) if files_dir else output_dir
+    stem = result_stem(output_dir)
+    return [
+        target / f"{stem}_Results.tmp-{pid}.xlsx",
+        target / f"{stem}_Results.csv.tmp-{pid}",
+        target / f"{stem}_Analysis.tmp-{pid}.pdf",
+        target / f"{stem}_Student_Reports.tmp-{pid}.pdf",
+        run_dir(output_dir) / f"{RESULT_FILE}.tmp-{pid}",
+    ]
+
+
+def remove_temp_files(output_dir: PathLike, files_dir: Optional[PathLike], pid: int, wait: float = 5.0) -> List[Path]:
+    """Delete the temporary files of a grading process that was stopped; returns the files removed.
+
+    Only the exact names :func:`temp_file_paths` lists are touched, never the
+    result files themselves. A process that was just terminated can hold its
+    file for a moment, so a locked file is tried again for up to ``wait`` seconds.
+    """
+    pending = [path for path in temp_file_paths(output_dir, files_dir, pid) if path.exists()]
+    removed: List[Path] = []
+    deadline = time.monotonic() + wait
+    while pending:
+        locked = []
+        for path in pending:
+            try:
+                path.unlink()
+                removed.append(path)
+            except FileNotFoundError:
+                pass
+            except OSError:
+                locked.append(path)
+        if not locked or time.monotonic() >= deadline:
+            break
+        pending = locked
+        time.sleep(0.2)
+    return removed
+
+
+def _remove_stale_temp_files(output_dir: Path, target_dir: Path) -> None:
+    """Temporary files an earlier grading left when it was killed mid-write (older than an hour)."""
+    stem = re.escape(result_stem(output_dir))
+    places = (
+        (target_dir, re.compile(rf"{stem}_(?:Results\.tmp-\d+\.xlsx|Results\.csv\.tmp-\d+|Analysis\.tmp-\d+\.pdf|Student_Reports\.tmp-\d+\.pdf)")),
+        (run_dir(output_dir), re.compile(rf"{re.escape(RESULT_FILE)}\.tmp-\d+")),
+    )
+    now = time.time()
+    for folder, pattern in places:
+        try:
+            with os.scandir(folder) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            if not pattern.fullmatch(entry.name):
+                continue
+            try:
+                if entry.is_file(follow_symlinks=False) and now - entry.stat().st_mtime > _STALE_TEMP_SECONDS:
+                    os.unlink(entry.path)
+            except OSError:
+                pass
 
 
 def config_path(output_dir: PathLike) -> Path:
@@ -114,28 +247,32 @@ def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
               *[f"{name} Marks" for name in sections], "Correct", "Wrong", "Blank", "Total", "Max", "Percent",
               "Percentile", "Grade", "Result", "Flags"]
     temp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
-    with temp.open("w", encoding="utf-8-sig", newline="") as handle:
-        writer = csv.writer(handle)
-        writer.writerow(header)
-        for student in ranked_students(result):
-            body = student.get("sections") or {}
-            totals = {key: sum(int((body.get(name) or {}).get(key, 0)) for name in sections)
-                      for key in ("correct", "wrong", "blank")}
-            writer.writerow([
-                student.get("rank") if student.get("rank") is not None else "",
-                *([student.get("group") or "", student.get("groupRank") or ""] if group_by else []),
-                *[student["values"].get(name, "") for name in student_columns],
-                student.get("file", ""),
-                student.get("set") or student.get("setValue") or "",
-                *[(body.get(name) or {}).get("marks", "") for name in sections],
-                totals["correct"], totals["wrong"], totals["blank"],
-                student.get("total", ""), student.get("max", ""), student.get("percent", ""),
-                "" if student.get("percentile") is None else student["percentile"],
-                student.get("grade") or "",
-                "" if student.get("pass") is None else ("Pass" if student["pass"] else "Fail"),
-                "; ".join(STUDENT_FLAG_TEXT.get(flag, flag) for flag in student.get("flags") or []),
-            ])
-    os.replace(temp, path)
+    try:
+        with temp.open("w", encoding="utf-8-sig", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(header)
+            for student in ranked_students(result):
+                body = student.get("sections") or {}
+                totals = {key: sum(int((body.get(name) or {}).get(key, 0)) for name in sections)
+                          for key in ("correct", "wrong", "blank")}
+                writer.writerow([
+                    student.get("rank") if student.get("rank") is not None else "",
+                    *([student.get("group") or "", student.get("groupRank") or ""] if group_by else []),
+                    *[student["values"].get(name, "") for name in student_columns],
+                    student.get("file", ""),
+                    student.get("set") or student.get("setValue") or "",
+                    *[(body.get(name) or {}).get("marks", "") for name in sections],
+                    totals["correct"], totals["wrong"], totals["blank"],
+                    student.get("total", ""), student.get("max", ""), student.get("percent", ""),
+                    "" if student.get("percentile") is None else student["percentile"],
+                    student.get("grade") or "",
+                    "" if student.get("pass") is None else ("Pass" if student["pass"] else "Fail"),
+                    "; ".join(STUDENT_FLAG_TEXT.get(flag, flag) for flag in student.get("flags") or []),
+                ])
+        os.replace(temp, path)
+    except BaseException:
+        _discard(temp)
+        raise
     return path
 
 
@@ -146,16 +283,22 @@ def run_evaluation(
     report: bool = False,
     student_reports: bool = False,
     progress: Optional[Callable[[str], None]] = None,
+    files_dir: Optional[PathLike] = None,
 ) -> Dict[str, Any]:
     """Evaluate a finished run and write its result files.
 
     ``config`` defaults to the saved config, then to :func:`default_config`.
     ``formats`` may contain ``"xlsx"`` and/or ``"csv"``. PDF problems do not
-    fail the evaluation: they are reported in ``warnings``.
+    fail the evaluation: they are reported in ``warnings``. The Excel, CSV and
+    PDF files go to ``files_dir`` (checked by :func:`resolve_files_dir`;
+    default: the run folder); the evaluation record stays in the run's
+    ``.crator`` folder.
 
     Returns ``{"paths": {...}, "summary": result["summary"], "warnings": [...]}``.
     """
     output_dir = Path(output_dir)
+    target_dir = resolve_files_dir(output_dir, files_dir) or output_dir
+    _remove_stale_temp_files(output_dir, target_dir)
 
     def stage(message: str) -> None:
         if progress:
@@ -190,15 +333,15 @@ def run_evaluation(
         stage("Writing Excel results")
         from src.scoring.excel_results import write_results_xlsx
 
-        paths["xlsx"] = str(write_results_xlsx(output_dir / f"{stem}_Results.xlsx", result, run_info))
+        paths["xlsx"] = str(write_results_xlsx(target_dir / f"{stem}_Results.xlsx", result, run_info))
     if "csv" in wanted:
-        paths["csv"] = str(write_results_csv(output_dir / f"{stem}_Results.csv", result))
+        paths["csv"] = str(write_results_csv(target_dir / f"{stem}_Results.csv", result))
     if report:
         stage("Writing analysis report")
         try:
             from src.scoring.report_pdf import write_analysis_pdf
 
-            paths["pdf"] = str(write_analysis_pdf(output_dir / f"{stem}_Analysis.pdf", result, run_info))
+            paths["pdf"] = str(write_analysis_pdf(target_dir / f"{stem}_Analysis.pdf", result, run_info))
         except Exception as exc:  # the workbook is the primary output
             paths["pdf"] = None
             warnings.append(f"The analysis PDF could not be written: {exc}")
@@ -208,7 +351,7 @@ def run_evaluation(
             from src.scoring.report_pdf import write_student_reports_pdf
 
             paths["studentPdf"] = str(
-                write_student_reports_pdf(output_dir / f"{stem}_Student_Reports.pdf", result, run_info)
+                write_student_reports_pdf(target_dir / f"{stem}_Student_Reports.pdf", result, run_info)
             )
         except Exception as exc:
             paths["studentPdf"] = None

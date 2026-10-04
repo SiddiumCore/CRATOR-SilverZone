@@ -15,6 +15,10 @@
 	--dz-paper-warning: #e08a00;
 	--dz-paper-snap: #e5398a;
 	--dz-paper-locked: #66707b;
+	--dz-paper-fence: rgba(102, 112, 123, 0.07);
+	--dz-paper-fence-active: rgba(102, 112, 123, 0.13);
+	--dz-paper-bound: #d92d20;
+	--dz-paper-bound-zone: rgba(217, 45, 32, 0.1);
 }
 
 /* ------------------------------------------------------------ top bar */
@@ -509,6 +513,26 @@
 	stroke: var(--dz-paper-snap);
 }
 
+/* Paper no element may use: outside the markers' outer edges, or (while moving) outside the area for what moves. */
+.dz-fence {
+	fill: var(--dz-paper-fence);
+}
+
+.dz-fence.active {
+	fill: var(--dz-paper-fence-active);
+}
+
+/* The edge or marker square a move or resize is stopped at. */
+.dz-fence-edge {
+	stroke: var(--dz-paper-bound);
+	stroke-linecap: round;
+}
+
+.dz-fence-zone {
+	fill: var(--dz-paper-bound-zone);
+	stroke: var(--dz-paper-error);
+}
+
 .dz-marquee {
 	fill: rgba(13, 116, 128, 0.07);
 	stroke: var(--dz-paper-select);
@@ -648,9 +672,13 @@
 }
 
 .dz-options .dz-num-bar {
-	width: 86px;
+	width: 96px;
 	height: 28px;
 	flex-shrink: 0;
+}
+
+.dz-options .dz-num-bar .dz-num-steps {
+	width: 14px;
 }
 
 .dz-options .dz-num-bar .dz-num-label {
@@ -1075,6 +1103,7 @@
 
 /* numeric field with scrub label */
 .dz-num {
+	position: relative;
 	display: flex;
 	align-items: stretch;
 	height: 30px;
@@ -1142,6 +1171,75 @@
 	padding: 0 8px 0 0;
 	color: var(--text-3);
 	font-size: var(--text-xs);
+}
+
+.dz-num.has-steps .dz-num-unit {
+	padding-right: 6px;
+}
+
+/* up / down step arrows (press and hold repeats) */
+.dz-num-steps {
+	display: flex;
+	flex-direction: column;
+	flex-shrink: 0;
+	width: 16px;
+	border-left: 1px solid var(--border);
+}
+
+.dz-num-steps button {
+	flex: 1 1 0;
+	display: grid;
+	place-items: center;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--text-3);
+	cursor: pointer;
+	transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.dz-num-steps button:first-child {
+	border-top-right-radius: calc(var(--radius-sm) - 1px);
+}
+
+.dz-num-steps button:last-child {
+	border-top: 1px solid var(--border);
+	border-bottom-right-radius: calc(var(--radius-sm) - 1px);
+}
+
+.dz-num-steps button:hover:not(:disabled) {
+	background: var(--surface-2);
+	color: var(--text);
+}
+
+.dz-num-steps button:active:not(:disabled) {
+	background: var(--surface-3);
+}
+
+.dz-num-steps button:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+/* why a typed value snapped to its limit */
+.dz-num-note {
+	position: absolute;
+	left: 0;
+	top: calc(100% + 4px);
+	z-index: 4;
+	width: max-content;
+	max-width: 220px;
+	padding: 4px 8px;
+	border-radius: var(--radius-sm);
+	background: var(--text);
+	color: var(--bg);
+	font-size: var(--text-xs);
+	line-height: 1.35;
+	white-space: normal;
+	box-shadow: var(--shadow-md);
+	pointer-events: none;
+	animation: fade-in var(--dur-fast) ease;
 }
 
 /* colour */
@@ -1439,6 +1537,56 @@ button.dz-issue-item:hover {
 	font-size: var(--text-sm);
 	color: var(--text);
 	line-height: 1.4;
+}
+
+/* "Move inside the markers" under an issue about where an element sits */
+.dz-issue-list li.has-fix {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	margin-bottom: 4px;
+}
+
+.dz-issues-fixall {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	padding: 8px 10px 8px 12px;
+	border-radius: var(--radius-md);
+	background: var(--surface-2);
+	font-size: var(--text-xs);
+	color: var(--text-2);
+}
+
+.dz-el-issues li.fix {
+	padding: 2px 0 0;
+}
+
+.dz-kept-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--text-2);
+	animation: fade-in var(--dur-fast) ease;
+}
+
+.dz-kept-note svg {
+	flex-shrink: 0;
+	color: var(--accent);
+}
+
+.dz-options-note {
+	margin-left: 6px;
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: var(--accent-soft);
+	color: var(--text);
+	font-size: var(--text-xs);
+	white-space: nowrap;
+	animation: fade-in var(--dur-fast) ease;
 }
 
 .dz-issue-el {

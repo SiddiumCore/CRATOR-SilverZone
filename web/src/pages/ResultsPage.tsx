@@ -9,6 +9,7 @@ import {
 	Check,
 	CheckCircle,
 	Database,
+	DotsThree,
 	FileCsv,
 	FileXls,
 	FolderOpen,
@@ -17,20 +18,25 @@ import {
 	ListChecks,
 	MagnifyingGlass,
 	Signature,
+	Stop,
 	Trash,
 	WarningCircle,
 	X,
+	XCircle,
 } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
 import {
 	bulkEditSheets,
+	cancelJob,
 	editSheet,
 	exportRun,
 	exportSelectedSheets,
+	followJob,
 	forgetRun,
 	listRuns,
 	openRun,
 	openRunPath,
+	runHandwritingJob,
 	runSheet,
 	runSheetFiles,
 	runSheets,
@@ -38,12 +44,14 @@ import {
 	sheetImageUrl,
 	startRunHandwriting,
 	undoBulkEdit,
-	waitForJob,
 	type BulkAction,
 	type BulkResult,
+	type HandwritingJobResult,
+	type Issue,
 	type Job,
 	type RunCounts,
 	type RunEntry,
+	type RunHandwriting,
 	type RunSummary,
 	type SheetDetail,
 	type SheetEditResult,
@@ -53,33 +61,195 @@ import {
 } from "../api/platform";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
 import { SheetViewer, parseMarked, type ViewerFocus } from "../components/SheetViewer";
+import { GuideLink } from "../guide/GuideLink";
 import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, type ColumnOptions } from "../lib/fieldOptions";
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "icr_low" | "unread" | "duplicate" | "incomplete" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "icr_low" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
-const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string }> = [
-	{ key: "all", label: "All" },
-	{ key: "attention", label: "Needs attention", status: "review,error" },
-	{ key: "error", label: "Errors", status: "error" },
+/** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
+const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
+	{ key: "all", label: "All", tip: "Every sheet in this batch" },
+	{ key: "attention", label: "Needs attention", status: "review,error", tip: "Sheets to check", tipDesc: "Every sheet with at least one issue, plus the sheets that could not be read. Open a sheet to see why it is listed." },
+	{ key: "error", label: "Errors", status: "error", tip: "Sheets that could not be read", tipDesc: "The corner markers were not found or the image could not be opened. Type the values by hand, or scan the sheet again." },
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
+	{ key: "invalid", label: "Wrong format", issue: "invalid" },
 	{ key: "unread", label: "Codes not read", issue: "unread" },
 	{ key: "duplicate", label: "Duplicate IDs", issue: "duplicate" },
 	{ key: "blank", label: "Required blanks", issue: "blank" },
-	{ key: "edited", label: "Edited", issue: "edited" },
+	{ key: "edited", label: "Edited", issue: "edited", tip: "Sheets a reviewer changed", tipDesc: "Sheets with a corrected value, or marked verified." },
 ];
+
+/** The issue a filter lists: null for All, Needs attention, Errors and Edited. */
+function filterIssue(key: FilterKey): string | null {
+	const issue = FILTERS.find((item) => item.key === key)?.issue;
+	return issue && issue !== "edited" ? issue : null;
+}
+
+// ------------------------------------------------------------- issue wording
+//
+// Plain wording for the agent's issue codes, shared by the Status column, the
+// sheet panel's list and the filter tooltips. The agent's messages stay as they
+// are (the exported files carry them); only their detail ("Multiple marks: AB")
+// is shown here.
+
+/** `text`: the issue; `one`/`many`: short forms for the Status column; `sheets`: what its filter lists. */
+type IssueKind = { text: string; one: string; many: string; sheets?: string };
+
+/** In order of importance: sheets not read first, then values that are likely wrong, then ones to confirm. */
+const ISSUE_KINDS: Record<string, IssueKind> = {
+	no_markers: { text: "Corner markers not found (sheet not read)", one: "Markers not found", many: "Markers not found" },
+	unreadable: { text: "Image could not be opened", one: "Image not opened", many: "Image not opened" },
+	duplicate: { text: "Same ID as another sheet", one: "Duplicate ID", many: "duplicate IDs", sheets: "Sheets whose ID is also on another sheet" },
+	multi: { text: "More than one bubble marked", one: "Multiple marks", many: "multiple marks", sheets: "Sheets with more than one bubble marked in a question" },
+	unread: { text: "Barcode or QR code not read", one: "Code not read", many: "codes not read", sheets: "Sheets with a barcode or QR code that was not read" },
+	incomplete: { text: "Blank position inside an ID or number", one: "Incomplete ID", many: "incomplete IDs", sheets: "Sheets with a blank position inside an ID or number" },
+	invalid: { text: "Doesn't match the expected format", one: "Wrong format", many: "wrong formats", sheets: "Sheets with a value that doesn't match its expected format" },
+	blank: { text: "Required answer left blank", one: "Required blank", many: "required blanks", sheets: "Sheets with a required answer left blank" },
+	icr_low: { text: "Unclear handwriting", one: "Unclear handwriting", many: "unclear handwriting boxes", sheets: "Sheets with handwriting the reader was unsure of" },
+	low_conf: { text: "Unclear mark (light or partly filled)", one: "Unclear mark", many: "unclear marks", sheets: "Sheets with a bubble marked lightly or only partly filled" },
+};
+const ISSUE_ORDER = Object.keys(ISSUE_KINDS);
+const SEVERAL_FILTERS = "A sheet can have several issues, so it can be listed under more than one filter. Open a sheet to see all of its issues.";
+/** Issue lines a status tooltip lists before "…and N more". */
+const TIP_LINES = 12;
+
+function issueKind(item: Issue): IssueKind {
+	const known = ISSUE_KINDS[item.code];
+	if (known) return known;
+	const text = item.msg.split(": ")[0] || item.code;
+	return { text, one: text, many: text };
+}
+
+/** What the agent's message adds to the wording: the marked bubbles, the other sheets with the ID… */
+function issueDetail(item: Issue): string {
+	const at = item.msg.indexOf(": ");
+	if (at < 0) return "";
+	const detail = item.msg.slice(at + 2).trim();
+	if (item.code === "incomplete") return ""; // "blank position inside the value": the wording says it
+	if (item.code === "invalid") return detail.replace(/\s*does not match the expected format$/, "");
+	return detail;
+}
+
+function issueLine(item: Issue): string {
+	const detail = issueDetail(item);
+	return `${issueKind(item).text}${detail ? ` (${detail})` : ""}`;
+}
+
+type IssueGroup = { code: string; kind: IssueKind; items: Issue[] };
+
+/** A sheet's issues by kind, most important first (`lead`, the filtered kind, before all others). */
+function groupIssues(issues: Issue[], lead: string | null): IssueGroup[] {
+	const groups = new Map<string, Issue[]>();
+	for (const item of issues) {
+		const list = groups.get(item.code);
+		if (list) list.push(item);
+		else groups.set(item.code, [item]);
+	}
+	const rank = (code: string) => (code === lead ? -1 : ISSUE_ORDER.includes(code) ? ISSUE_ORDER.indexOf(code) : ISSUE_ORDER.length);
+	return Array.from(groups, ([code, items]) => ({ code, kind: issueKind(items[0]), items })).sort((a, b) => rank(a.code) - rank(b.code));
+}
+
+/** "Unclear handwriting · 3 codes not read" */
+function issueSummary(groups: IssueGroup[]): string {
+	return groups.map((group) => (group.items.length === 1 ? group.kind.one : `${formatNumber(group.items.length)} ${group.kind.many}`)).join(" · ");
+}
+
+/** One line per issue, "column — reason", for a tooltip. */
+function issueList(groups: IssueGroup[]): string {
+	const lines = groups.flatMap((group) => group.items.map((item) => (item.col ? `${item.col} — ${issueLine(item)}` : issueLine(item))));
+	return lines.length > TIP_LINES ? [...lines.slice(0, TIP_LINES), `…and ${formatNumber(lines.length - TIP_LINES)} more`].join("\n") : lines.join("\n");
+}
+
+/**
+ * Status of a flagged sheet: the badge, why it is flagged, and every issue in
+ * the tooltip. Memoised: ticking a row does not work out its reasons again.
+ */
+const StatusReasons = memo(function StatusReasons({ status, issues, lead }: { status: SheetRow["status"]; issues: Issue[]; lead: string | null }) {
+	const groups = groupIssues(issues, lead);
+	const error = status === "error";
+	const Icon = error ? XCircle : WarningCircle;
+	const title = error ? "Error: the sheet was not read" : `Needs review: ${plural(issues.length, "issue")}`;
+	const desc = issueList(groups) + (error ? "\nType its values by hand and mark it verified, or scan it again." : "");
+	return (
+		<span className="status-cell" data-tip={title} data-tip-desc={desc} data-tip-side="right">
+			<span className={`badge ${status} badge-icon`} role="img" aria-label={error ? "Error" : "Needs review"}>
+				<Icon size={13} weight="fill" />
+			</span>
+			<span className={`status-reason ${error ? "error" : ""}`}>{issueSummary(groups)}</span>
+		</span>
+	);
+});
+
+/** Back to the Evaluate screen that opened these results (only an Evaluate link: never an address elsewhere). */
+function evaluateBack(value: string | null): string | null {
+	if (!value) return null;
+	let hash = value;
+	if (!hash.startsWith("#")) {
+		try {
+			hash = decodeURIComponent(hash);
+		} catch {
+			return null;
+		}
+	}
+	return /^#\/evaluate(?:[?/]|$)/.test(hash) ? hash : null;
+}
+
+/** "the handwriting box" / "the 3 handwriting boxes" of the run's template. */
+function handwritingBoxes(hw: RunHandwriting): string {
+	return hw.zones === 1 ? "the handwriting box" : `the ${formatNumber(hw.zones)} handwriting boxes`;
+}
+
+/** The readers the run's template sets: the offline reader, Gemini, or both. */
+function handwritingEngines(hw: RunHandwriting): string {
+	return [hw.engines.includes("local") ? "the offline reader" : "", hw.engines.includes("gemini") ? "Gemini" : ""].filter(Boolean).join(" and ") || "the handwriting reader";
+}
+
+/** Tooltip of "Continue reading handwriting": an earlier reading stopped part-way. */
+function continueTip(hw: RunHandwriting): string {
+	const left = hw.missing + hw.failed;
+	if (!left) return "The last reading stopped before its values were added to the results. This adds them; nothing is read again.";
+	const failed = hw.failed ? ` (${formatNumber(hw.failed)} of them failed before)` : "";
+	const cost = hw.engines.includes("gemini") ? " Gemini boxes cost one request per sheet." : "";
+	return `The last reading stopped part-way. This reads the handwriting on the ${plural(left, "sheet")} not read yet${failed}; sheets already read are kept.${cost}`;
+}
+
+/** The handwriting command the screen offers: read, continue a reading that stopped, retry failed sheets, or none. */
+function handwritingOffer(hw: RunHandwriting): "read" | "continue" | "retry" | null {
+	if (!hw.read && hw.done === 0) return "read";
+	if (!hw.read || hw.missing > 0 || hw.unsaved > 0) return "continue";
+	return hw.failed > 0 ? "retry" : null;
+}
+
+/** "CSV", "CSV and Excel", "CSV, Excel and Access". */
+function listWords(words: string[]): string {
+	return words.length > 2 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words.join(" and ");
+}
+
+/** The result files a rebuild wrote ("files" of the export or handwriting answer). */
+function writtenNames(files: Record<string, unknown>): string[] {
+	return [files.csv ? "CSV" : "", files.xlsx ? "Excel" : "", files.accdb ? "Access" : ""].filter(Boolean);
+}
+
+/** The agent's reason as a sentence (it may end without a full stop, e.g. a file path). */
+function sentence(text: string): string {
+	const trimmed = text.trim();
+	return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
 
 const PAGE_SIZE = 400;
 /** A typed value saves itself this long after the last key press. */
 const AUTOSAVE_MS = 500;
 /** "Saving…" only shows when a save takes longer than this (no flicker on fast saves). */
 const SAVING_DELAY_MS = 150;
+/** Stop reading takes the place of the button that started the reading: it works only after this long, so a double click does not stop the reading it just started. */
+const STOP_ARM_MS = 1000;
 
 /** Keys typed here are text, not review shortcuts (row checkboxes are not text fields). */
 const TYPING_TARGET = "input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable], [role='dialog']";
@@ -87,6 +257,7 @@ const TYPING_TARGET = "input:not([type='checkbox']):not([type='radio']), textare
 export function ResultsPage({ route }: { route: Route }) {
 	const dir = route.query.get("dir");
 	if (!dir) return <RunPickerView />;
+	const back = evaluateBack(route.query.get("back"));
 	return (
 		<ReviewView
 			key={`${dir}|${route.query.get("q") ?? ""}|${route.query.get("col") ?? ""}`}
@@ -94,6 +265,7 @@ export function ResultsPage({ route }: { route: Route }) {
 			initialFilter={FILTERS.some((item) => item.key === route.query.get("filter")) ? (route.query.get("filter") as FilterKey) : "all"}
 			initialQuery={route.query.get("q") ?? ""}
 			initialColumn={route.query.get("col")}
+			back={back ? { href: back, label: route.query.get("backLabel")?.trim() || "Evaluate" } : null}
 		/>
 	);
 }
@@ -137,7 +309,10 @@ function RunPickerView() {
 			<div className="page-inner">
 				<div className="page-head">
 					<div>
-						<h1>Results</h1>
+						<div className="page-title">
+							<h1>Results</h1>
+							<GuideLink id="results" title="Review results" size="md" />
+						</div>
 						<p className="lede">Review flagged sheets, correct values with the scan side by side, and export clean CSV and Excel files.</p>
 					</div>
 					<Button icon={<FolderSimplePlus size={15} />} onClick={open} loading={opening}>
@@ -289,7 +464,20 @@ function pruneSelection(current: Selection, rows: SheetRow[], total: number): Se
 	return dropped ? { all: false, ids } : current;
 }
 
-function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = null }: { dir: string; initialFilter: FilterKey; initialQuery?: string; initialColumn?: string | null }) {
+function ReviewView({
+	dir,
+	initialFilter,
+	initialQuery = "",
+	initialColumn = null,
+	back = null,
+}: {
+	dir: string;
+	initialFilter: FilterKey;
+	initialQuery?: string;
+	initialColumn?: string | null;
+	/** Opened from a student in Evaluate: the way back there. */
+	back?: { href: string; label: string } | null;
+}) {
 	const { toast, refreshReviewCount, prefs } = useApp();
 	const confirm = useConfirm();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
@@ -306,6 +494,8 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 	const [imageVersion, setImageVersion] = useState(0);
 	const [exporting, setExporting] = useState(false);
 	const [hwJob, setHwJob] = useState<Job | null>(null);
+	const [hwStopping, setHwStopping] = useState(false);
+	const [hwStopArmed, setHwStopArmed] = useState(true);
 	const [selection, setSelection] = useState<Selection>(NO_SELECTION);
 	const [selectionNote, setSelectionNote] = useState<string | null>(null);
 	const [bulkBusy, setBulkBusy] = useState<BulkBusy>(null);
@@ -326,9 +516,13 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 	const anchorRef = useRef<number | null>(null);
 	const rowsSeq = useRef(0);
 	const editorDirty = useRef(false);
-	const timers = useRef<{ saving?: number; saved?: number; note?: number }>({});
+	const timers = useRef<{ saving?: number; saved?: number; note?: number; arm?: number }>({});
 	const saveFailed = useRef(false);
 	const summaryReady = summary !== null;
+	/** The issue the active filter lists: an opened sheet shows that issue first. */
+	const lead = filterIssue(filter);
+	const leadRef = useRef(lead);
+	leadRef.current = lead;
 
 	// ---------------------------------------------------------- saving edits
 	//
@@ -431,19 +625,22 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 			window.clearTimeout(pending.saving);
 			window.clearTimeout(pending.saved);
 			window.clearTimeout(pending.note);
+			window.clearTimeout(pending.arm);
 		};
 	}, []);
 
 	// ------------------------------------------------------------- loading
 
-	const reload = useCallback(async () => {
+	const reload = useCallback(async (): Promise<RunSummary | null> => {
 		try {
 			const next = await runSummary(dir);
 			setSummary(next);
 			setLoadError(null);
 			refreshReviewCount();
+			return next;
 		} catch (error) {
 			setLoadError(errorMessage(error));
+			return null;
 		}
 	}, [dir, refreshReviewCount]);
 
@@ -505,7 +702,10 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 				setDetail(freshen(sheet, since));
 				const requested = pendingColumn.current;
 				pendingColumn.current = null;
-				const firstIssue = sheet.issues.find((item) => item.col);
+				// Under an issue filter the sheet opens at that issue (a sheet listed
+				// under "Unclear handwriting" may also have an unread barcode).
+				const kind = leadRef.current;
+				const firstIssue = (kind ? sheet.issues.find((item) => item.col && item.code === kind) : undefined) ?? sheet.issues.find((item) => item.col);
 				if (requested) {
 					setSelectedColumn(requested);
 					setFocus({ column: requested, nonce: Date.now() });
@@ -599,6 +799,13 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 		if (key === filter) return;
 		dropSelection();
 		setFilter(key);
+		// The open sheet stays open when the new list has it: show its issue of that kind.
+		const kind = filterIssue(key);
+		const target = kind ? detail?.issues.find((item) => item.col && item.code === kind) : undefined;
+		if (target) {
+			setSelectedColumn(target.col);
+			setFocus({ column: target.col, nonce: Date.now() });
+		}
 	};
 
 	const changeQuery = (value: string) => {
@@ -762,11 +969,15 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 		// Settings), so no stale Excel/Access file is left behind.
 		const files = summary?.files ?? {};
 		const formats = Array.from(new Set(["csv", ...prefs.formats, ...(files.xlsx ? ["xlsx"] : []), ...(files.accdb ? ["accdb"] : [])]));
-		const names = formats.map((format) => ({ csv: "CSV", xlsx: "Excel", accdb: "Access" })[format] ?? format);
 		try {
 			await queue.idle(); // the files must include the edit made a moment ago
-			await exportRun(dir, formats);
-			toast("success", "Result files updated", `${names.join(names.length > 2 ? ", " : " and ")} now include every correction.`);
+			const result = await exportRun(dir, formats);
+			const names = writtenNames(result.files);
+			const include = `${listWords(names)} now ${names.length === 1 ? "includes" : "include"} every correction`;
+			if (result.accessWarning) {
+				// As the finished-run panel says it; an Access file from before is left as it was.
+				toast("error", "Access database was not created", `${sentence(result.accessWarning)} ${include}${files.accdb ? "; the Access database in the folder is the older one" : ""}.`);
+			} else toast("success", "Result files updated", `${include}.`);
 			void reload();
 		} catch (error) {
 			toast("error", "Export failed", errorMessage(error));
@@ -775,20 +986,139 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 		}
 	};
 
-	const readHandwriting = async () => {
+	// A handwriting reading runs in the agent. The screen follows it while it is
+	// open, also one that started before it opened; leaving the screen stops
+	// following, not the reading.
+	const alive = useRef(false);
+	const hwFollow = useRef(0);
+	const hwStarting = useRef(false);
+	useEffect(() => {
+		alive.current = true;
+		return () => {
+			alive.current = false;
+		};
+	}, []);
+
+	/** Follow a handwriting job to its end (progress on the button and the bar), then refresh and say how it ended. */
+	const followHandwriting = async (started: Job) => {
+		const token = ++hwFollow.current; // a newer follow of the same reading takes over
+		const stopped = () => !alive.current || hwFollow.current !== token;
+		setHwJob(started);
+		let finished: Job | null;
 		try {
-			const job = await startRunHandwriting(dir, prefs.infoThreads, prefs.formats);
-			setHwJob(job);
-			const finished = await waitForJob(job.id, setHwJob, 800);
-			if (finished.state === "done") {
-				toast("success", "Handwriting read", "The handwriting columns and result files were updated.");
-				setImageVersion((value) => value + 1);
-				void reload();
-				refreshRows();
-			} else if (finished.state === "error") toast("error", "Handwriting reading failed", finished.error ?? "");
+			finished = await followJob(
+				started.id,
+				(job) => {
+					if (!stopped()) setHwJob(job);
+				},
+				800,
+				stopped,
+			);
 		} catch (error) {
-			toast("error", "Could not start handwriting reading", errorMessage(error));
+			if (stopped()) return;
+			setHwJob(null);
+			setHwStopping(false);
+			toast("error", "Lost track of the handwriting reading", errorMessage(error));
+			void reload();
+			return;
 		}
+		if (!finished) return;
+		setHwStopping(false);
+		if (finished.state === "done") {
+			const result = (finished.result ?? {}) as Partial<Extract<HandwritingJobResult, { kept: number }>>;
+			setImageVersion((value) => value + 1);
+			refreshRows();
+			const next = await reload();
+			const failed = next?.handwriting?.failed ?? 0;
+			const kept = result.kept ?? 0;
+			const keptNote = kept ? ` ${plural(kept, "sheet")} kept ${kept === 1 ? "its" : "their"} earlier values because reading ${kept === 1 ? "it" : "them"} again failed.` : "";
+			const access = result.accessWarning ?? null;
+			const updated = access ? `The handwriting columns, ${listWords(writtenNames(result.files ?? {}))} were updated.` : "The handwriting columns and result files were updated.";
+			if (failed) toast("info", "Handwriting read", `It could not be read on ${plural(failed, "sheet")}. Retry handwriting tries ${failed === 1 ? "it" : "them"} again.${keptNote}`);
+			else toast(kept ? "info" : "success", "Handwriting read", `${updated}${keptNote}`);
+			if (access) toast("error", "Access database was not created", `${sentence(access)}${next?.files.accdb ? " The Access database in the folder is the older one, without the handwriting." : ""}`);
+			return;
+		}
+		// A reading that stopped part-way keeps what it read: the button then says what is left.
+		const next = await reload();
+		if (finished.state === "error") {
+			toast("error", "Handwriting reading failed", finished.error ?? "");
+		} else if (finished.state === "cancelled") {
+			const hw = next?.handwriting;
+			const left = hw ? hw.missing + hw.failed : 0;
+			const note = hw && handwritingOffer(hw) === "continue" ? `Sheets read so far are kept. Continue reading handwriting ${left ? `reads the ${plural(left, "sheet")} left` : "adds them to the results"}.` : "The results were not changed.";
+			toast("info", "Handwriting reading stopped", note);
+		}
+	};
+	const followRef = useRef(followHandwriting);
+	followRef.current = followHandwriting;
+
+	// A reading started before this screen opened (or from another window): show it here too.
+	useEffect(() => {
+		let cancelled = false;
+		runHandwritingJob(dir)
+			.then(({ job }) => {
+				if (!cancelled && job && (job.state === "running" || job.state === "queued")) void followRef.current(job);
+			})
+			.catch(() => undefined);
+		return () => {
+			cancelled = true;
+		};
+	}, [dir]);
+
+	/** Reads the handwriting not read yet (and retries failures), or every sheet with `again`. */
+	const readHandwriting = async (again = false) => {
+		if (hwStarting.current) return; // the second click of a double click
+		hwStarting.current = true;
+		let job: Job;
+		try {
+			job = await startRunHandwriting(dir, prefs.infoThreads, prefs.formats, again);
+		} catch (error) {
+			// Already running (started from another window): follow that reading instead.
+			const running = await runHandwritingJob(dir).then((answer) => answer.job, () => null);
+			if (running && (running.state === "running" || running.state === "queued")) void followHandwriting(running);
+			else toast("error", "Could not start handwriting reading", errorMessage(error));
+			return;
+		} finally {
+			hwStarting.current = false;
+		}
+		setHwStopArmed(false);
+		window.clearTimeout(timers.current.arm);
+		timers.current.arm = window.setTimeout(() => setHwStopArmed(true), STOP_ARM_MS);
+		await followHandwriting(job);
+	};
+
+	/** Stop reading. The agent keeps what a stopped reading read (a "read again" is put back as it was); the follow then says what is left. */
+	const stopHandwriting = async () => {
+		if (!hwJob || hwJob.state !== "running" || hwStopping || !hwStopArmed) return;
+		setHwStopping(true);
+		try {
+			await cancelJob(hwJob.id);
+		} catch (error) {
+			setHwStopping(false);
+			toast("error", "Could not stop the reading", errorMessage(error));
+		}
+	};
+
+	const readHandwritingAgain = async (hw: RunHandwriting) => {
+		const sheets = summary?.summary.counts.total ?? hw.sheets;
+		const gemini = hw.engines.includes("gemini");
+		const offline = hw.engines.includes("local");
+		const when = [offline ? "after an update of the offline reader" : "", gemini ? "after Gemini was unavailable" : ""].filter(Boolean).join(" or ");
+		const ok = await confirm({
+			title: "Read all handwriting again?",
+			body: (
+				<div className="col gap-2">
+					<p>
+						Reads {handwritingBoxes(hw)} on all {plural(sheets, "sheet")} again with {handwritingEngines(hw)} and replaces the values read before; a sheet whose new reading fails keeps its earlier values. Bubbles are not read again, and values you corrected are kept.
+					</p>
+					<p>{[when && `Useful ${when}.`, gemini && `Gemini boxes cost one request per sheet again (${plural(sheets, "request")}).`].filter(Boolean).join(" ")}</p>
+					<p>Boxes added to the template after processing are not read: process the batch again for those.</p>
+				</div>
+			),
+			confirmLabel: "Read again",
+		});
+		if (ok) void readHandwriting(true);
 	};
 
 	// Keyboard: J/K or arrows move between sheets; V marks verified; X ticks the
@@ -863,6 +1193,9 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 	const visibleFilters = FILTERS.filter((item) => ["all", "attention", "error", "edited"].includes(item.key) || item.key === filter || (filterCount(item.key) ?? 0) > 0);
 
 	const selecting = selectionCount > 0;
+	const hw = summary.handwriting ?? null;
+	const hwOffer = hw ? handwritingOffer(hw) : null;
+	const hwRunning = hwJob?.state === "running" ? hwJob : null;
 
 	return (
 		<div className="page full">
@@ -889,11 +1222,18 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 				) : (
 					<>
 						<div className="topbar-title">
-							<IconButton label="All results" onClick={() => navigate("results")}>
-								<CaretLeft size={16} />
-							</IconButton>
+							{back ? (
+								<Button size="sm" className="back-to" icon={<CaretLeft size={14} />} onClick={() => (window.location.hash = back.href)} data-tip={`Back to ${back.label}`} data-tip-desc="Returns to the student in Evaluate.">
+									<span className="truncate">Back to {back.label}</span>
+								</Button>
+							) : (
+								<IconButton label="All results" onClick={() => navigate("results")}>
+									<CaretLeft size={16} />
+								</IconButton>
+							)}
 							<h1 className="truncate">{baseName(summary.summary.outputDir)}</h1>
 							<span className="crumb">{summary.summary.templateName}</span>
+							<GuideLink id="results-review-tour" title="The review screen" />
 						</div>
 						<div className="topbar-actions">
 							<div className="review-counts">
@@ -901,11 +1241,48 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 								<span className="badge review">{formatNumber(counts.review)} to review</span>
 								{counts.error > 0 && <span className="badge error">{formatNumber(counts.error)} {counts.error === 1 ? "error" : "errors"}</span>}
 							</div>
-							{summary.handwritingZones.length > 0 && (
-								<Button size="sm" icon={<Signature size={14} />} onClick={readHandwriting} disabled={hwJob?.state === "running"}>
-									{hwJob?.state === "running" ? `Reading ${hwJob.progress.done}/${hwJob.progress.total || "…"}` : "Read handwriting"}
+							{hwRunning ? (
+								<>
+									<Button size="sm" icon={<Signature size={14} />} disabled>
+										Reading {formatNumber(hwRunning.progress.done)}/{hwRunning.progress.total ? formatNumber(hwRunning.progress.total) : "…"}
+									</Button>
+									<Button
+										size="sm"
+										icon={<Stop size={14} weight="fill" />}
+										onClick={() => void stopHandwriting()}
+										disabled={!hwStopArmed || hwStopping}
+										loading={hwStopping}
+										data-tip="Stop reading"
+										data-tip-desc="Stops the handwriting reading now. Values already in the results stay as they are, and sheets read so far are not read again when you continue."
+									>
+										{hwStopping ? "Stopping…" : "Stop reading"}
+									</Button>
+								</>
+							) : hw && hwOffer === "read" ? (
+								<Button
+									size="sm"
+									icon={<Signature size={14} />}
+									onClick={() => void readHandwriting()}
+									data-tip="Read handwriting"
+									data-tip-desc={`Reads ${handwritingBoxes(hw)} of this batch's template now, with ${handwritingEngines(hw)} as set in the template. Bubbles are not read again. Boxes added to the template after processing are not read: process the batch again for those.`}
+								>
+									Read handwriting
 								</Button>
-							)}
+							) : hw && hwOffer === "continue" ? (
+								<Button size="sm" icon={<Signature size={14} />} onClick={() => void readHandwriting()} data-tip="Continue reading handwriting" data-tip-desc={continueTip(hw)}>
+									Continue reading handwriting{hw.missing + hw.failed > 0 && ` (${formatNumber(hw.missing + hw.failed)} left)`}
+								</Button>
+							) : hw && hwOffer === "retry" ? (
+								<Button
+									size="sm"
+									icon={<Signature size={14} />}
+									onClick={() => void readHandwriting()}
+									data-tip="Retry handwriting"
+									data-tip-desc={`Reads the handwriting again on the ${plural(hw.failed, "sheet")} where it failed. Sheets already read are kept.${hw.engines.includes("gemini") ? " Gemini boxes cost one request per sheet." : ""}`}
+								>
+									Retry handwriting ({formatNumber(hw.failed)})
+								</Button>
+							) : null}
 							<Button size="sm" icon={<ChartBar size={14} />} onClick={() => navigate("evaluate", { dir })}>
 								Grade
 							</Button>
@@ -942,6 +1319,21 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 									</>
 								)}
 							</Menu>
+							{hw?.read && (
+								<Menu
+									trigger={(props) => (
+										<IconButton label="More actions" {...props}>
+											<DotsThree size={18} weight="bold" />
+										</IconButton>
+									)}
+								>
+									{(close) => (
+										<button type="button" disabled={Boolean(hwRunning)} onClick={() => (close(), void readHandwritingAgain(hw))}>
+											<Signature size={15} /> Read handwriting again…
+										</button>
+									)}
+								</Menu>
+							)}
 						</div>
 					</>
 				)}
@@ -960,12 +1352,24 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 							)}
 						</div>
 						<div className="chip-row" role="group" aria-label="Filter sheets">
-							{visibleFilters.map((item) => (
-								<button key={item.key} type="button" className="chip" aria-pressed={filter === item.key} onClick={() => changeFilter(item.key)}>
-									{item.label}
-									<span className="count">{formatNumber(filterCount(item.key) ?? 0)}</span>
-								</button>
-							))}
+							{visibleFilters.map((item) => {
+								const kind = item.issue ? ISSUE_KINDS[item.issue] : undefined;
+								return (
+									<button
+										key={item.key}
+										type="button"
+										className="chip"
+										aria-pressed={filter === item.key}
+										onClick={() => changeFilter(item.key)}
+										data-tip={kind ? (kind.sheets ?? kind.text) : item.tip}
+										data-tip-desc={kind ? SEVERAL_FILTERS : item.tipDesc}
+										data-tip-side="bottom"
+									>
+										{item.label}
+										<span className="count">{formatNumber(filterCount(item.key) ?? 0)}</span>
+									</button>
+								);
+							})}
 						</div>
 						{selectionNote && !selecting && (
 							<div className="selection-note" role="status">
@@ -998,7 +1402,7 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 								</thead>
 								<tbody>
 									{rows.map((row) => (
-										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={row.i === selectedIndex} checked={selection.all || selection.ids.has(row.i)} actions={rowActions} />
+										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={row.i === selectedIndex} checked={selection.all || selection.ids.has(row.i)} lead={lead} actions={rowActions} />
 									))}
 								</tbody>
 							</table>
@@ -1060,6 +1464,7 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 								<FieldEditor
 									summary={summary}
 									detail={detail}
+									lead={lead}
 									selectedColumn={selectedColumn}
 									onSelectColumn={(column) => {
 										setSelectedColumn(column);
@@ -1093,7 +1498,22 @@ function ReviewView({ dir, initialFilter, initialQuery = "", initialColumn = nul
 }
 
 /** One table row. Memoised: ticking or opening a sheet re-renders that row only, even with 400 rows of 60 columns. */
-const SheetTableRow = memo(function SheetTableRow({ row, columns, current, checked, actions }: { row: SheetRow; columns: string[]; current: boolean; checked: boolean; actions: RowActions }) {
+const SheetTableRow = memo(function SheetTableRow({
+	row,
+	columns,
+	current,
+	checked,
+	lead,
+	actions,
+}: {
+	row: SheetRow;
+	columns: string[];
+	current: boolean;
+	checked: boolean;
+	/** The filtered issue kind: named first in the status. */
+	lead: string | null;
+	actions: RowActions;
+}) {
 	const issueCols = new Set(row.issues.map((item) => item.col));
 	const editedCols = new Set(row.edited);
 	// Ctrl/Cmd+click on a row ticks it, Shift+click ticks a range, as with the boxes.
@@ -1127,6 +1547,8 @@ const SheetTableRow = memo(function SheetTableRow({ row, columns, current, check
 					<span className="badge info">
 						<CheckCircle size={12} weight="fill" /> Verified
 					</span>
+				) : row.status !== "ok" && row.issues.length ? (
+					<StatusReasons status={row.status} issues={row.issues} lead={lead} />
 				) : (
 					<StatusBadge status={row.status} />
 				)}
@@ -1185,6 +1607,64 @@ function SaveIndicator({ state }: { state: SaveState }) {
 	);
 }
 
+/**
+ * Why the open sheet needs review: every issue by kind, each field a button
+ * that shows it on the scan and in the editor. Verified and clean sheets say
+ * so; a sheet that was not read is explained by the notice above.
+ */
+function SheetReasons({ detail, column, lead, onSelectColumn }: { detail: SheetDetail; column: string; lead: string | null; onSelectColumn: (column: string) => void }) {
+	const fieldIssues = detail.issues.filter((item) => item.col);
+	if (detail.verified) {
+		return (
+			<p className="sheet-state verified" role="status">
+				<CheckCircle size={15} weight="fill" />
+				<span>
+					<strong>Verified.</strong> A reviewer checked this sheet, so its flags are cleared.
+				</span>
+			</p>
+		);
+	}
+	if (!fieldIssues.length) {
+		if (detail.status !== "ok") return null;
+		return (
+			<p className="sheet-state ok" role="status">
+				<CheckCircle size={15} weight="fill" />
+				<span>{detail.edited.length ? "Corrected: nothing left to check." : "Read cleanly: nothing to check."}</span>
+			</p>
+		);
+	}
+	return (
+		<section className="reasons" aria-label="Why this sheet needs review">
+			<h3 className="reasons-title">Needs review because</h3>
+			<ul className="reasons-list">
+				{groupIssues(fieldIssues, lead).map((group) => (
+					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "icr_low" ? "unclear" : ""}`}>
+						<span className="reason-text">{group.kind.text}</span>
+						<span className="reason-fields">
+							{group.items.map((item, index) => {
+								const extra = issueDetail(item);
+								return (
+									<button
+										key={`${item.col}\u0000${index}`}
+										type="button"
+										className={`reason-field ${item.col === column ? "on" : ""}`}
+										aria-pressed={item.col === column}
+										onClick={() => onSelectColumn(item.col)}
+										data-tip={`Show ${item.col}`}
+										data-tip-desc={extra ? `${group.kind.text}: ${extra}.` : "Zooms to it on the scan and opens it here to check or correct."}
+									>
+										{item.col}
+									</button>
+								);
+							})}
+						</span>
+					</li>
+				))}
+			</ul>
+		</section>
+	);
+}
+
 type TypedValue = { i: number; column: string; raw: string; options: ColumnOptions | null; saved: string; upper?: boolean };
 
 /**
@@ -1195,6 +1675,7 @@ type TypedValue = { i: number; column: string; raw: string; options: ColumnOptio
 function FieldEditor({
 	summary,
 	detail,
+	lead,
 	selectedColumn,
 	onSelectColumn,
 	onSave,
@@ -1205,6 +1686,8 @@ function FieldEditor({
 }: {
 	summary: RunSummary;
 	detail: SheetDetail;
+	/** The filtered issue kind: listed first. */
+	lead: string | null;
 	selectedColumn: string | null;
 	onSelectColumn: (column: string) => void;
 	onSave: (i: number, values: Record<string, string>) => void;
@@ -1306,10 +1789,10 @@ function FieldEditor({
 		<div className="field-editor">
 			{sheetIssues.map((item, index) => (
 				<Notice key={index} tone={detail.status === "error" ? "error" : "warning"}>
-					{item.msg}
-					{detail.status === "error" && " You can still type the values by hand and mark the sheet verified."}
+					{issueLine(item)}.{detail.status === "error" && " You can still type the values by hand and mark the sheet verified."}
 				</Notice>
 			))}
+			<SheetReasons detail={detail} column={column} lead={lead} onSelectColumn={onSelectColumn} />
 			<div className="row between">
 				<div className="row">
 					<IconButton label="Previous field" size="sm" onClick={() => move(-1)} disabled={columnIndex <= 0}>
@@ -1327,7 +1810,7 @@ function FieldEditor({
 			</div>
 			{issues.map((item, index) => (
 				<p key={index} className="small editor-issue">
-					{item.msg}
+					{issueLine(item)}
 				</p>
 			))}
 			{options ? (

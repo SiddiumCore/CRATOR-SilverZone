@@ -196,6 +196,8 @@ export type GeminiSettings = {
 	configured: boolean;
 	source: "environment" | "config_file" | "macos_keychain" | "windows_credential" | "none" | string;
 	model: string;
+	/** Windows: the gemini_config.json the key is read from. */
+	configPath?: string | null;
 };
 
 export async function getGeminiSettings(): Promise<GeminiSettings> {
@@ -288,7 +290,7 @@ export async function installUpdate(): Promise<UpdaterStatus & { started: boolea
 	return r.json();
 }
 
-export async function getActiveSessions(): Promise<{ sessions: Array<{ sessionId: string; state: string; mode?: string | null; omrState?: string | null; contactState?: string | null; compressState?: string | null; inputPath?: string; omrInputPath?: string | null; compressInputPath?: string | null; outputPath?: string; numThreads?: number | null; infoThreads?: number | null }> }> {
+export async function getActiveSessions(): Promise<{ sessions: Array<{ sessionId: string; state: string; mode?: string | null; omrState?: string | null; contactState?: string | null; compressState?: string | null; inputPath?: string; omrInputPath?: string | null; compressInputPath?: string | null; outputPath?: string; numThreads?: number | null; infoThreads?: number | null; startedAt?: number | null }> }> {
 	const r = await fetch(`${BASE}/sessions/active`);
 	if (!r.ok) throw new Error("Failed to get active sessions");
 	return r.json();

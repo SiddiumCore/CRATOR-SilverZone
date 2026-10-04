@@ -226,8 +226,30 @@ export type RunSummary = {
 	setColumns: string[];
 	infoColumns: string[];
 	handwritingZones: Zone[];
+	/** Which handwriting command the screen offers; null when the run's template reads no handwriting. */
+	handwriting?: RunHandwriting | null;
 	files: Record<string, string>;
 	evaluation: { updated: number } | null;
+};
+
+/** Sheet counts leave out sheets the run could not read (reading their handwriting cannot help). */
+export type RunHandwriting = {
+	/** Handwriting boxes in the template saved with the run. */
+	zones: number;
+	engines: Array<"local" | "gemini">;
+	/** A reading pass has finished (handwriting.jsonl has rows). */
+	read: boolean;
+	/** Rows in handwriting.jsonl. */
+	sheets: number;
+	/** Sheets whose handwriting was read. */
+	done: number;
+	/** Sheets whose handwriting failed although the sheet itself was read: a retry can help. */
+	failed: number;
+	/** Sheets a reading that stopped part-way did not reach. */
+	missing: number;
+	/** Sheets read by a reading that stopped part-way: their values are not in the results yet. */
+	unsaved: number;
+	updated: number | null;
 };
 
 export type SheetRow = {
@@ -292,11 +314,23 @@ export const exportSelectedSheets = (dir: string, selection: SheetSelection) =>
 	sendJson<{ ok: boolean; count: number; name: string; files: { csv: string; xlsx: string } }>("/api/runs/export-selected", { dir, ...selection });
 export const runSheetFiles = (dir: string, filter: SheetFilter) =>
 	getJson<{ total: number; items: number[]; files: string[] }>("/api/runs/sheets/files", { dir, ...filter });
-export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> }>("/api/runs/export", { dir, formats });
+/** What a rebuild of the result files reports besides the files: why the Access database was not created. */
+export type OutputNotes = {
+	/** The reason, or null when Access was not asked for or was created. */
+	accessWarning: string | null;
+	/** "Access database was not created: …", as the finished-run panel words it. */
+	warnings: string[];
+};
+export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> } & OutputNotes>("/api/runs/export", { dir, formats });
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
-export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"]) =>
-	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats });
+/** `again`: read every sheet, not only the ones not read yet or that failed. */
+export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false) =>
+	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}) });
+/** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
+export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });
+/** `result` of a finished handwriting job. `kept`: sheets that kept their earlier values because reading them again failed. */
+export type HandwritingJobResult = ({ files: Record<string, unknown>; kept: number } & OutputNotes) | { cancelled: true };
 
 // --------------------------------------------------------------------- jobs
 
@@ -319,6 +353,18 @@ export async function waitForJob(id: string, onUpdate?: (job: Job) => void, inte
 	for (;;) {
 		const job = await getJob(id);
 		onUpdate?.(job);
+		if (job.state !== "running" && job.state !== "queued") return job;
+		await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
+	}
+}
+
+/** waitForJob for a screen that can close first: resolves null once `stopped()` is true (the job itself keeps running). */
+export async function followJob(id: string, onUpdate: (job: Job) => void, intervalMs: number, stopped: () => boolean): Promise<Job | null> {
+	for (;;) {
+		if (stopped()) return null;
+		const job = await getJob(id);
+		if (stopped()) return null;
+		onUpdate(job);
 		if (job.state !== "running" && job.state !== "queued") return job;
 		await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
 	}

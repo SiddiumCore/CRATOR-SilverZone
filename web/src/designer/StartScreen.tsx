@@ -56,7 +56,7 @@ export function StartScreen() {
 							<CaretLeft size={16} />
 						</IconButton>
 						<div>
-							<h1>Design a new answer sheet</h1>
+							<h1>Design a new template</h1>
 							<p className="lede">Start from a blank page or a polished starter. Everything stays editable, and saving makes it one of your templates, ready to print and scan.</p>
 						</div>
 					</div>

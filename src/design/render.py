@@ -10,6 +10,7 @@ a few seconds and the file stays small.
 
 from __future__ import annotations
 
+import calendar
 import io
 import os
 import re
@@ -130,7 +131,31 @@ _DATE_PATTERNS = [
 
 
 def date_digits(value: str, fmt: str) -> Optional[str]:
-    """Digits for ``fmt`` (e.g. DDMMYYYY) from '15/08/2010', '2010-08-15' or raw digits."""
+    """Digits for ``fmt`` (e.g. DDMMYYYY) from '15/08/2010', '2010-08-15' or raw digits.
+
+    None when the value is not a date in a known layout or not a real calendar
+    date (31/02, 29/02 outside a leap year, month 13...).
+    """
+    fields = _date_fields(value, fmt)
+    if fields is None:
+        return None
+    digits, day, month, year = fields
+    return digits if _real_date(day, month, year) else None
+
+
+def _real_date(day: Optional[int], month: Optional[int], year: Optional[int]) -> bool:
+    """True for a day that exists (a sheet without a year accepts 29/02)."""
+    if month is not None and not 1 <= month <= 12:
+        return False
+    if day is None:
+        return True
+    if month is None:
+        return 1 <= day <= 31
+    return 1 <= day <= calendar.monthrange(year if year else 2000, month)[1]
+
+
+def _date_fields(value: str, fmt: str) -> Optional[Tuple[str, Optional[int], Optional[int], Optional[int]]]:
+    """(digits for ``fmt``, day, month, full year) read from a date value, unchecked; None when unreadable."""
     text = str(value or "").strip()
     if not text:
         return None
@@ -159,9 +184,11 @@ def date_digits(value: str, fmt: str) -> Optional[str]:
         out += piece.zfill(len(token))[-len(token):]
     day = int(parts["D"]) if parts.get("D") else None
     month = int(parts["M"]) if parts.get("M") else None
-    if (day is not None and not 1 <= day <= 31) or (month is not None and not 1 <= month <= 12):
-        return None
-    return out
+    year = None
+    if parts.get("Y"):
+        raw = parts["Y"]
+        year = int(raw) if len(raw) == 4 else (2000 if int(raw) < 50 else 1900) + int(raw[-2:])
+    return out, day, month, year
 
 
 def prefill_chars(item: Dict[str, Any], value: str) -> Tuple[Optional[List[Optional[str]]], Optional[str]]:
@@ -179,8 +206,11 @@ def prefill_chars(item: Dict[str, Any], value: str) -> Tuple[Optional[List[Optio
                 return [option], None
         return None, f"'{text}' is not one of the options"
     if kind == "date":
-        digits = date_digits(text, item.get("format") or "DDMMYYYY")
+        fmt = item.get("format") or "DDMMYYYY"
+        digits = date_digits(text, fmt)
         if digits is None:
+            if _date_fields(text, fmt) is not None:
+                return None, f"'{text}' is not a real date (check the day and month)"
             return None, f"'{text}' is not a date in the {item.get('format')} layout"
         chars: List[Optional[str]] = list(digits)
     elif kind == "id":
@@ -223,7 +253,8 @@ def _rgb(hex_color: str) -> Tuple[float, float, float]:
 
 
 class Painter:
-    def __init__(self, canvas, design: Dict[str, Any], lay: Dict[str, Any], asset_dir: Optional[Path]):
+    def __init__(self, canvas, design: Dict[str, Any], lay: Dict[str, Any], asset_dir: Optional[Path],
+                 placeholders: bool = False):
         self.c = canvas
         self.design = design
         self.lay = lay
@@ -231,6 +262,8 @@ class Painter:
         self.asset_dir = Path(asset_dir) if asset_dir else None
         self.ctx = lay["ctx"]
         self.ink = design["theme"]["ink"]
+        # Dashed "LOGO" boxes for images without a picture: previews only, never on printed sheets.
+        self.placeholders = placeholders
         self._image_cache: Dict[str, Any] = {}
 
     # coordinate helpers
@@ -358,6 +391,8 @@ class Painter:
                 return
             except Exception:
                 pass
+        if not self.placeholders:
+            return  # no picture: nothing prints there
         # Placeholder: dashed box with "LOGO".
         self.stroke(shape.get("placeholder") or "#9CA3AF")
         c.setLineWidth(0.3 * MM)
@@ -521,6 +556,7 @@ def render_pdf(
     title: Optional[str] = None,
     page_offset: int = 0,
     total_pages: Optional[int] = None,
+    placeholders: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Render the sheet to a vector PDF.
 
@@ -535,6 +571,9 @@ def render_pdf(
       when there is no data row.
     * ``page_offset`` / ``total_pages`` render a slice of a larger job (print
       preview of page N): serials, ``{page}`` and ``{pages}`` follow the job.
+    * ``placeholders`` draws a dashed "LOGO" box where an image element has no
+      picture (default: same as ``preview``). Without it nothing is drawn there,
+      as on a printed sheet.
 
     Returns ``{"pages", "seconds", "problems"}``.
     """
@@ -552,7 +591,8 @@ def render_pdf(
     canvas.setTitle(title or design.get("name") or "CRATOR answer sheet")
     canvas.setAuthor("CRATOR")
     canvas.setCreator("CRATOR sheet designer")
-    painter = Painter(canvas, design, lay, Path(asset_dir) if asset_dir else None)
+    painter = Painter(canvas, design, lay, Path(asset_dir) if asset_dir else None,
+                      placeholders=preview if placeholders is None else placeholders)
 
     canvas.beginForm(FORM_NAME, 0, 0, page_w * MM, page_h * MM)
     for item in lay["elements"]:
@@ -643,15 +683,17 @@ def render_page_png(
     page_index: int = 0,
     serial: Any = None,
     total_pages: Optional[int] = None,
+    placeholders: Optional[bool] = None,
 ) -> np.ndarray:
     """One page rendered to a BGR numpy image ``width`` pixels wide.
 
     ``page_index`` / ``serial`` / ``total_pages`` show page N of a print job.
+    ``placeholders`` as in ``render_pdf`` (default: same as ``preview``).
     """
     design = design_of(document)
     page_w, _page_h = page_size(design)
     data = render_pdf_bytes(design, rows=[row] if row else None, copies=1, asset_dir=asset_dir, preview=preview,
-                            serial=serial, page_offset=page_index, total_pages=total_pages)
+                            serial=serial, page_offset=page_index, total_pages=total_pages, placeholders=placeholders)
     dpi = width / (page_w / 25.4)
     image = rasterize(data, dpi=dpi, grayscale=False, pages=[0])[0]
     if image.shape[1] != width:
@@ -676,7 +718,8 @@ def render_reference(document: Dict[str, Any], asset_dir: Optional[Union[str, os
     frame = template_frame(design)
     page_w, page_h = page_size(design)
     dpi = 2.2 * frame["kx"] * 25.4  # oversample, then area-resize
-    data = render_pdf_bytes(design, rows=[row] if row else None, asset_dir=asset_dir, preview=True)
+    # As the printed sheet looks: no "LOGO" box where an image has no picture.
+    data = render_pdf_bytes(design, rows=[row] if row else None, asset_dir=asset_dir, preview=True, placeholders=False)
     image = rasterize(data, dpi=dpi, grayscale=False, pages=[0])[0]
     scale_x = image.shape[1] / page_w
     scale_y = image.shape[0] / page_h

@@ -298,6 +298,21 @@ class GeminiZoneExtractor:
 from src.generic.runstore import path_key as _path_key
 
 
+def end_partial_line(path: Path) -> None:
+    """A reading stopped while writing a row can leave half a line at the end
+    of the checkpoint: start the next row on a new line, so it is not lost."""
+    try:
+        with path.open("rb+") as handle:
+            if handle.seek(0, os.SEEK_END) == 0:
+                return
+            handle.seek(-1, os.SEEK_END)
+            if handle.read(1) != b"\n":
+                handle.seek(0, os.SEEK_END)
+                handle.write(b"\n")
+    except FileNotFoundError:
+        pass
+
+
 def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
     """Last attempt per sheet wins; only error-free attempts count as done."""
     latest: Dict[str, Dict[str, Any]] = {}
@@ -311,6 +326,103 @@ def load_checkpoint(path: Path) -> Dict[str, Dict[str, Any]]:
         if isinstance(row, dict) and row.get("path"):
             latest[_path_key(row["path"])] = row
     return {key: row for key, row in latest.items() if not str(row.get("error") or "").strip()}
+
+
+def keep_partial_results(stage_dir: Path, run_dir: Path) -> Tuple[int, int]:
+    """Keep what a reading stopped part-way had already read.
+
+    The final ``handwriting.jsonl`` is only written after a full pass. When the
+    reading stopped early (Stop handwriting only, a crash), the rows read so far
+    exist only in the stage folder's checkpoint: write them into the run record
+    as ``handwriting.jsonl`` (the values show in Results now) and copy the
+    checkpoint beside it, so "Continue reading handwriting" resumes without
+    reading, or paying Gemini for, those sheets again.
+
+    Returns ``(read, failed)`` sheet counts; ``(0, 0)`` when nothing was read.
+    """
+    checkpoint = Path(stage_dir) / CHECKPOINT_FILE
+    if not checkpoint.is_file():
+        return 0, 0
+    latest: Dict[str, Dict[str, Any]] = {}
+    for line in checkpoint.read_text(encoding="utf-8", errors="ignore").splitlines():
+        try:
+            row = json.loads(line)
+        except (TypeError, json.JSONDecodeError):
+            continue  # a half-written last line
+        if isinstance(row, dict) and row.get("path"):
+            latest[_path_key(row["path"])] = row
+    if not latest:
+        return 0, 0
+    run_dir = Path(run_dir)
+    run_dir.mkdir(parents=True, exist_ok=True)
+    target = run_dir / CHECKPOINT_FILE
+    target.write_bytes(checkpoint.read_bytes())
+    end_partial_line(target)
+    temp = run_dir / (FINAL_FILE + ".tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in latest.values():
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(temp, run_dir / FINAL_FILE)
+    failed = sum(1 for row in latest.values() if str(row.get("error") or "").strip())
+    return len(latest) - failed, failed
+
+
+def read_rows(path: Path) -> List[Dict[str, Any]]:
+    """Every row of a handwriting file in file order ([] when it is missing; a half-written line is skipped)."""
+    rows: List[Dict[str, Any]] = []
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="ignore")
+    except FileNotFoundError:
+        return rows
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except (TypeError, json.JSONDecodeError):
+            continue
+        if isinstance(row, dict) and row.get("path"):
+            rows.append(row)
+    return rows
+
+
+def keep_earlier_values(run_dir: Path, earlier: Sequence[Dict[str, Any]]) -> int:
+    """After reading every sheet again, a sheet whose new reading failed keeps its earlier values.
+
+    ``earlier``: the rows from before the pass, oldest first (the last
+    error-free row of a sheet counts). Where the new row in handwriting.jsonl
+    has an error and the sheet had an error-free row before, that row is
+    written back into handwriting.jsonl and appended to the checkpoint (so it
+    stays the sheet's last attempt and is not read again). Returns how many
+    sheets kept their earlier values.
+    """
+    run_dir = Path(run_dir)
+    good: Dict[str, Dict[str, Any]] = {}
+    for row in earlier:
+        if row.get("path") and not str(row.get("error") or "").strip():
+            good[_path_key(row["path"])] = row
+    final_path = run_dir / FINAL_FILE
+    if not good or not final_path.is_file():
+        return 0
+    rows: List[Dict[str, Any]] = []
+    kept: List[Dict[str, Any]] = []
+    for row in read_rows(final_path):
+        previous = good.get(_path_key(row["path"])) if str(row.get("error") or "").strip() else None
+        if previous is not None:
+            row = previous
+            kept.append(previous)
+        rows.append(row)
+    if not kept:
+        return 0
+    temp = final_path.with_suffix(".jsonl.tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in rows:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(temp, final_path)
+    checkpoint = run_dir / CHECKPOINT_FILE
+    end_partial_line(checkpoint)
+    with checkpoint.open("a", encoding="utf-8", newline="\n") as handle:
+        for row in kept:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    return len(kept)
 
 
 class _Aligner:
@@ -415,6 +527,7 @@ def run_handwriting_extraction(
 
     sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
     total = len(sheets)
+    end_partial_line(checkpoint_path)
     done = load_checkpoint(checkpoint_path)
     workers = max(1, min(16, int(info_threads or 8)))
     local_reader: Optional[LocalZoneReader] = None

@@ -6,15 +6,20 @@ import { cancelJob, listRuns, openRun, waitForJob, type Job, type RunEntry } fro
 import { GradingTab } from "../evaluate/GradingTab";
 import { KeyTab } from "../evaluate/KeyTab";
 import { MarkingTab } from "../evaluate/MarkingTab";
-import { ResultsTab, type OutputOptions } from "../evaluate/ResultsTab";
+import { ResultsTab, type OutputFolder, type OutputOptions, type StudentFilter, type StudentsView, type StudentsViewLink } from "../evaluate/ResultsTab";
 import { DEFAULT_OUTPUTS } from "../evaluate/defaults";
-import { answeredCount, maxMarks, num, setNames } from "../evaluate/model";
+import { GuideLink } from "../guide/GuideLink";
+import { answeredCount, maxMarks, num, setNames, settledCount } from "../evaluate/model";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
 import { useLeaveGuard } from "../lib/leaveGuard";
 import { Button, EmptyState, IconButton, Notice, Panel } from "../ui";
 
 type TabKey = "key" | "marking" | "grading" | "results";
+/** The guide section for each tab (the "?" in the top bar). */
+const GUIDE_SECTION: Record<TabKey, string> = { key: "evaluate-key", marking: "evaluate-marking", grading: "evaluate-grading", results: "evaluate-results" };
+const GUIDE_TITLE: Record<TabKey, string> = { key: "Answer key", marking: "Marking", grading: "Grades and ranking", results: "Results: grade and read the dashboard" };
+const TABS: TabKey[] = ["key", "marking", "grading", "results"];
 const OUTPUTS_KEY = "crator-eval-outputs";
 
 function readOutputs(): OutputOptions {
@@ -26,10 +31,30 @@ function readOutputs(): OutputOptions {
 	}
 }
 
+/**
+ * The view the Evaluate URL asks for: the tab, and on Results the Students list
+ * (`student` = the open student's index, `sq` search, `sf` filter, `sp` page
+ * offset). Read once when the screen opens; later changes are written back in
+ * place (see writeUrl) and never reload the screen.
+ */
+type StartView = { tab: TabKey | null; students: StudentsView | null };
+
+function readStartView(query: URLSearchParams): StartView {
+	const tab = query.get("tab") as TabKey | null;
+	const index = Number(query.get("student") ?? "");
+	const student = query.get("student") !== null && Number.isInteger(index) && index >= 0 ? index : null;
+	const filter = (["pass", "fail", "flagged"] as const).find((value) => value === query.get("sf")) ?? "";
+	const offset = Math.max(0, Math.floor(Number(query.get("sp")) || 0));
+	const q = query.get("sq") ?? "";
+	const students = student !== null || q || filter || offset ? { student, q, filter: filter as StudentFilter, offset } : null;
+	const startTab = tab && TABS.includes(tab) ? tab : students ? "results" : null;
+	return { tab: startTab, students: startTab === "results" ? students : null };
+}
+
 export function EvaluatePage({ route }: { route: Route }) {
 	const dir = route.query.get("dir");
 	if (!dir) return <EvaluatePicker />;
-	return <EvaluateWorkspace key={dir} dir={dir} initialTab={(route.query.get("tab") as TabKey) || null} />;
+	return <EvaluateWorkspace key={dir} dir={dir} query={route.query} />;
 }
 
 // ------------------------------------------------------------------ picker
@@ -63,7 +88,10 @@ function EvaluatePicker() {
 			<div className="page-inner">
 				<div className="page-head">
 					<div>
-						<h1>Evaluate</h1>
+						<div className="page-title">
+							<h1>Evaluate</h1>
+							<GuideLink id="evaluate" title="Evaluate" size="md" />
+						</div>
 						<p className="lede">Grade a processed batch: enter or import the answer key, set marking (negative and partial marking, sections), grades and ranking, then export ranked Excel results and an analysis report.</p>
 					</div>
 					<Button icon={<FolderSimplePlus size={15} />} onClick={pick} loading={opening}>
@@ -103,13 +131,15 @@ function EvaluatePicker() {
 
 // --------------------------------------------------------------- workspace
 
-function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKey | null }) {
+function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams }) {
 	const { toast } = useApp();
+	// Read once: URL changes made while the screen is open must not reload it.
+	const [start] = useState(() => readStartView(query));
 	const [context, setContext] = useState<EvalContext | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [config, setConfig] = useState<EvalConfig | null>(null);
 	const [savedJson, setSavedJson] = useState("");
-	const [tab, setTab] = useState<TabKey>(initialTab ?? "key");
+	const [tab, setTab] = useState<TabKey>(start.tab ?? "key");
 	const [activeSet, setActiveSet] = useState("A");
 	const [validation, setValidation] = useState<{ ok: boolean; error?: string; warnings: string[] } | null>(null);
 	const [saving, setSaving] = useState(false);
@@ -117,10 +147,61 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 	const [result, setResult] = useState<EvalResult | null>(null);
 	const [resultLoading, setResultLoading] = useState(false);
 	const [outputs, setOutputsState] = useState<OutputOptions>(readOutputs);
+	// Where grading saves its files, per batch (null = the results folder); the
+	// last grading's choice comes back with the context.
+	const [outputDir, setOutputDir] = useState<string | null>(null);
 	const [everSaved, setEverSaved] = useState(false);
 	// Dirty = changed since loaded or saved. A run opened with default settings
 	// is not "unsaved" until the user changes something.
 	const dirty = Boolean(config) && JSON.stringify(config) !== savedJson;
+	const dirtyRef = useRef(dirty);
+	dirtyRef.current = dirty;
+	const [, setUrlTick] = useState(0);
+
+	/**
+	 * Update the Evaluate URL in place (no history entry, no route change, no
+	 * reload) so a reload, Back from Results or a "Back to" link returns to this
+	 * view. With unsaved changes the screen re-renders once, so the leave guard
+	 * takes the new URL as "here".
+	 */
+	const writeUrl = useCallback((patch: Record<string, string | number | null>) => {
+		const [path, search = ""] = window.location.hash.split("?");
+		if (path !== "#/evaluate") return; // already leaving this screen
+		const params = new URLSearchParams(search);
+		for (const [key, value] of Object.entries(patch)) {
+			if (value === null || value === "") params.delete(key);
+			else params.set(key, String(value));
+		}
+		const next = `${path}?${params.toString()}`;
+		if (next === window.location.hash) return;
+		window.history.replaceState(window.history.state, "", next);
+		if (dirtyRef.current) setUrlTick((tick) => tick + 1);
+	}, []);
+
+	// The Students list to restore once (from the URL), and how it writes back.
+	const restoreRef = useRef(start.students);
+	const studentsView = useMemo<StudentsViewLink>(
+		() => ({
+			initial: () => restoreRef.current,
+			restored: () => {
+				restoreRef.current = null;
+			},
+			write: (patch) => {
+				const out: Record<string, string | number | null> = {};
+				if ("student" in patch) out.student = patch.student ?? null;
+				if ("q" in patch) out.sq = patch.q ?? null;
+				if ("filter" in patch) out.sf = patch.filter ?? null;
+				if ("offset" in patch) out.sp = patch.offset || null;
+				writeUrl(out);
+			},
+		}),
+		[writeUrl],
+	);
+	// The tab lives in the URL too; leaving Results closes the student and resets the list.
+	useEffect(() => {
+		writeUrl(tab === "results" ? { tab } : { tab, student: null, sq: null, sf: null, sp: null });
+	}, [tab, writeUrl]);
+	const folder = useMemo<OutputFolder>(() => ({ value: outputDir, set: setOutputDir, resultsDir: dir }), [dir, outputDir]);
 
 	const setOutputs = (next: OutputOptions) => {
 		setOutputsState(next);
@@ -152,9 +233,10 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 				setSavedJson(JSON.stringify(next.config));
 				setEverSaved(next.saved);
 				setActiveSet(setNames(next.config)[0]);
+				setOutputDir(next.last?.outputDir ?? null);
 				if (next.last) {
 					void loadResult();
-					if (!initialTab) setTab(answeredCount(next.config, setNames(next.config)[0]) ? "results" : "key");
+					if (!start.tab) setTab(answeredCount(next.config, setNames(next.config)[0]) ? "results" : "key");
 				}
 			})
 			.catch((error) => !cancelled && setLoadError(errorMessage(error)));
@@ -170,7 +252,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 		return () => {
 			cancelled = true;
 		};
-	}, [dir, initialTab, loadResult]); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [dir, loadResult]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Server-side validation of the whole config, debounced.
 	useEffect(() => {
@@ -221,7 +303,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 			if (finished.state === "done") {
 				await loadResult();
 				const res = finished.result as { warnings?: string[] } | null;
-				toast("success", "Grading finished", res?.warnings?.length ? `${res.warnings.length} note(s) to read on the dashboard` : "Results, ranks and the report are ready.");
+				toast("success", "Grading finished", res?.warnings?.length ? `${res.warnings.length} ${res.warnings.length === 1 ? "note" : "notes"} to read on the dashboard` : "Results, ranks and the report are ready.");
 			} else if (finished.state === "error") {
 				toast("error", "Grading failed", finished.error ?? undefined);
 			} else if (finished.state === "cancelled") {
@@ -240,7 +322,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 		setTab("results");
 		let started: Job;
 		try {
-			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports });
+			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports, outputDir });
 		} catch (error) {
 			toast("error", "Grading could not start", errorMessage(error));
 			return;
@@ -288,11 +370,11 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 	}
 
 	const names = setNames(config);
-	const keyCount = answeredCount(config, activeSet);
+	const keyCount = settledCount(config, activeSet);
 	const tabs: Array<{ key: TabKey; label: string; icon: JSX.Element; note: string }> = [
 		{ key: "key", label: "Answer key", icon: <Key size={16} />, note: names.length > 1 ? `${names.length} sets` : `${keyCount}/${config.questions.length}` },
 		{ key: "marking", label: "Marking", icon: <ListNumbers size={16} />, note: `max ${num(maxMarks(config), 2)}` },
-		{ key: "grading", label: "Grades & ranking", icon: <Medal size={16} />, note: config.grading.bands.length ? `${config.grading.bands.length} grades` : "" },
+		{ key: "grading", label: "Grades & ranking", icon: <Medal size={16} />, note: config.grading.bands.length ? `${config.grading.bands.length} ${config.grading.bands.length === 1 ? "grade" : "grades"}` : "" },
 		{ key: "results", label: "Results", icon: <ChartBar size={16} />, note: result ? "graded" : "" },
 	];
 
@@ -307,6 +389,7 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 					<span className="crumb">
 						{context.templateName} · {formatNumber(context.sheets ?? 0)} sheets
 					</span>
+					<GuideLink id={GUIDE_SECTION[tab]} title={GUIDE_TITLE[tab]} newTab />
 				</div>
 				<div className="topbar-actions">
 					<span className={`save-state small ${dirty ? "dirty" : ""}`}>
@@ -367,7 +450,22 @@ function EvaluateWorkspace({ dir, initialTab }: { dir: string; initialTab: TabKe
 						<GradingTab context={context} config={config} update={update} />
 					</div>
 				)}
-				{tab === "results" && <ResultsTab context={context} result={result} loading={resultLoading} job={job} outputs={outputs} setOutputs={setOutputs} onGrade={grade} onCancel={cancelGrading} canGrade={!gradeBlocker && job?.state !== "running"} gradeBlocker={gradeBlocker} />}
+				{tab === "results" && (
+					<ResultsTab
+						context={context}
+						result={result}
+						loading={resultLoading}
+						job={job}
+						outputs={outputs}
+						setOutputs={setOutputs}
+						folder={folder}
+						studentsView={studentsView}
+						onGrade={grade}
+						onCancel={cancelGrading}
+						canGrade={!gradeBlocker && job?.state !== "running"}
+						gradeBlocker={gradeBlocker}
+					/>
+				)}
 			</div>
 		</div>
 	);

@@ -962,10 +962,12 @@ def _cover(result: Mapping[str, Any], run_summary: Mapping[str, Any], styles: Di
         if counts["sheets"] == 0:
             reasons.append("The run contains no answer sheets.")
         if counts["unknownSet"]:
-            reasons.append(f"{counts['unknownSet']} sheet(s) have an unknown question-paper set; set a default set "
-                           "or correct the set values.")
+            n = counts["unknownSet"]
+            reasons.append(f"{n} sheet{'' if n == 1 else 's'} {'has' if n == 1 else 'have'} an unknown question-paper set; "
+                           "set a default set or correct the set values.")
         if counts["absent"] or counts["excluded"]:
-            reasons.append(f"{counts['absent'] + counts['excluded']} sheet(s) could not be read by OMR.")
+            n = counts["absent"] + counts["excluded"]
+            reasons.append(f"{n} sheet{'' if n == 1 else 's'} could not be read by OMR.")
         if not reasons:
             reasons.append("Add an answer key and evaluate again.")
         for reason in reasons:

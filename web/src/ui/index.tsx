@@ -160,13 +160,14 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 				onBlur={(event) => commit(event.target.value)}
 				onKeyDown={(event) => {
 					if (event.key === "Enter") commit((event.target as HTMLInputElement).value);
+					// Shift steps ten at a time, as in the designer's number fields.
 					if (event.key === "ArrowUp") {
 						event.preventDefault();
-						onChange(clamp(value + step));
+						onChange(clamp(value + step * (event.shiftKey ? 10 : 1)));
 					}
 					if (event.key === "ArrowDown") {
 						event.preventDefault();
-						onChange(clamp(value - step));
+						onChange(clamp(value - step * (event.shiftKey ? 10 : 1)));
 					}
 				}}
 			/>
@@ -294,12 +295,20 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 	// moves focus into the dialog) from re-running and stealing focus.
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
+	// The element to give focus back to, taken while rendering the opening: by the
+	// time effects run, a child's autoFocus has already moved focus into the dialog.
+	const returnFocus = useRef<HTMLElement | null>(null);
+	const wasOpen = useRef(false);
+	if (open && !wasOpen.current) returnFocus.current = document.activeElement as HTMLElement | null;
+	wasOpen.current = open;
 	useEffect(() => {
 		if (!open) return;
-		const previous = document.activeElement as HTMLElement | null;
+		const previous = returnFocus.current;
 		const node = ref.current;
-		const focusable = node?.querySelector<HTMLElement>("[autofocus], input, select, textarea, button:not([data-close])");
-		focusable?.focus();
+		// A control marked data-autofocus wins; otherwise keep a child's own autoFocus, else the first field or button.
+		const marked = node?.querySelector<HTMLElement>("[data-autofocus]");
+		if (marked) marked.focus();
+		else if (!(node && document.activeElement && node.contains(document.activeElement))) node?.querySelector<HTMLElement>("input, select, textarea, button:not([data-close])")?.focus();
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape" && dismissable) {
 				event.stopPropagation();
@@ -366,8 +375,11 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 				title={state?.title ?? ""}
 				footer={
 					<>
-						<Button onClick={() => close(false)}>{state?.cancelLabel ?? "Cancel"}</Button>
-						<Button variant={state?.danger ? "danger-solid" : "primary"} onClick={() => close(true)} autoFocus>
+						{/* Enter confirms ordinary questions; for destructive ones the safe choice has focus. */}
+						<Button onClick={() => close(false)} data-autofocus={state?.danger ? "" : undefined}>
+							{state?.cancelLabel ?? "Cancel"}
+						</Button>
+						<Button variant={state?.danger ? "danger-solid" : "primary"} onClick={() => close(true)} data-autofocus={state?.danger ? undefined : ""}>
 							{state?.confirmLabel}
 						</Button>
 					</>
@@ -431,6 +443,11 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 	const [position, setPosition] = useState<{ left: number; top: number; upward: boolean } | null>(null);
 	const ref = useRef<HTMLDivElement>(null);
 	const menuRef = useRef<HTMLDivElement>(null);
+	/** Close and give focus back to the menu button, so a dialog an item opens returns focus there too. */
+	const closeToTrigger = useCallback(() => {
+		setOpen(false);
+		ref.current?.querySelector<HTMLElement>("button, a[href], [tabindex]")?.focus();
+	}, []);
 	useLayoutEffect(() => {
 		if (!open) {
 			setPosition(null);
@@ -465,7 +482,7 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 		};
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
-				setOpen(false);
+				closeToTrigger();
 				return;
 			}
 			// Arrow keys move between the items once focus is inside the menu.
@@ -484,7 +501,7 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 			document.removeEventListener("mousedown", onDown);
 			document.removeEventListener("keydown", onKey);
 		};
-	}, [open]);
+	}, [open, closeToTrigger]);
 	return (
 		<div ref={ref} style={{ position: "relative", display: "inline-flex" }}>
 			{trigger({ onClick: () => setOpen((value) => !value), "aria-expanded": open })}
@@ -502,7 +519,7 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 							transformOrigin: `${position?.upward ? "bottom" : "top"} ${align === "right" ? "right" : "left"}`,
 						}}
 					>
-						{children(() => setOpen(false))}
+						{children(closeToTrigger)}
 					</div>,
 					document.body,
 				)}

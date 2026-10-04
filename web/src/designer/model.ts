@@ -109,6 +109,364 @@ export function markerKeepOut(design: Design, size: { width: number; height: num
 	];
 }
 
+// ------------------------------------------------------------ marker area
+
+/** Space between the marker frame and anything the scanner reads (model.FRAME_INSET, as the lint checks it). */
+export const FRAME_INSET = 0.5;
+/** Smallest corner marker in mm (model.MIN_MARKER_SIZE): smaller ones are hard to find on scans. */
+export const MARKER_MIN = 6;
+
+/** Edges of an area in mm. */
+export type Area = { x0: number; y0: number; x1: number; y1: number };
+
+/** An element's bounds and whether the scanner reads it (which area it may use). */
+export type Placed = { rect: Rect4; reads: boolean };
+
+export type MarkerAreas = {
+	/** Elements the scanner reads stay inside the frame between the marker centres (0.5 mm in). */
+	frame: Area;
+	/** Everything else stays inside the markers' outer edges. */
+	outer: Area;
+	/** Marker + clearance squares nothing may touch. */
+	keepOut: Rect4[];
+};
+
+export function markerAreas(design: Design, size: { width: number; height: number }, clearance = 3): MarkerAreas {
+	const inset = Number(design.markers.inset);
+	const centre = inset + Number(design.markers.size) / 2 + FRAME_INSET;
+	return {
+		frame: { x0: centre, y0: centre, x1: size.width - centre, y1: size.height - centre },
+		outer: { x0: inset, y0: inset, x1: size.width - inset, y1: size.height - inset },
+		keepOut: markerKeepOut(design, size, clearance),
+	};
+}
+
+/** True when the scanner reads the element (bubbles, codes, ICR, handwriting or saved image boxes). */
+export const readsMarks = (el: LayoutElement | undefined): boolean => Boolean(el && (el.bubbles.length || el.zones.length));
+
+export const areaFor = (areas: MarkerAreas, reads: boolean): Area => (reads ? areas.frame : areas.outer);
+
+/** True when a rectangle lies inside an area and clear of every marker square (with the lint's tolerances). */
+export function rectAllowed(rect: Rect4, area: Area, keepOut: Rect4[]): boolean {
+	const eps = 0.01;
+	if (rect[0] < area.x0 - eps || rect[1] < area.y0 - eps || rect[0] + rect[2] > area.x1 + eps || rect[1] + rect[3] > area.y1 + eps) return false;
+	return !keepOut.some((zone) => intersects(rect, zone));
+}
+
+/**
+ * Where something may go: a box of allowed values minus open rectangles
+ * (marker squares seen from the thing that moves). Used for move deltas, a
+ * line end or a resize corner.
+ */
+export type Limits = {
+	box: Area;
+	blocked: Array<Area & { zone: number; item: number }>;
+	/** Which item sets each side of the box (to show the edge it is pressed against). */
+	sides: { x0: number; y0: number; x1: number; y1: number };
+};
+
+const LIMIT_EPS = 1e-3;
+
+function allowedAt(limits: Limits, x: number, y: number, checkX = true, checkY = true): boolean {
+	const { box } = limits;
+	if (checkX && (x < box.x0 - LIMIT_EPS || x > box.x1 + LIMIT_EPS)) return false;
+	if (checkY && (y < box.y0 - LIMIT_EPS || y > box.y1 + LIMIT_EPS)) return false;
+	return !limits.blocked.some((b) => x > b.x0 + LIMIT_EPS && x < b.x1 - LIMIT_EPS && y > b.y0 + LIMIT_EPS && y < b.y1 - LIMIT_EPS);
+}
+
+export const limitsAllow = (limits: Limits, point: [number, number]) => allowedAt(limits, point[0], point[1]);
+
+const clampTo = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
+
+/**
+ * Move limits for rectangles that move together: every rectangle stays inside
+ * its area (the frame for what the scanner reads, the outer edges otherwise)
+ * and clear of the marker squares. A group too big for its area on one axis
+ * may stay where it is or move anywhere that is no worse.
+ */
+export function moveLimits(items: Placed[], areas: MarkerAreas): Limits {
+	const box: Area = { x0: -Infinity, y0: -Infinity, x1: Infinity, y1: Infinity };
+	const sides = { x0: -1, y0: -1, x1: -1, y1: -1 };
+	const blocked: Limits["blocked"] = [];
+	items.forEach(({ rect, reads }, item) => {
+		const area = areaFor(areas, reads);
+		const [x, y, w, h] = rect;
+		if (area.x0 - x > box.x0) [box.x0, sides.x0] = [area.x0 - x, item];
+		if (area.x1 - (x + w) < box.x1) [box.x1, sides.x1] = [area.x1 - (x + w), item];
+		if (area.y0 - y > box.y0) [box.y0, sides.y0] = [area.y0 - y, item];
+		if (area.y1 - (y + h) < box.y1) [box.y1, sides.y1] = [area.y1 - (y + h), item];
+		areas.keepOut.forEach(([kx, ky, kw, kh], zone) => blocked.push({ x0: kx - (x + w), x1: kx + kw - x, y0: ky - (y + h), y1: ky + kh - y, zone, item }));
+	});
+	if (box.x0 > box.x1) [box.x0, box.x1] = [Math.min(box.x1, 0), Math.max(box.x0, 0)];
+	if (box.y0 > box.y1) [box.y0, box.y1] = [Math.min(box.y1, 0), Math.max(box.y0, 0)];
+	// Only squares the group can reach matter (keeps a drag of a large selection cheap).
+	const reachable = blocked.filter((b) => b.x0 < box.x1 - LIMIT_EPS && b.x1 > box.x0 + LIMIT_EPS && b.y0 < box.y1 - LIMIT_EPS && b.y1 > box.y0 + LIMIT_EPS);
+	return { box, blocked: reachable, sides };
+}
+
+/**
+ * Limits for one end of a line while the other end stays: the line's bounds
+ * (half the stroke around both ends) stay inside the area and off the marker squares.
+ */
+export function endpointLimits(fixed: [number, number], pad: number, area: Area, keepOut: Rect4[]): Limits {
+	const blocked: Limits["blocked"] = [];
+	const span = (at: number, lo: number, hi: number): [number, number] => (at + pad <= lo + LIMIT_EPS ? [lo - pad, Infinity] : at - pad >= hi - LIMIT_EPS ? [-Infinity, hi + pad] : [-Infinity, Infinity]);
+	keepOut.forEach(([kx, ky, kw, kh], zone) => {
+		const [x0, x1] = span(fixed[0], kx, kx + kw);
+		const [y0, y1] = span(fixed[1], ky, ky + kh);
+		// The fixed end already touches this square: nothing the moving end does changes that.
+		if (x0 === -Infinity && x1 === Infinity && y0 === -Infinity && y1 === Infinity) return;
+		blocked.push({ x0, x1, y0, y1, zone, item: 0 });
+	});
+	return { box: { x0: area.x0 + pad, y0: area.y0 + pad, x1: area.x1 - pad, y1: area.y1 - pad }, blocked, sides: { x0: 0, y0: 0, x1: 0, y1: 0 } };
+}
+
+/**
+ * Nearest allowed value along one axis while the other stays at `other`
+ * (null when the whole line is blocked). `checkOther` false ignores the box on
+ * the other axis (typed values and alignment move one axis only).
+ */
+export function slideAxis(limits: Limits, axis: "x" | "y", target: number, other: number, checkOther = true): number | null {
+	const lo = axis === "x" ? limits.box.x0 : limits.box.y0;
+	const hi = axis === "x" ? limits.box.x1 : limits.box.y1;
+	const candidates = [clampTo(target, lo, hi), lo, hi];
+	for (const b of limits.blocked) {
+		const across = axis === "x" ? [b.y0, b.y1] : [b.x0, b.x1];
+		if (other > across[0] + LIMIT_EPS && other < across[1] - LIMIT_EPS) candidates.push(axis === "x" ? b.x0 : b.y0, axis === "x" ? b.x1 : b.y1);
+	}
+	let best: number | null = null;
+	for (const value of candidates) {
+		if (!Number.isFinite(value) || value < lo - LIMIT_EPS || value > hi + LIMIT_EPS) continue;
+		const ok = axis === "x" ? allowedAt(limits, value, other, true, checkOther) : allowedAt(limits, other, value, checkOther, true);
+		if (ok && (best === null || Math.abs(value - target) < Math.abs(best - target))) best = value;
+	}
+	return best;
+}
+
+/** Nearest allowed point to `target` (null when nothing is allowed, or too many squares to search). */
+export function nearestAllowed(limits: Limits, target: [number, number]): [number, number] | null {
+	const { box } = limits;
+	if (limits.blocked.length > 64) return null;
+	const pick = (axis: 0 | 1) => {
+		const [lo, hi] = axis === 0 ? [box.x0, box.x1] : [box.y0, box.y1];
+		const values = [clampTo(target[axis], lo, hi), lo, hi];
+		for (const b of limits.blocked) values.push(axis === 0 ? b.x0 : b.y0, axis === 0 ? b.x1 : b.y1);
+		return values.filter((value) => Number.isFinite(value) && value >= lo - LIMIT_EPS && value <= hi + LIMIT_EPS);
+	};
+	let best: [number, number] | null = null;
+	let bestDistance = Infinity;
+	for (const x of pick(0)) {
+		for (const y of pick(1)) {
+			const distance = Math.hypot(x - target[0], y - target[1]);
+			if (distance < bestDistance - 1e-9 && allowedAt(limits, x, y)) {
+				best = [x, y];
+				bestDistance = distance;
+			}
+		}
+	}
+	return best;
+}
+
+/**
+ * Where a dragged thing goes: the target when allowed; else it slides along
+ * the edge that blocks it (keeping to the side it came from, `last`); else the
+ * nearest allowed point; else it stays at `last`. `only` keeps one axis moving
+ * (Shift-drag, arrow keys).
+ */
+export function slideInto(limits: Limits, target: [number, number], last: [number, number], only?: "x" | "y"): [number, number] {
+	if (only === "x") {
+		const x = slideAxis(limits, "x", target[0], target[1], false);
+		return x === null ? last : [x, target[1]];
+	}
+	if (only === "y") {
+		const y = slideAxis(limits, "y", target[1], target[0], false);
+		return y === null ? last : [target[0], y];
+	}
+	const { box } = limits;
+	const q: [number, number] = [clampTo(target[0], box.x0, box.x1), clampTo(target[1], box.y0, box.y1)];
+	if (allowedAt(limits, q[0], q[1])) return q;
+	const options: Array<[number, number]> = [];
+	const x = slideAxis(limits, "x", q[0], q[1]);
+	if (x !== null) options.push([x, q[1]]);
+	const y = slideAxis(limits, "y", q[1], q[0]);
+	if (y !== null) options.push([q[0], y]);
+	if (options.length) {
+		const away = (point: [number, number], from: [number, number]) => Math.hypot(point[0] - from[0], point[1] - from[1]);
+		options.sort((a, b) => away(a, last) - away(b, last) || away(a, q) - away(b, q));
+		return options[0];
+	}
+	return nearestAllowed(limits, q) ?? last;
+}
+
+/** A boundary to highlight: an edge of an area or a marker square. */
+export type Contact = { kind: "edge"; axis: "x" | "y"; at: number; from: number; to: number } | { kind: "zone"; rect: Rect4 };
+
+/** The edges and marker squares a moved group is pressed against (`at` where it went, `wanted` where the pointer asked). */
+export function contactsOf(limits: Limits, items: Placed[], areas: MarkerAreas, at: [number, number], wanted: [number, number]): Contact[] {
+	const found: Contact[] = [];
+	const zones = new Set<number>();
+	const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+	const check = (axis: 0 | 1) => {
+		const pushed = at[axis] - wanted[axis];
+		if (Math.abs(pushed) < 0.01) return;
+		const low = pushed > 0;
+		const { box, sides } = limits;
+		const edgeValue = axis === 0 ? (low ? box.x0 : box.x1) : low ? box.y0 : box.y1;
+		const side = axis === 0 ? (low ? sides.x0 : sides.x1) : low ? sides.y0 : sides.y1;
+		if (near(at[axis], edgeValue) && items[side]) {
+			const { rect, reads } = items[side];
+			const area = areaFor(areas, reads);
+			const position = axis === 0 ? (low ? area.x0 : area.x1) : low ? area.y0 : area.y1;
+			const from = axis === 0 ? rect[1] + at[1] : rect[0] + at[0];
+			const length = axis === 0 ? rect[3] : rect[2];
+			const [lo, hi] = axis === 0 ? [area.y0, area.y1] : [area.x0, area.x1];
+			found.push({ kind: "edge", axis: axis === 0 ? "x" : "y", at: position, from: Math.max(lo, from - 8), to: Math.min(hi, from + length + 8) });
+			return;
+		}
+		for (const b of limits.blocked) {
+			const edge = axis === 0 ? (low ? b.x1 : b.x0) : low ? b.y1 : b.y0;
+			const [a0, a1] = axis === 0 ? [b.y0, b.y1] : [b.x0, b.x1];
+			const across = axis === 0 ? at[1] : at[0];
+			if (near(at[axis], edge) && across > a0 - 0.01 && across < a1 + 0.01 && !zones.has(b.zone)) {
+				zones.add(b.zone);
+				found.push({ kind: "zone", rect: areas.keepOut[b.zone] });
+			}
+		}
+	};
+	check(0);
+	check(1);
+	return found;
+}
+
+/** The area edges and marker squares a rectangle touches (a resize or a line end that was stopped). */
+export function touchingContacts(rect: Rect4, area: Area, keepOut: Rect4[]): Contact[] {
+	const found: Contact[] = [];
+	const near = (a: number, b: number) => Math.abs(a - b) < 0.02;
+	const [x, y, w, h] = rect;
+	const vertical = (at: number): Contact => ({ kind: "edge", axis: "x", at, from: Math.max(area.y0, y - 8), to: Math.min(area.y1, y + h + 8) });
+	const horizontal = (at: number): Contact => ({ kind: "edge", axis: "y", at, from: Math.max(area.x0, x - 8), to: Math.min(area.x1, x + w + 8) });
+	if (near(x, area.x0)) found.push(vertical(area.x0));
+	if (near(x + w, area.x1)) found.push(vertical(area.x1));
+	if (near(y, area.y0)) found.push(horizontal(area.y0));
+	if (near(y + h, area.y1)) found.push(horizontal(area.y1));
+	for (const zone of keepOut) {
+		const [zx, zy, zw, zh] = zone;
+		const overlapX = x < zx + zw - 0.02 && zx < x + w - 0.02;
+		const overlapY = y < zy + zh - 0.02 && zy < y + h - 0.02;
+		const sideBySide = overlapY && (near(x + w, zx) || near(x, zx + zw));
+		const stacked = overlapX && (near(y + h, zy) || near(y, zy + zh));
+		if (sideBySide || stacked) found.push({ kind: "zone", rect: zone });
+	}
+	return found;
+}
+
+type Geometry = { x: number; y: number; w: number; h: number };
+
+/**
+ * A resize of a sized element (x/y/w/h, bounds `startBounds` at the start)
+ * kept inside `area` and clear of the marker squares: the edges being dragged
+ * stop where they would cross. A heading wider than the box keeps its width.
+ */
+export function limitResize(start: Geometry, startBounds: Rect4, handle: Handle, next: Geometry, area: Area, keepOut: Rect4[], min = 2): Geometry {
+	const ox = startBounds[0] - start.x;
+	const oy = startBounds[1] - start.y;
+	const extraW = startBounds[2] - start.w;
+	const extraH = startBounds[3] - start.h;
+	const titled = extraW > 0.01;
+	const titleW = startBounds[2];
+	const widthOf = (w: number) => (titled ? Math.max(w, titleW) : w + extraW);
+	const boundsOf = (g: Geometry): Rect4 => [g.x + ox, g.y + oy, widthOf(g.w), g.h + extraH];
+	const east = handle.includes("e");
+	const west = handle.includes("w");
+	const south = handle.includes("s");
+	const north = handle === "n" || handle === "nw" || handle === "ne";
+	const right = start.x + start.w;
+	const bottom = start.y + start.h;
+	const g = { ...next };
+	const widthFor = (span: number) => (titled ? span : span - extraW);
+	if (east && (!titled || area.x1 - (g.x + ox) >= titleW - 1e-6)) g.w = Math.max(min, Math.min(g.w, widthFor(area.x1 - (g.x + ox))));
+	if (west) {
+		let x = Math.max(g.x, area.x0 - ox);
+		if (titled) x = Math.min(x, area.x1 - ox - titleW);
+		x = Math.min(x, right - min);
+		g.x = x;
+		g.w = right - x;
+	}
+	if (south) g.h = Math.max(min, Math.min(g.h, area.y1 - (g.y + oy) - extraH));
+	if (north) {
+		g.y = Math.min(Math.max(g.y, area.y0 - oy), bottom - min);
+		g.h = bottom - g.y;
+	}
+	for (let pass = 0; pass < 4; pass += 1) {
+		const rect = boundsOf(g);
+		const zone = keepOut.find((item) => intersects(rect, item) && !intersects(startBounds, item));
+		if (!zone) break;
+		const options: Array<{ cost: number; apply: () => void }> = [];
+		const startRight = startBounds[0] + startBounds[2];
+		const startBottom = startBounds[1] + startBounds[3];
+		if (zone[0] >= startRight - 0.01 && (east || (west && titled))) {
+			if (east) {
+				const w = widthFor(zone[0] - (g.x + ox));
+				if (w >= min) options.push({ cost: g.w - w, apply: () => (g.w = w) });
+			} else {
+				const x = zone[0] - ox - titleW;
+				if (right - x >= min) options.push({ cost: g.x - x, apply: () => ((g.x = x), (g.w = right - x)) });
+			}
+		}
+		if (west && zone[0] + zone[2] <= startBounds[0] + 0.01) {
+			const x = zone[0] + zone[2] - ox;
+			if (right - x >= min) options.push({ cost: x - g.x, apply: () => ((g.x = x), (g.w = right - x)) });
+		}
+		if (south && zone[1] >= startBottom - 0.01) {
+			const h = zone[1] - (g.y + oy) - extraH;
+			if (h >= min) options.push({ cost: g.h - h, apply: () => (g.h = h) });
+		}
+		if (north && zone[1] + zone[3] <= startBounds[1] + 0.01) {
+			const y = zone[1] + zone[3] - oy;
+			if (bottom - y >= min) options.push({ cost: y - g.y, apply: () => ((g.y = y), (g.h = bottom - y)) });
+		}
+		if (!options.length) return { ...start };
+		options.sort((a, b) => a.cost - b.cost)[0].apply();
+	}
+	return { x: Number(g.x.toFixed(3)), y: Number(g.y.toFixed(3)), w: Number(g.w.toFixed(3)), h: Number(g.h.toFixed(3)) };
+}
+
+/**
+ * A QR resize (the corner opposite the handle stays) kept inside `area` and
+ * clear of the marker squares: the largest allowed size between the start and
+ * the asked size.
+ */
+export function limitQr(start: { x: number; y: number; size: number }, quiet: number, startBounds: Rect4, handle: Handle, next: { x: number; y: number; size: number }, area: Area, keepOut: Rect4[]): { x: number; y: number; size: number } {
+	const outer0 = start.size + 2 * quiet;
+	// A heading wider than the code keeps the bounds at its width.
+	const titled = startBounds[2] - outer0 > 0.01;
+	const extraH = startBounds[3] - outer0;
+	const boundsOf = (g: { x: number; y: number; size: number }): Rect4 => {
+		const outer = g.size + 2 * quiet;
+		return [g.x + startBounds[0] - start.x, g.y + startBounds[1] - start.y, titled ? Math.max(outer, startBounds[2]) : outer + startBounds[2] - outer0, outer + extraH];
+	};
+	const at = (size: number) => {
+		const grow = size - start.size;
+		return {
+			size,
+			x: Number((handle.includes("w") ? start.x - grow : start.x).toFixed(3)),
+			y: Number((handle.includes("n") ? start.y - grow : start.y).toFixed(3)),
+		};
+	};
+	const allowed = (g: { x: number; y: number; size: number }) => rectAllowed(boundsOf(g), area, keepOut);
+	if (allowed(next)) return next;
+	if (!allowed(start)) return next.size <= start.size ? next : { ...start };
+	let lo = 0;
+	let hi = 1;
+	for (let step = 0; step < 24; step += 1) {
+		const mid = (lo + hi) / 2;
+		if (allowed(at(start.size + (next.size - start.size) * mid))) lo = mid;
+		else hi = mid;
+	}
+	const size = start.size + (next.size - start.size) * lo;
+	return at(next.size > start.size ? Math.floor(size * 100) / 100 : Math.ceil(size * 100) / 100);
+}
+
 /** Fill page/markers/theme defaults so the editor can rely on them. */
 export function completeDesign(design: Design, schema: DesignSchema): Design {
 	return {
@@ -487,19 +845,27 @@ export const markersAreDefault = (markers: Design["markers"], schema: DesignSche
 
 export const themeIsDefault = (theme: Design["theme"], schema: DesignSchema) => (["ink", "accent", "bubbleLabels", "font"] as const).every((key) => String(theme[key]).toUpperCase() === String(schema.theme[key]).toUpperCase());
 
+/**
+ * Defaults this computer sets on top of the schema's, per type (written into the
+ * element, so the saved design says it): a handwriting box is read offline when
+ * the offline reader is installed.
+ */
+export type LocalDefaults = Partial<Record<ElementType, Record<string, unknown>>>;
+
 /** True when every resettable property already has the type's default value. */
-export function elementIsDefault(el: DesignElement, schema: DesignSchema | null): boolean {
-	const defaults = defaultsOf(schema, el.type);
+export function elementIsDefault(el: DesignElement, schema: DesignSchema | null, local: LocalDefaults = {}): boolean {
+	const defaults = { ...defaultsOf(schema, el.type), ...local[el.type] };
 	return resettableKeys(el, schema).every((key) => sameJson(prop(el, schema, key), defaults[key]));
 }
 
-/** The element with its resettable properties removed, so they follow the type's defaults. */
-export function elementWithDefaults(el: DesignElement, schema: DesignSchema | null): DesignElement {
+/** The element with its resettable properties removed, so they follow the type's defaults (and ``local`` ones set). */
+export function elementWithDefaults(el: DesignElement, schema: DesignSchema | null, local: LocalDefaults = {}): DesignElement {
 	const keys = resettableKeys(el, schema).filter((key) => key in el);
-	if (!keys.length) return el;
+	const own = local[el.type] ?? {};
+	if (!keys.length && Object.entries(own).every(([key, value]) => sameJson(el[key], value))) return el;
 	const next = { ...el };
 	for (const key of keys) delete next[key];
-	return next;
+	return { ...next, ...own };
 }
 
 /** Put back the resettable properties `before` had (the Undo of "Use defaults"). */

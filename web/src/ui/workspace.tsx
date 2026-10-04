@@ -154,6 +154,7 @@ export function LayerRow({
 	onHover,
 	onReveal,
 	layerKey,
+	lockDisabled,
 }: {
 	icon: ReactNode;
 	name: string;
@@ -169,6 +170,8 @@ export function LayerRow({
 	onReveal?: () => void;
 	/** Identifies the row (see scrollLayerIntoView). */
 	layerKey?: string;
+	/** Why the lock cannot be changed (read-only templates); the button stays hoverable so the reason shows. */
+	lockDisabled?: string;
 }) {
 	return (
 		<div className={`ws-layer ${selected ? "selected" : ""} ${hidden ? "is-hidden" : ""} ${locked ? "is-locked" : ""}`} data-layer={layerKey} onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}>
@@ -180,7 +183,18 @@ export function LayerRow({
 				</span>
 				{warn && <span className={`ws-layer-warn ${warn}`} aria-label={warn === "error" ? "Has an error" : "Has a warning"} />}
 			</button>
-			<button type="button" className={`ws-layer-toggle ${locked ? "on" : ""}`} onClick={onToggleLock} aria-label={locked ? `Unlock ${name}` : `Lock ${name}`} aria-pressed={locked} data-tip={locked ? "Unlock" : "Lock in place"} data-tip-key="Ctrl+/" data-tip-desc={locked ? "Allow moving and resizing again." : "Keeps it from moving or resizing; clicks on the page pass through it to the items beneath."} data-tip-side="left">
+			<button
+				type="button"
+				className={`ws-layer-toggle ${locked ? "on" : ""} ${lockDisabled ? "disabled" : ""}`}
+				onClick={lockDisabled ? undefined : onToggleLock}
+				aria-disabled={lockDisabled ? true : undefined}
+				aria-label={locked ? `Unlock ${name}` : `Lock ${name}`}
+				aria-pressed={locked}
+				data-tip={locked ? "Unlock" : "Lock in place"}
+				data-tip-key={lockDisabled ? undefined : "Ctrl+/"}
+				data-tip-desc={lockDisabled ?? (locked ? "Allow moving and resizing again." : "Keeps it from moving or resizing; clicks on the page pass through it to the items beneath.")}
+				data-tip-side="left"
+			>
 				{locked ? <Lock size={13} weight="fill" /> : <LockSimpleOpen size={13} />}
 			</button>
 			<button type="button" className={`ws-layer-toggle ${hidden ? "on" : ""}`} onClick={onToggleHidden} aria-label={hidden ? `Show ${name}` : `Hide ${name}`} aria-pressed={hidden} data-tip={hidden ? "Show on the page" : "Hide on the page"} data-tip-desc="Only while editing: hidden items are still read and saved." data-tip-side="left">

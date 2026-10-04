@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Plus, Trash } from "@phosphor-icons/react";
 import type { EvalConfig, EvalContext, Marks, Section } from "../api/evaluate";
+import { useApp } from "../lib/store";
 import { Button, DefaultsButton, Field, IconButton, Notice, Panel, Segmented, Switch } from "../ui";
 import { evalDefaults, sameValue, useRestoreEvalDefaults } from "./defaults";
-import { MARK_PRESETS, PARTIAL_OPTIONS, formatMarks, hasMarks, marksFor, maxMarks, newSection, parseRange, questionLabel, rangeText, sectionMax, sectionOwnMarks } from "./model";
+import { MARK_PRESETS, PARTIAL_OPTIONS, applyScoringMode, formatMarks, hasMarks, marksFor, maxMarks, newSection, parseRange, questionLabel, rangeText, sectionMax, sectionOwnMarks } from "./model";
 
 type Update = (fn: (config: EvalConfig) => EvalConfig) => void;
 
 export function MarkingTab({ context, config, update }: { context: EvalContext; config: EvalConfig; update: Update }) {
+	const { toast } = useApp();
 	const total = maxMarks(config);
 	const hasMulti = context.questions.some((question) => question.multi || question.kind === "matrix");
 	const setMarks = (marks: Marks) => update((current) => ({ ...current, marks }));
@@ -63,6 +65,24 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 			}
 			return next;
 		});
+	/** Remove a section; Undo puts it back at its place with its questions. */
+	const removeSection = (index: number) => {
+		const removed = config.sections[index];
+		if (!removed) return;
+		update((current) => ({ ...current, sections: current.sections.filter((_, i) => i !== index) }));
+		toast("info", `${removed.name} removed`, undefined, {
+			label: "Undo",
+			onClick: () =>
+				update((current) => {
+					if (current.sections.some((section) => section.name.toLowerCase() === removed.name.toLowerCase())) return current;
+					// Its questions come back to it (a question belongs to one section).
+					const taken = new Set(removed.questions);
+					const sections = current.sections.map((section) => ({ ...section, questions: section.questions.filter((column) => !taken.has(column)) }));
+					sections.splice(Math.min(index, sections.length), 0, removed);
+					return { ...current, sections };
+				}),
+		});
+	};
 
 	return (
 		<div className="eval-columns">
@@ -122,7 +142,7 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 									defaultMarks={config.marks}
 									showPartial={hasMulti}
 									onChange={(patch) => setSection(index, patch)}
-									onRemove={() => update((current) => ({ ...current, sections: current.sections.filter((_, i) => i !== index) }))}
+									onRemove={() => removeSection(index)}
 								/>
 							))}
 							{unassigned.length > 0 && (
@@ -223,7 +243,7 @@ export function MarksEditor({ marks, onChange, compact }: { marks: Marks; onChan
 }
 
 /** A free numeric input that accepts decimals and negatives, committing on blur/Enter. */
-export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty, min, max }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean; min?: number; max?: number }) {
+export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty, min, max, disabled }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean; min?: number; max?: number; disabled?: boolean }) {
 	const shown = (next: number | null) => (next === null ? "" : String(next));
 	const [text, setText] = useState(shown(value));
 	useEffect(() => setText(shown(value)), [value]);
@@ -252,6 +272,7 @@ export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, al
 			inputMode="decimal"
 			aria-label={ariaLabel}
 			placeholder={placeholder}
+			disabled={disabled}
 			onChange={(event) => setText(event.target.value)}
 			onBlur={commit}
 			onKeyDown={(event) => event.key === "Enter" && commit()}
@@ -328,13 +349,9 @@ function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig
 									aria-label="Treatment"
 									onChange={(event) => {
 										const value = event.target.value;
-										update((current) => ({
-											...current,
-											overrides: {
-												...current.overrides,
-												[column]: { ...override, drop: value === "drop", bonus: value === "bonus-all" ? "all" : value === "bonus-attempted" ? "attempted" : null },
-											},
-										}));
+										// One choice: bonus and drop also remove an "any answer is correct" key from every set.
+										if (value === "drop" || value === "bonus-all" || value === "bonus-attempted") update((current) => applyScoringMode(current, column, value));
+										else update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, drop: false, bonus: null } } }));
 									}}
 								>
 									<option value="score">Scored normally</option>
@@ -342,11 +359,12 @@ function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig
 									<option value="bonus-attempted">Bonus if attempted</option>
 									<option value="drop">Dropped</option>
 								</select>
+								{/* A dropped question is not scored: its weight and own marks do not apply. */}
 								<label className="row small" style={{ gap: 6 }}>
 									Weight
-									<DecimalInput value={override.weight ?? 1} ariaLabel="Weight" onChange={(weight) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, weight: weight && weight > 0 ? weight : 1 } } }))} />
+									<DecimalInput value={override.weight ?? 1} ariaLabel="Weight" disabled={override.drop} onChange={(weight) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, weight: weight && weight > 0 ? weight : 1 } } }))} />
 								</label>
-								<Switch checked={hasMarks(override.marks)} onChange={(on) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks: on ? { ...marksFor(current, column) } : null } } }))} label="Own marks" />
+								<Switch checked={hasMarks(override.marks)} disabled={override.drop} onChange={(on) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks: on ? { ...marksFor(current, column) } : null } } }))} label="Own marks" />
 								<IconButton
 									label="Remove adjustment"
 									size="sm"
@@ -360,7 +378,7 @@ function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig
 								>
 									<Trash size={14} />
 								</IconButton>
-								{hasMarks(override.marks) && (
+								{hasMarks(override.marks) && !override.drop && (
 									<div className="override-marks">
 										<MarksEditor compact marks={override.marks} onChange={(marks) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks } } }))} />
 									</div>
@@ -387,7 +405,9 @@ function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig
 						icon={<Plus size={14} />}
 						disabled={!adding}
 						onClick={() => {
-							update((current) => ({ ...current, overrides: { ...current.overrides, [adding]: { bonus: "all", drop: false, weight: 1, marks: null } } }));
+							// Starts neutral ("Scored normally", weight 1): the user picks the change. An
+							// untouched row has no effect and is dropped when the settings are saved.
+							update((current) => ({ ...current, overrides: { ...current.overrides, [adding]: { bonus: null, drop: false, weight: 1, marks: null } } }));
 							setAdding("");
 						}}
 					>

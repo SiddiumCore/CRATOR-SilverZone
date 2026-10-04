@@ -85,6 +85,39 @@ def test_available_is_false_for_missing_model(tmp_path):
     assert hw.available(tmp_path) is False
 
 
+def _scripted_reader(monkeypatch, decoded):
+    """A reader whose recogniser returns ``decoded`` (text, per-char probs) for one inked line."""
+    monkeypatch.setattr(hw, "clean_crop", lambda crop: ([crop], True))
+    reader = hw.LocalTextReader.__new__(hw.LocalTextReader)
+    reader.recognise_lines = lambda lines, charsets: [decoded]
+    return reader
+
+
+def test_word_gaps_and_initial_dots_do_not_flag_a_name(monkeypatch):
+    # Owner's EBSR batch: "KASHVI M" had every letter >= 0.999 and the gap at 0.517.
+    crop = np.zeros((10, 10), np.uint8)
+    reader = _scripted_reader(monkeypatch, ("KASHVI M", [0.999] * 6 + [0.517] + [0.999]))
+    res = reader.read([crop], ["name"])[0]
+    assert res["text"] == "KASHVI M" and res["low"] is False and res["conf"] == 0.999
+    reader = _scripted_reader(monkeypatch, ("SHOURYA.B.S", [0.99] * 7 + [0.673, 0.99, 0.571, 0.99]))
+    assert reader.read([crop], ["name"])[0]["low"] is False
+
+
+def test_unsure_letter_still_flags(monkeypatch):
+    crop = np.zeros((10, 10), np.uint8)
+    # "SAKSHI" read as "SARSHI": the substituted letter is unsure.
+    reader = _scripted_reader(monkeypatch, ("SARSHI SAUMYA", [0.99, 0.99, 0.537] + [0.99] * 10))
+    res = reader.read([crop], ["name"])[0]
+    assert res["low"] is True and res["conf"] == 0.537
+    # In an e-mail the dots matter: only the gap is ignored there.
+    reader = _scripted_reader(monkeypatch, ("a.b@x.com", [0.99, 0.5] + [0.99] * 7))
+    assert reader.read([crop], ["email"])[0]["low"] is True
+    # Only separators read from real ink: nothing usable, so it is unclear.
+    reader = _scripted_reader(monkeypatch, ("-", [0.99]))
+    res = reader.read([crop], ["name"])[0]
+    assert res["text"] == "" and res["low"] is True
+
+
 # ---------------------------------------------------------------------------
 # recognition (model required)
 # ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import type { AnswerValue, EvalConfig, GradeBand, Marks, PartialMode, QuestionMeta, Section } from "../api/evaluate";
+import type { AnswerValue, EvalConfig, GradeBand, KeySet, Marks, Override, PartialMode, QuestionMeta, Section } from "../api/evaluate";
 
 /** A question needs a typed value (numeric entry) rather than option bubbles. */
 export const isNumeric = (question: QuestionMeta) => question.kind === "numeric" || !question.options.length;
@@ -152,6 +152,92 @@ export function parseQuickEntry(text: string, questions: QuestionMeta[], startIn
 	return { answers, count: Object.keys(answers).length, skipped };
 }
 
+// ----------------------------------------------------------------- scoring
+
+/** A question is scored in exactly one of these ways. */
+export type ScoringMode = "key" | "any" | "bonus-all" | "bonus-attempted" | "drop";
+
+export const SCORING_CHOICES: Array<{ mode: ScoringMode; label: string; help: string }> = [
+	{ mode: "key", label: "Use the key", help: "Score this question with its answer key." },
+	{ mode: "any", label: "Any answer is correct", help: "Every marked answer gets full marks in this set; a blank gets the blank marks." },
+	{ mode: "bonus-all", label: "Bonus: full marks for everyone", help: "Everyone gets full marks, even with no answer. Applies to every set." },
+	{ mode: "bonus-attempted", label: "Bonus: full marks if attempted", help: "Anyone who marked an answer gets full marks. Applies to every set." },
+	{ mode: "drop", label: "Drop question (not scored)", help: "Not scored and left out of the maximum marks. Applies to every set." },
+];
+
+/**
+ * The scoring that applies to a question in one set. The engine applies drop
+ * first, then bonus, then the key ("*" = any answer is correct), so a
+ * conflicting older config shows what is actually scored.
+ */
+export function scoringMode(override: Override | undefined, value: AnswerValue | undefined): ScoringMode {
+	if (override?.drop) return "drop";
+	if (override?.bonus === "all") return "bonus-all";
+	if (override?.bonus === "attempted") return "bonus-attempted";
+	return value === "*" ? "any" : "key";
+}
+
+/** The column that holds a master question in a set, as the engine maps it. */
+function setColumnFor(set: KeySet, master: string): string | null {
+	const map = set.map ?? {};
+	const mapped = Object.keys(map).find((column) => map[column] === master);
+	if (mapped !== undefined) return mapped;
+	return master in map ? null : master;
+}
+
+/**
+ * Make `mode` the only scoring choice of a question. Bonus and drop apply to
+ * every set, so they also remove an "any answer is correct" key ("*") from
+ * every set (except where it is the set's only answer, see onlyAnswerSets) and
+ * clear each other. "Any answer" sets this set's key to "*" and clears bonus
+ * and drop. "Use the key" clears bonus and drop and removes this set's "*"
+ * (the question stays unkeyed until its option is clicked). Weight and own
+ * marks are kept. Without `activeSet`, "any" and "key" leave the keys as they are.
+ */
+export function applyScoringMode(config: EvalConfig, column: string, mode: ScoringMode, activeSet?: string): EvalConfig {
+	const overrides = { ...config.overrides };
+	const next: Override = { ...(overrides[column] ?? {}), drop: mode === "drop", bonus: mode === "bonus-all" ? "all" : mode === "bonus-attempted" ? "attempted" : null };
+	const ownMarks = Boolean(next.marks && Object.keys(next.marks).length);
+	if (!ownMarks && !next.bonus && !next.drop && (next.weight ?? 1) === 1) delete overrides[column];
+	else overrides[column] = next;
+	const sets = { ...config.sets };
+	const withoutAny = (name: string, key: string) => {
+		const set = sets[name];
+		if (set.answers[key] !== "*") return;
+		const answers = { ...set.answers };
+		delete answers[key];
+		sets[name] = { ...set, answers };
+	};
+	if (mode === "drop" || mode === "bonus-all" || mode === "bonus-attempted") {
+		const keep = new Set(onlyAnswerSets(config, column));
+		for (const name of Object.keys(sets)) {
+			const key = setColumnFor(sets[name], column);
+			if (key !== null && !keep.has(name)) withoutAny(name, key);
+		}
+	} else if (activeSet !== undefined && mode === "any") {
+		const set = sets[activeSet] ?? { answers: {}, map: {} };
+		sets[activeSet] = { ...set, answers: { ...set.answers, [column]: "*" } };
+	} else if (activeSet !== undefined && sets[activeSet]) {
+		withoutAny(activeSet, column);
+	}
+	return { ...config, overrides, sets };
+}
+
+/**
+ * Sets whose ONLY answer is this question's "any answer is correct" key ("*").
+ * Making the question a bonus or dropping it keeps that key, as the agent
+ * does: removing it would leave the set without answers, and its sheets would
+ * then be reported as an unknown set and not scored. It has no effect while
+ * the question is a bonus or dropped.
+ */
+export function onlyAnswerSets(config: EvalConfig, column: string): string[] {
+	return Object.keys(config.sets).filter((name) => {
+		const set = config.sets[name];
+		const key = setColumnFor(set, column);
+		return key !== null && set.answers[key] === "*" && Object.keys(set.answers).length === 1;
+	});
+}
+
 // ------------------------------------------------------------------ presets
 
 export const MARK_PRESETS: Array<{ label: string; hint: string; marks: Marks }> = [
@@ -218,7 +304,8 @@ export const TIE_BREAKS: Array<{ value: string; label: string }> = [
 	{ value: "fewerWrong", label: "Fewer wrong answers" },
 	{ value: "moreCorrect", label: "More correct answers" },
 	{ value: "lowerWrongToCorrect", label: "Lower wrong-to-correct ratio" },
-	{ value: "id", label: "Student ID (stable order)" },
+	// "id" (kept for saved settings) orders by the scan's file name: always the same order.
+	{ value: "id", label: "File name (stable order)" },
 ];
 
 export const FLAG_TEXT: Record<string, { label: string; tone: "danger" | "warning" | "info" }> = {
@@ -251,6 +338,15 @@ export function setNames(config: EvalConfig): string[] {
 export function answeredCount(config: EvalConfig, setName: string): number {
 	const answers = config.sets[setName]?.answers ?? {};
 	return config.questions.filter((column) => answers[column] !== undefined && answers[column] !== "").length;
+}
+
+/** A question needs no key: it is a bonus or dropped (in every set). */
+export const needsNoKey = (config: EvalConfig, column: string) => Boolean(config.overrides[column]?.drop || config.overrides[column]?.bonus);
+
+/** Questions that are settled in a set: keyed, bonus or dropped. */
+export function settledCount(config: EvalConfig, setName: string): number {
+	const answers = config.sets[setName]?.answers ?? {};
+	return config.questions.filter((column) => (answers[column] !== undefined && answers[column] !== "") || needsNoKey(config, column)).length;
 }
 
 /** "1-25, 31" -> columns, using question labels (numbers) or raw column names. */

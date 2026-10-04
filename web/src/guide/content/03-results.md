@@ -1,0 +1,708 @@
+---
+id: results
+title: Review results
+icon: ListChecks
+summary: Find flagged sheets, check them against the scan, correct values, verify, act on many sheets at once and save clean result files.
+keywords: [results, review, flagged, needs review, correct, edit, verify, export, csv, excel, filter, handwriting, bulk, sheet viewer]
+---
+
+## What the Results screen is for {#results-overview}
+<!-- keywords: review screen, check sheets, correct answers, flagged sheets, purpose -->
+
+After a batch is processed, every sheet is either **OK**, **Needs review** or **Error**. The Results screen is where you:
+
+- see every batch you have processed (the results list),
+- open a batch and find the sheets that need a look, with filters such as **Multiple marks** or **Unclear handwriting**,
+- compare each value with the scan side by side and correct it,
+- mark sheets as checked (**verified**),
+- correct or verify many sheets in one go,
+- write the corrections into the CSV, Excel and Access files.
+
+CRATOR never re-reads bubbles on this screen. It shows what was read during processing, laid over the scan, and keeps your corrections in a separate layer, so you can always see what was read and what a reviewer changed.
+
+> [!TIP]
+> Open it from the sidebar ([Results](app:results)), or click **Review N flagged sheets** when a run finishes on the Process screen. That button opens the batch with the **Needs attention** filter already on. A batch under **Recent results** on the Process screen opens here too.
+
+## The results list {#results-list}
+<!-- keywords: run list, recent runs, batches, results folders, history, list of results -->
+
+Open **Results** in the sidebar without choosing a batch and you see the list of results CRATOR knows about. A batch is added to the top of the list when it finishes processing, or when you open its folder with **Open results folder**, so the batch processed or opened most recently comes first.
+
+![The results list with the Open results folder button and the row menu](shot:results-list)
+
+| Column | What it shows |
+|---|---|
+| **Results** | The results folder name, with its full path below (long paths are shortened in the middle; hover to see all of it). |
+| **Template** | The template the batch was processed with. |
+| **Sheets** | How many sheets the batch has. |
+| **Flagged** | Sheets that need review plus sheets with an error, as they are now. A green `0` means nothing is left to check. Corrections and verified sheets lower this number; handwriting read later can raise it. |
+| **Processed** | When the run started. |
+| **⋯** | The row menu (see below). |
+
+Click a row (or move to it with [[Tab]] and press [[Enter]] or [[Space]]) to open that batch in the review screen.
+
+The list keeps up to 60 results. Folders that were deleted or moved, or that no longer contain CRATOR results, are left out of the list automatically. If you have not processed anything yet, the list says **No results yet** and offers a **Process sheets** button.
+
+The small **?** next to the **Results** title (tooltip *Guide: Review results*) opens this chapter. [[F1]] does the same anywhere on the Results screen.
+
+### Open a results folder {#results-open-folder}
+<!-- keywords: open results folder, earlier run, old results, another computer, browse, picker -->
+
+**Open results folder** (top right) opens a folder picker titled *Open a CRATOR results folder*. Choose the output folder of an earlier CRATOR run (the folder that contains the CSV file and the `.crator` folder). The batch is added to the top of the list and opens at once.
+
+Use it when:
+
+- the results were made on another computer and copied to yours (copy the whole folder, including `.crator`),
+- you removed a batch from the list and want it back,
+- a link from somewhere else says the folder "is not known to CRATOR".
+
+If the folder has no run record, CRATOR says *That folder has no CRATOR results (.crator record). Choose the output folder of a CRATOR run.*
+
+### Row menu: Grade, Open folder, Remove from list {#results-row-menu}
+<!-- keywords: remove from list, forget, delete result, open folder, grade, more actions -->
+
+The **⋯** button at the end of each row has three commands:
+
+| Command | What it does |
+|---|---|
+| **Grade** | Opens the batch on the [Evaluate](app:evaluate) screen to set an answer key and grade it. |
+| **Open folder** | Opens the results folder in File Explorer (Finder on a Mac). |
+| **Remove from list** | Takes the batch off the list after you confirm *Remove from the list?* with **Remove**. The message says it plainly: *Files on disk are kept. You can open the folder again later.* Nothing is deleted. |
+
+> [!NOTE]
+> To delete results for good, delete the results folder in File Explorer. CRATOR then drops it from the list by itself.
+
+## The review screen at a glance {#results-review-tour}
+<!-- keywords: review screen layout, tour, table, scan, editor, panels -->
+
+Open a batch and the review screen fills the window:
+
+![The review screen: top bar, filters and table on the left, the scan and the field editor on the right](shot:results-review)
+
+1. **Top bar**: the batch name, a **?** guide link, the counts, the handwriting button (when it can help), **Grade**, **Save result files**, the folder menu and, once handwriting has been read, the **⋯** menu.
+2. **Search and filters**: narrow the table to the sheets you want to look at.
+3. **Sheet table**: one row per sheet, one column per value, with problem cells coloured.
+4. **Sheet viewer**: the scan of the open sheet with every mark, field and zone drawn over it.
+5. **Field editor**: to the right of the scan. The value of the selected field, with bubbles to click or a box to type in, and chips for every field of the sheet.
+
+In a narrow window the table moves above the scan instead of beside it.
+
+The first sheet in the list opens by itself. Click any row to open another sheet, or click a cell to open that sheet and zoom straight to that field.
+
+## Top bar {#results-top-bar}
+<!-- keywords: top bar, header, back, batch name, template name -->
+
+From left to right:
+
+| Control | What it does |
+|---|---|
+| **<** (*All results*) | Back to the results list. When you came from a student on the Evaluate screen, a **Back to …** button takes its place (see [Back to Evaluate](guide:results-back-to-evaluate)). |
+| Batch name | The results folder name. The template name is shown next to it in grey. |
+| **?** (*Guide: The review screen*) | Opens this guide at [The review screen at a glance](guide:results-review-tour). |
+| Counts | **N OK**, **N to review** and, when there are any, **N errors** (see below). |
+| **Read handwriting**, **Continue reading handwriting (n left)** or **Retry handwriting (n)** | Reads the handwriting boxes of this batch now. Shown only when it is useful; see [Which button you see](guide:results-handwriting-buttons). While a reading runs, the button shows its progress (*Reading 120/1,289*) and **Stop reading** appears beside it. |
+| **Grade** | Opens this batch on the Evaluate screen. |
+| **Save result files** | Rewrites the result files (CSV, Excel, Access) with every correction. |
+| Folder icon (*Open files*) | Opens the results folder or one of its files. |
+| **⋯** (*More actions*) | **Read handwriting again…**. Shown once a handwriting reading of the batch has finished. |
+
+While you have sheets ticked, the top bar turns into the bulk-action bar (same height, so nothing jumps). See [Act on several sheets at once](guide:results-bulk).
+
+### Sheet counts {#results-counts}
+<!-- keywords: ok count, to review count, errors count, badges, how many -->
+
+- **N OK**: sheets with no problem left, including verified sheets.
+- **N to review**: sheets with at least one flag (status *Needs review*).
+- **N errors**: sheets CRATOR could not read at all (corner markers not found, or the image could not be opened). Hidden when there are none.
+
+The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*.
+
+### Save result files {#results-save-files}
+<!-- keywords: save result files, export, update csv, update excel, write corrections, re-export, refresh files -->
+
+Your corrections are saved the moment you make them, but **the CSV, Excel and Access files are not rewritten on every change**. Click **Save result files** when you have finished reviewing (or whenever you want up-to-date files).
+
+It rewrites:
+
+- the CSV file (always),
+- the formats ticked under **Result files** (the same boxes in the Process screen's **Output** panel and in **Settings > Processing defaults**; see [Result files](guide:settings-formats)),
+- and every format the batch already has (an existing Excel or Access file is always refreshed, so no old file is left behind).
+
+When it is done a message says, for example, *Result files updated. CSV and Excel now include every correction.*
+
+If a file is open in Excel, Windows does not allow it to be replaced and you see *Export failed* with *A result file is open in another program (Excel?). Close it and try again.* Close the file in Excel and click the button again.
+
+An Access file is only written when Microsoft Access or its database engine is installed (see [Access database was not created](guide:troubleshooting-access)). When the Access file cannot be written, the other files are still updated and a red message *Access database was not created* gives the reason and the files that were written, for example *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again. CSV and Excel now include every correction; the Access database in the folder is the older one.* Close the database in Access and click **Save result files** again.
+
+> [!NOTE]
+> Grading on the Evaluate screen always uses the latest values, corrections included, even if you have not clicked **Save result files**.
+
+### Open files menu {#results-open-files}
+<!-- keywords: open folder, open excel, open csv, open access, open file -->
+
+The folder icon at the right of the top bar opens a menu:
+
+| Command | Shown when |
+|---|---|
+| **Open results folder** | Always. Opens the folder in File Explorer or Finder. |
+| **Open Excel** | The batch has an Excel file. |
+| **Open CSV** | The batch has a CSV file. |
+| **Open Access database** | The batch has an Access file. |
+
+The files open in the program your computer uses for them (Excel, for example).
+
+### Back to Evaluate {#results-back-to-evaluate}
+<!-- keywords: back to evaluate, return to student, came from evaluate, student answers -->
+
+On the Evaluate screen you can open a student and click one of their answers to jump to that sheet in Results, zoomed to that question. **Open the scan in Results**, at the bottom of the student's details, opens the sheet without choosing a question (it zooms to the sheet's first problem, if it has one). In both cases the top bar shows a back button in place of the **<** button, named after the student: **Back to** followed by the student's name, roll number or file name (for example **Back to Asha Rao**; **Back to Evaluate** when no name is passed). Its tooltip says *Returns to the student in Evaluate.* It takes you back to the same student, with the student's details open and the student list as you left it.
+
+Use it to check a surprising answer on the scan, correct it if it was misread, and go straight back to grading. Grade again afterwards so the scores include the correction (see [Open the scan and come back](guide:evaluate-results-scan-round-trip)).
+
+## Read handwriting after processing {#results-read-handwriting}
+<!-- keywords: read handwriting, retry handwriting, read handwriting again, handwriting blank, gemini, offline, contact details, names, later -->
+
+Templates can have handwriting boxes (a name, a mobile number, an e-mail address) that are read by Gemini or by the offline reader on this computer. On the Process screen, reading them is **optional**: the switch **Read handwriting** (worded *with Gemini*, *offline* or *Gemini and offline* depending on the template) is off unless you turn it on (see [Handwriting while processing](guide:process-handwriting)). If a batch was processed with it off, the handwriting columns are blank. If the handwriting was stopped during processing (**Stop handwriting only**), the sheets read before the stop keep their values and the others are blank. ICR boxes (one character per printed box) are always read during processing and are not part of this.
+
+The handwriting button in the Results top bar reads those boxes **afterwards, for the whole batch, without reading the bubbles again**:
+
+- your corrections and verified marks are kept (a value you typed by hand always wins over what the reader returns),
+- the handwriting columns are filled in, and unclear readings are flagged under **Unclear handwriting** (except boxes whose **Flag unclear handwriting for review** is off in the template),
+- at the end the result files are rewritten: the CSV, every other result file the batch already has (Excel, Access), and the formats ticked under **Result files**.
+
+While it runs, the button shows the progress (*Reading 120/1,289*), a thin progress bar appears under the top bar, and **Stop reading** appears beside the button (see [Stop a reading](guide:results-handwriting-stop)). When it finishes you see *Handwriting read* with *The handwriting columns and result files were updated.* If some sheets could not be read, the message says so instead (*It could not be read on 3 sheets. Retry handwriting tries them again.*).
+
+The reading keeps going if you open another screen or close the window. When you open the batch again while it is still running, the Results screen picks it up: the button shows the progress again (for example *Reading 640/1,289*), with the bar and **Stop reading**, and the message appears when it ends.
+
+If the Access file cannot be written (for example because it is open in Access), the first message lists the files that were updated (*The handwriting columns, CSV and Excel were updated.*) and a second, red message *Access database was not created* gives the reason. When the folder already had an Access file, it adds *The Access database in the folder is the older one, without the handwriting.* Close the database and click **Save result files**.
+
+> [!EXAMPLE]
+> You processed 1,289 sheets quickly with handwriting off to get the answers out. The next day, open the batch in Results and click **Read handwriting**: the names and phone numbers are read and added to the same results, and the corrections you already made stay as they are.
+
+### Which button you see {#results-handwriting-buttons}
+<!-- keywords: read handwriting button, retry handwriting, failed sheets, read again, results menu, paid requests -->
+
+The button only appears when it can do something useful:
+
+| Situation | What you see | What it does |
+|---|---|---|
+| The handwriting has not been read yet (processed with handwriting off, or stopped during processing before any sheet was read) | **Read handwriting** | Reads the handwriting boxes of this batch's template on every sheet, with the reader the template sets for each box (the offline reader, Gemini, or both). |
+| A reading stopped part-way (**Stop handwriting only** during processing, **Stop reading** here, an error, or CRATOR was closed), or a finished reading left some sheets out | **Continue reading handwriting (n left)** | Reads only the n sheets not read yet (including any that failed). Sheets already read are kept and not read again. Gemini boxes cost one request per sheet read. |
+| Every sheet was read by a reading that stopped just before its values were added to the results | **Continue reading handwriting** (no number) | Adds the values already read to the results. Nothing is read again. |
+| Some sheets failed (for example the network dropped while Gemini was reading) | **Retry handwriting (n)** | Reads the handwriting again only on the n sheets where it failed. Sheets already read are kept. Gemini boxes cost one request per sheet. |
+| Every sheet has been read | No button | Nothing is left to read. |
+
+Hover over the button for a reminder of what it will read; for **Continue reading handwriting** the tooltip says how many sheets are left and how many of them failed before. Sheets whose corner markers were not found are not counted in *n*: reading them again cannot help (type their values by hand instead).
+
+Once a reading has finished, the **⋯** (*More actions*) menu in the top bar has **Read handwriting again…** (also while a **Retry** or **Continue** button is shown; greyed out while a reading runs). It reads every sheet again from the start and replaces the values read before. A confirmation, *Read all handwriting again?*, says how many boxes and sheets will be read, with which reader, and reminds you that:
+
+- a sheet whose new reading fails keeps its earlier values,
+- bubbles are not read again, and values you corrected are kept,
+- it is useful after an update of the offline reader, or after Gemini was unavailable (only the readers the template uses are named),
+- Gemini boxes cost one request per sheet again (it shows the number of requests, for example *1,289 requests*),
+- boxes added to the template after processing are not read: process the batch again for those.
+
+Click **Read again** to go ahead. When it finishes, the message also says how many sheets kept their earlier values, for example *3 sheets kept their earlier values because reading them again failed.* If you stop it, everything stays as it was before the reading started (the message says *The results were not changed.*); if it fails part way, the values read before are kept as well.
+
+The button and the menu are not shown at all when the batch's template has no handwriting boxes.
+
+### Stop a reading {#results-handwriting-stop}
+<!-- keywords: stop reading, stop handwriting, cancel handwriting, stopping, continue later -->
+
+**Stop reading** sits beside the progress button while a reading runs. Its tooltip says *Stops the handwriting reading now. Values already in the results stay as they are, and sheets read so far are not read again when you continue.* It becomes available a moment after the reading starts (so the second click of a double click on **Read handwriting** cannot stop it), and shows **Stopping…** while the reader processes close; every reader process is stopped.
+
+Afterwards a message *Handwriting reading stopped* says what is left, for example *Sheets read so far are kept. Continue reading handwriting reads the 900 sheets left.*, and the button becomes **Continue reading handwriting (n left)**. Click it when you are ready: it reads only the remaining sheets and then adds everything to the results. Stopping **Read handwriting again…** puts everything back as it was before that reading (*The results were not changed.*).
+
+### Which boxes are read {#results-handwriting-template}
+<!-- keywords: new handwriting box, added box not read, template changed, template saved with the run, snapshot -->
+
+Handwriting is always read with **the template saved with the run**, exactly as it was when the batch was processed. Boxes you add to the template later are **not** read for this batch, and moving or renaming a box in the template does not change it. The **Read handwriting** tooltip says so too: *Boxes added to the template after processing are not read: process the batch again for those.*
+
+To read a box that was added later, process the batch again with the updated template (see [Results don't show my new template change](guide:troubleshooting-template-change)).
+
+### What reading handwriting needs {#results-handwriting-needs}
+<!-- keywords: handwriting error, gemini key, input folder no longer available, offline reader not installed -->
+
+If the reading cannot start, a message *Could not start handwriting reading* says why:
+
+- **The original scans**, in the folder they were processed from. If they were moved or deleted you see *The original input folder is no longer available: ...*
+- **For Gemini boxes, a Gemini API key** (see [Gemini handwriting](guide:settings-gemini)). Without one: *No Gemini API key is configured.*
+- **For offline boxes, the offline reader**, which is part of CRATOR. If it is missing: *The offline handwriting reader is not installed (onnxruntime).*
+- **The template saved with the run** (in `.crator`). If it is damaged: *The template saved with this run could not be read.*
+
+The number of requests sent at once follows **Gemini requests at once** in **Settings > Processing defaults** (default 8; see [Gemini requests at once](guide:settings-gemini-concurrency)). If the reading stops with an error, you see *Handwriting reading failed* with *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* That log file records what happened. The sheets read before the error are kept: **Continue reading handwriting (n left)** reads the rest once the cause is fixed. (After a failed **Read handwriting again…**, the values from before that reading stay in place.)
+
+## Search {#results-search}
+<!-- keywords: search, find sheet, roll number, file name, find student, search box -->
+
+The search box (*Search file or ID*) narrows the table as you type. It finds sheets whose:
+
+- file name contains the text, or
+- ID fields (fields used as **Student ID**, such as a roll number grid) contain it, or
+- barcode, QR code or ICR boxes contain it (many sheets carry the roll number there).
+
+Searching ignores upper and lower case and finds the text anywhere in the value: `0457` finds roll number `21045789`. Handwriting boxes (names, e-mail) are not searched.
+
+The search works together with the filter: with **Errors** on and `room-3` typed, you see only the sheets with errors whose file name contains `room-3`. Click the **x** in the box to clear the search.
+
+## Filters {#results-filters}
+<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, unclear handwriting, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
+
+The chips next to the search box show only the sheets with a certain kind of problem. Each chip counts sheets, not problems: a sheet with three double-marked questions counts once under **Multiple marks**. A sheet with several kinds of problem counts under each of their chips, so the issue chips can add up to more than **Needs attention**. Hover over a chip to see what it means: for example **Multiple marks** says *Sheets with more than one bubble marked in a question* and **Errors** says *Sheets that could not be read*.
+
+![The filter chips above the sheet table, with the tooltip of one chip](shot:results-filters)
+
+**All**, **Needs attention**, **Errors** and **Edited** are always shown. The other chips appear only while there is something to show (and the chip you have selected stays visible even when its count drops to zero).
+
+### What puts a sheet under each filter {#results-filter-list}
+<!-- keywords: filter meaning, why flagged, what does needs attention mean, chip meaning -->
+
+| Chip | Tooltip | A sheet is listed when |
+|---|---|---|
+| **All** | *Every sheet in this batch* | Always. |
+| **Needs attention** | *Sheets to check* | Its status is *Needs review* or *Error*. This is the list to work through. |
+| **Errors** | *Sheets that could not be read* | The corner markers were not found, or the image could not be opened. |
+| **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). |
+| **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is so light, or a bubble so smudged, that it is close to the line between marked and not marked. |
+| **Unclear handwriting** | *Sheets with handwriting the reader was unsure of* | The handwriting or ICR reader was not sure of some letters or digits in a box. |
+| **Incomplete IDs** | *Sheets with a blank position inside an ID or number* | A roll number, date or numeric answer grid has a blank position inside the value (shown as `?`, for example `12?45`). |
+| **Wrong format** | *Sheets with a value that doesn't match its expected format* | A combined value (a roll number, for example) does not match the **Expected format (optional)** set for that field in the template, such as `^\d{8}$` for 8 digits. |
+| **Codes not read** | *Sheets with a barcode or QR code that was not read* | A barcode or QR code could not be read and its zone is set to **Flag sheets where the code cannot be read**. |
+| **Duplicate IDs** | *Sheets whose ID is also on another sheet* | The same ID value is on another sheet of the batch. |
+| **Required blanks** | *Sheets with a required answer left blank* | A field, or an ICR box, set to **Flag when left blank** is empty. |
+| **Edited** | *Sheets a reviewer changed* | A reviewer corrected at least one value or verified the sheet. |
+
+The issue chips (from **Multiple marks** to **Required blanks**) add a second line to their tooltip: *A sheet can have several issues, so it can be listed under more than one filter. Open a sheet to see all of its issues.* **Needs attention**, **Errors** and **Edited** add a short explanation instead, for example *Sheets with a corrected value, or marked verified.* for **Edited**.
+
+The exact rule behind each flag, and how to fix it, is in [Review issue codes](guide:reference-issue-codes).
+
+### A sheet can be under several filters {#results-filter-multi}
+<!-- keywords: several filters, more than one problem, appears twice, overlap -->
+
+A sheet can have more than one problem, and then it is listed under every matching chip (the issue chips' tooltips say so). For example, a sheet with a double-marked question 12 and a duplicate roll number is under **Needs attention**, **Multiple marks** and **Duplicate IDs**. Correcting question 12 takes it off **Multiple marks**; it stays under **Duplicate IDs** until that is solved too.
+
+### Opening a sheet from an issue filter {#results-filter-zoom}
+<!-- keywords: zoom to issue, first issue, open sheet, filter zoom -->
+
+When you open a sheet, the viewer zooms to its first problem. With an issue filter selected (for example **Unclear handwriting**), it zooms to that kind of problem first, so you see the handwriting box straight away instead of an unread barcode elsewhere on the sheet. That kind of problem is also named first in the Status column and in the reasons list. Switching to an issue filter while a sheet is open zooms to that sheet's problem of the new kind, if it has one.
+
+### When the list changes under you {#results-filter-refresh}
+<!-- keywords: sheet disappeared, sheet left the list, next sheet, list refreshed -->
+
+When you fix a sheet (press [[Enter]] in the value box after a correction, or verify it), the list is asked for again. If the sheet no longer matches the filter, it leaves the list and the sheet that now sits in its place opens. Working through **Needs attention** therefore moves you on to the next problem by itself. A bubble click or a value saved by itself does not refresh the list: the sheet stays where it is until the next [[Enter]] in the value box, verify, bulk action or change of filter or search.
+
+## The sheet table {#results-table}
+<!-- keywords: table, grid, rows, columns, spreadsheet view -->
+
+One row per sheet, in the order the scans were read (folder by folder, file names sorted).
+
+![The sheet table with status reasons, an amber problem cell and a blue corrected cell](shot:results-table)
+
+### Columns {#results-table-columns}
+<!-- keywords: columns, sheet column, status column, question columns, order -->
+
+| Column | What it shows |
+|---|---|
+| Checkbox | Ticks the sheet for a bulk action. The header box ticks or clears every sheet in the list; its tooltip (*Select every sheet in the list*) also lists the selection keys. |
+| **Sheet** | The file name. Hover to see its path inside the scans folder. |
+| **Status** | *OK*, *Verified*, or why the sheet needs review or could not be read (see below). |
+| Detail columns | ID, name, paper type or set, barcodes, handwriting and other non-question columns, in template order. |
+| Question columns | The answers, in template order. |
+
+A blank value shows as a small dot `·`. Hover over a column heading to read a long name. The first three columns stay in place while you scroll sideways.
+
+### Status and reasons {#results-status}
+<!-- keywords: status, why needs review, reasons, verified badge, error badge, tooltip -->
+
+| Status | Meaning |
+|---|---|
+| **OK** (green) | Nothing to check. |
+| Amber icon with reasons | The sheet needs review. |
+| Red icon with a reason | The sheet could not be read (an error). |
+| **Verified** (blue) | A reviewer marked the sheet as checked; its remaining flags are cleared. |
+
+For a sheet that needs review, the Status column says **why** in a few words, most important first, for example *Duplicate ID · 2 multiple marks* or *3 codes not read · Unclear handwriting*. With an issue filter selected, that kind of problem is named first (under **Unclear handwriting** the second example reads *Unclear handwriting · 3 codes not read*). A sheet with an error says *Markers not found* or *Image not opened*. Long reasons are cut short in the column; the tooltip has them all.
+
+Hover over the reasons for the full list: a title such as *Needs review: 4 issues* (or *Error: the sheet was not read*), then one line per field, such as *Q12 — More than one bubble marked (AB)* or *Roll_No — Same ID as another sheet (21045789 also on scan_0412.jpg)*. After 12 lines, the list ends with *…and 6 more*. For a sheet with an error the tooltip adds *Type its values by hand and mark it verified, or scan it again.*
+
+### Cell colours {#results-cell-colours}
+<!-- keywords: colours, amber cell, orange cell, blue cell, yellow cell, highlighted, edited cell -->
+
+- **Amber cell**: this value has a problem (double mark, unclear mark, duplicate and so on).
+- **Blue cell**: a reviewer corrected this value.
+- **Shaded row**: the sheet that is open in the viewer. Ticked rows are shaded too (more lightly).
+
+The Excel file uses matching colours: light yellow for problems (light red on sheets with an error) and light blue for corrected values.
+
+### Showing the first 400 sheets {#results-table-limit}
+<!-- keywords: 400, more sheets, not all sheets shown, showing the first, large batch -->
+
+To stay fast with very large batches, the table shows at most 400 sheets at once. Below them it says *Showing the first 400 of 1,289. Narrow the filter or search to see others.* Use a filter or the search box to reach the others. Bulk actions can still cover all of them (see [Select all matching](guide:results-select-all-matching)).
+
+## Selecting sheets {#results-selection}
+<!-- keywords: select, tick, checkbox, multiple selection, select rows -->
+
+Ticking sheets lets you act on all of them at once. Opening a sheet (clicking a row) and ticking it are different: you can tick ten sheets while another one is open.
+
+### Tick with the mouse and keyboard {#results-selection-keys}
+<!-- keywords: shift click, ctrl click, range select, select all, ctrl a, x key, escape -->
+
+| Action | Result |
+|---|---|
+| Click a row's checkbox | Ticks or unticks that sheet. |
+| [[Ctrl]]+click a row ([[Cmd]] on a Mac) | Ticks or unticks it without opening it. |
+| [[Shift]]+click a checkbox or row | Ticks (or unticks) every sheet between the last one you clicked and this one. |
+| Header checkbox | Ticks every sheet in the list, or clears the ticks. |
+| [[Ctrl+A]] in the table | Ticks every sheet in the list. |
+| [[X]] | Ticks or unticks the sheet that is open. |
+| [[Esc]] | Clears the ticks. |
+
+### Select all matching {#results-select-all-matching}
+<!-- keywords: select all matching, all sheets, more than 400, whole filter -->
+
+When every sheet in the list is ticked and the filter has more sheets than the 400 shown, the bulk bar offers **Select all 1,289 matching**. Click it and the bulk action applies to **every sheet that matches the current filter and search**, including the ones further down that are not loaded. The bar then says *All 1,289 selected*.
+
+### When the ticks are cleared {#results-selection-cleared}
+<!-- keywords: selection cleared, unselected, list changed -->
+
+Changing the filter or the search shows other sheets, so CRATOR clears the ticks rather than act on sheets you can no longer see. A short note says, for example, *12 sheets were unselected because the list changed.*
+
+Ticked sheets that leave the list after a correction or a bulk action (for example verified sheets under **Needs attention**) are unticked too, without a note.
+
+## The sheet viewer {#results-viewer}
+<!-- keywords: viewer, scan, image, sheet image, overlay -->
+
+The viewer shows the scan of the open sheet, straightened to the template, with what was read drawn on top. The picture is made from your original scan each time you open a sheet, so the scans must stay where they were processed from.
+
+![The sheet viewer zoomed to a flagged question, with the zoom controls at the bottom](shot:results-viewer)
+
+### Zoom and move around {#results-viewer-zoom}
+<!-- keywords: zoom, zoom in, zoom out, fit page, pan, drag, mouse wheel, zoom to field -->
+
+| Control | What it does |
+|---|---|
+| Mouse wheel | Zooms in or out around the pointer. |
+| Drag | Moves the scan. |
+| **Zoom out** / **Zoom in** | Zoom by one step. The percentage between them is the current zoom (8% to 600%). |
+| **Fit page** | Shows the whole sheet. |
+| **Zoom to selected field** | Zooms to the field selected in the editor. Shown when a field is selected. |
+| Click a field or zone | Selects it in the field editor. |
+
+Selecting a field (in the table, the editor or the scan) zooms to it automatically.
+
+### What the colours mean {#results-viewer-colours}
+<!-- keywords: overlay colours, teal, amber, dashed, blue, green box, purple box, marked bubble -->
+
+| On the scan | Meaning |
+|---|---|
+| Filled teal circle | A bubble that was read as marked. |
+| Faint teal circle | A bubble that was read as empty. |
+| Amber box | A field or zone with a problem. |
+| Dashed amber box | A field with an unclear mark. |
+| Blue box | A field or zone a reviewer corrected. |
+| Thick teal box | The selected field or zone. |
+| Blue outline | A barcode zone. |
+| Purple outline | A QR code zone. |
+| Green outline | An ICR or handwriting zone. |
+| Grey outline | An image crop zone. |
+
+Each zone is labelled with its name and, once read, its value (for example *Mobile_No: 9876543210*).
+
+### Aligned and unaligned sheets {#results-viewer-aligned}
+<!-- keywords: aligned, unaligned, original scan, markers not found banner, no overlay -->
+
+Normally the scan is shown aligned: cut to the frame between the corner markers and straightened, so the boxes sit exactly on the bubbles. When the corner markers were not found, there is nothing to align to. The viewer then shows the original scan without boxes, with the note *Alignment markers were not found on this sheet, so it is shown unaligned. You can still check and type its values.*
+
+### Zones outside the frame {#results-viewer-outside}
+<!-- keywords: outside markers, below markers, contact boxes, extra area, view extent -->
+
+Barcode, ICR, handwriting and image zones are cut from the original scan, so a template can place them outside the corner markers (for example contact boxes printed below the bottom markers). The viewer then shows that extra area as well, so those zones can be checked too.
+
+### The scan could not be shown {#results-viewer-missing}
+<!-- keywords: scan could not be shown, image missing, moved, renamed, deleted scans -->
+
+If the scan file was moved, renamed or deleted after processing, the viewer says *The scan could not be shown. The image file may have been moved, renamed or deleted since processing. The values read from it are still listed on the right.* You can still correct and verify values. Put the scans back in their original folder to see them again.
+
+## The sheet header {#results-sheet-header}
+<!-- keywords: previous sheet, next sheet, file name, mark verified button -->
+
+Above the viewer:
+
+| Control | What it does |
+|---|---|
+| **Previous sheet** (up arrow) | Opens the sheet above in the list. Key [[K]]. |
+| **Next sheet** (down arrow) | Opens the sheet below. Key [[J]]. |
+| File name | Hover to see the full path of the scan. Below it: *12 of 340* (position in the current list) and the sub-folder. |
+| **Mark verified (V)** / **Verified** | Marks the sheet as checked, or removes the mark. Key [[V]]. |
+
+## Why this sheet needs review {#results-why-list}
+<!-- keywords: why this sheet needs review, needs review because, reasons list, jump to field, issues list -->
+
+At the top of the field editor, **Needs review because** lists every reason the open sheet is flagged, grouped by kind, most important first (with an issue filter selected, that kind comes first). Each reason is followed by the fields it concerns, as small buttons:
+
+- *More than one bubble marked*: **Q12** **Q31**
+- *Same ID as another sheet*: **Roll_No**
+
+Click a field button to jump to it: it is selected in the editor and the viewer zooms to it on the scan. The selected field's button is highlighted. Hover over a button for its tooltip, *Show Q12*, with the detail when there is one (for example *More than one bubble marked: AB.*), otherwise *Zooms to it on the scan and opens it here to check or correct.*
+
+When nothing is left to check, the panel says so instead: *Read cleanly: nothing to check.*, *Corrected: nothing left to check.*, or for a verified sheet *Verified. A reviewer checked this sheet, so its flags are cleared.*
+
+Problems that concern the whole sheet rather than one field appear as a notice above the list, for example *Corner markers not found (sheet not read). You can still type the values by hand and mark the sheet verified.*
+
+## The field editor {#results-field-editor}
+<!-- keywords: field editor, correct value, change answer, edit, fix value -->
+
+The field editor, to the right of the viewer, shows one field of the open sheet at a time.
+
+![The field editor with answer bubbles, the value box and the field chips](shot:results-field-editor)
+
+From top to bottom:
+
+- A notice for a problem with the whole sheet, if any, and the **Needs review because** list (see [Why this sheet needs review](guide:results-why-list)).
+- **< field name >**: the selected field. **Previous field** and **Next field** step through the fields in order ([[Enter]] in the value box also moves on).
+- A save note (*Saving…*, *Saved* or *Not saved*) and an **Edited** badge when a reviewer changed this field.
+- The problem with this field, if any (for example *More than one bubble marked (AB)*).
+- Answer bubbles (for bubble answers) and a **Clear** button.
+- The value box.
+- A one-line reminder of the keys.
+- Chips for every field of the sheet.
+
+### Correct an answer with the bubbles {#results-editor-bubbles}
+<!-- keywords: click bubble, change answer, double mark fix, clear answer, bubbles -->
+
+For a bubble answer (a question, a single choice such as gender), the editor shows its options as bubbles, with the current answer filled in. **Clicking a bubble saves at once.**
+
+- **One answer allowed**: click an option to make it the answer. On a double-marked question (say A and C were read), click **C** to keep only C. Click the only marked option to clear it.
+- **Several marks allowed** (matrix match, for example): each click adds or removes that option.
+- **Clear** makes the answer blank.
+
+> [!EXAMPLE]
+> Q12 shows *More than one bubble marked (AB)*. The zoomed scan shows that A was erased and B is the real answer. Click **B**: the value becomes `B`, the flag on Q12 disappears and its cell turns blue.
+
+### Type a value {#results-editor-typing}
+<!-- keywords: type value, roll number correction, name correction, typing, value box, invalid answer -->
+
+Fields made of several columns (roll number, name, date, a joined paper type such as `BB`) and text zones (barcode, ICR, handwriting) have no bubbles: type the value in the box. You can also type bubble answers.
+
+- **Bubble answers**: type the option letters (`b` becomes `B`). Spaces, commas and plus signs are ignored, so `a, c` is saved as `AC` on a question that allows several marks. Only the field's options are accepted. Anything else shows a red hint such as *Use A, B, C, D, or leave it blank.* (*Use A, B, C, D (one or more), or leave it blank.* where several marks are allowed) and is not saved.
+- **Text values**: saved as typed, without spaces at the start or end. Fields whose bubbles are all capital letters (a name grid, a paper type) are saved in capitals.
+- Leave the box empty to make the value blank (the box shows *blank*).
+
+A typed value saves by itself half a second after you stop typing, and also when you press [[Enter]], click elsewhere, or move to another field or sheet. [[Esc]] puts back the saved value while you are still typing.
+
+If you typed an invalid value and then moved to another field or sheet, a message names the field that was not saved, for example *Q7 was not saved* with *“E” is not a valid answer.* and what the field accepts.
+
+### Saving {#results-editor-saving}
+<!-- keywords: saving, saved, not saved, change not saved, autosave, instant save, close window -->
+
+Every change is saved straight away, one after another in the order you made them. The note beside the field name shows:
+
+| Note | Meaning |
+|---|---|
+| *Saving…* | A save is taking a moment (it only appears if the save takes longer than a blink). |
+| *Saved* | Your change is stored. The note disappears after a couple of seconds. |
+| *Not saved* | The change could not be stored. A message *Change not saved* explains why, and the field shows the stored value again. |
+
+If you try to close the window while a change is still on its way, your browser asks you to confirm first.
+
+Corrections are stored in the results folder (in `.crator/edits.json`), with every change logged in `.crator/audit.jsonl`. They never alter what was read: the original reading stays in the record, so a correction can always be reverted.
+
+> [!TIP]
+> Saving the value a sheet already has changes nothing, so it does not clear a flag. If a flagged value is actually right, mark the sheet verified instead of retyping it.
+
+### Field chips {#results-editor-chips}
+<!-- keywords: field chips, all fields, overview, amber chip, blue chip -->
+
+At the bottom of the editor, every field of the sheet is shown as a small chip with its name and value (`·` for blank). Amber chips have a problem, blue chips were corrected, and the selected one is highlighted. Click a chip to select that field. Hover to see the field name and value.
+
+### Sheets with an error {#results-editor-error-sheets}
+<!-- keywords: error sheet, could not be read, type values by hand, markers not found sheet -->
+
+A sheet with an error has no values read from it. The editor shows the reason at the top (for example *Corner markers not found (sheet not read).*) and adds *You can still type the values by hand and mark the sheet verified.*
+
+Once you type a value into an error sheet, it moves from *Error* to *Needs review* (the sheet-level problem is still listed). Verify it to make it OK. On the Evaluate screen, sheets still in error are left out of grading or counted as absent, depending on the **Unreadable sheets** setting.
+
+## Verify a sheet {#results-verify}
+<!-- keywords: verify, verified, mark verified, checked, approve, accept, clear flags -->
+
+**Verifying** says "a person checked this sheet and its values are right". Click **Mark verified (V)** or press [[V]]:
+
+- every remaining flag of the sheet is cleared and it counts as OK,
+- its Status shows the blue **Verified** badge,
+- the sheet is listed under **Edited**,
+- the result files say *Verified by reviewer* in the *Review Notes* column (after **Save result files**).
+
+Click **Verified** (or press [[V]] again) to remove the mark. The flags come back, except on fields you corrected.
+
+Use it when the values read are right even though something was flagged (a light but clear mark), and after correcting a sheet when you want to record that it was checked.
+
+## Keyboard shortcuts {#results-shortcuts}
+<!-- keywords: keyboard, shortcuts, j k, v, x, enter, esc, hotkeys -->
+
+| Key | What it does |
+|---|---|
+| [[J]], [[↓]] or [[Page Down]] | Next sheet. |
+| [[K]], [[↑]] or [[Page Up]] | Previous sheet. |
+| [[V]] | Mark the open sheet verified, or remove the mark. |
+| [[X]] | Tick or untick the open sheet. |
+| [[Ctrl+A]] (in the table) | Tick every sheet in the list. |
+| [[Esc]] | Clear the ticks (in the value box: undo typing). |
+| [[Enter]] (in the value box) | Save and move to the next field. |
+
+While the cursor is in the value box, letters are typed into it. Click the scan or the table first to use [[J]], [[K]], [[V]] and [[X]]. Key combinations with [[Ctrl]] or [[Alt]] (such as [[Ctrl+V]] to paste) are never taken as review shortcuts.
+
+## Act on several sheets at once {#results-bulk}
+<!-- keywords: bulk, bulk actions, many sheets, batch edit, select several, mass verify -->
+
+Tick one or more sheets and the top bar becomes the bulk-action bar. The filters and search stay usable.
+
+![The bulk-action bar with 25 sheets selected](shot:results-bulk-bar)
+
+| Control | What it does |
+|---|---|
+| **x** (*Clear selection*) | Clears the ticks. Key [[Esc]]. |
+| *25 selected* | How many sheets the action will cover, and the filter and search they come from (*in Multiple marks, “room-3”*). |
+| **Select all N matching** | Extends the selection to every matching sheet (see [Select all matching](guide:results-select-all-matching)). |
+| **Mark verified** | Verifies every selected sheet. |
+| **Mark not verified** | Removes the verified mark. |
+| **Set value…** | Writes one value into one column on every selected sheet. |
+| **Export selected** | Saves a CSV and an Excel file with only these sheets. |
+| **⋯** (*More actions*) | **Copy file names**, **Revert corrections…**, **Clear selection**. |
+
+Each action is saved in one step, after any single correction still being saved. When it is done, a message says what changed, with an **Undo** button.
+
+### Mark verified and Mark not verified {#results-bulk-verify}
+<!-- keywords: bulk verify, verify many, unverify, mark not verified -->
+
+**Mark verified** marks the selected sheets as checked by a reviewer; their remaining flags are cleared. **Mark not verified** removes the mark; any flags the sheets had come back.
+
+The message says how many sheets changed, for example *25 sheets marked verified. 3 other sheets already were verified.* If nothing needed changing it says *Nothing to change*.
+
+### Set value {#results-bulk-set-value}
+<!-- keywords: set value, same value on many sheets, paper type for all, fill column, bulk edit value -->
+
+**Set value…** opens the *Set a value* dialog: *Writes the same value on N selected sheets. Sheets that already have it are left as they are.*
+
+![The Set a value dialog](shot:results-set-value)
+
+1. **Column**: choose the column, grouped under *Sheet details* and *Questions*. It starts on the field selected in the editor.
+2. **Value**: click the bubbles (for a bubble answer) or type the value. It is checked exactly like typing in the field editor. Leave it blank to clear the value.
+3. Read the line below, for example *Paper_Type becomes “BB” on 40 selected sheets. You can undo this right after.*
+4. Click **Set on 40 sheets** (or **Cancel**).
+
+> [!EXAMPLE]
+> One exam room forgot to mark the paper type. Their file names all start with `room-7`. Search `room-7`, tick the header checkbox, click **Set value…**, choose `Paper_Type`, type `CC` and click **Set on 38 sheets**.
+
+### Revert corrections {#results-bulk-revert}
+<!-- keywords: revert, undo corrections, go back to what was read, reset sheet, remove edits -->
+
+**⋯ > Revert corrections…** asks *Revert corrections on N sheets?* — *Values typed by a reviewer go back to what was read from the scan, and verified marks are removed. You can undo this right after.* Click **Revert corrections** to go ahead.
+
+Use it to start a sheet's review again, or to undo a mistaken **Set value** after the Undo button has gone.
+
+### Export selected {#results-bulk-export}
+<!-- keywords: export selected, export some sheets, partial export, subset, send flagged sheets -->
+
+**Export selected** saves a CSV and an Excel file with only the selected sheets, in the results folder, under a new name such as:
+
+`Exam-Oct - 25 selected - 2026-10-04 14.05.31.csv` (and `.xlsx`)
+
+The full result files are not changed, and an existing file is never overwritten. The columns are the same as in the full files; the Excel *Run info* sheet adds *Selection* (*25 of 1,289 sheets*) and *Exported* (date and time). The message (*Exported 25 sheets*) gives the new name and has an **Open** button that opens the new Excel file. If the folder cannot be written to, you see *Export failed* with *The results folder cannot be written to (is a file open in Excel?). Close it and try again.*
+
+### Copy file names {#results-bulk-copy}
+<!-- keywords: copy file names, list of files, clipboard, paste file names -->
+
+**⋯ > Copy file names** copies the file names of the selected sheets to the clipboard, one per line, ready to paste into an e-mail or a spreadsheet. With **Select all matching** on, it copies the names of every matching sheet, not only the 400 shown.
+
+### Undo {#results-bulk-undo}
+<!-- keywords: undo, undo bulk, mistake, revert bulk action -->
+
+The message after a bulk action has an **Undo** button for about 7 seconds. Undo puts back only what that action changed: corrections you made on the same sheets afterwards are kept. The message *Undone. 25 sheets are back as before.* confirms it.
+
+CRATOR remembers the last 20 bulk actions until it is closed. After the message has gone, use **Revert corrections…** or correct the sheets again. If an action can no longer be undone you see *This change can no longer be undone.*
+
+## Common tasks {#results-tasks}
+<!-- keywords: how to, workflow, step by step, review workflow -->
+
+### Review every flagged sheet {#results-task-review}
+<!-- keywords: review workflow, go through flagged, check all flagged sheets -->
+
+1. Open the batch and click **Needs attention**.
+2. The first sheet opens, zoomed to its first problem. Read the reason in the Status column or the reasons list.
+3. If the value is wrong, correct it (click the right bubble or type the right value) and press [[Enter]] in the value box. If it is right, press [[V]]. The cursor stays in the value box after [[Enter]], where [[V]] would type a letter: click the scan or the table first.
+4. The fixed sheet leaves the list and the next one opens. Repeat until the list says *Nothing needs attention*.
+5. Click **Save result files**.
+
+> [!TIP]
+> Work one filter at a time (for example all **Duplicate IDs**, then all **Unclear handwriting**): the viewer zooms to the same kind of problem on every sheet, which is quicker.
+
+### Correct a misread roll number {#results-task-roll-number}
+<!-- keywords: wrong roll number, fix id, change roll number -->
+
+1. Click the roll number cell of the sheet: the viewer zooms to the roll number grid.
+2. Type the correct number in the value box and press [[Enter]].
+3. If it was a duplicate, the **Duplicate IDs** flag disappears from both sheets once the numbers differ.
+
+### Hand a list of problem sheets to someone {#results-task-list}
+<!-- keywords: share list, send to colleague, rescan list, problem sheets list -->
+
+1. Click **Errors** (or another filter).
+2. Tick the header checkbox (and **Select all matching** if offered).
+3. Choose **⋯ > Copy file names** for a plain list, or **Export selected** for CSV and Excel files with the values and review notes.
+
+## Links into Results {#results-deep-links}
+<!-- keywords: deep link, link, url, open sheet directly, filter link -->
+
+Other screens open Results at exactly the right place:
+
+- **Review N flagged sheets** on the Process screen opens the batch with **Needs attention** selected (**Browse results** when nothing was flagged).
+- Clicking a student's answer on the Evaluate screen opens the batch searched to that student's file, zoomed to that question, with a button back to the student. **Open the scan in Results** does the same without choosing a question.
+
+These links name the results folder, and optionally the filter, search text and column. They only work for folders in the results list: a link to an unknown folder shows *These results could not be opened* with the reason *This results folder is not known to CRATOR. Open it from the Results screen first.* Use [Open results folder](guide:results-open-folder) once, then the link works.
+
+## The Results badge in the sidebar {#results-sidebar-badge}
+<!-- keywords: sidebar badge, number on results, red number, count in sidebar, notification -->
+
+The number next to **Results** in the sidebar is how many sheets still need review (including errors) in the **most recent results** in the list. Hover over it to read, for example, *12 sheets need review. In the most recent results.*
+
+It goes down as you correct and verify sheets, and up if handwriting read later flags more sheets. It is hidden when nothing needs review. If you delete that results folder or remove it from the list, the badge follows the next batch in the list. It is checked again after your changes on this screen and whenever you come back to the CRATOR window.
+
+## How corrections are kept {#results-how-stored}
+<!-- keywords: where are corrections saved, edits file, audit, history of changes, original values -->
+
+- What was read during processing is never changed. Corrections and verified marks are kept in a separate file (`.crator/edits.json`) in the results folder, and every change (when, which sheet and column, from what, to what) is added to `.crator/audit.jsonl`.
+- Values read later by **Read handwriting** go into their own file too; a value a reviewer typed always wins over them.
+- The CSV, Excel and Access files are built from all of this whenever they are written (**Save result files**, after reading handwriting, or at the end of a run). Both **Save result files** and reading handwriting rewrite every result file the batch already has, plus the formats ticked under **Result files**.
+- Processing the same scans again into the same results folder **replaces** the results, corrections included. CRATOR warns you first and keeps the previous results as a backup. See [How do I start over?](guide:troubleshooting-start-over)
+
+## Troubleshooting {#results-troubleshooting}
+<!-- keywords: problem, not working, help, results issues -->
+
+### My corrections are not in the Excel file {#results-trouble-not-in-excel}
+<!-- keywords: excel old values, csv not updated, corrections missing in file -->
+
+Corrections are saved at once, but the files are only rewritten when you click **Save result files**. Click it, then open the file again. If Excel had the file open, close it first.
+
+### "These results could not be opened" {#results-trouble-cannot-open}
+<!-- keywords: could not be opened, not known to crator, no crator results found -->
+
+The message under it says why:
+
+- *This results folder is not known to CRATOR. Open it from the Results screen first.*: use **Open results folder** and choose the folder.
+- *No CRATOR results were found in this folder.*: the `.crator` folder is missing or incomplete. It must stay next to the result files; copy it back if it was moved.
+
+Click **Back to results** to return to the list.
+
+### "Change not saved" {#results-trouble-not-saved}
+<!-- keywords: change not saved, save failed, error saving -->
+
+The correction could not be stored, usually because the CRATOR agent stopped answering or the results folder cannot be written to (a read-only or disconnected drive). The field shows the stored value again. Check that the folder is still available, then make the change again.
+
+### A sheet vanished from the list after I fixed it {#results-trouble-vanished}
+<!-- keywords: sheet disappeared, where did my sheet go, list changed -->
+
+That is expected: the sheet no longer has the problem the filter shows. Click **All** or **Edited** to find it again.
+
+### J and K type letters instead of moving {#results-trouble-keys}
+<!-- keywords: shortcuts not working, j k not working, keys typing -->
+
+The cursor is in the value box. Click the scan or a row in the table, then press [[J]] or [[K]].

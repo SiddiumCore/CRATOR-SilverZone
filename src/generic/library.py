@@ -27,7 +27,7 @@ import threading
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from src.generic.fields import (
     SCHEMA_VERSION,
@@ -159,8 +159,11 @@ class TemplateLibrary:
 
     # -- writing --------------------------------------------------------------
 
-    def unique_name(self, name: str) -> str:
-        """``name``, or ``name (2)``, ``name (3)``... when another template already uses it."""
+    def unique_name(self, name: str, numbered: Optional[Callable[[int], str]] = None) -> str:
+        """``name``, or ``name (2)``, ``name (3)``... when another template already uses it.
+
+        ``numbered(n)`` gives the n-th candidate instead (n = 2, 3 ...).
+        """
         base = str(name or "Template").strip() or "Template"
         taken = set()
         for root in (self.user_root, self.builtin_root):
@@ -174,7 +177,7 @@ class TemplateLibrary:
                 taken.add(str(meta.get("name") or "").strip().lower())
         candidate, counter = base, 2
         while candidate.lower() in taken:
-            candidate = f"{base} ({counter})"
+            candidate = numbered(counter) if numbered else f"{base} ({counter})"
             counter += 1
         return candidate
 
@@ -296,7 +299,13 @@ class TemplateLibrary:
         with _LOCK:
             source = self.folder(template_id)
             document = self.load(template_id)
-            new_name = name or f"{document['crator'].get('name') or template_id} (copy)"
+            if name:
+                new_name = self.unique_name(name)
+            else:
+                # "Exam (copy)", then "Exam (copy 2)" ...; a copy of a copy counts on from "Exam".
+                original = str(document["crator"].get("name") or template_id).strip()
+                stem = re.sub(r"\s*\(copy(?: \d+)?\)$", "", original) or original
+                new_name = self.unique_name(f"{stem} (copy)", lambda counter: f"{stem} (copy {counter})")
             new_id = self._new_id(new_name)
             target = self.user_root / new_id
             target.mkdir(parents=True, exist_ok=True)

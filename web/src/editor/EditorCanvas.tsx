@@ -8,7 +8,8 @@ type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 type Interaction =
 	| { mode: "pan"; startX: number; startY: number; originX: number; originY: number }
 	| { mode: "draw"; start: [number, number]; current: [number, number] }
-	| { mode: "move"; refs: ItemRef[]; start: [number, number]; union: Rect; others: Rect[]; moved: boolean; clicked: ItemRef; wasSelected: boolean }
+	// ``toggle``: Shift/Ctrl was held at the click; released without moving, it adds or removes the item.
+	| { mode: "move"; refs: ItemRef[]; start: [number, number]; union: Rect; others: Rect[]; moved: boolean; clicked: ItemRef; wasSelected: boolean; toggle: boolean }
 	| { mode: "resize"; ref: ItemRef; handle: Handle; rect: Rect; others: Rect[] }
 	| { mode: "marquee"; start: [number, number]; current: [number, number]; additive: boolean; base: ItemRef[] }
 	| null;
@@ -286,19 +287,24 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		if (group) {
 			const hit: ItemRef = { type: group.getAttribute("data-kind") as "field" | "zone", id: group.getAttribute("data-id")! };
 			const key = refKey(hit);
-			if (additive) {
-				onSelect(selectedKeys.has(key) ? selection.filter((item) => refKey(item) !== key) : [...selection, hit]);
+			const wasSelected = selectedKeys.has(key);
+			const toggled = wasSelected ? selection.filter((item) => refKey(item) !== key) : [...selection, hit];
+			// Shift/Ctrl+click adds or removes the item when the button comes up without
+			// a move; Shift/Ctrl+drag moves the selection with the item (added first):
+			// Shift straight across or down, Ctrl without snapping to guides.
+			if (additive && readOnly) {
+				onSelect(toggled);
 				return;
 			}
-			const wasSelected = selectedKeys.has(key);
-			const refs = wasSelected ? selection : [hit];
-			if (!wasSelected) onSelect([hit]);
+			const refs = wasSelected ? selection : additive ? toggled : [hit];
+			if (!wasSelected && !additive) onSelect([hit]);
 			if (readOnly) return;
 			// Locked items in the selection stay where they are.
 			const movable = refs.filter((item) => !(item.type === "field" ? fields.find((f) => f.id === item.id)?.locked : zones.find((z) => z.id === item.id)?.locked));
 			const rects = movable.map((item) => rectOf(item, fields, zones)).filter((item): item is Rect => Boolean(item));
 			const union = unionBox(rects);
-			if (union) setInteraction({ mode: "move", refs: movable, start: point, union, others: snapTargets(new Set(movable.map(refKey))), moved: false, clicked: hit, wasSelected });
+			if (union) setInteraction({ mode: "move", refs: movable, start: point, union, others: snapTargets(new Set(movable.map(refKey))), moved: false, clicked: hit, wasSelected, toggle: additive });
+			else if (additive) onSelect(toggled);
 			return;
 		}
 		setInteraction({ mode: "marquee", start: point, current: point, additive, base: additive ? selection : [] });
@@ -338,7 +344,13 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 			let dy = point[1] - state.start[1];
 			const t = transformRef.current;
 			if (!state.moved && Math.hypot(dx * t.scale, dy * t.scale) < 3) return;
-			if (!state.moved) setInteraction({ ...state, moved: true });
+			if (!state.moved) {
+				// Set at once: the next pointer event may come before the re-render.
+				interactionRef.current = { ...state, moved: true };
+				setInteraction(interactionRef.current);
+				// Shift/Ctrl+drag on an item outside the selection: it joins the selection that moves.
+				if (state.toggle && !state.wasSelected) onSelect([...selection, state.clicked]);
+			}
 			if (event.shiftKey) {
 				// Shift keeps the move horizontal or vertical.
 				if (Math.abs(dx) > Math.abs(dy)) dy = 0;
@@ -383,6 +395,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 			if (rect[2] * t.scale > 6 && rect[3] * t.scale > 6) onDraw(rect);
 		} else if (state.mode === "move") {
 			if (state.moved) onMove(state.refs, 0, 0, true);
+			else if (state.toggle && event) onSelect(state.wasSelected ? selection.filter((item) => refKey(item) !== refKey(state.clicked)) : [...selection, state.clicked]); // Shift/Ctrl+click
 			else if (state.wasSelected && selection.length > 1 && event) onSelect([state.clicked]); // a plain click inside a group selects just that item
 		} else if (state.mode === "resize") {
 			onResize(state.ref, rectOf(state.ref, fields, zones) ?? state.rect, true);

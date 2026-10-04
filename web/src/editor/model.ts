@@ -112,11 +112,179 @@ export function generateLabels(field: BubbleField): string[] {
 	});
 }
 
+/** "1 column", "2 columns". */
+export function plural(count: number, word: string): string {
+	return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 export function fieldSummary(field: BubbleField): string {
-	if (field.join) return `${field.join.column || field.name} · ${fieldCount(field)} columns`;
+	if (field.join) return `${field.join.column || field.name} · ${plural(fieldCount(field), "column")}`;
 	const labels = generateLabels(field);
 	if (labels.length === 1) return labels[0];
 	return `${labels[0]} to ${labels[labels.length - 1]}`;
+}
+
+/**
+ * Column names of a block whose answers are not joined and not questions
+ * (src/drawer/bubbles.py): the field name for one answer, Name_1, Name_2 … for several.
+ */
+export function answerLabels(name: string, count: number): string[] {
+	return count === 1 ? [name] : Array.from({ length: count }, (_, index) => `${name}_${index + 1}`);
+}
+
+/** The column names were made from the field name (see answerLabels), not typed by the user. */
+function labelsFollowName(field: BubbleField): boolean {
+	const labels = field.labels;
+	if (!Array.isArray(labels) || !labels.length) return false;
+	const made = answerLabels(field.name, labels.length);
+	return labels.every((label, index) => label === made[index]);
+}
+
+/**
+ * One column name per answer for a new answer count: names made from the field
+ * name are made again; typed names are kept and new answers get free Name_n names.
+ */
+export function resizedLabels(field: BubbleField, count: number): string[] {
+	const labels = Array.isArray(field.labels) ? field.labels : [];
+	if (labels.length === count) return labels;
+	if (!labels.length || labelsFollowName(field)) return answerLabels(field.name, count);
+	const kept = labels.slice(0, count);
+	const used = new Set(kept);
+	let next = 1;
+	while (kept.length < count) {
+		let label = `${field.name}_${next++}`;
+		while (used.has(label)) label = `${field.name}_${next++}`;
+		used.add(label);
+		kept.push(label);
+	}
+	return kept;
+}
+
+/**
+ * Per-answer value lists (date formats, a numeric sign column) for a new number of
+ * answers and bubbles: lists that still apply are kept, none is longer than the
+ * bubbles of its answer, new answers get digits.
+ */
+function perAnswerValues(lists: string[][], count: number, options: number): string[][] {
+	return Array.from({ length: count }, (_, index) => (lists[index] ?? DIGITS).slice(0, options));
+}
+
+/**
+ * New rows and columns, with one value per bubble and one column name per
+ * answer kept in step (the Rows / Columns boxes and Snap to bubbles).
+ */
+export function gridPatch(field: BubbleField, rows: number, cols: number): Partial<BubbleField> {
+	const patch: Partial<BubbleField> = { rows, cols };
+	const options = field.axis === "rows" ? cols : rows;
+	const count = field.axis === "rows" ? rows : cols;
+	if (field.values.length > 0 && Array.isArray(field.values[0])) {
+		patch.values = perAnswerValues(field.values as string[][], count, options);
+	} else {
+		const shared = field.values as string[];
+		if (shared.length !== options) {
+			const preset = VALUE_PRESETS.find((item) => item.values.length === options && item.values[0] === shared[0]);
+			patch.values = preset ? preset.values : Array.from({ length: options }, (_, index) => shared[index] ?? String.fromCharCode(65 + index));
+		}
+	}
+	if (Array.isArray(field.labels)) patch.labels = resizedLabels(field, count);
+	return patch;
+}
+
+/**
+ * "Each answer is a" row or column: the numbers of answers and bubbles swap, so
+ * the values and column names follow (as gridPatch does for new rows and columns).
+ */
+export function axisPatch(field: BubbleField, axis: BubbleField["axis"]): Partial<BubbleField> {
+	const patch: Partial<BubbleField> = { axis };
+	const options = axis === "rows" ? field.cols : field.rows;
+	const count = axis === "rows" ? field.rows : field.cols;
+	if (field.values.length > 0 && Array.isArray(field.values[0])) {
+		patch.values = perAnswerValues(field.values as string[][], count, options);
+	} else {
+		const shared = field.values as string[];
+		patch.values = shared.slice(0, options).concat(Array.from({ length: Math.max(0, options - shared.length) }, (_, index) => String(index + shared.length + 1)));
+	}
+	if (Array.isArray(field.labels)) patch.labels = resizedLabels(field, count);
+	return patch;
+}
+
+/** Output columns a field writes: its column names, or the one joined column. */
+export function fieldColumns(field: BubbleField): string[] {
+	return field.join ? [field.join.column || field.name] : generateLabels(field);
+}
+
+/** Names of the template's fields and zones, lower case (for clash checks). */
+export function usedNames(fields: BubbleField[], zones: Zone[]): Set<string> {
+	return new Set([...fields.map((field) => field.name.toLowerCase()), ...zones.map((zone) => zone.name.toLowerCase())]);
+}
+
+/** Output columns the template's fields and zones write, lower case (src/generic/fields.py output_columns). */
+export function usedColumns(fields: BubbleField[], zones: Zone[]): Set<string> {
+	const columns = new Set<string>();
+	for (const field of fields) for (const column of fieldColumns(field)) columns.add(column.toLowerCase());
+	for (const zone of zones) {
+		const outputs = zone.kind === "handwriting" && zone.outputs?.length ? zone.outputs.map((output) => output.name) : [zone.name];
+		for (const column of outputs) columns.add(column.toLowerCase());
+	}
+	return columns;
+}
+
+/** A column name made from the field name: the name itself (one answer) or Name_1, Name_2 … */
+function madeFromName(label: string, name: string): boolean {
+	return label === name || (label.startsWith(`${name}_`) && /^\d+$/.test(label.slice(name.length + 1)));
+}
+
+/**
+ * What changes when the user types a new field name. A joined column takes the
+ * name. Column names made from the old name follow the new one: Gender_1,
+ * Gender_2 … (or Gender for one answer) when every column was made from it, else
+ * each keeps its number; typed column names are kept. A column name that ``taken``
+ * (the other fields' and zones' columns, lower case) or this field already uses
+ * gets the next free Name_n instead, so no output column repeats.
+ */
+export function renamePatch(field: BubbleField, name: string, taken: Set<string>): Partial<BubbleField> {
+	if (field.join) return { name, join: { ...field.join, column: name } };
+	const labels = field.labels;
+	if (!Array.isArray(labels) || !labels.length) return { name };
+	const old = field.name;
+	const derived = labels.map((label) => madeFromName(label, old));
+	const made = answerLabels(name, labels.length);
+	const used = new Set(labels.filter((_, index) => !derived[index]).map((label) => label.toLowerCase()));
+	const free = (label: string) => !taken.has(label.toLowerCase()) && !used.has(label.toLowerCase());
+	const all = derived.every(Boolean);
+	const next = labels.map((label, index) => {
+		if (!derived[index]) return label;
+		let fresh = all ? made[index] : label === old ? name : `${name}${label.slice(old.length)}`;
+		for (let counter = 1; !free(fresh); counter += 1) fresh = `${name}_${counter}`;
+		used.add(fresh.toLowerCase());
+		return fresh;
+	});
+	return { name, labels: next };
+}
+
+/** The field under another name; a joined column or column names made from the old name follow it. */
+function renamedField(field: BubbleField, name: string): BubbleField {
+	const next: BubbleField = { ...field, name };
+	if (field.join?.column && field.join.column === field.name) next.join = { ...field.join, column: name };
+	if (labelsFollowName(field)) next.labels = answerLabels(name, (field.labels as string[]).length);
+	return next;
+}
+
+/**
+ * The field with a name no other field or zone uses ("Choice", then "Choice 2",
+ * "Choice 3" …). Columns made from the name must be free too, so a new block
+ * never repeats an output column.
+ */
+export function withUniqueName(field: BubbleField, names: Set<string>, columns: Set<string>): BubbleField {
+	const fromName = (item: BubbleField) => (item.join ? (!item.join.column || item.join.column === item.name ? [item.name] : []) : labelsFollowName(item) ? (item.labels as string[]) : []);
+	const free = (item: BubbleField) => !names.has(item.name.toLowerCase()) && !fromName(item).some((column) => columns.has(column.toLowerCase()));
+	if (free(field)) return field;
+	// "Choice 2" counts on from "Choice"; a question number is part of the name.
+	const base = /^Questions? \d/.test(field.name) ? field.name : field.name.replace(/\s+\d+$/, "") || field.name;
+	for (let counter = 2; ; counter += 1) {
+		const candidate = renamedField(field, `${base} ${counter}`);
+		if (free(candidate)) return candidate;
+	}
 }
 
 /** Scale a grid so its bounding box matches `rect` (rows/cols/bubble size kept). */

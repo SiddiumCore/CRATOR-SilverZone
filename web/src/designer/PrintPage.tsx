@@ -21,6 +21,7 @@ import { ApiError, errorMessage } from "../api/http";
 import { openPrinted, planPrint, printDataRow, printPreviewPng, startPrint, uploadPrintData, type Design, type PrintData, type PrintPlan, type PrintRequest, type PrintResult, type SerialOverride } from "../api/design";
 import { cancelJob, getJob, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
+import { GuideLink } from "../guide/GuideLink";
 import { formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, NumberStepper, PathPicker, ProgressBar, Segmented, Spinner, useElementSize } from "../ui";
 import { useRestoreDefaults } from "../components/defaults";
@@ -95,7 +96,7 @@ export function PrintPage({ templateId }: { templateId: string }) {
 							<>
 								<Button onClick={() => navigate("templates")}>Back to templates</Button>
 								<Button variant="primary" icon={<PenNib size={15} />} onClick={() => navigate("templates/design")}>
-									Design a printable sheet
+									Design a new template
 								</Button>
 							</>
 						}
@@ -192,13 +193,15 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 	const paperW = frame.width && frame.height ? Math.floor(Math.min(frame.width, frame.height * aspect)) : 0;
 	const paperH = Math.floor(paperW / aspect);
 	const previewWidth = Math.max(400, Math.min(2000, Math.ceil(((paperW || 600) * (window.devicePixelRatio || 1)) / 200) * 200));
-	const previewKey = `${requestKey}|${pageIndex}|${previewWidth}`;
+	const previewKey = `${requestKey}|${mode}|${pageIndex}|${previewWidth}`;
 	useEffect(() => {
 		if (!frame.width) return;
 		const controller = new AbortController();
 		const timer = window.setTimeout(() => {
 			setPreviewLoading(true);
-			printPreviewPng({ ...request, page: pageIndex, width: previewWidth }, controller.signal)
+			// Blank sheets preview exactly as they print; a list not uploaded yet shows sample values.
+			const body: PrintRequest & { page: number; width: number; blank: boolean } = { ...request, page: pageIndex, width: previewWidth, blank: mode === "blank" };
+			printPreviewPng(body, controller.signal)
 				.then((blob) => {
 					const url = URL.createObjectURL(blob);
 					setPreview((previous) => {
@@ -403,6 +406,7 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 					<span className="crumb truncate" title={summary.name}>
 						{summary.name}
 					</span>
+					<GuideLink id="printing" title="Printing" newTab />
 				</div>
 				<div className="topbar-actions">
 					<Button size="sm" icon={<PenNib size={15} />} onClick={() => navigate(`templates/design/${templateId}`)}>
@@ -565,6 +569,7 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 							</div>
 							<p className="pr-help">
 								Used by {serialSources.map((item) => `${item.type === "qr" ? "QR" : "barcode"} “${item.name}”`).join(", ")}. Each page gets the next number.
+								{serialSources.length > 1 ? ` The boxes show the settings of “${firstSerial.name}”; a value you change here applies to all ${serialSources.length} serial codes.` : ""}
 							</p>
 							<div className="pr-serial-grid">
 								<label className="field">
@@ -779,6 +784,8 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 								{copies > 1 ? ` · copy ${rowInfo.copy} of ${copies}` : ""}
 								{rowInfo.values ? <span className="mono"> · {rowInfo.values}</span> : null}
 							</>
+						) : needsList ? (
+							"Sample values show where the list's data will print. Upload a list to see each page."
 						) : (
 							"Exactly as it will print, including serial numbers and page numbers."
 						)}

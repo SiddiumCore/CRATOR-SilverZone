@@ -1,5 +1,5 @@
 import { KeyboardEvent, ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Minus, Plus, X } from "@phosphor-icons/react";
+import { CaretDown, CaretUp, Minus, Plus, X } from "@phosphor-icons/react";
 
 // ------------------------------------------------------------- live edits
 
@@ -71,11 +71,16 @@ function useLiveText(shown: string, apply: (text: string, session: string) => vo
 			setDraft(atFocus.current);
 			if (atFocus.current !== shownRef.current) applyRef.current(atFocus.current, session.current);
 		},
+		/** Text typed but not applied yet (the short pause is still running), else null. */
+		pendingText() {
+			return pending.current;
+		},
 		/** Apply at once within this visit (arrow-key steps, scrubbing). */
 		applyNow(text: string) {
 			window.clearTimeout(timer.current);
 			pending.current = null;
-			setDraft(text);
+			// Unfocused (step arrows, scrubbing) the box shows what the sheet took, which may be a kept-inside value.
+			if (focused.current) setDraft(text);
 			applyRef.current(text, session.current);
 		},
 		/** A new undo step for a gesture that does not focus the box (scrubbing the label). */
@@ -226,9 +231,17 @@ export function insertAtCaret(node: HTMLInputElement | HTMLTextAreaElement, text
 
 // ----------------------------------------------------------------- numbers
 
+/** Press-and-hold on a step arrow: the first repeat after this pause, then one step per interval. */
+const HOLD_DELAY = 420;
+const HOLD_EVERY = 70;
+/** Arrow clicks closer together than this are one run (one undo step) when the box is not being typed in. */
+const ARROW_RUN = 1200;
+
 /**
- * Compact numeric input with a unit, arrow-key stepping (Shift = ×10) and a
- * scrubbable label: drag the label left/right to change the value live.
+ * Compact numeric input with a unit, up/down step arrows (press and hold to
+ * repeat, Shift = ×10), arrow-key stepping (Shift = ×10) and a scrubbable
+ * label: drag the label left/right to change the value live. A typed value
+ * beyond min/max snaps to the limit; `limitNote` says why while typing.
  */
 export function NumField({
 	label,
@@ -246,6 +259,8 @@ export function NumField({
 	tipDesc,
 	tipSide,
 	className = "",
+	arrows = true,
+	limitNote,
 }: {
 	label: ReactNode;
 	value: number | null;
@@ -262,23 +277,74 @@ export function NumField({
 	tipDesc?: string;
 	tipSide?: "top" | "bottom" | "left" | "right";
 	className?: string;
+	/** Up/down step buttons at the right end (on by default). */
+	arrows?: boolean;
+	/** Short notes shown when a typed value is below `min` or above `max` (it snaps to the limit). */
+	limitNote?: { min?: string; max?: string };
 }) {
 	const id = useId();
 	const format = (input: number | null) => (input === null || !Number.isFinite(input) ? "" : String(Number(input.toFixed(decimals))));
 	const clamp = (input: number) => Math.min(max, Math.max(min, Number(input.toFixed(decimals))));
 	const valueRef = useRef(value);
 	valueRef.current = value;
+	const [note, setNote] = useState<string | null>(null);
+	const noteTimer = useRef<number | undefined>(undefined);
+	const showNote = (text: string | null) => {
+		window.clearTimeout(noteTimer.current);
+		setNote(text);
+		if (text) noteTimer.current = window.setTimeout(() => setNote(null), 3200);
+	};
 	const live = useLiveText(format(value), (text, session) => {
 		const parsed = Number(text.replace(",", "."));
 		if (text.trim() === "" || !Number.isFinite(parsed)) return;
 		const next = clamp(parsed);
+		if (limitNote) showNote(parsed < min ? (limitNote.min ?? null) : parsed > max ? (limitNote.max ?? null) : null);
 		if (next !== valueRef.current) onCommit(next, session);
 	});
 	const scrub = useRef<{ x: number; start: number; last: number; moved: boolean } | null>(null);
 	const scrubbed = useRef(false);
-	const bump = (direction: number, big: boolean) => live.applyNow(format(clamp((valueRef.current ?? 0) + direction * step * (big ? 10 : 1))));
+	const inputRef = useRef<HTMLInputElement>(null);
+	const hold = useRef<{ timer?: number; interval?: number }>({});
+	const lastArrow = useRef(0);
+	/** Steps start from what is typed but not applied yet, else from the current value. */
+	const base = () => {
+		const text = live.pendingText();
+		const parsed = text === null ? NaN : Number(text.replace(",", "."));
+		return text !== null && text.trim() !== "" && Number.isFinite(parsed) ? clamp(parsed) : (valueRef.current ?? Math.max(0, min));
+	};
+	const bump = (direction: number, big: boolean) => live.applyNow(format(clamp(base() + direction * step * (big ? 10 : 1))));
+	const stopHold = () => {
+		window.clearTimeout(hold.current.timer);
+		window.clearInterval(hold.current.interval);
+		hold.current = {};
+	};
+	useEffect(
+		() => () => {
+			stopHold();
+			window.clearTimeout(noteTimer.current);
+		},
+		[],
+	);
+	const pressArrow = (direction: 1 | -1, event: React.PointerEvent<HTMLButtonElement>) => {
+		if (event.button !== 0 || disabled) return;
+		// Keep the focus where it is: steps made while typing stay in that visit's undo step.
+		event.preventDefault();
+		stopHold();
+		if (document.activeElement !== inputRef.current && Date.now() - lastArrow.current > ARROW_RUN) live.startSession();
+		lastArrow.current = Date.now();
+		bump(direction, event.shiftKey);
+		const big = event.shiftKey;
+		hold.current.timer = window.setTimeout(() => {
+			hold.current.interval = window.setInterval(() => {
+				lastArrow.current = Date.now();
+				bump(direction, big);
+			}, HOLD_EVERY);
+		}, HOLD_DELAY);
+	};
+	const current = value ?? Math.max(0, min);
+	const fieldLabel = ariaLabel ?? (typeof label === "string" ? label : "value");
 	return (
-		<div className={`dz-num ${disabled ? "disabled" : ""} ${className}`} data-tip={tip} data-tip-desc={tipDesc} data-tip-side={tipSide}>
+		<div className={`dz-num ${disabled ? "disabled" : ""} ${arrows ? "has-steps" : ""} ${className}`} data-tip={tip} data-tip-desc={tipDesc} data-tip-side={tipSide}>
 			<label
 				htmlFor={id}
 				className="dz-num-label"
@@ -314,6 +380,7 @@ export function NumField({
 				{label}
 			</label>
 			<input
+				ref={inputRef}
 				id={id}
 				className="dz-num-input num"
 				inputMode="decimal"
@@ -323,7 +390,10 @@ export function NumField({
 				aria-label={ariaLabel}
 				onFocus={live.onFocus}
 				onChange={(event) => live.change(event.target.value)}
-				onBlur={live.onBlur}
+				onBlur={() => {
+					live.onBlur();
+					showNote(null);
+				}}
 				onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
 					if (event.key === "Enter") {
 						live.flush();
@@ -339,6 +409,35 @@ export function NumField({
 				}}
 			/>
 			{unit && <span className="dz-num-unit">{unit}</span>}
+			{arrows && (
+				<span className="dz-num-steps">
+					{([1, -1] as const).map((direction) => (
+						<button
+							key={direction}
+							type="button"
+							tabIndex={-1}
+							aria-label={`${direction > 0 ? "Increase" : "Decrease"} ${fieldLabel}`}
+							disabled={disabled || (direction > 0 ? current >= max : current <= min)}
+							onPointerDown={(event) => pressArrow(direction, event)}
+							onMouseDown={(event) => event.preventDefault()}
+							onPointerUp={stopHold}
+							onPointerLeave={stopHold}
+							onPointerCancel={stopHold}
+							onClick={(event) => {
+								// A click without a pointer press (assistive technology) steps once.
+								if (event.detail === 0) bump(direction, event.shiftKey);
+							}}
+						>
+							{direction > 0 ? <CaretUp size={9} weight="bold" /> : <CaretDown size={9} weight="bold" />}
+						</button>
+					))}
+				</span>
+			)}
+			{note && (
+				<span className="dz-num-note" role="status">
+					{note}
+				</span>
+			)}
 		</div>
 	);
 }

@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [shared]
-last_verified: 2026-10-03
+last_verified: 2026-10-04
 tags: [crator, architecture, generic]
 ---
 
@@ -24,12 +24,14 @@ prints new sheets. This note is the map; decisions live in the linked ADRs.
 | Designer | `#/templates/design[/<id>][?preset=]` | Design a printable sheet in mm (see ADR-017). |
 | Print | `#/templates/print/<id>` | Blank sheets with serials or one sheet per list row; preview page N; PDF job. |
 | Tools / Settings | `#/tools`, `#/settings` | JPG compression, file-name check; theme, defaults, Gemini key, templates folder. |
+| Guide | `#/guide`, `#/guide?s=<section>`, `#/guide?q=<words>` | In-app user guide: 14 chapters (`web/src/guide/content/*.md`, format in `web/src/guide/parse.ts`) with screenshots (`web/src/guide/shots/*.webp`), instant search, deep links, print. F1 opens the current screen's chapter; "?" `GuideLink`s sit next to page titles. In the editors and an open Evaluate batch it opens in a new tab so unsaved work stays. Lazy chunk: no cost at start-up. |
 
 UI stack: React 18 + Vite + TypeScript, custom CSS tokens (`web/src/styles/tokens.css`,
 light and dark), Geist fonts, Phosphor icons. Shared UI kit in `web/src/ui`:
 - `TooltipLayer`: one delayed portal tooltip driven by `data-tip`, `data-tip-key`, `data-tip-desc` and `data-tip-side`.
 - `Menu`: rendered in a portal, never clipped.
 - `DefaultsButton`: "Use defaults".
+- `Dialog`: a control marked `data-autofocus` gets the first focus (confirm dialogs: the confirm button, or Cancel when the action is destructive); focus returns to the opener.
 - `ui/workspace.tsx`: the editor workspace shared by the drawer and the designer (`ToolRail`, `LayerRow`, `PanelSplit`, `ShortcutsDialog`, `snapRect` smart guides; styles in `styles/workspace.css`).
 
 Development switches (loopback only):

@@ -525,6 +525,178 @@
 	}
 }
 
+/* =====================================================================
+   Why a sheet needs review: the Status column and the sheet panel's list.
+   ===================================================================== */
+
+/* Status of a flagged sheet: a compact badge and the reasons, cut short at a
+   fixed width so the table stays narrow; the tooltip lists every issue. */
+.status-cell {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	vertical-align: middle;
+}
+
+.badge.badge-icon {
+	flex-shrink: 0;
+	width: 22px;
+	padding: 0;
+	justify-content: center;
+}
+
+.status-reason {
+	max-width: 150px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-xs);
+	color: var(--text-2);
+}
+
+.status-reason.error {
+	color: var(--danger);
+}
+
+/* Tooltips that list several issues put one per line (other tips have no line breaks). */
+.tooltip-desc {
+	white-space: pre-line;
+}
+
+/* "Needs review because": each reason with the fields it concerns. */
+.reasons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	padding: 10px var(--s-3) var(--s-3);
+	border-radius: var(--radius-md);
+	border: 1px solid color-mix(in srgb, var(--warning) 24%, var(--border));
+	background: color-mix(in srgb, var(--warning) 6%, var(--surface));
+}
+
+.reasons-title {
+	font-size: var(--text-xs);
+	font-weight: 600;
+	color: var(--warning);
+}
+
+.reasons-list {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.reason {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	min-width: 0;
+}
+
+.reason-text {
+	position: relative;
+	padding-left: 15px;
+	font-size: var(--text-sm);
+	line-height: 1.35;
+	color: var(--text);
+}
+
+/* Solid dot: a value that is probably wrong; ring: one to confirm (the scan
+   outlines unclear marks and handwriting with a dashed line). */
+.reason-text::before {
+	content: "";
+	position: absolute;
+	left: 1px;
+	top: 0.42em;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--warning);
+}
+
+.reason.unclear .reason-text::before {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--warning);
+}
+
+.reason-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	padding-left: 15px;
+	min-width: 0;
+}
+
+.reason-field {
+	max-width: 100%;
+	height: 22px;
+	padding: 0 7px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: var(--radius-full);
+	border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border));
+	background: var(--surface);
+	color: var(--text);
+	font-family: var(--font-mono);
+	font-size: 11.5px;
+	transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+.reason-field:hover {
+	border-color: var(--warning);
+}
+
+.reason-field.on {
+	border-color: var(--accent);
+	background: var(--accent-soft);
+	color: var(--accent-text);
+}
+
+/* Verified or nothing to check: one line instead of the list. */
+.sheet-state {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: var(--text-sm);
+	line-height: 1.4;
+	color: var(--text-2);
+}
+
+.sheet-state svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+	color: var(--success);
+}
+
+.sheet-state.verified {
+	padding: var(--s-2) var(--s-3);
+	border-radius: var(--radius-md);
+	background: var(--info-soft);
+	color: var(--text);
+}
+
+.sheet-state.verified svg {
+	color: var(--info);
+}
+
+/* Back to Evaluate: when the bar is short of room, the template name gives
+   way first, then the student name (the tooltip has it all), and only then
+   the results name. */
+/* The way back keeps enough of the student's name to recognise it (about 12 letters); the crumb and the results name give way first. */
+.topbar .back-to {
+	flex-shrink: 10;
+	min-width: 168px;
+	max-width: 240px;
+}
+
+.topbar .back-to ~ .crumb {
+	flex-shrink: 100000;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.bulk-bar,
 	.save-state.saved {

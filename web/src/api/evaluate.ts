@@ -1,4 +1,4 @@
-import { getJson, sendForm, sendJson, url } from "./http";
+import { ApiError, BASE, getJson, sendForm, sendJson } from "./http";
 import type { Job } from "./platform";
 
 export type Marks = { correct: number; wrong: number; blank: number; multi: "wrong" | "blank" };
@@ -44,6 +44,8 @@ export type EvalLast = {
 	paths: Record<string, string | null>;
 	warnings: string[];
 	evaluatedAt: string;
+	/** The folder chosen for the files; null or missing = the results folder. */
+	outputDir?: string | null;
 };
 export type EvalContext = {
 	dir: string;
@@ -164,7 +166,21 @@ export const evalContext = (dir: string) => getJson<EvalContext>("/api/eval/cont
 export const validateEval = (dir: string, config: EvalConfig) =>
 	sendJson<{ ok: boolean; config?: EvalConfig; error?: string; warnings: string[] }>("/api/eval/validate", { dir, config });
 export const saveEvalConfig = (dir: string, config: EvalConfig) => sendJson<{ ok: boolean; config: EvalConfig; warnings: string[] }>("/api/eval/config", { dir, config });
-export const keyTemplateUrl = (dir: string, sets: string[]) => url("/api/eval/key-template", { dir, sets: sets.join(",") });
+/** The answer-key template workbook, filled from `config` as it is on screen (saved or not). */
+export async function keyTemplateFile(dir: string, sets: string[], config: EvalConfig): Promise<Blob> {
+	const response = await fetch(`${BASE}/api/eval/key-template`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir, sets, config }) });
+	if (!response.ok) {
+		let detail = `Request failed (${response.status})`;
+		try {
+			const body = await response.json();
+			if (body && typeof body.detail === "string") detail = body.detail;
+		} catch {
+			/* non-JSON error body */
+		}
+		throw new ApiError(detail, response.status);
+	}
+	return response.blob();
+}
 export function importKey(dir: string, file: File) {
 	const form = new FormData();
 	form.append("dir", dir);
@@ -183,10 +199,17 @@ export const keyFromSheet = (dir: string, file: string) =>
 	sendJson<{ answers: Record<string, AnswerValue>; warnings: string[]; blank: string[]; multi: string[]; invalid: string[]; file: string }>("/api/eval/key-from-sheet", { dir, file });
 
 const enc = encodeURIComponent;
-export const studentReviewHref = (dir: string, file: string, column?: string) =>
-	`#/results?dir=${enc(dir)}&q=${enc(file)}${column ? `&col=${enc(column)}` : ""}`;
-export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean }) =>
+/**
+ * A sheet in Results (zoomed to `column`). `back` is the Evaluate URL to return
+ * to (it starts with "#/evaluate") and its label; Results shows a Back button.
+ */
+export const studentReviewHref = (dir: string, file: string, column?: string, back?: { href: string; label: string }) =>
+	`#/results?dir=${enc(dir)}&q=${enc(file)}${column ? `&col=${enc(column)}` : ""}${back ? `&back=${enc(back.href)}&backLabel=${enc(back.label)}` : ""}`;
+/** `outputDir`: the folder for the Excel/CSV/PDF files (null = the results folder). */
+export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean; outputDir: string | null }) =>
 	sendJson<Job>("/api/eval/run", { dir, config, ...opts });
+/** Open a file written by the last grading, or the folder it is in (only recorded paths). */
+export const openEvalOutput = (dir: string, which: "xlsx" | "csv" | "pdf" | "studentPdf" | "folder") => sendJson<{ ok: boolean; path: string }>("/api/eval/open", { dir, which });
 export const evalResult = (dir: string) => getJson<EvalResult>("/api/eval/result", { dir });
 export const evalRunningJob = (dir: string) => getJson<{ job: Job | null }>("/api/eval/job", { dir });
 export const evalStudents = (dir: string, params: { offset?: number; limit?: number; q?: string; filter?: string; sort?: string } = {}) =>

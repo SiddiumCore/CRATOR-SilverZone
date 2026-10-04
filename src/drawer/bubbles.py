@@ -1984,6 +1984,17 @@ def autodetect_page(
             if fit is None:
                 continue
             blocks.append((fit, members))
+    # The printed "how to mark" example (✓ ⊗ ⊙ ◐ beside a filled circle) looks like one row of
+    # bubbles, but every circle in it is partly inked. A real row always has clearly empty
+    # (fill ≈ 0) or clearly filled (≈ 1) bubbles, so such a row is not proposed: as a question
+    # it would also take a number and shift every block after it (designer quick-test sheet:
+    # "Question 18" between Q1-17 and Q18-34).
+    def marking_example(fit: Dict[str, Any], members: List[int]) -> bool:
+        if min(fit["rows"], fit["cols"]) != 1 or len(members) < 3:
+            return False
+        return all(0.1 <= float(det.fill[i]) <= 0.8 for i in members)
+
+    blocks = [(fit, members) for fit, members in blocks if not marking_example(fit, members)]
     # Build proposals; number question-type blocks in reading order.
     boxes = []
     for fit, _ in blocks:

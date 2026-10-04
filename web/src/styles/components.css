@@ -224,6 +224,18 @@
 	background-position: right 10px center;
 }
 
+/* Read-only (a built-in template's name, a box that does not apply right now):
+   greyed and without the hover border, so it does not look editable. The
+   colour alone changes, so a select keeps its arrow. */
+.input:disabled,
+.select:disabled,
+.textarea:disabled {
+	background-color: var(--surface-2);
+	border-color: var(--border);
+	color: var(--text-3);
+	cursor: not-allowed;
+}
+
 .number-input {
 	display: inline-flex;
 	align-self: flex-start;
@@ -360,6 +372,18 @@
 	opacity: 0.45;
 }
 
+/* Disabled switches, bubble checks and segmented buttons look inert, not just behave so. */
+.switch:has(input:disabled),
+.bubble-check:has(input:disabled) {
+	cursor: not-allowed;
+}
+
+/* The label dims; a description (often the reason it is off) stays readable. */
+.switch:has(input:disabled) .col > :not(.field-help),
+.bubble-check:has(input:disabled) {
+	opacity: 0.55;
+}
+
 /* Bubble checkbox/radio: the product's signature mark. */
 .bubble-check {
 	display: inline-flex;
@@ -447,6 +471,11 @@
 
 .segmented button:hover:not([aria-pressed="true"]):not(:disabled) {
 	color: var(--text);
+}
+
+.segmented button:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
 }
 
 .segmented button[aria-pressed="true"] {

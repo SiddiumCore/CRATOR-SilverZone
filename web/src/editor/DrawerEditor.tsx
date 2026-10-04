@@ -45,6 +45,7 @@ import {
 	draftPageUrl,
 	draftReferenceFullUrl,
 	draftReferenceUrl,
+	getDrawerCapabilities,
 	proposeField,
 	saveDraftTemplate,
 	snapZone,
@@ -57,6 +58,7 @@ import {
 } from "../api/drawer";
 import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
 import { TestDialog } from "../components/TestDialog";
+import { GuideLink } from "../guide/GuideLink";
 import { useLeaveGuard } from "../lib/leaveGuard";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
@@ -69,6 +71,7 @@ import {
 	fieldDefaultsPatch,
 	fieldIsDefault,
 	MultiInspector,
+	READ_ONLY_REASON,
 	TemplateSettings,
 	ZoneInspector,
 	zoneDefaultsPatch,
@@ -76,20 +79,28 @@ import {
 	type AlignEdge,
 } from "./Inspector";
 import {
+	answerLabels,
 	blankDocument,
 	clampInto,
 	clampRect,
 	FIELD_TOOLS,
 	fieldBounds,
+	fieldColumns,
 	fieldCount,
 	fieldSummary,
 	fitFieldToRect,
+	gridPatch,
 	kindDefaults,
 	newId,
 	nextQuestionNumber,
+	plural,
 	readingOrder,
 	refKey,
 	renameAutoZones,
+	renamePatch,
+	usedColumns,
+	usedNames,
+	withUniqueName,
 	ZONE_TOOLS,
 	zoneLimits,
 	type ItemRef,
@@ -282,12 +293,15 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 		<div className="page">
 			<div className="page-inner narrow">
 				<div className="page-head">
-					<div className="row">
+					<div className="row" style={{ alignItems: "flex-start" }}>
 						<IconButton label="Back to templates" onClick={() => navigate("templates")}>
 							<CaretLeft size={16} />
 						</IconButton>
 						<div>
-							<h1>Draw a template on a scanned sheet</h1>
+							<div className="page-title">
+								<h1>Draw on a scanned template</h1>
+								<GuideLink id="drawer-upload" title="Upload a scan or PDF" size="md" newTab />
+							</div>
 							<p className="lede">Upload a scan or photo of the answer sheet (blank or filled). CRATOR finds its alignment marks, then you draw boxes over the bubbles, barcodes and handwriting areas.</p>
 						</div>
 					</div>
@@ -434,6 +448,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [saving, setSaving] = useState(false);
 	const [validation, setValidation] = useState<{ ok: boolean; error?: string; columns?: string[]; questions?: number } | null>(null);
 	const [symbologies, setSymbologies] = useState<Record<string, string>>({ any: "Any common barcode" });
+	// How new handwriting zones are read, and what Use defaults puts back: the
+	// offline reader (free) when this computer has it, else Gemini.
+	const [handwritingEngine, setHandwritingEngine] = useState<"local" | "gemini">("local");
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -449,7 +466,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [snapOn, setSnapOn] = useStoredState("crator-drawer-snap", true);
 	const canvas = useRef<CanvasApi>(null);
 	const dragStart = useRef<TemplateDocument | null>(null);
-	const clipboard = useRef<{ fields: BubbleField[]; zones: Zone[] }>({ fields: [], zones: [] });
+	// ``pastes``: how often this copy was pasted, so each paste lands further along.
+	const clipboard = useRef<{ fields: BubbleField[]; zones: Zone[]; pastes: number }>({ fields: [], zones: [], pastes: 0 });
 	const anchor = useRef<ItemRef | null>(null);
 	const source = useMemo(() => ({ templateId, draftId: draft?.info.draftId ?? null }), [templateId, draft]);
 
@@ -457,6 +475,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		let cancelled = false;
 		getMeta()
 			.then((meta) => !cancelled && setSymbologies(meta.symbologies))
+			.catch(() => void 0);
+		getDrawerCapabilities()
+			.then((capabilities) => !cancelled && setHandwritingEngine(capabilities.offlineHandwriting === false ? "gemini" : "local"))
 			.catch(() => void 0);
 		if (templateId) {
 			getTemplate(templateId)
@@ -761,14 +782,30 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		if (kept) toast("info", `${kept} locked item${kept === 1 ? " was" : "s were"} kept`, "Unlock to delete.");
 	};
 
-	/** Copies of fields and zones beside the originals, with fresh ids, unique names and continued question numbers. */
-	const cloneItems = (sourceFields: BubbleField[], sourceZones: Zone[]) => {
+	/**
+	 * Copies of fields and zones beside the originals, with fresh ids, unique names and
+	 * continued question numbers. ``step`` 2, 3 … puts repeated pastes further along.
+	 */
+	const cloneItems = (sourceFields: BubbleField[], sourceZones: Zone[], step = 1) => {
 		const current = docRef.current;
 		if (!current || readOnlyRef.current || (!sourceFields.length && !sourceZones.length)) return;
-		const rects = [...sourceFields.map((field) => fieldBounds(field)), ...sourceZones.map((zone) => zone.rect)];
-		const group = unionBox(rects)!;
+		const fieldBox = unionBox(sourceFields.map((field) => fieldBounds(field)));
+		const zoneBox = unionBox(sourceZones.map((zone) => zone.rect));
+		const group = unionBox([fieldBox, zoneBox].filter((box): box is Rect => Boolean(box)))!;
 		const [pw, ph] = current.pageDimensions;
-		const offset: [number, number] = group[0] + group[2] * 2 + 20 < pw ? [group[2] + 20, 0] : group[1] + group[3] * 2 + 20 < ph ? [0, group[3] + 20] : [20, 20];
+		// Bubble blocks stay inside the marker frame; zones too unless they already lie
+		// outside it, then inside the area of the scan shown around it.
+		const inside = (box: Rect | null, area: Rect, dx: number, dy: number) =>
+			!box || (box[0] + dx >= area[0] && box[1] + dy >= area[1] && box[0] + box[2] + dx < area[0] + area[2] && box[1] + box[3] + dy < area[1] + area[3]);
+		const frame: Rect = [0, 0, pw, ph];
+		const zoneArea = inside(zoneBox, frame, 0, 0) ? frame : limits;
+		const fits = ([dx, dy]: [number, number]) => inside(fieldBox, frame, dx, dy) && inside(zoneBox, zoneArea, dx, dy);
+		const beside: [number, number] = [group[2] + 20, 0];
+		const below: [number, number] = [0, group[3] + 20];
+		const first: [number, number] = fits(beside) ? beside : fits(below) ? below : [20, 20];
+		const further: [number, number] = [first[0] * step, first[1] * step];
+		const diagonal: [number, number] = [20 * step, 20 * step];
+		const offset = fits(further) ? further : fits(diagonal) ? diagonal : first;
 		const taken = new Set([...current.crator.fields.map((item) => item.name.toLowerCase()), ...current.crator.zones.map((item) => item.name.toLowerCase())]);
 		const unique = (base: string) => {
 			let name = base;
@@ -861,23 +898,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				const count = field.axis === "rows" ? field.rows : field.cols;
 				field.labels = { prefix: "Q", start, step: 1, pad: 0 };
 				field.name = count > 1 ? `Questions ${start}-${start + count - 1}` : `Question ${start}`;
-			} else if (!field.labels || Array.isArray(field.labels)) {
-				field.labels = [DEFAULT_NAMES[kind]];
+			} else {
+				// One column per answer: "Choice" for one, "Choice_1", "Choice_2" … for several.
 				field.name = DEFAULT_NAMES[kind];
+				field.labels = answerLabels(field.name, fieldCount(field));
 			}
 		} else {
 			field.name = DEFAULT_NAMES[kind];
 		}
-		const taken = new Set(fields.map((item) => item.name));
-		let unique = field.name;
-		let counter = 2;
-		while (taken.has(unique)) unique = `${field.name} ${counter++}`;
-		if (unique !== field.name) {
-			field.name = unique;
-			if (field.join) field.join = { ...field.join, column: unique };
-			else if (Array.isArray(field.labels) && field.labels.length === 1) field.labels = [unique];
-		}
-		update((meta) => ({ ...meta, fields: [...meta.fields, field] }));
+		// Unique against the template as it is now (the bubble detection took a moment).
+		update((meta) => ({ ...meta, fields: [...meta.fields, withUniqueName(field, usedNames(meta.fields, meta.zones), usedColumns(meta.fields, meta.zones))] }));
 		setSelection([{ type: "field", id: field.id }]);
 	};
 
@@ -906,7 +936,17 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 		const kind = tool as ZoneKind;
 		const rect = clampInto(rawRect, limits);
-		const zone: Zone & { autoName?: boolean } = { id: newId("z"), kind, name: kind, rect, autoName: true, ...(kind === "icr" ? { boxes: 10, charset: "digits" } : {}), ...(kind === "handwriting" ? { engine: "gemini", outputs: [] } : {}), ...(kind === "barcode" ? { symbology: "any" } : {}) };
+		const zone: Zone & { autoName?: boolean } = {
+			id: newId("z"),
+			kind,
+			name: kind,
+			rect,
+			autoName: true,
+			...(kind === "icr" ? { boxes: 10, charset: "digits" } : {}),
+			// Read as Use defaults sets it (offline when this computer has the reader).
+			...(kind === "handwriting" ? { ...zoneDefaultsPatch({ id: "", kind, name: kind, rect }, handwritingEngine), outputs: [] } : {}),
+			...(kind === "barcode" ? { symbology: "any" } : {}),
+		};
 		update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }));
 		setSelection([{ type: "zone", id: zone.id }]);
 		if (kind === "barcode" || kind === "qr" || kind === "icr") {
@@ -942,6 +982,18 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		const id = singleField.id;
 		update((meta) => ({ ...meta, fields: meta.fields.map((field) => (field.id === id ? { ...field, ...patch } : field)) }), { coalesce: coalesce ? `field:${id}:${coalesce}` : undefined });
 	};
+	/** A typed field name: column names made from the old name follow it, clear of every other output column. */
+	const renameField = (name: string) => {
+		if (!singleField) return;
+		const id = singleField.id;
+		update(
+			(meta) => {
+				const taken = usedColumns(meta.fields.filter((field) => field.id !== id), meta.zones);
+				return { ...meta, fields: meta.fields.map((field) => (field.id === id ? { ...field, ...renamePatch(field, name, taken) } : field)) };
+			},
+			{ coalesce: `field:${id}:name` },
+		);
+	};
 	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => {
 		if (!singleZone) return;
 		const id = singleZone.id;
@@ -955,7 +1007,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		const pad = Math.max(singleField.bubble[0], 12);
 		try {
 			const proposal = await proposeField({ ...source, rect: clampRect([x - pad, y - pad, w + pad * 2, h + pad * 2], page), kind: singleField.kind });
-			changeField({ origin: proposal.origin, bubble: proposal.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap, rows: proposal.rows, cols: proposal.cols });
+			const geometry = { origin: proposal.origin, bubble: proposal.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap };
+			// A different grid keeps one value per bubble and one column name per answer, as the Rows and Columns boxes do.
+			const grid = proposal.rows !== singleField.rows || proposal.cols !== singleField.cols ? gridPatch(singleField, proposal.rows, proposal.cols) : {};
+			changeField({ ...grid, ...geometry });
 		} catch (error) {
 			toast("error", "Could not snap", errorMessage(error));
 		} finally {
@@ -987,27 +1042,33 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		}
 		setDetecting(true);
 		try {
-			const result = await autodetectPage(source);
+			// Questions continue after the highest one already drawn.
+			const startLabel = nextQuestionNumber(fields);
+			const result = await autodetectPage({ ...source, startLabel });
 			// Skip detections that mostly overlap something already on the sheet.
 			const existing = [...fields.map((field) => fieldBounds(field)), ...zones.map((zone) => zone.rect)];
 			const covered = (rect: [number, number, number, number]) => existing.some((other) => overlapShare(rect, other) > 0.4);
-			const newFields = result.fields
-				.filter((proposal) => !covered(fieldBounds(proposal as BubbleField)))
-				.map((proposal) => {
-					const field = { ...(proposal as BubbleField), id: newId("f") };
-					delete (field as Proposal).confidence;
-					delete (field as Proposal).detected;
-					return field;
-				});
-			// Field names must stay unique (a choice field's name is its output column).
-			const taken = new Set([...fields.map((field) => field.name.toLowerCase()), ...zones.map((zone) => zone.name.toLowerCase())]);
-			for (const field of newFields) {
-				const base = field.name.replace(/\s+\d+$/, "");
-				let name = field.name;
-				let counter = 2;
-				while (taken.has(name.toLowerCase())) name = `${base} ${counter++}`;
-				field.name = name;
-				taken.add(name.toLowerCase());
+			// Names and output columns stay unique: "Choice 2" with columns of its own.
+			const names = usedNames(fields, zones);
+			const columns = usedColumns(fields, zones);
+			let nextLabel = startLabel;
+			const newFields: BubbleField[] = [];
+			for (const proposal of result.fields) {
+				if (covered(fieldBounds(proposal as BubbleField))) continue;
+				let field: BubbleField = { ...(proposal as BubbleField), id: newId("f") };
+				delete (field as Proposal).confidence;
+				delete (field as Proposal).detected;
+				// Numbered blocks are numbered again in reading order, so a skipped block leaves no gap.
+				if (!field.join && field.labels && !Array.isArray(field.labels)) {
+					const count = fieldCount(field);
+					field.labels = { ...field.labels, start: nextLabel };
+					field.name = count > 1 ? `Questions ${nextLabel}-${nextLabel + count - 1}` : `Question ${nextLabel}`;
+					nextLabel += count;
+				}
+				field = withUniqueName(field, names, columns);
+				names.add(field.name.toLowerCase());
+				for (const column of fieldColumns(field)) columns.add(column.toLowerCase());
+				newFields.push(field);
 			}
 			const newZones = result.zones.filter((zone) => !covered(zone.rect)).map((zone) => ({ ...zone, id: newId("z"), autoName: true }) as Zone);
 			const skipped = result.fields.length + result.zones.length - newFields.length - newZones.length;
@@ -1092,6 +1153,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		clipboard.current = {
 			fields: selected.filter((ref) => ref.type === "field").map((ref) => JSON.parse(JSON.stringify(fieldById.get(ref.id)))),
 			zones: selected.filter((ref) => ref.type === "zone").map((ref) => JSON.parse(JSON.stringify(zoneById.get(ref.id)))),
+			pastes: 0,
 		};
 	};
 
@@ -1156,7 +1218,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			}
 			if (mod && key === "v") {
 				event.preventDefault();
-				cloneItems(clipboard.current.fields, clipboard.current.zones);
+				const copied = clipboard.current;
+				if (readOnly || (!copied.fields.length && !copied.zones.length)) return;
+				copied.pastes += 1;
+				cloneItems(copied.fields, copied.zones, copied.pastes);
 				return;
 			}
 			if (mod && key === "d") {
@@ -1390,10 +1455,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 							<h3>{singleField.name}</h3>
 							<span className="xsmall muted">{fieldSummary(singleField)}</span>
 						</div>
-						{!readOnly && <DefaultsButton isDefault={fieldIsDefault(singleField)} onClick={() => changeField(fieldDefaultsPatch(singleField))} what="this block's options (its type, position, size and names stay)" />}
+						<DefaultsButton isDefault={fieldIsDefault(singleField)} onClick={() => changeField(fieldDefaultsPatch(singleField))} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="this block's options (its type, position, size and names stay)" />
 					</div>
 				</div>
-				<FieldInspector field={singleField} others={fields.filter((item) => item.id !== singleField.id)} onChange={changeField} onDelete={() => removeItems(selected)} onDuplicate={() => duplicateItems()} onRedetect={redetect} redetecting={redetecting} onToggleLock={() => toggleLock()} readOnly={readOnly} />
+				<FieldInspector field={singleField} others={fields.filter((item) => item.id !== singleField.id)} onChange={changeField} onRename={renameField} onDelete={() => removeItems(selected)} onDuplicate={() => duplicateItems()} onRedetect={redetect} redetecting={redetecting} onToggleLock={() => toggleLock()} readOnly={readOnly} />
 			</>
 		);
 	} else if (singleZone) {
@@ -1405,7 +1470,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 							<h3>{singleZone.name}</h3>
 							<span className="xsmall muted">{ZONE_LABEL[singleZone.kind]}</span>
 						</div>
-						{!readOnly && <DefaultsButton isDefault={zoneIsDefault(singleZone)} onClick={() => changeZone(zoneDefaultsPatch(singleZone))} what="this zone's options (its position, size and name stay)" />}
+						<DefaultsButton isDefault={zoneIsDefault(singleZone, handwritingEngine)} onClick={() => changeZone(zoneDefaultsPatch(singleZone, handwritingEngine))} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="this zone's options (its position, size and name stay)" />
 					</div>
 				</div>
 				<ZoneInspector zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly} />
@@ -1475,6 +1540,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 									hidden={hidden.has(key)}
 									onSelect={(event) => selectFromLayers(layer.ref, event)}
 									onToggleLock={() => (readOnly ? undefined : setLocked([layer.ref], !layer.locked))}
+									lockDisabled={readOnly ? "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." : undefined}
 									onToggleHidden={() => toggleHidden([layer.ref])}
 									onHover={(inside) => setHoverKey(inside ? key : null)}
 									onReveal={() => canvas.current?.reveal(layer.rect)}
@@ -1505,9 +1571,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					)}
 					{validation?.ok && (
 						<span className="crumb">
-							{validation.questions} questions · {validation.columns?.length} columns
+							{plural(validation.questions ?? 0, "question")} · {plural(validation.columns?.length ?? 0, "column")}
 						</span>
 					)}
+					<GuideLink id="drawer" title="Template drawer" newTab />
 				</div>
 				<div className="topbar-actions">
 					<IconButton label="Undo" data-tip-key="Ctrl+Z" tipSide="bottom" onClick={undo} disabled={!history.past.length}>

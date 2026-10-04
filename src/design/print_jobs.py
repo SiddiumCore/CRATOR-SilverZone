@@ -231,7 +231,11 @@ def plan_print(
     pages = len(plan)
     out = _Collector()
     for issue in lint(design):
-        if issue["level"] == "error":
+        if issue.get("code") == "marker_size":
+            # New designs cannot save markers under 6 mm; sheets already designed with
+            # them still print, so printed copies keep matching their template.
+            out.add("warning", None, "Corner markers are smaller than 6 mm; they may be hard to find on poor scans")
+        elif issue["level"] == "error":
             out.add("error", issue["element"], f"Design problem: {issue['message']}")
     available = list(columns) if columns is not None else (list(rows[0].keys()) if rows else [])
     lower = {str(c).strip().lower() for c in available}

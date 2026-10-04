@@ -49,11 +49,16 @@ def path_key(path: object) -> str:
     return unicodedata.normalize("NFC", os.path.normcase(os.path.normpath(resolved)))
 
 
-def _read_jsonl(path: Path) -> List[Dict[str, Any]]:
+def _read_jsonl(path: Path, errors: str = "strict") -> List[Dict[str, Any]]:
+    """Rows of a JSON-lines file; lines that are not JSON are skipped.
+
+    ``errors="ignore"`` for a file another process may be appending to: a
+    read can end inside a multi-byte character of the last, half-written line.
+    """
     rows: List[Dict[str, Any]] = []
     if not path.is_file():
         return rows
-    with path.open("r", encoding="utf-8") as handle:
+    with path.open("r", encoding="utf-8", errors=errors) as handle:
         for line in handle:
             line = line.strip()
             if not line:
@@ -204,6 +209,52 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
         while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
     return summary, rows, handwriting, identity
+
+
+HANDWRITING_CHECKPOINT = "handwriting.checkpoint.jsonl"  # handwriting.CHECKPOINT_FILE
+
+
+def handwriting_progress(output_dir: Path) -> Dict[str, Any]:
+    """How far handwriting reading got, over the sheets the run itself read.
+
+    Sheets with engine status "error" are left out: reading an unaligned sheet
+    again cannot help. A sheet's state is its last attempt in
+    handwriting.checkpoint.jsonl (a reading that stopped keeps its progress
+    there: handwriting.jsonl is only written at the end of a pass), else its
+    row in handwriting.jsonl. ``done``: read; ``failed``: the last attempt
+    failed; ``missing``: not reached yet; ``unsaved``: read by a pass that
+    stopped, so not in handwriting.jsonl (nor the results) yet. ``sheets``:
+    rows in handwriting.jsonl (0 = no pass finished yet); ``updated``: when
+    handwriting.jsonl was written (None without rows).
+    """
+    output_dir = Path(output_dir)
+    _summary, rows, handwriting, _identity = _base_layer(output_dir)
+    checkpoint = run_dir(output_dir) / HANDWRITING_CHECKPOINT
+    # Rows in file order, so the last attempt at a sheet wins. A running reading
+    # may be appending a row right now (lenient decoding).
+    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")) if checkpoint.is_file() else None
+    done = failed = missing = unsaved = 0
+    for row in rows:
+        if row.get("status") == "error":
+            continue
+        path = str(row.get("path", ""))
+        written = handwriting.get(path)
+        attempt = (attempts.get(path) if attempts is not None else None) or written
+        if attempt is None:
+            missing += 1
+        elif str(attempt.get("error") or "").strip():
+            failed += 1
+        else:
+            done += 1
+            if written is None or str(written.get("error") or "").strip():
+                unsaved += 1
+    updated = None
+    if handwriting.exact:
+        try:
+            updated = (run_dir(output_dir) / "handwriting.jsonl").stat().st_mtime
+        except OSError:
+            pass
+    return {"sheets": len(handwriting.exact), "done": done, "failed": failed, "missing": missing, "unsaved": unsaved, "updated": updated}
 
 
 def _merge_handwriting(values: Dict[str, Any], written: Optional[Dict[str, Any]]) -> None:

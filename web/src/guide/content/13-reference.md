@@ -1,0 +1,327 @@
+---
+id: reference
+title: Reference
+icon: BookOpen
+summary: Glossary, every review flag and how to fix it, field types and value formats, every output file and its columns, the .crator folder, and supported scans.
+keywords: [reference, glossary, terms, issue codes, flags, columns, files, csv columns, excel, crator folder, formats, limits]
+---
+
+## Glossary {#reference-glossary}
+<!-- keywords: glossary, terms, definitions, what is, meaning, words -->
+
+The words used across CRATOR and this guide.
+
+| Term | Meaning |
+|---|---|
+| **Agent** | The CRATOR program running on your computer. The screens you see talk to it; it reads the scans and writes the files. The sidebar shows **Agent connected** while it answers. |
+| **Answer key** | The correct answers used for grading, entered on the Evaluate screen. |
+| **Batch** | One folder of scans processed together, and the results it produced. |
+| **Bubble** | One circle (or box) a student fills in. |
+| **Calibration** | A small shift of every box of a template, set in **Test on samples**, so the boxes sit exactly on the bubbles of your printed sheets. |
+| **Column** | One value in the result files (`Q1`, `Roll_No`, `Paper_Type` …). Each answer of a field is a column, unless the field is combined into one value. |
+| **Corner marker** (marker) | The black squares, circles or targets printed in the corners of the sheet. CRATOR uses them to line every scan up with the template. |
+| **Error** | A sheet status: the sheet could not be read at all (markers not found, or the image could not be opened). |
+| **Field** | A block of bubbles on the template: a set of questions, a roll number grid, a name grid, a paper type box. |
+| **Flag** | A reason for a person to look at a value (multiple marks, unclear mark, duplicate ID …). A sheet with at least one flag *needs review*. |
+| **Frame** | The rectangle between the centres of the four corner markers. Bubbles are read inside it. |
+| **Handwriting zone** | A box of free handwriting (name, e-mail) read by Gemini or by the offline reader. |
+| **ICR** | Reading of handwritten characters written one per printed box (a mobile number in boxes), done offline. |
+| **Needs attention** | The Results filter that lists every sheet that needs review or has an error. |
+| **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
+| **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
+| **Results folder** | The folder where a batch's result files and its `.crator` folder are saved. |
+| **Results list** | The list of batches on the Results screen. |
+| **Role** (*Used as*) | What a field is for: **Question**, **Student ID**, **Answer-key set** or **Information**. |
+| **Run record** | The `.crator` folder inside a results folder: everything CRATOR needs to show, correct, re-export and grade the batch. |
+| **Scan** / **sheet** | One image file of one answer sheet. |
+| **Status** | *OK*, *Needs review* or *Error* for each sheet (plus *Verified* once a reviewer checked it). |
+| **Template** | The description of a sheet: where every field and zone sits, what each bubble means, and how the sheet is lined up. |
+| **Unclear-mark sensitivity** | How close to the line between marked and empty a bubble must be to be flagged as an unclear mark. Default 8. |
+| **Verify** | Mark a sheet as checked by a person: its remaining flags are cleared. |
+| **Workers** | How many sheets CRATOR reads at the same time. |
+| **Zone** | A rectangle on the template read by something other than bubble reading: barcode, QR code, ICR boxes, handwriting, or an image crop. |
+
+## Sheet status {#reference-status}
+<!-- keywords: status, ok, needs review, error, verified, status rules -->
+
+| Status | When | In the result files |
+|---|---|---|
+| **OK** | No flag. | `OK` |
+| **Needs review** | At least one flag. | `Needs review` |
+| **Error** | The sheet could not be read: markers not found, or the image could not be opened. It stays an error until a reviewer types a value into it or verifies it. | `Error` |
+| **Verified** | A reviewer verified the sheet: all its flags are cleared and it counts as OK. | `OK`, with *Verified by reviewer* in *Review Notes* |
+
+A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
+
+## Review issue codes {#reference-issue-codes}
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, icr_low, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+
+Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
+
+| Code | On the Results screen | In *Review Notes* | Filter |
+|---|---|---|---|
+| `no_markers` | *Corner markers not found (sheet not read)* (short: *Markers not found*) | *Alignment markers not found* | **Errors** |
+| `unreadable` | *Image could not be opened* (short: *Image not opened*) | *Image could not be read* | **Errors** |
+| `duplicate` | *Same ID as another sheet* (short: *Duplicate ID*) | *Duplicate ID: 21045789 also on scan_0412.jpg* | **Duplicate IDs** |
+| `multi` | *More than one bubble marked* (short: *Multiple marks*) | *Multiple marks: AB* (or *position 3* in a roll number grid) | **Multiple marks** |
+| `unread` | *Barcode or QR code not read* (short: *Code not read*) | *Code not read* | **Codes not read** |
+| `incomplete` | *Blank position inside an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* | **Incomplete IDs** |
+| `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
+| `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
+| `icr_low` | *Handwriting unclear* (short: *Unclear handwriting*) | *Handwriting unclear* | **Unclear handwriting** |
+| `low_conf` | *Unclear mark (light or partly filled)* (short: *Unclear mark*) | *Unclear mark* | **Unclear marks** |
+
+The rows are in the order the Results screen ranks them, most important first.
+
+### When each flag is raised and how to fix it {#reference-issue-fixes}
+<!-- keywords: why flagged, how to fix flag, cause of flag, fix multiple marks, fix duplicate -->
+
+| Code | When it is raised | How to fix |
+|---|---|---|
+| `no_markers` | The four corner markers could not be found on the scan (status *Error*). | Rescan, or type the values by hand and verify. See [Corner markers not found](guide:troubleshooting-markers). |
+| `unreadable` | The file could not be opened as an image (status *Error*). | Check, re-copy or rescan the file. |
+| `duplicate` | The same value in a **Student ID** field on two or more sheets (up to three other files are named). Values with `?` or `*` are not compared. Verified sheets are not flagged. | Correct the misread ID (both flags then go), or verify both sheets if it is genuine. |
+| `multi` | Two or more bubbles marked in an answer that allows one (**Several marks allowed** off). In a roll number or name grid, a column with two marks. | Click the right bubble, or type the right value. If several marks are allowed on purpose, turn on **Several marks allowed** in the template. |
+| `unread` | A barcode or QR code could not be read and the zone has **Flag sheets where the code cannot be read** on (the default). | Type the code; improve the zone or the scan quality for future batches. See [A barcode or QR code is not read](guide:troubleshooting-barcode). |
+| `incomplete` | A roll number, date or numeric answer grid has an empty column between filled ones (shown as `?`). | Type the full value from the scan. |
+| `invalid` | A combined value does not match the field's **Expected format (optional)**. | Correct the value, or fix the expected format in the template. |
+| `blank` | A field with **Flag when left blank** has nothing marked, or an ICR box with **Flag when left blank** is empty. | Fill it in from the scan, or verify if it really is empty. |
+| `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline readers flag anything under 90% sure), or Gemini marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
+| `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). Not raised together with *Multiple marks* on the same answer. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
+
+The **Edited** filter is not a flag: it lists sheets a reviewer corrected or verified.
+
+Correcting a field removes that field's flags; verifying a sheet removes all of them. Duplicate IDs are checked again across the whole batch after every change.
+
+## Field types and their values {#reference-field-kinds}
+<!-- keywords: field types, kinds, questions, true false, integer, matrix, numeric, roll id, name grid, date, single choice, custom grid -->
+
+The **Type** of a bubble field decides its default options, its direction, its role and whether its answers are combined into one value. All of these can be changed after choosing the type.
+
+| Type | Drawer tool | Default options | Each answer is a | Used as | Value written |
+|---|---|---|---|---|---|
+| **Questions** | Questions | A B C D | Row (options across) | Question | One column per question: `B`, blank, or `AB` for a double mark. |
+| **True / False** | True / False | T F | Row | Question | `T`, `F` or blank. |
+| **Integer (0-9 per question)** | | 0 to 9 | Row | Question | One digit per question. |
+| **Matrix match** | Matrix | P Q R S T, several marks allowed | Row | Question | The marked options in order: `PR`. |
+| **Numeric answer** | Numeric | 0 to 9 in each column | Column (options down) | Question | One number, columns combined: `125`, or `12.5` with a decimal point. |
+| **Roll / ID number** | Roll / ID | 0 to 9 in each column | Column | Student ID | One number, columns combined: `21045789`. |
+| **Name grid** | Name grid | A to Z in each column | Column | Information | One name, columns combined; empty columns become spaces: `ASHA RAO`. |
+| **Date** | Date | Digits per column (format DDMMYYYY, DDMMYY, MMDDYYYY or YYYYMMDD) | Column | Information | Digits combined, no separators: `03102026`. |
+| **Single choice** | Choice | A B C D | Row | Information | The option chosen. Can be combined into one value (a paper type `BB`). |
+| **Custom grid** | | A B C D | Row | Information | One column per answer. |
+
+### How values are written {#reference-value-format}
+<!-- keywords: value format, question mark, asterisk, star, blank value, joined, combined, decimal point, spaces -->
+
+- **Blank** answer: an empty value.
+- **One answer**: the option as printed in **Values** (`B`, `T`, `7`).
+- **Several marks** (allowed or not): the marked options in printed order, no separator (`AC`). On a field that allows one answer, this is flagged *Multiple marks*.
+- **Combined fields** (roll number, name, date, numeric answer, a combined paper type) give one value, one character per column:
+  - an empty column between filled ones becomes `?` (a space in a name grid), flagged *Incomplete* on digit grids,
+  - a column with two marks becomes `*`, flagged *Multiple marks*,
+  - empty columns at the start or end are left out,
+  - a numeric answer can include a decimal point at a set column (**Digits before the point** in the drawer: "3 = the point is printed after the third column. Leave blank for a whole number."),
+  - name grids: repeated spaces become one, and spaces at the ends are removed.
+- **Barcode / QR code**: the decoded text; blank when not read.
+- **ICR boxes**: the characters read; an empty box between filled ones becomes `?` for digits (a space for letters).
+- **Handwriting**: the text read, one column per value.
+- **Image crop**: the path of the saved picture, for example `zone_images/Photo/000001_scan_0001.jpg`.
+
+All values are kept as text in every file, so leading zeros (`00457`) are never lost.
+
+### Roles (Used as) {#reference-roles}
+<!-- keywords: role, used as, question, student id, answer-key set, information -->
+
+| Role | Used for |
+|---|---|
+| **Question** | Scored when grading. |
+| **Student ID** | Searched in Results, checked for duplicates, and shown as a student column in grading. |
+| **Answer-key set** | Tells grading which answer key to use for the sheet (paper type, set, booklet code). |
+| **Information** | Copied to the results (gender, class, stream, name …), not scored. |
+
+### Zone kinds {#reference-zone-kinds}
+<!-- keywords: zones, barcode zone, qr zone, icr boxes, handwriting zone, image crop -->
+
+| Zone | Reads | Notes |
+|---|---|---|
+| **Barcode** | Code 128, Code 39, EAN, UPC, ITF, Codabar, Data Matrix, PDF417, Aztec and more (**Barcode type**, default *Any common barcode*). | Flags *Code not read* unless **Flag sheets where the code cannot be read** is off. |
+| **QR code** | QR codes. | Same flag option as barcodes. |
+| **ICR boxes** | One handwritten character per box: **Digits 0-9**, **Capital letters** or **Letters and digits**. | Read offline, very fast. |
+| **Handwriting** | Free handwriting, read **Gemini (most accurate)** or **Offline**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | Gemini can return several values from one box; offline reading gives one value per box, so draw one zone for each value. |
+| **Image crop** | Nothing: the area is saved as a picture for every sheet (a photo, a signature). | Saved in the `zone_images` folder of the results folder. |
+
+Zones are cut from the original scan, so they may lie outside the marker frame, up to half a page beyond it on each side.
+
+## Output files {#reference-output-files}
+<!-- keywords: output files, result files, what files, csv, xlsx, accdb, pdf, files in results folder -->
+
+Everything is written into the results folder. Files are named after the folder: a folder `Exam-Oct` gives `Exam-Oct.csv`, `Exam-Oct.xlsx` and so on. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
+
+| File | Made by | When |
+|---|---|---|
+| `<folder>.csv` | Processing, **Save result files** | Always. |
+| `<folder>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
+| `<folder>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
+| `<folder>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
+| `<folder> - 25 selected - 2026-10-04 14.05.31.csv` and `.xlsx` | **Export selected** on the Results screen | Each time you use it; never overwrites a file. |
+| `<folder>_Results.xlsx` | Grading | When **Excel results** is ticked (on by default). |
+| `<folder>_Results.csv` | Grading | When **CSV** is ticked in the grading files. |
+| `<folder>_Analysis.pdf` | Grading | When **Analysis PDF** is ticked (on by default). |
+| `<folder>_Student_Reports.pdf` | Grading | When **Student report cards (PDF)** is ticked. |
+| `zone_images\<zone>\…jpg` | Processing | When the template has image crop zones. |
+| `.crator\` | Processing, review, grading | Always: the run record (see below). |
+| `.crator.prev\` | Processing | After processing again into the same folder: the previous run record. |
+
+Grading files go to the folder chosen in **Save files in** on the Evaluate screen (the results folder unless you choose another); they are still named after the results folder. See [Save files in](guide:evaluate-results-folder) and [Grading files](guide:evaluate-files).
+
+### Columns of the result files {#reference-result-columns}
+<!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order -->
+
+The CSV, Excel and Access files have the same columns, rows and values:
+
+| Column | Content |
+|---|---|
+| `File` | The scan's file name. |
+| *Template columns* | Every column of the template, in template order (questions, ID, name, set, barcodes, handwriting …). |
+| `Status` | `OK`, `Needs review` or `Error`. |
+| `Review Notes` | Every flag (*Q12: Multiple marks: AB*), then *Edited: Q12, Roll_No* for corrected columns, then *Verified by reviewer*, separated by `;`. |
+| `Folder` | The name of the sub-folder the scan was in. |
+| `File Path` | The full path of the scan. |
+
+Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
+
+- **CSV**: UTF-8 with a byte order mark (so Excel shows names in any language correctly), every value in quotes.
+- **Excel**: a *Results* sheet (header row and file column frozen, filter buttons on the header, every value stored as text) and a *Run info* sheet: *Template*, *Input folder*, *Output folder*, *Started*, *Sheets*, *OK*, *Needs review*, *Errors* and *Processing speed (sheets/min)*.
+- **Access**: one table named `FRMDATA`, every column a long text. A column name Access does not allow is adjusted.
+
+### Excel colours {#reference-excel-colours}
+<!-- keywords: excel colours, yellow cells, amber cells, red cells, blue cells, highlighted cells -->
+
+In the *Results* sheet of `<folder>.xlsx`:
+
+| Colour | Meaning |
+|---|---|
+| Light yellow | A value with a flag, or the `Status` of a sheet that needs review. |
+| Light red | A flagged value or the `Status` on a sheet with an error. |
+| Light blue | A value a reviewer corrected. |
+
+### Export selected files {#reference-selected-files}
+<!-- keywords: export selected, selected sheets file, subset export -->
+
+Same columns as the full result files, only the selected sheets, in batch order. The *Run info* sheet adds *Selection* (*25 of 1,289 sheets*) and *Exported* (date and time).
+
+### Grading workbook {#reference-grading-workbook}
+<!-- keywords: results workbook, grading excel, rank, responses sheet, question analysis, summary sheet, answer key sheet, settings sheet -->
+
+`<folder>_Results.xlsx` has six sheets:
+
+| Sheet | Content |
+|---|---|
+| **Results** | One row per student, ranked: *Rank* (with the group and *Group Rank* when ranking by group), the student columns, *File*, *Set*, *Correct*, *Wrong* and *Blank* (with several sections: *Correct*, *Wrong*, *Blank* and *Marks* for each section, under the section's name), *Total*, *Max*, *Percent*, *Percentile*, *Grade* (when grades are set), *Result* (Pass/Fail, when a pass mark is set) and *Flags*. |
+| **Responses** | Every answer of every student, coloured: green correct, red wrong, grey blank, amber multiple marks, blue partial or bonus, white *Not scored*. A legend sits on the first row. |
+| **Question Analysis** | Per question: *Question*, *Section*, *Key*, *Max*, *Difficulty (p)*, *Discrimination (D)*, *Point-biserial*, *Upper 27% p*, *Lower 27% p*, the share choosing each option (the key highlighted), *Blank %*, *Multi %* and *Flags*. |
+| **Summary** | Sheet counts, score statistics (mean, median, standard deviation, quartiles …), pass/fail, reliability (KR-20, Cronbach's alpha), grade distribution, sections and percentage bands, plus notes from grading. |
+| **Answer Key** | Each question's answer per set, its section, marks and any bonus, drop or weight. |
+| **Settings** | The marking scheme in words. |
+
+**Flags** in the Results sheet: *OMR review pending* (the sheet still needed review), *Absent / unreadable*, *Unknown or unkeyed set (not scored)*, *Set unreadable or not marked (default set used)*, *Grace marks*.
+
+**Question flags** in Question Analysis: *Too easy (p > 0.90)*, *Too hard (p < 0.30)*, *Low discrimination (D < 0.20)*, *Negative discrimination*, *Possible miskey*, *Distractor chosen by < 5%*, *Dropped*, *Bonus*, *No answer key*. The statistical ones need at least 10 graded students.
+
+### Grading CSV {#reference-grading-csv}
+<!-- keywords: grading csv, results csv columns -->
+
+`<folder>_Results.csv` has one row per student, ranked, with the columns *Rank*, (*Group*, *Group Rank* when ranking by group), the student columns, *File*, *Set*, one *Marks* column per section (named after it, for example *Section A Marks*), *Correct*, *Wrong*, *Blank*, *Total*, *Max*, *Percent*, *Percentile*, *Grade*, *Result* and *Flags*.
+
+### Report PDFs {#reference-report-pdfs}
+<!-- keywords: analysis pdf, report cards, student reports, pdf report -->
+
+- **Analysis PDF** (`<folder>_Analysis.pdf`, A4): a cover with key figures, the score distribution and *At a glance* notes; percentage bands and grades with test statistics and reliability (KR-20 and Cronbach's alpha); section performance; the merit list (top 25); questions to review; item analysis (difficulty against discrimination, with a table); answer-choice charts per question; the marking scheme with the notes from grading; and the full results table.
+- **Student report cards** (`<folder>_Student_Reports.pdf`): a report card for each ranked student, in rank order (absent students and students with an unknown set get none).
+
+> [!NOTE]
+> The PDFs use a standard Western font. Names written in other scripts (Devanagari, for example) may show as boxes in the PDFs; the Excel and CSV files keep them correctly.
+
+## The .crator folder (run record) {#reference-run-record}
+<!-- keywords: .crator, crator folder, hidden folder, run record, what is crator folder, can i delete -->
+
+Every results folder contains a `.crator` folder. It holds everything CRATOR needs to show the batch in Results, keep your corrections, rewrite the result files, read handwriting later and grade. The CSV and Excel files are always rebuilt from it.
+
+> [!WARNING]
+> Keep `.crator` next to the result files. Without it the CSV and Excel files stay as plain files, but the batch can no longer be opened in Results, corrected, graded or have its handwriting read.
+
+### What each file is {#reference-run-record-files}
+<!-- keywords: run.json, sheets.jsonl, edits.json, audit.jsonl, handwriting.jsonl, evaluation.json, counts.json -->
+
+| File | What it holds |
+|---|---|
+| `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed. |
+| `sheets.jsonl` | What was read from every sheet: values, flags, how sure each bubble was, and how the scan lines up with the template. Never changed after processing. |
+| `template\` | A copy of the template exactly as it was used, with its marker image and reference picture. Results, handwriting reading and grading all use this copy. |
+| `counts.json` | The current OK / review / error counts, for the results list and the sidebar badge. Rebuilt automatically. |
+| `edits.json` | Reviewer corrections and verified marks. |
+| `audit.jsonl` | The history of every correction and verification: when, which sheet, which column, from what, to what. |
+| `handwriting.jsonl` | The handwriting values read, which boxes were unclear, and which sheets failed. |
+| `handwriting.checkpoint.jsonl` | Progress of handwriting reading, so a retry or **Continue reading handwriting** only reads the sheets not done yet (also after a reading was stopped). |
+| `handwriting_template\` | The copy of the template the handwriting reader used (after a reading started from Results). |
+| `handwriting.log` | What happened during the last handwriting reading started from Results. |
+| `evaluation.json` | The grading settings: answer keys, marking, grades, ranking. |
+| `evaluation_result.json` | The full result of the last grading (the dashboard and student list on the Evaluate screen). |
+| `evaluation_summary.json` | A short record of the last grading: when, the summary figures, the files written, the folder they were saved in and any notes. |
+
+### What is safe to move, copy or delete {#reference-run-record-safe}
+<!-- keywords: move results, copy results, delete files, safe to delete, another computer, backup -->
+
+| You want to | What happens |
+|---|---|
+| **Move or copy the whole results folder** (with `.crator`), for example to a backup drive or another computer | Safe. Open it there with **Open results folder**. Values, corrections and grading come along. The scans are shown only if they are still at the same place (on another computer, the same drive and folder path). |
+| **Move, rename or delete the scans** after processing | The results, corrections and grading still work, but the viewer says *The scan could not be shown*, and **Read handwriting** cannot run (it needs the original scans folder). Keep the scans where they were until you are done reviewing. |
+| **Delete the CSV, Excel or Access files** | Safe: click **Save result files** in Results to write them again. |
+| **Delete grading files** (`_Results.xlsx`, PDFs) | Safe: grade again to write them. |
+| **Delete `.crator.prev`** | Safe: it is only the backup of the run before the last re-run. |
+| **Delete a `.crator.new` folder** | Only appears while a batch is being processed into the folder. If one is left after a crash, it is safe to delete when nothing is processing. |
+| **Delete `audit.jsonl`** | CRATOR keeps working; only the history of changes is lost. |
+| **Delete `edits.json`** | Every correction and verified mark is lost. |
+| **Delete `evaluation.json`** | The grading settings (answer keys) are lost. |
+| **Delete `.crator`** | The batch can no longer be opened in Results (see the warning above). |
+| **Edit files inside `.crator` by hand** | Not supported. |
+
+## Supported scans {#reference-scans}
+<!-- keywords: supported formats, file types, jpg, png, tiff, bmp, webp, pdf, dpi, resolution, scan size -->
+
+### Scans for processing {#reference-scans-batch}
+<!-- keywords: batch formats, processing formats, sub-folders, multi-page tiff, pdf not supported -->
+
+- **Formats**: JPG/JPEG, PNG, TIFF, BMP and WEBP. Colour or grey; sheets are read in grey.
+- **One sheet per file.** A multi-page TIFF is read as its first page only. PDF files are not processed: save the pages as images first.
+- **Sub-folders** are included. Files are processed folder by folder, in name order; the `Folder` column of the results says which sub-folder a sheet came from.
+- **Skipped**: other file types, files named `omr_marker.jpg`, Mac system files and folders (such as `._` files, `.DS_Store` and `__MACOSX`) and `.crator` folders.
+- **Resolution**: 150-300 dpi works best. Higher resolutions work but are slower to open; **Tools > Compress scans to JPG** makes compact copies.
+- **Results folder**: must not be the scans folder or inside it. On Windows its path must be under 180 characters.
+
+### Files for drawing a template {#reference-scans-drawer}
+<!-- keywords: upload sheet, drawer formats, pdf template, 80 MB, megapixels -->
+
+- **Formats**: JPG, PNG, TIFF, BMP, WEBP or PDF (PDF pages are rendered at 200 dpi). Multi-page files show a page picker.
+- **Limits**: 80 MB per file, 80 megapixels per page.
+- A blank or a filled sheet both work; 150-300 dpi works best.
+
+## Limits and defaults at a glance {#reference-limits}
+<!-- keywords: limits, defaults, maximum, how many, numbers -->
+
+| Item | Value |
+|---|---|
+| Batches in the results list | 60 most recent |
+| Sheets shown in the Results table at once | 400 (bulk actions can cover all matching sheets) |
+| Typed value saves itself after | 0.5 seconds |
+| **Undo** button after a bulk action | About 7 seconds; the last 20 bulk actions are remembered until CRATOR closes |
+| **Unclear-mark sensitivity** | Default 8 (0 to 40) |
+| Offline handwriting and ICR: flagged below | 90% sure of a character |
+| **Gemini requests at once** | Default 8 (1 to 16) |
+| **Test on samples** | 1 to 12 sheets |
+| Template upload | 80 MB, 80 megapixels per page |
+| Zones outside the marker frame | Up to half a page on each side |
+| Result files by default | CSV and Excel (Access off) |
+| Grading files by default | Excel results and Analysis PDF |
+| Default results folder | Downloads > CRATOR Results > (scans folder name) |

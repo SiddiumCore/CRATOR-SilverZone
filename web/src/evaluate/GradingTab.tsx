@@ -1,9 +1,12 @@
+import { useRef } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash, X } from "@phosphor-icons/react";
 import type { EvalConfig, EvalContext } from "../api/evaluate";
 import { Button, DefaultsButton, Field, IconButton, Panel, Segmented, Switch } from "../ui";
 import { evalDefaults, sameValue, useRestoreEvalDefaults } from "./defaults";
 import { DecimalInput } from "./MarkingTab";
 import { GRADE_PRESETS, RANK_METHODS, TIE_BREAKS } from "./model";
+
+type GradeBand = EvalConfig["grading"]["bands"][number];
 
 type Update = (fn: (config: EvalConfig) => EvalConfig) => void;
 
@@ -16,6 +19,23 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 	const method = RANK_METHODS.find((item) => item.value === ranking.method) ?? RANK_METHODS[0];
 	const defaults = evalDefaults(context);
 	const restore = useRestoreEvalDefaults(config, update);
+	// The new grade's label field takes focus once it is on screen.
+	const focusBand = useRef<GradeBand | null>(null);
+	// Also under an empty list: the first grade can be added without a preset.
+	const addGrade = (
+		<Button
+			size="sm"
+			variant="ghost"
+			icon={<Plus size={14} />}
+			onClick={() => {
+				const next = addBand(bands);
+				focusBand.current = next.find((band) => !bands.includes(band)) ?? null;
+				setBands(next);
+			}}
+		>
+			Add grade
+		</Button>
+	);
 
 	return (
 		<div className="eval-columns">
@@ -49,7 +69,18 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 								const upper = index === 0 ? 100 : bands[index - 1].min;
 								return (
 									<div key={index} className="band-row">
-										<input className="input" value={band.grade} aria-label="Grade label" onChange={(event) => setBands(bands.map((item, i) => (i === index ? { ...item, grade: event.target.value } : item)))} />
+										<input
+											className="input"
+											ref={(node) => {
+												if (node && focusBand.current === band) {
+													focusBand.current = null;
+													node.focus();
+													node.select();
+												}
+											}}
+											value={band.grade}
+											aria-label="Grade label"
+											onChange={(event) => setBands(bands.map((item, i) => (i === index ? { ...item, grade: event.target.value } : item)))} />
 										<span className="row" style={{ gap: 6 }}>
 											<DecimalInput value={band.min} min={0} max={100} ariaLabel="Minimum percentage" onChange={(value) => setBands(bands.map((item, i) => (i === index ? { ...item, min: Math.max(0, Math.min(100, value ?? 0)) } : item)))} />
 											<span className="muted small">%</span>
@@ -61,14 +92,13 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 									</div>
 								);
 							})}
-							<div>
-								<Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setBands(addBand(bands))}>
-									Add grade
-								</Button>
-							</div>
+							<div>{addGrade}</div>
 						</div>
 					) : (
-						<p className="small muted">No grades. Pick a preset above or add your own.</p>
+						<div className="col gap-2">
+							<p className="small muted">No grades. Pick a preset above or add your own.</p>
+							<div>{addGrade}</div>
+						</div>
 					)}
 				</Panel>
 

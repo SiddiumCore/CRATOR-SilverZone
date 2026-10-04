@@ -3,6 +3,7 @@ import {
 	ArrowLineDown,
 	ArrowLineUp,
 	ArrowsHorizontal,
+	ArrowsInCardinal,
 	ArrowsOutLineHorizontal,
 	ArrowsOutLineVertical,
 	ArrowsVertical,
@@ -31,7 +32,7 @@ import { BubbleCheck, Button, DefaultsButton, IconButton, Segmented, Spinner, Sw
 import { LayerRow } from "../ui/workspace";
 import { elementName, TypeIcon, typeLabel } from "./catalog";
 import { ChipsField, ColorField, insertAtCaret, NumField, Row, Section, SelectInput, StepperField, Tabs, TextArea, TextInput } from "./controls";
-import { bool, BUBBLE_TYPES, isLocked, list, markersAreDefault, MCQ_TYPES, num, pageIsDefault, prop, serialText, sourceOf, str, themeIsDefault } from "./model";
+import { bool, BUBBLE_TYPES, isLocked, list, MARKER_MIN, markersAreDefault, MCQ_TYPES, num, pageIsDefault, prop, serialText, sourceOf, str, themeIsDefault } from "./model";
 import { refreshAsset, useAsset } from "./SheetArt";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 
@@ -65,6 +66,7 @@ const FONTS = [
 	{ value: "Times-Roman", label: "Times (serif)" },
 	{ value: "Courier", label: "Courier (monospace)" },
 ];
+const PAPER_LIMITS = { min: "At least 50 mm", max: "At most 1200 mm" };
 
 export function tabsFor(type: ElementType): ElementTab[] {
 	if (["text", "instructions", "image", "line", "box"].includes(type)) return ["content", "layout"];
@@ -93,6 +95,9 @@ export function ElementInspector({
 	keptText,
 	knownColumns,
 	focus,
+	outside = false,
+	onMoveInside,
+	keptInside = false,
 }: {
 	el: DesignElement;
 	schema: DesignSchema;
@@ -112,6 +117,11 @@ export function ElementInspector({
 	keptText: string;
 	knownColumns: string[];
 	focus: { id: string; nonce: number } | null;
+	/** The element sits outside the area its kind may use, or on a marker's clear square. */
+	outside?: boolean;
+	onMoveInside?: () => void;
+	/** A typed position or size was just kept inside the corner markers. */
+	keptInside?: boolean;
 }) {
 	const tabs = tabsFor(el.type);
 	const active = tabs.includes(tab) ? tab : "content";
@@ -119,6 +129,7 @@ export function ElementInspector({
 	const warnings = issues.filter((item) => item.level === "warning");
 	const locked = isLocked(el);
 	const name = elementName(el, schema);
+	const fix = outside && onMoveInside ? <MoveInsideButton locked={locked} onClick={onMoveInside} /> : null;
 	return (
 		<div className="dz-inspector-body">
 			<div className="dz-el-head">
@@ -136,7 +147,7 @@ export function ElementInspector({
 				<DefaultsButton isDefault={isDefault} onClick={onDefaults} what={`this element's style and options (${keptText.replace(/\.$/, "").toLowerCase()})`} />
 			</div>
 			{locked && <LockedNote onUnlock={onToggleLock} />}
-			{(errors.length > 0 || warnings.length > 0) && (
+			{(errors.length > 0 || warnings.length > 0 || fix) && (
 				<ul className="dz-el-issues">
 					{[...errors, ...warnings].slice(0, 4).map((item, index) => (
 						<li key={index} className={item.level}>
@@ -145,6 +156,7 @@ export function ElementInspector({
 						</li>
 					))}
 					{errors.length + warnings.length > 4 && <li className="more">+{errors.length + warnings.length - 4} more in Issues</li>}
+					{fix && <li className="fix">{fix}</li>}
 				</ul>
 			)}
 			<div className="dz-el-tabs">
@@ -152,7 +164,7 @@ export function ElementInspector({
 			</div>
 			<div className="dz-tab-panel" role="tabpanel" key={`${el.id}-${active}`}>
 				{active === "content" && <ContentTab el={el} schema={schema} onChange={onChange} knownColumns={knownColumns} focus={focus} />}
-				{active === "layout" && <LayoutTab el={el} schema={schema} onChange={onChange} layoutEl={layoutEl} />}
+				{active === "layout" && <LayoutTab el={el} schema={schema} onChange={onChange} layoutEl={layoutEl} keptInside={keptInside} />}
 				{active === "data" && <DataTab el={el} schema={schema} onChange={onChange} layoutEl={layoutEl} knownColumns={knownColumns} focus={focus} />}
 			</div>
 			<div className="dz-actions">
@@ -179,6 +191,17 @@ export function ElementInspector({
 }
 
 // --------------------------------------------------------------- shared
+
+const MOVE_INSIDE_TIP = "Moves it the shortest way back in: bubbles, codes and read boxes inside the dashed frame, anything else inside the markers' outer edges, clear of the marker squares.";
+
+/** One-click fix for an element outside the corner markers' area (inspector and Issues). */
+function MoveInsideButton({ locked, onClick, label = "Move inside the markers", tipDesc = MOVE_INSIDE_TIP }: { locked: boolean; onClick: () => void; label?: string; tipDesc?: string }) {
+	return (
+		<Button size="sm" icon={<ArrowsInCardinal size={14} />} onClick={onClick} disabled={locked} data-tip={locked ? "Unlock to move" : label} data-tip-desc={locked ? "Locked elements stay where they are." : tipDesc}>
+			{label}
+		</Button>
+	);
+}
 
 function useFocusRequest(focus: { id: string; nonce: number } | null, el: DesignElement) {
 	const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
@@ -215,8 +238,22 @@ function Count({ el, schema, field, label, min = 1, max = 2000, onChange, help }
 	);
 }
 
-function Mm({ el, schema, field, label, onChange, min = 0, max = 2000, step = 0.5, unit = "mm", fallback = 0, decimals = 2, disabled }: { el: DesignElement; schema: DesignSchema; field: string; label: string; onChange: Change; min?: number; max?: number; step?: number; unit?: string; fallback?: number; decimals?: number; disabled?: boolean }) {
-	return <NumField label={label} value={num(el, schema, field, fallback)} onCommit={(value, session) => onChange({ [field]: value }, session ?? `${el.id}:${field}`)} min={min} max={max} step={step} unit={unit} decimals={decimals} ariaLabel={label} disabled={disabled} />;
+function Mm({ el, schema, field, label, onChange, min = 0, max = 2000, step = 0.5, unit = "mm", fallback = 0, decimals = 2, disabled, ariaLabel }: { el: DesignElement; schema: DesignSchema; field: string; label: string; onChange: Change; min?: number; max?: number; step?: number; unit?: string; fallback?: number; decimals?: number; disabled?: boolean; ariaLabel?: string }) {
+	return (
+		<NumField
+			label={label}
+			value={num(el, schema, field, fallback)}
+			onCommit={(value, session) => onChange({ [field]: value }, session ?? `${el.id}:${field}`)}
+			min={min}
+			max={max}
+			step={step}
+			unit={unit}
+			decimals={decimals}
+			ariaLabel={ariaLabel ?? label}
+			disabled={disabled}
+			limitNote={{ min: `At least ${min} ${unit}`.trim(), max: `At most ${max} ${unit}`.trim() }}
+		/>
+	);
 }
 
 function ColumnSuggestions({ id, columns }: { id: string; columns: string[] }) {
@@ -524,7 +561,7 @@ function ContentTab({ el, schema, onChange, knownColumns, focus }: { el: DesignE
 					</Row>
 				</Section>
 				<Section title="Style">
-					<Mm el={el} schema={schema} field="fontSize" label="Size" unit="pt" min={2} max={60} step={0.5} onChange={onChange} />
+					<Mm el={el} schema={schema} field="fontSize" label="Size" ariaLabel="Font size" unit="pt" min={2} max={60} step={0.5} onChange={onChange} />
 					<div className="dz-toggles">
 						<Toggle el={el} schema={schema} field="bullets" label="Bullets" onChange={onChange} />
 						<Toggle el={el} schema={schema} field="markingGuide" label="Correct / wrong marking guide" onChange={onChange} />
@@ -610,7 +647,7 @@ function TextContent({ el, schema, onChange, knownColumns, textRef }: { el: Desi
 			</Section>
 			<Section title="Style">
 				<div className="grid-2">
-					<Mm el={el} schema={schema} field="fontSize" label="Size" unit="pt" min={2} max={120} step={0.5} onChange={onChange} />
+					<Mm el={el} schema={schema} field="fontSize" label="Size" ariaLabel="Font size" unit="pt" min={2} max={120} step={0.5} onChange={onChange} />
 					<div className="dz-style-toggles">
 						<IconButton label="Bold" size="sm" active={bool(el, schema, "bold")} onClick={() => onChange({ bold: !bool(el, schema, "bold") })} aria-pressed={bool(el, schema, "bold")}>
 							<TextB size={15} weight="bold" />
@@ -709,7 +746,7 @@ function ImageContent({ el, schema, onChange }: { el: DesignElement; schema: Des
 					</Button>
 				)}
 			</div>
-			<p className="dz-note">PNG, JPG or WEBP up to 12 MB. A transparent PNG prints best. Without an image, a dashed “LOGO” placeholder shows here but nothing prints.</p>
+			<p className="dz-note">PNG, JPG or WEBP up to 12 MB. A transparent PNG prints best. Without an image, a dashed “LOGO” box marks the place while editing; nothing prints there (the exact preview and PDFs leave it empty).</p>
 		</Section>
 	);
 }
@@ -774,11 +811,17 @@ export function SourceEditor({ source, onChange, knownColumns, id }: { source: C
 
 // --------------------------------------------------------------- layout
 
-function LayoutTab({ el, schema, onChange, layoutEl }: { el: DesignElement; schema: DesignSchema; onChange: Change; layoutEl: LayoutElement | undefined }) {
+function LayoutTab({ el, schema, onChange, layoutEl, keptInside = false }: { el: DesignElement; schema: DesignSchema; onChange: Change; layoutEl: LayoutElement | undefined; keptInside?: boolean }) {
 	const type = el.type;
 	const bounds = layoutEl?.bounds;
 	const locked = isLocked(el);
 	const lockedNote = <p className="dz-note">Locked: unlock (Ctrl+/) to move or resize it.</p>;
+	const reads = Boolean(layoutEl && (layoutEl.bubbles.length || layoutEl.zones.length));
+	const keptNote = (
+		<p className="dz-note dz-kept-note" role="status">
+			<ArrowsInCardinal size={13} /> Kept inside the corner markers{reads ? ": what the scanner reads stays inside the dashed frame." : "."}
+		</p>
+	);
 	const position =
 		type === "line" ? (
 			<Section title="Ends">
@@ -790,6 +833,8 @@ function LayoutTab({ el, schema, onChange, layoutEl }: { el: DesignElement; sche
 				</div>
 				{locked ? (
 					lockedNote
+				) : keptInside ? (
+					keptNote
 				) : (
 					<p className="dz-note">
 						Length {(Math.hypot(num(el, schema, "x2", el.x + 60) - el.x, num(el, schema, "y2", el.y) - el.y)).toFixed(1)} mm · drag an end on the page, hold Shift to keep it straight.
@@ -809,7 +854,7 @@ function LayoutTab({ el, schema, onChange, layoutEl }: { el: DesignElement; sche
 					)}
 					{type === "qr" && <Mm el={el} schema={schema} field="size" label="Size" onChange={onChange} min={5} max={200} fallback={20} disabled={locked} />}
 				</div>
-				{locked ? lockedNote : <p className="dz-note">Arrow keys nudge 0.5 mm, Shift + arrow 5 mm. Hold Ctrl while dragging to place freely.</p>}
+				{locked ? lockedNote : keptInside ? keptNote : <p className="dz-note">Arrow keys nudge 0.5 mm, Shift + arrow 5 mm. Hold Ctrl while dragging to place freely. Elements stay inside the corner markers.</p>}
 			</Section>
 		);
 
@@ -817,14 +862,16 @@ function LayoutTab({ el, schema, onChange, layoutEl }: { el: DesignElement; sche
 		<>
 			{position}
 			{BUBBLE_TYPES.includes(type) && (
-				<Section title="Bubbles" aside={<span className="xsmall muted">spacing ≥ bubble + 1.5 mm</span>}>
+				<Section title="Bubbles" aside={<span className="xsmall muted">spacing ≥ bubble + 1 mm</span>}>
 					<div className="grid-2">
-						<Mm el={el} schema={schema} field="bubble" label="⌀" onChange={onChange} min={1} max={40} step={0.1} fallback={5} />
-						<Mm el={el} schema={schema} field="pitch" label="↔" onChange={onChange} min={1} max={40} step={0.1} fallback={7} />
-						<Mm el={el} schema={schema} field="row" label="↕" onChange={onChange} min={1} max={40} step={0.1} fallback={7} />
-						{(MCQ_TYPES.includes(type) || type === "matrix" || type === "numeric") && <Mm el={el} schema={schema} field="blockGap" label="Gap" onChange={onChange} min={0} max={200} fallback={6} />}
+						<Mm el={el} schema={schema} field="bubble" label="⌀" ariaLabel="Bubble diameter" onChange={onChange} min={1} max={40} step={0.1} fallback={5} />
+						<Mm el={el} schema={schema} field="pitch" label="↔" ariaLabel="Spacing across" onChange={onChange} min={1} max={40} step={0.1} fallback={7} />
+						<Mm el={el} schema={schema} field="row" label="↕" ariaLabel="Spacing down" onChange={onChange} min={1} max={40} step={0.1} fallback={7} />
+						{(MCQ_TYPES.includes(type) || type === "matrix" || type === "numeric") && <Mm el={el} schema={schema} field="blockGap" label="Gap" ariaLabel="Gap between blocks" onChange={onChange} min={0} max={200} fallback={6} />}
 					</div>
-					<p className="dz-note">⌀ bubble diameter · ↔ spacing across · ↕ spacing down{MCQ_TYPES.includes(type) || type === "matrix" || type === "numeric" ? " · Gap between blocks" : ""}.</p>
+					<p className="dz-note">
+						⌀ bubble diameter · ↔ spacing across · ↕ spacing down{MCQ_TYPES.includes(type) || type === "matrix" || type === "numeric" ? " · Gap between blocks" : ""}. Keep spacing at least bubble + 1 mm; bubble + 1.5 mm is easier to fill.
+					</p>
 				</Section>
 			)}
 			{type === "icr" && (
@@ -1126,6 +1173,7 @@ export function PageSettings({
 	const sizes = Object.entries(schema.pageSizes);
 	const custom = page.size === "custom";
 	const count = design.elements.length;
+	const markerMin = (schema as DesignSchema & { markerMinSize?: number }).markerMinSize ?? MARKER_MIN;
 	return (
 		<div className="dz-inspector-body">
 			<div className="dz-el-head">
@@ -1168,21 +1216,31 @@ export function PageSettings({
 				</div>
 				{custom && (
 					<div className="grid-2">
-						<NumField label="W" value={Number(page.width) || 210} onCommit={(width, session) => onChange({ page: { ...page, width } }, session ?? "page:w")} min={50} max={1200} ariaLabel="Paper width" />
-						<NumField label="H" value={Number(page.height) || 297} onCommit={(height, session) => onChange({ page: { ...page, height } }, session ?? "page:h")} min={50} max={1200} ariaLabel="Paper height" />
+						<NumField label="W" value={Number(page.width) || 210} onCommit={(width, session) => onChange({ page: { ...page, width } }, session ?? "page:w")} min={50} max={1200} ariaLabel="Paper width" limitNote={PAPER_LIMITS} />
+						<NumField label="H" value={Number(page.height) || 297} onCommit={(height, session) => onChange({ page: { ...page, height } }, session ?? "page:h")} min={50} max={1200} ariaLabel="Paper height" limitNote={PAPER_LIMITS} />
 					</div>
 				)}
 				<div className="grid-2">
-					<NumField label="Margin" value={Number(page.margin)} onCommit={(margin, session) => onChange({ page: { ...page, margin } }, session ?? "page:margin")} min={0} max={50} ariaLabel="Printable margin" />
+					<NumField label="Margin" value={Number(page.margin)} onCommit={(margin, session) => onChange({ page: { ...page, margin } }, session ?? "page:margin")} min={0} max={50} ariaLabel="Printable margin" limitNote={{ max: "At most 50 mm" }} />
 				</div>
 				<p className="dz-note">Most printers cannot print the outer 4–6 mm. Elements outside the margin get a warning.</p>
 			</Section>
 			<Section title="Corner markers" aside={<DefaultsButton isDefault={markersAreDefault(design.markers, schema)} onClick={() => onDefaults("markers")} what={`the corner markers (${schema.markers.size} mm, ${schema.markers.inset} mm from the edge)`} />}>
 				<div className="grid-2">
-					<NumField label="Size" value={Number(design.markers.size)} onCommit={(size, session) => onChange({ markers: { ...design.markers, size } }, session ?? "markers:size")} min={4} max={30} ariaLabel="Marker size" />
-					<NumField label="Inset" value={Number(design.markers.inset)} onCommit={(inset, session) => onChange({ markers: { ...design.markers, inset } }, session ?? "markers:inset")} min={0} max={60} ariaLabel="Marker inset" />
+					<NumField
+						label="Size"
+						value={Number(design.markers.size)}
+						onCommit={(size, session) => onChange({ markers: { ...design.markers, size } }, session ?? "markers:size")}
+						min={markerMin}
+						max={30}
+						ariaLabel="Marker size"
+						tip="Marker size"
+						tipDesc={`${markerMin} mm or more: smaller markers are hard to find on scans.`}
+						limitNote={{ min: `At least ${markerMin} mm: smaller markers are hard to find on scans`, max: "At most 30 mm" }}
+					/>
+					<NumField label="Inset" value={Number(design.markers.inset)} onCommit={(inset, session) => onChange({ markers: { ...design.markers, inset } }, session ?? "markers:inset")} min={0} max={60} ariaLabel="Marker inset" limitNote={{ max: "At most 60 mm" }} />
 				</div>
-				<p className="dz-note">The four targets let CRATOR straighten every scan. Bubbles and codes must stay inside the dashed frame between them.</p>
+				<p className="dz-note">The four targets let CRATOR straighten every scan. Elements stay inside them; bubbles, codes and read boxes stay inside the dashed frame between them.</p>
 			</Section>
 			<Section title="Look" aside={<DefaultsButton isDefault={themeIsDefault(design.theme, schema)} onClick={() => onDefaults("theme")} what="the ink, accent, font and bubble letters" />}>
 				<div className="grid-2">
@@ -1273,7 +1331,25 @@ export function LayersList({
 	);
 }
 
-export function IssuesList({ lint, design, schema, onSelect }: { lint: LintItem[]; design: Design; schema: DesignSchema; onSelect: (id: string) => void }) {
+/** Lint messages about where an element sits relative to the page and the corner markers (fixed by "Move inside the markers"). */
+const POSITION_ISSUE = /corner marker|between the four markers|beyond the page edge/i;
+
+export function IssuesList({
+	lint,
+	design,
+	schema,
+	onSelect,
+	outside,
+	onMoveInside,
+}: {
+	lint: LintItem[];
+	design: Design;
+	schema: DesignSchema;
+	onSelect: (id: string) => void;
+	/** Elements outside the area their kind may use (or on a marker's clear square). */
+	outside?: Set<string>;
+	onMoveInside?: (ids: string[]) => void;
+}) {
 	if (!lint.length) {
 		return (
 			<div className="dz-all-clear">
@@ -1288,8 +1364,15 @@ export function IssuesList({ lint, design, schema, onSelect }: { lint: LintItem[
 		["error", lint.filter((item) => item.level === "error")],
 		["warning", lint.filter((item) => item.level === "warning")],
 	];
+	const movable = outside && onMoveInside ? Array.from(outside).filter((id) => names.has(id) && !isLocked(names.get(id))) : [];
 	return (
 		<div className="dz-issues">
+			{onMoveInside && movable.length > 1 && (
+				<div className="dz-issues-fixall">
+					<span>{movable.length} elements are outside the corner markers</span>
+					<MoveInsideButton locked={false} onClick={() => onMoveInside(movable)} label="Move all inside" tipDesc="Moves each of them the shortest way back inside the corner markers. Locked elements stay." />
+				</div>
+			)}
 			{groups.map(([level, items]) =>
 				items.length ? (
 					<div key={level} className="col" style={{ gap: 6 }}>
@@ -1311,8 +1394,9 @@ export function IssuesList({ lint, design, schema, onSelect }: { lint: LintItem[
 										)}
 									</>
 								);
+								const fixable = Boolean(el && onMoveInside && outside?.has(el.id) && POSITION_ISSUE.test(item.message));
 								return (
-									<li key={index}>
+									<li key={index} className={fixable ? "has-fix" : undefined}>
 										{el ? (
 											<button type="button" className={`dz-issue-item ${level}`} onClick={() => onSelect(el.id)}>
 												{content}
@@ -1320,6 +1404,7 @@ export function IssuesList({ lint, design, schema, onSelect }: { lint: LintItem[
 										) : (
 											<div className={`dz-issue-item ${level} static`}>{content}</div>
 										)}
+										{fixable && el && <MoveInsideButton locked={isLocked(el)} onClick={() => onMoveInside?.([el.id])} />}
 									</li>
 								);
 							})}

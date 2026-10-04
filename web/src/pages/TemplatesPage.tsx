@@ -21,6 +21,7 @@ import { errorMessage } from "../api/http";
 import { deleteTemplate, duplicateTemplate, exportTemplateUrl, importTemplate, listTemplates, openUserTemplatesFolder, type TemplateSummary } from "../api/platform";
 import { TemplateCard, TemplateLightbox } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
+import { GuideLink } from "../guide/GuideLink";
 import { navigate, type Route } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Menu, Segmented, useConfirm } from "../ui";
@@ -131,7 +132,10 @@ function TemplateLibrary() {
 			<div className="page-inner">
 				<div className="page-head">
 					<div>
-						<h1>Templates</h1>
+						<div className="page-title">
+							<h1>Templates</h1>
+							<GuideLink id="templates" title="Templates" size="md" />
+						</div>
 						<p className="lede">A template maps every bubble, barcode, QR code and handwriting box on a sheet. Draw one on a scan of an existing sheet, or design a new printable sheet from scratch.</p>
 					</div>
 					<div className="row">
@@ -148,11 +152,11 @@ function TemplateLibrary() {
 						>
 							{(close) => (
 								<>
-									<button type="button" onClick={() => (close(), navigate("templates/draw"))}>
-										<Scan size={16} /> Draw on a scanned sheet
+									<button type="button" onClick={() => (close(), navigate("templates/draw"))} data-tip="Draw on a scanned template" data-tip-desc="Open a scan of a sheet you already use and mark its bubbles, codes and boxes." data-tip-side="left">
+										<Scan size={16} /> Draw on a scanned template
 									</button>
-									<button type="button" onClick={() => (close(), navigate("templates/design"))}>
-										<PenNib size={16} /> Design a new sheet
+									<button type="button" onClick={() => (close(), navigate("templates/design"))} data-tip="Design a new template" data-tip-desc="Lay out a new answer sheet to print, from a blank page or a starter." data-tip-side="left">
+										<PenNib size={16} /> Design a new template
 									</button>
 								</>
 							)}
@@ -259,10 +263,10 @@ function TemplateLibrary() {
 						actions={
 							<>
 								<Button icon={<Scan size={15} />} onClick={() => navigate("templates/draw")}>
-									Draw on a scanned sheet
+									Draw on a scanned template
 								</Button>
 								<Button variant="primary" icon={<PenNib size={15} />} onClick={() => navigate("templates/design")}>
-									Design a new sheet
+									Design a new template
 								</Button>
 							</>
 						}
