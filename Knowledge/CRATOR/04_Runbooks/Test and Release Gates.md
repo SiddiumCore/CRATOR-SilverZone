@@ -65,7 +65,8 @@ to it.
 
 ## Current regression behaviors
 
-- Two baseline sheets resolve to `Main`, retain deterministic order, populate 50 answers, and produce 65 columns.
+- Two baseline sheets resolve to `Main`, retain deterministic order, populate 50 answers, and produce 65 columns (legacy entry point, `main.py` / `src/tests`).
+- In the packaged app the same two sheets run through the generic runner with the built-in `silverzone-olympiad` template: 67 columns (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`, `File Path`), status OK, 50 answers each, Excel and (when requested) Access written, port 5757 released on shutdown (`agent/smoke_omr_release.ps1`).
 - One- and multi-worker OMR values match.
 - OMR-only, standalone contact, combined processing, partial Gemini failure, checkpoint resume, stop/cancellation, and finalizer paths behave as documented.
 - Finder metadata is ignored narrowly; real hidden content is retained.

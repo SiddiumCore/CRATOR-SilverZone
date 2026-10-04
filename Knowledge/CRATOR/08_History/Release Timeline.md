@@ -50,5 +50,12 @@ tags: [crator, history/releases]
   `tests/` 674 collected (671 passed, 1 skip, 2 documented xfails), 3,740
   sheets/min with 8 workers and 4,753 with 20; Mac item CHG-20261004-02. Still
   no version bump, package or release.
+- **4 October 2026 Light marks and v1.2.0 Windows candidate:** `b758214` source
+  (Light marks setting, ADR-019; knowledge base and Mac queue brought up to date;
+  version 1.2.0) and `a801d14` UI build. Windows `dist/CRATOR.zip` built with
+  `agent/build_with_ui.bat` and verified (ZIP audit, `smoke_release.ps1`,
+  `smoke_omr_release.ps1` updated to the generic output contract): 305,514,010
+  bytes, SHA-256 `5DA40BB76C038E987BB37A7C5E7AA79ECD5CC2DE8A75FDACCA5AB081160CD3E2`.
+  Not published (no Mac v1.2.0 yet; owner instruction).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

@@ -1,38 +1,40 @@
 # CRATOR current handoff
 
 Last updated: 4 October 2026  
-Canonical release-candidate version: `1.1.2` (published candidates); the generic-platform source below is newer and not yet versioned or packaged  
-Source state: generic OMR platform implemented and tested in source (Windows); Mac parity queued in `mac_updates.md`; no EXE/ZIP built for it  
+Canonical version: `1.2.0` (Windows candidate built and smoke-tested locally on 4 October 2026, not published); last published release `v1.1.2`  
+Source state: generic OMR platform, owner review rounds 2-3 and the Light marks setting, committed (`b758214` source, `a801d14` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
 
 ## Current release state
 
-- The owner accepted the 17 September shared implementation and authorized
-  `v1.1.2`. Both platform candidates are now built and verified. No GitHub
-  release or Pages publication has been performed yet.
-- Verified Windows candidate: `dist/CRATOR.zip`
-- Size: `212,365,195` bytes
-- SHA-256: `78C0204969EBD21B4389819B10E0A39FB93AE125EF49906D1234FD831F68D739`
-- ZIP roots are exactly `CRATOR.exe`, `CRATOR_Files/`, and
-  `update-manifest.json`.
-- Verified Mac stable candidate:
-  `macos/dist/CRATOR-macOS-arm64.zip` on the Mac workspace.
-- Mac size: `153,249,402` bytes
-- Mac SHA-256:
-  `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`
-- The versioned `CRATOR-macOS-1.1.2-arm64.zip` is byte-identical to the stable
-  Mac ZIP. Both integrity checks and clean extraction passed.
-- The Mac bundle is Apple-silicon only and requires macOS 26.0. Strict local
-  codesign verification passes, but the signature is ad-hoc, Gatekeeper rejects
-  it, and it is not notarized or stapled. These are disclosed distribution
-  limitations, not unreported passes.
-- `web/dist/` and `docs/` are byte-identical. Their active assets are
-  `index-4z1FiQMs.js` and `index-TQ4iD48S.css`. The complete `docs/` build still
-  needs committing/uploading with the release; local verification does not
-  publish GitHub Pages. The Mac build independently reported its `web/dist`,
-  `docs`, and bundled UI as byte-identical with no stale hashed assets.
+- **v1.2.0 Windows candidate (4 October 2026), built and verified locally, not
+  published.** It contains the generic platform, owner review rounds 2 and 3, the
+  in-app Guide and the Light marks setting (commits `b758214` source, `a801d14`
+  UI build).
+  - `dist/CRATOR.zip`: `305,514,010` bytes, SHA-256
+    `5DA40BB76C038E987BB37A7C5E7AA79ECD5CC2DE8A75FDACCA5AB081160CD3E2`.
+  - Roots exactly `CRATOR.exe`, `CRATOR_Files/`, `update-manifest.json`
+    (117 entries). Validation record below.
+  - Not publishable yet: the GitHub contract needs `CRATOR-macOS-arm64.zip` for
+    the same version, and the Mac side has not applied the generic-platform queue
+    (`mac_updates.md`). The owner chose not to publish.
+- The previous canonical ZIP (v1.1.2 Windows candidate, 212,365,195 bytes,
+  SHA-256 `78C0204969EBD21B4389819B10E0A39FB93AE125EF49906D1234FD831F68D739`)
+  was moved out of `dist/` to
+  `D:\AI_Models\OMR_CRATOR_GENERIC_MODE\release_archive\CRATOR-v1.1.2-windows.zip`
+  before the v1.2.0 build. `v1.1.2` is the latest published GitHub release (both
+  platforms). The verified v1.1.2 Mac ZIP (`153,249,402` bytes, SHA-256
+  `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
+  Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
+  disclosed distribution limits.
+- `web/dist/` and `docs/` are byte-identical (85 files; `docs/` also keeps
+  `contact_info_extraction_plan.md`). Active assets `index-CBLyOfZL.js`,
+  `index-DawnzyCp.css`, lazy `GuidePage-CCtJRDzb.js` / `GuidePage-CsR06tiD.css`.
+  The packaged `CRATOR_Files/ui` is byte-identical to `web/dist`. The complete
+  `docs/` build still needs committing and uploading with a release; local
+  verification does not publish GitHub Pages.
 
 ## Generic platform update (3 October 2026, source only)
 
@@ -452,7 +454,7 @@ The script builds the React UI, both PyInstaller EXEs, templates/config layout, 
 ### 5. Audit and smoke-test the actual ZIP
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_release.ps1 -ZipPath .\dist\CRATOR.zip -ExpectedVersion 1.1.2
+powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_release.ps1 -ZipPath .\dist\CRATOR.zip -ExpectedVersion 1.2.0
 powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_omr_release.ps1 -ZipPath .\dist\CRATOR.zip -InputPath .\inputs
 ```
 
@@ -464,8 +466,8 @@ Before publishing, audit that:
 - the packaged real Gemini config matches the current root config without displaying the key;
 - the packaged template ratio is 18;
 - UI and required updater/shutdown endpoints respond;
-- both sample images produce two 65-column CSV rows using `Main`, with 50 populated answer fields each and blank contact fields when Gemini is off;
-- the Access file is non-empty and shutdown releases port 5757.
+- both sample images, run with the built-in `silverzone-olympiad` template, produce two CSV rows with status OK in the generic output contract (67 columns: `File`, the template's 62 columns, `Status`, `Review Notes`, `Folder`, `File Path`), 50 populated answer fields each and blank contact fields when Gemini is off (`smoke_omr_release.ps1` since v1.2.0; before the generic platform it checked the 65-column legacy `Main` CSV);
+- the Excel file and the Access file (requested explicitly; Access is off by default) are non-empty, and shutdown releases port 5757 (the script stops the one-file app's whole process tree if anything fails).
 
 ### 6. Keep documentation current
 
@@ -505,6 +507,35 @@ Repository: `https://github.com/SiddiumCore/OMR`
 Every future EXE/ZIP/version handoff must include the matching GitHub tag, exact
 asset names, hashes/sizes, Pages/docs instructions, platform-specific updater
 test, and any first-time/manual-update warning.
+
+## v1.2.0 Windows candidate validation record (4 October 2026)
+
+- Version check: latest published GitHub release `v1.1.2` (`gh release list`);
+  `agent/version.py` set to `1.2.0`.
+- Source gate: `pytest tests` 687 collected: 684 passed, 0 failures, 3 skipped
+  (1 Windows symlink skip, 2 documented drawer xfails); `src/tests` exactly the
+  16 known legacy failures; `compileall agent src` clean; production template
+  (`templates/main`) loads; `tsc` clean; guide check 14 chapters, 601 ids, 66
+  screenshots, no problems; `web/dist` == `docs/`.
+- Windows release: root `gemini_config.json` configured (key not shown),
+  `gemini_config.example.json` blank.
+- Build: `agent\build_with_ui.bat` (safe cleanup 0/5 passed; Python 3.10.19,
+  PyInstaller 6.17.0, Node 24.11.0, npm 11.6.1). The build's UI step reproduced
+  the committed `web/dist` byte for byte.
+- ZIP audit: 117 entries, exact roots; no inputs/outputs/agent_work/cache/build
+  entries; manifest `crator-omr` / `1.2.0`, managed `CRATOR.exe`,
+  `CRATOR_Files/CRATORRunner.exe`, `CRATOR_Files/ui`, `CRATOR_Files/templates`,
+  `update-manifest.json`, seeded `CRATOR_Files/gemini_config.json`; packaged
+  Gemini config equals the root config; packaged UI == `web/dist` (85 files);
+  five built-in library templates; legacy `templates/main` marker ratio 18;
+  `CRATOR.exe` 157,277,049 bytes, `CRATORRunner.exe` 141,516,958 bytes.
+- `smoke_release.ps1 -ExpectedVersion 1.2.0`: health ok, `crator-omr` 1.2.0,
+  UI 200, updater packaged, Gemini configured, required routes present.
+- `smoke_omr_release.ps1` (updated to the generic output contract):
+  `silverzone-olympiad`, 2 rows, 67 columns, both status OK, 50 answers each,
+  contacts blank, Excel 7,419 bytes, Access 454,656 bytes, port 5757 released,
+  temporary folder removed.
+- Post-validation safe cleanup run; only `dist/CRATOR.zip` remains in `dist/`.
 
 ## v1.1.1 validation record
 

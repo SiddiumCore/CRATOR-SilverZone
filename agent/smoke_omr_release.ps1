@@ -4,7 +4,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$InputPath,
     [int]$ExpectedSheets = 2,
-    [int]$ExpectedAnswerFields = 50
+    [int]$ExpectedAnswerFields = 50,
+    # Built-in Silverzone template: File + 62 template columns + Status, Review Notes, Folder, File Path.
+    [string]$TemplateId = "silverzone-olympiad",
+    [int]$ExpectedColumns = 67
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,6 +37,19 @@ function Remove-SmokeDirectory([string]$Path) {
             Start-Sleep -Milliseconds 500
         }
     }
+}
+
+function Stop-SmokeProcesses {
+    # CRATOR.exe is a one-file build: the started process unpacks and runs the
+    # app as a child, so stop the whole tree and anything running from the
+    # smoke folder (the child keeps CRATOR.exe locked and port 5757 open).
+    if ($process -and -not $process.HasExited) {
+        & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null
+    }
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    if ($process) { $process.WaitForExit(10000) | Out-Null }
 }
 
 function Wait-ForHealth {
@@ -81,8 +97,11 @@ try {
     $client = [System.Net.Http.HttpClient]::new()
     $form = [System.Net.Http.MultipartFormDataContent]::new()
     try {
+        Add-FormField $form "templateId" $TemplateId
         Add-FormField $form "inputDirPath" $inputDir
         Add-FormField $form "outputDirPath" $outputDir
+        # Access is optional and off by default; ask for it so its export is tested too.
+        Add-FormField $form "outputFormats" "csv,xlsx,accdb"
         Add-FormField $form "numThreads" "2"
         Add-FormField $form "setLayout" "false"
         Add-FormField $form "extractContactInfo" "false"
@@ -111,48 +130,64 @@ try {
         throw "Packaged OMR did not finish successfully. Final state: $($status.state)"
     }
 
+    if ($status.templateId -ne $TemplateId) {
+        throw "Packaged OMR used template '$($status.templateId)' instead of '$TemplateId'."
+    }
+
+    # Generic output contract (since the generic platform, October 2026):
+    # <output>/<folder>.csv and .xlsx, Access only when asked for; columns
+    # File, the template's columns, Status, Review Notes, Folder, File Path.
     $csvFile = Get-ChildItem -LiteralPath $outputDir -File -Filter "*.csv" | Select-Object -First 1
+    $xlsxFile = Get-ChildItem -LiteralPath $outputDir -File -Filter "*.xlsx" | Select-Object -First 1
     $accessFile = Get-ChildItem -LiteralPath $outputDir -File -Filter "*.accdb" | Select-Object -First 1
     if (-not $csvFile) { throw "Packaged OMR did not create a CSV file." }
+    if (-not $xlsxFile -or $xlsxFile.Length -le 0) { throw "Packaged OMR did not create a valid Excel file." }
     if (-not $accessFile -or $accessFile.Length -le 0) { throw "Packaged OMR did not create a valid Access file." }
 
     $rows = @(Import-Csv -LiteralPath $csvFile.FullName)
     if ($rows.Count -ne $ExpectedSheets) {
         throw "Expected $ExpectedSheets CSV rows, found $($rows.Count)."
     }
-    $columns = @($rows[0].PSObject.Properties).Count
-    if ($columns -ne 65) { throw "Expected 65 CSV columns, found $columns." }
+    $header = @($rows[0].PSObject.Properties | ForEach-Object { $_.Name })
+    $columns = $header.Count
+    if ($columns -ne $ExpectedColumns) { throw "Expected $ExpectedColumns CSV columns, found $columns." }
+    if ($header[0] -ne "File") { throw "The first CSV column is '$($header[0])', not 'File'." }
+    $tail = ($header[($columns - 4)..($columns - 1)]) -join "|"
+    if ($tail -ne "Status|Review Notes|Folder|File Path") { throw "Unexpected last CSV columns: $tail" }
 
     $expectedNames = @("Input_1.jpeg", "Input_2.jpeg")
-    $actualNames = @($rows | ForEach-Object { Split-Path -Leaf $_.FILENM } | Sort-Object)
+    $actualNames = @($rows | ForEach-Object { Split-Path -Leaf $_.File } | Sort-Object)
     if ($ExpectedSheets -eq 2 -and (Compare-Object $expectedNames $actualNames)) {
         throw "Packaged OMR CSV did not contain both expected sample images."
     }
     foreach ($row in $rows) {
-        if ($row.'Template Used' -ne "Main") {
-            throw "Packaged OMR selected an unexpected template for $($row.FILENM): $($row.'Template Used')"
+        if ($row.Status -ne "OK") {
+            throw "Expected status OK for $($row.File), found '$($row.Status)' ($($row.'Review Notes'))."
         }
         $answerCount = @($row.PSObject.Properties | Where-Object {
             $_.Name -match '^F\d{3}$' -and -not [string]::IsNullOrWhiteSpace([string]$_.Value)
         }).Count
         if ($answerCount -ne $ExpectedAnswerFields) {
-            throw "Expected $ExpectedAnswerFields populated answer fields for $($row.FILENM), found $answerCount."
+            throw "Expected $ExpectedAnswerFields populated answer fields for $($row.File), found $answerCount."
         }
         foreach ($contactColumn in @("Parent_Name", "Mobile_No", "Email", "Whatsapp_Username")) {
             if (-not [string]::IsNullOrWhiteSpace([string]$row.$contactColumn)) {
-                throw "Gemini-off smoke expected blank $contactColumn for $($row.FILENM)."
+                throw "Gemini-off smoke expected blank $contactColumn for $($row.File)."
             }
         }
     }
 
     [pscustomobject]@{
         Health = $health.status
+        Version = $health.version
         SessionState = $status.state
+        Template = $status.templateId
         CsvRows = $rows.Count
         CsvColumns = $columns
-        Templates = (($rows.'Template Used' | Sort-Object -Unique) -join ", ")
+        StatusOk = $true
         AnswerFieldsPerSheet = $ExpectedAnswerFields
         ContactColumnsBlank = $true
+        ExcelBytes = $xlsxFile.Length
         AccessBytes = $accessFile.Length
     } | Format-List
 
@@ -166,9 +201,6 @@ try {
         throw "Packaged CRATOR did not release port 5757 after the OMR smoke test."
     }
 } finally {
-    if ($process -and -not $process.HasExited) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
-    }
-    if ($process) { $process.WaitForExit(10000) | Out-Null }
+    Stop-SmokeProcesses
     Remove-SmokeDirectory $tempRoot
 }

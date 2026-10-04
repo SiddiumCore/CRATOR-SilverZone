@@ -23,6 +23,9 @@ process handling and verification.
   carries the git-ignored root `gemini_config.json`, which holds the Windows key):
   - Windows: `git bundle create crator.bundle master`
   - Mac, first time: `git clone -b master crator.bundle OMR`; later: `git pull <path>/crator.bundle master`
+- Version: `agent/version.py` is `1.2.0` since `b758214`. A Windows v1.2.0 candidate was built and verified on
+  4 October 2026 (`Current_Progress.md`, not published). A Mac package for the same tag must carry 1.2.0 and pass
+  the Mac gate before any GitHub release (both fixed-name assets are required).
 - Then on the Mac: `cd web && npm ci && npm run build` (the UI build is also committed in `web/dist` and `docs/`),
   apply the items below in order, run the Mac gate, and record the completion evidence per item.
 - Expected Windows test numbers to compare with: `pytest -q tests` collects 687 tests after CHG-20261004-03
@@ -182,6 +185,7 @@ process handling and verification.
 ## CHG-20261004-03 — Light marks setting (template reading level)
 
 - Status: Pending Mac verification
+- Source commits: `b758214` (source, also version 1.2.0) and `a801d14` (UI build), 4 October 2026.
 - Windows/shared change: template setting `crator.review.lightMarks` (Standard / Sensitive / Very sensitive) and a second look at questions the Standard reading leaves blank (ADR-019). Standard reads exactly as before.
 - Behavioral contract: a higher level never changes an answer Standard reads; every answer it reads gets the issue `light_mark` ("Light mark: read because Light marks is set to Sensitive"); Results filter **Light marks**.
 - Shared files changed: `src/core.py`, `src/defaults/config.py` (`stroke_params`, `light_marks`, `LIGHT_MARK_LEVEL_PARAMS`), `src/schemas/config_schema.py`, `src/generic/{fields,runner,assemble,calibrate,review}.py`, `agent/api.py`, `agent/api_design.py`, `src/tools/make_light_mark_examples.py`, web UI (`web/src/components/LightMarks.tsx`, `web/src/components/light-marks/*`, `Inspector.tsx`, `TestDialog.tsx`, `ResultsPage.tsx`), guide chapters and screenshots.

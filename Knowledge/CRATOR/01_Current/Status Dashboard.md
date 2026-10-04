@@ -28,7 +28,14 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - Round 3 verification: `tests/` 674 collected (671 passed, 1 Windows symlink
   skip, 2 documented drawer xfails), `src/tests` 16 known legacy failures, `tsc`
   clean, `web/dist` = `docs`. Gates: [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates|Test and Release Gates]].
-- Not yet versioned, packaged (no EXE built, owner instruction) or released.
+- Light marks setting (`b758214`, [[Knowledge/CRATOR/05_Decisions/ADR-019 - Light Marks Setting|ADR-019]]):
+  Standard / Sensitive / Very sensitive per template; higher levels only fill
+  blanks and flag each one; Standard reads exactly as before. `tests/` 687
+  collected (684 passed, 1 skip, 2 xfails).
+- **v1.2.0 Windows candidate** built and smoke-tested locally on 4 October 2026
+  (`a801d14` UI build; `dist/CRATOR.zip` 305,514,010 bytes, SHA-256
+  `5DA40BB7…60CD3E2`, full record in [[Current_Progress]]). Not published: the
+  Mac v1.2.0 package needs the parity queue first.
 - Mac parity: [[mac_updates]] CHG-20261003-01…08 (dependencies, frozen process
   pool, user data, outputs, UI build, PDF fonts, offline ICR, worker count),
   CHG-20261004-01 (editor workspace, Cmd/Option shortcuts, results bulk actions,
