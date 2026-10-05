@@ -1163,12 +1163,12 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			// View
 			if (mod && (key === "=" || key === "+")) {
 				event.preventDefault();
-				canvas.current?.zoomBy(1.25);
+				canvas.current?.zoomStep(1);
 				return;
 			}
 			if (mod && (key === "-" || key === "_")) {
 				event.preventDefault();
-				canvas.current?.zoomBy(1 / 1.25);
+				canvas.current?.zoomStep(-1);
 				return;
 			}
 			if (mod && (event.code === "Digit0" || event.code === "Numpad0" || key === "0")) {

@@ -375,18 +375,19 @@ Zone names must be unique, must not contain a dot, and can be up to 64 character
 - **Read code**: reads the code in this zone on the reference sheet and fits the zone to it. Shows "Read: ..." or "Nothing to read here".
 
 ### ICR boxes {#drawer-zone-icr}
-<!-- keywords: icr, boxes, handwritten digits, mobile number boxes, characters, detect boxes, comb, expected value, date boxes, every box filled, date of birth, invalid date -->
+<!-- keywords: icr, boxes, handwritten digits, mobile number boxes, characters, detect boxes, comb, expected value, date boxes, every box filled, date of birth, invalid date, class, standard, grade, roman numerals, same on every sheet, exam date, centre code -->
 
-For a row of printed boxes with one handwritten character in each (a mobile number, a date, a PIN code).
+For a row of printed boxes with one handwritten character in each (a mobile number, a date, a PIN code), or one box with the student's class.
 
 - **Flag when left blank** (off by default): on means a row of boxes left empty sends the sheet to review (Results filter **Required blanks**). Use it for boxes that must be filled in, such as a mobile number every student has to write.
+- **Same on every sheet** (off by default): for a value every student writes the same, such as the exam date or a centre code. See [Same on every sheet](guide:drawer-icr-same).
 - **Flag unclear handwriting for review**: see [Flag unclear handwriting for review](guide:drawer-flag-unclear).
 - **Boxes** (1 to 60): how many boxes the row has.
 - **Characters**: **Digits 0-9** (default), **Capital letters** or **Letters and digits**.
 - **Expected value**: what the boxes must hold. CRATOR checks the value after reading it and gives a precise reason when it does not fit. The help under the list describes the option you chose.
 - **Detect boxes**: finds the printed boxes in this zone and counts them.
 
-ICR is read offline on this computer, about 0.2 ms per character, so it never slows processing.
+ICR is read offline on this computer, well under a millisecond per character, so it never slows processing. Digits are read by two independently trained readers; a box they read differently is treated as unclear, because two readers rarely make the same mistake.
 
 #### Expected value
 
@@ -397,6 +398,11 @@ ICR is read offline on this computer, about 0.2 ms per character, so it never sl
 | **Date: day, month, year** | A date written DD MM YYYY, such as a date of birth or of the examination. | Also a date that does not exist (*month 13*, *day 31 in April*, *29 February 2023 is not in a leap year*), a year before 1900 or after next year (*year 2075 is in the future*, typically a 2 misread as a 7), and a date with an empty box (*box 3 empty*). These are listed under **Invalid dates**. |
 | **Date: month, day, year** | A date written MM DD YYYY. | As above. |
 | **Date: year, month, day** | A date written YYYY MM DD. | As above. |
+| **Class (1 to 12)** | One box where students write their class. | Only a class the reader is unsure of, with a reason such as *class 4 or 9*. |
+
+**Every box filled** also lets CRATOR trust a clearly written digit sooner: it knows each box holds exactly one digit, so a mobile number is flagged only when a digit is genuinely in doubt. With **Any value** the reader must be very sure of every character, because the boxes could hold anything.
+
+**Class (1 to 12)** reads the box as a whole instead of as one digit, because students write their class in many ways: `4`, `04`, `4th`, `IV`, `iv`, a Roman numeral with bars above and below, or with the section (`4A`, `4-B`). All of these are read as `4`; the column holds the class number (1 to 12) and the section letter is not kept. A class is written in one box: with more boxes the panel says so in red ("A class is written in one box, not 2. Until then the box is read as any value.").
 
 A date fills 8 boxes, or 6 boxes with a 2-digit year (then the year itself is not checked). With another number of boxes, or with letters, the panel says so in red ("A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY), not 7. Until then the date is not checked.") and the date options cannot be chosen.
 
@@ -405,26 +411,39 @@ In a date zone CRATOR also accepts a 1 that the reader hesitates over: handwritt
 The expected value is checked even when **Flag unclear handwriting for review** is off: you asked for it. A row left completely empty is not checked; tick **Flag when left blank** if it must be filled in.
 
 > [!EXAMPLE]
-> The EBSR sheet has a 10-box **Mobile No.** row and an 8-box **Date of examination** row. Set the first to **Every box filled** and the second to **Date: day, month, year**. A date read as `12172025` is flagged *Not a valid date (month 17)* instead of a vague *Unclear handwriting*, and a correct date is no longer flagged just because the reader hesitated over a 1.
+> The EBSR sheet has a 10-box **Mobile No.** row, a one-box **Class** and an 8-box **Date of examination** row. Set Mobile to **Every box filled**, Class to **Class (1 to 12)**, and the date to **Date: day, month, year** with **Same on every sheet** ticked. A class written `IX` is read as `9`, a date read as `12172025` is flagged *Not a valid date (month 17)*, and a correct exam date is no longer flagged just because the reader hesitated over one digit.
+
+### Same on every sheet (ICR) {#drawer-icr-same}
+<!-- keywords: same on every sheet, exam date, centre code, school code, differs from other sheets, common value, majority -->
+
+Tick it for a value that every student in a batch writes the same: the date of the examination, a centre or school code. After a batch is read, CRATOR looks at what most sheets read for this zone:
+
+- A sheet that reads that common value is not flagged as unclear, even if the reader hesitated over a digit: it agrees with the other sheets.
+- A sheet that reads a different complete value is flagged (Results filter **Differs from other sheets**); the sheet's reasons say, for example, *Differs from what most sheets read (13112023; most sheets have 13112025)*. Either the reader misread it, or the student wrote something else: both are worth a look.
+- Nothing changes when there is no clear common value (half of the sheets or fewer agree, for example a batch split evenly between two dates, or fewer than 3 sheets), for sheets that could not be read, and for values a reviewer has corrected or verified.
+- The check applies even when **Flag unclear handwriting for review** is off: you asked for it. It is made over the whole batch, so the **Test** window, which reads only a few sample sheets, does not apply it.
+
+Do not tick it for values that differ from student to student, such as a date of birth or a mobile number.
 
 ### Handwriting zones {#drawer-zone-handwriting}
-<!-- keywords: handwriting, name box, email, ai, offline, read with, kind of text, values in this box, hint, several values -->
+<!-- keywords: handwriting, name box, email, ai, offline, read with, kind of text, values in this box, hint, several values, per box, as set in the template, offline only -->
 
 For free handwriting: a name, an e-mail address, a phone number written on a line.
 
 **Read with** (point at an option for a short explanation):
 
-- **Offline (on this computer)**: the free reader on this computer, and the default for a new handwriting zone (with **Kind of text** set to **Any text**). It reads about 20 ms per box, in separate processes so bubble reading keeps its speed; nothing leaves the computer and nothing costs. Offline reading gives one value per box, in the column named after the zone, so draw one zone for each value (name, mobile, e-mail ...). **Kind of text** ("Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).") offers **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** and **Any text**. When you switch a zone to Offline that has no kind of text yet (for example one that was set to AI from the start), CRATOR picks a kind from the zone's name (a zone called `Mobile_No` gets digits, `Email` gets e-mail, `Student_Name` gets a name). Renaming a zone never changes its kind of text: set it yourself. While a zone holds several values, **Offline** is greyed out; pointing at it says "This box holds several values. Offline reading needs one zone per value: remove the extra values first."
+- **Offline (on this computer)**: the free reader on this computer, and the default for a new handwriting zone (with **Kind of text** set to **Any text**). A zone set to Offline is never sent to AI. It reads about 20 ms per box, in separate processes so bubble reading keeps its speed; nothing leaves the computer and nothing costs. Offline reading gives one value per box, in the column named after the zone, so draw one zone for each value (name, mobile, e-mail ...). **Kind of text** ("Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).") offers **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** and **Any text**. When you switch a zone to Offline that has no kind of text yet (for example one that was set to AI from the start), CRATOR picks a kind from the zone's name (a zone called `Mobile_No` gets digits, `Email` gets e-mail, `Student_Name` gets a name). Renaming a zone never changes its kind of text: set it yourself. While a zone holds several values, **Offline** is greyed out; pointing at it says "This box holds several values. Offline reading needs one zone per value: remove the extra values first."
 - **AI (most accurate)**: best on messy writing, and it can read several values from one box. **Values in this box** lists the columns AI fills, each with a hint (for example `Parent_Name` with the hint "parent's name"): "AI returns one column per value. Add hints so it knows what to read." **Add value** adds another column from the same box; the bin button (**Remove value**) removes one. Until AI is set up on this computer, **AI (most accurate)** is greyed out on a zone that is not already set to it; pointing at it says "Set up AI in Settings first." (see [Set up AI (optional)](guide:settings-gemini)).
 
-**Read with** describes the zone in the template; the reader that actually runs is chosen for each run on the Process screen (**Offline**, **AI** or **Off**, see [Handwriting: Offline, AI or Off](guide:process-handwriting)). The line under **Read with** on an AI zone says what that means:
+Each box is read the way it is set in the template; Offline only stops a run from using AI. With **As set in the template** on the Process screen (the default), a zone set to Offline is read offline and a zone set to AI with AI; with **Offline only**, a zone set to AI is read offline when it holds one value and left blank when it holds several; **Off** reads none (see [Handwriting: As set in the template, Offline only or Off](guide:process-handwriting)). The line under **Read with** says what that means for this zone:
 
 | Zone | AI set up | Line under **Read with** |
 |---|---|---|
-| One value | Yes | "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too." |
-| One value | No | "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI." |
-| Several values | Yes | "Read when AI is chosen on the Process screen. With Offline chosen there, this box is left blank (it holds several values)." |
-| Several values | No | "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it." |
+| Set to Offline | Either | "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen." |
+| Set to AI, one value | Yes | "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline." |
+| Set to AI, one value | No | "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI." |
+| Set to AI, several values | Yes | "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values)." |
+| Set to AI, several values | No | "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it." |
 
 The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) and AI is set up does a new handwriting zone start on **AI (most accurate)** instead.
 
@@ -664,20 +683,20 @@ When you select an item on the sheet, the list scrolls to its row. An empty list
 Every change is one step, up to about 100 steps. Typing in one box without long pauses counts as one step, and so do quick arrow-key nudges of the same items. A click that changes nothing is not a step. Undoing back to the last saved state shows **Saved** again. The history is cleared when you leave the drawer, and once more at the first save of a new drawing.
 
 ## Zoom and moving around the sheet {#drawer-zoom}
-<!-- keywords: zoom, pan, scroll, mouse wheel, ctrl wheel, space drag, fit, 100%, actual size, move around -->
+<!-- keywords: zoom, pan, scroll, mouse wheel, ctrl wheel, pinch, zoom steps, zoom levels, smooth zoom, space drag, fit, 100%, actual size, move around -->
 
 | Action | How |
 |---|---|
 | Scroll up and down | Mouse wheel |
 | Scroll sideways | [[Shift]]+mouse wheel |
-| Zoom at the pointer | [[Ctrl]]+mouse wheel, or pinch on a trackpad |
-| Zoom in / out | [[Ctrl+=]] / [[Ctrl+-]] (25% steps), or the buttons in the status bar |
+| Zoom at the pointer | [[Ctrl]]+mouse wheel (each notch about 10 %), or pinch on a trackpad (the sheet follows your fingers) |
+| Zoom in / out | [[Ctrl+=]] / [[Ctrl+-]], or the buttons in the status bar: one step through the zoom levels |
 | Fit the sheet | [[Ctrl+0]]: the whole frame and the scan around it |
 | Actual size (100%) | [[Shift+0]] or [[Ctrl+1]], or click the percentage |
 | Drag the sheet | Hold [[Space]] and drag, drag with the middle mouse button, or use the **Hand** tool ([[H]]) |
 | Zoom to one item | Double-click its row in the layers list |
 
-Zoom ranges from 5% to 800%.
+Zoom ranges from 5% to 800%. The point under the mouse pointer stays where it is while you zoom with the wheel or a pinch, and the steps of [[Ctrl+=]] / [[Ctrl+-]] and the buttons go through 5, 7, 10, 12, 15, 20, 25, 33, 40, 50, 60, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600 and 800 % (from a zoom in between, for example after **Fit the sheet**, the first step goes to the next level at least 6 % away). The designer zooms the same way, with its own range (16 % to about 1,060 %).
 
 ## Testing the template on sheets {#drawer-test}
 <!-- keywords: test, test in drawer, sample sheets, check before saving -->
@@ -791,7 +810,7 @@ The sheet: four corner markers; 50 questions in five columns of ten, options A B
 
 1. Press [[W]] (Handwriting) and drag a box over the area where the name is written. It appears as `handwriting_1`, read **Offline** (free, on this computer) with **Kind of text** **Any text**.
 2. Change **Name** to `Student_Name`.
-3. Set **Kind of text** to **Name (letters)**. (With AI set up, you could choose **AI (most accurate)** under **Read with** instead; it is read with AI when AI is chosen on the Process screen, one request per sheet.)
+3. Set **Kind of text** to **Name (letters)**. (With AI set up, you could choose **AI (most accurate)** under **Read with** instead; it is then read with AI when sheets are processed, one request per sheet, unless **Offline only** is chosen on the Process screen.)
 4. Leave **Flag unclear handwriting for review** on.
 
 The top bar now shows "50 questions · 53 columns": 50 questions plus `Roll No`, `Paper_Type` and `Student_Name` (more if you kept barcodes or box rows that auto-detect found).

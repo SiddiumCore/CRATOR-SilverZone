@@ -91,8 +91,8 @@ UPDATER_OK = {
 
 def prefs(**patch):
     base = {"templateId": "final-exam-2026", "inputDir": None, "outputDir": None, "formats": ["csv", "xlsx"],
-            "handwriting": "local", "workersMode": "balanced", "workers": None, "outputMode": "replace",
-            "infoThreads": 8, "sidebarCollapsed": False}
+            "handwriting": "template", "workersMode": "balanced", "workers": None, "outputMode": "replace",
+            "infoThreads": 8, "sidebarCollapsed": False, "handwritingRules": 5}
     base.update(patch)
     return base
 

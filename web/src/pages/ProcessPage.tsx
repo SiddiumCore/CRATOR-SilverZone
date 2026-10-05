@@ -17,7 +17,7 @@ import {
 	TerminalWindow,
 	Warning,
 } from "@phosphor-icons/react";
-import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type Status, type SystemCapabilities } from "../api/agent";
+import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type HandwritingRecord, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
@@ -25,7 +25,7 @@ import { GuideLink } from "../guide/GuideLink";
 import { KeepEndName } from "../components/KeepEndName";
 import { TemplateCard, TemplateFactChips, TemplateLightbox, TemplatePickerDialog } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
-import { boxesHold, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
+import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, useConfirm } from "../ui";
@@ -88,7 +88,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const startedAt = useRef<number | null>(null);
 
 	const template = templates.find((item) => item.id === prefs.templateId) ?? null;
-	// Handwriting: Offline (default) | AI (when set up) | Off, shown only for templates with handwriting boxes.
+	// Handwriting: As set in the template (default) | Offline only | Off, shown only for templates with
+	// handwriting boxes (Offline only only when a box is set to AI: otherwise it reads the same).
 	const offer = handwritingOffer(template, prefs.handwriting, ai.configured);
 	const hasHandwriting = offer.zones > 0;
 	const handwriting = offer.effective;
@@ -129,9 +130,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	}, [status?.state]);
 
 	// The recommended worker count leaves room for the handwriting readers this run starts:
-	// offline reader processes only when handwriting is read offline (agent/cpu_budget.py).
-	const readsAi = handwriting === "ai";
-	const readsOffline = handwriting === "local";
+	// offline reader processes only when a box is read offline (agent/cpu_budget.py).
+	const readsAi = offer.readsAi;
+	const readsOffline = offer.readsOffline;
 	useEffect(() => {
 		getSystemPaths(readsAi, false, readsOffline)
 			.then(setCapabilities)
@@ -146,6 +147,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
 	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
+	const agentKnowsTemplate = Boolean(capabilities?.features?.includes("handwritingTemplate"));
 	const dated = datedAvailable && prefs.outputMode === "dated";
 	const now = useMinuteClock(dated && !running);
 	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
@@ -262,13 +264,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				outputDirPath: outputDir,
 				numThreads: workers,
 				outputFormats: prefs.formats,
-				// Offline on a template whose boxes only AI can read reads nothing, but the
-				// run still records them as left blank (the finished panel says so).
-				handwritingEngine: handwriting === "ai" ? "ai" : hasHandwriting && prefs.handwriting !== "off" ? "local" : "off",
-				// An older agent ignores handwritingEngine and only knows this switch, which reads
-				// every box with the engine set in the template: there it is on only when that
-				// cannot send a box to AI the user did not choose.
-				extractContactInfo: agentKnowsChoice ? handwriting !== "off" : handwriting === "ai" || (handwriting === "local" && (template.handwritingEngines?.gemini ?? offer.zones) === 0),
+				// A run that reads nothing (only AI can read the boxes) still records them as
+				// left blank (the finished panel says so).
+				...handwritingRequest(),
 				infoThreads: prefs.infoThreads,
 				newFolderPerRun: dated,
 			});
@@ -298,22 +296,52 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		}
 	};
 
+	/**
+	 * The handwriting fields of the run request. Each box is read the way it is set in the
+	 * template; "Offline only" sends no box to AI. An agent of round 4 knows only "local" /
+	 * "ai" / "off", and its "ai" read every box with AI: it is never sent. Without
+	 * handwritingEngine an agent reads each box as the template sets it when
+	 * extractContactInfo is on, which an older agent refuses without an AI key. While the
+	 * agent's features are not known yet, the current contract is used (an older agent then
+	 * refuses "template" with a message instead of reading less than was chosen).
+	 */
+	const handwritingRequest = (): { handwritingEngine?: "template" | "local" | "off"; extractContactInfo: boolean } => {
+		if (agentKnowsTemplate || !capabilities) return { handwritingEngine: handwriting, extractContactInfo: handwriting !== "off" };
+		if (agentKnowsChoice) {
+			if (handwriting === "template" && offer.readsAi) return { extractContactInfo: true };
+			return { handwritingEngine: handwriting === "off" ? "off" : "local", extractContactInfo: handwriting !== "off" };
+		}
+		return { extractContactInfo: handwriting === "template" ? offer.readsAi || offer.aiBoxes === 0 : handwriting === "local" && offer.aiBoxes === 0 };
+	};
+
 	const canStart = Boolean(template && prefs.inputDir && outputDir && !running && !template.problem);
 	const outputName = dated ? datedName : baseName(outputDir);
 
-	// What the chosen reader does, and which boxes it leaves blank (one plain line each), naming them.
+	// What the chosen reading does with the boxes set to Offline and set to AI (one plain line),
+	// and which boxes it leaves blank, naming them.
 	const aiOnlyNames = offer.aiOnly.map((zone) => zone.name);
 	const aiOnly = aiOnlyNames.length;
 	const them = aiOnly === 1 ? "it" : "them";
+	const readers = `${capabilities?.offline_handwriting_reserve || "a few"} reader processes`;
+	// As set in the template while AI is not set up: the boxes set to AI are read offline, or stay blank (one line, with the link).
+	const noAiLine = handwriting === "template" && offer.aiBoxes > 0 && !ai.configured;
 	const handwritingHelp =
 		handwriting === "local"
-			? `Read on this computer by ${capabilities?.offline_handwriting_reserve || "a few"} reader processes beside the bubble workers. Free; nothing leaves this computer.`
-			: handwriting === "ai"
-				? "Read with AI beside bubble reading: one request per sheet, using your AI key. More accurate on messy writing."
-				: prefs.handwriting === "off" || !aiOnly
-					? "Handwriting columns stay blank. You can read them later on the Results screen."
-					: `${boxesHold(aiOnlyNames)} several values, which only AI can read. Choose AI to read ${them}; until then ${aiOnly === 1 ? "its" : "their"} columns stay blank.`;
-	const skippedNote = handwriting === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values and can only be read with AI; ${aiOnly === 1 ? "it is" : "they are"} left blank.${ai.configured ? ` Choose AI to read ${them}.` : ""}` : null;
+			? `No AI this run: boxes set to Offline, and boxes set to AI that hold one value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
+			: handwriting === "template"
+				? offer.aiBoxes === 0
+					? `Every handwriting box on this template is set to Offline: read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
+					: noAiLine
+						? aiOnly === 0
+							? "AI is not set up, so the boxes set to AI are read offline."
+							: aiOnly === offer.aiBoxes
+								? `AI is not set up, so ${boxNames(aiOnlyNames)} (several values, which only AI can read) ${aiOnly === 1 ? "stays" : "stay"} blank.`
+								: `AI is not set up: boxes set to AI that hold one value are read offline, and ${boxNames(aiOnlyNames)} (several values) ${aiOnly === 1 ? "stays" : "stay"} blank.`
+						: offer.offlineBoxes > 0
+							? "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key."
+							: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key."
+				: "Handwriting columns stay blank. You can read them later on the Results screen.";
+	const skippedNote = handwriting === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values, which only AI can read: ${aiOnly === 1 ? "it stays" : "they stay"} blank.${ai.configured ? ` Choose As set in the template to read ${them} with AI.` : ""}` : null;
 
 	// Windows refuses long paths mid-run: the agent checks the results folder (with the dated
 	// folder when there is one) against 180 characters; the checklist says it before Start.
@@ -429,9 +457,20 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 													value={handwriting}
 													onChange={(value) => setPrefs({ handwriting: value })}
 													disabled={running}
-													options={handwritingOptions(ai.configured, offer.offline === 0 ? `No handwriting box on this template can be read offline: ${offer.zones === 1 ? "it holds" : "each holds"} several values.` : undefined)}
+													options={handwritingOptions(offer, ai.configured, offer.offline === 0 ? `No handwriting box on this template can be read offline: ${offer.zones === 1 ? "it holds" : "each holds"} several values.` : undefined)}
 												/>
-												<p className="field-help">{handwritingHelp}</p>
+												<p className="field-help">
+													{handwritingHelp}
+													{noAiLine && (
+														<>
+															{" "}
+															<button type="button" className="link-button" onClick={() => navigate("settings")}>
+																Set up AI in Settings
+															</button>{" "}
+															to read {offer.aiBoxes === 1 ? "it" : "them"} with AI.
+														</>
+													)}
+												</p>
 												{skippedNote && (
 													<p className="field-help hw-note">
 														<Info size={13} weight="fill" aria-hidden />
@@ -600,6 +639,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					open={testOpen}
 					onClose={() => setTestOpen(false)}
 					templateId={template.id}
+					aiBoxes={offer.aiBoxes}
 					onProceed={
 						prefs.inputDir
 							? () => {
@@ -641,6 +681,13 @@ function ReadyItem({ done, label, value, title, problem, action }: { done: boole
 			)}
 		</li>
 	);
+}
+
+/** " (AI and offline)" / " (AI)" / " (offline)": the readers this run uses, from its record. */
+function handwritingReaders(record: HandwritingRecord | undefined): string {
+	if (!record) return "";
+	if (record.ai.length && record.offline.length) return " (AI and offline)";
+	return record.ai.length ? " (AI)" : record.offline.length ? " (offline)" : "";
 }
 
 function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting, idle }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void; idle: ReactNode }) {
@@ -686,7 +733,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					{status.mode === "combined" && contact && (
 						<div className="col gap-2 handwriting-progress">
 							<div className="row between">
-								<span className="small">Handwriting{status.handwriting?.choice === "ai" ? " (AI)" : status.handwriting?.choice === "local" ? " (offline)" : ""}</span>
+								<span className="small">Handwriting{handwritingReaders(status.handwriting)}</span>
 								<span className="small num muted">
 									{formatNumber(contact.processed)} / {formatNumber(contact.total || total)}
 									{contact.failed ? ` · ${contact.failed} failed` : ""}

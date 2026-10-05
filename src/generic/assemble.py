@@ -27,6 +27,7 @@ ISSUE_TEXT = {
     "duplicate": "Duplicate ID",
     "icr_low": "Handwriting unclear",
     "icr_date": "Not a valid date",
+    "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",
 }
 

@@ -14,5 +14,53 @@
     ],
     "deny": [],
     "ask": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/ProgramData/miniconda3/python.exe\" \"C:/Users/Siddh/OMR-permission-watcher/event_monitor.py\" --capture",
+            "timeout": 10
+          }
+        ],
+        "matcher": "AskUserQuestion"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/ProgramData/miniconda3/python.exe\" \"C:/Users/Siddh/OMR-permission-watcher/event_monitor.py\" --capture",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/ProgramData/miniconda3/python.exe\" \"C:/Users/Siddh/OMR-permission-watcher/event_monitor.py\" --capture",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/ProgramData/miniconda3/python.exe\" \"C:/Users/Siddh/OMR-permission-watcher/event_monitor.py\" --capture",
+            "timeout": 10
+          }
+        ],
+        "matcher": "elicitation_dialog|elicitation_url_dialog|agent_needs_input"
+      }
+    ]
   }
 }

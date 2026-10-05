@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 5 October 2026  
+Last updated: 6 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-4 and the Light marks setting, committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -181,6 +181,32 @@ Challenges, Generic UI and Output Challenges.
     same 16 legacy failures; `tsc` clean; guide check 14 chapters, 615 ids, 70 screenshots, no problems; speed on the
     owner's 1,289 EBSR scans 4,528 / 5,389 / 5,436 sheets/min with 8 / 18 / 24 workers (reference 4,456 / 5,290 /
     5,297), 5,171 with 24 and two ICR combs. Mac items CHG-20261005-01…04.
+- Owner review round 5 (6 October 2026, source only; the owner asked not to build the ZIP yet):
+  - **Editor zoom** (drawer and designer, `web/src/lib/zoom.ts`): Ctrl+wheel 10% per notch, anchored under the cursor;
+    pinch follows the fingers; −/+ step a finer ladder (…, 75, 80, 90, 100, 110, 125, 150, …).
+  - **Each handwriting box's own engine wins** (ADR-023 amendment): Process "Handwriting" is **As set in the template**
+    (default) | **Offline only** | **Off**; a box set to Offline is never sent to AI; without a key a run reads AI boxes
+    offline (several-value boxes blank) instead of failing.
+  - **ICR** (ADR-022 amendment): segmentation recovers faint strokes and ink on printed borders; digits are read by two
+    models (new `icr_digits_b.onnx`; a box they read differently is unsure; "Every box filled" accepts from 0.85); a new
+    **Class (1 to 12)** expected value reads a class box as a whole (4, 04, 4th, IV, 4A -> 4; new `icr_class.onnx`, 97% on
+    140 real boxes); a new **Same on every sheet** option for exam dates and centre codes (`icr_differs`, "Differs from
+    other sheets"). On the owner's 1,289 sheets with the ICR_TEST zones set accordingly: 581 sheets OK (45%) instead of 0;
+    mobile flagged 38% (71% before), class 10%, date 26%; on 400 hand-checked values no wrong value was let through.
+    Research: no small offline model reads handwritten boxes better than a per-character CNN with good segmentation
+    (PP-OCRv6, TrOCR and small VLMs compared); models trained only on synthetic data (`src/tools/train_icr_ensemble.py`).
+  - **Evaluate calculations audited**: an independent oracle (exact fractions) matched the engine on 4,000 random and 500
+    boundary cases, the output files and the API; 17 defects fixed (most serious: totals added rounded section marks,
+    so a 12 could be 11.999999, splitting ties and failing a student exactly on the pass mark). `tests/test_scoring_oracle.py`.
+  - **Checked sheets** (ADR-021 amendment): green around every option of the correct answer (filled = marked, empty =
+    missed), red around wrong marks, no blue; a 128 px header strip without rank or file name; the Grades & ranking
+    "Student details" list is ordered and sets what identifies the student on checked sheets, report cards, PDF and Excel.
+  - **Local AI assistant**: researched, not built (discussion with the owner pending): retrieval over the guide (a 300M
+    embedding model found the right section in the top 3 for 30 of 30 test questions) is the safe core; a small local
+    LLM (Gemma 4 E2B / Qwen3.5-2B, 1.3-3 GB, 10-40 s per answer on office PCs) could summarise on top, with guardrails.
+  - Verification (6 October 2026): `pytest tests` 856 collected, 853 passed, 0 failures, 3 skipped; `tsc` clean; guide
+    check 14 chapters, 616 ids, 70 screenshots, no problems; speed on the owner's 1,289 scans 5,456 sheets/min without
+    ICR (24 workers), 5,084 with the three ICR zones. Mac items CHG-20261006-01…04.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

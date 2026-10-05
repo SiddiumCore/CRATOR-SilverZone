@@ -179,7 +179,7 @@ class _Handwriting:
         return self._resolved.get(path_key(path))
 
 
-def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]], _Handwriting, List[str]]:
+def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]], _Handwriting, List[str], List[str]]:
     """Parsed engine + handwriting layers, cached until any of their files change.
 
     Callers must not mutate the cached rows; ``load_run`` copies what it changes.
@@ -190,7 +190,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     with _BASE_LOCK:
         cached = _BASE_CACHE.get(key)
         if cached and cached[0] == signature:
-            return cached[1], cached[2], cached[3], cached[4]
+            return cached[1], cached[2], cached[3], cached[4], cached[5]
     summary = read_summary(output_dir)
     rows = _read_jsonl(folder / "sheets.jsonl")
     handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl"))
@@ -199,16 +199,18 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     except (OSError, json.JSONDecodeError):
         meta = None
     identity = identity_columns(meta)
-    from src.generic.fields import quiet_columns
+    from src.generic.fields import quiet_columns, same_value_columns
+
+    same = same_value_columns(meta)
 
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
-        _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity)
+        _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
         while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
-    return summary, rows, handwriting, identity
+    return summary, rows, handwriting, identity, same
 
 
 HANDWRITING_CHECKPOINT = "handwriting.checkpoint.jsonl"  # handwriting.CHECKPOINT_FILE
@@ -228,7 +230,7 @@ def handwriting_progress(output_dir: Path) -> Dict[str, Any]:
     handwriting.jsonl was written (None without rows).
     """
     output_dir = Path(output_dir)
-    _summary, rows, handwriting, _identity = _base_layer(output_dir)
+    _summary, rows, handwriting, _identity, _same = _base_layer(output_dir)
     checkpoint = run_dir(output_dir) / HANDWRITING_CHECKPOINT
     # Rows in file order, so the last attempt at a sheet wins. A running reading
     # may be appending a row right now (lenient decoding).
@@ -273,7 +275,7 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     the nested engine data (stats, zones, M, ...) is shared and read-only.
     """
     output_dir = Path(output_dir)
-    base_summary, rows, handwriting, identity = _base_layer(output_dir)
+    base_summary, rows, handwriting, identity, same = _base_layer(output_dir)
     summary = dict(base_summary)
     edits = read_edits(output_dir)
 
@@ -318,6 +320,8 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
                         others = [item["file"] for item in group if item is not sheet][:3]
                         sheet["issues"].append(issue(column, "duplicate", f"{value} also on {', '.join(others)}"))
 
+    apply_same_values(sheets, same)
+
     for sheet in sheets:
         was_error = sheet.get("status") == "error"
         resolved_error = was_error and (sheet["verified"] or bool(sheet["edited"]))
@@ -329,6 +333,53 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         else:
             sheet["status"] = sheet_status(sheet["issues"])
     return summary, sheets
+
+
+# A value that is the same on every sheet (an ICR zone set to "Same on every
+# sheet": the exam date, a centre code) is checked against the batch: the most
+# common value, when more than half of the sheets that have a complete value
+# read it (a strict majority: a batch split evenly between two dates has no
+# common value) and at least SAME_MIN_SHEETS sheets do.
+SAME_MIN_SHEETS = 3
+
+
+def apply_same_values(sheets: List[Dict[str, Any]], columns: Iterable[str]) -> Dict[str, Dict[str, Any]]:
+    """Batch check of "Same on every sheet" columns (in place); returns ``{column: {value, count, of}}``.
+
+    A sheet that reads the batch's common value loses its "Handwriting unclear"
+    issue for that column: the value agrees with the other sheets, so a
+    hesitant character read as the common one is right. A sheet that reads a
+    different complete value gets "Differs from other sheets" (the reader may
+    have misread it, or the student wrote another value: both are worth a
+    look), also when the zone does not flag unclear handwriting: the author
+    asked for this check. Sheets in error, verified sheets and reviewer-edited
+    values are left alone; without a clear common value nothing changes.
+    """
+    found: Dict[str, Dict[str, Any]] = {}
+    for column in columns:
+        tally: Dict[str, int] = {}
+        for sheet in sheets:
+            if sheet.get("status") == "error":
+                continue
+            value = str(sheet["values"].get(column, "")).strip()
+            if value and "?" not in value:
+                tally[value] = tally.get(value, 0) + 1
+        if not tally:
+            continue
+        common, count = max(tally.items(), key=lambda item: item[1])
+        total = sum(tally.values())
+        if count < SAME_MIN_SHEETS or 2 * count <= total:
+            continue
+        found[column] = {"value": common, "count": count, "of": total}
+        for sheet in sheets:
+            if sheet.get("status") == "error" or sheet.get("verified") or column in (sheet.get("edited") or []):
+                continue
+            value = str(sheet["values"].get(column, "")).strip()
+            if value == common:
+                sheet["issues"] = [item for item in sheet["issues"] if not (item.get("col") == column and item.get("code") == "icr_low")]
+            elif value and "?" not in value:
+                sheet["issues"].append(issue(column, "icr_differs", f"{value}; most sheets have {common}"))
+    return found
 
 
 # ------------------------------------------------------------------ edits
@@ -352,7 +403,7 @@ class _BaseView:
     def __init__(self, output_dir: Path) -> None:
         if not run_dir(output_dir).is_dir():
             raise RunNotFound(f"No CRATOR results were found in {output_dir}")
-        _summary, self.rows, self.handwriting, _identity = _base_layer(output_dir)
+        _summary, self.rows, self.handwriting, _identity, _same = _base_layer(output_dir)
         self._by_ref: Optional[Dict[str, Dict[str, Any]]] = None
 
     def find(self, ref: object) -> Optional[Dict[str, Any]]:

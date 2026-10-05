@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-04
+last_verified: 2026-10-06
 tags: [crator, decision/adr, evaluation]
 ---
 
@@ -71,6 +71,18 @@ pass rules, ranking with tie-breaks, ranked Excel output and an analysis PDF.
   or dies, `pipeline.remove_temp_files` deletes exactly the names
   `temp_file_paths` lists for that pid (retrying a locked file for up to 5 s);
   stale ones older than an hour are also cleared by later gradings.
+- **Precision and determinism** (calculation audit, 2026-10-06): section marks
+  and totals are rounded once to 6 decimals; the total adds the *unrounded*
+  section marks (adding rounded thirds gave 11.999999 for 12, splitting ties and
+  failing a student exactly on the pass mark), percents and SEM use unrounded
+  values, the pass mark is compared at the same 6 decimals (a student lifted to
+  it by grace passes), and without a pass percent only section minimums decide.
+  The histogram counts with its published edges; numeric common values list
+  equal shares by value (set order changed between processes). Excel ranks use
+  the General format (fractional 2.5 showed as 3) and the marks format shows
+  decimals when any section mark or question maximum has them; report-card
+  tiles shrink a long score instead of cutting it; the cover's highest/lowest
+  percent is the students' own (sets can have different maxima).
 - The Students list state (`tab`, `student`, `sq`, `sf`, `sp`) lives in the
   evaluate URL (replaced, never pushed), so going back from a student's answer
   in Results reopens that student; Results shows a "Back to <name>" button from
@@ -104,6 +116,11 @@ against hand-computed values), `tests/test_eval_design_api.py::test_evaluation_f
 rules, open only recorded files, key template from the screen),
 `tests/test_followups_round3.py` (non-Latin download names, `stated` in key
 import, temporary files of a stopped grading removed and nothing else).
+`tests/test_scoring_oracle.py` (calculation audit): an independent oracle
+(exact fractions, written from the documented rules, never imports the engine)
+scores ~750 seeded random and boundary cases and every student, section, item,
+reliability and summary figure must match; `tests/test_scoring_regressions.py`
+holds one test per audit fix, each failing on the code before it.
 
 ## Related code and notes
 

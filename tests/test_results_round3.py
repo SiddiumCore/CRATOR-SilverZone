@@ -143,9 +143,9 @@ def test_summary_handwriting_block_follows_the_handwriting_file(client, tmp_path
     monkeypatch.setattr(runstore, "handwriting_progress", counting)
 
     # Five sheets were read by the run (the last one could not be aligned): none has handwriting yet.
-    # (choice / skipped: what processing chose; a run from before the Offline / AI / Off choice has none.)
+    # (choice / skipped: what processing chose; a run from before the handwriting choice has none.)
     assert _summary(client, run)["handwriting"] == {
-        "zones": 1, "engines": ["local"], "read": False, "reader": "template", "total": 1, "offline": 1, "aiOnly": [],
+        "zones": 1, "engines": ["local"], "read": False, "reader": "template", "aiBoxes": [], "total": 1, "offline": 1, "aiOnly": [],
         "choice": None, "skipped": [], "sheets": 0, "done": 0, "failed": 0, "missing": 5, "unsaved": 0, "updated": None,
     }
 

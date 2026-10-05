@@ -40,7 +40,12 @@ Design decisions (documented here because they change numbers):
   is the sum, plus uniform grace, clamped to the total floor/cap. ``to_pass``
   grace then lifts a failing total to the pass mark when the shortfall is at
   most the grace marks and every section minimum is already met. Maxima use
-  the section/total caps when lower than the natural maximum.
+  the section/total caps when lower than the natural maximum. Without a pass
+  percent, only the section minimums decide pass / fail.
+* **Precision** -- section marks and totals are rounded once to 6 decimals
+  (float noise never splits a tie); the total adds the *unrounded* section
+  marks, percents use unrounded marks, and the pass mark is compared at the
+  same 6 decimals, so a total exactly on the pass mark always passes.
 * **Tie-break counts** -- ``fewerWrong`` counts wrong + multi + invalid
   responses; ``lowerWrongToCorrect`` is that count divided by the correct count
   (0 correct: infinite, unless there is nothing wrong either).
@@ -56,7 +61,8 @@ Design decisions (documented here because they change numbers):
 * **Difficulty p** -- mean item credit: 1 correct/bonus, marks/full for
   partial credit (clipped to 0..1), 0 otherwise; negative marks never lower p.
   Item statistics use the key verdict *before* drop/bonus overrides so a
-  dropped (miskeyed) item can still be inspected.
+  dropped (miskeyed) item can still be inspected, and before attempt limits
+  (an answer beyond a section's limit still shows whether it was right).
 * **Point-biserial** -- corrected item-rest Pearson correlation of item credit
   with (sum of all item marks - this item's marks).
 * **Possible miskey** -- single-answer items only: a distractor chosen by more
@@ -232,6 +238,9 @@ def histogram(values: Sequence[float]) -> Dict[str, List[float]]:
         if stop <= high:
             stop += step
         edges = np.arange(start, stop + step / 2, step)
+    # Count with the edges as published: 0.65 + 7 x 0.05 is 1.0000000000000002 in
+    # floating point, which put a total of exactly 1 in the 0.95-1 bar.
+    edges = np.round(edges, 9)
     counts, edges = np.histogram(data, bins=edges)
     return {"edges": [_r(edge, 6) for edge in edges], "counts": [int(count) for count in counts]}
 
@@ -910,6 +919,7 @@ def _compute_scores(plan: _Plan, batch: _Batch, grid: _Grid, warnings: List[str]
     scored = batch.set_idx != plan.unknown
 
     section_marks = np.zeros((n, n_sections))
+    section_exact = np.zeros((n, n_sections))  # before the internal rounding: the total adds these
     section_answered = np.zeros((n, n_sections), dtype=np.int64)
     counts = np.zeros((n, n_sections, n_verdicts), dtype=np.int32)
     offsets = (np.arange(n, dtype=np.int64) * n_verdicts)[:, None]
@@ -921,19 +931,25 @@ def _compute_scores(plan: _Plan, batch: _Batch, grid: _Grid, warnings: List[str]
                 values = np.maximum(values, section.floor)
             if section.cap is not None:
                 values = np.minimum(values, section.cap)
-            section_marks[:, section.index] = np.where(scored, np.round(values, _ROUND), 0.0)
+            section_exact[:, section.index] = np.where(scored, values, 0.0)
+            section_marks[:, section.index] = np.round(section_exact[:, section.index], _ROUND)
             section_answered[:, section.index] = grid.answered[:, members].sum(axis=1)
             flat = (grid.verdicts[:, members].astype(np.int64) + offsets).ravel()
             counts[:, section.index, :] = np.bincount(flat, minlength=n * n_verdicts).reshape(n, n_verdicts)
     student_max = total_max[batch.set_idx]
     student_section_max = section_max[batch.set_idx]
-    section_percent = _safe_percent(section_marks, student_section_max)
+    # Percents from the unrounded marks (2/3 of 2 marks is 33.3333%, not 33.3334%).
+    section_percent = _safe_percent(section_exact, student_section_max)
 
     totals_cfg = config["totals"]
     grace_cfg = totals_cfg["grace"]
-    raw_totals = section_marks.sum(axis=1)
+    # The total adds the section marks before rounding and is rounded once:
+    # adding rounded sections made 5/6 + 31/3 + 1/3 + 1/2 = 11.999999, not 12,
+    # which split a tie and could fail a student sitting exactly on the pass mark.
+    exact_totals = section_exact.sum(axis=1)
+    raw_totals = np.round(exact_totals, _ROUND)
     grace = np.zeros(n)
-    totals = raw_totals.copy()
+    totals = exact_totals.copy()
     if grace_cfg["mode"] == "uniform" and grace_cfg["marks"]:
         grace = np.where(scored, grace_cfg["marks"], 0.0)
         totals = totals + grace
@@ -941,6 +957,7 @@ def _compute_scores(plan: _Plan, batch: _Batch, grid: _Grid, warnings: List[str]
         totals = np.where(scored, np.maximum(totals, totals_cfg["floor"]), totals)
     if totals_cfg["cap"] is not None:
         totals = np.minimum(totals, totals_cfg["cap"])
+    exact_totals = totals
     totals = np.round(totals, _ROUND)
 
     pass_cfg = config["pass"]
@@ -955,15 +972,21 @@ def _compute_scores(plan: _Plan, batch: _Batch, grid: _Grid, warnings: List[str]
     for index, minimum in section_min.items():
         sections_ok &= section_percent[:, index] >= minimum - _EPS
     pass_enabled = pass_cfg["percent"] is not None or bool(section_min)
-    pass_marks = student_max * (pass_cfg["percent"] or 0) / 100.0
+    # Compared at the totals' internal precision, so a total equal to the pass
+    # mark (or lifted to it by grace) is never a rounding step short of it.
+    pass_exact = student_max * (pass_cfg["percent"] or 0) / 100.0
+    pass_marks = np.round(pass_exact, _ROUND)
     if grace_cfg["mode"] == "to_pass" and grace_cfg["marks"] and pass_cfg["percent"] is not None:
         shortfall = pass_marks - totals
         lift = scored & sections_ok & (shortfall > _EPS) & (shortfall <= grace_cfg["marks"] + _EPS)
         grace = np.where(lift, np.round(shortfall, _ROUND), grace)
-        totals = np.where(lift, np.round(pass_marks, _ROUND), totals)
+        totals = np.where(lift, pass_marks, totals)
+        exact_totals = np.where(lift, pass_exact, exact_totals)
     totals = np.where(scored, totals, 0.0)
-    percent = np.where(scored, np.round(_safe_percent(totals, student_max), _ROUND), 0.0)
-    passed = ((totals >= pass_marks - _EPS) & sections_ok & scored) if pass_enabled else np.zeros(n, bool)
+    percent = np.where(scored, np.round(_safe_percent(exact_totals, student_max), _ROUND), 0.0)
+    # Without an overall pass percent only the section minimums decide (no hidden "total >= 0").
+    reached = (totals >= pass_marks - _EPS) if pass_cfg["percent"] is not None else np.ones(n, dtype=bool)
+    passed = (reached & sections_ok & scored) if pass_enabled else np.zeros(n, bool)
     return _Scores(
         section_marks=section_marks,
         section_max=section_max,
@@ -1397,6 +1420,8 @@ def _distribution(
     numeric_counts: Counter = Counter()
     category = np.full(len(texts), -1, dtype=np.int64)  # code -> single-option index
     for code, count in enumerate(counts):
+        if not count:  # a response only sheets outside the statistics gave (unknown set)
+            continue
         state, payload = responses[code]
         if state == _STATE_BLANK:
             blank += count
@@ -1416,7 +1441,10 @@ def _distribution(
     item["blank"], item["multi"], item["invalid"] = _r(blank / n), _r(multi / n), _r(invalid / n)
     item["options"] = {option: _r(count / n) for option, count in option_counts.items()}
     if question.numeric:
-        item["values"] = [[_num_out(value), _r(count / n)] for value, count in numeric_counts.most_common(5)]
+        # Most common first, equal shares by value: response codes follow set order,
+        # which changes between processes, and the result must not.
+        common = sorted(numeric_counts.items(), key=lambda pair: (-pair[1], pair[0]))[:5]
+        item["values"] = [[_num_out(value), _r(count / n)] for value, count in common]
     if (key is not None and key.kind == KEY_SET and len(key.options) > 1) or question.partial != "none":
         item["selected"] = {option: _r(count / n) for option, count in selected_counts.items()}
 
@@ -1467,16 +1495,19 @@ def _reliability(plan: _Plan, context: _ItemContext, verdicts: np.ndarray, sd: f
         return result
     item_marks = context.marks[:, scored]
     total_variance = float(item_marks.sum(axis=1).var())
+    alpha = kr20 = None
     if total_variance > 1e-12:
-        result["alpha"] = _r(k / (k - 1) * (1 - float(item_marks.var(axis=0).sum()) / total_variance))
+        alpha = k / (k - 1) * (1 - float(item_marks.var(axis=0).sum()) / total_variance)
     right = np.isin(verdicts[:, scored], (CORRECT, BONUS)).astype(float)
     right_variance = float(right.sum(axis=1).var())
     if right_variance > 1e-12:
         p = right.mean(axis=0)
-        result["kr20"] = _r(k / (k - 1) * (1 - float((p * (1 - p)).sum()) / right_variance))
-    chosen = result["alpha"] if result["alpha"] is not None else result["kr20"]
+        kr20 = k / (k - 1) * (1 - float((p * (1 - p)).sum()) / right_variance)
+    result["alpha"], result["kr20"] = _r(alpha), _r(kr20)
+    chosen = alpha if alpha is not None else kr20
     if chosen is not None:
-        result["method"] = "cronbach_alpha" if result["alpha"] is not None else "kr20"
+        result["method"] = "cronbach_alpha" if alpha is not None else "kr20"
+        # From the unrounded coefficient (not the 4-decimal figure shown).
         result["sem"] = _r(sd * math.sqrt(1 - min(1.0, max(0.0, chosen))))
     return result
 

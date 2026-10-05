@@ -64,7 +64,7 @@ import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
 import { LayerRow, PanelSplit, scrollLayerIntoView, ShortcutsDialog, ToolRail, unionBox, useStoredState, type RailSection, type ShortcutGroup } from "../ui/workspace";
-import { EditorCanvas, type CanvasApi } from "./EditorCanvas";
+import { EditorCanvas, MAX_SCALE, MIN_SCALE, type CanvasApi } from "./EditorCanvas";
 import {
 	ALIGN_COMMANDS,
 	FieldInspector,
@@ -1178,12 +1178,12 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			// View
 			if (mod && (key === "=" || key === "+")) {
 				event.preventDefault();
-				canvas.current?.zoomBy(1.25);
+				canvas.current?.zoomStep(1);
 				return;
 			}
 			if (mod && (key === "-" || key === "_")) {
 				event.preventDefault();
-				canvas.current?.zoomBy(1 / 1.25);
+				canvas.current?.zoomStep(-1);
 				return;
 			}
 			if (mod && key === "0") {
@@ -1431,13 +1431,13 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					: `${fields.length} bubble block${fields.length === 1 ? "" : "s"} · ${zones.length} zone${zones.length === 1 ? "" : "s"}${image?.rect ? " · the dashed outline is the marker frame" : ""}`}
 			</span>
 			<span className="ws-zoom">
-				<IconButton size="sm" label="Zoom out" data-tip-key="Ctrl+-" onClick={() => canvas.current?.zoomBy(1 / 1.25)}>
+				<IconButton size="sm" label="Zoom out" data-tip-key="Ctrl+-" disabled={zoom <= MIN_SCALE * 1.001} onClick={() => canvas.current?.zoomStep(-1)}>
 					<MagnifyingGlassMinus size={15} />
 				</IconButton>
 				<button type="button" className="ws-zoom-value" onClick={() => canvas.current?.actual()} data-tip="Actual size (100%)" data-tip-key="Shift+0">
 					{Math.round(zoom * 100)}%
 				</button>
-				<IconButton size="sm" label="Zoom in" data-tip-key="Ctrl+=" onClick={() => canvas.current?.zoomBy(1.25)}>
+				<IconButton size="sm" label="Zoom in" data-tip-key="Ctrl+=" disabled={zoom >= MAX_SCALE * 0.999} onClick={() => canvas.current?.zoomStep(1)}>
 					<MagnifyingGlassPlus size={15} />
 				</IconButton>
 				<IconButton size="sm" label="Fit the sheet" data-tip-key="Ctrl+0" onClick={() => canvas.current?.fit()}>

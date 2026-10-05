@@ -1618,7 +1618,8 @@ public static class ModernFolderPicker
 			"platform": platform_name,
 			# What POST /session/{id}/run understands beyond the original contract (a newer
 			# published UI must not rely on an older agent for these).
-			"features": ["handwritingEngine", "newFolderPerRun"],
+			# "handwritingTemplate": handwritingEngine takes "template" (each box as set in the template).
+			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun"],
 			**budget.as_dict(),
 		}
 
@@ -2091,33 +2092,34 @@ public static class ModernFolderPicker
 			except OSError as exc:
 				raise HTTPException(status_code=400, detail=f"A new results folder could not be made: {exc}") from None
 
-		# Handwriting: the run's choice (Process screen: Offline / AI / Off). A caller
-		# that does not send one keeps the earlier contract: extractContactInfo reads
-		# every handwriting zone with the engine set in the template. The template
-		# itself is never changed (src/generic/handwriting_plan.py).
-		from src.generic.handwriting_plan import RUN_CHOICES, plan_zones, record_in_summary, run_record, worker_engine
+		# Handwriting: the run's choice (Process screen: As set in the template / Offline
+		# only / Off). Each box is read the way it is set in the template; Offline only
+		# stops the run from using AI. "ai" (older clients) is read as "template": a box
+		# set to Offline is never read with AI. Without an AI key, "template" reads
+		# offline: a run never fails for lack of a key. A caller that sends no choice
+		# keeps the earlier contract: extractContactInfo reads every box as the template
+		# sets it. The template itself is never changed (src/generic/handwriting_plan.py).
+		from src.generic.handwriting_plan import ai_boxes, normalize_choice, plan_zones, record_in_summary, run_note, run_record, worker_engine
 
 		requested_engine = str(handwritingEngine or "").strip().lower()
 		if not requested_engine:
 			hw_choice = "template" if extractContactInfo else "off"
-		elif requested_engine in RUN_CHOICES:
-			hw_choice = requested_engine
 		else:
-			raise HTTPException(status_code=400, detail="handwritingEngine must be local, ai or off.")
-		hw_engine = None if hw_choice == "off" else ("template" if hw_choice == "template" else worker_engine(hw_choice))
-		handwriting_zones, offline_zones, skipped_zones = plan_zones(meta, hw_engine) if hw_engine else ([], [], [])
-		handwriting_record = run_record(meta, hw_choice)
+			try:
+				hw_choice = normalize_choice(requested_engine)
+			except ValueError:
+				raise HTTPException(status_code=400, detail="handwritingEngine must be template, local or off.") from None
+		gemini_api_key = ""
+		if hw_choice == "template" and ai_boxes(meta):
+			gemini_api_key, _key_source = get_gemini_api_key()
+		hw_engine = worker_engine(hw_choice, ai_ready=bool(gemini_api_key))
+		handwriting_zones, offline_zones, _skipped_zones = plan_zones(meta, hw_engine) if hw_engine else ([], [], [])
+		handwriting_record = run_record(meta, hw_choice, hw_engine)
 		combined_mode = bool(handwriting_zones or offline_zones)
 		uses_gemini = bool(handwriting_zones)
 		uses_offline = bool(offline_zones)
-		skipped_note = ""
-		if skipped_zones:
-			names = ", ".join(f"\u201c{zone.get('name') or zone.get('id')}\u201d" for zone in skipped_zones)
-			skipped_note = (
-				f"The handwriting box {names} was left blank: it holds several values, which only AI can read."
-				if len(skipped_zones) == 1
-				else f"{len(skipped_zones)} handwriting boxes ({names}) were left blank: they hold several values, which only AI can read."
-			)
+		# The boxes not read as the template sets them (no AI key, or only AI can read them).
+		skipped_note = run_note(handwriting_record)
 		num_threads, cpu_budget = clamp_omr_threads(
 			numThreads,
 			gemini_enabled=uses_gemini,
@@ -2126,7 +2128,6 @@ public static class ModernFolderPicker
 		)
 		info_threads = clamp_info_threads(infoThreads)
 		formats = parse_output_formats(outputFormats)
-		gemini_api_key = ""
 		if uses_offline:
 			from src.generic.handwriting_local import available as offline_reader_available
 
@@ -2134,13 +2135,6 @@ public static class ModernFolderPicker
 				raise HTTPException(
 					status_code=400,
 					detail="This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.",
-				)
-		if uses_gemini:
-			gemini_api_key, _key_source = get_gemini_api_key()
-			if not gemini_api_key:
-				raise HTTPException(
-					status_code=400,
-					detail="Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline.",
 				)
 
 		if not inputs_dir.exists() or not inputs_dir.is_dir():

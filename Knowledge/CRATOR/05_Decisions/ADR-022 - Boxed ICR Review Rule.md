@@ -118,3 +118,56 @@ values through:
 `src/generic/icr.py`, `src/generic/assemble.py`, `src/generic/fields.py`,
 `web/src/editor/Inspector.tsx`, `web/src/pages/ResultsPage.tsx`,
 [[ADR-013 - Zone Codes and ICR]].
+
+## Amendment (6 October 2026, owner review round 5): better reading, a class reader, "Same on every sheet"
+
+**Context.** With the ICR_TEST template (Mobile 10 boxes, Class 1 box, Date 8
+boxes) every one of the owner's 1,289 sheets went to review (0 OK). The owner
+asked for small offline models or another solution. Research (PP-OCRv6 tiers,
+TrOCR, small VLMs such as Florence-2/SmolVLM) found no small model that reads
+handwritten boxes better than a per-character CNN with good segmentation: the
+forms industry uses exactly that plus validation rules. PP-OCRv6_small (bundled)
+read 87 % of the mobiles from cleaned glyphs but 46 % from the raw comb, and as
+a second opinion it let wrong values through. So the work went into the causes,
+measured on 150 hand-labelled real sheets (mobile, class, date; the labels and
+crops stay outside the repository; no real sheet is used for training):
+
+1. **Segmentation** (`icr.py`): faint strokes connected to ink are ink
+   (hysteresis against the local background, a grey black-hat, so the shading
+   of a box or a tinted comb is never taken for ink; `_with_faint_strokes`); ink over the printed borders is kept
+   when it is darker than the border's own tone at that offset
+   (`_ink_on_borders`): the base of a 2 on the bottom border and the side of a
+   0 against the left one were erased with the border ("2" read as "7", "0" as
+   "C"). Mobiles read exactly: 86.5 % -> 93.7 %; dates 74.8 % -> 81-83 %.
+2. **Two digit models** (`DIGIT_ENSEMBLE`, new `icr_digits_b.onnx` trained on
+   EMNIST/MNIST plus OFL handwriting fonts and procedural Indian-style digits):
+   averaged probabilities; a box the two read differently is unsure. Expected
+   value "Every box filled" accepts a digit from 0.85 (the synthetic benchmark
+   shows lower thresholds let 1.5-4x more wrong values through; the owner chose
+   strict); other zones keep 0.90; dates keep 0.90 and 0.60 for a 1.
+3. **Class reader** (`icr_class.onnx`, Expected value "Class (1 to 12)"):
+   only 54 % of real class boxes held a plain digit (Roman numerals 23 %,
+   ordinals 14 %, zero-padded, sections). A whole-box CNN trained on synthetic
+   tokens reads 97.1 % of 140 real boxes (29/31 Roman, 18/20 ordinals); 7 %
+   flagged at 0.70; no wrong class accepted. The one-box digit reading: 64 %.
+4. **Same on every sheet** (ICR zone option `same`, `runstore.apply_same_values`,
+   applied in `load_run` like duplicate IDs): a value equal to the batch's
+   common value (more than half of the sheets with a complete value, and at least
+   3) loses "Handwriting unclear"; a different complete value gets
+   `icr_differs` ("Differs from other sheets: 13112023; most sheets have
+   13112025"). Edited, verified and error sheets are left alone. On the
+   labelled dates: 19 % flagged (75 % before), no wrong date let through; the
+   ~1.4 % of confidently misread dates (a 5's bar on the border read "3", a
+   based 1 read "2") that no per-character rule can catch are caught.
+
+**Result on the owner's 1,289 sheets** (Mobile "Every box filled", Class
+"Class (1 to 12)", Date "Date: day, month, year" + "Same on every sheet"):
+581 sheets OK (45.2 %) instead of 0; Mobile flagged on 37.7 % of sheets (71 %
+before), Class 10.3 %, Date 25.6 %. Without the new options (template as
+saved) the better reading alone gives 161 OK.
+
+**Validation.** `tests/test_icr_class.py`, `tests/test_same_value.py`, updated
+`tests/test_icr_decision.py`; `tools/bench_icr.py` now scores the ensemble with
+its disagreement; models documented in `src/generic/models/MODELS.md`
+(training: `src/tools/train_icr_ensemble.py`); packaged self-test loads all 5 ICR
+models.

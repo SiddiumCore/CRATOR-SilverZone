@@ -2,6 +2,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import type { BubbleField, Zone } from "../api/platform";
 import { useElementSize } from "../ui";
 import { boxesIntersect, snapRect, unionBox, type SnapResult } from "../ui/workspace";
+import { nextZoomLevel, wheelZoomFactor } from "../lib/zoom";
 import { bubbleCentres, fieldBounds, normalizeRect, refKey, type ItemRef, type Rect, type ToolKind } from "./model";
 
 type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -15,7 +16,8 @@ type Interaction =
 	| null;
 
 export type CanvasApi = {
-	zoomBy: (factor: number) => void;
+	/** One preset zoom level in (1) or out (-1), around the centre of the view (lib/zoom.ts). */
+	zoomStep: (direction: 1 | -1) => void;
 	fit: () => void;
 	actual: () => void;
 	reveal: (rect: Rect) => void;
@@ -46,8 +48,8 @@ type Props = {
 };
 
 const HANDLES: Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-const MIN_SCALE = 0.05;
-const MAX_SCALE = 8;
+export const MIN_SCALE = 0.05;
+export const MAX_SCALE = 8;
 const SNAP_PX = 6; // screen pixels
 
 function applyHandle(rect: Rect, handle: Handle, dx: number, dy: number): Rect {
@@ -150,7 +152,20 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		});
 	}, []);
 
-	const zoomBy = useCallback((factor: number) => zoomAt(factor, size.width / 2, size.height / 2), [zoomAt, size.width, size.height]);
+	// 100 % shows one page pixel per screen pixel.
+	// Worked out from the state itself, so steps pressed faster than a frame each go one level.
+	const zoomStep = useCallback(
+		(direction: 1 | -1) => {
+			const cx = size.width / 2;
+			const cy = size.height / 2;
+			setTransform((current) => {
+				const scale = clampScale(nextZoomLevel(current.scale * 100, direction, MIN_SCALE * 100, MAX_SCALE * 100) / 100);
+				const ratio = scale / current.scale;
+				return { scale, x: cx - (cx - current.x) * ratio, y: cy - (cy - current.y) * ratio };
+			});
+		},
+		[size.width, size.height],
+	);
 
 	const actual = useCallback(() => {
 		const current = transformRef.current;
@@ -167,7 +182,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		[size.width, size.height],
 	);
 
-	useImperativeHandle(ref, () => ({ zoomBy, fit, actual, reveal }), [zoomBy, fit, actual, reveal]);
+	useImperativeHandle(ref, () => ({ zoomStep, fit, actual, reveal }), [zoomStep, fit, actual, reveal]);
 
 	// Fit once the container has a size, and again when the sheet or the shown area changes
 	// (never on a plain resize, so the user's zoom is kept).
@@ -189,7 +204,8 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 
 	// As in the sheet designer and desktop graphics tools: the wheel scrolls the
 	// sheet (Shift+wheel sideways), Ctrl+wheel or a trackpad pinch zooms at the
-	// pointer. Registered non-passive so Ctrl+wheel never zooms the browser page.
+	// pointer, in proportion to the wheel (a notch is 10 %; lib/zoom.ts).
+	// Registered non-passive so Ctrl+wheel never zooms the browser page.
 	useEffect(() => {
 		const node = containerRef.current;
 		if (!node) return;
@@ -198,7 +214,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 			const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientHeight : 1;
 			if (event.ctrlKey || event.metaKey) {
 				const rect = node.getBoundingClientRect();
-				zoomAt(Math.exp(-event.deltaY * unit * 0.01), event.clientX - rect.left, event.clientY - rect.top);
+				zoomAt(wheelZoomFactor(event), event.clientX - rect.left, event.clientY - rect.top);
 				return;
 			}
 			const dx = (event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX) * unit;

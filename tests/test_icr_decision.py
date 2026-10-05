@@ -73,16 +73,41 @@ def test_several_unsure_boxes_are_listed_by_box_number():
 
 
 def test_thresholds():
-    # Outside a date every digit needs 0.90 (a lower threshold measurably let wrong values through).
+    # Without an expected value every digit needs 0.90 (a box may hold anything: "IV", "3rd"); with
+    # "Every box filled" the two-model ensemble may accept from DIGIT_CONFIDENCE (measured on real
+    # mobile numbers: no wrong value let through); a date keeps 0.90 except a 1.
+    assert icr.DIGIT_CONFIDENCE < icr.LOW_CONFIDENCE
     for digit in "0123456789":
-        assert icr.char_threshold(digit, "digits") == icr.char_threshold(digit, "digits", "full") == icr.LOW_CONFIDENCE
+        assert icr.char_threshold(digit, "digits") == icr.LOW_CONFIDENCE
+        assert icr.char_threshold(digit, "digits", "full") == icr.DIGIT_CONFIDENCE
     one = icr.char_threshold("1", "digits", "date-dmy")
     assert one == icr.DATE_DIGIT_THRESHOLDS["1"] < icr.LOW_CONFIDENCE
     assert icr.char_threshold("7", "digits", "date-dmy") == icr.LOW_CONFIDENCE
-    for digit, threshold, fmt in ((1, one, "date-dmy"), (7, icr.LOW_CONFIDENCE, "date-dmy"), (1, icr.LOW_CONFIDENCE, None)):
+    for digit, threshold, fmt in ((1, one, "date-dmy"), (7, icr.LOW_CONFIDENCE, "date-dmy"), (1, icr.LOW_CONFIDENCE, None),
+                                  (4, icr.DIGIT_CONFIDENCE, "full")):
         above = icr.compose_result(_probs([(digit, threshold + 0.01)]), [True], "digits", fmt)
         below = icr.compose_result(_probs([(digit, threshold - 0.01)]), [True], "digits", fmt)
         assert "icr_low" not in _codes(above) and "icr_low" in _codes(below), (digit, fmt)  # (one box is no date: icr_date too)
+
+
+def test_boxes_the_two_digit_models_read_differently_are_unsure():
+    probs = _probs([(4, 0.97), (9, 0.97), (1, 0.97)])
+    agreed = icr.compose_result(probs, [True, True, True], "digits", "full", disagree=[False, False, False])
+    assert agreed["v"] == "491" and agreed["why"] == []
+    split = icr.compose_result(probs, [True, True, True], "digits", "full", disagree=[False, True, False])
+    assert _codes(split) == ["icr_low"] and "box 2" in split["why"][0][1]
+
+
+def test_the_reader_reads_digits_with_both_models():
+    reader = icr.BoxedIcr.load()
+    glyphs = [np.zeros((28, 28), np.uint8), np.full((28, 28), 255, np.uint8)]
+    probs, disagree = reader.classify_votes(glyphs, "digits")
+    assert probs.shape == (2, 10) and len(disagree) == 2 and np.allclose(probs.sum(axis=1), 1.0, atol=1e-4)
+    single = [reader._forward(model, np.stack(glyphs).astype(np.float32)[:, None] / 255.0, 2) for model in icr.DIGIT_ENSEMBLE]
+    assert np.allclose(probs, np.mean(single, axis=0), atol=1e-5)
+    assert disagree == [bool(a != b) for a, b in zip(single[0].argmax(1), single[1].argmax(1))]
+    letters, none = reader.classify_votes(glyphs, "letters")
+    assert letters.shape == (2, 26) and none == [False, False]
 
 
 def test_letters_keep_the_general_threshold():

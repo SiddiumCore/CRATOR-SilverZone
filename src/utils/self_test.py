@@ -229,18 +229,22 @@ def check_pdfium(kind: str) -> str:
 
 def check_icr(kind: str) -> str:
     import numpy as np
-    from src.generic.icr import CLASSES, BoxedIcr
+    from src.generic.icr import CLASS_VALUES, CLASSES, MODEL_FILES, TOKEN_SIZE, BoxedIcr
 
     if not BoxedIcr.available():
         raise RuntimeError("ICR models missing")
     reader = BoxedIcr.load()
     glyph = np.zeros((28, 28), np.uint8)
     glyph[6:22, 12:16] = 255
-    for charset in CLASSES:
+    for charset in CLASSES:  # digits: both ensemble models
         probs = reader.classify([glyph], charset)
         if probs.shape != (1, len(CLASSES[charset])):
             raise RuntimeError(f"{charset}: output {probs.shape}")
-    return f"{len(CLASSES)} models"
+    token = np.zeros(TOKEN_SIZE, np.uint8)
+    token[4:28, 28:33] = 255
+    if reader.classify_tokens([token]).shape != (1, len(CLASS_VALUES)):
+        raise RuntimeError("class reader output")
+    return f"{len(MODEL_FILES)} models"
 
 
 def check_offline_handwriting(kind: str) -> str:
@@ -256,11 +260,11 @@ def check_offline_handwriting(kind: str) -> str:
 
 
 def check_handwriting_plan(kind: str) -> str:
-    """The Offline / AI / Off choice: which reader reads which box (pure functions, no network)."""
+    """The As set in the template / Offline only / Off choice: which reader reads which box (pure functions, no network)."""
     from datetime import datetime
 
     from src.generic.fields import normalize_crator
-    from src.generic.handwriting_plan import plan_zones, readers_summary, recorded_engine, run_record
+    from src.generic.handwriting_plan import plan_zones, readers_summary, recorded_engine, run_record, worker_engine
     from src.generic.run_folders import dated_folder_name
 
     zones = [
@@ -272,14 +276,17 @@ def check_handwriting_plan(kind: str) -> str:
     ai, offline, skipped = plan_zones(meta, "local")
     if ai or [zone["name"] for zone in offline] != ["Name", "Class"] or [zone["name"] for zone in skipped] != ["Contact"]:
         raise RuntimeError("offline plan is wrong")
-    ai, offline, skipped = plan_zones(meta, "gemini")
-    if offline or skipped or len(ai) != 3 or ai[0]["outputs"][0].get("hint") != "a person's name":
-        raise RuntimeError("AI plan is wrong")
+    ai, offline, skipped = plan_zones(meta, "template")
+    if [zone["name"] for zone in ai] != ["Class", "Contact"] or [zone["name"] for zone in offline] != ["Name"] or skipped:
+        raise RuntimeError("template plan is wrong")
+    # A box set to Offline is never read with AI: "ai" from an older client reads as the template sets it.
+    if worker_engine("ai", ai_ready=True) != "template" or worker_engine("template", ai_ready=False) != "local":
+        raise RuntimeError("run choice mapping is wrong")
     if readers_summary(meta)["offline"] != 2 or recorded_engine({"handwriting": run_record(meta, "off")}) != "local":
         raise RuntimeError("reader summary or default reader is wrong")
     if dated_folder_name('Exam: "A"', datetime(2026, 1, 2, 3, 4)) != "Exam_ _A_ 2026-01-02 03.04":
         raise RuntimeError("dated folder name is wrong")
-    return "offline, AI and dated folders"
+    return "per-box engines, offline only and dated folders"
 
 
 CHECKS: Dict[str, List[Callable[[str], str]]] = {

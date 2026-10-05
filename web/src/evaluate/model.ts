@@ -462,6 +462,18 @@ export function pct(value: number | null | undefined, digits = 0): string {
 	return `${value.toFixed(digits)}%`;
 }
 
+/**
+ * A share in percent that is never rounded to 0% or 100% unless it is exactly
+ * that: 249 of 250 passed is "99.6%" (digits 1) or ">99%" (digits 0), never "100%".
+ */
+export function sharePct(value: number | null | undefined, digits = 0): string {
+	if (value === null || value === undefined || !Number.isFinite(value)) return "-";
+	const step = Math.pow(10, -digits);
+	if (value > 0 && value < step) return `<${step.toFixed(digits)}%`;
+	if (value < 100 && value > 100 - step) return `>${(100 - step).toFixed(digits)}%`;
+	return `${value.toFixed(digits)}%`;
+}
+
 export function num(value: number | null | undefined, digits = 1): string {
 	if (value === null || value === undefined || !Number.isFinite(value)) return "-";
 	const rounded = Number(value.toFixed(digits));

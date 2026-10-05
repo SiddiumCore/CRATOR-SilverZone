@@ -407,7 +407,10 @@ class KpiTile(Flowable):
         canvas.setFillColor(C["muted"])
         canvas.setFont(_Fonts.bold, 6.8)
         canvas.drawString(10, h - 16, _fit(self.label.upper(), w - 20, _Fonts.bold, 6.8))
-        size = 19 if pdfmetrics.stringWidth(self.value, _Fonts.bold, 19) <= w - 20 else 14
+        # A long value (a score such as "15.50 / 30.50" on a narrow tile) is set
+        # smaller until it fits: a number must never be cut short ("15.50 / 3…").
+        natural = pdfmetrics.stringWidth(self.value, _Fonts.bold, 19)
+        size = 19 if natural <= w - 20 else max(8.0, min(14.0, 19 * (w - 20) / natural))
         canvas.setFillColor(C["ink"])
         canvas.setFont(_Fonts.bold, size)
         canvas.drawString(10, h - 40, _fit(self.value, w - 20, _Fonts.bold, size))
@@ -939,6 +942,22 @@ def _reliability_label(value: Optional[float]) -> Tuple[str, str]:
     return "Low", "bad"
 
 
+def _percent_of_total(result: Mapping[str, Any], total: Any) -> Optional[float]:
+    """The percent of the ranked students with this total (the highest or lowest).
+
+    Each student's percent is of their own set's maximum, so it is read from
+    the students rather than worked out from the reference maximum (a set with
+    an unkeyed question has a lower maximum). None when those students' percents
+    differ (several sets with different maxima share the total).
+    """
+    if total is None:
+        return None
+    percents = {round(float(student["percent"]), 4) for student in result.get("students") or []
+                if student.get("rank") is not None and student.get("percent") is not None
+                and abs(float(student.get("total") or 0) - float(total)) < 1e-6}
+    return percents.pop() if len(percents) == 1 else None
+
+
 def _cover(result: Mapping[str, Any], run_summary: Mapping[str, Any], styles: Dict[str, ParagraphStyle],
            charts: Optional[_Charts], title: str, generated: str) -> List[Flowable]:
     summary = result["summary"]
@@ -981,8 +1000,8 @@ def _cover(result: Mapping[str, Any], run_summary: Mapping[str, Any], styles: Di
         ("Mean", _fmt(stats.get("mean")), f"{_fmt_pct(mean_pct)} of {_fmt(max_marks)}"),
         ("Median", _fmt(stats.get("median")), f"{_fmt_pct(stats.get('medianPercent'))}"),
         ("Std. deviation", _fmt(stats.get("sd")), "population"),
-        ("Highest", _fmt(stats.get("max")), f"{_fmt_pct(100 * stats['max'] / max_marks if max_marks else None)}"),
-        ("Lowest", _fmt(stats.get("min")), f"{_fmt_pct(100 * stats['min'] / max_marks if max_marks else None)}"),
+        ("Highest", _fmt(stats.get("max")), _fmt_pct(_percent_of_total(result, stats.get("max")))),
+        ("Lowest", _fmt(stats.get("min")), _fmt_pct(_percent_of_total(result, stats.get("min")))),
         ("Pass rate", _fmt_pct(pass_info.get("rate")) if pass_info["enabled"] else "–",
          f"{pass_info['count']:,} passed" if pass_info["enabled"] else "no pass mark set"),
         ("Reliability", _fmt_stat(reliability_value) if reliability_value is not None else "n/a",
@@ -1536,12 +1555,17 @@ def write_analysis_pdf(
 
 
 def _student_name(student: Mapping[str, Any], display: Sequence[str]) -> Tuple[str, str]:
-    """Headline (a 'name' column when there is one) and a detail line for a report card."""
-    ordered = sorted(display, key=lambda column: 0 if "name" in column.lower() else 1)
-    values = [str(student["values"].get(column, "")).strip() for column in ordered]
-    values = [value for value in values if value]
-    if values:
-        return values[0], "  ·  ".join(values[1:3])
+    """Headline and detail line of a report card, as on the checked sheets: the
+    first student detail (in the order chosen under Student details) that has a
+    value, then the next two ("Roll No 1001  ·  Class 10 B"). The scan's file
+    name only when the student has no details at all."""
+    shown: List[Tuple[str, str]] = []
+    for column in display:
+        value = " ".join(str(student["values"].get(column, "")).split())
+        if value:
+            shown.append((column, value))
+    if shown:
+        return shown[0][1], "  ·  ".join(f"{column} {value}" for column, value in shown[1:3])
     return str(student.get("file") or student.get("id")), ""
 
 
@@ -1666,7 +1690,10 @@ def write_student_reports_pdf(
     generated = str(run_summary.get("evaluatedAt") or datetime.now().strftime("%d %b %Y, %H:%M"))
     template = str(run_summary.get("templateName") or "")
     students = [student for student in ranked_students(result) if student.get("rank") is not None]
-    display = _display_columns(result, 3)
+    # The first three student details; with several sets the set is in the caption ("Set B"), not repeated.
+    several_sets = len(result["config"].get("sets") or {}) > 1
+    display = [column for column in _display_columns(result, 4)
+               if not (several_sets and column == result["config"].get("setColumn"))][:3]
     stats = summary["stats"]
     sections = result.get("sections") or []
     section_mean = {section["name"]: section.get("meanPercent") for section in sections}
@@ -1682,8 +1709,7 @@ def write_student_reports_pdf(
         if index:
             story.append(PageBreak())
         name, detail = _student_name(student, display)
-        caption = "  ·  ".join(part for part in (detail, f"Set {student['set']}" if len(result['config']['sets']) > 1 else "",
-                                                 student.get("file") or "") if part)
+        caption = "  ·  ".join(part for part in (detail, f"Set {student['set']}" if several_sets and student.get("set") else "") if part)
         story += [_p("STUDENT REPORT", styles["eyebrow"]), _p(_e(name), ParagraphStyle("name", parent=styles["title"],
                                                                                        fontSize=20, leading=24)),
                   _p(_e(caption), styles["subtitle"]), Spacer(1, 5 * mm)]

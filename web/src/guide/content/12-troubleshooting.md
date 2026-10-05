@@ -69,16 +69,20 @@ This is verified by an automated test that reads a real sample sheet both ways: 
 
 - **Offline reader**: a value is flagged when the reader is less than 90% sure of at least one letter or digit, or when the box has writing but nothing could be read.
 - **AI**: a value is flagged when the AI reader reports that box as hard to read.
-- **ICR boxes**: a value is flagged when the reader is less than 90% sure of at least one character. The reason names the box and the other likely reading, for example *box 7 is 7 or 1*, so you only need to look at that box. In a zone whose **Expected value** is a date, a 1 is accepted from 60% (see below).
+- **ICR boxes**: a value is flagged when the reader is less than 90% sure of at least one character, or when its two digit readers read a box differently. With **Expected value** set to **Every box filled** a digit is accepted from 85% when both readers agree, and a **Class (1 to 12)** box from 70%. The reason names the box and the other likely reading, for example *box 7 is 7 or 1* (or *class 4 or 9*), so you only need to look at that box. In a zone whose **Expected value** is a date, a 1 is accepted from 60% (see below).
 
 **ICR dates and mobile numbers.** On a real batch of 1,289 sheets, digits the reader was 85-90% sure of were wrong about 1 time in 15, so a flagged ICR value is worth a glance even when it looks right at first sight. Two things reduce the flags without letting more wrong values through:
 
 - Set the zone's **Expected value** in the template (see [Expected value](guide:drawer-zone-icr)). For a date, CRATOR then checks that the date exists and flags impossible dates precisely (*Not a valid date: month 17*); because of that check, a 1 the reader hesitates over (handwritten 1s vary a lot) is accepted. On that batch the date of examination went from 945 flagged sheets to 772, and correct dates that were flagged anyway from 63% to 45%, with no more wrong dates slipping through. For a mobile number choose **Every box filled**: a number with a missing digit is then flagged as *9 of 10 boxes filled*.
 - Since this version CRATOR also finds the printed boxes of a date row reliably (boxes a few pixels apart, dashes between the groups). On that batch 59 more dates were read exactly right. Process the batch again to apply it.
+- For a date every student writes the same (the date of the examination), tick **Same on every sheet**: a sheet that reads the common date is not flagged, and a sheet that reads another date is flagged *Differs from other sheets* (see [Same on every sheet](guide:drawer-icr-same)).
+- For a class box choose **Class (1 to 12)**: `IV`, `4th`, `04` and `4A` are then read as `4` instead of being flagged.
+
+**Measured on that batch (1,289 sheets, October 2026).** With a 10-box mobile number (**Every box filled**), a one-box class (**Class (1 to 12)**) and an 8-box exam date (**Date: day, month, year** with **Same on every sheet**), 45% of the sheets needed no check, against none before; mobile numbers were flagged on 38% of the sheets (71% before), classes on 10% and dates on 26%. On 400 hand-checked values from that batch, no wrong value was left unflagged.
 
 **Recent improvement.** The offline reader no longer flags a name or free-text value only because of the gap between words, or a dot, apostrophe, comma or hyphen (as in *R. K. D'Souza-Rao*). Only unsure letters or digits flag it now. On a batch of 1,289 sheets this took the flagged names from 88 down to 29, and those 29 were real problems (misreads, shifted or crossed-out names).
 
-**To apply it to a batch read before the improvement:** open the batch in Results and choose **Read handwriting again offline…** in the **⋯** (*More actions*) menu of the top bar. It reads every sheet again on this computer, with the template saved with the batch, at no cost. Your typed corrections are kept. (**Read handwriting again with AI…** would send a paid request for every sheet.)
+**To apply it to a batch read before the improvement:** open the batch in Results and choose **Read handwriting again offline…** in the **⋯** (*More actions*) menu of the top bar. It reads every sheet again on this computer, with the template saved with the batch, at no cost. Your typed corrections are kept. (**Read the boxes set to AI with AI…** would send a paid request for every sheet.)
 
 **To work through the flags quickly:** click the **Unclear handwriting** chip. Each sheet opens zoomed to its handwriting box; type the right text if needed, press [[Enter]], or press [[V]] if the reading is right (click the scan or the table first: in the value box [[V]] types a letter).
 
@@ -282,7 +286,7 @@ When the reason is *The Access database could not be replaced: it is open in ano
 
 If the batch was processed with **Handwriting** set to **Off**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch offline without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
 
-If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline** leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or draw one zone per value in the template, so the offline reader can read them.
+If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline only**, or **As set in the template** without AI set up, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or draw one zone per value in the template, so the offline reader can read them.
 
 If only some sheets are blank, their reading failed (the finished panel says *Handwriting could not be read on N sheet(s)*). Click **Retry handwriting (n)** in Results. If a reading stopped part-way, the button is **Continue reading handwriting (n left)**: it reads only the sheets not read yet.
 
@@ -293,13 +297,13 @@ If you clicked **Stop handwriting only** during processing (or the handwriting p
 
 | Message | What to do |
 |---|---|
-| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch is read with AI (it was processed with **AI**, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
+| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **As set in the template** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
 | *No handwriting box of this run can be read offline: each holds several values, which only AI can read.* | Read it with AI (**Read with AI**, once AI is set up), or type the values while reviewing. |
 | *The offline handwriting reader is not installed (onnxruntime).* | Parts of CRATOR are missing: reinstall CRATOR. |
 | *The original input folder is no longer available: ...* | Put the scans back where they were processed from. |
 | *This run's template has no handwriting zones.* | The batch's template had no handwriting boxes when it was processed. Add them to the template and process the batch again. |
 | *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* | Open that log file for the cause. |
-| **Read with AI** is not shown | It appears only for a batch read offline whose template has a box that holds several values, and only once AI is set up (otherwise the line offers **Set up AI in Settings**). To read every box with AI anyway, use **Read handwriting again with AI…** in the **⋯** menu. |
+| **Read with AI** is not shown | It appears only for a batch read offline whose template has a box set to AI that holds several values, and only once AI is set up (otherwise the line offers **Set up AI in Settings**). To read the boxes set to AI with AI anyway, use **Read the boxes set to AI with AI…** in the **⋯** menu. Boxes set to Offline are always read offline: to read one with AI, set it to AI in the template and process the batch again. |
 | *The template saved with this run could not be read.* | The `.crator\template` folder is damaged or missing; copy the whole results folder back from a backup. |
 
 While a reading of the batch is still running (it continues if you leave Results), the top bar shows its progress (for example *Reading 640/1,289*) and **Stop reading** instead of the button, also after you come back to the batch. Wait for it to finish, or stop it and continue later.
@@ -367,7 +371,6 @@ One screen failed while the rest of CRATOR still works. *Your files and saved wo
 
 | Message | What to do |
 |---|---|
-| *Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline.* | **Handwriting** is **AI**, but the key was removed after the screen was opened. Choose **Offline** on the Process screen, or set up AI again (see [Set up AI (optional)](guide:settings-gemini)). |
 | *This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.* | Choose **Off** for **Handwriting**, or reinstall CRATOR. |
 | *Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.* | Choose a results folder outside the scans folder. |
 | *The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).* (with **New dated folder for each run**: *… once the new dated folder is added …*, giving the length your folder may have) | Choose a folder with a shorter path, for example `D:\Results\Exam`. |

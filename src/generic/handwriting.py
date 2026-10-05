@@ -523,8 +523,8 @@ def run_handwriting_extraction(
 
     ``local_processes``: offline reader processes (None = default_local_processes(),
     0 = read in this process). ``engine``: ``template`` (each zone's own
-    engine), ``local`` (offline: every zone it can read; the others are left
-    blank) or ``gemini`` (every zone with AI); see ``handwriting_plan``.
+    engine) or ``local`` (offline: every zone it can read; the others are left
+    blank); see ``handwriting_plan``. A zone set to offline is never read with AI.
     """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()

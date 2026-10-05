@@ -315,6 +315,71 @@ process handling and verification.
 - Expected results: tests pass; no AI request without an explicit AI choice and a key.
 - Completion evidence:
 
+## CHG-20261006-01 — Handwriting follows each box's engine; finer editor zoom
+
+- Status: Pending Mac verification
+- Source commits: owner review round 5 (6 October 2026), see `git log`.
+- Windows/shared change: the Process "Handwriting" choice is **As set in the template** (default) | **Offline only** |
+  **Off**; a box set to Offline is never sent to AI. Choice values `template | local | off`; worker engines
+  `template | local`; `ai`/`gemini` from older callers mean `template`. Without a key a run never fails (AI boxes with
+  one value read offline, several-value boxes blank; run record no-key flag). The agent advertises
+  `handwritingTemplate`. Editors: Ctrl/⌘+wheel 10 % per notch anchored under the cursor; Chrome/Edge trackpad pinch
+  (ctrlKey wheel) follows the fingers; − / + and Ctrl/⌘+= / − step a preset ladder (`web/src/lib/zoom.ts`).
+  Decision: [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]] (round 5 amendment).
+- Mac files likely affected: none (Keychain unchanged; removing the key now means AI boxes are read offline or left
+  blank). Safari sends pinch as gesture events, which the editors do not handle (unchanged).
+- Mac commands and tests: `pytest -q tests/test_handwriting_choice.py tests/test_results_round3.py`; in the app a box set
+  to Offline with a Keychain key is read offline; ⌘+wheel zooms 10 % per notch in both editors.
+- Completion evidence:
+
+## CHG-20261006-02 — Checked sheets: colours by option, compact header, ordered student details
+
+- Status: Pending Mac verification
+- Source commits: owner review round 5 (6 October 2026), see `git log`.
+- Windows/shared change: green around every option of the correct answer (filled = marked, empty = missed), red around
+  wrong marks, grey on not-scored questions, no blue or amber; a 128 px header strip (no rank, no file name); the Grades
+  & ranking "Student details" list is ordered (first = title) and drives checked sheets, report cards, PDF/Excel and
+  the student dialog; default order names then ID (`src/scoring/config.py` `default_student_columns`). Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021]] (round 5 amendment).
+- Mac files likely affected: none. Fonts as in CHG-20261005-02.
+- Mac commands and tests: `pytest -q tests/test_checked_sheets.py`; the bundle's self-test reports `checked_sheets` with
+  "font Geist, header 1600x128"; in the app the header strip is about 128 px and only green/red boxes appear.
+- Completion evidence:
+
+## CHG-20261006-03 — ICR: faint strokes and ink on borders, two digit models, class reader, "Same on every sheet"
+
+- Status: Pending Mac verification
+- Source commits: owner review round 5 (6 October 2026), see `git log`.
+- Windows/shared change: `src/generic/icr.py` segmentation (hysteresis for faint strokes, ink on printed borders kept),
+  digits read by two models (`icr_digits.onnx` + new `icr_digits_b.onnx`, disagreement = unsure; "Every box filled"
+  accepts from 0.85), new class reader (`icr_class.onnx`, Expected value "Class (1 to 12)"), new ICR zone option
+  `same` ("Same on every sheet", applied in `runstore.load_run`) with issue code `icr_differs` (Results filter
+  "Differs from other sheets"). New models are in `src/generic/models` (MODELS.md hashes). Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-022 - Boxed ICR Review Rule|ADR-022]] (round 5 amendment).
+- Mac files likely affected: `macos/CRATOR-macOS.spec` does not bundle `src/generic/models` yet; that is queued in
+  CHG-20261003-01/-07 (datas `src/generic/models/**`). The two new `.onnx` files come with that folder; `BoxedIcr.available`
+  needs all five ICR models, so check them inside the bundle (the self-test `icr` check reports "5 models").
+- Mac commands and tests: `pytest -q tests/test_icr_boxed.py tests/test_icr_decision.py tests/test_icr_class.py
+  tests/test_same_value.py`; `python tools/bench_icr.py --sheets 100`.
+- Expected results: tests pass; ICR values identical to Windows for the same scans (cv2.dnn on CPU).
+- Completion evidence:
+
+## CHG-20261006-04 — Evaluate calculation audit (17 fixes)
+
+- Status: Pending Mac verification
+- Source commits: owner review round 5 (6 October 2026), see `git log`.
+- Windows/shared change: an independent oracle (exact fractions, never imports the engine) matched the engine on 4,000
+  random and 500 boundary cases, the files and the API. Fixed in `src/scoring/engine.py` (totals add unrounded section
+  marks and are rounded once; percents and SEM from unrounded values; the pass mark compared at 6 decimals; no hidden
+  total ≥ 0 rule without a pass percent; histogram counts with its published edges; numeric common values exclude
+  unscored sheets and are sorted deterministically), `excel_results.py` (ranks in General format; decimals when any
+  section mark or question maximum has them), `report_pdf.py` (tiles shrink a long value; cover highest/lowest % from the
+  students' own maximum), `web/src/evaluate` (display rounding). Decision record: ADR-016 (precision).
+- Mac files likely affected: none (pure Python/TypeScript).
+- Mac commands and tests: `pytest -q tests/test_scoring_oracle.py tests/test_scoring_regressions.py`.
+- Expected results: tests pass.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

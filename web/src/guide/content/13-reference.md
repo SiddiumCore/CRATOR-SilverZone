@@ -14,7 +14,7 @@ The words used across CRATOR and this guide.
 | Term | Meaning |
 |---|---|
 | **Agent** | The CRATOR program running on your computer. The screens you see talk to it; it reads the scans and writes the files. The sidebar shows **Agent connected** while it answers. |
-| **AI** | An optional second reader for handwriting boxes, over the internet with your own key: more accurate on messy writing, and it reads boxes that hold several values. Offered only once it is set up; see [Set up AI (optional)](guide:settings-gemini). |
+| **AI** | An optional second reader for the handwriting boxes set to AI in the template, over the internet with your own key: more accurate on messy writing, and it reads boxes that hold several values. Used only once it is set up; see [Set up AI (optional)](guide:settings-gemini). |
 | **Answer key** | The correct answers used for grading, entered on the Evaluate screen. |
 | **Batch** | One folder of scans processed together, and the results it produced. |
 | **Bubble** | One circle (or box) a student fills in. |
@@ -25,11 +25,11 @@ The words used across CRATOR and this guide.
 | **Field** | A block of bubbles on the template: a set of questions, a roll number grid, a name grid, a paper type box. |
 | **Flag** | A reason for a person to look at a value (multiple marks, unclear mark, duplicate ID …). A sheet with at least one flag *needs review*. |
 | **Frame** | The rectangle between the centres of the four corner markers. Bubbles are read inside it. |
-| **Handwriting zone** | A box of free handwriting (name, e-mail) read by the offline reader on this computer, or with AI when AI is set up and chosen. |
+| **Handwriting zone** | A box of free handwriting (name, e-mail), set in the template to be read by the offline reader on this computer or with AI (once AI is set up). |
 | **ICR** | Reading of handwritten characters written one per printed box (a mobile number in boxes), done offline. |
 | **Light marks** | A template setting: what counts as a mark, that is how faint a mark may be and still be read (**Standard**, **Sensitive** or **Very sensitive**). Default **Standard**. Answers read only because of a higher level are flagged *Light mark*. |
 | **Needs attention** | The Results filter that lists every sheet that needs review or has an error. |
-| **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default on the Process screen. It reads one value per box. |
+| **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default for a new handwriting box; **Offline only** on the Process screen reads every box this way. It reads one value per box. |
 | **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
 | **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
 | **Results folder** | The folder where a batch's result files and its `.crator` folder are saved. |
@@ -57,7 +57,7 @@ The words used across CRATOR and this guide.
 A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
 
 ## Review issue codes {#reference-issue-codes}
-<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, icr_date, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, icr_date, icr_differs, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
 
 Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
 
@@ -70,6 +70,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `unread` | *Barcode or QR code not read* (short: *Code not read*) | *Code not read* | **Codes not read** |
 | `incomplete` | *Blank position in an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* (ICR boxes: *Incomplete: box 4 empty* or *Incomplete: 9 of 10 boxes filled*) | **Incomplete IDs** |
 | `icr_date` | *Not a valid date* (short: *Invalid date*) | *Not a valid date: month 17* (or *day 31 in April*, *year 2075 is in the future*, *box 3 empty*) | **Invalid dates** |
+| `icr_differs` | *Differs from what most sheets read* (short: *Differs from other sheets*) | *Differs from other sheets: 13112023; most sheets have 13112025* | **Differs from other sheets** |
 | `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
 | `icr_low` | *Unclear handwriting* | *Handwriting unclear* (ICR boxes name the box: *Handwriting unclear: box 7 is 7 or 1*) | **Unclear handwriting** |
@@ -90,6 +91,7 @@ The rows are in the order the Results screen ranks them, most important first.
 | `unread` | A barcode or QR code could not be read and the zone has **Flag sheets where the code cannot be read** on (the default). | Type the code; improve the zone or the scan quality for future batches. See [A barcode or QR code is not read](guide:troubleshooting-barcode). |
 | `incomplete` | A roll number, date or numeric answer grid has an empty column between filled ones (shown as `?`). An ICR row has an empty box between written ones (shown as `?`), or, with **Expected value** set to **Every box filled**, fewer filled boxes than boxes. The ICR cases are not raised for zones with **Flag unclear handwriting for review** off, except **Every box filled**. | Type the full value from the scan. |
 | `icr_date` | An ICR zone whose **Expected value** is a date reads a date that does not exist, a year before 1900 or after next year (8 boxes), or has an empty box. Raised even with **Flag unclear handwriting for review** off. | Type the date from the scan, or verify the sheet if the student really wrote that date. |
+| `icr_differs` | An ICR zone with **Same on every sheet** reads a complete value that differs from the one most sheets of the batch have (more than half of them, and at least 3). | Type the value from the scan, or verify the sheet if the student really wrote something else. |
 | `invalid` | A combined value does not match the field's **Expected format (optional)**. | Correct the value, or fix the expected format in the template. |
 | `blank` | A field with **Flag when left blank** has nothing marked, or an ICR box with **Flag when left blank** is empty. | Fill it in from the scan, or verify if it really is empty. |
 | `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline handwriting reader flags anything under 90% sure; for the ICR thresholds see [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting)), or the AI reader marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
@@ -155,7 +157,7 @@ All values are kept as text in every file, so leading zeros (`00457`) are never 
 | **Barcode** | Code 128, Code 39, EAN, UPC, ITF, Codabar, Data Matrix, PDF417, Aztec and more (**Barcode type**, default *Any common barcode*). | Flags *Code not read* unless **Flag sheets where the code cannot be read** is off. |
 | **QR code** | QR codes. | Same flag option as barcodes. |
 | **ICR boxes** | One handwritten character per box: **Digits 0-9**, **Capital letters** or **Letters and digits**. | Read offline, very fast. |
-| **Handwriting** | Free handwriting, read **Offline (on this computer)** or with **AI (most accurate)**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | AI can return several values from one box; offline reading gives one value per box, so draw one zone for each value. Which reader runs is chosen per run on the Process screen (**Offline**, **AI** or **Off**). |
+| **Handwriting** | Free handwriting, read **Offline (on this computer)** or with **AI (most accurate)**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | AI can return several values from one box; offline reading gives one value per box, so draw one zone for each value. Each box is read the way it is set; the Process screen's **Offline only** stops a run from using AI, and **Off** reads none. |
 | **Image crop** | Nothing: the area is saved as a picture for every sheet (a photo, a signature). | Saved in the `zone_images` folder of the results folder. |
 
 Zones are cut from the original scan, so they may lie outside the marker frame, up to half a page beyond it on each side.
@@ -263,7 +265,7 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 
 | File | What it holds |
 |---|---|
-| `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed, and how handwriting was read (offline, AI or off, and any box left blank because only AI can read it). |
+| `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed, and how handwriting was read (the choice, which boxes were read offline and which with AI, and any box left blank because only AI can read it). |
 | `sheets.jsonl` | What was read from every sheet: values, flags, how sure each bubble was, and how the scan lines up with the template. Never changed after processing. |
 | `template\` | A copy of the template exactly as it was used, with its marker image and reference picture. Results, handwriting reading and grading all use this copy. |
 | `counts.json` | The current OK / review / error counts, for the results list and the sidebar badge. Rebuilt automatically. |

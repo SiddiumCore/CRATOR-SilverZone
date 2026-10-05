@@ -232,7 +232,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 					</div>
 				</Panel>
 				<Panel
-					title="Student details in reports"
+					title="Student details"
 					flatHeader
 					actions={
 						defaults.studentColumns ? (
@@ -240,30 +240,7 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 						) : undefined
 					}
 				>
-					<div className="col gap-3">
-						<p className="small muted">Columns shown next to each student in the Excel file, the PDF and the results table.</p>
-						<div className="preset-row">
-							{nonQuestion.map((column) => {
-								const on = config.studentColumns.includes(column);
-								return (
-									<button
-										key={column}
-										type="button"
-										className="chip"
-										aria-pressed={on}
-										onClick={() =>
-											update((current) => ({
-												...current,
-												studentColumns: on ? current.studentColumns.filter((item) => item !== column) : [...current.studentColumns, column],
-											}))
-										}
-									>
-										{column}
-									</button>
-								);
-							})}
-						</div>
-					</div>
+					<StudentDetails columns={config.studentColumns} available={nonQuestion} update={update} />
 				</Panel>
 				<Panel title="Unreadable sheets" flatHeader actions={<DefaultsButton onClick={() => restore([["errorSheets", defaults.errorSheets]])} isDefault={config.errorSheets === defaults.errorSheets} what="the unreadable sheets setting" />}>
 					<Segmented
@@ -280,6 +257,56 @@ export function GradingTab({ context, config, update }: { context: EvalContext; 
 					</p>
 				</Panel>
 			</aside>
+		</div>
+	);
+}
+
+/**
+ * The student details, in order: the first is the title of each checked sheet and
+ * report card, the next two are shown under it; the Excel file and the results table
+ * show every one. Reordered like the tie-breaks; the template's other columns are
+ * added with a click.
+ */
+function StudentDetails({ columns, available, update }: { columns: string[]; available: string[]; update: Update }) {
+	const setColumns = (next: (current: string[]) => string[]) => update((current) => ({ ...current, studentColumns: next(current.studentColumns) }));
+	const unused = available.filter((column) => !columns.includes(column));
+	return (
+		<div className="col gap-3">
+			<p className="small muted">Shown at the top of checked sheets and in the reports (the first one in large type).</p>
+			{columns.length ? (
+				<ol className="col gap-2 student-details" role="list" aria-label="Student details, in order">
+					{columns.map((column, index) => (
+						<li key={column} className="tie-row">
+							<span className="num muted small">{index + 1}</span>
+							<span className="grow small truncate" title={column}>
+								{column}
+							</span>
+							{index === 0 && <span className="badge accent">Title</span>}
+							<IconButton label={`Move ${column} up`} size="sm" disabled={index === 0} onClick={() => setColumns((current) => move(current, index, -1))}>
+								<ArrowUp size={13} />
+							</IconButton>
+							<IconButton label={`Move ${column} down`} size="sm" disabled={index === columns.length - 1} onClick={() => setColumns((current) => move(current, index, 1))}>
+								<ArrowDown size={13} />
+							</IconButton>
+							<IconButton label={`Remove ${column}`} size="sm" onClick={() => setColumns((current) => current.filter((item) => item !== column))}>
+								<X size={13} />
+							</IconButton>
+						</li>
+					))}
+				</ol>
+			) : (
+				<p className="small text-warning">None chosen: the reports show only the scan's file name. Add the roll number or the name.</p>
+			)}
+			{unused.length > 0 && (
+				<div className="preset-row" role="group" aria-label="Add a student detail">
+					{unused.map((column) => (
+						<button key={column} type="button" className="chip" onClick={() => setColumns((current) => [...current, column])}>
+							<Plus size={12} /> {column}
+						</button>
+					))}
+				</div>
+			)}
+			<p className="xsmall muted">Checked sheets and report cards show the first three; the Excel file and the results table show them all.</p>
 		</div>
 	);
 }

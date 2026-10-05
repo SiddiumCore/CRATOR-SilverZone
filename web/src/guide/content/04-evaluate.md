@@ -21,7 +21,7 @@ The Evaluate workspace has four steps, shown as numbered tabs:
 
 1. **Answer key** - the correct answer of every question, for one or more sets (paper versions).
 2. **Marking** - marks for correct, wrong and blank answers, negative and partial marking, sections, bonus and dropped questions.
-3. **Grades & ranking** - grade bands, pass mark, how ties are ranked, and which student details appear in reports.
+3. **Grades & ranking** - grade bands, pass mark, how ties are ranked, and which student details name each student in the reports and on checked sheets.
 4. **Results** - choose the files, grade, and read the dashboard (scores, questions, students).
 
 ![The Evaluate workspace: the top bar with Save and Grade, the four numbered tabs, the answer key grid and the Progress and Sets panels on the right](shot:evaluate-workspace)
@@ -60,7 +60,7 @@ The small **?** next to the **Evaluate** title opens this chapter of the guide. 
 ### What you see when a batch opens {#evaluate-open-behaviour}
 <!-- keywords: first time, defaults, reopen, graded before, still running -->
 
-- **First time**: CRATOR starts with sensible defaults: one answer-key set, +1 for a correct answer and 0 otherwise, no sections, no grades, standard ranking. If the template has a set field (paper type, booklet code), it is already chosen as the set field, and the student details (roll number, name) are already chosen for the reports.
+- **First time**: CRATOR starts with sensible defaults: one answer-key set, +1 for a correct answer and 0 otherwise, no sections, no grades, standard ranking. If the template has a set field (paper type, booklet code), it is already chosen as the set field, and the student details (name, then roll number) are already chosen for the reports and checked sheets.
 - **Saved before**: your saved settings are loaded and the workspace opens on **Answer key**.
 - **Graded before**: your saved settings and the last dashboard are loaded. The workspace opens on the **Results** tab when the (first) set has answers, otherwise on **Answer key**.
 - **Grading still running** (for example you left the screen during a long grading): the workspace opens on **Results** and shows the progress again.
@@ -802,12 +802,20 @@ Turning **Report pass / fail** off also clears the section minimums. **Use defau
 > [!EXAMPLE]
 > Pass at 33%, Physics at least 25%, Chemistry at least 25%. A student with 40% overall but 20% in Physics fails.
 
-### Student details in reports {#evaluate-grading-student-columns}
-<!-- keywords: student details, student columns, roll number, name column, which columns in excel -->
+### Student details {#evaluate-grading-student-columns}
+<!-- keywords: student details, student columns, roll number, name column, which columns in excel, title of the checked sheet, top of checked sheet, name or roll number on the sheet, barcode on the sheet, report card name, order of student details -->
 
-"Columns shown next to each student in the Excel file, the PDF and the results table." Click a chip to show or hide a column (roll number, name, class, mobile …). Columns appear in the order you turned them on.
+"Shown at the top of checked sheets and in the reports (the first one in large type)." This one setting decides how each student is named everywhere: at the top of their [checked sheet](guide:evaluate-files-checked-sheets) and report card, in the analysis PDF, in the Excel and CSV files and in the Students table of the dashboard.
 
-The default is the template's student ID fields and name fields (and barcode, QR or ICR box values when the sheet has no ID field). The set field is never a default column; the **Set** column is shown anyway. **Use defaults** restores that choice. The search box of the Students panel searches these columns and the file name.
+- The chosen details are listed in order. The first one, marked **Title**, is shown in large type at the top of the student's checked sheet and report card (and is the title of the student dialog); the next two are shown under it in small type, for example "Roll No 1001 · Class 10 B". "Checked sheets and report cards show the first three; the Excel file and the results table show them all." The analysis PDF shows the first two or three.
+- The up and down arrows (for example **Move Roll up**) change the order; **×** (for example **Remove Roll**) takes a detail out.
+- The template's other columns are shown below as chips: click one to add it at the end. Any column can be chosen: roll number, name, class, a barcode or QR value, a handwriting box …
+- With none chosen you see "None chosen: the reports show only the scan's file name. Add the roll number or the name." Checked sheets then show the template's name and roll number fields (a barcode, QR or ICR value only for a sheet that has neither).
+
+> [!EXAMPLE]
+> To put the roll number in large type and the name under it, click **Move Roll up**. To show a barcode value instead of the roll number, remove **Roll** and click the barcode's chip.
+
+The default is the template's name fields, then its student ID fields (and barcode, QR or ICR box values when the sheet has no ID field). The set field is never a default column; the **Set** column is shown anyway. **Use defaults** restores that choice. The search box of the Students panel searches these columns and the file name. A change takes effect when you grade again: in the files, on the checked sheets and in the Students table.
 
 ### Unreadable sheets {#evaluate-grading-unreadable}
 <!-- keywords: unreadable, error sheets, markers not found, absent, leave out, count as absent -->
@@ -909,7 +917,7 @@ The scoring notes are also written in the Excel **Summary** sheet (under **Notes
 | **Average** | The mean total, and its percentage of the maximum. |
 | **Median** | The middle total (half the students scored this or more), and its percentage. |
 | **Highest** | The top total, and the lowest total below it. |
-| **Passed** | With a pass mark: the pass rate, and "N passed · M failed". |
+| **Passed** | With a pass mark: the pass rate to one decimal (never rounded up to 100% while someone failed: 249 of 250 is 99.6%), and "N passed · M failed". |
 | **Spread (SD)** | Without a pass mark: the standard deviation (how far totals typically are from the average) and the "middle half" range (the middle 50% of students scored between these totals). |
 | **Reliability** | How consistent the test is (see below). The note ends in "(KR-20)" when KR-20 is shown instead of Cronbach's alpha. |
 
@@ -938,7 +946,7 @@ The Excel **Summary** sheet and the analysis PDF give both KR-20 and Cronbach's 
 ### Score distribution {#evaluate-results-distribution}
 <!-- keywords: histogram, score distribution, mean line, median line, bell curve -->
 
-**Score distribution** shows how many students got each total (or range of totals), with a line for the mean and, when it differs noticeably, the median. Their labels (for example "mean 52.4" and "median 55") sit above the bars, so they never cover one. Point at a bar and the line under the chart reads "N students scored X to Y marks".
+**Score distribution** shows how many students got each total (or range of totals), with a line for the mean and, when it differs noticeably, the median. Their labels (for example "mean 52.4" and "median 55") sit above the bars, so they never cover one. Point at a bar and the line under the chart reads "N students scored X to Y marks", or "N students scored X marks" when every total is a whole number and each bar is one mark (the marks are then written under the bars).
 
 ### Grades or score bands {#evaluate-results-grades}
 <!-- keywords: grade distribution, score bands, percentage bands, 10 percent bands -->
@@ -983,7 +991,7 @@ Selecting a question (dot or row; click again or **Close** to deselect) shows it
 | 0 to 0.2 | Weak: it hardly separates strong from weak students (often too easy, too hard or confusing). |
 | below 0 | Weaker students did better than stronger ones: usually a wrong key or an ambiguous question. |
 
-The Excel and PDF files also give the point-biserial, another way of measuring the same thing (how well the question agrees with the rest of the test).
+The Excel and PDF files also give the point-biserial, another way of measuring the same thing: the correlation between the question's score and each student's marks on the rest of the test (the question itself is left out, so it is not compared with itself).
 
 ### Question flags {#evaluate-results-flags}
 <!-- keywords: flags, possible miskey, negative discrimination, low discrimination, hard, easy, unused option, no key, dropped, bonus -->
@@ -1036,7 +1044,7 @@ Columns: **Rank**, the student details you chose, **Group rank** (with groups), 
 ### Student dialog {#evaluate-results-student-dialog}
 <!-- keywords: student details, student answers, verdict grid, answers grid, per question result -->
 
-The dialog's title is the student's name (or roll number, or the file name), with the file, set and rank (or "unranked") below. Under it, **Answers** and **Checked sheet** switch between the two views of the student; the dialog opens in the view you used last. Flags, if any (for example "Set unreadable or not marked (default set used)"), show in both.
+The dialog's title is the student's first [student detail](guide:evaluate-grading-student-columns) (for example the name; the file name when the student has none), with the next two details, the file, set and rank (or "unranked") below. Under it, **Answers** and **Checked sheet** switch between the two views of the student; the dialog opens in the view you used last. Flags, if any (for example "Set unreadable or not marked (default set used)"), show in both.
 
 **Answers** shows:
 
@@ -1055,14 +1063,14 @@ The dialog's title is the student's name (or roll number, or the file name), wit
 
 | Control | What it does |
 |---|---|
-| Legend | **Marked right** (green box), **Marked wrong** (red), **Correct answer** (blue), **Correct answer, not attempted** (amber, dashed). |
+| Legend | **Correct answer** (green box), **Wrong mark** (red box), and **Not scored** (grey box) when the student has a mark on a bonus, dropped or ignored question. A student who is not scored (blank or unknown set) sees only **Not scored**. |
 | **Full screen** | Opens the image in a large viewer. [[←]] and [[→]] go to the previous and next student of the current page of the Students list, [[Ctrl+=]] / [[Ctrl+-]] zoom, [[Ctrl+0]] fits the image, [[Esc]] closes the viewer (the dialog stays open). The viewer's **Save image** saves the student shown. |
 | **Save image** | Saves this student's checked sheet as a JPG, named like the files in the folder ("1001 - Riya Das.jpg"). |
 | Zoom | Scroll to zoom, drag to move, double-click to switch between the whole sheet and 100%. The buttons under the image zoom out, show 100% (the percentage), zoom in and fit the image. |
 
 A sheet whose corner markers were not found shows **No checked sheet** - "This sheet could not be read (its corner markers were not found), so there is nothing to mark on it." Any other problem shows **The checked sheet could not be drawn** with the reason, for example "This sheet is no longer in these results. Grade again to check it."
 
-![The Checked sheet view of a student: the legend, Full screen and Save image, and the scan with the score header, coloured boxes and a tick or cross with the marks beside every question](shot:evaluate-checked-sheet)
+![The Checked sheet view of a student: the legend, Full screen and Save image, and the scan with the narrow score strip above it, green and red boxes and a tick or cross with the marks beside every question](shot:evaluate-checked-sheet)
 
 ### Open the scan and come back {#evaluate-results-scan-round-trip}
 <!-- keywords: open scan, view sheet, check bubble, back to evaluate, return to student -->
@@ -1114,6 +1122,8 @@ They are written in the results folder, or in the folder chosen in **Save files 
 | **Answer Key** | Per question: section, the answer of each set, **Correct**, **Wrong**, **Blank**, **Multiple marks**, **Bonus**, **Drop**, **Weight**. |
 | **Settings** | The whole marking scheme in words (marks, sets, sections, adjustments, grace, grades, pass mark, ranking, percentile, unreadable sheets). |
 
+How the **Summary** statistics are calculated: the standard deviation and variance are given for the whole group (÷ N; also used for z-scores, reliability and the standard error of measurement) and as a sample estimate (÷ N − 1; used for the 95% confidence interval of the mean). Quartiles interpolate between scores, like Excel's QUARTILE.INC. Skewness and excess kurtosis use the population formulas, so Excel's SKEW and KURT, which correct for small groups, give slightly different values.
+
 ### CSV {#evaluate-files-csv}
 <!-- keywords: csv results, flat file, import to other system -->
 
@@ -1144,30 +1154,34 @@ If nobody could be graded, the PDF has only a cover that explains why (for examp
 ### Checked sheets {#evaluate-files-checked-sheets}
 <!-- keywords: checked sheets, checked sheet folder, marked answer sheet, image per student, jpg, ticks and crosses, show students their sheet -->
 
-The folder `<batch> Checked sheets` holds one JPG per graded student: their scan, straightened, with the marking drawn on it, ready to print, share or show to a student. Nothing on the scan is covered: a header is added above it.
+The folder `<batch> Checked sheets` holds one JPG per graded student: their scan, straightened, with the marking drawn on it, ready to print, share or show to a student. Nothing on the scan is covered: a narrow header strip is added above it, and on the scan itself only the boxes, badges and marks described below are drawn.
 
-**The header** shows the test name, the student (name, the other student details, the set when there are several, the file name), the total out of the maximum in large figures with the percentage and rank ("Rank 3 of 62"), **Grade** and **Passed** / **Failed** when you set grades or a pass mark, a card per section (with two or more sections) with its marks, percentage and a bar, the counts ("79 correct", "15 wrong", "6 not attempted", and partly right, multiple marks or bonus when there are any), and a key band explaining the boxes, with "Checked with CRATOR" and the grading date. A sheet with a blank or unknown set says **Not scored** and why; one scored with the default set says so.
+**The header** is a strip about 130 pixels high on a 1,600-pixel-wide image (under 2 cm when printed on A4), in three short lines:
 
-**On the sheet**, for every scored question:
+- **Top line**: the test name (with the set when there are several, for example "FINAL EXAM 2026 · SET B"), then "Checked with CRATOR" and the grading date when there is room; on the right, what the boxes mean: **Correct answer** (green), **Wrong mark** (red) and, only when the sheet has grey boxes, **Not scored** (grey). A sheet that is not scored (blank or unknown set) has only grey boxes, so it shows only **Not scored**.
+- **Middle line**: the student in large type: the first of the [Student details](guide:evaluate-grading-student-columns) you chose (for example the name), with the next two in small type (for example "Roll No 1001 · Class 10 B"). On the right, the total out of the maximum with the percentage, and **Grade** and **Passed** / **Failed** when you set grades or a pass mark.
+- **Bottom line**: with two or more sections, the marks of each section ("Physics 34/76 · Chemistry 43/80"); on the right, the counts with the badges used on the sheet: ticks (correct), crosses (wrong, several marks or unreadable), dashes (not attempted), and amber ticks (partly right) or stars (bonus) when there are any.
+
+There is no rank and no file name in the header; the file name is shown only for a student with no details at all. Long names are shortened with "…", and sections that do not fit continue on a second line, then "+3 more", so nothing overlaps. A sheet with a blank or unknown set says **Not scored** and why; one scored with the default set says so.
+
+**On the sheet**, the boxes show each option, whatever the result of the question:
 
 | Drawn | Means |
 |---|---|
-| Green box | The student marked this option, and it is right. |
-| Red box | The student marked this option, and it is wrong. Every mark of a question with several marks is red. |
-| Blue box | The correct answer, when the student got the question wrong. Around a red box it means: this option is part of the answer, but the answer as a whole was wrong. |
-| Amber dashed box | The correct answer of a question the student did not attempt. |
-| Amber box | A marked option that earned partial credit (multi-correct questions with partial marking). |
-| Grey box | A mark on a bonus, dropped or ignored question (beyond an attempt limit). |
+| Green box around a filled bubble | The student marked this option, and it is part of the correct answer. |
+| Green box around an empty bubble | Part of the correct answer that the student did not mark: the answer they missed (on a question answered wrong, partly right or not attempted). |
+| Red box | The student marked this option, and it is not part of the correct answer. When several options are marked, each one is green or red on its own; the badge gives the result of the question. |
+| Grey box | A mark on a question that is not scored: a bonus question, a dropped question, or one beyond an attempt limit. These questions show no correct answer. |
 | Badge beside the question | Green tick: right. Red cross: wrong, several marks or unreadable. Amber tick: partly right. Grey dash in a ring: not attempted. Grey star: bonus. Grey slash: dropped or ignored. |
 | Number next to the badge | The marks the question earned: `+4`, `−1`, `0`, `+2.5`. |
 
-Numeric answers marked digit by digit get boxes around the digits that were read (green when right, red when wrong) and, when the answer is wrong or blank, the key as text, for example "key 12.5". Badges are placed where the sheet has empty paper (CRATOR looks at the print of the scans), so they never cover a bubble, a question number or printed text. A badge is also never placed closer to the next question's number than to its own bubbles, where it could be read as belonging to the next question. On tightly packed sheets badges are smaller and the marks number is left out. When the columns of questions are packed so closely that there is no such place, those columns show no badges at all; the box colours still show every result.
+A question answered right shows only the student's own marks: when the key accepts alternatives ("A or C"), the other alternative is not boxed. Numeric answers marked digit by digit get boxes around the digits that were read (green when the answer is right, red when it is wrong, grey when the question is not scored) and, when the answer is wrong or blank, the key as green text, for example "key 12.5". Badges are placed where the sheet has empty paper (CRATOR looks at the print of the scans), so they never cover a bubble, a question number or printed text. A badge is also never placed closer to the next question's number than to its own bubbles, where it could be read as belonging to the next question. On tightly packed sheets badges are smaller and the marks number is left out. When the columns of questions are packed so closely that there is no such place, those columns show no badges at all; the box colours still show every result.
 
 What is drawn is what was scored: the answers as read, with the corrections made on the Results screen. If a correction changed an answer, the box is around the corrected option even if the ink is elsewhere.
 
-![Part of a checked sheet at full size: green boxes on right answers, red boxes on wrong ones with the correct answer in blue, a dashed amber box on an unanswered question, and a tick or cross with the marks beside every question](shot:evaluate-checked-sheet-detail)
+![Part of a checked sheet at full size: green boxes on the correct answers (around the student's mark, or around an empty bubble where they missed it), red boxes on wrong marks, and a tick, cross or dash with the marks beside every question](shot:evaluate-checked-sheet-detail)
 
-- **File names**: "Roll - Name.jpg" from the student details (the first column with "name" in its name, and a roll or ID column), for example `1001 - Riya Das.jpg`; with only one of them, that one; with neither, the scan's file name. Repeated names are numbered: `1001 - Riya Das (2).jpg`.
+- **File names**: "Roll - Name.jpg" from the student details (the first column with "name" in its name, and a roll or ID column; with no student details chosen, the template's name and roll number fields), for example `1001 - Riya Das.jpg`; with only one of them, that one; with neither, the scan's file name. Repeated names are numbered: `1001 - Riya Das (2).jpg`.
 - **Which students**: every graded student whose sheet was aligned. Sheets left out of grading (unreadable) and sheets whose corner markers were not found get no image; a note from grading lists them.
 - **Size**: each image is 1600 to 1800 pixels wide, sharp enough to print on A4, and usually 0.4 to 1 MB. For 1,000 students allow up to 1 GB of disk space.
 - **Speed**: the images are drawn on all processor cores while you wait, at thousands of sheets per minute on a modern computer.

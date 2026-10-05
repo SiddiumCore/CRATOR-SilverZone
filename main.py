@@ -150,9 +150,9 @@ def build_argument_parser():
         required=False,
         dest="hw_engine",
         default="template",
-        choices=("template", "local", "gemini"),
-        help="--handwritingOnly: which reader reads the zones: template (each zone's own engine, default), "
-        "local (offline: every zone it can read) or gemini (every zone with AI).",
+        choices=("template", "local"),
+        help="--handwritingOnly: which reader reads the zones: template (each zone's own engine, default) "
+        "or local (offline: every zone it can read; no AI).",
     )
 
     argparser.add_argument(

@@ -46,9 +46,17 @@ LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 CLASSES: Dict[str, str] = {"digits": DIGITS, "letters": LETTERS, "alnum": DIGITS + LETTERS}
 MODEL_FILES: Dict[str, str] = {
     "digits": "icr_digits.onnx",
+    "digits_b": "icr_digits_b.onnx",
     "letters": "icr_letters.onnx",
     "alnum": "icr_alnum.onnx",
+    "class": "icr_class.onnx",
 }
+# Digits are read by two independently trained models (see MODELS.md): their
+# averaged probabilities give the reading, and a box where they disagree is
+# unsure. Two models trained on different data rarely make the same mistake.
+DIGIT_ENSEMBLE = ("digits", "digits_b")
+# The class reader reads one box as a whole: 1-12 written as 4, 04, 4th, IV, iv, 4A, 4-B.
+CLASS_VALUES = tuple(str(value) for value in range(1, 13))
 # A character whose top-1 probability is below its threshold is "unsure" and
 # its zone goes to review. The models answer about 0.955 for a clear glyph
 # (trained with label smoothing 0.05). Set by measurement (tools/bench_icr.py:
@@ -57,6 +65,21 @@ MODEL_FILES: Dict[str, str] = {
 # the time and at 0.90-0.94 2.1 %): a lower threshold would let through wrong
 # values that are flagged today, so it stays at 0.90 ...
 LOW_CONFIDENCE = 0.90
+# Digits in a zone whose Expected value is "Every box filled" (each box holds
+# exactly one digit): with the two-model ensemble a digit is unsure when the
+# models disagree or their averaged top probability is below DIGIT_CONFIDENCE.
+# Measured on 126 hand-labelled real mobile numbers (a 1,289-sheet batch;
+# labels kept out of the repository) after the segmentation fixes: flagged
+# 46 % at 0.90, 34 % at 0.85, 29 % at 0.80, 18 % at 0.70, never a wrong value
+# let through; on the synthetic benchmark (tools/bench_icr.py) 0.85 lets
+# through exactly as many wrong values as the old single-model 0.90 rule and
+# lower thresholds 1.5-4 times as many, so 0.85 (the owner chose "strict":
+# no silent errors added). Other zones keep LOW_CONFIDENCE.
+DIGIT_CONFIDENCE = 0.85
+# The class reader (one model, closed set 1-12): a reading below this is unsure.
+# On 140 hand-labelled real class boxes it read 97 % right; at 0.70 it flagged
+# 8 % and let no wrong value through.
+CLASS_CONFIDENCE = 0.70
 # ... except a 1 in a date zone. Handwritten 1s vary (flag, base, slant) and
 # the model hesitates over them, but a read 1 was right 99.8 % of the time at
 # 0.75-0.90 and 98.6 % below 0.75 (730 such 1s in those dates), and a misread 1
@@ -67,6 +90,20 @@ ALTERNATIVE_MIN = 0.05  # a second reading this likely is named in the review re
 DATE_FORMATS: Dict[str, Tuple[str, str, str]] = {"date-dmy": ("d", "m", "y"), "date-mdy": ("m", "d", "y"), "date-ymd": ("y", "m", "d")}
 MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 EARLIEST_YEAR = 1900
+# Faint strokes (_with_faint_strokes): pixels this much darker than their local
+# background (a share of the paper-to-ink contrast, at least WEAK_INK_MIN grey
+# levels) are ink when they touch ink. It helps where the ink is well darker than
+# the paper (contrast above about 90 grey levels: a stroke partly lighter than
+# the rest); for a very pale pen or pencil the ink threshold already reaches as
+# far. 0 turns it off.
+WEAK_INK_FRACTION = 0.30
+WEAK_INK_MIN = 40.0
+# Ink on the printed borders (_ink_on_borders): darker than the border's own tone
+# at that offset by this share of the paper-to-ink contrast (at least
+# BORDER_INK_MIN grey levels). 0 turns it off.
+BORDER_INK_FRACTION = 0.25
+BORDER_INK_MIN = 30.0
+BORDER_LINE_RUN = 0.85  # a straight run this long (share of the box) on a band is printed line
 GLYPH_SIZE = 28
 GLYPH_BOX = 20
 # Comb crops are scaled so one box is at most this many pixels tall: plenty of
@@ -195,6 +232,66 @@ def _percentiles_u8(values: np.ndarray, qs: Sequence[float]) -> List[float]:
     cum = np.cumsum(np.bincount(values.ravel(), minlength=256))
     total = int(cum[-1])
     return [float(np.searchsorted(cum, max(1, int(math.ceil(q / 100.0 * total))))) for q in qs]
+
+
+def _ink_on_borders(gray, band, cells_x, top_lines, bottom_lines, vhw: float, hhw: float, span_top: float, span_bot: float,
+                    margin: float) -> np.ndarray:
+    """Ink written over the printed borders (uint8 0/1, inside ``band`` only).
+
+    A border band covers the line and its blur; a stroke lying on it (the base
+    of a 2 along the bottom border, the side of a 0 against the left one) is
+    as dark as the printed line in its core but much darker than the line's
+    pale edges. Each band row (column, for left/right borders) is compared with
+    that line's own tone at that offset: the 70th percentile along the line,
+    which a stroke covering part of it does not move.
+    """
+    H, W = gray.shape[:2]
+    expected = np.full(gray.shape, 255.0, np.float32)
+    for idx, (cx0, cx1, _l, _r, located) in enumerate(cells_x):
+        c0, c1 = int(max(0, math.floor(cx0 - vhw - 1))), int(min(W, math.ceil(cx1 + vhw + 2)))
+        if c1 - c0 < 3:
+            continue
+        for line in (top_lines[idx], bottom_lines[idx]):
+            if line is None:
+                continue
+            a, b = int(max(0, math.floor(line[0] - hhw - 1))), int(min(H, math.ceil(line[0] + hhw + 1) + 1))
+            if b > a:
+                tone = np.percentile(gray[a:b, c0:c1], 70, axis=1).astype(np.float32)
+                expected[a:b, c0:c1] = np.minimum(expected[a:b, c0:c1], tone[:, None])
+        r0, r1 = int(max(0, span_top)), int(min(H, span_bot))
+        if r1 - r0 < 3:
+            continue
+        for bit, xc in ((1, cx0), (2, cx1)):
+            if located & bit:
+                a, b = int(max(0, math.floor(xc - vhw - 1))), int(min(W, math.ceil(xc + vhw + 1) + 1))
+                if b > a:
+                    tone = np.percentile(gray[r0:r1, a:b], 70, axis=0).astype(np.float32)
+                    expected[r0:r1, a:b] = np.minimum(expected[r0:r1, a:b], tone[None, :])
+    return cv2.bitwise_and((gray.astype(np.float32) < expected - margin).astype(np.uint8), band)
+
+
+def _with_faint_strokes(gray: np.ndarray, clean: np.ndarray, band: np.ndarray, margin: float, stroke_max: int) -> np.ndarray:
+    """``clean`` plus the faint parts of its strokes (hysteresis thresholding).
+
+    A stroke that is partly lighter than the rest (pen pressure, a stroke
+    written over a shaded box) has parts between the ink threshold and the
+    paper: thresholded alone, the tail of a "2" vanishes and it reads "7", an
+    "0" breaks open. Those parts are added when they are darker than their
+    LOCAL background by ``margin`` (a grey black-hat over ``stroke_max`` px,
+    wider than any pen stroke) and connected to ink. Judged against the local
+    background, the shading of a box or a tinted comb is never ink: it is not
+    darker than itself; a faint speck that touches no ink joins nothing.
+    """
+    k = max(5, int(stroke_max) | 1)
+    darker = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+    weak = cv2.subtract(_below(cv2.bitwise_not(darker), 255.0 - margin), band)
+    count, labels = cv2.connectedComponents(weak, connectivity=8)
+    if count <= 1:
+        return clean
+    keep = np.zeros(count, np.uint8)
+    keep[np.unique(labels[clean.view(bool)])] = 1
+    keep[0] = 0
+    return cv2.bitwise_or(clean, keep[labels])
 
 
 def _below(gray: np.ndarray, level: float) -> np.ndarray:
@@ -332,6 +429,19 @@ def segment_comb(gray: np.ndarray, boxes: int, nominal: Sequence[float]) -> Comb
     ink = _below(gray, ink_threshold)
     line_level = dark
     clean = cv2.subtract(ink, band)  # ink outside the border bands (0/1 saturating)
+    if BORDER_INK_FRACTION > 0 and band.any():
+        on_lines = _ink_on_borders(gray, band, cells_x, top_lines, bottom_lines, vhw, hhw, span_top, span_bot,
+                                   max(BORDER_INK_MIN, BORDER_INK_FRACTION * max(1.0, paper - ink_dark)))
+        # ... but not a piece of printed line (two blurred borders merging into a
+        # darker one, a slightly tilted or mislocated border): straight runs along
+        # the band are line, a stroke crossing or lying on it is shorter.
+        lv_o, lh_o = max(5, int(BORDER_LINE_RUN * box_h)), max(5, int(BORDER_LINE_RUN * pitch))
+        on_lines = cv2.subtract(on_lines, cv2.bitwise_or(cv2.morphologyEx(on_lines, cv2.MORPH_OPEN, np.ones((lv_o, 1), np.uint8)),
+                                                         cv2.morphologyEx(on_lines, cv2.MORPH_OPEN, np.ones((1, lh_o), np.uint8))))
+        clean = cv2.bitwise_or(clean, on_lines)
+    if WEAK_INK_FRACTION > 0:
+        clean = _with_faint_strokes(gray, clean, band, max(WEAK_INK_MIN, WEAK_INK_FRACTION * max(1.0, paper - ink_dark)),
+                                    int(round(0.35 * min(box_h, pitch))))
     if band.any():
         # Inside the border bands keep only pixels clearly darker than the
         # printed line itself: ink written over a light/coloured border stays,
@@ -748,6 +858,48 @@ def cell_to_glyph(gray: np.ndarray, layout: CombLayout, cell: Sequence[int]) -> 
 
     Returns ``(glyph_28x28_uint8 or None if blank, ink_ratio)``.
     """
+    soft, ratio = cell_ink(gray, layout, cell)
+    if soft is None:
+        return None, ratio
+    gh, gw = soft.shape
+    s = GLYPH_BOX / float(max(gh, gw))
+    nw, nh = max(1, int(round(gw * s))), max(1, int(round(gh * s)))
+    small = cv2.resize(soft, (nw, nh), interpolation=cv2.INTER_AREA if s < 1.0 else cv2.INTER_LINEAR)
+    cols = small.sum(axis=0, dtype=np.float32)
+    total = float(cols.sum())
+    if total <= 1e-6:
+        return None, ratio
+    cx = float(cols @ np.arange(nw, dtype=np.float32)) / total
+    cy = float(small.sum(axis=1, dtype=np.float32) @ np.arange(nh, dtype=np.float32)) / total
+    oy = min(max(int(round(GLYPH_SIZE / 2.0 - 0.5 - cy)), 0), GLYPH_SIZE - nh)
+    ox = min(max(int(round(GLYPH_SIZE / 2.0 - 0.5 - cx)), 0), GLYPH_SIZE - nw)
+    glyph = np.zeros((GLYPH_SIZE, GLYPH_SIZE), np.uint8)
+    glyph[oy : oy + nh, ox : ox + nw] = small
+    return glyph, ratio
+
+
+TOKEN_SIZE = (32, 64)  # height, width of a whole-box token (class reader input)
+
+
+def token_image(soft: np.ndarray) -> np.ndarray:
+    """A cell's cleaned ink (cell_ink) as the class reader's input: aspect kept,
+    fitted in 28 x 60 and centred in a 32 x 64 image (uint8, ink bright)."""
+    h, w = TOKEN_SIZE
+    gh, gw = soft.shape
+    s = min((h - 4) / float(gh), (w - 4) / float(gw))
+    nw, nh = max(1, int(round(gw * s))), max(1, int(round(gh * s)))
+    small = cv2.resize(soft, (nw, nh), interpolation=cv2.INTER_AREA if s < 1.0 else cv2.INTER_LINEAR)
+    out = np.zeros((h, w), np.uint8)
+    oy, ox = (h - nh) // 2, (w - nw) // 2
+    out[oy : oy + nh, ox : ox + nw] = small
+    return out
+
+
+def cell_ink(gray: np.ndarray, layout: CombLayout, cell: Sequence[int]) -> Tuple[Optional[np.ndarray], float]:
+    """The handwriting of one located cell, cleaned (borders, neighbours' strokes,
+    label text and specks removed): ``(ink crop uint8, paper 0 to ink 255, or None
+    if blank; ink_ratio)``.
+    """
     ix0, iy0, ix1, iy1, ex0, ey0, ex1, ey1, sides = (int(v) for v in cell)
     iw, ih = ix1 - ix0, iy1 - iy0
     if iw < 3 or ih < 3:
@@ -834,21 +986,7 @@ def cell_to_glyph(gray: np.ndarray, layout: CombLayout, cell: Sequence[int]) -> 
     gain = 255.0 / max(25.0, layout.paper - layout.ink_level)
     soft = cv2.addWeighted(sub, -gain, sub, 0.0, layout.paper * gain)
     soft = cv2.bitwise_and(soft, soft, mask=kept)
-    gh, gw = soft.shape
-    s = GLYPH_BOX / float(max(gh, gw))
-    nw, nh = max(1, int(round(gw * s))), max(1, int(round(gh * s)))
-    small = cv2.resize(soft, (nw, nh), interpolation=cv2.INTER_AREA if s < 1.0 else cv2.INTER_LINEAR)
-    cols = small.sum(axis=0, dtype=np.float32)
-    total = float(cols.sum())
-    if total <= 1e-6:
-        return None, ratio
-    cx = float(cols @ np.arange(nw, dtype=np.float32)) / total
-    cy = float(small.sum(axis=1, dtype=np.float32) @ np.arange(nh, dtype=np.float32)) / total
-    oy = min(max(int(round(GLYPH_SIZE / 2.0 - 0.5 - cy)), 0), GLYPH_SIZE - nh)
-    ox = min(max(int(round(GLYPH_SIZE / 2.0 - 0.5 - cx)), 0), GLYPH_SIZE - nw)
-    glyph = np.zeros((GLYPH_SIZE, GLYPH_SIZE), np.uint8)
-    glyph[oy : oy + nh, ox : ox + nw] = small
-    return glyph, ratio
+    return soft, ratio
 
 
 def _satellites(layout: CombLayout, cell, rows, keep: List[int], min_area: float, region_w: int):
@@ -975,9 +1113,12 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 
 
 def char_threshold(char: str, charset: str, value_format: Optional[str] = None) -> float:
-    """Top-1 probability below which a read character is unsure (see LOW_CONFIDENCE)."""
-    if charset == "digits" and value_format in DATE_FORMATS:
-        return DATE_DIGIT_THRESHOLDS.get(char, LOW_CONFIDENCE)
+    """Top-1 probability below which a read character is unsure (see DIGIT_CONFIDENCE, LOW_CONFIDENCE)."""
+    if charset == "digits":
+        if value_format in DATE_FORMATS:
+            return DATE_DIGIT_THRESHOLDS.get(char, LOW_CONFIDENCE)
+        if value_format == "full":
+            return DIGIT_CONFIDENCE
     return LOW_CONFIDENCE
 
 
@@ -1023,7 +1164,8 @@ def _boxes(items: Sequence[str]) -> str:
 
 
 def compose_result(
-    probs: Optional[np.ndarray], glyph_present: Sequence[bool], charset: str, value_format: Optional[str] = None
+    probs: Optional[np.ndarray], glyph_present: Sequence[bool], charset: str, value_format: Optional[str] = None,
+    disagree: Optional[Sequence[bool]] = None,
 ) -> Dict[str, Any]:
     """Zone result from per-cell class probabilities (rows for non-blank cells only).
 
@@ -1035,7 +1177,8 @@ def compose_result(
     characters by box, with the second reading when it is likely: "box 7 is 7
     or 1"), "incomplete" (a blank box inside the value; in a "full" zone, fewer
     filled boxes than boxes) and "icr_date" (a date zone that is not a real
-    date, or has a blank box). ``low`` (unsure characters or a blank box
+    date, or has a blank box). ``disagree``: per read box (rows of ``probs``),
+    the ensemble's models read different characters: that box is unsure too. ``low`` (unsure characters or a blank box
     inside) is kept for callers that only need a yes/no.
     """
     classes = CLASSES[charset]
@@ -1057,7 +1200,7 @@ def compose_result(
             j = int(p.argmax())
             top = round(float(p[j]), 4)  # judged as shown ("p"), as before
             chars.append({"c": classes[j], "p": top})
-            if top < char_threshold(classes[j], charset, value_format):
+            if top < char_threshold(classes[j], charset, value_format) or (disagree is not None and disagree[row - 1]):
                 rest = np.array(p, dtype=np.float64)
                 rest[j] = -1.0
                 alt = int(rest.argmax())
@@ -1110,14 +1253,50 @@ class BoxedIcr:
             self._nets[charset] = net
         return net
 
-    def classify(self, glyphs: Sequence[np.ndarray], charset: str) -> np.ndarray:
-        """Softmax probabilities for a batch of 28x28 uint8 glyphs (one forward)."""
-        if len(glyphs) == 0:
-            return np.zeros((0, len(CLASSES[charset])), np.float32)
-        blob = np.stack(glyphs).astype(np.float32)[:, None] * np.float32(1.0 / 255.0)
-        net = self._net(charset)
+    def _forward(self, model: str, blob: np.ndarray, count: int) -> np.ndarray:
+        net = self._net(model)
         net.setInput(blob)
-        return _softmax(np.asarray(net.forward(), dtype=np.float32).reshape(len(glyphs), -1))
+        return _softmax(np.asarray(net.forward(), dtype=np.float32).reshape(count, -1))
+
+    def classify(self, glyphs: Sequence[np.ndarray], charset: str) -> np.ndarray:
+        """Softmax probabilities for a batch of 28x28 uint8 glyphs (digits: the ensemble's average)."""
+        return self.classify_votes(glyphs, charset)[0]
+
+    def classify_votes(self, glyphs: Sequence[np.ndarray], charset: str) -> Tuple[np.ndarray, List[bool]]:
+        """``(probabilities, disagree)``: digits are read by both ensemble models (their
+        average; ``disagree[i]``: they read glyph i as different digits); letters and
+        letters+digits by one model (``disagree`` all False)."""
+        if len(glyphs) == 0:
+            return np.zeros((0, len(CLASSES[charset])), np.float32), []
+        blob = np.stack(glyphs).astype(np.float32)[:, None] * np.float32(1.0 / 255.0)
+        if charset != "digits":
+            return self._forward(charset, blob, len(glyphs)), [False] * len(glyphs)
+        votes = [self._forward(model, blob, len(glyphs)) for model in DIGIT_ENSEMBLE]
+        tops = np.stack([v.argmax(axis=1) for v in votes])
+        disagree = (tops != tops[0]).any(axis=0).tolist()
+        return np.mean(votes, axis=0).astype(np.float32), disagree
+
+    def classify_tokens(self, tokens: Sequence[np.ndarray]) -> np.ndarray:
+        """Class-reader probabilities (one per value of CLASS_VALUES) for 32x64 token images (token_image)."""
+        if len(tokens) == 0:
+            return np.zeros((0, len(CLASS_VALUES)), np.float32)
+        blob = np.stack(tokens).astype(np.float32)[:, None] * np.float32(1.0 / 255.0)
+        return self._forward("class", blob, len(tokens))
+
+    def read_class(self, gray: np.ndarray, nominal: Sequence[float]) -> Dict[str, Any]:
+        """A one-box "class" zone read as a whole: "4", "04", "4th", "IV", "iv", "4A" -> "4"."""
+        layout = segment_comb(gray, 1, nominal)
+        soft, _ratio = cell_ink(gray, layout, layout.cells[0])
+        if soft is None:
+            return {"v": "", "low": False, "conf": 1.0, "chars": [], "blank": True, "why": []}
+        p = self.classify_tokens([token_image(soft)])[0]
+        order = np.argsort(p)[::-1]
+        value, top = CLASS_VALUES[int(order[0])], round(float(p[order[0]]), 4)
+        why: List[List[str]] = []
+        if top < CLASS_CONFIDENCE:
+            alt = CLASS_VALUES[int(order[1])] if float(p[order[1]]) >= ALTERNATIVE_MIN else ""
+            why.append(["icr_low", f"class {value} or {alt}" if alt else f"class {value} unsure"])
+        return {"v": value, "low": bool(why), "conf": top, "chars": [{"c": value, "p": top}], "blank": False, "why": why}
 
     def read_crop(
         self, gray: np.ndarray, boxes: int, nominal: Sequence[float], charset: str = "digits", value_format: Optional[str] = None
@@ -1129,6 +1308,10 @@ class BoxedIcr:
         """
         if charset not in CLASSES:
             charset = "digits"
+        if value_format == "class":
+            if boxes == 1:
+                return self.read_class(gray, nominal)
+            value_format = None  # a class is one box (the editor says so): read as any value
         if value_format in DATE_FORMATS and (charset != "digits" or boxes not in (6, 8)):
             value_format = None  # a date needs digits in 8 or 6 boxes (the editor says so): read as any value
         elif value_format not in DATE_FORMATS and value_format != "full":
@@ -1136,8 +1319,8 @@ class BoxedIcr:
         glyphs, _, _ = extract_glyphs(gray, boxes, nominal)
         present = [g is not None for g in glyphs]
         batch = [g for g in glyphs if g is not None]
-        probs = self.classify(batch, charset) if batch else None
-        return compose_result(probs, present, charset, value_format)
+        probs, disagree = self.classify_votes(batch, charset) if batch else (None, None)
+        return compose_result(probs, present, charset, value_format, disagree)
 
     def read_zone(self, image: np.ndarray, page_to_original: np.ndarray, zone: Dict[str, Any], page_dimensions: Sequence[int]) -> Dict[str, Any]:
         """Read an ``icr`` zone (rect in template page px) from the original scan."""

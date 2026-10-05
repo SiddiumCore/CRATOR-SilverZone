@@ -53,7 +53,7 @@ export function SettingsPage() {
 	};
 
 	const remove = async () => {
-		const ok = await confirm({ title: "Remove the stored AI key?", body: "Handwriting is then read offline on this computer until a key is added again.", confirmLabel: "Remove key", danger: true });
+		const ok = await confirm({ title: "Remove the stored AI key?", body: "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again.", confirmLabel: "Remove key", danger: true });
 		if (!ok) return;
 		setBusy(true);
 		try {
@@ -88,8 +88,7 @@ export function SettingsPage() {
 	const maxWorkers = caps?.max_omr_threads ?? 64;
 	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
-	// AI is offered only once it is set up; until then a stored "AI" reads offline.
-	const handwriting = prefs.handwriting === "ai" && !configured ? "local" : prefs.handwriting;
+	const handwriting = prefs.handwriting;
 	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting;
 	const restoreProcessing = () => {
 		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers };
@@ -152,9 +151,9 @@ export function SettingsPage() {
 						</Field>
 						<Field
 							label="Handwriting"
-							help={configured ? "For templates with handwriting boxes, as on the Process screen." : "For templates with handwriting boxes, as on the Process screen. AI is offered once it is set up below."}
+							help={`For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI.${configured ? "" : " Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values."}`}
 						>
-							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(configured)} />
+							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(null, configured)} />
 						</Field>
 						<Field
 							label="Processing performance"
@@ -233,13 +232,13 @@ export function SettingsPage() {
 								</div>
 							)}
 							<p className="xsmall muted">
-								Key from: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}. Only the handwriting boxes of each sheet are sent to AI, never the whole page. Bubbles, barcodes and ICR boxes are always read on this computer.
+								Key from: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}. Only the handwriting boxes set to AI are sent to AI, never the whole page. Boxes set to Offline, bubbles, barcodes and ICR boxes are always read on this computer.
 							</p>
 						</div>
 					) : (
 						<div className="col gap-4">
 							<p className="small secondary-text text-pretty">
-								Handwriting is read offline on this computer. Add an AI key to read handwriting with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's handwriting boxes are then sent to Google Gemini.
+								Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini.
 							</p>
 							{platform === "macos" ? (
 								<Field label="Add key" help="A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key.">
@@ -257,7 +256,7 @@ export function SettingsPage() {
 									as <code className="mono">{'{"gemini_api_key": "your-key"}'}</code>. CRATOR reads the file each time it reads handwriting; there is no need to restart.
 								</Notice>
 							)}
-							<p className="xsmall muted">Only the handwriting boxes of each sheet are sent, never the whole page. Google may charge the key's account for each request (one per sheet with handwriting).</p>
+							<p className="xsmall muted">Only the handwriting boxes set to AI are sent, never the whole page. Google may charge the key's account for each request (one per sheet with boxes set to AI).</p>
 						</div>
 					)}
 				</Panel>

@@ -69,7 +69,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "icr_date" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -81,6 +81,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "light_mark", label: "Light marks", issue: "light_mark" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
+	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
 	{ key: "invalid", label: "Wrong format", issue: "invalid" },
 	{ key: "unread", label: "Codes not read", issue: "unread" },
@@ -114,6 +115,12 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	unread: { text: "Barcode or QR code not read", one: "Code not read", many: "codes not read", sheets: "Sheets with a barcode or QR code that was not read" },
 	incomplete: { text: "Blank position in an ID or number", one: "Incomplete ID", many: "incomplete IDs", sheets: "Sheets with a blank position in an ID or number" },
 	icr_date: { text: "Not a valid date", one: "Invalid date", many: "invalid dates", sheets: "Sheets with a handwritten date that does not exist or has an empty box" },
+	icr_differs: {
+		text: "Differs from what most sheets read",
+		one: "Differs from other sheets",
+		many: "values that differ from other sheets",
+		sheets: "Sheets whose value differs from the one most sheets have, in a box set to Same on every sheet (misread, or the student wrote something else)",
+	},
 	invalid: { text: "Doesn't match the expected format", one: "Wrong format", many: "wrong formats", sheets: "Sheets with a value that doesn't match its expected format" },
 	blank: { text: "Required answer left blank", one: "Required blank", many: "required blanks", sheets: "Sheets with a required answer left blank" },
 	icr_low: { text: "Unclear handwriting", one: "Unclear handwriting", many: "unclear handwriting boxes", sheets: "Sheets with handwriting the reader was unsure of" },
@@ -1098,8 +1105,12 @@ function ReviewView({
 		};
 	}, [dir]);
 
-	/** Reads the handwriting not read yet (and retries failures), or every sheet with `again`; `engine` chooses the reader (it becomes the batch's reader). */
-	const readHandwriting = async (again = false, engine?: "local" | "ai") => {
+	/**
+	 * Reads the handwriting not read yet (and retries failures), or every sheet with `again`; `engine`
+	 * chooses the reader (it becomes the batch's reader): "template" reads each box as set in the
+	 * template (the boxes set to AI with AI, the boxes set to Offline offline), "local" everything offline.
+	 */
+	const readHandwriting = async (again = false, engine?: "local" | "template") => {
 		if (hwStarting.current) return; // the second click of a double click
 		hwStarting.current = true;
 		let job: Job;
@@ -1133,28 +1144,45 @@ function ReviewView({
 	};
 
 	/**
-	 * Read handwriting with AI, or read all of it again: one dialog for **Read with AI** (the AI
-	 * line) and the menu's **Read handwriting again …**. "again" only where values exist.
-	 * `engine`: AI, offline, or none = the batch's reader (an older agent).
+	 * Read the boxes set to AI with AI, or read all handwriting again offline: one dialog for
+	 * **Read with AI** (the AI line) and the menu's **Read …** items. "again" only where values exist.
+	 * `engine`: "template" (the boxes set to AI with AI; the boxes set to Offline are read offline
+	 * again), "local" (everything offline), or none = the batch's reader (an older agent).
 	 */
-	const confirmReading = async (hw: RunHandwriting, engine?: "local" | "ai") => {
+	const confirmReading = async (hw: RunHandwriting, engine?: "local" | "template") => {
 		const counts = summary?.summary.counts ?? { total: hw.sheets, error: 0 };
 		const aiOnly = (hw.aiOnly ?? []).map((zone) => zone.name);
-		const boxes = engine === "ai" ? hw.total ?? hw.zones : engine === "local" ? hw.offline ?? hw.zones : hw.zones;
+		// An older agent does not name the boxes set to AI: the dialog then says it without counting them.
+		const setToAi = hw.aiBoxes ?? null;
+		const offlineBoxes = setToAi ? Math.max(0, (hw.total ?? hw.zones) - setToAi.length) : 0;
+		const boxes = engine === "local" ? hw.offline ?? hw.zones : hw.zones;
 		const hasValues = hw.read || hw.done + hw.failed > 0;
 		const again = hasValues ? " again" : "";
-		const reader = engine === "ai" ? "with AI" : engine === "local" ? "offline" : `with ${handwritingEngines(hw)}`;
-		const paid = engine === "ai" || (!engine && hw.engines.includes("gemini"));
+		const reader = engine === "local" ? "offline" : `with ${handwritingEngines(hw)}`;
+		const paid = engine === "template" ? !setToAi || setToAi.length > 0 : !engine && hw.engines.includes("gemini");
 		const ok = await confirm({
-			title: `Read ${hasValues ? "all handwriting again" : "handwriting"} ${reader}?`,
+			// "with AI" without "again": the boxes set to AI may never have been read with AI (left blank offline).
+			title: engine === "template" ? "Read the boxes set to AI with AI?" : `Read ${hasValues ? "all handwriting again" : "handwriting"} ${reader}?`,
 			body: (
 				<div className="col gap-2">
-					<p>
-						Reads {boxesPhrase(boxes)} on all {plural(counts.total, "sheet")}
-						{again} {engine === "local" ? "offline, on this computer" : reader}
-						{engine === "ai" && aiOnly.length > 0 ? `, including ${quoteNames(aiOnly)}, which ${aiOnly.length === 1 ? "holds" : "hold"} several values` : ""}.
-						{hasValues ? " It replaces the values read before; a sheet whose new reading fails keeps its earlier values." : ""} Bubbles are not read again, and values you corrected are kept.
-					</p>
+					{engine === "template" && !setToAi ? (
+						<p>
+							Reads the handwriting boxes on all {plural(counts.total, "sheet")} as set in the template: the boxes set to AI with AI, and the boxes set to Offline offline, on this computer.
+							{hasValues ? " Any values read before are replaced; a sheet whose new reading fails keeps its earlier values." : ""} Bubbles are not read again, and values you corrected are kept.
+						</p>
+					) : engine === "template" && setToAi ? (
+						<p>
+							Reads {setToAi.length === 1 ? "the box set to AI" : `the ${formatNumber(setToAi.length)} boxes set to AI`} ({quoteNames(setToAi)}) with AI on all {plural(counts.total, "sheet")}
+							{offlineBoxes > 0 ? `, and ${offlineBoxes === 1 ? "the box set to Offline" : `the ${formatNumber(offlineBoxes)} boxes set to Offline`} offline, on this computer` : ""}, as set in the template.
+							{hasValues ? " Any values read before are replaced; a sheet whose new reading fails keeps its earlier values." : ""} Bubbles are not read again, and values you corrected are kept.
+						</p>
+					) : (
+						<p>
+							Reads {boxesPhrase(boxes)} on all {plural(counts.total, "sheet")}
+							{again} {engine === "local" ? "offline, on this computer" : reader}.
+							{hasValues ? " It replaces the values read before; a sheet whose new reading fails keeps its earlier values." : ""} Bubbles are not read again, and values you corrected are kept.
+						</p>
+					)}
 					{engine === "local" && aiOnly.length > 0 && (
 						<p>
 							{quoteNames(aiOnly)} {aiOnly.length === 1 ? "holds" : "hold"} several values, which only AI can read: {aiOnly.length === 1 ? "it keeps the values it has" : "they keep the values they have"}.
@@ -1162,7 +1190,7 @@ function ReviewView({
 					)}
 					{paid ? (
 						<p>
-							This sends up to {plural(aiRequests(counts), "AI request")} (one per sheet), paid by the AI key's account.{engine === "ai" && hw.reader !== "ai" ? " Later retries of this batch also use AI." : ""}
+							This sends up to {plural(aiRequests(counts), "AI request")} (one per sheet), paid by the AI key's account.{engine === "template" && hw.reader === "local" ? " Later retries of this batch also read the boxes set to AI with AI." : ""}
 						</p>
 					) : (
 						<p>{hasValues ? "Useful after an update of the offline reader. " : ""}Free, and nothing leaves this computer.</p>
@@ -1170,7 +1198,7 @@ function ReviewView({
 					<p>Boxes added to the template after processing are not read: process the batch again for those.</p>
 				</div>
 			),
-			confirmLabel: `Read${again}${engine === "ai" ? " with AI" : engine === "local" ? " offline" : ""}`,
+			confirmLabel: engine === "template" ? "Read with AI" : `Read${again}${engine === "local" ? " offline" : ""}`,
 		});
 		if (ok) void readHandwriting(hasValues, engine);
 	};
@@ -1252,8 +1280,13 @@ function ReviewView({
 	const hwRunning = hwJob?.state === "running" ? hwJob : null;
 	// Boxes only AI can read, while the batch is read offline (Offline or Off when processed): the AI line says so.
 	const hwAiOnly = hw?.reader === "local" ? (hw.aiOnly ?? []).map((zone) => zone.name) : [];
-	// "Read handwriting again" with each reader that can read something here (an older agent: the batch's reader).
-	const hwAgain: Array<"local" | "ai" | undefined> = !hw ? [] : hw.reader === undefined ? [undefined] : [...((hw.offline ?? 0) > 0 ? (["local"] as const) : []), ...(ai.configured ? (["ai"] as const) : [])];
+	// "Read handwriting again offline" when a box can be read offline, and "Read the boxes set to AI with AI"
+	// when a box is set to AI and AI is set up (an older agent: the batch's reader).
+	const hwAgain: Array<"local" | "template" | undefined> = !hw
+		? []
+		: hw.reader === undefined
+			? [undefined]
+			: [...((hw.offline ?? 0) > 0 ? (["local"] as const) : []), ...(ai.configured && (hw.aiBoxes ?? hw.aiOnly ?? []).length > 0 ? (["template"] as const) : [])];
 
 	return (
 		<div className="page full">
@@ -1390,7 +1423,7 @@ function ReviewView({
 									{(close) =>
 										hwAgain.map((engine) => (
 											<button key={engine ?? "batch"} type="button" disabled={Boolean(hwRunning)} onClick={() => (close(), void confirmReading(hw, engine))}>
-												<Signature size={15} /> {engine === "ai" ? "Read handwriting again with AI…" : engine === "local" ? "Read handwriting again offline…" : "Read handwriting again…"}
+												<Signature size={15} /> {engine === "template" ? "Read the boxes set to AI with AI…" : engine === "local" ? "Read handwriting again offline…" : "Read handwriting again…"}
 											</button>
 										))
 									}
@@ -1417,7 +1450,7 @@ function ReviewView({
 						)}
 					</span>
 					{ai.configured && (
-						<Button size="sm" icon={<Signature size={14} />} onClick={() => void confirmReading(hw, "ai")} data-tip="Read with AI" data-tip-desc="Reads every handwriting box of this batch with AI, these included. One request per sheet; you confirm first.">
+						<Button size="sm" icon={<Signature size={14} />} onClick={() => void confirmReading(hw, "template")} data-tip="Read the boxes set to AI with AI" data-tip-desc="Reads the boxes set to AI with AI, these included; the boxes set to Offline are read offline again. One request per sheet; you confirm first.">
 							Read with AI
 						</Button>
 					)}

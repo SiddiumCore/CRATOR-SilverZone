@@ -69,6 +69,8 @@ class _Formats:
         self.text = add({"num_format": "@", **border})
         self.text_center = add({"num_format": "@", "align": "center", **border})
         self.integer = add({"num_format": "0", "align": "center", **border})
+        # Ranks: whole numbers, or halves with fractional ranking (2.5 must not show as 3).
+        self.rank = add({"num_format": "General", "align": "center", **border})
         self.marks = add({"num_format": "0.00" if decimals else "0", "align": "center", **border})
         self.marks_bold = add({"num_format": "0.00" if decimals else "0", "align": "center", "bold": True, **border})
         self.two = add({"num_format": "0.00", "align": "center", **border})
@@ -107,12 +109,22 @@ def _flags_text(flags: Sequence[str]) -> str:
 
 
 def _decimals(result: Mapping[str, Any]) -> bool:
+    """True when any mark written with the marks format has a fraction.
+
+    Section marks and question maxima count too: whole totals can still have
+    halves inside (1.5 + 0.5), which a "0" format would show as 2 and 1.
+    """
+
+    def fractional(value: Any) -> bool:
+        return isinstance(value, float) and value != int(value)
+
     for student in result.get("students") or []:
-        for key in ("total", "max"):
-            value = student.get(key)
-            if isinstance(value, float) and value != int(value):
+        if fractional(student.get("total")) or fractional(student.get("max")):
+            return True
+        for body in (student.get("sections") or {}).values():
+            if fractional(body.get("marks")) or fractional(body.get("max")):
                 return True
-    return False
+    return any(fractional(item.get("max")) for item in result.get("items") or [])
 
 
 def _section_layout(result: Mapping[str, Any]) -> List[str]:
@@ -130,11 +142,11 @@ def _write_results_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, Any]
     has_grades = bool(config["grading"]["bands"])
     has_pass = bool(result["summary"]["pass"]["enabled"])
 
-    columns: List[Dict[str, Any]] = [{"title": "Rank", "width": 7, "fmt": fmt.integer, "get": lambda s: s.get("rank")}]
+    columns: List[Dict[str, Any]] = [{"title": "Rank", "width": 7, "fmt": fmt.rank, "get": lambda s: s.get("rank")}]
     if group_by:
         if group_by not in student_columns:
             columns.append({"title": f"{group_by}", "width": 12, "fmt": fmt.text_center, "get": lambda s: s.get("group")})
-        columns.append({"title": "Group Rank", "width": 8, "fmt": fmt.integer, "get": lambda s: s.get("groupRank")})
+        columns.append({"title": "Group Rank", "width": 8, "fmt": fmt.rank, "get": lambda s: s.get("groupRank")})
     frozen = len(columns) + min(2, len(student_columns))  # keep the frozen block narrow
     for name in student_columns:
         columns.append({"title": name, "width": max(10, min(28, len(name) + 4)), "fmt": fmt.text,
@@ -225,7 +237,7 @@ def _write_responses_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, An
                   student.get("file"), student.get("set") or student.get("setValue"), student.get("total")]
         for col, value in enumerate(values):
             _write_value(sheet, row, col, value, fmt.marks_bold if col == len(lead) - 1 else
-                         (fmt.integer if col == 0 else fmt.text))
+                         (fmt.rank if col == 0 else fmt.text))
         records = student.get("questions") or {}
         base = len(lead)
         for offset_q, question in enumerate(questions):

@@ -11,7 +11,7 @@ import { ZoomableImage } from "../components/ZoomableImage";
 import { DEFAULT_OUTPUTS, sameValue } from "./defaults";
 import { useRestoreDefaults } from "../components/defaults";
 import { HBars, Histogram, ItemMap, OptionShares, SectionBars } from "./charts";
-import { FLAG_TEXT, STUDENT_FLAG_TEXT, answerText, num, pct, questionLabel } from "./model";
+import { FLAG_TEXT, STUDENT_FLAG_TEXT, answerText, num, pct, questionLabel, sharePct } from "./model";
 
 export type OutputOptions = { xlsx: boolean; csv: boolean; report: boolean; studentReports: boolean; checkedSheets: boolean };
 
@@ -260,9 +260,9 @@ function Dashboard({ context, result, outputs, setOutputs, folder, studentsView,
 				<Kpi label="Median" value={num(stats?.median)} note={pct(stats?.medianPercent, 1)} />
 				<Kpi label="Highest" value={num(stats?.max)} note={`lowest ${num(stats?.min)}`} />
 				{summary.pass.enabled ? (
-					<Kpi label="Passed" value={pct(summary.pass.rate, 0)} note={`${formatNumber(summary.pass.count)} passed · ${formatNumber(summary.pass.failCount)} failed`} tone={summary.pass.rate !== null && summary.pass.rate < 50 ? "review" : "ok"} />
+					<Kpi label="Passed" value={sharePct(summary.pass.rate, 1)} note={`${formatNumber(summary.pass.count)} passed · ${formatNumber(summary.pass.failCount)} failed`} tone={summary.pass.rate !== null && summary.pass.rate < 50 ? "review" : "ok"} />
 				) : (
-					<Kpi label="Spread (SD)" value={num(stats?.sd)} note={`middle half ${num(stats?.q1, 0)}–${num(stats?.q3, 0)}`} />
+					<Kpi label="Spread (SD)" value={num(stats?.sd)} note={`middle half ${num(stats?.q1, 2)}–${num(stats?.q3, 2)}`} />
 				)}
 				<Kpi label="Reliability" value={coefficient !== null ? num(coefficient, 2) : "-"} note={reliabilityNote} />
 			</div>
@@ -353,7 +353,7 @@ function QuestionsPanel({ items, selected, onSelect }: { items: EvalItem[]; sele
 								</IconButton>
 							</div>
 							<p className="small muted">
-								{current.section} · key {current.keys && Object.keys(current.keys).length > 1 ? Object.entries(current.keys).map(([set, key]) => `${set}: ${key}`).join(", ") : current.key ?? "-"} · {pct((current.p ?? 0) * 100, 0)} correct · discrimination {num(current.D, 2)}
+								{current.section} · key {current.keys && Object.keys(current.keys).length > 1 ? Object.entries(current.keys).map(([set, key]) => `${set}: ${key}`).join(", ") : current.key ?? "-"} · {current.p === null ? "share correct -" : `${pct(current.p * 100, 0)} correct`} · discrimination {num(current.D, 2)}
 							</p>
 							{current.options && <OptionShares item={current} />}
 							{current.flags.includes("possible_miskey") && (
@@ -384,10 +384,10 @@ function QuestionsPanel({ items, selected, onSelect }: { items: EvalItem[]; sele
 										{item.keys && Object.keys(item.keys).length > 1 ? <span className="muted">by set</span> : item.key ?? "-"}
 									</td>
 									<td>
-										<span className="p-meter" title={`${pct((item.p ?? 0) * 100, 0)} correct`}>
+										<span className="p-meter" title={item.p === null ? "No share correct: the question has no answer key" : `${pct(item.p * 100, 0)} correct`}>
 											<span className="p-meter-fill" style={{ width: `${Math.round((item.p ?? 0) * 100)}%` }} />
 										</span>
-										<span className="num small">{pct((item.p ?? 0) * 100, 0)}</span>
+										<span className="num small">{pct(item.p === null ? null : item.p * 100, 0)}</span>
 									</td>
 									<td className={`num ${item.D !== null && item.D < 0 ? "text-danger" : item.D !== null && item.D < 0.2 ? "text-warning" : ""}`}>{num(item.D, 2)}</td>
 									<td>
@@ -464,6 +464,10 @@ function StudentsPanel({ context, result, view }: { context: EvalContext; result
 	const [rows, setRows] = useState<StudentRow[]>([]);
 	const [total, setTotal] = useState(0);
 	const [columns, setColumns] = useState<string[]>([]);
+	// The student's details in the dialog, as on their checked sheet: with several sets the
+	// set column is left out (the set is shown anyway).
+	const setColumn = Object.keys(context.config.sets).length > 1 ? context.config.setColumn : null;
+	const detailColumns = setColumn ? columns.filter((column) => column !== setColumn) : columns;
 	const [sections, setSections] = useState<string[]>([]);
 	const [loading, setLoading] = useState(false);
 	const [detail, setDetail] = useState<StudentDetail | null>(null);
@@ -630,7 +634,7 @@ function StudentsPanel({ context, result, view }: { context: EvalContext; result
 			<StudentDialog
 				dir={context.dir}
 				detail={detail}
-				columns={columns}
+				columns={detailColumns}
 				rows={rows}
 				version={result.last?.evaluatedAt ?? ""}
 				view={studentView}
@@ -653,11 +657,18 @@ function readStudentView(): StudentView {
 	}
 }
 
-/** The name a student is shown by: a name column, else a roll/ID-like column, else the scan's file name. */
+/**
+ * A student's details in the order chosen under Student details (Grades & ranking):
+ * every column with a value. The first is the student's title, as at the top of their
+ * checked sheet and report card.
+ */
+function studentDetails(student: StudentRow, columns: string[]): Array<{ column: string; value: string }> {
+	return columns.map((column) => ({ column, value: (student.values[column] ?? "").trim().replace(/\s+/g, " ") })).filter((item) => item.value);
+}
+
+/** The name a student is shown by: the first student detail with a value, else the scan's file name. */
 function studentTitle(student: StudentRow, columns: string[]): string {
-	const named = columns.find((column) => /name/i.test(column) && student.values[column]);
-	const idLike = columns.find((column) => /roll|id\b|admission|reg|code|barcode|serial/i.test(column) && student.values[column]);
-	return (named && student.values[named]) || (idLike && student.values[idLike]) || student.file;
+	return studentDetails(student, columns)[0]?.value ?? student.file;
 }
 
 /**
@@ -687,9 +698,11 @@ function StudentDialog({
 	onClose: () => void;
 }) {
 	if (!detail) return null;
-	const named = columns.find((column) => /name/i.test(column) && detail.values[column]);
-	const idLike = columns.find((column) => /roll|id\b|admission|reg|code|barcode|serial/i.test(column) && detail.values[column]);
 	const title = studentTitle(detail, columns);
+	// Under the title: the next two student details, then the scan, set and rank.
+	const subtitle = studentDetails(detail, columns)
+		.slice(1, 3)
+		.map((item) => `${item.column} ${item.value}`);
 	const back = { href: backHref, label: title };
 	const entries = Object.entries(detail.questions);
 	const counts = entries.reduce<Record<string, number>>((acc, [, q]) => ((acc[q.v] = (acc[q.v] ?? 0) + 1), acc), {});
@@ -699,7 +712,7 @@ function StudentDialog({
 			onClose={onClose}
 			size="wide"
 			title={title}
-			description={[title !== detail.file ? detail.file : "", idLike && idLike !== named && title !== detail.values[idLike] ? detail.values[idLike] : "", detail.set ? `set ${detail.set}` : "", detail.rank ? `rank ${detail.rank}` : "unranked"].filter(Boolean).join(" · ")}
+			description={[...subtitle, title !== detail.file ? detail.file : "", detail.set ? `set ${detail.set}` : "", detail.rank ? `rank ${detail.rank}` : "unranked"].filter(Boolean).join(" · ")}
 			footer={
 				<>
 					<a className="btn" href={studentReviewHref(dir, detail.file, undefined, back)}>
@@ -772,13 +785,17 @@ function StudentDialog({
 	);
 }
 
-/** What the boxes on a checked sheet mean (colours: src/scoring/checked_sheets.py RGB). */
+/**
+ * What the boxes on a checked sheet mean (colours: src/scoring/checked_sheets.py RGB):
+ * green every option of the right answer (filled: the student marked it; empty: they
+ * missed it), red a mark that is not part of it, grey a mark on a question that is not
+ * scored (only when the sheet has one).
+ */
 const CHECKED_LEGEND: Array<{ tone: string; label: string }> = [
-	{ tone: "right", label: "Marked right" },
-	{ tone: "wrong", label: "Marked wrong" },
-	{ tone: "key", label: "Correct answer" },
-	{ tone: "missed", label: "Correct answer, not attempted" },
+	{ tone: "right", label: "Correct answer" },
+	{ tone: "wrong", label: "Wrong mark" },
 ];
+const NOT_SCORED_VERDICTS = new Set(["bonus", "dropped", "ignored"]);
 
 /**
  * The student's checked sheet: their scan with the marking drawn on it, drawn
@@ -816,11 +833,16 @@ function CheckedSheetView({ dir, detail, title, columns, rows, version }: { dir:
 	}, [columns, detail, dir, rows, version]);
 	const current = Math.max(0, items.findIndex((item) => item.row.index === detail.index));
 	const unavailable = absent || Boolean(image.error);
+	// Only what the sheet shows, as its own legend: grey boxes for a mark on a bonus, dropped or
+	// ignored question; no green or red on a sheet that is not scored (blank or unknown set).
+	const notScored = Object.values(detail.questions).some((q) => NOT_SCORED_VERDICTS.has(q.v) && Boolean(q.r));
+	const scored = Boolean(detail.set) && !detail.flags.includes("unknown_set");
+	const legend = [...(scored ? CHECKED_LEGEND : []), ...(notScored ? [{ tone: "neutral", label: "Not scored" }] : [])];
 	return (
 		<div className="checked-sheet">
 			<div className="checked-sheet-bar">
 				<ul className="checked-legend" aria-label="What the boxes mean">
-					{CHECKED_LEGEND.map((item) => (
+					{legend.map((item) => (
 						<li key={item.tone}>
 							<span className={`checked-swatch ${item.tone}`} aria-hidden />
 							{item.label}

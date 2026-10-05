@@ -280,32 +280,37 @@ def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str
 def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]], page: Sequence[int], engine: Optional[str] = None, api_key: str = "", extractor: Any = None, offset: Sequence[int] = (0, 0)) -> Optional[Dict[str, Any]]:
     """Read the handwriting of the sample sheets as a run with this choice would (handwriting_plan).
 
-    ``engine``: the Process screen's choice, ``local`` (also when not given: a test
-    never uses AI unless asked), ``ai`` (only with ``api_key``: no key, no reading)
-    or ``off``. ``offset``: the calibration offset the zones were moved by (AI
-    answers are kept across it). Returns what the test window says about it, or
-    None without handwriting boxes.
+    ``engine``: the Process screen's choice, ``template`` (each box as set in
+    the template: the boxes set to AI with AI, only with ``api_key``; without
+    one they are read offline as a run would), ``local`` (Offline only; also
+    when not given: a test never uses AI unless asked) or ``off``. ``ai`` is
+    read as ``template``. ``offset``: the calibration offset the zones were
+    moved by (AI answers are kept across it). Returns what the test window
+    says about it, or None without handwriting boxes.
     """
     from src.generic.assemble import sheet_status
     from src.generic.fields import quiet_columns
-    from src.generic.handwriting_plan import handwriting_zones, plan_zones
+    from src.generic.handwriting_plan import ai_boxes, handwriting_zones, normalize_choice, plan_zones, worker_engine, zone_name
 
     if not handwriting_zones(meta):
         return None
-    choice = str(engine or "local").strip().lower()
-    if choice not in ("local", "ai", "off"):
+    try:
+        choice = normalize_choice(engine or "local")
+    except ValueError:
         choice = "local"
-    info: Dict[str, Any] = {"reader": choice, "offline": [], "ai": [], "skipped": [], "failed": 0, "error": None, "noKey": False}
+    info: Dict[str, Any] = {"reader": choice, "offline": [], "ai": [], "skipped": [], "aiReadOffline": [], "failed": 0, "error": None, "noKey": False}
     if choice == "off":
         return info
-    ai_zones, offline_zones, skipped = plan_zones(meta, "gemini" if choice == "ai" else "local")
-    names = lambda zones: [str(zone.get("name") or zone.get("id") or "") for zone in zones]  # noqa: E731
+    plan = worker_engine(choice, ai_ready=bool(api_key or extractor))
+    ai_zones, offline_zones, skipped = plan_zones(meta, plan)
+    names = lambda zones: [zone_name(zone) for zone in zones]  # noqa: E731
+    set_to_ai = set(names(ai_boxes(meta)))
     info["skipped"] = names(skipped)
-    quiet = quiet_columns(meta)
-    if ai_zones and not (api_key or extractor):
-        info["noKey"] = True
-        ai_zones = []
+    # As set in the template without an AI key: the boxes set to AI are read offline (or left blank), as a run reads them.
+    info["noKey"] = choice == "template" and plan == "local" and bool(set_to_ai)
     info["offline"], info["ai"] = names(offline_zones), names(ai_zones)
+    info["aiReadOffline"] = [name for name in info["offline"] if name in set_to_ai]
+    quiet = quiet_columns(meta)
     _read_offline_handwriting(records, offline_zones, quiet)
     if ai_zones:
         info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset))

@@ -969,36 +969,50 @@ def implicit_section_name(existing: Iterable[str]) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _template_student_columns(meta: Mapping[str, Any]) -> List[str]:
+def _template_student_columns(meta: Mapping[str, Any], codes_too: bool = True) -> List[str]:
     """Default report columns: who the student is, without noise.
 
-    Identity fields first, then name-like columns (name grids, handwriting
-    outputs called "...name..."). Barcode/QR/ICR codes are added only when the
-    sheet has no identity field (then they usually carry the roll number).
-    Other info fields and contact details stay available but are not shown by
-    default.
+    Name-like columns first (name grids, handwriting and ICR outputs called
+    "...name..."): the first student detail is the title of checked sheets and
+    report cards. Then the identity fields (roll number). Barcode/QR/ICR codes
+    are added only when the sheet has no identity field (then they usually
+    carry the roll number). Other info fields and contact details stay
+    available but are not shown by default.
     """
     from src.generic.fields import role_columns, zone_columns
 
     identity: List[str] = list(role_columns(dict(meta), "identity"))
-    columns: List[str] = list(identity)
+    names: List[str] = []
+    codes: List[str] = []
     for field in meta.get("fields") or []:
         if field.get("kind") == "alpha":
-            columns.extend(role_columns({"fields": [field], "zones": []}, field.get("role") or "info"))
+            names.extend(role_columns({"fields": [field], "zones": []}, field.get("role") or "info"))
     for zone in meta.get("zones") or []:
         try:
             outputs = zone_columns(zone)
         except (KeyError, TypeError):
             continue
-        if zone.get("kind") in ("barcode", "qr", "icr") and not identity:
-            columns.extend(outputs)
-        elif zone.get("kind") in ("handwriting", "icr"):
-            columns.extend(column for column in outputs if re.search(r"(^|[_\s])name($|[_\s])", str(column), re.IGNORECASE))
+        kind = zone.get("kind")
+        for column in outputs:
+            if kind in ("handwriting", "icr") and re.search(r"(^|[_\s])name($|[_\s])", str(column), re.IGNORECASE):
+                names.append(column)
+            elif kind in ("barcode", "qr", "icr") and not identity:
+                codes.append(column)
     unique: List[str] = []
-    for column in columns:
+    for column in names + identity + (codes if codes_too else []):
         if column not in unique:
             unique.append(column)
     return unique
+
+
+def default_student_columns(meta: Mapping[str, Any], codes_too: bool = True) -> List[str]:
+    """The student details a template suggests (a new evaluation's ``studentColumns``):
+    its name fields, then its student ID, then (``codes_too``, only on a sheet
+    without an ID field) its barcode/QR/ICR values; never the set field."""
+    from src.generic.fields import role_columns
+
+    set_columns = role_columns(dict(meta), "set")
+    return [column for column in _template_student_columns(meta, codes_too) if column not in set_columns]
 
 
 def default_config(meta: Optional[Mapping[str, Any]], name: Optional[str] = None) -> Dict[str, Any]:
@@ -1018,7 +1032,7 @@ def default_config(meta: Optional[Mapping[str, Any]], name: Optional[str] = None
 
         questions_meta = question_columns(dict(meta))
         set_columns = role_columns(dict(meta), "set")
-        student_columns = [column for column in _template_student_columns(meta) if column not in set_columns]
+        student_columns = default_student_columns(meta)
         for field in meta.get("fields") or []:
             if field.get("role") == "set" and isinstance(field.get("values"), list) and field["values"]:
                 # The first set as the sheet reads it: "A", or "AA" for a joined paper type (A A, B B ...).

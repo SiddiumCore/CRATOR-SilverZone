@@ -24,6 +24,8 @@ const FLASH_MS = 1700;
 const HIT_MS = 3400;
 /** Space kept above a heading scrolled to the top. */
 const HEADING_GAP = 20;
+/** How long a jump to a section keeps the heading in place while screenshots above it load. */
+const SETTLE_MS = 3000;
 
 type LinkProps = { href: string; onClick: (event: ReactMouseEvent) => void };
 
@@ -301,6 +303,7 @@ export function GuidePage({ route }: { route: Route }) {
 		if (!scroller) return;
 		const behavior: ScrollBehavior = sameChapter && !reducedMotion() ? "smooth" : "auto";
 		let frame = 0;
+		let release = () => {};
 		if (!anchor) {
 			spyLock.current = 0;
 			scroller.scrollTo({ top: 0, behavior });
@@ -311,11 +314,28 @@ export function GuidePage({ route }: { route: Route }) {
 				// Keep the spy on this heading while a smooth scroll is still moving.
 				spyLock.current = performance.now() + (behavior === "smooth" ? 900 : 150);
 				// Only the reading column scrolls (scrollIntoView could also shift the app frame).
-				const top = heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - HEADING_GAP;
-				scroller.scrollTo({ top: Math.max(0, top), behavior });
+				const headingTop = () => Math.max(0, heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - HEADING_GAP);
+				scroller.scrollTo({ top: headingTop(), behavior });
 				setCurrent(anchor);
 				setFlash(null);
 				frame = window.requestAnimationFrame(() => setFlash(anchor));
+				// Screenshots load lazily and have no size until they do: one loading above the heading
+				// pushes it down. Keep the heading in place while they load, until the reader scrolls.
+				const onLoad = (event: Event) => {
+					if (event.target instanceof HTMLImageElement) {
+						spyLock.current = performance.now() + 150;
+						scroller.scrollTo({ top: headingTop(), behavior: "auto" });
+					}
+				};
+				const stop = () => release();
+				const timer = window.setTimeout(stop, SETTLE_MS);
+				scroller.addEventListener("load", onLoad, true);
+				for (const kind of ["wheel", "pointerdown", "keydown", "touchstart"]) scroller.addEventListener(kind, stop, { passive: true });
+				release = () => {
+					window.clearTimeout(timer);
+					scroller.removeEventListener("load", onLoad, true);
+					for (const kind of ["wheel", "pointerdown", "keydown", "touchstart"]) scroller.removeEventListener(kind, stop);
+				};
 			}
 		}
 		if (terms && chapterId) {
@@ -324,7 +344,10 @@ export function GuidePage({ route }: { route: Route }) {
 			// Opened from the search box: reading keys (arrows, Page Down) now scroll the chapter.
 			scroller.focus({ preventScroll: true });
 		}
-		return () => window.cancelAnimationFrame(frame);
+		return () => {
+			window.cancelAnimationFrame(frame);
+			release();
+		};
 	}, [target]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {

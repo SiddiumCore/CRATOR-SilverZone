@@ -210,11 +210,11 @@ Select two or more items to align, three or more to distribute. The [[Alt]] keys
 
 | Keys | What it does | Notes |
 |---|---|---|
-| [[Ctrl+=]] | Zoom in. | |
-| [[Ctrl+-]] | Zoom out. | |
+| [[Ctrl+=]] | Zoom in. | One step: 100 %, 110 %, 125 %, 150 % … |
+| [[Ctrl+-]] | Zoom out. | One step: 100 %, 90 %, 80 %, 75 % … |
 | [[Ctrl+0]] | Fit the sheet. | |
 | [[Shift+0]] or [[Ctrl+1]] | Actual size (100 %). | Use [[Shift+0]] where the browser keeps [[Ctrl+1]] for its tabs. |
-| [[Ctrl]] + wheel | Zoom at the pointer. | A trackpad pinch works too. |
+| [[Ctrl]] + wheel | Zoom at the pointer. | About 10 % per notch. A trackpad pinch works too. |
 | Wheel | Scrolls the sheet up and down. | [[Shift]] + wheel scrolls sideways. |
 | Hold [[Space]] and drag | Moves around the sheet. | Dragging with the middle mouse button works too. |
 | [[?]] | Opens the shortcut list. | |
@@ -300,10 +300,10 @@ While the exact print preview is on, arranging, locking, deleting, nudging and t
 | [[Alt+A]] / [[Alt+H]] / [[Alt+D]] | Align left edges / horizontal centres / right edges. | Two or more elements. |
 | [[Alt+W]] / [[Alt+V]] / [[Alt+S]] | Align top edges / vertical centres / bottom edges. | |
 | [[Alt+Shift+H]] / [[Alt+Shift+V]] | Distribute horizontally / vertically. | Three or more elements. |
-| [[Ctrl+=]] / [[Ctrl+-]] | Zoom in / out. | |
+| [[Ctrl+=]] / [[Ctrl+-]] | Zoom in / out. | One step through the zoom levels, as in the drawer. |
 | [[Ctrl+0]] | Fit the page. | |
 | [[Shift+0]] or [[Ctrl+1]] | Actual size (100 %): one millimetre on paper is one millimetre on screen. | |
-| [[Ctrl]] + wheel | Zoom at the pointer. | |
+| [[Ctrl]] + wheel | Zoom at the pointer. | About 10 % per notch. A trackpad pinch works too. |
 | Wheel / [[Shift]] + wheel | Scroll up and down / sideways. | |
 | Hold [[Space]] and drag | Move around the page. | Middle mouse button drag works too. |
 | [[?]] | Opens the shortcut list. | |

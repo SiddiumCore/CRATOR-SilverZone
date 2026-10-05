@@ -148,7 +148,7 @@ def process_calibrate():
 
 
 def process_output_panel():
-	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST, handwriting="local")
+	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST)
 	with session(scale=2, height=1300, storage={"crator-prefs-v2": p}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
@@ -188,7 +188,7 @@ def process_running():
 	if out.parent.exists():
 		shutil.rmtree(out.parent)
 	registry = save_registry()
-	p = prefs(templateId="class-test-50-questions", inputDir=str(run_in), outputDir=str(out), handwriting="local", workersMode="custom", workers=1)
+	p = prefs(templateId="class-test-50-questions", inputDir=str(run_in), outputDir=str(out), workersMode="custom", workers=1)
 	try:
 		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
 			goto(page, "#/process", 1200)

@@ -46,11 +46,16 @@ Zone (a rectangle read by a non-bubble reader)::
      "locked": true,                      # optional: the editor keeps it in place
      # icr, handwriting: "flagUnclear": false   (optional: read, but do not flag unclear text)
      # icr:          "boxes": 10, "charset": "digits" | "letters" | "alnum"
-     #               "format": "full" | "date-dmy" | "date-mdy" | "date-ymd"   (optional;
-     #               absent = any value. "full": every box must be filled, e.g. a
-     #               mobile number. date-*: a calendar date in that order, digits in
-     #               8 boxes (4-digit year) or 6 (2-digit year), otherwise not
-     #               checked; see src/generic/icr.py)
+     #               "format": "full" | "date-dmy" | "date-mdy" | "date-ymd" | "class"
+     #               (optional; absent = any value. "full": every box must be filled,
+     #               e.g. a mobile number. date-*: a calendar date in that order,
+     #               digits in 8 boxes (4-digit year) or 6 (2-digit year), otherwise
+     #               not checked. "class": one box read as a whole, 1-12 written as
+     #               4, 04, 4th, IV or 4A -> "4"; see src/generic/icr.py)
+     #               "same": true   (optional: the value is the same on every sheet of
+     #               a batch, e.g. the exam date; a sheet that reads the batch's
+     #               common value is not flagged as unclear, one that differs is;
+     #               see src/generic/runstore.py)
      # handwriting:  "engine": "gemini" | "local",
      #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
      #               local only: "charset": "text" | "name" | "digits" | "email" | "alnum"
@@ -89,7 +94,7 @@ BUBBLE_KINDS = (
 ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image")
 ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
-ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd")
+ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd", "class")
 HANDWRITING_ENGINES = ("gemini", "local")
 LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
 # How far (fraction of the page size) a zone may extend beyond the marker frame
@@ -369,8 +374,14 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             zone.pop("format", None)
         elif value_format not in ICR_FORMATS:
             raise TemplateModelError(f"Zone '{zone['name']}' format must be one of {ICR_FORMATS}")
+        # "Same on every sheet": stored only when on.
+        if zone.get("same") is True:
+            zone["same"] = True
+        else:
+            zone.pop("same", None)
     else:
         zone.pop("format", None)
+        zone.pop("same", None)
     if kind == "handwriting":
         engine = zone.get("engine", "gemini")
         if engine not in HANDWRITING_ENGINES:
@@ -418,6 +429,11 @@ def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
     review = meta.get("review") if isinstance(meta, dict) else None
     level = review.get("lightMarks") if isinstance(review, dict) else None
     return level if isinstance(level, str) and level in LIGHT_MARK_LEVELS else "standard"
+
+
+def same_value_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """Columns of ICR zones whose value is the same on every sheet (``same``)."""
+    return [zone["name"] for zone in (meta or {}).get("zones") or [] if zone.get("kind") == "icr" and zone.get("same") is True]
 
 
 def quiet_columns(meta: Optional[Dict[str, Any]]) -> set:

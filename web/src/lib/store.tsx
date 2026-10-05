@@ -17,7 +17,7 @@ export type Preferences = {
 	inputDir: string | null;
 	outputDir: string | null;
 	formats: string[];
-	/** How handwriting is read when the template has handwriting boxes (Offline is the default). */
+	/** How handwriting is read when the template has handwriting boxes (As set in the template is the default). */
 	handwriting: HandwritingChoice;
 	workersMode: WorkersMode;
 	/** The Custom worker count (null until one is chosen). */
@@ -26,19 +26,25 @@ export type Preferences = {
 	/** AI requests at once (handwriting read with AI). */
 	infoThreads: number;
 	sidebarCollapsed: boolean;
+	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
+	handwritingRules: number;
 };
+
+/** Round 5: each box is read the way it is set in the template ("template" replaces "ai" and the round-4 "local" default). */
+export const HANDWRITING_RULES = 5;
 
 export const DEFAULT_PREFS: Preferences = {
 	templateId: "silverzone-olympiad",
 	inputDir: null,
 	outputDir: null,
 	formats: ["csv", "xlsx"],
-	handwriting: "local",
+	handwriting: "template",
 	workersMode: "balanced",
 	workers: null,
 	outputMode: "replace",
 	infoThreads: 8,
 	sidebarCollapsed: false,
+	handwritingRules: HANDWRITING_RULES,
 };
 
 const PREFS_KEY = "crator-prefs-v2";
@@ -46,15 +52,21 @@ const PREFS_KEY = "crator-prefs-v2";
 /**
  * Stored preferences, brought up to date. Before round 4 handwriting was one
  * switch (`readHandwriting`, off by default) and any stored worker count was
- * used as it was: the switch is not carried over (Offline is the new default,
- * free and on this computer), and a stored count becomes Custom with that
- * count (`checkWorkers`: the provider turns it back into Balanced when it
- * equals the recommendation). Unknown values fall back to the defaults.
+ * used as it was: the switch is not carried over, and a stored count becomes
+ * Custom with that count (`checkWorkers`: the provider turns it back into
+ * Balanced when it equals the recommendation). Round 4 stored "local"
+ * (Offline, its default) or "ai" (every box with AI): both become "template"
+ * (As set in the template) once, because "local" was never a deliberate
+ * choice and "ai" overrode the boxes set to Offline; a choice made after that
+ * is kept. Unknown values fall back to the defaults.
  */
 export function migratePreferences(raw: Record<string, unknown>): { prefs: Preferences; checkWorkers: boolean } {
 	const prefs = { ...DEFAULT_PREFS, ...raw } as Preferences & { readHandwriting?: unknown };
 	delete prefs.readHandwriting;
-	if (!["local", "ai", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
+	const rules = typeof raw.handwritingRules === "number" ? raw.handwritingRules : 0;
+	if (rules < HANDWRITING_RULES && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
+	prefs.handwritingRules = HANDWRITING_RULES;
+	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
 	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
 	let checkWorkers = false;
 	if (!("workersMode" in raw)) {
@@ -73,7 +85,7 @@ function readPreferences(): { prefs: Preferences; checkWorkers: boolean; migrate
 		const raw = window.localStorage.getItem(PREFS_KEY);
 		const parsed = raw ? JSON.parse(raw) : null;
 		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { prefs: { ...DEFAULT_PREFS }, checkWorkers: false, migrated: false };
-		return { ...migratePreferences(parsed), migrated: !("workersMode" in parsed) || "readHandwriting" in parsed };
+		return { ...migratePreferences(parsed), migrated: !("workersMode" in parsed) || "readHandwriting" in parsed || parsed.handwritingRules !== HANDWRITING_RULES };
 	} catch {
 		return { prefs: { ...DEFAULT_PREFS }, checkWorkers: false, migrated: false };
 	}

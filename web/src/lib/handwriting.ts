@@ -3,24 +3,40 @@ import type { TemplateSummary } from "../api/platform";
 
 /**
  * How the next run reads a template's handwriting boxes (the Process screen's
- * Offline | AI | Off choice; the same rules as src/generic/handwriting_plan.py).
+ * As set in the template | Offline only | Off choice; the same rules as
+ * src/generic/handwriting_plan.py). Each box is read the way it is set in the
+ * template; Offline only stops a run from using AI.
  *
- * - Offline reads every box the offline reader can read: boxes set to offline,
- *   and boxes set to AI that hold one value. A box that holds several values
- *   (a contact band: parent's name, mobile, e-mail in one box) can only be read
- *   with AI; with Offline it is left blank.
- * - AI reads every box with AI. It is offered only when AI is set up.
+ * - As set in the template: boxes set to Offline are read offline, boxes set to
+ *   AI with AI. Until AI is set up, boxes set to AI that hold one value are read
+ *   offline, and boxes that hold several values stay blank.
+ * - Offline only: no AI. Boxes set to AI that hold one value are read offline;
+ *   a box that holds several values (a contact band: parent's name, mobile,
+ *   e-mail in one box) can only be read with AI, so it stays blank.
  * - Off reads none (bubbles, barcodes and ICR boxes are always read).
+ *
+ * On a template with no box set to AI, the first two mean the same thing: only
+ * one reading option is shown.
  */
 export type HandwritingOffer = {
 	/** Handwriting boxes on the template (0: nothing to choose). */
 	zones: number;
-	/** Boxes the offline reader can read. */
+	/** Boxes the offline reader can read (set to Offline, or set to AI with one value). */
 	offline: number;
-	/** Boxes only AI can read (several values in one box). */
+	/** Boxes set to AI in the template. */
+	aiBoxes: number;
+	/** Boxes set to Offline in the template. */
+	offlineBoxes: number;
+	/** Boxes only AI can read (set to AI, several values in one box). */
 	aiOnly: Array<{ name: string; values: string[] }>;
 	/** What the next run does with the stored choice. */
 	effective: HandwritingChoice;
+	/** No box is set to AI: Offline only would read exactly what As set in the template reads, so it is not offered. */
+	same: boolean;
+	/** The next run reads at least one box with AI. */
+	readsAi: boolean;
+	/** The next run reads at least one box offline. */
+	readsOffline: boolean;
 	/** The choice is worth showing (false: no box can be read offline and AI is not set up). */
 	choosable: boolean;
 };
@@ -31,11 +47,17 @@ export function handwritingOffer(template: TemplateSummary | null, choice: Handw
 	const readers = template?.handwritingReaders ?? { zones, offline: zones, aiOnly: [] };
 	const offline = Math.min(zones, readers.offline);
 	const aiOnly = readers.aiOnly ?? [];
+	const aiBoxes = Math.min(zones, template?.handwritingEngines?.gemini ?? aiOnly.length);
+	const offlineBoxes = zones - aiBoxes;
+	const same = aiBoxes === 0;
 	let effective: HandwritingChoice;
 	if (choice === "off" || !zones) effective = "off";
-	else if (choice === "ai" && aiConfigured) effective = "ai";
-	else effective = offline > 0 ? "local" : "off";
-	return { zones, offline, aiOnly, effective, choosable: zones > 0 && (offline > 0 || aiConfigured) };
+	else if (choice === "local" && !same) effective = offline > 0 ? "local" : "off";
+	else effective = "template";
+	const readsAi = effective === "template" && aiBoxes > 0 && aiConfigured;
+	// Read offline: the boxes set to Offline, and the boxes set to AI that hold one value unless AI reads them.
+	const readsOffline = effective !== "off" && (offlineBoxes > 0 || (!readsAi && aiBoxes - aiOnly.length > 0));
+	return { zones, offline, aiBoxes, offlineBoxes, aiOnly, effective, same, readsAi, readsOffline, choosable: zones > 0 && (offline > 0 || aiConfigured) };
 }
 
 export function plural(count: number, one: string, many = `${one}s`): string {
@@ -55,26 +77,37 @@ export function boxesHold(names: string[]): string {
 	return `${boxNames(names)} ${names.length === 1 ? "holds" : "hold"}`;
 }
 
-/** The options of the handwriting choice, with their tooltips. AI is listed only when it is set up. */
-export function handwritingOptions(aiConfigured: boolean, offlineUnavailable?: string) {
+export const HANDWRITING_LABELS: Record<HandwritingChoice, string> = { template: "As set in the template", local: "Offline only", off: "Off" };
+
+/**
+ * The options of the handwriting choice, with tooltips that say what each does with the
+ * boxes set to Offline and the boxes set to AI. `offer`: the Process screen's template
+ * (null: Settings, any template). On a template with no box set to AI, Offline only is not
+ * listed (it would read exactly the same).
+ */
+export function handwritingOptions(offer: Pick<HandwritingOffer, "same"> | null, aiConfigured: boolean, offlineUnavailable?: string) {
+	const allOffline = Boolean(offer?.same);
+	const aiPart = aiConfigured ? "boxes set to AI are read with AI (one request per sheet, using your AI key)" : "boxes set to AI are read with AI once AI is set up; until then, those that hold one value are read offline and those that hold several values stay blank";
 	return [
 		{
-			value: "local" as const,
-			label: "Offline",
-			tip: "Offline (on this computer)",
-			tipDesc: "Free, and nothing leaves this computer. Reads every box that holds one value.",
-			disabledReason: offlineUnavailable,
+			value: "template" as const,
+			label: HANDWRITING_LABELS.template,
+			tip: HANDWRITING_LABELS.template,
+			tipDesc: allOffline
+				? "Every handwriting box on this template is set to Offline: each is read on this computer. Free, and nothing leaves this computer."
+				: `Each box is read the way it is set in the template: boxes set to Offline are read on this computer, and ${aiPart}.`,
 		},
-		...(aiConfigured
-			? [
+		...(allOffline
+			? []
+			: [
 					{
-						value: "ai" as const,
-						label: "AI",
-						tip: "AI (most accurate)",
-						tipDesc: "Best on messy writing, and reads boxes that hold several values. Each sheet's handwriting boxes are sent to AI: one request per sheet.",
+						value: "local" as const,
+						label: HANDWRITING_LABELS.local,
+						tip: HANDWRITING_LABELS.local,
+						tipDesc: "No AI this run. Boxes set to Offline are read on this computer, and so are boxes set to AI that hold one value. Boxes set to AI that hold several values stay blank.",
+						disabledReason: offlineUnavailable,
 					},
-				]
-			: []),
-		{ value: "off" as const, label: "Off", tip: "Off", tipDesc: "Handwriting columns stay blank. Bubbles, barcodes and ICR boxes are still read." },
+				]),
+		{ value: "off" as const, label: HANDWRITING_LABELS.off, tip: HANDWRITING_LABELS.off, tipDesc: "No box is read: handwriting columns stay blank. Bubbles, barcodes and ICR boxes are still read." },
 	];
 }

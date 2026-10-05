@@ -2,14 +2,14 @@
 id: process
 title: Process sheets
 icon: Play
-summary: Every control of the Process screen - template, test on samples, calibration, folders, dated results folders, result files, handwriting (Offline, AI or Off), processing performance, live progress, the finished panel and errors.
-keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, dated folder, workers, processing performance, handwriting, offline, ai, progress]
+summary: Every control of the Process screen - template, test on samples, calibration, folders, dated results folders, result files, handwriting (As set in the template, Offline only or Off), processing performance, live progress, the finished panel and errors.
+keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, dated folder, workers, processing performance, handwriting, as set in the template, offline only, offline, ai, progress]
 ---
 
 ## What the Process screen is for {#process-overview}
 <!-- keywords: process screen, run a batch, read scans, process sheets -->
 
-**Process** turns a folder of scanned sheets into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box, and the handwriting boxes (offline on this computer, unless you choose otherwise), then writes the CSV and Excel files into the results folder and tells you how many sheets need a human look.
+**Process** turns a folder of scanned sheets into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box, and the handwriting boxes (each the way it is set in the template: on this computer, or with AI), then writes the CSV and Excel files into the results folder and tells you how many sheets need a human look.
 
 Process is the screen CRATOR opens on. Your choices (template, folders, file types, handwriting, processing performance) are remembered for next time.
 
@@ -126,15 +126,15 @@ After **Run test**:
 
 Click a value in the list, or a field on the scan, to select it: the scan zooms to that field. If a sheet's corner markers were not found, the scan says "Alignment markers were not found on this sheet, so it is shown unaligned."
 
-Handwriting in a test is read as the **Handwriting** choice of the Output panel reads it, and a line under the badges says how:
+Handwriting in a test is read box by box, as a run with the **Handwriting** choice of the Output panel would read it, and a line under the badges says how:
 
 | Choice | The test | The line says |
 |---|---|---|
-| **Offline** | Reads every box that holds one value on this computer; a box that holds several values stays blank. | "Handwriting read offline, as chosen on the Process screen." (and, for example, "“Contact details” holds several values, which only AI can read; it is left blank.") |
-| **AI** | Reads every box with AI: one request per sample sheet. Testing the same sheets again (for example after a calibration change) reuses the answers, so it costs nothing more. | "Handwriting read with AI, as chosen on the Process screen: one request per sample sheet (testing the same sheets again reuses the answers)." If AI cannot answer for some sheets, it adds why. |
+| **As set in the template** | Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sample sheet. Testing the same sheets again (for example after a calibration change) reuses the answers, so it costs nothing more. Until AI is set up, the boxes set to AI are read as a run without AI reads them: offline when they hold one value, left blank when they hold several. | "The boxes set to AI were read with AI, as set in the template: one request per sample sheet (testing the same sheets again reuses the answers)." and, when the template also has boxes set to Offline, "The boxes set to Offline were read offline." If AI cannot answer for some sheets, it adds why. Without AI: "AI is not set up on this computer, so the boxes set to AI were read offline, as a run reads them." (a box that holds several values: "AI is not set up on this computer, so “Contact details” stays blank: it holds several values, which only AI can read."). With no box set to AI: "Handwriting read offline, as set in the template." |
+| **Offline only** | Reads every box that holds one value on this computer, boxes set to AI too; a box that holds several values stays blank. | "Handwriting read offline: Offline only is chosen on the Process screen." (and, for example, "“Contact details” holds several values, which only AI can read: it stays blank.") |
 | **Off** | Reads no handwriting. | "Handwriting is not read: Off is chosen on the Process screen." |
 
-So a test never sends anything to AI unless **AI** is chosen; with **AI** chosen, a note under **Run test** says so before you start ("Handwriting boxes are read with AI, as chosen on the Process screen: one request per sample sheet. Choose Offline there to test without AI."). Moving the boxes while calibrating reuses the AI answers of the same sheets; moving a zone itself (in the drawer) reads it again. If the AI key was removed meanwhile, the test reads no handwriting and says "Handwriting was not read: AI is chosen on the Process screen, but AI is not set up on this computer."
+So a test sends a box to AI only when that box is set to AI, **As set in the template** is chosen and AI is set up. Then a note under **Run test** says so before you start ("The boxes set to AI are read with AI, as set in the template: one request per sample sheet. Choose Offline only on the Process screen to test without AI."). A box set to Offline is never sent to AI. Moving the boxes while calibrating reuses the AI answers of the same sheets; moving a zone itself (in the drawer) reads it again.
 
 What to look for:
 
@@ -286,23 +286,29 @@ Columns: `File`, then the template's columns in order, then `Status`, `Review No
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` explains why, and the finished panel may show "Access database was not created: ...".
 
-### Handwriting: Offline, AI or Off {#process-handwriting}
-<!-- keywords: handwriting, read handwriting, offline, ai, off, contact details, name, email, mobile, free text, several values, left blank -->
+### Handwriting: As set in the template, Offline only or Off {#process-handwriting}
+<!-- keywords: handwriting, read handwriting, as set in the template, offline only, offline, ai, off, per box, read with, box setting, side panel, contact details, name, email, mobile, free text, several values, left blank -->
 
-![The Output panel of a template with handwriting boxes: the result files, Handwriting with Offline chosen and its explanation, Processing performance and Use defaults](shot:process-output-panel)
+![The Output panel of a template whose handwriting boxes are all set to Offline: the result files, Handwriting with As set in the template chosen and its explanation, Processing performance and Use defaults](shot:process-output-panel)
 
-**Handwriting** appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). It decides how those boxes are read in this run:
+**Handwriting** appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). Each box is read the way it is set in the template; Offline only stops a run from using AI.
 
-| Choice | What happens |
-|---|---|
-| **Offline** (default) | The boxes are read on this computer by CRATOR's own handwriting reader. Free, no internet, nothing leaves the computer. Every box that holds one value is read. |
-| **AI** | Every handwriting box is read with AI: one request per sheet, using your AI key. Best on messy writing, and it also reads boxes that hold several values. Shown only once AI is set up (see [Set up AI (optional)](guide:settings-gemini)). |
-| **Off** | No handwriting is read; the handwriting columns stay blank. |
+Every handwriting box has its own **Read with** setting in the template, **Offline** or **AI**: in the side panel of the [drawer](guide:drawer-zone-handwriting) or on the Data tab of the [designer](guide:designer-handwriting). The choice here decides what this run does with it:
 
-Point at a choice for a short explanation. The line under the choice says what will happen:
+| Choice | Boxes set to Offline | Boxes set to AI |
+|---|---|---|
+| **As set in the template** (default) | Read on this computer. Free; nothing leaves the computer. | Read with AI: one request per sheet, using your AI key. Until AI is set up: read offline when the box holds one value, left blank when it holds several values. |
+| **Offline only** | Read on this computer. | No AI this run: read offline when the box holds one value, left blank when it holds several values. |
+| **Off** | Not read: the column stays blank. | Not read: the columns stay blank. |
 
-- **Offline**: "Read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer." (the number depends on your computer).
-- **AI**: "Read with AI beside bubble reading: one request per sheet, using your AI key. More accurate on messy writing."
+A box set to Offline is never sent to AI, whatever you choose here. When no box of the template is set to AI, **As set in the template** and **Offline only** read exactly the same, so only **As set in the template** and **Off** are shown.
+
+Point at a choice for a short explanation. The line under the choice says what will happen, for example:
+
+- Every box set to Offline: "Every handwriting box on this template is set to Offline: read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer." (the number depends on your computer).
+- Boxes set to Offline and boxes set to AI, with AI set up: "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key." (every box set to AI: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key.")
+- Boxes set to AI while AI is not set up: "AI is not set up, so the boxes set to AI are read offline. Set up AI in Settings to read them with AI." The link opens Settings. When a box set to AI holds several values, the line names it: "AI is not set up: boxes set to AI that hold one value are read offline, and “Contact details” (several values) stays blank."
+- **Offline only**: "No AI this run: boxes set to Offline, and boxes set to AI that hold one value, are read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer."
 - **Off**: "Handwriting columns stay blank. You can read them later on the Results screen."
 
 Bubbles, barcodes, QR codes, ICR boxes (one character per box) and image crops are always read, whatever you choose.
@@ -312,28 +318,29 @@ Handwriting that CRATOR is not sure about is flagged "Handwriting unclear" so th
 ### Boxes that hold several values {#process-handwriting-several}
 <!-- keywords: several values, contact band, only ai can read, left blank, set up ai, offline unavailable -->
 
-The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Silverzone Olympiad** template: parent's name, mobile number, e-mail and WhatsApp name in one box) can only be read with AI. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
+The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Silverzone Olympiad** template: parent's name, mobile number, e-mail and WhatsApp name in one box) is always set to AI, and only AI can read it. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
 
-- With **Offline**, such a box is left blank, and a line under the choice names it: "“Contact details” holds several values and can only be read with AI; it is left blank." (two boxes: "“A” and “B” hold …"; more: "3 boxes (“A”, “B”, “C”) hold …"). When AI is set up it adds "Choose AI to read it." The finished panel repeats it: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
-- When every handwriting box of the template holds several values and AI is set up, **Offline** is greyed out (pointing at it says "No handwriting box on this template can be read offline: it holds several values.") and **Off** is selected until you choose **AI**. The line says, for example, "“Contact details” holds several values, which only AI can read. Choose AI to read it; until then its columns stay blank."
+- With **Offline only**, such a box is left blank, and a line under the choice names it: "“Contact details” holds several values, which only AI can read: it stays blank." (two boxes: "“A” and “B” hold …"; more: "3 boxes (“A”, “B”, “C”) hold …"). When AI is set up it adds "Choose As set in the template to read it with AI." The finished panel repeats it: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
+- With **As set in the template** while AI is not set up, it is left blank too (see the line above), and the finished panel says, for example, "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)."
+- When every handwriting box of the template holds several values and AI is set up, **Offline only** is greyed out (pointing at it says "No handwriting box on this template can be read offline: it holds several values."); if it was chosen before, **Off** is selected instead.
 - When every box holds several values and AI is not set up, there is nothing to choose: the panel says, for example, "“Contact details” holds several values, which only AI can read, so its columns are left blank. Set up AI in Settings to read it." The link opens Settings.
 
-### Why Offline is the default {#process-handwriting-why}
-<!-- keywords: offline default, why offline, default handwriting, cost, privacy -->
+### Why As set in the template is the default {#process-handwriting-why}
+<!-- keywords: as set in the template default, why, default handwriting, offline only, cost, privacy, no internet -->
 
-**Offline** is free, needs no internet and sends nothing anywhere, and it reads names, classes, dates and numbers in their own boxes well. Choose **AI** for batches where the writing is hard to read or a box holds several values, and **Off** when you only need the answers and the roll number (the Results screen can read the handwriting later, without reading the bubbles again). CRATOR remembers your choice; **Use defaults** sets it back to **Offline**.
+Whoever makes the template decides, box by box, which reader suits it: **Offline** is free, needs no internet and sends nothing anywhere, and it reads names, classes, dates and numbers in their own boxes well; **AI** is for writing that is hard to read and for a box that holds several values. **As set in the template** follows that. Choose **Offline only** for a batch that must not use AI (no internet, or no cost): the boxes set to AI that hold one value are then read offline. Choose **Off** when you only need the answers and the roll number (the Results screen can read the handwriting later, without reading the bubbles again). CRATOR remembers your choice; **Use defaults** sets it back to **As set in the template**. (A choice saved by an earlier version of CRATOR became **As set in the template** once.)
 
 ### Speed with handwriting {#process-handwriting-speed}
 <!-- keywords: handwriting speed, slow handwriting, how long, AI speed, offline speed -->
 
 - Bubble reading never waits for handwriting: the two run side by side in separate processes, and the run finishes when both are done.
-- **Offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so **Balanced** uses a few fewer workers for bubbles.
-- **AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Writing results** while the handwriting bar catches up.
+- **Boxes read offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so **Balanced** uses a few fewer workers for bubbles.
+- **Boxes read with AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Writing results** while the handwriting bar catches up.
 
 ### Skipped handwriting? Read it later in Results {#process-handwriting-later}
 <!-- keywords: read handwriting later, after processing, forgot handwriting, results read handwriting -->
 
-If you processed with **Off**, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, offline, without reading the bubbles again, and updates the result files. Boxes that hold several values are not read this way (only AI can read them).
+If you processed with **Off**, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, offline, without reading the bubbles again, and updates the result files. Boxes that hold several values are not read this way (only AI can read them: the line under the Results top bar offers **Read with AI**).
 
 Other states of the same button:
 
@@ -341,7 +348,7 @@ Other states of the same button:
 - **Continue reading handwriting (n left)**: a reading stopped part-way, for example after **Stop handwriting only** during processing or **Stop reading** on the Results screen. It reads only the sheets not read yet, including any that failed. Sheets already read are kept and are not read again (with AI, not paid for again).
 - No button: every sheet was read.
 
-Retry and Continue use the reader the batch was processed with: AI only for a batch processed with **AI**, offline for a batch processed with **Offline** or **Off**, so a reading on the Results screen never sends a box to AI you did not choose (batches processed with an earlier CRATOR version are read as their template says). Once a reading has finished, **Read handwriting again…** in the top bar's **More actions** menu (the three dots) reads every sheet again; with AI that means a new request for every sheet.
+Retry and Continue use the reader the batch was processed with: each box as set in the template for a batch processed with **As set in the template** while AI was set up, offline for a batch processed with **Offline only**, **Off**, or without AI set up. So a reading on the Results screen never sends a box to AI you did not choose (batches processed with an earlier CRATOR version are read as their template says). Once a reading has finished, the top bar's **More actions** menu (the three dots) has **Read handwriting again offline…** and **Read the boxes set to AI with AI…**, which read every sheet again; with AI that means a new request for every sheet.
 
 See [Read handwriting after processing](guide:results-read-handwriting).
 
@@ -360,8 +367,8 @@ It always uses the template saved with the batch. Boxes you add to the template 
 
 Point at an option for a short explanation.
 
-- **The maximum** is the number of logical processors minus one for the system, minus what handwriting reading needs: offline reader processes when **Handwriting** is **Offline**, a little headroom when it is **AI**. The line then says so, for example (offline, 28 logical processors) "Uses 13 workers (some processors are kept for reading handwriting offline).", "Uses 20 workers, the most while also reading handwriting offline." and "Up to 20 workers on this computer while it is also reading handwriting offline."
-- **Balanced** is about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). It follows the template and the handwriting choice: switching handwriting to **Offline** can lower it.
+- **The maximum** is the number of logical processors minus one for the system, minus what handwriting reading needs: offline reader processes when boxes are read offline, a little headroom when boxes are read with AI. The line then says so, for example (offline, 28 logical processors) "Uses 13 workers (some processors are kept for reading handwriting offline).", "Uses 20 workers, the most while also reading handwriting offline." and "Up to 20 workers on this computer while it is also reading handwriting offline."
+- **Balanced** is about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). It follows the template and the handwriting choice: switching handwriting to **Offline only** can lower it.
 - CRATOR never uses more than the maximum, even if a higher **Custom** number was saved earlier.
 
 | Computer | Maximum | Balanced |
@@ -379,7 +386,7 @@ When to change it: keep **Balanced** for everyday batches; choose **Maximum** on
 **Use defaults** at the top right of the Output panel ("Puts the output settings back to their default values.") sets:
 
 - result files: **CSV** and **Excel (.xlsx)** on, **Access (.accdb)** off;
-- **Handwriting**: **Offline** (only considered when the template has handwriting boxes);
+- **Handwriting**: **As set in the template** (only considered when the template has handwriting boxes);
 - **Processing performance**: **Balanced**.
 
 It does not change the template, the folders or the choice under **Save results to**. "Defaults restored" appears with **Undo**. The link is greyed out when everything already uses the defaults ("Already using the defaults") and while a run is going.
@@ -392,7 +399,7 @@ The start bar at the bottom left shows the template name and "scans folder → r
 **Start processing** is available when a template without problems, a scans folder and a results folder are set, and nothing is running. When you click it, CRATOR:
 
 1. checks whether the results folder already holds reviewed or graded results and asks before replacing them (not with **New dated folder for each run**, which replaces nothing);
-2. checks that an AI key exists when **Handwriting** is **AI**, and that the offline reader is installed when it is **Offline**;
+2. looks for the AI key when a box set to AI is to be read with AI (without one, those boxes are read offline, or left blank when they hold several values: a run never fails for lack of a key), and checks that the offline reader is installed when a box is read offline;
 3. starts reading. The run panel switches to live progress.
 
 ### The Ready panel {#process-ready}
@@ -448,7 +455,7 @@ The whole screen is locked during the run: the template, folders and output sett
 ### Handwriting progress and Stop handwriting only {#process-progress-handwriting}
 <!-- keywords: handwriting progress, stop handwriting only, AI progress, offline progress, failed handwriting, what was read is kept, continue reading handwriting -->
 
-When handwriting is read in the same run, a **Handwriting (offline)** or **Handwriting (AI)** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
+When handwriting is read in the same run, a **Handwriting (offline)**, **Handwriting (AI)** or **Handwriting (AI and offline)** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
 
 **Stop handwriting only** (under the handwriting bar while it is reading) stops handwriting reading but lets bubble reading finish. The handwriting read before the stop is kept: those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay blank. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
 
@@ -505,7 +512,8 @@ Yellow notes under the summary line point out partial problems. The results are 
 | Warning | What to do |
 |---|---|
 | "Handwriting could not be read on 3 sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again." | Use **Retry handwriting (n)** on the Results screen, or type the values while reviewing. With AI, check the internet connection first. |
-| "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read." | The run read handwriting **Offline**, and this box holds several values. Set up AI and process with **AI** to read it, or type the values while reviewing. See [Boxes that hold several values](guide:process-handwriting-several). |
+| "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read." | The run used **Offline only**, and this box holds several values. Process with **As set in the template** (AI set up), use **Read the boxes set to AI with AI** on the Results screen, or type the values while reviewing. See [Boxes that hold several values](guide:process-handwriting-several). |
+| "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)." | **As set in the template** was chosen, but no AI key is set up, so the boxes set to AI were read as **Offline only** reads them. Set up AI (see [Set up AI (optional)](guide:settings-gemini)), then use **Read the boxes set to AI with AI** on the Results screen. |
 | "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest." | You clicked **Stop handwriting only**, or the handwriting process ended early. The values read so far are in the results. Use **Continue reading handwriting (n left)** on the Results screen to read the other sheets. |
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
@@ -565,7 +573,6 @@ Messages that can appear above the start bar or in the run panel:
 | "The output folder path is too long for Windows. Pick a shorter folder (under 180 characters)." | Windows limits path length. | Choose a folder closer to the drive root, for example `D:\Results\Exam`. |
 | "Choose a full output folder path (for example D:\Results\Exam)." | The results folder is not a full path. | Choose it with **Browse**. |
 | "Given input directory does not exist: '...'" | The scans folder was moved, renamed or is on a drive that is not connected. | Reconnect the drive or choose the folder again. |
-| "Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline." | **Handwriting** is **AI**, but the key was removed after the screen was opened. | Choose **Offline**, or add the key again (see [Set up AI (optional)](guide:settings-gemini)). |
 | "This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR." | Parts of CRATOR are missing. | Choose **Off** for **Handwriting** for now, and reinstall CRATOR. |
 | "The output folder path is too long for Windows once the new dated folder is added (“Final Exam 2026-10-05 14.30” adds 28 characters). Pick a results folder whose path is under 152 characters (this one has 160), or choose Replace previous results." | With **New dated folder for each run** the dated folder name counts too. | Choose a results folder with a shorter path (the message says how long it may be), for example `D:\Results`, or choose **Replace previous results**. |
 | "This template has no fields or zones yet. Add them in the Templates screen first." | The template is empty. | Open it on the Templates screen and add bubble blocks or zones. |

@@ -129,3 +129,31 @@ and fast on all cores, and "include everything".
 `src/scoring/checked_sheets.py`, `src/scoring/pipeline.py`, `agent/eval_worker.py`,
 `agent/api_eval.py`, `web/src/evaluate/ResultsTab.tsx`, guide chapter
 `04-evaluate.md` (Checked sheets), [[ADR-016 - Post Run Evaluation]].
+
+## Amendment (6 October 2026, owner review round 5)
+
+The owner found the blue boxes confusing, the header too tall, and asked to
+choose what identifies the student.
+
+- **Colours by option, not by the question's verdict.** Green: every option of
+  the correct answer, marked (filled bubble) or not (empty bubble: the answer
+  missed). Red: a marked option that is not in the answer, each mark judged on
+  its own. Grey: marks on bonus, dropped or ignored questions (no answer shown).
+  A right answer boxes only the student's marks (with alternative keys the other
+  alternative is not boxed). Numeric digits green right, red wrong, grey not
+  scored; the key text is green. Blue, dashed amber, amber and the double outer
+  box are gone. Badges unchanged.
+- **Header:** a three-line strip of about 128 px at 1,600 wide (155 px with a
+  second line of sections, then "+N more") instead of the 400 px band: exam, set
+  and a legend of only what the sheet shows; the student's details in the chosen
+  order (first in large type, next two small), total, %, grade, pass/fail;
+  section marks and the counts. No rank, no file name (only if a student has no
+  details at all). Texts are fitted, never overlapping. Nothing is drawn on the
+  scan except boxes, badges and marks labels (a test proves it).
+- **Identity:** `studentColumns` is ordered (Grades & ranking → Student details:
+  add, reorder, remove) and drives checked sheets, report cards, the PDF and
+  Excel tables and the student dialog. Default order: names, then ID. Saved
+  settings keep their order. With none chosen, checked sheets use the template's
+  name and ID fields (a barcode/QR/ICR value only without either).
+- **Validation:** `tests/test_checked_sheets.py` (18 tests). Speed unchanged:
+  best 6,723 -> 7,070 images/min (400 students, 300 dpi, `tools/bench_checked.py`).

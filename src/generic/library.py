@@ -132,7 +132,7 @@ class TemplateLibrary:
                 engine: sum(1 for zone in zones if zone.get("kind") == "handwriting" and (zone.get("engine") or "gemini") == engine)
                 for engine in ("gemini", "local")
             },
-            # What the Process screen's Offline / AI / Off choice can read (handwriting_plan).
+            # What the Process screen's handwriting choice can read (handwriting_plan).
             "handwritingReaders": readers_summary(meta_compiled),
             # Character boxes of the ICR zones (one handwritten character each).
             "icrBoxes": sum(int(zone.get("boxes") or 1) for zone in zones if zone.get("kind") == "icr"),

@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffec
 import type { Design, DesignElement, DesignSchema, ElementType, LayoutElement, Rect4 } from "../api/design";
 import { Spinner } from "../ui";
 import { snapRect } from "../ui/workspace";
+import { nextZoomLevel, wheelZoomFactor } from "../lib/zoom";
 import { DRAG_MIME } from "./catalog";
 import {
 	areaFor,
@@ -43,7 +44,8 @@ import type { LayoutState } from "./useSheetLayout";
 export type CanvasApi = {
 	visibleRect: () => Rect4;
 	fit: () => void;
-	zoomBy: (factor: number) => void;
+	/** One preset zoom level in (1) or out (-1), around the centre of the view (lib/zoom.ts). */
+	zoomStep: (direction: 1 | -1) => void;
 	/** 100 %: one millimetre on paper is one millimetre on a 96 dpi screen. */
 	actual: () => void;
 	/** Zoom to a percentage, keeping the centre of the view in place. */
@@ -128,8 +130,8 @@ type Interaction =
 /** The allowed area shaded during a move or resize, and the edges or squares it is pressed against. */
 type Fence = { area: Area | null; contacts: Contact[] };
 
-const MIN_SCALE = 0.6;
-const MAX_SCALE = 40;
+export const MIN_SCALE = 0.6;
+export const MAX_SCALE = 40;
 const HIT_PX = 5;
 const SNAP_PX = 6;
 
@@ -236,7 +238,14 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 		[setView],
 	);
 
-	const zoomBy = useCallback((factor: number) => zoomAt(factor, size.width / 2, size.height / 2), [zoomAt, size.width, size.height]);
+	const zoomStep = useCallback(
+		(direction: 1 | -1) => {
+			const current = viewRef.current.scale;
+			const percent = nextZoomLevel((current / PX_PER_MM) * 100, direction, (MIN_SCALE / PX_PER_MM) * 100, (MAX_SCALE / PX_PER_MM) * 100);
+			zoomAt(((percent / 100) * PX_PER_MM) / current, size.width / 2, size.height / 2);
+		},
+		[zoomAt, size.width, size.height],
+	);
 
 	const zoomTo = useCallback((percent: number) => zoomAt(((percent / 100) * PX_PER_MM) / viewRef.current.scale, size.width / 2, size.height / 2), [zoomAt, size.width, size.height]);
 
@@ -279,11 +288,12 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 
 	useEffect(() => () => window.clearTimeout(fenceTimer.current), []);
 
-	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect, flashContacts }), [visibleRect, fit, zoomBy, actual, zoomTo, reveal, focusRect, flashContacts]);
+	useImperativeHandle(ref, () => ({ visibleRect, fit, zoomStep, actual, zoomTo, reveal, focusRect, flashContacts }), [visibleRect, fit, zoomStep, actual, zoomTo, reveal, focusRect, flashContacts]);
 
 	useEffect(() => onScale?.(view.scale), [view.scale, onScale]);
 
-	// Wheel: Ctrl/pinch zooms at the cursor, otherwise scroll pans (non-passive so the page never zooms).
+	// Wheel: Ctrl/pinch zooms at the cursor in proportion to the wheel (a notch is 10 %; lib/zoom.ts),
+	// otherwise scroll pans (non-passive so the page never zooms).
 	useEffect(() => {
 		const node = containerRef.current;
 		if (!node) return;
@@ -291,7 +301,7 @@ export const SheetCanvas = forwardRef<CanvasApi, Props>(function SheetCanvas(pro
 			event.preventDefault();
 			const rect = node.getBoundingClientRect();
 			if (event.ctrlKey || event.metaKey) {
-				zoomAt(Math.exp(-event.deltaY * 0.0022), event.clientX - rect.left, event.clientY - rect.top);
+				zoomAt(wheelZoomFactor(event), event.clientX - rect.left, event.clientY - rect.top);
 				return;
 			}
 			const dx = event.shiftKey && !event.deltaX ? event.deltaY : event.deltaX;

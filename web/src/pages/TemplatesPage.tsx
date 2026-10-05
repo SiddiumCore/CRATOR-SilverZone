@@ -275,7 +275,7 @@ function TemplateLibrary() {
 					</EmptyState>
 				)}
 			</div>
-			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} onTemplateChanged={() => load()} />}
+			{testing && <TestDialog open onClose={() => setTesting(null)} templateId={testing} aiBoxes={templates?.find((item) => item.id === testing)?.handwritingEngines?.gemini} onTemplateChanged={() => load()} />}
 			{zoomIndex !== null && visible.length > 0 && (
 				<TemplateLightbox templates={visible} index={Math.min(zoomIndex, visible.length - 1)} onIndexChange={setZoomIndex} onClose={() => setZoomIndex(null)} selectedId={prefs.templateId} onUse={selectForProcessing} />
 			)}

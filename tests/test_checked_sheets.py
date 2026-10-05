@@ -3,8 +3,11 @@
 A synthetic run is made from the "Quick test - 50 questions" designer preset:
 made-up answers are filled in, the page is "scanned" (rotated, shifted,
 blurred, noisy) and read by the real batch runner, then graded. The checks
-look at the drawn pixels: each coloured box must sit centred on the student's
-own ink, in the colour its verdict calls for.
+look at the drawn pixels: boxes are coloured by option (green: part of the
+right answer, centred on the student's own ink when they marked it, around an
+empty bubble when they missed it; red: a mark that is not part of it; grey: a
+mark on a question that is not scored), never blue or amber; the header is a
+compact strip above the sheet that names the student by the chosen details.
 """
 
 from __future__ import annotations
@@ -144,15 +147,23 @@ def _bgr(name):
     return np.array([blue, green, red], dtype=np.int32)
 
 
-def _box_pixels(image, renderer, rect, pitch, colour, outer=False):
-    """(count, centre) of the pixels of ``colour`` in the ring where a box around ``rect`` is drawn."""
-    stroke, outline = renderer._box(rect, pitch, outer=outer)
+BLUE = np.array([235, 99, 37], dtype=np.int32)  # BGR: the former "correct answer" blue
+AMBER = np.array([6, 119, 217], dtype=np.int32)  # BGR: the former dashed "not attempted" amber (now only the partial badge)
+
+
+def _box_pixels(image, renderer, rect, pitch, colour):
+    """(count, centre) of the pixels of ``colour`` (a palette name or a BGR array) in the ring where a box around ``rect`` is drawn."""
+    stroke, outline = renderer._box(rect, pitch)
     ring = np.zeros(image.shape[:2], np.uint8)
     cv2.polylines(ring, [outline], False, 255, stroke, cv2.LINE_8, 4)
     ys, xs = np.nonzero(ring)
     x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
     window = image[y0:y1, x0:x1].astype(np.int32)
-    hits = (np.linalg.norm(window - _bgr(colour), axis=2) < 70) & (ring[y0:y1, x0:x1] > 0)
+    target = _bgr(colour) if isinstance(colour, str) else colour
+    slate = isinstance(colour, str) and colour == "neutral"
+    hits = (np.linalg.norm(window - target, axis=2) < (40 if slate else 70)) & (ring[y0:y1, x0:x1] > 0)
+    if slate:
+        hits &= window[..., 0] - window[..., 2] >= 25  # bluish slate, not the grey of the scan (ink edges, paper)
     ys, xs = np.nonzero(hits)
     if not len(xs):
         return 0, None
@@ -172,7 +183,16 @@ def _ink_centre(image, renderer, rect):
     return x0 + xs.mean(), y0 + ys.mean()
 
 
-def test_boxes_sit_on_the_ink_in_the_verdict_colours(graded):
+def _ink_inside(image, renderer, rect):
+    """Dark, colourless pixels inside a bubble's printed ring (the student's ink), measured on the drawn image."""
+    x, y, w, h = rect
+    cx, cy = renderer.to_output(x + (w - 1) / 2.0, y + (h - 1) / 2.0)
+    half = 0.3 * min(w, h) * renderer.scale
+    window = image[int(cy - half):int(cy + half) + 1, int(cx - half):int(cx + half) + 1].astype(np.int32)
+    return int(((window.max(axis=2) < 110) & ((window.max(axis=2) - window.min(axis=2)) < 40)).sum())
+
+
+def test_boxes_are_coloured_by_option_and_sit_on_the_ink(graded):
     output, outcome, result = graded
     from src.generic.runstore import load_run
 
@@ -188,33 +208,52 @@ def test_boxes_sit_on_the_ink_in_the_verdict_colours(graded):
     def place(column):
         return questions[column]["bubbles"], questions[column]["pitch"]
 
-    checks = [  # (question, option, colour, outer box, the student marked it)
-        ("Q1", "A", "correct", False, True),
-        ("Q2", "B", "wrong", False, True),
-        ("Q2", "C", "key", False, False),
-        ("Q3", "D", "missed", False, False),
-        ("Q4", "A", "wrong", False, True),
-        ("Q4", "B", "wrong", False, True),
-        ("Q4", "A", "key", True, True),
-        ("Q5", "C", "neutral", False, True),
-        ("Q6", "D", "neutral", False, True),
-        ("Q7", "B", "partial", False, True),
-        ("Q7", "D", "key", False, False),
+    checks = [  # (question, option, colour, the student marked it): green = part of the right answer
+        ("Q1", "A", "correct", True),  # right and marked
+        ("Q2", "B", "wrong", True),  # wrong: the mark red ...
+        ("Q2", "C", "correct", False),  # ... the right answer green, around an empty bubble
+        ("Q3", "D", "correct", False),  # not attempted: the right answer green (no dashed amber)
+        ("Q4", "A", "correct", True),  # two marks, key A: the right one green ...
+        ("Q4", "B", "wrong", True),  # ... the other red
+        ("Q5", "C", "neutral", True),  # bonus: not scored, grey
+        ("Q6", "D", "neutral", True),  # dropped: grey
+        ("Q7", "B", "correct", True),  # partial credit, key BD: the marked right option green ...
+        ("Q7", "D", "correct", False),  # ... and the one they missed green, empty
     ]
-    for column, option, colour, outer, marked in checks:
+    for column, option, colour, marked in checks:
         bubbles, pitch = place(column)
-        count, centre = _box_pixels(sheet, renderer, bubbles[option], pitch, colour, outer=outer)
-        assert count > (40 if colour == "missed" else 80), (column, option, colour, count)
-        if marked and not outer:
-            ink = _ink_centre(sheet, renderer, bubbles[option])
+        count, centre = _box_pixels(sheet, renderer, bubbles[option], pitch, colour)
+        assert count > 80, (column, option, colour, count)
+        ink = _ink_inside(sheet, renderer, bubbles[option])
+        if marked:
+            assert ink > 20, (column, option, ink)
             # Measured on the image: the box is centred on the student's own mark.
-            assert abs(centre[0] - ink[0]) < 2.0 and abs(centre[1] - ink[1]) < 2.0, (column, option, centre, ink)
+            ink_centre = _ink_centre(sheet, renderer, bubbles[option])
+            assert abs(centre[0] - ink_centre[0]) < 2.0 and abs(centre[1] - ink_centre[1]) < 2.0, (column, option, centre, ink_centre)
+        else:
+            assert ink < 5, (column, option, ink)  # a green box around an empty bubble: the answer they missed
+        for other in {"correct", "wrong", "neutral"} - {colour}:
+            assert _box_pixels(sheet, renderer, bubbles[option], pitch, other)[0] < 25, (column, option, other)
     # Options that were neither marked nor right have no box.
     for column, option in (("Q1", "D"), ("Q13", "B"), ("Q17", "B")):  # no boxed neighbour (left, right, above, below)
         bubbles, pitch = place(column)
-        for colour in ("correct", "wrong", "key", "missed"):
+        for colour in ("correct", "wrong", "neutral"):
             count, _centre = _box_pixels(sheet, renderer, bubbles[option], pitch, colour)
             assert count < 25, (column, option, colour, count)
+    # No blue and no amber box anywhere: around every bubble of every question
+    # (amber is left only in the partial-credit badge), and no blue at all.
+    for column, body in questions.items():
+        for option, rect in body["bubbles"].items():
+            for colour in (BLUE, AMBER):
+                count, _centre = _box_pixels(sheet, renderer, rect, body["pitch"], colour)
+                assert count < 6, (column, option, count)
+    assert int((np.linalg.norm(image.astype(np.int32) - BLUE, axis=2) < 70).sum()) == 0
+    # Nothing but the marking is drawn on the scan: the image is the header strip
+    # above the sheet exactly as draw_marks leaves it.
+    plain = renderer._load(spec)
+    renderer.draw_marks(plain, spec)
+    assert np.array_equal(sheet, plain)
+    assert np.array_equal(image[:header_height], renderer.header(spec["header"], spec["stamp"]))
     # Each question's badge is filled with its verdict's colour (hollow badges have a white centre).
     for column, colour, hollow in (("Q1", "correct", False), ("Q2", "wrong", False), ("Q4", "wrong", False),
                                    ("Q7", "partial", False), ("Q3", "blank", True), ("Q6", "neutral", True)):
@@ -238,6 +277,8 @@ def test_batch_folder_header_and_names(graded):
     student = _student(result, "410007")
     info = cs.header_info(student, result, ["Roll"])
     assert info["title"] == "410007" and info["exam"] == "Unit Test 7"
+    # No rank, no file name, no set (one set only): just the chosen detail.
+    assert "rank" not in info and info["details"] == [] and info["set"] == ""
     assert info["total"] == student["total"] and info["max"] == student["max"] == 4 * 49 - 0  # Q6 dropped: 49 scored
     assert [section["name"] for section in info["sections"]] == ["Physics", "Chemistry"]
     assert [section["marks"] for section in info["sections"]] == [student["sections"]["Physics"]["marks"], student["sections"]["Chemistry"]["marks"]]
@@ -247,6 +288,7 @@ def test_batch_folder_header_and_names(graded):
     spec = next(item for item in cs.prepare(output, result, _sheets(output))["specs"] if item["header"]["title"] == "410007")
     labels = {item["c"]: item["label"] for item in spec["marks"]}
     assert (labels["Q1"], labels["Q2"], labels["Q3"], labels["Q4"], labels["Q5"], labels["Q6"], labels["Q7"]) == ("+4", "−1", "0", "−1", "+4", "", "+2")
+    assert spec["header"]["neutral"]  # the marks on bonus Q5 and dropped Q6 are grey: the legend shows "Not scored"
 
 
 def _sheets(output):
@@ -272,15 +314,167 @@ def test_names_and_text_helpers():
     assert cs.student_identity({"values": {"Name": "Ana", "Roll": "7"}}, ["Name", "Roll"]) == ("Ana", "7")
 
 
-def test_headers_render_for_unusual_students():
+def test_option_colours():
+    colours = cs.Renderer.option_colours
+    assert colours("correct", ["A"], ["A"]) == [("A", "correct")]
+    assert colours("wrong", ["B"], ["C"]) == [("B", "wrong"), ("C", "correct")]  # the right answer they missed: green
+    assert colours("multi", ["A", "B"], ["A"]) == [("A", "correct"), ("B", "wrong")]  # by option, not by verdict
+    assert colours("blank", [], ["D"]) == [("D", "correct")]
+    assert colours("partial", ["B"], ["B", "D"]) == [("B", "correct"), ("D", "correct")]
+    assert colours("partial", ["A", "B"], ["B", "D"]) == [("A", "wrong"), ("B", "correct"), ("D", "correct")]
+    assert colours("invalid", ["A"], ["C"]) == [("A", "wrong"), ("C", "correct")]
+    for verdict in ("bonus", "dropped", "ignored"):  # not scored: the marks grey, no answer shown
+        assert colours(verdict, ["C"], ["A"]) == [("C", "neutral")]
+    assert colours("correct", ["A"], ["A", "C"]) == [("A", "correct")]  # "A or C": the other alternative was not missed
+
+
+def _header_base():
+    return {"exam": "Final Exam 2026", "set": "B", "title": "Aarav Sharma", "details": ["Roll No 26101231", "Class 10 B"],
+            "total": 286, "max": 400, "percent": 71.5, "grade": "B1", "pass": True,
+            "sections": [{"name": name, "marks": marks, "max": 100, "percent": marks} for name, marks in
+                         (("Physics", 76), ("Chemistry", 81), ("Mathematics", 72), ("Biology", 57))],
+            "counts": {"correct": 74, "wrong": 18, "blank": 8, "multi": 0, "partial": 0, "invalid": 0, "bonus": 0},
+            "note": "", "scored": True, "neutral": False}
+
+
+def _ink_columns(image, top, bottom, left=0):
+    """Columns (from ``left``) with anything drawn in rows top..bottom of a header."""
+    band = image[int(top):int(bottom), int(left):].astype(np.int32)
+    return np.nonzero((band.min(axis=2) < 215).any(axis=0))[0] + int(left)
+
+
+def _changed_columns(a, b, top, bottom):
+    diff = np.abs(a[int(top):int(bottom)].astype(np.int32) - b[int(top):int(bottom)].astype(np.int32)).max(axis=2) > 40
+    return np.nonzero(diff.any(axis=0))[0]
+
+
+def test_the_header_strip_is_compact_and_nothing_overflows():
     painter = cs._HeaderPainter(1600, cs.FontBook())
-    base = {"exam": "E", "title": "T", "details": [], "total": 0, "max": 0, "percent": None, "rank": None, "evaluated": 0,
-            "grade": None, "pass": None, "sections": [], "counts": {}, "note": "", "scored": True}
-    for info in (base, dict(base, title="x" * 400, exam="y" * 400, details=["z" * 300]),
-                 dict(base, scored=False, note="Not scored"), dict(base, title="आरव शर्मा"),
-                 dict(base, sections=[{"name": f"Section {n}" * 4, "marks": n, "max": 10, "percent": 10 * n} for n in range(12)])):
+    stamp = "5 Oct 2026, 20:15"
+    base = _header_base()
+    typical = painter.paint(base, stamp)
+    assert typical.shape[1] == 1600 and typical.dtype == np.uint8
+    assert 100 <= typical.shape[0] <= 140, typical.shape  # was about 400 px
+    # Many sections: a second line, then "+N more"; the strip stays small.
+    many = painter.paint(dict(base, sections=[{"name": f"Subject number {n + 1}", "marks": n, "max": 40} for n in range(30)]), stamp)
+    assert typical.shape[0] < many.shape[0] <= 165
+    drawn = [text for text in painter.texts if text.startswith("Subject number")]
+    more = [text for text in painter.texts if text.endswith(" more")]
+    assert len(more) == 1 and len(drawn) + int(more[0].split()[0].lstrip("+")) == 30 and drawn[:2] == ["Subject number 1", "Subject number 2"]
+    painter.paint(base, stamp)
+    assert not any(text.endswith(" more") for text in painter.texts)
+    assert not any(text.startswith("Rank") or ".jpg" in text for text in painter.texts)
+    assert cs._HeaderPainter(1800, painter.fonts).paint(base, stamp).shape[0] <= 160  # sizes scale with the width
+
+    # Long, Hindi and unbroken names stay left of the score (line 2), long exam names
+    # left of the legend (line 1), long section names left of the counts (line 3).
+    line1, line2, line3 = (8, 44), (42, 95), (96, 119)
+    bare = painter.paint(dict(base, title="", details=[]), stamp)
+    score_left = _ink_columns(bare, *line2, left=800).min()
+    for title, details in (("Venkata Subramaniam Ramakrishnan Iyer Chandrasekharan Pillai " * 3, ["Candidate Roll Number " + "9" * 60, "Class 10 B"]),
+                           ("आरव शर्मा " * 12, ["रोल नंबर 4101", "कक्षा 10 ब"]),
+                           ("W" * 300, ["Z" * 300])):
+        drawn = painter.paint(dict(base, title=title, details=details), stamp)
+        assert drawn.shape == bare.shape
+        changed = _changed_columns(drawn, bare, *line2)
+        assert len(changed) > 200 and changed.max() < score_left - 10, (title[:20], changed.max(), score_left)
+    no_exam = painter.paint(dict(base, exam="", set=""), stamp)
+    legend_left = _ink_columns(no_exam, *line1, left=800).min()
+    drawn = painter.paint(dict(base, exam="All India Senior Secondary Mock Examination " * 6, note="No set marked: scored with set A"), stamp)
+    assert _changed_columns(drawn, no_exam, *line1).max() < legend_left - 10
+    no_sections = painter.paint(dict(base, sections=[]), stamp)
+    counts_left = _ink_columns(no_sections, *line3, left=800).min()
+    drawn = painter.paint(dict(base, sections=[{"name": "Section " + "W" * 200, "marks": 3, "max": 4}, {"name": "Hindi हिंदी", "marks": 1, "max": 4}]), stamp)
+    assert drawn.shape == no_sections.shape and _changed_columns(drawn, no_sections, *line3).max() < counts_left - 10
+
+    # The legend shows grey "Not scored" only when the sheet has grey boxes.
+    def slate(image):
+        region = image[line1[0]:line1[1], 800:].astype(np.int32)
+        near = np.linalg.norm(region - _bgr("neutral"), axis=2) < 30
+        return int((near & (region[..., 0] - region[..., 2] >= 30)).sum())
+
+    assert slate(typical) == 0 and slate(painter.paint(dict(base, neutral=True), stamp)) > 20
+
+    def swatch(image, name):
+        region = image[line1[0]:line1[1], 800:].astype(np.int32)
+        return int((np.linalg.norm(region - _bgr(name), axis=2) < 40).sum())
+
+    assert swatch(typical, "correct") > 20 and swatch(typical, "wrong") > 20
+    unscored = painter.paint(dict(base, scored=False, neutral=True, note="Not scored: the set on this sheet is blank"), stamp)
+    assert swatch(unscored, "correct") == 0 and swatch(unscored, "wrong") == 0 and slate(unscored) > 20  # only "Not scored"
+    assert "Correct answer" not in painter.texts and "Not scored" in painter.texts
+
+    # Unusual students still render.
+    for info in ({"exam": "E", "title": "T", "details": [], "total": 0, "max": 0, "percent": None, "sections": [], "counts": {}, "note": "",
+                  "scored": True},
+                 dict(base, scored=False, note="Not scored: the set on this sheet is blank, unknown or has no answer key"),
+                 dict(base, total=-12.25, percent=-4.1, counts={"correct": 1210, "wrong": 4000, "blank": 5, "partial": 2, "bonus": 1})):
         image = painter.paint(info, "")
-        assert image.shape[1] == 1600 and 150 < image.shape[0] < 900 and image.dtype == np.uint8
+        assert image.shape[1] == 1600 and 100 <= image.shape[0] <= 140
+
+
+def test_the_header_names_the_student_by_the_chosen_details():
+    result = {"summary": {"name": "Unit Test"}, "config": {"sets": {"A": {}, "B": {}}, "setColumn": "Set"}, "sections": []}
+    student = {"index": 4, "file": "S005.jpg", "set": "B", "flags": [], "questions": {}, "sections": {},
+               "values": {"Name": "Riya Das", "Roll No": "1001", "Barcode": "1001", "Set": "B", "Class": "10 B", "Mobile": "98"}}
+    info = cs.header_info(student, result, ["Name", "Roll No", "Class", "Mobile"])
+    assert info["title"] == "Riya Das" and info["details"] == ["Roll No 1001", "Class 10 B"]  # the first, then the next two
+    assert info["set"] == "B" and "rank" not in info
+    info = cs.header_info(student, result, ["Roll No", "Name"])  # the order decides
+    assert info["title"] == "1001" and info["details"] == ["Name Riya Das"]
+    info = cs.header_info(student, result, ["Barcode", "Set", "Roll No", "Name"])  # with several sets the set column is skipped
+    assert info["title"] == "1001" and info["details"] == ["Roll No 1001", "Name Riya Das"]  # equal values are both kept
+    single = dict(result, config={"sets": {"A": {}}, "setColumn": "Set"})
+    info = cs.header_info(dict(student, set="A"), single, ["Set", "Name"])  # one set: the set column is a detail like any other
+    assert info["title"] == "B" and info["set"] == ""
+    info = cs.header_info(dict(student, values={"Name": " ", "Roll No": ""}), result, ["Name", "Roll No"])
+    assert info["title"] == "S005.jpg" and info["details"] == []  # the file name only when nothing else exists
+    assert all("S005" not in part for part in cs.header_info(student, result, ["Name"])["details"])
+
+
+def test_no_details_chosen_falls_back_to_the_template_id(graded):
+    output, _outcome, result = graded
+    config = dict(result["config"], studentColumns=[])
+    sheets = [dict(sheet, values=dict(sheet["values"], Name="")) for sheet in _sheets(output)]  # no name read
+    document, meta, page = cs.template_parts(output)
+    assert cs.identity_columns(config, meta) == (["Name", "Roll"], [])  # the template's suggestion: names first, then the ID
+    assert cs.identity_columns(result["config"], meta) == (["Roll"], [])  # a choice is kept as made
+    unnamed = dict(result, config=config, students=[dict(student, values={}) for student in result["students"]])
+    prepared = cs.prepare(output, unnamed, sheets)
+    assert sorted(spec["header"]["title"] for spec in prepared["specs"]) == ["410007", "410019"]
+    assert sorted(spec["name"] for spec in prepared["specs"]) == ["410007.jpg", "410019.jpg"]  # not S001.jpg
+
+
+def test_codes_are_a_fallback_only_without_a_name_or_id():
+    meta = {"fields": [], "zones": [{"id": "z1", "kind": "barcode", "name": "barcode_1", "rect": [0, 0, 100, 40], "outputs": [{"name": "barcode_1"}]},
+                                    {"id": "z2", "kind": "handwriting", "name": "Name", "rect": [0, 50, 300, 40], "outputs": [{"name": "Name"}]}]}
+    assert cs.identity_columns({"studentColumns": []}, meta) == (["Name"], ["barcode_1"])
+    student = {"index": 0, "file": "S001.jpg", "values": {}}
+    sheet = {"values": {"Name": "Riya Das", "barcode_1": "003A23"}}
+    person, shown = cs.person_and_columns(student, sheet, ["Name"], ["barcode_1"])
+    assert shown == ["Name"] and person["values"]["Name"] == "Riya Das"  # a name: no barcode line
+    person, shown = cs.person_and_columns(student, {"values": {"Name": "", "barcode_1": "003A23"}}, ["Name"], ["barcode_1"])
+    assert shown == ["barcode_1"] and cs.header_info(person, {"config": {}}, shown)["title"] == "003A23"  # better than the file name
+    # A chosen column keeps the student's value; one the result does not hold comes from the sheet as read.
+    person = cs.with_sheet_values({"values": {"Roll": "7", "Name": ""}}, {"values": {"Roll": "9", "Name": "Ana", "Class": "5"}}, ["Roll", "Name", "Class"])
+    assert person["values"] == {"Roll": "7", "Name": "Ana", "Class": "5"}
+
+
+def test_numeric_digits_are_green_red_or_grey():
+    """A joined numeric answer: the digits read are boxed green when the answer is right, red when it is wrong, grey when not scored."""
+    rects = [{str(digit): (40.0 + 30 * column, 40.0 + 30 * digit, 20.0, 20.0) for digit in range(10)} for column in range(2)]
+    geometry = {"page": [200, 400], "extent": [0.0, 0.0, 200.0, 400.0],
+                "questions": {"Q61": {"digits": rects, "labels": ["Q61_1", "Q61_2"], "pitch": 30.0, "badge": None, "d": 0.0, "label": 0.0, "dir": "right"}}}
+    renderer = cs.Renderer(geometry, 1000)
+    for verdict, colour in (("correct", "correct"), ("wrong", "wrong"), ("blank", None), ("bonus", "neutral"), ("dropped", "neutral")):
+        image = np.full((renderer.height, renderer.width, 3), 255, np.uint8)
+        digits = [] if verdict == "blank" else [["1"], ["2"]]
+        renderer.draw_marks(image, {"marks": [{"c": "Q61", "v": verdict, "digits": digits, "key": [], "label": ""}]})
+        for name in ("correct", "wrong", "neutral"):
+            for column, digit in ((0, "1"), (1, "2")):
+                count = _box_pixels(image, renderer, rects[column][digit], 30.0, name)[0]
+                assert (count > 80) == (name == colour), (verdict, name, column, count)
+        assert int((np.linalg.norm(image.astype(np.int32) - BLUE, axis=2) < 70).sum()) == 0
 
 
 # ---------------------------------------------------------------------------

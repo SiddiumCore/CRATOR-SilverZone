@@ -53,7 +53,7 @@ The start screen, **Design a new template**, offers a blank page and four polish
 
 Click **Use this starter** (anywhere on the card) to open it. The arrow button at the top left (**Back to templates**) returns to the Templates screen.
 
-The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to **AI (most accurate)**. Each holds one value, so processing with **Offline** (the default on the Process screen) reads them on this computer anyway, as any text. To give a box a **Kind of text** for offline reading (for example digits for a date), select it and switch **Read with** to **Offline (on this computer)** on its Data tab before you save.
+The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to **AI (most accurate)**. Each holds one value: they are read with AI once AI is set up, and until then (or with **Offline only** on the Process screen) on this computer, as any text. To give a box a **Kind of text** for offline reading (for example digits for a date), select it and switch **Read with** to **Offline (on this computer)** on its Data tab before you save.
 
 > [!TIP]
 > Starting from the starter closest to your paper is usually faster than starting blank: the spacing and sizes are already tuned for reliable reading.
@@ -114,7 +114,7 @@ At the right end, always:
 
 - Left: the pointer position on the paper (for example `X 42.5  Y 118.0 mm`). When the pointer is off the page it shows the paper, for example `A4 · 210 × 297 mm`.
 - Middle: a hint. With nothing selected it counts the elements (and hidden ones) and reminds you that [[?]] lists the shortcuts; with a selection it shows "N selected · arrows nudge 0.5 mm (Shift 5 mm)"; in the exact preview "Exact print preview · Esc to edit".
-- Right: **Zoom out**, the zoom percentage box, **Zoom in**, **Fit the page** and **100%** (**Actual size (100%)**: one millimetre on paper is one millimetre on a 96 dpi screen). Type a percentage in the box and press [[Enter]]; [[↑]] and [[↓]] in the box zoom in and out. Zoom goes from 16 % to about 1000 %.
+- Right: **Zoom out**, the zoom percentage box, **Zoom in**, **Fit the page** and **100%** (**Actual size (100%)**: one millimetre on paper is one millimetre on a 96 dpi screen). Type a percentage in the box and press [[Enter]]; [[↑]] and [[↓]] in the box zoom in and out one level. Zoom goes from 16 % to about 1,060 %.
 
 ## Page settings {#designer-page}
 <!-- keywords: page, paper, page settings, nothing selected -->
@@ -595,10 +595,10 @@ A box for free handwriting, such as a name, a class or comments. Default 90 × 1
 | **Kind of text** (Offline) | Data | **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** or **Any text**. "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading." | **Any text**, or a guess from the column name when you switch to Offline |
 | **Hint** (AI) | Data | "Tells the reader what to expect, e.g. “the candidate's full name”." Up to 200 characters. | none |
 
-**Read with** sets how the box is described in the template; the reader that actually runs is chosen for each run on the Process screen (**Offline**, **AI** or **Off**, see [Handwriting: Offline, AI or Off](guide:process-handwriting)):
+Each box is read the way it is set in the template; Offline only stops a run from using AI (see [Handwriting: As set in the template, Offline only or Off](guide:process-handwriting)):
 
-- **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text**, with no internet and no cost. When the Process screen uses **AI**, the kind of text is passed to the AI reader as a hint.
-- **AI (most accurate)**: the box carries a **Hint** for the AI reader. When the Process screen uses **Offline**, the box is still read offline (as **Any text**), because it holds one value. Under the choice: "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
+- **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text**, with no internet and no cost, and it is never sent to AI. Under the choice: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
+- **AI (most accurate)**: the box carries a **Hint** for the AI reader and is read with AI. With **Offline only** on the Process screen, it is read offline (as **Any text**), because it holds one value. Under the choice: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
 - Without AI set up on this computer, **AI (most accurate)** is greyed out on a box that is not already set to it; pointing at it says "Set up AI in Settings first." A box that already uses it (for example in a starter) says "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
 
 Point at an option for a short explanation. When you switch a box from AI to **Offline** and its **Kind of text** is still **Any text**, CRATOR picks a kind of text from the column name (`Mobile_No` becomes digits, `Email` an e-mail address, `Name` a name).
@@ -791,15 +791,17 @@ Elements later in the list are drawn over earlier ones. **Bring to front** (`Ctr
 [[Ctrl+Z]] undoes, [[Ctrl+Shift+Z]] or [[Ctrl+Y]] redoes (also the arrow buttons in the top bar). The designer keeps the last 120 steps. A run of quick nudges or stepper clicks, or everything typed in one visit to a box, counts as one step. **Use defaults** and page **Use defaults** have their own **Undo** in the toast as well.
 
 ### Zoom and move around {#designer-zoom}
-<!-- keywords: zoom, pan, scroll, fit, 100 percent, space drag, wheel, ctrl wheel, middle mouse -->
+<!-- keywords: zoom, pan, scroll, fit, 100 percent, space drag, wheel, ctrl wheel, pinch, zoom steps, zoom levels, smooth zoom, middle mouse -->
 
 | To | Do |
 |---|---|
-| Zoom in / out | [[Ctrl+=]] / [[Ctrl+-]], the magnifier buttons, or [[Ctrl]] + mouse wheel (zooms at the pointer). |
+| Zoom in / out | [[Ctrl+=]] / [[Ctrl+-]] or the magnifier buttons (one step through the zoom levels), or [[Ctrl]] + mouse wheel (zooms at the pointer, each notch about 10 %), or pinch on a trackpad (the page follows your fingers). |
 | Fit the whole page | [[Ctrl+0]] or **Fit the page**. |
 | Actual size (100 %) | [[Shift+0]] or [[Ctrl+1]], or **100%**. |
 | Move around the page | Mouse wheel (with [[Shift]] to scroll sideways), hold [[Space]] and drag, or drag with the middle mouse button. |
 | Zoom to one element | Double-click its row in Layers. |
+
+The zoom levels are 20, 25, 33, 40, 50, 60, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 800 and 1000 % (from a zoom in between, for example after **Fit the page**, the first step goes to the next level at least 6 % away); below 20 % and above 1000 % one more step goes to the limits, 16 % and about 1,060 %, where **Zoom out** or **Zoom in** is greyed out. The template drawer zooms the same way (from 5 % to 800 %).
 
 ## Layers {#designer-layers}
 <!-- keywords: layers, layers list, element list, order, select from list, warning dot -->

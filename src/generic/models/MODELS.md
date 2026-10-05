@@ -4,7 +4,8 @@ Two engines read handwriting:
 
 | Engine | Code | Runs where | Model files |
 | --- | --- | --- | --- |
-| Boxed characters (one character per printed box) | `src/generic/icr.py` (`BoxedIcr`) | inside the OMR sheet worker threads, OpenCV `cv2.dnn` | `icr_digits.onnx`, `icr_letters.onnx`, `icr_alnum.onnx` |
+| Boxed characters (one character per printed box) | `src/generic/icr.py` (`BoxedIcr`) | inside the OMR sheet worker threads, OpenCV `cv2.dnn` | `icr_digits.onnx` + `icr_digits_b.onnx` (digits: two-model ensemble), `icr_letters.onnx`, `icr_alnum.onnx` |
+| Class box (one box read whole: 4, 04, 4th, IV, 4A -> 4) | `src/generic/icr.py` (`BoxedIcr.read_class`) | inside the OMR sheet worker threads, OpenCV `cv2.dnn` | `icr_class.onnx` |
 | Free-text handwriting (names, phone numbers, e-mails, usernames) | `src/generic/handwriting_local.py` (`LocalTextReader`) | a separate process, `onnxruntime` (1 intra-op thread) | `ppocr/PP-OCRv6_small_rec.onnx` + `ppocr/PP-OCRv6_small_rec.dict.txt` |
 
 ## Files and SHA-256
@@ -15,12 +16,14 @@ The test `tests/test_icr_boxed.py::test_model_files_match_models_md` checks ever
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
 | `icr_alnum.onnx` | 1,372,058 | `4f8e4397f7cf4291540a8e05db117a9f0fd55b5d5a4c8b550668e200cd9c636a` |
+| `icr_class.onnx` | 875,072 | `e618d3698c00963b9aed68f3678b12141d014c564d24014712ed30b78499481f` |
 | `icr_digits.onnx` | 1,358,638 | `2d5df1a410e79be2b5435a2224c19ae6ede1b54adef7c1e8870b38543788feb4` |
+| `icr_digits_b.onnx` | 1,358,639 | `05c2fab1012d530d4be2267072ab0e52352239d8fe5601bd2a2c76179716dc8e` |
 | `icr_letters.onnx` | 1,366,894 | `035a1f0948f32d81bcc976e1d121cf358563c72467d3dbee23da6334ee90ba1e` |
 | `ppocr/PP-OCRv6_small_rec.dict.txt` | 74,947 | `b5f2bfe2bdd9448429e3e82b51c789775d9b42f2403d082b00662eb77e401c5d` |
 | `ppocr/PP-OCRv6_small_rec.onnx` | 21,159,378 | `5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634` |
 
-Total size about 25.4 MB.
+Total size about 27.6 MB.
 
 ## Boxed-character CNNs (`icr_*.onnx`)
 
@@ -118,6 +121,69 @@ One thread reads ~3,400 characters/s. Inside one process 8 threads reach only
 pool (one GIL per process) is what scales. A sheet with 20 boxed characters
 costs ~6 ms of CPU. (The end-to-end synthetic evaluation, which warps zones
 out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
+
+### Second digits model and the ensemble (`icr_digits_b.onnx`, October 2026)
+
+* **Why:** on real answer sheets the single digits model was right far more
+  often than its confidence said (the owner's 1,289-sheet EBSR batch flagged
+  70 % of mobile numbers although most were read right). A second model trained
+  on different handwriting rarely makes the same mistake, so digits are read by
+  both (`icr.DIGIT_ENSEMBLE`): the averaged probabilities give the digit and a
+  box the two read differently is unsure.
+* **Provenance:** trained for CRATOR by `src/tools/train_icr_ensemble.py digits`
+  (same "Slim-PF" architecture and production comb renderer/segmenter as
+  `icr_digits.onnx`, label smoothing 0.02, 16 epochs x 420k glyphs). Data: the
+  EMNIST/MNIST train splits as above, plus 58 % of each epoch drawn equally from
+  (a) digits of 76 handwriting fonts from Google Fonts (SIL Open Font Licence;
+  rendered, distorted and re-stroked with a ballpoint pen at train time, never
+  shipped) and (b) procedurally drawn stroke digits in the styles the MNIST
+  models miss on Indian sheets (open "4", flagged/based "1", barred "7",
+  straight-stem "9", flat-topped "3", looped "2"). No real student sheet was
+  used for training.
+* **Accuracy:** held-out EMNIST+MNIST test 99.55 % (12,000 glyphs, no box).
+* **Measured on real sheets** (265 hand-labelled mobile numbers and exam dates
+  from the owner's batch; the labels and crops stay outside the repository):
+
+  | Mobile numbers (10 boxes), 126 values | Read exactly | Flagged | Wrong and not flagged |
+  | --- | ---: | ---: | ---: |
+  | single model, old segmentation, p < 0.90 | 86.5 % | 70.6 % | 1 |
+  | single model, new segmentation (faint strokes, ink on borders) | 93.7 % | 54.8 % | 0 |
+  | ensemble, new segmentation, Expected value "Every box filled" (0.85, shipped) | 94.4 % | 34.1 % | 0 |
+  | ensemble, new segmentation, "Every box filled" at 0.80 / 0.70 (not used) | 94.4 % | 29.4 % / 17.5 % | 0 / 0 |
+  | ensemble, new segmentation, no expected value (0.90) | 94.4 % | 46.0 % | 0 |
+
+  On the synthetic benchmark (`tools/bench_icr.py`, 900 mobile numbers) 0.85
+  lets through exactly as many wrong values as the old single-model 0.90 rule;
+  0.80 and 0.70 let through 1.5-4 times as many, so 0.85 is shipped.
+
+  Exam dates (8 boxes, 139 values): read exactly 74.8 % -> 81.3 %; with the
+  date check and "Same on every sheet" 19 % flagged and no wrong date let
+  through (without "Same", confidently misread digits remain, about 1.4 % of
+  dates, as before).
+
+### Class reader (`icr_class.onnx`, October 2026)
+
+* **Why:** students write their class as 4, 04, 4th, IV, iv, Ⅳ (with bars), 4A or
+  4-B; in the owner's batch only 54 % of class boxes held a plain digit (33
+  Roman numerals, 20 ordinals, 7 zero-padded, 6 with a section in 144). A
+  one-box digit reader can read at most those; the class reader reads the box
+  as a whole and returns the class number.
+* **Architecture:** 32 x 64 input (`icr.token_image`: the cell's cleaned ink,
+  aspect kept) -> conv32 -> pool -> conv48, conv48 -> pool -> conv64 -> pool ->
+  conv96 -> pool -> FC 128 -> 12 classes (1..12); 218,636 parameters.
+* **Provenance:** `src/tools/train_icr_ensemble.py class` (14 epochs x 160k
+  synthetic boxes). Each training box is a token composed from EMNIST
+  digits/letters, handwriting-font characters, procedural digits and procedural
+  Roman numerals (with or without serif bars), with superscript or inline
+  st/nd/rd/th, leading zeros and section letters, drawn in one printed box
+  (plain or shaded) with the same pen/scan effects and cut out by the
+  production segmenter (`segment_comb` + `cell_ink`). No real sheet was used
+  for training.
+* **Measured on 140 hand-labelled real class boxes:** 97.1 % read right (all
+  76 plain digits, 29/31 Roman numerals, 18/20 ordinals, 7/7 zero-padded, 6/6
+  with a section); at the 0.70 threshold 7 % flagged and no wrong class
+  accepted; blank boxes read blank. The old one-box digit reading of the same
+  boxes: 64 % right, 48 % flagged, 5 wrong values accepted.
 
 ## Free-text recogniser (`ppocr/PP-OCRv6_small_rec.*`)
 

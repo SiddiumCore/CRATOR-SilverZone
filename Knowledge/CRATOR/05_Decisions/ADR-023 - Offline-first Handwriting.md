@@ -101,3 +101,30 @@ executables). Full suite 5 October 2026: 780 collected, 777 passed, 3 skipped.
 `agent/app.py`, `main.py`, `web/src/pages/ProcessPage.tsx`,
 `web/src/pages/ResultsPage.tsx`, `web/src/pages/SettingsPage.tsx`,
 `web/src/lib/handwriting.ts`, guide chapters 02, 03, 06, 10, 12.
+
+## Amendment (6 October 2026, owner review round 5): each box's own engine wins
+
+The owner found that a box set to Offline in the template was read with AI
+when "AI" was chosen on the Process screen. The per-box engine is now the
+default truth and the run choice never overrides it:
+
+- **As set in the template** (`template`, the new default): boxes set to
+  Offline are read offline, boxes set to AI with AI. Without a key the run
+  never fails: AI boxes with one value are read offline, boxes with several
+  values stay blank, and the finished panel says so (run record: no-key flag).
+- **Offline only** (`local`): no AI in this run (one-value AI boxes offline,
+  several-value boxes blank). **Off**: none.
+- When the template has no box set to AI, only one reading option plus Off is
+  shown.
+- The former all-AI mode is removed; `ai`/`gemini` from older callers normalise
+  to `template`. Worker engines are `template | local` (`--hwEngine`).
+- Results "Read with AI" and ⋯ "Read the boxes set to AI with AI…" use
+  `template` (Offline boxes re-read offline: same free reader); "Read
+  handwriting again offline…" stays all offline; no silent AI fallback. Test on
+  samples follows the choice.
+- The UI preference migrates stored `ai`/`local` to `template` once
+  (`handwritingRules: 5` marker); the agent advertises `handwritingTemplate`.
+- Tests: `tests/test_handwriting_choice.py` covers every combination of
+  choice × key × box kind, old clients, Results and Test on samples, and the
+  owner's case (an Offline box is never sent to AI, the worker does not even
+  get the key).

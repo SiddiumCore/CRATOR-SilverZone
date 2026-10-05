@@ -51,10 +51,15 @@ export type Zone = {
 	flagUnclear?: boolean;
 	/** ICR: the expected value, checked after reading (absent = any value). See ICR_FORMATS in src/generic/fields.py. */
 	format?: IcrFormat;
+	/** ICR: the value is the same on every sheet of a batch (e.g. the exam date); stored only when true. */
+	same?: boolean;
 };
 
-/** "full": every box filled (e.g. a mobile number); date-*: a real calendar date in that order (8 boxes, or 6 with a 2-digit year). */
-export type IcrFormat = "full" | "date-dmy" | "date-mdy" | "date-ymd";
+/**
+ * "full": every box filled (e.g. a mobile number); date-*: a real calendar date in that order (8 boxes, or 6 with a
+ * 2-digit year); "class": one box read as a whole, 1-12 written as 4, 04, 4th, IV or 4A.
+ */
+export type IcrFormat = "full" | "date-dmy" | "date-mdy" | "date-ymd" | "class";
 
 /** How faint a mark may be and still be read (template setting "Light marks"). */
 export type LightMarksLevel = "standard" | "sensitive" | "very-sensitive";
@@ -102,7 +107,7 @@ export type TemplateSummary = {
 	fields: number;
 	zones: Record<ZoneKind, number>;
 	handwritingEngines?: { gemini: number; local: number };
-	/** What the run's Offline / AI / Off choice can read: boxes the offline reader can read, and boxes only AI can (several values in one box). */
+	/** What the run's handwriting choice can read: boxes the offline reader can read, and boxes only AI can (several values in one box). */
 	handwritingReaders?: { zones: number; offline: number; aiOnly: Array<{ name: string; values: string[] }> };
 	/** Character boxes in the ICR zones (one handwritten character each). */
 	icrBoxes?: number;
@@ -189,15 +194,18 @@ export type TestSheet = {
 };
 /** How a test read the handwriting (src/generic/review.py read_test_handwriting); null without handwriting boxes. */
 export type TestHandwriting = {
-	reader: "local" | "ai" | "off";
+	/** The Process screen's choice the test followed ("ai": an older agent's AI choice). */
+	reader: "template" | "local" | "off" | "ai";
 	/** Boxes read offline / with AI, and boxes left blank (several values in one box, read offline). */
 	offline: string[];
 	ai: string[];
 	skipped: string[];
+	/** Boxes set to AI that were read offline (Offline only, or no AI key). Missing from older agents. */
+	aiReadOffline?: string[];
 	/** Sample sheets AI could not read, and the first reason. */
 	failed: number;
 	error: string | null;
-	/** AI was asked for, but no key is set up: nothing was read. */
+	/** As set in the template, but no AI key is set up: the boxes set to AI were read offline or left blank. */
 	noKey: boolean;
 };
 export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; handwriting?: TestHandwriting | null };
@@ -205,7 +213,7 @@ export type TestResult = { pageDimensions: [number, number]; extent?: [number, n
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
 export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
-export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null; handwritingEngine?: "local" | "ai" | "off" }) =>
+export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null; handwritingEngine?: "template" | "local" | "off" }) =>
 	sendJson<TestResult>("/api/templates/test", body);
 export const autoCalibrate = (body: { templateId: string; paths: string[]; calibration?: Calibration | null }) =>
 	sendJson<{ dx: number; dy: number; gain: number; aligned: boolean; atLimit: boolean; sheets: number }>("/api/templates/calibrate/auto", body);
@@ -265,8 +273,10 @@ export type RunHandwriting = {
 	/** Handwriting boxes of the run's template its default reader reads (0: that reader can read none). */
 	zones: number;
 	engines: Array<"local" | "gemini">;
-	/** The default reader of a reading started here: offline, AI (only after a reading with AI), or each box's own engine (runs from before the choice). Missing from older agents. */
-	reader?: "local" | "ai" | "template";
+	/** The default reader of a reading started here: offline, or each box as set in the template ("ai": an older agent, after a reading with AI). Missing from older agents. */
+	reader?: "local" | "template" | "ai";
+	/** The boxes set to AI in the template. Missing from older agents. */
+	aiBoxes?: string[];
 	/** Every handwriting box of the template, and those the offline reader can read. */
 	total?: number;
 	offline?: number;
@@ -285,8 +295,8 @@ export type RunHandwriting = {
 	/** Sheets read by a reading that stopped part-way: their values are not in the results yet. */
 	unsaved: number;
 	updated: number | null;
-	/** What processing (or the last reading chosen here) chose: "local" (offline), "ai", "off", "template" (an API caller); null for runs from before the choice. */
-	choice?: "local" | "ai" | "off" | "template" | null;
+	/** What processing (or the last reading chosen here) chose: "template", "local" (Offline only), "off" ("ai": round 4); null for runs from before the choice. */
+	choice?: "template" | "local" | "off" | "ai" | null;
 	/** Boxes that reading left blank because only AI can read them (several values in one box). */
 	skipped?: string[];
 };
@@ -365,7 +375,8 @@ export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "acc
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
 /** `again`: read every sheet, not only the ones not read yet or that failed. */
 /** `engine`: read offline or with AI (it becomes the batch's reader); omitted = the batch's reader. */
-export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "ai") =>
+/** `engine`: "template" reads each box as set in the template (the boxes set to AI with AI), "local" everything offline; none = the batch's reader. */
+export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template") =>
 	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}) });
 /** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
 export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });

@@ -507,12 +507,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         document = calibrated(document, body.get("calibration"))
         paths = sample_paths(body)
         marker_bytes = marker_from(body)
-        # Handwriting as the Process screen's choice reads it: offline unless AI is asked
-        # for (and a key is set up); a caller that does not say gets offline.
-        hw_engine = str(body.get("handwritingEngine") or "local").strip().lower()
-        if hw_engine not in ("local", "ai", "off"):
-            raise _error(400, "handwritingEngine must be local, ai or off.")
-        api_key = ctx.gemini_key()[0] if hw_engine == "ai" else ""
+        # Handwriting as the Process screen's choice reads it: "template" (each box as
+        # set in the template; the boxes set to AI with AI when a key is set up), "local"
+        # (Offline only) or "off". A caller that does not say gets offline; "ai" (older
+        # clients) is read as "template".
+        from src.generic.handwriting_plan import normalize_choice
+
+        try:
+            hw_engine = normalize_choice(str(body.get("handwritingEngine") or "local"))
+        except ValueError:
+            raise _error(400, "handwritingEngine must be template, local or off.") from None
+        api_key = ctx.gemini_key()[0] if hw_engine == "template" else ""
         offset = (0, 0)
         if isinstance(body.get("calibration"), dict):
             try:
@@ -584,16 +589,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             mark = None
         if cached is not None and cached[0] == mark:
             return cached[1]
-        from src.generic.handwriting_plan import handwriting_zones, plan_zones, readers_summary, recorded_engine
+        from src.generic.handwriting_plan import ai_boxes, handwriting_zones, plan_zones, readers_summary, recorded_engine, zone_name
 
         meta = bundle["meta"]
         state = None
         summary = summary if isinstance(summary, dict) else {}
         if handwriting_zones(meta):
             # The reader a reading started from Results uses by default (handwriting_plan.
-            # recorded_engine): AI only after a run read with AI, offline after Offline or
-            # Off, the template's engines for runs from before the choice. ``zones`` is 0
-            # when that reader can read no box (boxes that hold several values need AI).
+            # recorded_engine): each box as set in the template after a run read that way
+            # (and for runs from before the choice), offline after Offline only, Off, or a
+            # run without an AI key. ``zones`` is 0 when that reader can read no box (boxes
+            # that hold several values need AI).
             engine = recorded_engine(summary)
             gemini, offline, _skipped = plan_zones(meta, engine)
             readers = readers_summary(meta)
@@ -603,14 +609,16 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 "zones": len(gemini) + len(offline),
                 "engines": [name for name, zones in (("local", offline), ("gemini", gemini)) if zones],
                 "read": progress["sheets"] > 0,
-                # The default reader: "local" (offline), "ai", or "template" (each box's own engine).
-                "reader": "ai" if engine == "gemini" else engine,
+                # The default reader: "local" (offline) or "template" (each box as set in the template).
+                "reader": engine,
+                # The boxes set to AI in the template (read with AI by "template" when a key is set up).
+                "aiBoxes": [zone_name(zone) for zone in ai_boxes(meta)],
                 # Every handwriting box of the template, those the offline reader can read, and those only AI can read.
                 "total": readers["zones"],
                 "offline": readers["offline"],
                 "aiOnly": readers["aiOnly"],
-                # What processing (or the last reading started here) chose: "local" / "ai" / "off"
-                # ("template" for API callers; None before the choice existed).
+                # What processing (or the last reading started here) chose: "template" / "local" /
+                # "off" ("ai" for runs of round 4; None before the choice existed).
                 "choice": record.get("choice"),
                 # Boxes that reading left blank because only AI can read them (several values in one box).
                 "skipped": [item.get("name") for item in record.get("skipped") or [] if isinstance(item, dict)],
@@ -975,8 +983,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def run_handwriting(request: Request):
         """Read the handwriting zones (AI and offline) of an existing run (post-run enrichment).
 
-        ``engine``: ``local`` (offline), ``ai`` or ``template`` (each zone's own
-        engine). Without it, the run's own choice is kept (a run read offline
+        ``engine``: ``template`` (each box as set in the template: the boxes set
+        to AI with AI, the boxes set to Offline offline) or ``local`` (everything
+        offline); ``ai`` (older clients) is read as ``template``, never as "every
+        box with AI". Without it, the run's own reader is kept (a run read offline
         is retried and continued offline; see ``handwriting_plan.recorded_engine``).
 
         Sheets already read without an error are skipped (the worker resumes
@@ -1011,12 +1021,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             try:
                 engine = normalize_engine(str(requested))
             except ValueError:
-                raise _error(400, "engine must be local, ai or template.") from None
+                raise _error(400, "engine must be template or local.") from None
         # A reader chosen here becomes the run's reader (run.json), so Retry and Continue
         # finish the same reading and the screen describes what the columns hold.
-        chosen = {"gemini": "ai"}.get(engine, engine)
+        chosen = engine
         previous = summary.get("handwriting") if isinstance(summary.get("handwriting"), dict) else {}
-        remember = requested is not None and previous.get("choice") != chosen
+        remember = requested is not None and (previous.get("choice"), previous.get("engine")) != (chosen, engine)
         ai_zones, offline_zones, _skipped = plan_zones(meta, engine)
         if not ai_zones and not offline_zones:
             raise _error(400, "No handwriting box of this run can be read offline: each holds several values, which only AI can read.")
@@ -1093,7 +1103,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             moved = prepare_checkpoint()
             if remember and not again:
                 # A reading that stops part-way keeps what it read: Continue uses this reader.
-                record_in_summary(folder, run_record(meta, chosen))
+                record_in_summary(folder, run_record(meta, chosen, engine))
             try:
                 with log_path.open("wb") as log:
                     process = subprocess.Popen(command, cwd=str(ctx.project_root), stdout=log, stderr=subprocess.STDOUT, env=env, **ctx.worker_popen_options)
@@ -1142,7 +1152,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 # unless it read none (no internet for AI: every sheet kept its earlier values).
                 fresh = sum(1 for row in read_rows(record / FINAL_FILE) if not str(row.get("error") or "").strip()) - kept
                 if fresh > 0:
-                    record_in_summary(folder, run_record(meta, chosen))
+                    record_in_summary(folder, run_record(meta, chosen, engine))
             cache.invalidate(folder)
             from src.generic.export import build_outputs, result_stem
 

@@ -2,15 +2,19 @@
 
 One JPG per graded student: the straightened scan with
 
-* a header band added above the sheet (nothing on the sheet is covered): the
-  student, the exam, the total and percentage, rank, grade, pass or fail, the
-  marks of every section, the answer counts and a legend;
-* on every scored question: a rounded box around each bubble the student
-  marked (green right, red wrong, amber partly right, grey not scored), a
-  blue box around the right answer the student missed (dashed amber when the
-  question was not attempted: a solid box is always the student's own mark),
-  a round badge beside the question (tick, cross, dash, star or slash) and
-  the marks earned for it (+4, −1, 0).
+* a compact header strip added above the sheet (about 130 px at 1,600 px
+  wide; nothing on the sheet is covered): the student as the report's
+  student details give them (the first in large type, the next two small),
+  the exam and set, the total of the maximum and percentage, grade, pass or
+  fail, the marks of every section on one line, the answer counts and a
+  legend. No rank and no file name (only when the student has no details);
+* on every scored question, boxes coloured by option, not by the question's
+  verdict: green around every option of the right answer (the student's own
+  filled bubble, or an empty one: the answer they missed), red around every
+  option the student marked that is not part of it, grey around the marks of
+  a question that is not scored (bonus, dropped, beyond an attempt limit); a
+  round badge beside the question (tick, cross, dash, star or slash) and the
+  marks earned for it (+4, −1, 0). Nothing else is drawn on the scan.
 
 Geometry is exact by construction: the image is the aligned page rendered from
 the original scan through the run's page->scan transform (the transform the
@@ -44,6 +48,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
@@ -65,12 +70,10 @@ MAX_PROCESSES = 32
 REFERENCE_WIDTH = 1600.0  # header sizes below are for this width and scale with the image
 
 # Palette (RGB). Reads on white, bone and tinted (pink, green) paper; every mark
-# on the sheet gets a thin white halo.
+# on the sheet gets a thin white halo. Boxes use only correct, wrong and neutral.
 RGB: Dict[str, Tuple[int, int, int]] = {
     "correct": (22, 150, 74),
     "wrong": (220, 38, 38),
-    "key": (37, 99, 235),
-    "missed": (217, 119, 6),
     "partial": (217, 119, 6),
     "neutral": (100, 116, 139),
     "blank": (148, 163, 184),
@@ -94,22 +97,15 @@ RGB: Dict[str, Tuple[int, int, int]] = {
     "accent_ink": (10, 93, 102),
 }
 
-# Per verdict: badge glyph, colour of the student's marks (None: no marks drawn
-# in colour), whether a right answer that was not marked is shown.
-VERDICT_STYLE: Dict[str, Tuple[str, Optional[str], bool]] = {
-    "correct": ("tick", "correct", False),
-    "wrong": ("cross", "wrong", True),
-    "invalid": ("cross", "wrong", True),
-    "multi": ("cross", "wrong", True),
-    "partial": ("tick", "partial", True),
-    "blank": ("dash", None, True),
-    "bonus": ("star", "neutral", False),
-    "dropped": ("slash", "neutral", False),
-    "ignored": ("slash", "neutral", False),
-}
+# The badge beside a question shows its verdict; the boxes show each option
+# (Renderer.draw_marks): green part of the right answer, red marked but not
+# part of it, grey a mark on a question that is not scored.
+BADGE_GLYPH = {"correct": "tick", "wrong": "cross", "invalid": "cross", "multi": "cross", "partial": "tick",
+               "blank": "dash", "bonus": "star", "dropped": "slash", "ignored": "slash"}
 BADGE_COLOUR = {"correct": "correct", "wrong": "wrong", "invalid": "wrong", "multi": "wrong", "partial": "partial",
                 "blank": "blank", "bonus": "neutral", "dropped": "neutral", "ignored": "neutral"}
 HOLLOW_BADGES = {"blank", "dropped", "ignored"}
+NOT_SCORED = frozenset({"bonus", "dropped", "ignored"})  # the marks are boxed in grey; no answer is shown
 
 _RESERVED_NAMES = {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
 _NAME_HINT = re.compile(r"name", re.IGNORECASE)
@@ -154,7 +150,10 @@ def format_number(value: Any, digits: int = 2) -> str:
         return "\u2013"
     if not math.isfinite(number):
         return "\u2013"
-    text = f"{number:.{max(0, int(digits))}f}"
+    # Rounded as the app's screens round (JavaScript toFixed: the exact value, halves away
+    # from zero), so a sheet never shows 80.2% where the Students table shows 80.3%.
+    places = max(0, int(digits))
+    text = str(Decimal(number).quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP))
     if "." in text:  # trailing zeros of the decimals only: 80 stays 80
         text = text.rstrip("0").rstrip(".")
     if text in ("-0", ""):
@@ -175,8 +174,61 @@ def _safe_part(text: str) -> str:
     return " ".join(cleaned.split()).strip(" .")
 
 
+def identity_columns(config: Mapping[str, Any], meta: Optional[Mapping[str, Any]]) -> Tuple[List[str], List[str]]:
+    """``(columns, codes)``: the student details a checked sheet shows.
+
+    The ones chosen for the reports (``studentColumns``, in that order; no
+    codes). With none chosen, the template's suggestion: its name fields and
+    student ID, and separately its barcode/QR/ICR values, which are shown only
+    for a student without a name or ID value (:func:`person_and_columns`).
+    """
+    chosen = [str(column) for column in config.get("studentColumns") or []]
+    if chosen or not meta:
+        return chosen, []
+    from src.scoring.config import default_student_columns
+
+    try:
+        primary = default_student_columns(meta, codes_too=False)
+        return primary, [column for column in default_student_columns(meta) if column not in primary]
+    except Exception:
+        return [], []
+
+
+def with_sheet_values(student: Mapping[str, Any], sheet: Mapping[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
+    """The student with a value for every column of ``columns``: the result keeps
+    only the chosen report columns, the run's sheet has every column as read."""
+    own = student.get("values") or {}
+    read = sheet.get("values") or {}
+    values = {column: own.get(column) if str(own.get(column) or "").strip() else read.get(column) for column in columns}
+    return dict(student, values={column: "" if value is None else str(value) for column, value in values.items()})
+
+
+def person_and_columns(student: Mapping[str, Any], sheet: Mapping[str, Any],
+                       columns: Sequence[str], codes: Sequence[str]) -> Tuple[Dict[str, Any], List[str]]:
+    """The student with the values of the details shown, and those details: the
+    codes (a fallback, see :func:`identity_columns`) only when no other column
+    has a value. The scan's file name is used only when none has."""
+    person = with_sheet_values(student, sheet, list(columns) + [column for column in codes if column not in columns])
+    if codes and not student_details(person, columns):
+        return person, list(codes)
+    return person, list(columns)
+
+
+def student_details(student: Mapping[str, Any], columns: Sequence[str], skip: Sequence[str] = ()) -> List[Tuple[str, str]]:
+    """``(column, value)`` of every column with a value, in the chosen order."""
+    values = student.get("values") or {}
+    shown: List[Tuple[str, str]] = []
+    for column in columns:
+        if column in skip:
+            continue
+        value = " ".join(str(values.get(column) or "").split())
+        if value:
+            shown.append((str(column), value))
+    return shown
+
+
 def student_identity(student: Mapping[str, Any], columns: Sequence[str]) -> Tuple[str, str]:
-    """``(name, roll)`` of a student from the report columns (either may be empty)."""
+    """``(name, roll)`` of a student from the report columns (either may be empty): the file name's parts."""
     values = student.get("values") or {}
 
     def value(column: str) -> str:
@@ -760,24 +812,24 @@ def _split_options(text: str, options: Sequence[str], cache: Optional[Dict[Any, 
 
 
 def header_info(student: Mapping[str, Any], result: Mapping[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
-    """The header's facts for one student (plain data)."""
+    """The header's facts for one student (plain data).
+
+    ``title``: the value of the first student detail (``columns``, in order)
+    that has one; ``details``: the next two ("Roll No 1001"). The scan's file
+    name is the title only when the student has no details at all. With
+    several answer-key sets, the set goes with the exam's name ("Set B").
+    """
     summary = result.get("summary") or {}
     config = result.get("config") or {}
-    values = student.get("values") or {}
-    name, roll = student_identity(student, columns)
-    title = name or roll or str(student.get("file") or "")
-    details: List[str] = []
     several_sets = bool(student.get("set")) and len(config.get("sets") or {}) > 1
-    for column in columns:
-        value = str(values.get(column) or "").strip()
-        if several_sets and column == config.get("setColumn"):
-            continue  # shown as "Set B" below
-        if value and value != title and len(details) < 3:
-            details.append(f"{column} {value}")
-    if several_sets:
-        details.append(f"Set {student['set']}")
-    if student.get("file") and title != student.get("file"):
-        details.append(str(student["file"]))
+    # With several sets the set column would repeat the "Set B" shown with the exam.
+    shown = student_details(student, columns, skip=[config.get("setColumn")] if several_sets else [])
+    if shown:
+        title = shown[0][1]
+        details = [f"{column} {value}" for column, value in shown[1:3]]
+    else:
+        title = str(student.get("file") or "") or f"Sheet {int(student.get('index') or 0) + 1}"
+        details = []
     sections = []
     for section in result.get("sections") or []:
         body = (student.get("sections") or {}).get(section.get("name")) or {}
@@ -799,19 +851,19 @@ def header_info(student: Mapping[str, Any], result: Mapping[str, Any], columns: 
         note = f"No set marked: scored with set {student.get('set')}"
     return {
         "exam": str(summary.get("name") or config.get("name") or "Evaluation"),
+        "set": str(student["set"]) if several_sets else "",
         "title": title,
         "details": details,
         "total": student.get("total"),
         "max": student.get("max"),
         "percent": student.get("percent"),
-        "rank": student.get("rank"),
-        "evaluated": int(((summary.get("counts") or {}).get("evaluated")) or 0),
         "grade": student.get("grade"),
         "pass": student.get("pass"),
         "sections": sections if len(sections) > 1 else [],
         "counts": counts,
         "note": note,
         "scored": scored,
+        "neutral": False,  # grey "not scored" boxes on the sheet (build_spec sets it): the legend shows them
     }
 
 
@@ -821,43 +873,54 @@ def build_spec(student: Mapping[str, Any], sheet: Mapping[str, Any], result: Map
     """Everything a worker needs to draw one student's checked sheet (plain, picklable data).
 
     Option questions: the marked options are the scored response (reviewer
-    corrections included). Joined numeric answers: the digits as the engine
-    read them per column (``raw``), coloured by the verdict, with the key as text.
+    corrections included) and ``key`` the options of the right answer.
+    Joined numeric answers: the digits as the engine read them per column
+    (``raw``), coloured by the verdict, with the key as text when the answer
+    is not right. ``student`` carries the values of ``columns``
+    (:func:`with_sheet_values`).
     """
     config = result.get("config") or {}
     set_name = student.get("set")
     raw = sheet.get("raw") or {}
     marks = []
+    neutral = False  # grey boxes on the sheet
     for column, record in (student.get("questions") or {}).items():
         place = geometry["questions"].get(column)
         verdict = str(record.get("v") or "")
-        if place is None or verdict not in VERDICT_STYLE:
+        if place is None or verdict not in BADGE_GLYPH:
             continue
-        key_options, key_text, numeric = _key_options(config, set_name, column, meta_by_column, cache)
+        key_options, key_text, _numeric = _key_options(config, set_name, column, meta_by_column, cache)
         label = "" if verdict in ("dropped", "ignored") else format_marks(record.get("m"))
-        show_key = VERDICT_STYLE[verdict][2]
+        # The answer as text where the boxes cannot show it: a numeric answer, or
+        # options not on the sheet; only when the student's answer is not right.
+        show_key = verdict != "correct" and verdict not in NOT_SCORED
         if "bubbles" in place:
             options = list((meta_by_column.get(column) or {}).get("options") or place["bubbles"].keys())
             item: Dict[str, Any] = {"c": column, "v": verdict, "marked": _split_options(record.get("r", ""), options, cache),
                                     "key": key_options, "label": label}
             if show_key and key_text and any(option not in place["bubbles"] for option in key_options):
                 item["extra"] = key_label(key_text)
+            neutral = neutral or (verdict in NOT_SCORED and any(option in place["bubbles"] for option in item["marked"]))
         else:
             digits = []
             for index, engine_label in enumerate(place["labels"]):
                 text = str(raw.get(engine_label, "") or "")
                 digits.append(_split_options(text, list(place["digits"][index].keys()), cache) if text.strip() else [])
             item = {"c": column, "v": verdict, "digits": digits, "key": [], "label": label}
-            if show_key and key_text and (numeric or verdict != "correct"):
+            if show_key and key_text:
                 item["extra"] = key_label(key_text)
+            neutral = neutral or (verdict in NOT_SCORED and any(
+                value in place["digits"][index] for index, values in enumerate(digits) if index < len(place["digits"]) for value in values))
         marks.append(item)
+    header = header_info(student, result, columns)
+    header["neutral"] = neutral
     return {
         "index": int(student.get("index") or 0),
         "file": str(student.get("file") or ""),
         "path": str(sheet.get("path") or ""),
         "M": [float(v) for v in (sheet.get("M") or [])],
         "size": [int(v) for v in (sheet.get("size") or [])],
-        "header": header_info(student, result, columns),
+        "header": header,
         "marks": marks,
         "stamp": stamp,
     }
@@ -997,28 +1060,6 @@ def rounded_rect(x0: float, y0: float, x1: float, y1: float, radius: float, step
             angle = math.radians(start + 90.0 * step / steps)
             points.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
     return np.array(points, dtype=np.float64)
-
-
-def _dashes(points: np.ndarray, stroke: int) -> List[np.ndarray]:
-    """A closed outline (fixed-point) cut into dashes about 2.4 strokes long with 1.8-stroke gaps."""
-    path = points.astype(np.float64)
-    steps = np.hypot(*np.diff(path, axis=0).T)
-    length = float(steps.sum())
-    if length <= 0:
-        return [points]
-    dash, gap = 2.4 * stroke * _ONE, 1.8 * stroke * _ONE
-    count = max(4, int(round(length / (dash + gap))))
-    period = length / count
-    dash = period * dash / (dash + gap)
-    distance = np.concatenate([[0.0], np.cumsum(steps)])
-    pieces = []
-    for index in range(count):
-        start = index * period
-        at = np.linspace(start, start + dash, 6)
-        xs = np.interp(at, distance, path[:, 0])
-        ys = np.interp(at, distance, path[:, 1])
-        pieces.append(np.round(np.stack([xs, ys], axis=1)).astype(np.int32))
-    return pieces
 
 
 def _thickness(value: float) -> int:
@@ -1234,12 +1275,12 @@ class Renderer:
         """Page px (pixel-centre coordinates) -> output px."""
         return (x - self.extent[0]) * self.scale, (y - self.extent[1]) * self.scale
 
-    def _box(self, rect: Sequence[float], pitch: float, outer: bool = False) -> Tuple[int, np.ndarray]:
+    def _box(self, rect: Sequence[float], pitch: float) -> Tuple[int, np.ndarray]:
         """``(stroke, outline)``: a rounded box around a bubble rectangle (page px).
 
         The box is a sixth of the bubble larger on each side, but never wider
-        than 0.94 of the distance to the next bubble; ``outer`` is one step
-        further out (the right answer around a wrong mark).
+        than 0.94 of the distance to the next bubble: the bubble inside stays
+        in full view (filled: the student marked it; empty: not marked).
         """
         x, y, w, h = rect
         size = min(w, h)
@@ -1247,14 +1288,33 @@ class Renderer:
         cx, cy = x + (w - 1) / 2.0, y + (h - 1) / 2.0
         half_w = min(w / 2.0 + 0.17 * size, 0.47 * pitch)
         half_h = min(h / 2.0 + 0.17 * size, 0.47 * pitch)
-        if outer:
-            half_w += 0.17 * size
-            half_h += 0.17 * size
         x0, y0 = self.to_output(cx - half_w, cy - half_h)
         x1, y1 = self.to_output(cx + half_w, cy + half_h)
         stroke = max(2, int(round(0.08 * min(x1 - x0, y1 - y0))))
         outline = rounded_rect(x0, y0, x1, y1, 0.36 * min(x1 - x0, y1 - y0))
         return stroke, _fixed(np.vstack([outline, outline[:1]]))  # closed
+
+    @staticmethod
+    def option_colours(verdict: str, marked: Sequence[str], key: Iterable[str]) -> List[Tuple[str, str]]:
+        """``(option, colour)`` of every boxed option of a question, by option:
+
+        * ``correct`` (green): an option of the right answer, marked (the
+          filled bubble) or not (the empty bubble: the answer they missed);
+        * ``wrong`` (red): an option the student marked that is not part of it;
+        * ``neutral`` (grey): a mark on a question that is not scored (bonus,
+          dropped, beyond an attempt limit), where no answer is shown.
+
+        A right answer shows only the student's marks: with alternative answers
+        ("A or C") the other alternative is not something they missed.
+        """
+        if verdict in NOT_SCORED:
+            return [(option, "neutral") for option in marked]
+        if verdict == "correct":
+            return [(option, "correct") for option in marked]
+        right = set(key)
+        boxes = [(option, "correct" if option in right else "wrong") for option in marked]
+        boxes += [(option, "correct") for option in sorted(right) if option not in marked]
+        return boxes
 
     def draw_marks(self, image: np.ndarray, spec: Mapping[str, Any]) -> None:
         """Boxes, badges and marks labels of one student, on the sheet image (BGR)."""
@@ -1267,30 +1327,22 @@ class Renderer:
             if place is None:
                 continue
             verdict = item["v"]
-            glyph, mark_colour, show_key = VERDICT_STYLE.get(verdict, ("slash", "neutral", False))
-            key = set(item.get("key") or [])
+            glyph = BADGE_GLYPH.get(verdict, "slash")
             pitch = float(place.get("pitch") or 1e9)
             if "bubbles" in place:
                 bubbles = place["bubbles"]
                 marked = [option for option in item.get("marked") or [] if option in bubbles]
-                for option in marked:
-                    colour = mark_colour or "neutral"
-                    if verdict == "partial":
-                        colour = "partial" if option in key else "wrong"
+                key = [option for option in item.get("key") or [] if option in bubbles]
+                for option, colour in self.option_colours(verdict, marked, key):
                     outlines.setdefault(colour, []).append(self._box(bubbles[option], pitch))
-                if show_key:
-                    for option in sorted(key):
-                        if option not in bubbles:
-                            continue
-                        colour = "missed" if verdict == "blank" else "key"
-                        # Around a bubble that is also marked (its own colour inside): one step further out.
-                        outlines.setdefault(colour, []).append(self._box(bubbles[option], pitch, outer=option in marked))
             else:
+                # Digits read for a numeric answer: green when the answer is right, red when not.
+                colour = "neutral" if verdict in NOT_SCORED else "correct" if verdict == "correct" else "wrong"
                 for index, values in enumerate(item.get("digits") or []):
                     digit_rects = place["digits"][index] if index < len(place["digits"]) else {}
                     for value in values:
                         if value in digit_rects:
-                            outlines.setdefault(mark_colour or "neutral", []).append(self._box(digit_rects[value], pitch))
+                            outlines.setdefault(colour, []).append(self._box(digit_rects[value], pitch))
             if not place.get("badge"):  # no clear room beside this field's questions (build_geometry)
                 continue
             cx, cy = self.to_output(*place["badge"])
@@ -1303,19 +1355,16 @@ class Renderer:
 
         # Outlines: every white halo first, then the colours (a mark never hides
         # under another's halo); one polylines call per colour and stroke width.
-        # The right answer of a question that was not attempted is dashed: a
-        # solid box is always a mark the student made.
         if outlines:
             halos: Dict[int, List[np.ndarray]] = {}
             strokes: Dict[Tuple[str, int], List[np.ndarray]] = {}
             for name, group in outlines.items():
                 for stroke, points in group:
-                    lines = _dashes(points, stroke) if name == "missed" else [points]
-                    halos.setdefault(stroke, []).extend(lines)
-                    strokes.setdefault((name, stroke), []).extend(lines)
+                    halos.setdefault(stroke, []).append(points)
+                    strokes.setdefault((name, stroke), []).append(points)
             for stroke, lines in halos.items():
                 cv2.polylines(image, lines, False, (255, 255, 255), stroke + 2 * max(1, round(stroke * 0.45)), cv2.LINE_AA, _SHIFT)
-            for name in ("neutral", "missed", "key", "partial", "wrong", "correct"):
+            for name in ("neutral", "wrong", "correct"):
                 for (group_name, stroke), lines in strokes.items():
                     if group_name == name:
                         cv2.polylines(image, lines, False, _reorder(RGB[name]), stroke, cv2.LINE_AA, _SHIFT)
@@ -1325,8 +1374,8 @@ class Renderer:
             halo = max(1.0, size * 0.12)
             ink = _reorder(RGB["text"] if colour == "blank" else RGB[colour])
             parts = [(text, ink, 700)] if text else []
-            if extra:
-                parts.append((extra, _reorder(RGB["key"]), 600))
+            if extra:  # the right answer ("key 12.5"), in the right answer's green
+                parts.append((extra, _reorder(RGB["good_ink"]), 600))
             gap = diameter * 0.22
             if direction == "left":
                 x = cx - diameter / 2 - gap
@@ -1354,12 +1403,31 @@ class Renderer:
 
 
 class _HeaderPainter:
-    """Lays out and paints the header: shapes with OpenCV (anti-aliased), text with Pillow."""
+    """Lays out and paints the header strip: shapes with OpenCV (anti-aliased), text with Pillow.
+
+    Three lines (sizes are for a 1,600 px wide image and scale with it; the
+    strip is about 130 px high, 155 with a second line of sections):
+
+    1. the exam (and set) in small capitals, a set note, "Checked with CRATOR"
+       and the grading date when there is room; the legend of the boxes on
+       the right (grey "Not scored" only when the sheet has grey boxes);
+    2. the student (the first student detail in large type, the next two
+       small); the total of the maximum, the percentage, grade and pass / fail
+       on the right;
+    3. the marks of every section ("Physics 34/76 · Chemistry 43/80", a second
+       line when they do not fit, then "+2 more"); the answer counts with the
+       sheet's badges (tick, cross, dash) on the right.
+
+    Every text is fitted to its room: shrunk a little, then cut with "…".
+    Small text is at least 15 px (about 5.5 pt when the image is printed
+    across an A4 page); the title 34 px, the total 40 px.
+    """
 
     def __init__(self, width: int, fonts: FontBook) -> None:
         self.width = width
         self.s = width / REFERENCE_WIDTH
         self.fonts = fonts
+        self.texts: List[str] = []  # the texts of the last header painted
 
     def px(self, value: float) -> float:
         return value * self.s
@@ -1369,25 +1437,26 @@ class _HeaderPainter:
 
     def text_width(self, text: str, size: float, weight: int, tracking: float = 0.0) -> float:
         font = self.font(size, weight, text)
+        if not _latin(text):
+            tracking = 0.0  # letter spacing would pull complex scripts apart (painted without it)
         return float(font.getlength(text)) + self.px(tracking) * max(0, len(text) - 1)
 
-    def fit(self, text: str, size: float, weight: int, limit: float, minimum: float) -> Tuple[str, float]:
+    def fit(self, text: str, size: float, weight: int, limit: float, minimum: float, tracking: float = 0.0) -> Tuple[str, float]:
         """Shrink a line to ``limit`` px (down to ``minimum`` size), then shorten it with an ellipsis."""
-        while size > minimum and self.text_width(text, size, weight) > limit:
+        while size > minimum and self.text_width(text, size, weight, tracking) > limit:
             size -= 1
-        if self.text_width(text, size, weight) <= limit:
+        if self.text_width(text, size, weight, tracking) <= limit:
             return text, size
-        while len(text) > 1 and self.text_width(text + "\u2026", size, weight) > limit:
+        while text and self.text_width(text + "\u2026", size, weight, tracking) > limit:
             text = text[:-1]
-        return text.rstrip() + "\u2026", size
+        return text.rstrip(" \u00b7") + "\u2026", size
 
     def paint(self, info: Mapping[str, Any], stamp: str) -> np.ndarray:
         from PIL import Image, ImageDraw
 
         W, px = self.width, self.px
-        pad = px(60)
+        pad = px(40)
         counts = info.get("counts") or {}
-        sections = list(info.get("sections") or [])
         scored = bool(info.get("scored", True))
         texts: List[Tuple[Any, ...]] = []  # (x, y, text, size, weight, rgb, anchor, tracking)
         shapes: List[Callable[[np.ndarray], None]] = []
@@ -1395,205 +1464,208 @@ class _HeaderPainter:
         def text(x: float, y: float, value: str, size: float, weight: int, colour: str, anchor: str = "ls", tracking: float = 0.0) -> None:
             texts.append((x, y, value, size, weight, RGB[colour], anchor, tracking))
 
-        def pill(x_right: float, baseline: float, value: str, fill: str, ink: str) -> float:
-            """A rounded label ending at x_right, centred on the line whose baseline is given; returns its left."""
-            size, height = 19.0, px(36)
-            width = self.text_width(value, size, 600) + px(30)
-            top = baseline - px(27)
-            left = x_right - width
+        def pill(x_right: float, middle: float, value: str, fill: str, ink: str) -> float:
+            """A rounded label ending at x_right, centred on ``middle``; returns its left edge."""
+            size, height = 16.0, px(30)
+            width = self.text_width(value, size, 600) + px(24)
+            top, left = middle - height / 2, x_right - width
 
             def draw(canvas: np.ndarray, left=left, top=top, width=width) -> None:
                 points = rounded_rect(left, top, left + width, top + height, height / 2)
                 cv2.fillPoly(canvas, [_fixed(points)], RGB[fill], cv2.LINE_AA, _SHIFT)
 
             shapes.append(draw)
-            text(left + width / 2, top + height / 2, value, size, 600, ink, anchor="mm")
+            text(left + width / 2, middle, value, size, 600, ink, anchor="mm")
             return left
 
-        # ---- identity (left) and score (right)
-        y_eyebrow = px(6 + 52)
-        y_title = y_eyebrow + px(62)
-        y_details = y_title + px(44)
-        total = format_number(info.get("total"))
-        maximum = format_number(info.get("max"))
-        big, small = 92.0, 36.0
-        max_text = f"/ {maximum}"
-        right = W - pad
-        max_w = self.text_width(max_text, small, 500)
-        total_w = self.text_width(total, big, 700)
-        score_left = right - max_w - px(12) - total_w
-        text(right, y_title + px(4), max_text, small, 500, "muted", anchor="rs")
-        text(right - max_w - px(12), y_title + px(4), total, big, 700, "ink" if scored else "faint", anchor="rs")
+        y_exam, y_title, y_info = px(31), px(77), px(107)  # baselines of lines 1 and 2, middle of line 3
+        line_gap = px(27)  # a second line of sections
 
-        # The stats line under the score: percentage, rank, grade and result pills.
-        x = right
+        # ---- line 2, right: total / max, percentage, grade, pass or fail
+        x = W - pad
+        middle = y_title - px(14)  # the middle of the total's figures
         if info.get("pass") is not None:
-            x = pill(x, y_details, "Passed" if info["pass"] else "Failed", "good_soft" if info["pass"] else "bad_soft",
-                     "good_ink" if info["pass"] else "bad_ink") - px(10)
+            x = pill(x, middle, "Passed" if info["pass"] else "Failed", "good_soft" if info["pass"] else "bad_soft",
+                     "good_ink" if info["pass"] else "bad_ink") - px(8)
         if info.get("grade"):
-            x = pill(x, y_details, f"Grade {info['grade']}", "accent_soft", "accent_ink") - px(10)
+            x = pill(x, middle, f"Grade {info['grade']}", "accent_soft", "accent_ink") - px(8)
         if not scored:
-            x = pill(x, y_details, "Not scored", "warn_soft", "warn_ink") - px(10)
-        stats = []
-        if scored:
-            stats.append(f"{format_number(info.get('percent'), 1)}%")
-            if info.get("rank") is not None:
-                evaluated = int(info.get("evaluated") or 0)
-                stats.append(f"Rank {format_number(info['rank'])}" + (f" of {evaluated:,}" if evaluated else ""))
-        stats_text = "  \u00b7  ".join(stats)
-        if stats_text:
-            text(x - px(6), y_details, stats_text, 24, 500, "text", anchor="rs")
-            stats_left = x - px(6) - self.text_width(stats_text, 24, 500)
-        else:
-            stats_left = x
-        left_limit = min(score_left, stats_left) - px(40)
+            x = pill(x, middle, "Not scored", "warn_soft", "warn_ink") - px(8)
+        if x < W - pad:
+            x -= px(8)
+        if scored and info.get("percent") is not None:
+            percent = f"{format_number(info.get('percent'), 1)}%"
+            text(x, y_title, percent, 22, 600, "text", anchor="rs")
+            x -= self.text_width(percent, 22, 600) + px(18)
+        max_text = f"/ {format_number(info.get('max'))}"
+        text(x, y_title, max_text, 20, 500, "muted", anchor="rs")
+        x -= self.text_width(max_text, 20, 500) + px(8)
+        total = format_number(info.get("total"))
+        text(x, y_title, total, 40, 700, "ink" if scored else "faint", anchor="rs")
+        score_left = x - self.text_width(total, 40, 700)
 
-        eyebrow = str(info.get("exam") or "Evaluation").upper()
-        eyebrow, eyebrow_size = self.fit(eyebrow, 20, 650, left_limit - pad, 15)
-        text(pad, y_eyebrow, eyebrow, eyebrow_size, 650, "accent", tracking=1.6)
-        title, title_size = self.fit(str(info.get("title") or ""), 50, 700, max(px(200), score_left - px(40) - pad), 32)
-        text(pad, y_title, title, title_size, 700, "ink")
+        # ---- line 2, left: the student
+        room = max(px(160), score_left - px(36) - pad)
+        title = str(info.get("title") or "")
         details = "  \u00b7  ".join(str(part) for part in info.get("details") or [])
-        if details:
-            details, details_size = self.fit(details, 23, 400, max(px(200), left_limit - pad), 17)
-            text(pad, y_details, details, details_size, 400, "muted")
-
-        # ---- sections
-        y = y_details + px(30)
-        if sections:
-            chip_h, gap, inner = px(84), px(12), px(18)
-            chips = []
-            for section in sections:
-                value = format_number(section.get("marks"))
-                of = f" / {format_number(section.get('max'))}"
-                percent = section.get("percent")
-                percent_text = f"{format_number(percent, 0)}%" if percent is not None else ""
-                percent_w = self.text_width(percent_text, 16, 600) if percent_text else 0.0
-                # A long section name is shortened to keep a chip at most a fifth of the band.
-                name, _size = self.fit(str(section.get("name") or "").upper(), 16, 650, px(300) - 3 * inner - percent_w, 16)
-                width = max(px(176), self.text_width(name, 16, 650, 1.0) + percent_w + 3 * inner,
-                            self.text_width(value, 30, 700) + self.text_width(of, 20, 500) + 2 * inner)
-                chips.append((name, value, of, percent, percent_text, min(width, W - 2 * pad)))
-            rows: List[List[Any]] = [[]]
-            used = 0.0
-            for chip in chips:
-                if rows[-1] and used + gap + chip[5] > W - 2 * pad:
-                    rows.append([])
-                    used = 0.0
-                used += (gap if rows[-1] else 0.0) + chip[5]
-                rows[-1].append(chip)
-            for row in rows:
-                x = pad
-                for name, value, of, percent, percent_text, width in row:
-                    top = y
-
-                    def draw(canvas: np.ndarray, x=x, top=top, width=width, percent=percent) -> None:
-                        outline = rounded_rect(x, top, x + width, top + chip_h, px(14))
-                        cv2.fillPoly(canvas, [_fixed(outline)], RGB["chip"], cv2.LINE_AA, _SHIFT)
-                        cv2.polylines(canvas, [_fixed(outline)], True, RGB["line"], _thickness(px(1.5)), cv2.LINE_AA, _SHIFT)
-                        bar_x0, bar_x1 = x + px(18), x + width - px(18)
-                        bar_y0, bar_y1 = top + chip_h - px(16), top + chip_h - px(11)
-                        track = rounded_rect(bar_x0, bar_y0, bar_x1, bar_y1, px(2.5))
-                        cv2.fillPoly(canvas, [_fixed(track)], RGB["track"], cv2.LINE_AA, _SHIFT)
-                        share = 0.0 if percent is None else max(0.0, min(1.0, float(percent) / 100.0))
-                        if share > 0:
-                            fill = rounded_rect(bar_x0, bar_y0, bar_x0 + max(px(5), (bar_x1 - bar_x0) * share), bar_y1, px(2.5))
-                            cv2.fillPoly(canvas, [_fixed(fill)], RGB["accent"], cv2.LINE_AA, _SHIFT)
-
-                    shapes.append(draw)
-                    text(x + inner, top + px(28), name, 16, 650, "muted", tracking=1.0)
-                    if percent_text:
-                        text(x + width - inner, top + px(28), percent_text, 16, 600, "text", anchor="rs")
-                    value_w = self.text_width(value, 30, 700)
-                    text(x + inner, top + px(61), value, 30, 700, "ink")
-                    text(x + inner + value_w + px(2), top + px(61), of, 20, 500, "muted")
-                    x += width + gap
-                y += chip_h + gap
-            y += px(6)
+        gap = px(18)
+        title_w = self.text_width(title, 34, 700)
+        details_w = self.text_width(details, 18, 500) if details else 0.0
+        if details and title_w + gap + details_w > room:
+            # The title keeps at least 60% of the room; the details get the rest (or are left out).
+            title, title_size = self.fit(title, 34, 700, max(room - gap - details_w, 0.6 * room), 26)
         else:
-            y += px(4)
+            title, title_size = self.fit(title, 34, 700, room, 26)
+        text(pad, y_title, title, title_size, 700, "ink")
+        if details:
+            left = pad + self.text_width(title, title_size, 700) + gap
+            if pad + room - left >= px(90):
+                details, details_size = self.fit(details, 18, 500, pad + room - left, 15)
+                text(left, y_title, details, details_size, 500, "text")
 
-        # ---- answer counts (the badges match the sheet) and the stamp
-        y_counts = y + px(22)
-        items = []
-        if scored:
-            wrong = int(counts.get("wrong", 0)) + int(counts.get("invalid", 0))
-            items.append(("tick", "correct", False, plural(int(counts.get("correct", 0)), "correct", "correct")))
-            if counts.get("partial"):
-                items.append(("tick", "partial", False, plural(int(counts["partial"]), "partly right", "partly right")))
-            items.append(("cross", "wrong", False, plural(wrong, "wrong", "wrong")))
-            if counts.get("multi"):
-                items.append(("cross", "wrong", False, plural(int(counts["multi"]), "multiple mark", "multiple marks")))
-            items.append(("dash", "blank", True, plural(int(counts.get("blank", 0)), "not attempted", "not attempted")))
-            if counts.get("bonus"):
-                items.append(("star", "neutral", False, plural(int(counts["bonus"]), "bonus", "bonus")))
-        note = str(info.get("note") or "")
-        x = pad
-        badge = px(26)
-        for glyph, colour, hollow, label in items:
-
-            def draw(canvas: np.ndarray, x=x, glyph=glyph, colour=colour, hollow=hollow) -> None:
-                draw_badge(canvas, x + badge / 2, y_counts, badge, glyph, RGB[colour], hollow)
-
-            shapes.append(draw)
-            text(x + badge + px(9), y_counts, label, 21, 500, "text", anchor="lm")
-            x += badge + px(9) + self.text_width(label, 21, 500) + px(26)
-        if note:
-            text(x if items else pad, y_counts, note, 21, 600, "warn_ink", anchor="lm")
-        stamp_text = f"Checked with CRATOR  \u00b7  {stamp}" if stamp else "Checked with CRATOR"
-
-        # ---- legend band
-        band_top = y_counts + px(30)
-        band_h = px(50)
-        height = int(round(band_top + band_h))
-
-        def band(canvas: np.ndarray) -> None:
-            canvas[int(round(band_top)):, :] = RGB["band"]
-            cv2.line(canvas, (0, int(round(band_top))), (W, int(round(band_top))), RGB["line"], _thickness(px(1)))
-            cv2.line(canvas, (0, height - 1), (W, height - 1), RGB["line"], _thickness(px(1.5)))
-
-        shapes.insert(0, band)
-        legend = [("correct", "Marked right"), ("wrong", "Marked wrong"), ("key", "Correct answer"),
-                  ("missed", "Correct answer, not attempted")]
-        if counts.get("partial"):
-            legend.insert(2, ("partial", "Partly right"))
-        y_legend = band_top + band_h / 2
-        x = pad
-        text(x, y_legend, "KEY", 15, 700, "muted", anchor="lm", tracking=1.2)
-        x += self.text_width("KEY", 15, 700, 1.2) + px(20)
-        swatch = px(24)
-        for colour, label in legend:
+        # ---- line 1: the legend of the boxes on the right; the exam and set, a
+        # set note and "Checked with CRATOR" with the date (when there is room) on the left
+        badge, swatch = px(20), px(17)
+        # Only what the sheet can show: no green or red on a sheet that is not scored.
+        legend = [("correct", "Correct answer"), ("wrong", "Wrong mark")] if scored else []
+        if info.get("neutral"):
+            legend.append(("neutral", "Not scored"))
+        legend_widths = [swatch + px(7) + self.text_width(label, 16, 500) for _colour, label in legend]
+        x = W - pad - sum(legend_widths) - px(18) * max(0, len(legend) - 1)
+        legend_left = x if legend else W - pad + px(40)  # no legend: the exam line may use the whole width
+        y_legend = y_exam - px(5)  # the middle of the exam's capitals
+        for (colour, label), width in zip(legend, legend_widths):
 
             def draw(canvas: np.ndarray, x=x, colour=colour) -> None:
-                outline = rounded_rect(x, y_legend - swatch / 2, x + swatch, y_legend + swatch / 2, swatch * 0.34)
-                closed = _fixed(np.vstack([outline, outline[:1]]))
-                stroke = _thickness(px(3))
-                lines = _dashes(closed, stroke) if colour == "missed" else [closed]
-                cv2.polylines(canvas, lines, False, RGB[colour], stroke, cv2.LINE_AA, _SHIFT)
+                outline = rounded_rect(x, y_legend - swatch / 2, x + swatch, y_legend + swatch / 2, swatch * 0.32)
+                cv2.polylines(canvas, [_fixed(np.vstack([outline, outline[:1]]))], False, RGB[colour],
+                              _thickness(px(2.6)), cv2.LINE_AA, _SHIFT)
 
             shapes.append(draw)
-            text(x + swatch + px(9), y_legend, label, 18, 500, "text", anchor="lm")
-            x += swatch + px(9) + self.text_width(label, 18, 500) + px(26)
-        if x + self.text_width(stamp_text, 16, 500) + px(20) <= W - pad:
-            text(W - pad, y_legend, stamp_text, 16, 500, "faint", anchor="rm")
+            text(x + swatch + px(7), y_legend, label, 16, 500, "text", anchor="lm")
+            x += width + px(18)
+        exam = str(info.get("exam") or "Evaluation")
+        if info.get("set"):
+            exam += f"  \u00b7  Set {info['set']}"
+        exam = exam.upper()
+        room_end = legend_left - px(40)
+        exam, exam_size = self.fit(exam, 15, 650, max(px(200), room_end - pad), 13, 1.4)
+        text(pad, y_exam, exam, exam_size, 650, "accent", tracking=1.4)
+        x = pad + self.text_width(exam, exam_size, 650, 1.4) + px(24)
+        note = str(info.get("note") or "") if scored else ""  # "Not scored: ..." goes on line 3
+        note_drawn = False
+        if note and room_end - x >= px(120):
+            note, note_size = self.fit(note, 15, 600, room_end - x, 13)
+            text(x, y_exam, note, note_size, 600, "warn_ink")
+            x += self.text_width(note, note_size, 600) + px(24)
+            note_drawn = True
+        stamp_text = f"Checked with CRATOR  \u00b7  {stamp}" if stamp else "Checked with CRATOR"
+        if not note_drawn and x + self.text_width(stamp_text, 14, 500) <= room_end:  # a set note keeps the line to itself
+            text(x, y_exam, stamp_text, 14, 500, "faint")
 
+        # ---- line 3, right: the answer counts, with the badges of the sheet
+        counted: List[Tuple[str, str, bool, int]] = []
+        if scored:
+            wrong = sum(int(counts.get(key, 0) or 0) for key in ("wrong", "invalid", "multi"))
+            counted.append(("tick", "correct", False, int(counts.get("correct", 0) or 0)))
+            if counts.get("partial"):
+                counted.append(("tick", "partial", False, int(counts["partial"])))
+            counted.append(("cross", "wrong", False, wrong))
+            counted.append(("dash", "blank", True, int(counts.get("blank", 0) or 0)))
+            if counts.get("bonus"):
+                counted.append(("star", "neutral", False, int(counts["bonus"])))
+        count_widths = [badge + px(6) + self.text_width(f"{number:,}", 18, 600) for *_rest, number in counted]
+        x = W - pad - sum(count_widths) - px(18) * max(0, len(counted) - 1)
+        right_block = x if counted else W - pad
+        for (glyph, colour, hollow, number), width in zip(counted, count_widths):
+
+            def draw(canvas: np.ndarray, x=x, glyph=glyph, colour=colour, hollow=hollow) -> None:
+                draw_badge(canvas, x + badge / 2, y_info, badge, glyph, RGB[colour], hollow)
+
+            shapes.append(draw)
+            text(x + badge + px(6), y_info, f"{number:,}", 18, 600, "text", anchor="lm")
+            x += width + px(18)
+
+        # ---- line 3, left: the sections' marks (or why the sheet is not scored)
+        lines_used = 1
+        first_room = right_block - px(40) - pad
+        if not scored:
+            note_text = str(info.get("note") or "Not scored")
+            note_text, note_size = self.fit(note_text, 17, 600, max(px(120), first_room), 14)
+            text(pad, y_info, note_text, note_size, 600, "warn_ink", anchor="lm")
+        else:
+            segments = []
+            for section in info.get("sections") or []:
+                name, _size = self.fit(str(section.get("name") or ""), 17, 500, px(260), 17)
+                value = format_number(section.get("marks"))
+                of = f"/{format_number(section.get('max'))}"
+                widths = (self.text_width(name, 17, 500), self.text_width(value, 18, 700), self.text_width(of, 17, 500))
+                segments.append((name, value, of, widths, widths[0] + px(7) + widths[1] + px(1) + widths[2]))
+            separator = px(30)  # " · " between sections
+            rooms = [first_room, W - 2 * pad]
+            lines: List[List[Any]] = [[]]
+            used = 0.0
+            for position, segment in enumerate(segments):
+                need = segment[4] + (separator if lines[-1] else 0.0)
+                if used + need <= rooms[len(lines) - 1]:
+                    lines[-1].append(segment)
+                    used += need
+                    continue
+                if not lines[-1]:  # wider than a whole line: the section's name is shortened to fit
+                    name, value, of, widths, _width = segment
+                    name, _size = self.fit(name, 17, 500, max(px(40), rooms[len(lines) - 1] - widths[1] - widths[2] - px(8)), 17)
+                    widths = (self.text_width(name, 17, 500), widths[1], widths[2])
+                    used = widths[0] + px(7) + widths[1] + px(1) + widths[2]
+                    lines[-1].append((name, value, of, widths, used))
+                    continue
+                if len(lines) < len(rooms) and segment[4] <= rooms[len(lines)]:
+                    lines.append([segment])
+                    used = segment[4]
+                    continue
+                # No room for the rest: "+N more" closes the last line.
+                rest = len(segments) - position
+                while True:
+                    more = f"+{rest} more"
+                    more_w = self.text_width(more, 16, 500) + (separator if lines[-1] else 0.0)
+                    if used + more_w <= rooms[len(lines) - 1] or not lines[-1]:
+                        break
+                    dropped = lines[-1].pop()
+                    used -= dropped[4] + (separator if lines[-1] else 0.0)
+                    rest += 1
+                lines[-1].append(("more", more))
+                break
+            for line_index, line in enumerate(lines):
+                y = y_info + line_index * line_gap
+                x = pad
+                for index, segment in enumerate(line):
+                    if index:
+                        text(x + separator / 2, y, "\u00b7", 18, 700, "faint", anchor="mm")
+                        x += separator
+                    if segment[0] == "more":
+                        text(x, y, segment[1], 16, 500, "muted", anchor="lm")
+                        continue
+                    name, value, of, widths, width = segment
+                    text(x, y, name, 17, 500, "text", anchor="lm")
+                    text(x + widths[0] + px(7), y, value, 18, 700, "ink", anchor="lm")
+                    text(x + widths[0] + px(7) + widths[1] + px(1), y, of, 17, 500, "muted", anchor="lm")
+                    x += width
+            lines_used = len(lines)  # the first section always starts on the first line
+
+        height = int(round(y_info + (lines_used - 1) * line_gap + px(21)))
+        self.texts = [item[2] for item in texts]  # what was written (tests read it)
         canvas = np.full((height, W, 3), 255, dtype=np.uint8)
-        cv2.rectangle(canvas, (0, 0), (W, int(round(px(6)))), RGB["accent"], -1)
+        cv2.rectangle(canvas, (0, 0), (W, int(round(px(5)))), RGB["accent"], -1)
+        cv2.line(canvas, (0, height - 1), (W, height - 1), RGB["line"], _thickness(px(2)))
         for paint in shapes:
             paint(canvas)
         image = Image.fromarray(canvas)
         draw = ImageDraw.Draw(image)
         for x, y, value, size, weight, colour, anchor, tracking in texts:
             font = self.font(size, weight, value)
-            if tracking and anchor == "ls":
+            if tracking and anchor in ("ls", "lm") and _latin(value):
                 cursor = x
                 for ch in value:
-                    draw.text((cursor, y), ch, font=font, fill=colour, anchor="ls")
-                    cursor += font.getlength(ch) + self.px(tracking)
-            elif tracking and anchor == "lm":
-                cursor = x
-                for ch in value:
-                    draw.text((cursor, y), ch, font=font, fill=colour, anchor="lm")
+                    draw.text((cursor, y), ch, font=font, fill=colour, anchor=anchor)
                     cursor += font.getlength(ch) + self.px(tracking)
             else:
                 draw.text((x, y), value, font=font, fill=colour, anchor=anchor)
@@ -1628,7 +1700,7 @@ def prepare(output_dir: Path, result: Mapping[str, Any], sheets: Sequence[Mappin
     config = result.get("config") or {}
     geometry = geometry_for(meta, document, page, questions_meta, config, sheets)
     meta_by_column = {str(item["column"]): item for item in questions_meta}
-    columns = list(config.get("studentColumns") or [])
+    columns, codes = identity_columns(config, meta)
     stamp_text = _local_stamp(stamp if stamp is not None else (result.get("meta") or {}).get("evaluatedAt"))
     specs, stems, skipped = [], [], []
     cache: Dict[Any, Any] = {}  # parsed keys and split responses, shared by every student
@@ -1640,8 +1712,9 @@ def prepare(output_dir: Path, result: Mapping[str, Any], sheets: Sequence[Mappin
         if not sheet.get("M") or len(sheet.get("M") or []) != 9:
             skipped.append((str(student.get("file") or ""), "not aligned, corner markers not found"))
             continue
-        specs.append(build_spec(student, sheet, result, geometry, meta_by_column, columns, stamp_text, cache))
-        stems.append(file_stem_for(student, columns))
+        person, shown = person_and_columns(student, sheet, columns, codes)
+        specs.append(build_spec(person, sheet, result, geometry, meta_by_column, shown, stamp_text, cache))
+        stems.append(file_stem_for(person, shown))
     for spec, name in zip(specs, unique_names(stems)):
         spec["name"] = name
     width_value = choose_width([sheet for sheet in sheets if sheet.get("M")], geometry["extent"], width)
@@ -2021,8 +2094,9 @@ def render_student(output_dir: Path, result: Mapping[str, Any], index: int, shee
                     renderer_cache.pop(key, None)
             renderer_cache[str(output_dir)] = (signature, geometry, renderer)
             renderer_cache["_fonts"] = renderer.fonts
-    columns = list(config.get("studentColumns") or [])
-    spec = build_spec(student, sheet, result, geometry, meta_by_column, columns,
+    columns, codes = identity_columns(config, meta)
+    person, shown = person_and_columns(student, sheet, columns, codes)
+    spec = build_spec(person, sheet, result, geometry, meta_by_column, shown,
                       _local_stamp((result.get("meta") or {}).get("evaluatedAt")))
     data = encode_jpeg(renderer.render(spec))
-    return data, file_stem_for(student, columns) + ".jpg"
+    return data, file_stem_for(person, shown) + ".jpg"

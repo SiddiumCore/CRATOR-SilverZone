@@ -1,11 +1,14 @@
-"""Offline-first handwriting: the run's Offline / AI / Off choice, and dated results folders.
+"""Handwriting: each box is read the way it is set in the template; Offline only
+stops a run from using AI. And dated results folders.
 
 * ``src/generic/handwriting_plan.py``: which reader reads each handwriting zone
-  for a choice (the template is never edited), the run record in run.json, and
-  the reader a later reading from Results keeps.
-* ``POST /session/{id}/run``: ``handwritingEngine`` (local / ai / off) and the
-  unchanged ``extractContactInfo`` contract when it is absent; ``newFolderPerRun``.
-* ``POST /api/runs/handwriting``: ``engine``, defaulting to the run's own choice.
+  for a choice (As set in the template / Offline only / Off; the template is
+  never edited), the run record in run.json, and the reader a later reading
+  from Results keeps.
+* ``POST /session/{id}/run``: ``handwritingEngine`` (template / local / off;
+  "ai" from older clients reads as template) and the unchanged
+  ``extractContactInfo`` contract when it is absent; ``newFolderPerRun``.
+* ``POST /api/runs/handwriting``: ``engine``, defaulting to the run's own reader.
 
 AI is never called: the handwriting worker is replaced by a tiny script, and the
 key lookup is pointed away from any real key file.
@@ -25,14 +28,15 @@ import pytest
 
 from src.generic.fields import compile_template, normalize_crator
 from src.generic.handwriting_plan import (
-    as_ai_zone,
     as_offline_zone,
+    normalize_choice,
     normalize_engine,
     plan_zones,
     readable_offline,
     readers_summary,
     record_in_summary,
     recorded_engine,
+    run_note,
     run_record,
     worker_engine,
 )
@@ -89,25 +93,17 @@ def test_offline_reads_every_zone_it_can_and_skips_several_values_in_one_box():
     assert [readable_offline(zone) for zone in meta["zones"]] == [True, True, True, False]
 
 
-def test_ai_reads_every_zone_offline_zones_included():
+def test_a_box_set_to_offline_is_never_read_with_ai():
+    """No engine sends a box set to Offline to AI: "ai" and "gemini" from older callers read as the template sets each box."""
     meta = _meta(LOCAL_ONE, LOCAL_TWO, AI_ONE, AI_MANY)
-    ai, offline, skipped = plan_zones(meta, "gemini")
-    assert offline == [] and skipped == []
-    assert _names(ai) == ["Name", "Contact", "Class", "Contact details"]
-    name, contact = ai[0], ai[1]
-    # Offline text kinds become hints; the image covers every value's own box.
-    assert name["engine"] == "gemini" and "charset" not in name
-    assert name["outputs"] == [{"name": "Name", "hint": "a person's name"}]
-    assert contact["outputs"] == [{"name": "Phone", "hint": "digits only"}, {"name": "Email", "hint": "an e-mail address"}]
-    assert contact["rect"] == [100, 400, 520, 60]
-    # A hint the author wrote wins over the text kind.
-    hinted = as_ai_zone(dict(LOCAL_ONE, outputs=[{"name": "Name", "hint": "the pupil's full name"}]))
-    assert hinted["outputs"][0]["hint"] == "the pupil's full name"
-    # The request plan accepts the converted zones (keys = the value names).
+    for engine in ("template", "ai", "gemini", "AI", None):
+        ai, offline, skipped = plan_zones(meta, engine)
+        assert _names(ai) == ["Class", "Contact details"] and _names(offline) == ["Name", "Contact"] and skipped == []
+    # The request plan accepts the template's own AI zones (keys = the value names).
     from src.generic.handwriting import build_request_plan
 
-    key_to_name, schema, _text = build_request_plan(ai)
-    assert sorted(key_to_name.values()) == sorted(["Class", "Email", "Name", "Parent_Name", "Phone", "Mobile_No"])
+    key_to_name, schema, _text = build_request_plan(plan_zones(meta, "template")[0])
+    assert sorted(key_to_name.values()) == sorted(["Class", "Parent_Name", "Mobile_No"])
     assert "uncertain_fields" in schema["properties"]
 
 
@@ -117,17 +113,63 @@ def test_plan_never_changes_the_template():
     for engine in ("template", "local", "gemini", "ai"):
         plan_zones(meta, engine)
     as_offline_zone(meta["zones"][1])
-    as_ai_zone(meta["zones"][0])
     assert json.dumps(meta, sort_keys=True) == before
 
 
 def test_engine_names_and_choices():
-    assert normalize_engine(None) == "template" and normalize_engine("AI") == "gemini" and normalize_engine(" local ") == "local"
+    assert normalize_engine(None) == "template" and normalize_engine(" local ") == "local"
+    assert normalize_engine("AI") == "template" and normalize_engine("gemini") == "template"
     with pytest.raises(ValueError):
         normalize_engine("cloud")
-    assert worker_engine("local") == "local" and worker_engine("ai") == "gemini" and worker_engine("off") is None
+    assert normalize_choice("template") == "template" and normalize_choice(" Local ") == "local" and normalize_choice("off") == "off"
+    assert normalize_choice("ai") == "template"  # an older client: never "every box with AI"
+    for wrong in ("", None, "cloud", "gemini-all"):
+        with pytest.raises(ValueError):
+            normalize_choice(wrong)
     with pytest.raises(ValueError):
-        worker_engine("template")
+        worker_engine("cloud", ai_ready=True)
+
+
+# The run choice x AI key x box (set to Offline / set to AI with one value / set to AI with several values):
+# which reader reads the box ("ai", "offline", or "blank"). Off reads nothing.
+CHOICE_MATRIX = [
+    ("template", True, "template", {"Name": "offline", "Class": "ai", "Contact details": "ai"}),
+    ("template", False, "local", {"Name": "offline", "Class": "offline", "Contact details": "blank"}),
+    ("local", True, "local", {"Name": "offline", "Class": "offline", "Contact details": "blank"}),
+    ("local", False, "local", {"Name": "offline", "Class": "offline", "Contact details": "blank"}),
+    ("ai", True, "template", {"Name": "offline", "Class": "ai", "Contact details": "ai"}),
+    ("ai", False, "local", {"Name": "offline", "Class": "offline", "Contact details": "blank"}),
+    ("off", True, None, {}),
+    ("off", False, None, {}),
+]
+
+
+@pytest.mark.parametrize("choice,key,engine,readers", CHOICE_MATRIX)
+def test_every_choice_with_and_without_a_key(choice, key, engine, readers):
+    meta = _meta(LOCAL_ONE, AI_ONE, AI_MANY)
+    assert worker_engine(choice, ai_ready=key) == engine
+    ai, offline, skipped = plan_zones(meta, engine) if engine else ([], [], [])
+    found = {**{name: "ai" for name in _names(ai)}, **{name: "offline" for name in _names(offline)}, **{name: "blank" for name in _names(skipped)}}
+    assert found == readers
+    record = run_record(meta, choice, engine)
+    assert record["choice"] == ("template" if choice == "ai" else choice)
+    assert record["ai"] == [name for name, reader in readers.items() if reader == "ai"]
+    assert record["offline"] == [name for name, reader in readers.items() if reader == "offline"]
+    assert [item["name"] for item in record["skipped"]] == [name for name, reader in readers.items() if reader == "blank"]
+    # "noKey" only when As set in the template had to read the boxes set to AI offline.
+    assert record.get("noKey", False) is (choice in ("template", "ai") and not key)
+
+
+def test_the_owners_case_a_box_set_offline_with_as_set_in_the_template_and_a_key():
+    """A box set to Offline in the side panel, "As set in the template" chosen, an AI key set up: read offline, never with AI."""
+    meta = _meta(LOCAL_ONE)
+    engine = worker_engine("template", ai_ready=True)
+    ai, offline, skipped = plan_zones(meta, engine)
+    assert ai == [] and _names(offline) == ["Name"] and skipped == []
+    assert offline[0]["engine"] == "local"
+    # The same with boxes set to AI beside it.
+    ai, offline, _skipped = plan_zones(_meta(LOCAL_ONE, AI_ONE), engine)
+    assert _names(offline) == ["Name"] and _names(ai) == ["Class"]
 
 
 def test_readers_summary_of_the_builtin_templates():
@@ -144,19 +186,40 @@ def test_readers_summary_of_the_builtin_templates():
 
 def test_run_record_and_the_reader_results_keeps():
     meta = _meta(LOCAL_ONE, AI_ONE, AI_MANY)
-    local = run_record(meta, "local")
-    assert local == {"choice": "local", "offline": ["Name", "Class"], "ai": [], "skipped": [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]}
-    assert run_record(meta, "ai")["ai"] == ["Name", "Class", "Contact details"]
-    assert run_record(meta, "off") == {"choice": "off", "offline": [], "ai": [], "skipped": []}
-    assert run_record(meta, "template") == {"choice": "template", "offline": ["Name"], "ai": ["Class", "Contact details"], "skipped": []}
-    # Retry / Continue in Results keep the reader that ran: AI only after a run read with AI.
+    blank = [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]
+    local = run_record(meta, "local", "local")
+    assert local == {"choice": "local", "engine": "local", "offline": ["Name", "Class"], "ai": [], "skipped": blank, "aiReadOffline": ["Class"]}
+    assert run_record(meta, "off") == {"choice": "off", "engine": None, "offline": [], "ai": [], "skipped": [], "aiReadOffline": []}
+    template = run_record(meta, "template", "template")
+    assert template == {"choice": "template", "engine": "template", "offline": ["Name"], "ai": ["Class", "Contact details"], "skipped": [], "aiReadOffline": []}
+    assert run_record(meta, "template") == template  # the engine defaults to the choice
+    no_key = run_record(meta, "template", "local")
+    assert no_key == {**local, "choice": "template", "noKey": True}
+    assert run_record(meta, "ai", "template") == template  # an older client's "ai"
+    # Retry / Continue in Results keep the reader that ran.
     assert recorded_engine({"handwriting": local}) == "local"
-    assert recorded_engine({"handwriting": {"choice": "ai"}}) == "gemini"
+    assert recorded_engine({"handwriting": template}) == "template"
+    assert recorded_engine({"handwriting": no_key}) == "local"  # no AI key when processed: offline
     # Off reads offline later too (offline first: never a silent paid fallback).
     assert recorded_engine({"handwriting": {"choice": "off"}}) == "local"
-    # An API caller that did not choose, or a run from before the choice: the template's engines, as before.
+    # A run of round 4 read with "AI", an API caller that did not choose, a run from before the
+    # choice: each box as the template sets it (never every box with AI).
+    assert recorded_engine({"handwriting": {"choice": "ai"}}) == "template"
     assert recorded_engine({"handwriting": {"choice": "template"}}) == "template"
     assert recorded_engine({}) == "template" and recorded_engine(None) == "template"
+
+
+def test_run_note_says_what_was_not_read_as_set():
+    meta = _meta(LOCAL_ONE, AI_ONE, AI_MANY)
+    assert run_note(run_record(meta, "template", "template")) == ""
+    assert run_note(run_record(meta, "template", "local")) == (
+        "AI is not set up on this computer, so \u201cClass\u201d was read offline and \u201cContact details\u201d was left blank "
+        "(it holds several values, which only AI can read)."
+    )
+    assert run_note(run_record(_meta(AI_ONE), "template", "local")) == "AI is not set up on this computer, so \u201cClass\u201d was read offline."
+    assert run_note(run_record(meta, "local", "local")) == "The handwriting box \u201cContact details\u201d was left blank: it holds several values, which only AI can read."
+    assert run_note(run_record(_meta(LOCAL_ONE), "template", "local")) == ""  # nothing is set to AI: nothing to say
+    assert run_note(run_record(meta, "off")) == "" and run_note(None) == ""
 
 
 def test_record_in_summary_keeps_the_rest_of_run_json(tmp_path):
@@ -286,22 +349,85 @@ def test_offline_on_a_template_whose_only_box_needs_ai(client, tmp_path, fake_ha
     assert record["choice"] == "local" and record["skipped"][0]["values"][0] == "Parent_Name"
 
 
-def test_ai_without_a_key_is_refused_with_a_plain_message(client, tmp_path, no_ai_key):
-    _session, started = _run(client, tmp_path, "b", handwritingEngine="ai")
-    assert started.status_code == 400
-    assert started.json()["detail"].startswith("Reading handwriting with AI needs an AI key")
-    assert not (tmp_path / "b" / "results").exists()  # refused before anything was written
+@pytest.mark.parametrize("choice", ["template", "ai"])
+def test_as_set_in_the_template_without_a_key_reads_offline_and_never_fails(client, tmp_path, fake_handwriting_worker, no_ai_key, choice):
+    """No AI key: the run still starts. Silverzone's only box is set to AI and holds four values: it stays blank, and the run says why."""
+    session_id, started = _run(client, tmp_path, "b", handwritingEngine=choice)
+    assert started.status_code == 200, started.text
+    record = started.json()["handwriting"]
+    assert record["choice"] == "template" and record["engine"] == "local" and record["noKey"] is True
+    assert started.json()["mode"] == "omr"  # nothing the offline reader can read
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert fake_handwriting_worker == []
+    assert any(warning.startswith("AI is not set up on this computer, so \u201cContact details\u201d was left blank") for warning in status["warnings"]), status
+    assert _run_json(tmp_path / "b" / "results")["handwriting"]["skipped"][0]["name"] == "Contact details"
 
 
-def test_ai_reads_every_box_with_the_ai_reader(client, tmp_path, fake_handwriting_worker, monkeypatch):
+@pytest.mark.parametrize("choice", ["template", "ai"])
+def test_as_set_in_the_template_reads_the_boxes_set_to_ai_with_ai(client, tmp_path, fake_handwriting_worker, monkeypatch, choice):
+    """With a key, the box set to AI is read with AI; "ai" from an older client means the same."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
-    session_id, started = _run(client, tmp_path, "c", handwritingEngine="ai")
+    session_id, started = _run(client, tmp_path, "c", handwritingEngine=choice)
     assert started.status_code == 200, started.text
     assert started.json()["mode"] == "combined"
     status = _wait_done(client, session_id)
     assert status["state"] == "done", status
-    assert _engine_of(fake_handwriting_worker[0]) == "gemini" and fake_handwriting_worker[0][-1] == "KEY=set"
-    assert _run_json(tmp_path / "c" / "results")["handwriting"]["ai"] == ["Contact details"]
+    assert _engine_of(fake_handwriting_worker[0]) == "template" and fake_handwriting_worker[0][-1] == "KEY=set"
+    record = _run_json(tmp_path / "c" / "results")["handwriting"]
+    assert record["choice"] == "template" and record["engine"] == "template" and record["ai"] == ["Contact details"]
+    assert not status.get("warnings")
+
+
+def _mixed_template(client, zones, name="Mixed boxes") -> str:
+    """A copy of Silverzone whose handwriting boxes are ``zones`` (bubbles and barcodes as they are)."""
+    duplicated = client.post("/api/templates/silverzone-olympiad/duplicate", json={"name": name}, headers=ORIGIN)
+    assert duplicated.status_code == 200, duplicated.text
+    template_id = duplicated.json()["template"]["id"]
+    document = client.get(f"/api/templates/{template_id}").json()["document"]
+    kept = [zone for zone in document["crator"]["zones"] if zone["kind"] != "handwriting"]
+    document["crator"]["zones"] = kept + [json.loads(json.dumps(zone)) for zone in zones]
+    saved = client.post("/api/templates", json={"document": document, "id": template_id}, headers=ORIGIN)
+    assert saved.status_code == 200, saved.text
+    return template_id
+
+
+MIXED = (LOCAL_ONE, AI_ONE, dict(AI_MANY, rect=[15, 1540, 1210, 210]))
+
+
+@pytest.mark.parametrize("choice,key,engine,readers", CHOICE_MATRIX)
+def test_every_choice_through_the_agent(client, tmp_path, fake_handwriting_worker, no_ai_key, monkeypatch, choice, key, engine, readers):
+    """Template / Offline only / Off (and an older client's "ai") x key / no key x Offline / AI one value / AI several values."""
+    if key:
+        monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    template_id = _mixed_template(client, MIXED)
+    session_id, started = _run(client, tmp_path, "m", handwritingEngine=choice, templateId=template_id)
+    assert started.status_code == 200, started.text  # never refused for lack of a key
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    record = _run_json(tmp_path / "m" / "results")["handwriting"]
+    assert record["choice"] == ("template" if choice == "ai" else choice) and record["engine"] == engine
+    assert record["ai"] == [name for name, reader in readers.items() if reader == "ai"]
+    assert record["offline"] == [name for name, reader in readers.items() if reader == "offline"]
+    assert [item["name"] for item in record["skipped"]] == [name for name, reader in readers.items() if reader == "blank"]
+    if engine is None:
+        assert fake_handwriting_worker == []
+    else:
+        # The key goes to the worker only when it reads a box with AI.
+        assert _engine_of(fake_handwriting_worker[0]) == engine
+        assert fake_handwriting_worker[0][-1] == ("KEY=set" if engine == "template" else "KEY=none")
+
+
+def test_the_owners_case_through_the_agent(client, tmp_path, fake_handwriting_worker, monkeypatch):
+    """A box set to Offline, As set in the template, an AI key set up: read offline; the key is not even handed over."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    template_id = _mixed_template(client, (LOCAL_ONE,), name="Offline name")
+    session_id, started = _run(client, tmp_path, "o", handwritingEngine="template", templateId=template_id)
+    assert started.status_code == 200, started.text
+    assert _wait_done(client, session_id)["state"] == "done"
+    record = _run_json(tmp_path / "o" / "results")["handwriting"]
+    assert record["offline"] == ["Name"] and record["ai"] == [] and "noKey" not in record
+    assert fake_handwriting_worker[0][-1] == "KEY=none"
 
 
 def test_off_reads_no_handwriting(client, tmp_path, fake_handwriting_worker, no_ai_key):
@@ -315,7 +441,7 @@ def test_off_reads_no_handwriting(client, tmp_path, fake_handwriting_worker, no_
 
 def test_unknown_choice_is_refused(client, tmp_path):
     _session, started = _run(client, tmp_path, "e", handwritingEngine="cloud")
-    assert started.status_code == 400 and "local, ai or off" in started.json()["detail"]
+    assert started.status_code == 400 and "template, local or off" in started.json()["detail"]
 
 
 def test_without_the_choice_extract_contact_info_works_as_before(client, tmp_path, fake_handwriting_worker, monkeypatch):
@@ -334,9 +460,12 @@ def test_without_the_choice_extract_contact_info_works_as_before(client, tmp_pat
     assert len(fake_handwriting_worker) == 1
 
 
-def test_without_the_choice_a_missing_key_is_still_refused(client, tmp_path, no_ai_key):
-    _session, started = _run(client, tmp_path, "g", extractContactInfo="true")
-    assert started.status_code == 400 and "AI key" in started.json()["detail"]
+def test_without_the_choice_a_missing_key_reads_offline(client, tmp_path, fake_handwriting_worker, no_ai_key):
+    """A run never fails for lack of a key, API callers that send only extractContactInfo included."""
+    session_id, started = _run(client, tmp_path, "g", extractContactInfo="true")
+    assert started.status_code == 200, started.text
+    assert started.json()["handwriting"]["noKey"] is True
+    assert _wait_done(client, session_id)["state"] == "done"
 
 
 def test_new_dated_folder_for_each_run(client, tmp_path, no_ai_key):
@@ -446,15 +575,26 @@ def test_results_reading_after_off_reads_offline(client, tmp_path, results_worke
     assert _engine_of(results_worker[0]) == "local"
 
 
-def test_results_reading_explicit_ai(client, tmp_path, results_worker, monkeypatch):
+@pytest.mark.parametrize("engine", ["template", "ai", "gemini"])
+def test_results_reading_the_boxes_set_to_ai_with_ai(client, tmp_path, results_worker, monkeypatch, engine):
+    """Read with AI reads each box as the template sets it; "ai" and "gemini" from older clients too (never every box with AI)."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
     out = _seed_run(tmp_path, zones=(AI_MANY,))
     _with_record(out, {"choice": "local", "offline": [], "ai": [], "skipped": [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]})
     run = _open(client, out)
-    response = _start(client, run, engine="ai")
+    response = _start(client, run, engine=engine)
     assert response.status_code == 200, response.text
     assert _finish(client, response.json()["id"])["state"] == "done"
-    assert _engine_of(results_worker[0]) == "gemini"
+    assert _engine_of(results_worker[0]) == "template"
+
+
+def test_results_reading_with_ai_without_a_key_is_refused_never_read_otherwise(client, tmp_path, results_worker, no_ai_key):
+    out = _seed_run(tmp_path, zones=(ONE_VALUE_AI,))
+    _with_record(out, {"choice": "local", "engine": "local", "offline": ["Name"], "ai": [], "skipped": []})
+    run = _open(client, out)
+    response = _start(client, run, engine="template")
+    assert response.status_code == 400 and response.json()["detail"].startswith("No AI key is set up")
+    assert results_worker == []
 
 
 # ------------------------------------------- phase 2: Results, test on samples, carried values
@@ -477,7 +617,8 @@ def test_carried_values_keep_the_columns_a_reading_does_not_read(tmp_path):
     carried = carried_values(final, planned)
     assert carried == {path_key(tmp_path / "a.jpg"): {"values": {"Parent_Name": "P A", "Mobile_No": "98"}, "uncertain": ["Mobile_No"]}}
     assert carried_values(tmp_path / "missing.jsonl", planned) == {}
-    assert carried_values(final, planned_columns(plan_zones(meta, "gemini")[0])) == {}
+    ai, offline, _skipped = plan_zones(meta, "template")
+    assert carried_values(final, planned_columns(ai + offline)) == {}  # every column read again: nothing carried
 
 
 hw_local = pytest.importorskip("src.generic.handwriting_local")
@@ -524,7 +665,7 @@ def test_summary_block_describes_both_readers(client, tmp_path):
     run = _open(client, out)
     block = _summary(client, run)["handwriting"]
     assert block["reader"] == "local" and block["zones"] == 1 and block["engines"] == ["local"]
-    assert block["total"] == 2 and block["offline"] == 1
+    assert block["total"] == 2 and block["offline"] == 1 and block["aiBoxes"] == ["Name", "Contact details"]
     assert block["aiOnly"] == [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]
     # Nothing the offline reader can read: zones 0, but the block stays (the screen offers AI).
     out2 = _seed_run(tmp_path / "two", zones=(AI_MANY,))
@@ -538,18 +679,18 @@ def test_read_with_ai_becomes_the_batch_reader(client, tmp_path, results_worker,
     out = _seed_run(tmp_path, zones=(ONE_VALUE_AI, AI_MANY))
     _with_record(out, {"choice": "local", "offline": ["Name"], "ai": [], "skipped": [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]})
     run = _open(client, out)
-    response = _start(client, run, engine="ai", again=True)
+    response = _start(client, run, engine="template", again=True)
     assert response.status_code == 200, response.text
     assert _finish(client, response.json()["id"])["state"] == "done"
-    assert _engine_of(results_worker[-1]) == "gemini"
+    assert _engine_of(results_worker[-1]) == "template"
     record = _run_json(out)["handwriting"]
-    assert record["choice"] == "ai" and record["skipped"] == [] and record["ai"] == ["Name", "Contact details"]
+    assert record["choice"] == "template" and record["engine"] == "template" and record["skipped"] == [] and record["ai"] == ["Name", "Contact details"]
     block = _summary(client, run)["handwriting"]
-    assert block["reader"] == "ai" and block["engines"] == ["gemini"]
-    # Retry and Continue now use AI, without being told.
+    assert block["reader"] == "template" and block["engines"] == ["gemini"]
+    # Retry and Continue now read the boxes set to AI with AI, without being told.
     response = _start(client, run)
     assert _finish(client, response.json()["id"])["state"] == "done"
-    assert _engine_of(results_worker[-1]) == "gemini"
+    assert _engine_of(results_worker[-1]) == "template"
 
 
 def test_a_failed_read_again_with_ai_keeps_the_batch_reader(client, tmp_path, monkeypatch):
@@ -570,12 +711,12 @@ def test_a_failed_read_again_with_ai_keeps_the_batch_reader(client, tmp_path, mo
     out = _seed_run(tmp_path, zones=(ONE_VALUE_AI,))
     _with_record(out, {"choice": "local", "offline": ["Name"], "ai": [], "skipped": []})
     run = _open(client, out)
-    response = _start(client, run, engine="ai", again=True)
+    response = _start(client, run, engine="template", again=True)
     assert _finish(client, response.json()["id"])["state"] == "error"
     assert _run_json(out)["handwriting"]["choice"] == "local"
-    response = _start(client, run, engine="ai")
+    response = _start(client, run, engine="template")
     assert _finish(client, response.json()["id"])["state"] == "error"
-    assert _run_json(out)["handwriting"]["choice"] == "ai"
+    assert _run_json(out)["handwriting"]["choice"] == "template"
 
 
 # ------------------------------------------------------------- test on samples
@@ -627,9 +768,9 @@ def test_sample_test_reads_offline_by_default_and_never_calls_ai(fake_ai):
 
 
 def test_sample_test_with_ai_reads_once_per_sheet_and_reuses_the_answers(fake_ai):
-    result = _sample_test("ai", "test-not-a-real-key-0000")
+    result = _sample_test("template", "test-not-a-real-key-0000")
     info = result["handwriting"]
-    assert info["reader"] == "ai" and info["ai"] == ["Contact details"] and info["failed"] == 0 and not info["noKey"]
+    assert info["reader"] == "template" and info["ai"] == ["Contact details"] and info["failed"] == 0 and not info["noKey"]
     for sheet in result["sheets"]:
         assert sheet["values"]["Mobile_No"] == "AI-Mobile_No"
         assert any(item["code"] == "icr_low" and item["col"] == "Parent_Name" for item in sheet["issues"])
@@ -638,18 +779,37 @@ def test_sample_test_with_ai_reads_once_per_sheet_and_reuses_the_answers(fake_ai
     assert fake_ai == [1, 1]  # a re-test (a calibration change) pays nothing
 
 
-def test_sample_test_with_ai_but_no_key_reads_nothing(fake_ai):
-    result = _sample_test("ai", "")
-    assert result["handwriting"]["noKey"] is True and result["handwriting"]["ai"] == []
+@pytest.mark.parametrize("choice", ["template", "ai"])
+def test_sample_test_without_a_key_reads_as_a_run_without_a_key(fake_ai, choice):
+    """As set in the template, no key: the boxes set to AI are read offline, or left blank when they hold several values."""
+    info = _sample_test(choice, "")["handwriting"]
+    assert info["reader"] == "template" and info["noKey"] is True and info["ai"] == [] and info["skipped"] == ["Contact details"]
     assert fake_ai == []
+
+
+def test_sample_test_reads_a_box_set_offline_offline_with_a_key(fake_ai):
+    """The owner's case on samples: the box set to Offline is read offline; only the boxes set to AI go to AI."""
+    from src.generic.review import test_template_on_sheets
+
+    document = _silverzone()
+    document["crator"]["zones"] = [zone for zone in document["crator"]["zones"] if zone["kind"] != "handwriting"] + [json.loads(json.dumps(zone)) for zone in MIXED]
+    result = test_template_on_sheets(document, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="template", api_key="test-not-a-real-key-0000")
+    info = result["handwriting"]
+    assert info["offline"] == ["Name"] and info["ai"] == ["Class", "Contact details"] and not info["noKey"]
+    assert fake_ai == [2, 2]  # one request per sheet with the two boxes set to AI, never the box set to Offline
+    assert all(sheet["values"].get("Name") != "AI-Name" for sheet in result["sheets"])
+    local = test_template_on_sheets(document, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="local", api_key="test-not-a-real-key-0000")["handwriting"]
+    assert local["offline"] == ["Name", "Class"] and local["aiReadOffline"] == ["Class"] and local["skipped"] == ["Contact details"]
+    assert fake_ai == [2, 2]  # Offline only: no AI
 
 
 def test_sample_test_api_takes_the_choice(client, fake_ai, no_ai_key):
     body = {"templateId": "silverzone-olympiad", "paths": [str(path) for path in SAMPLES], "imageWidth": 200}
     plain = client.post("/api/templates/test", json=body, headers=ORIGIN).json()
     assert plain["handwriting"]["reader"] == "local" and plain["handwriting"]["skipped"] == ["Contact details"]
-    asked = client.post("/api/templates/test", json={**body, "handwritingEngine": "ai"}, headers=ORIGIN).json()
-    assert asked["handwriting"]["noKey"] is True
+    for choice in ("template", "ai"):
+        asked = client.post("/api/templates/test", json={**body, "handwritingEngine": choice}, headers=ORIGIN).json()
+        assert asked["handwriting"]["noKey"] is True and asked["handwriting"]["reader"] == "template"
     assert client.post("/api/templates/test", json={**body, "handwritingEngine": "cloud"}, headers=ORIGIN).status_code == 400
     assert fake_ai == []
 
@@ -679,7 +839,7 @@ def test_a_read_with_ai_that_reads_nothing_keeps_the_batch_reader(client, tmp_pa
     out = _seed_run(tmp_path, zones=(ONE_VALUE_AI, AI_MANY))
     _with_record(out, {"choice": "local", "offline": ["Name"], "ai": [], "skipped": [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No"]}]})
     run = _open(client, out)
-    response = _start(client, run, engine="ai", again=True)
+    response = _start(client, run, engine="template", again=True)
     assert _finish(client, response.json()["id"])["state"] == "done"
     assert _run_json(out)["handwriting"]["choice"] == "local"
     assert _summary(client, run)["handwriting"]["reader"] == "local"

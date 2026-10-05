@@ -3,7 +3,7 @@ id: settings
 title: Settings
 icon: Gear
 summary: Theme, processing defaults (result files, handwriting, processing performance), setting up AI for handwriting (optional), the templates folder, updates, and where preferences are kept.
-keywords: [settings, preferences, options, configuration, theme, dark mode, defaults, workers, processing performance, handwriting, offline, templates folder, update]
+keywords: [settings, preferences, options, configuration, theme, dark mode, defaults, workers, processing performance, handwriting, as set in the template, offline only, offline, templates folder, update]
 ---
 
 ## What Settings are for {#settings-overview}
@@ -16,7 +16,7 @@ keywords: [settings, preferences, options, configuration, theme, dark mode, defa
 | Panel | What it sets |
 |---|---|
 | **Appearance** | Light or dark theme. |
-| **Processing defaults** | Result files, **Handwriting** (**Offline**, **AI** or **Off**) and **Processing performance**. |
+| **Processing defaults** | Result files, **Handwriting** (**As set in the template**, **Offline only** or **Off**) and **Processing performance**. |
 | **AI handwriting (optional)** | Whether AI is set up for reading handwriting, how to add the key, and (once it is set up) **AI requests at once**. |
 | **Templates** | Where your templates are saved, with **Open folder**. |
 
@@ -46,12 +46,13 @@ These are the same settings as the Output panel of the [Process screen](guide:pr
 See [Result files](guide:process-formats) for what each file contains.
 
 ### Handwriting {#settings-handwriting}
-<!-- keywords: handwriting default, offline, ai, off, read handwriting -->
+<!-- keywords: handwriting default, as set in the template, offline only, offline, ai, off, read handwriting, per box -->
 
-How handwriting boxes are read when a template has them: **Offline** (the default), **AI** or **Off**. It is the same choice as **Handwriting** on the Process screen; see [Handwriting: Offline, AI or Off](guide:process-handwriting) for what each does.
+How handwriting boxes are read when a template has them: **As set in the template** (the default), **Offline only** or **Off**. Each box is read the way it is set in the template; Offline only stops a run from using AI. It is the same choice as **Handwriting** on the Process screen; see [Handwriting: As set in the template, Offline only or Off](guide:process-handwriting) for what each does with the boxes set to Offline and the boxes set to AI.
 
-- **AI** is listed only once AI is set up (see [Set up AI (optional)](guide:settings-gemini)). Until then the help line says "For templates with handwriting boxes, as on the Process screen. AI is offered once it is set up below."
-- If AI was chosen and the key is removed later, handwriting is read **Offline** until AI is set up again.
+- The help line says "For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI." Until AI is set up it adds "Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values."
+- All three choices are always listed here, because they apply to every template (the Process screen shows only **As set in the template** and **Off** for a template with no box set to AI, where the first two read the same).
+- The choice stays as it is when the AI key is removed or added later: with **As set in the template**, the boxes set to AI are read offline until AI is set up again, and with AI from then on.
 
 ### Processing performance {#settings-workers}
 <!-- keywords: workers, threads, CPU, logical processors, speed, cores, balanced, maximum, custom, processing performance -->
@@ -70,12 +71,12 @@ How many sheets are read at the same time (workers):
 ### Use defaults for processing {#settings-processing-defaults}
 <!-- keywords: use defaults, reset processing -->
 
-**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **Offline** and **Processing performance** to **Balanced**, with **Undo**.
+**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **As set in the template** and **Processing performance** to **Balanced**, with **Undo**.
 
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->
 
-CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for handwriting boxes, **AI**, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key.
+CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for the handwriting boxes set to **AI** in the template, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key. A box set to Offline is never sent to AI.
 
 What AI adds:
 
@@ -86,7 +87,7 @@ Bubbles, barcodes, QR codes, ICR boxes and image crops are always read on this c
 
 The **AI handwriting (optional)** panel shows where you are:
 
-- **Not set up**: "Handwriting is read offline on this computer. Add an AI key to read handwriting with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's handwriting boxes are then sent to Google Gemini." Below it, how to add the key on this computer (see below).
+- **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, how to add the key on this computer (see below).
 - **Set up**: a green **AI is set up** badge with "Google Gemini, model gemini-3.1-flash-lite", **AI requests at once**, how the key is kept on this computer, and "Key from: ..." (where the key was found).
 
 ![The AI handwriting panel before AI is set up: what AI does, and the key file to add the key to (Windows)](shot:settings-gemini)
@@ -98,9 +99,9 @@ The **AI handwriting (optional)** panel shows where you are:
 
 Nothing changes for bubbles, codes and ICR boxes. For handwriting:
 
-- The Process screen offers **Offline** and **Off** only (no **AI**).
-- Every handwriting box that holds one value is read offline.
-- A box that holds several values is left blank, and the Process screen says so, naming it ("“Contact details” holds several values and can only be read with AI; it is left blank."). If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
+- The Process screen offers the same choices, and a run never fails for lack of a key: with **As set in the template**, the line under the choice says so, for example "AI is not set up, so the boxes set to AI are read offline. Set up AI in Settings to read them with AI."
+- Every handwriting box that holds one value is read offline, boxes set to AI too.
+- A box set to AI that holds several values is left blank, and the Process screen names it, for example "AI is not set up: boxes set to AI that hold one value are read offline, and “Contact details” (several values) stays blank." If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
 
 ### Get a key {#settings-ai-key}
 <!-- keywords: get key, create key, google ai studio, api key, google account -->
@@ -128,7 +129,7 @@ On a Mac the panel has a key box:
 1. Paste the key into **Add key** (or **Replace key** once AI is set up). The box hides what you paste. Help: "A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key."
 2. Click **Save** (available once at least 16 characters are entered). "AI key saved securely" confirms it and the panel shows **AI is set up**. A key with spaces, or shorter than 16 or longer than 512 characters, is refused: "Enter a valid Gemini API key."
 
-**Remove stored key** (shown when the key comes from the Keychain) asks first: "Remove the stored AI key?" "Handwriting is then read offline on this computer until a key is added again." Click **Remove key** to confirm.
+**Remove stored key** (shown when the key comes from the Keychain) asks first: "Remove the stored AI key?" "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again." Click **Remove key** to confirm.
 
 ### Where the key is stored {#settings-gemini-storage}
 <!-- keywords: key storage, where is the key, gemini_config.json, keychain, credential manager, environment variable, GEMINI_API_KEY -->
@@ -150,19 +151,19 @@ Shown once AI is set up: how many sheets' handwriting is sent to AI at the same 
 
 - Higher values finish AI reading sooner on a good connection. If many sheets fail to read with AI, or your connection is slow, lower it.
 - It does not slow down bubble reading: AI requests mostly wait on the network.
-- It is used during processing with **AI** chosen, and when the Results screen reads handwriting with AI.
+- It is used while processing reads the boxes set to AI with AI, and when the Results screen reads handwriting with AI.
 - **Use defaults** at the top right of the panel ("Puts the AI settings back to their default values.") sets it back to 8, with **Undo**.
 
 ### What is sent, and what it costs {#settings-gemini-cost}
 <!-- keywords: cost, price, billing, paid, privacy, what is sent, data sent to Google, how much, one request per sheet -->
 
-- **What is sent**: for each sheet, only the images of its handwriting boxes, cut from the scan. Never the whole page, the answers or the other fields. They go to Google over the internet, under Google's terms for the Gemini API.
-- **When**: only when handwriting is read with AI: processing with **Handwriting** set to **AI**, **Test on samples** while **AI** is chosen there (one request per sample sheet; testing the same sheets again reuses the answers), or reading handwriting with AI on the Results screen (**Read with AI**, **Read handwriting again with AI…**, and Retry or Continue for a batch read with AI). **Offline** and **Off** never send anything.
-- **Cost**: one request per sheet that has handwriting (all of a sheet's boxes go in one request). Requests are counted against the Google account that owns the key, at Google's prices (check your Google AI Studio or Google Cloud account for the current prices and any free allowance). CRATOR itself charges nothing.
-- **Reading again costs again**: **Read handwriting again with AI…** (in the Results menu) and **Read with AI** read every sheet again, which means a new request for every sheet. **Retry handwriting (n)** reads only the sheets that failed, and **Continue reading handwriting (n left)** only the sheets not read yet.
+- **What is sent**: for each sheet, only the images of its handwriting boxes set to AI, cut from the scan. Never the whole page, the answers or the other fields. They go to Google over the internet, under Google's terms for the Gemini API.
+- **When**: only when a box set to AI is read with AI: processing with **Handwriting** set to **As set in the template**, **Test on samples** with that choice (one request per sample sheet; testing the same sheets again reuses the answers), or reading on the Results screen (**Read with AI**, **Read the boxes set to AI with AI…**, and Retry or Continue for a batch read that way). Boxes set to Offline, **Offline only** and **Off** never send anything.
+- **Cost**: one request per sheet that has boxes set to AI (all of a sheet's boxes set to AI go in one request). Requests are counted against the Google account that owns the key, at Google's prices (check your Google AI Studio or Google Cloud account for the current prices and any free allowance). CRATOR itself charges nothing.
+- **Reading again costs again**: **Read the boxes set to AI with AI…** (in the Results menu) and **Read with AI** read every sheet again, which means a new request for every sheet. **Retry handwriting (n)** reads only the sheets that failed, and **Continue reading handwriting (n left)** only the sheets not read yet.
 
 > [!TIP]
-> To keep costs down, process with **Offline** (or **Off**), review the batch, and read handwriting with AI only for batches or boxes where the offline reading is not good enough.
+> To keep costs down, process with **Offline only** (or **Off**), review the batch, and read the boxes set to AI with AI only for batches where the offline reading is not good enough.
 
 ### When the key does not work {#settings-ai-key-problems}
 <!-- keywords: key not working, no key, key not saved, environment variable wins, http 429, quota, ai fails -->

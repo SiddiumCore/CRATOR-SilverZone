@@ -22,8 +22,8 @@ cd web; npx tsc --noEmit -p .; npm run build; cd ..   # type check + production 
 node tools/guide/check_content.mjs              # when Guide chapters or screenshots changed
 ```
 
-- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 4,
-  5 October 2026): 780 collected = 777 passed + 1 skip (directory symlinks unavailable
+- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 5,
+  6 October 2026): 856 collected = 853 passed + 1 skip (directory symlinks unavailable
   to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
   bracket "[A]" bubbles, sample1 markers outside the search band). It covers
   real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and
@@ -62,7 +62,9 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
     4,196 / 4,919 / 4,923); round 4 (5 October 2026): 4,528 / 5,389 / 5,436
     (whole command 4,265 / 5,013 / 5,052); with the two ICR combs added (mobile, 10
     boxes, Every box filled; date, 8 boxes, DD MM YYYY): 5,099 with 18 and 5,171
-    with 24.
+    with 24; round 5 (6 October 2026, two digit models and the class reader):
+    5,456 with 24 without ICR zones, 5,084 with the three ICR_TEST zones (mobile,
+    class, date).
   - checked sheets (Evaluate): `python tools/bench_checked.py --students 400
     --dpi 300` builds a synthetic batch in a temporary folder and grades it in the
     agent's spawned grading process with "Checked sheets (images)" on (27 drawing

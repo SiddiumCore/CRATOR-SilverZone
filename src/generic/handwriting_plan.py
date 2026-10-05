@@ -1,22 +1,27 @@
-"""Which reader reads each handwriting zone of a run: offline, AI or the template's own choice.
+"""Which reader reads each handwriting zone of a run: each box's own engine, or offline only.
 
-The Process screen offers one choice per run (``Offline | AI | Off``); the
-template is never edited. This module turns that choice into the zones each
-reader gets (standard library only, so the agent and the template library can
-use it without loading the readers):
+Each handwriting box is read the way it is set in the template (the side panel
+of the drawer and the designer: Offline or AI). The Process screen offers one
+choice per run, and the template is never edited. This module turns that
+choice into the zones each reader gets (standard library only, so the agent
+and the template library can use it without loading the readers).
 
-* ``local`` (Offline): every zone the offline reader can read. Zones set to
-  "local" as they are, and zones set to "gemini" that hold ONE value (read as
-  one box with text kind "text"). A zone that holds several values in one box
-  (for example a contact band with Parent_Name, Mobile_No and Email) has no
-  box per value, so the offline reader cannot split it: it is skipped and its
-  columns stay blank.
-* ``gemini`` (AI): every zone is read with AI, offline zones too (their values
-  become the request's keys; a value's text kind becomes its hint).
-* ``template``: each zone uses the engine set in the template (what runs did
-  before the choice existed, and what API callers without the choice get).
+Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 
-``ai`` is accepted for ``gemini`` (the word the UI and the API use).
+* ``template`` (As set in the template, the default): boxes set to Offline are
+  read offline and boxes set to AI with AI. Without an AI key the run reads
+  offline instead (``local`` below): a run never fails for lack of a key.
+* ``local`` (Offline only): no AI this run. Boxes set to Offline as they are,
+  and boxes set to AI that hold ONE value (read as one box with text kind
+  "text"). A box set to AI that holds several values (for example a contact
+  band with Parent_Name, Mobile_No and Email) has no box per value, so the
+  offline reader cannot split it: it is skipped and its columns stay blank.
+* ``off``: nothing is read.
+
+``ai`` (the choice before round 5, which read every box with AI) is read as
+``template``: no caller can make the run read a box set to Offline with AI.
+
+Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above.
 """
 
 from __future__ import annotations
@@ -27,20 +32,15 @@ import os
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # The run choice as the Process screen and POST /session/{id}/run send it.
-RUN_CHOICES = ("local", "ai", "off")
+RUN_CHOICES = ("template", "local", "off")
 # The engines the handwriting worker accepts (main.py --hwEngine).
-WORKER_ENGINES = ("template", "local", "gemini")
-
-# A value's offline text kind, told to the AI reader as a hint when the value has none.
-_KIND_HINTS = {
-    "digits": "digits only",
-    "email": "an e-mail address",
-    "name": "a person's name",
-    "alnum": "letters and digits only",
-}
+WORKER_ENGINES = ("template", "local")
+# Older callers: "ai" (and the worker's former "gemini") meant every box with AI;
+# both now read each box as the template sets it.
+_AS_TEMPLATE = ("ai", "gemini")
 
 
 def handwriting_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -51,9 +51,18 @@ def zone_engine(zone: Dict[str, Any]) -> str:
     return "local" if zone.get("engine") == "local" else "gemini"
 
 
+def zone_name(zone: Dict[str, Any]) -> str:
+    return str(zone.get("name") or zone.get("id") or "")
+
+
 def zone_values(zone: Dict[str, Any]) -> List[str]:
     outputs = zone.get("outputs") or [{"name": zone.get("name", "")}]
     return [str(output.get("name") if isinstance(output, dict) else output) for output in outputs]
+
+
+def ai_boxes(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The handwriting boxes set to AI in the template."""
+    return [zone for zone in handwriting_zones(meta) if zone_engine(zone) == "gemini"]
 
 
 def readable_offline(zone: Dict[str, Any]) -> bool:
@@ -75,39 +84,23 @@ def as_offline_zone(zone: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
-def _union(rects: Sequence[Sequence[float]]) -> List[int]:
-    x0 = min(rect[0] for rect in rects)
-    y0 = min(rect[1] for rect in rects)
-    x1 = max(rect[0] + rect[2] for rect in rects)
-    y1 = max(rect[1] + rect[3] for rect in rects)
-    return [round(x0), round(y0), round(x1 - x0), round(y1 - y0)]
-
-
-def as_ai_zone(zone: Dict[str, Any]) -> Dict[str, Any]:
-    """The zone as the AI reader reads it: one image (covering every value's box) and one key per value."""
-    if zone_engine(zone) == "gemini":
-        return copy.deepcopy(zone)
-    result = copy.deepcopy(zone)
-    zone_kind = zone.get("charset") or "text"
-    rects = [zone["rect"]] + [output["rect"] for output in zone.get("outputs") or [] if output.get("rect")]
-    result["rect"] = _union(rects)
-    outputs = []
-    for output in zone.get("outputs") or [{"name": zone.get("name", "")}]:
-        hint = str(output.get("hint") or "") or _KIND_HINTS.get(output.get("charset") or zone_kind, "")
-        outputs.append({"name": output["name"], "hint": hint})
-    result["engine"] = "gemini"
-    result["outputs"] = outputs
-    result.pop("charset", None)
-    return result
+def normalize_choice(choice: Optional[str]) -> str:
+    """``template`` / ``local`` / ``off`` (``ai`` means template); anything else is an error."""
+    value = str(choice or "").strip().lower()
+    if value in _AS_TEMPLATE:
+        value = "template"
+    if value not in RUN_CHOICES:
+        raise ValueError(f"Unknown handwriting choice '{choice}': use template, local or off")
+    return value
 
 
 def normalize_engine(engine: Optional[str]) -> str:
-    """``template`` / ``local`` / ``gemini`` (``ai`` means gemini); anything else is an error."""
+    """``template`` / ``local`` (``ai`` and ``gemini`` mean template); anything else is an error."""
     value = str(engine or "template").strip().lower()
-    if value == "ai":
-        value = "gemini"
+    if value in _AS_TEMPLATE:
+        value = "template"
     if value not in WORKER_ENGINES:
-        raise ValueError(f"Unknown handwriting engine '{engine}': use template, local or gemini")
+        raise ValueError(f"Unknown handwriting engine '{engine}': use template or local")
     return value
 
 
@@ -115,34 +108,39 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     """``(ai_zones, offline_zones, skipped_zones)`` for one reading.
 
     ``meta`` is a normalised ``crator`` block (``compile_template``); the
-    returned zones are copies, ready for the readers. Skipped zones are the
-    template's own (unchanged) zones that this engine cannot read.
+    returned zones are copies, ready for the readers. ``template``: each box
+    with its own engine. ``local``: every box the offline reader can read;
+    skipped zones are the template's own (unchanged) zones it cannot read.
+    A box set to Offline is never read with AI.
     """
     engine = normalize_engine(engine)
     ai: List[Dict[str, Any]] = []
     offline: List[Dict[str, Any]] = []
     skipped: List[Dict[str, Any]] = []
     for zone in handwriting_zones(meta):
-        if engine == "gemini":
-            ai.append(as_ai_zone(zone))
-        elif engine == "local":
-            if readable_offline(zone):
-                offline.append(as_offline_zone(zone))
-            else:
-                skipped.append(copy.deepcopy(zone))
-        elif zone_engine(zone) == "local":
+        if zone_engine(zone) == "local":
             offline.append(copy.deepcopy(zone))
-        else:
+        elif engine == "template":
             ai.append(copy.deepcopy(zone))
+        elif readable_offline(zone):
+            offline.append(as_offline_zone(zone))
+        else:
+            skipped.append(copy.deepcopy(zone))
     return ai, offline, skipped
 
 
-def worker_engine(choice: Optional[str]) -> Optional[str]:
-    """The worker engine for a run choice (``None`` for ``off``: nothing is read)."""
-    value = str(choice or "").strip().lower()
-    if value not in RUN_CHOICES:
-        raise ValueError(f"Unknown handwriting choice '{choice}': use local, ai or off")
-    return {"local": "local", "ai": "gemini", "off": None}[value]
+def worker_engine(choice: Optional[str], ai_ready: bool) -> Optional[str]:
+    """The worker engine for a run choice (``None`` for ``off``: nothing is read).
+
+    ``ai_ready``: an AI key is set up. Without one, ``template`` reads offline
+    (boxes set to AI that hold one value offline, the others left blank).
+    """
+    value = normalize_choice(choice)
+    if value == "off":
+        return None
+    if value == "template" and ai_ready:
+        return "template"
+    return "local"
 
 
 def readers_summary(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
@@ -156,48 +154,81 @@ def readers_summary(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     return {
         "zones": len(zones),
         "offline": len(zones) - len(ai_only),
-        "aiOnly": [{"name": str(zone.get("name") or zone.get("id") or ""), "values": zone_values(zone)} for zone in ai_only],
+        "aiOnly": [{"name": zone_name(zone), "values": zone_values(zone)} for zone in ai_only],
     }
 
 
-def run_record(meta: Optional[Dict[str, Any]], choice: str) -> Dict[str, Any]:
-    """The handwriting part of a run summary: which reader ran and what it left blank.
+def run_record(meta: Optional[Dict[str, Any]], choice: str, engine: Optional[str] = None) -> Dict[str, Any]:
+    """The handwriting part of a run summary: what was chosen and what each reader read.
 
-    ``choice``: ``local``, ``ai``, ``off`` or ``template`` (an API caller
-    that did not choose). ``offline`` / ``ai`` list the zones each reader read,
-    ``skipped`` the zones left blank because the chosen reader cannot read them.
+    ``choice``: ``template``, ``local`` or ``off`` (``ai`` is read as template).
+    ``engine``: the worker engine that ran (``worker_engine``; by default
+    ``template`` for template). ``offline`` / ``ai`` list the zones each
+    reader read, ``skipped`` the zones left blank because only AI can read
+    them, ``aiReadOffline`` the boxes set to AI that were read offline.
+    ``noKey``: the choice was template but no AI key was set up, so the boxes
+    set to AI were read offline or left blank.
     """
+    choice = normalize_choice(choice)
     if choice == "off":
-        return {"choice": "off", "offline": [], "ai": [], "skipped": []}
-    engine = "template" if choice == "template" else worker_engine(choice)
+        return {"choice": "off", "engine": None, "offline": [], "ai": [], "skipped": [], "aiReadOffline": []}
+    engine = normalize_engine(engine or choice)
     ai, offline, skipped = plan_zones(meta, engine)
-
-    def names(items: List[Dict[str, Any]]) -> List[str]:
-        return [str(zone.get("name") or zone.get("id") or "") for zone in items]
-
-    return {
+    set_to_ai = {zone_name(zone) for zone in ai_boxes(meta)}
+    record: Dict[str, Any] = {
         "choice": choice,
-        "offline": names(offline),
-        "ai": names(ai),
-        "skipped": [{"name": str(zone.get("name") or zone.get("id") or ""), "values": zone_values(zone)} for zone in skipped],
+        "engine": engine,
+        "offline": [zone_name(zone) for zone in offline],
+        "ai": [zone_name(zone) for zone in ai],
+        "skipped": [{"name": zone_name(zone), "values": zone_values(zone)} for zone in skipped],
+        "aiReadOffline": [zone_name(zone) for zone in offline if zone_name(zone) in set_to_ai],
     }
+    if choice == "template" and engine == "local" and set_to_ai:
+        record["noKey"] = True
+    return record
+
+
+def _quoted(names: List[str]) -> str:
+    return ", ".join(f"\u201c{name}\u201d" for name in names)
+
+
+def run_note(record: Optional[Dict[str, Any]]) -> str:
+    """One plain sentence on the boxes a run did not read as the template sets them ("" when it did)."""
+    if not isinstance(record, dict):
+        return ""
+    skipped = [str(item.get("name") or "") for item in record.get("skipped") or [] if isinstance(item, dict)]
+    if record.get("noKey"):
+        clauses = []
+        read_offline = [str(name) for name in record.get("aiReadOffline") or []]
+        if read_offline:
+            clauses.append(f"{_quoted(read_offline)} {'was' if len(read_offline) == 1 else 'were'} read offline")
+        if skipped:
+            hold = "it holds" if len(skipped) == 1 else "they hold"
+            clauses.append(f"{_quoted(skipped)} {'was' if len(skipped) == 1 else 'were'} left blank ({hold} several values, which only AI can read)")
+        return f"AI is not set up on this computer, so {' and '.join(clauses)}." if clauses else ""
+    if len(skipped) == 1:
+        return f"The handwriting box {_quoted(skipped)} was left blank: it holds several values, which only AI can read."
+    if skipped:
+        return f"{len(skipped)} handwriting boxes ({_quoted(skipped)}) were left blank: they hold several values, which only AI can read."
+    return ""
 
 
 def recorded_engine(summary: Optional[Dict[str, Any]]) -> str:
     """The worker engine a later reading of a finished run uses when the caller does not choose.
 
-    Offline first, and AI only when it was chosen: a run read with AI keeps AI
-    (Retry and Continue finish the same reading); a run read offline, or
-    processed with handwriting off, reads offline, even when that reads
-    nothing (boxes that hold several values need an explicit AI choice, never
-    a silent paid fallback). Runs from before the choice existed, and API
-    callers that did not choose, read as the template says (as they always did).
+    The reader that ran: a run read as the template sets it keeps that
+    (Retry and Continue finish the same reading); a run read offline (Offline
+    only, Off, or As set in the template without an AI key) reads offline,
+    even when that reads nothing (AI needs an explicit choice, never a silent
+    paid fallback). Runs from before the choice existed, API callers that did
+    not choose, and runs read with the former "AI" choice read as the template
+    says.
     """
     record = (summary or {}).get("handwriting") if isinstance(summary, dict) else None
     choice = record.get("choice") if isinstance(record, dict) else None
-    if choice == "ai":
-        return "gemini"
     if choice in ("local", "off"):
+        return "local"
+    if choice == "template" and record.get("engine") == "local":
         return "local"
     return "template"
 

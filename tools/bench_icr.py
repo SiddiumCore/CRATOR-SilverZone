@@ -283,10 +283,10 @@ def read(reader: icr.BoxedIcr, gray: np.ndarray, p2o: np.ndarray, rect: Sequence
     cells, _, layout = icr.extract_glyphs(crop, boxes, nominal)
     present = [g is not None for g in cells]
     batch = [g for g in cells if g is not None]
-    probs = reader.classify(batch, "digits") if batch else None
-    plain = icr.compose_result(probs, present, "digits")
+    probs, disagree = reader.classify_votes(batch, "digits") if batch else (None, None)
+    plain = icr.compose_result(probs, present, "digits", None, disagree)
     old_flag = bool(any(c["p"] < 0.90 for c in plain["chars"]))  # the rule before review reasons
-    return old_flag, plain, layout.found == boxes, probs, present
+    return old_flag, plain, layout.found == boxes, (probs, disagree), present
 
 
 def bench(sources: Sequence[str], sheets: int, seed: int) -> Dict[Tuple[str, str], Dict[str, Any]]:
@@ -301,8 +301,8 @@ def bench(sources: Sequence[str], sheets: int, seed: int) -> Dict[Tuple[str, str
                 writer = random_writer(rng, glyphs)
                 value = random_value(comb, rng)
                 gray, p2o, rect = render_comb(value, layout, rng, glyphs, writer)
-                old_flag, plain, located, probs, present = read(reader, gray, p2o, rect, layout["boxes"])
-                formatted = icr.compose_result(probs, present, "digits", FORMATS[comb])
+                old_flag, plain, located, (probs, disagree), present = read(reader, gray, p2o, rect, layout["boxes"])
+                formatted = icr.compose_result(probs, present, "digits", FORMATS[comb], disagree)
                 st = stats.setdefault((comb, source), {"n": 0, "ok": 0, "chars": 0, "chars_ok": 0, "located": 0,
                                                       "flag": {"old": [0, 0, 0], "new": [0, 0, 0], "new + format": [0, 0, 0]}})
                 ok = plain["v"] == value

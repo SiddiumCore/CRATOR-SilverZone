@@ -1031,9 +1031,9 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 					help={
 						engine === "gemini"
 							? ai.configured
-								? "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
+								? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
 								: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
-							: undefined
+							: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
 					}
 				>
 					<Segmented
@@ -1041,12 +1041,12 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 						value={engine}
 						onChange={(next) => onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next })}
 						options={[
-							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, and nothing leaves this computer. Kind of text limits what the reader may return." },
+							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. Kind of text limits what the reader may return." },
 							{
 								value: "gemini",
 								label: "AI (most accurate)",
 								tip: "AI (most accurate)",
-								tipDesc: "Best on messy writing. Read with AI when AI is chosen on the Process screen.",
+								tipDesc: "Best on messy writing. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen.",
 								disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
 							},
 						]}

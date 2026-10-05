@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { EvalItem, EvalSection } from "../api/evaluate";
-import { num, questionLabel } from "./model";
+import { num, questionLabel, sharePct } from "./model";
 
 /** Score distribution: bars per histogram bin, with mean/median markers and a hover readout. */
 export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edges: number[]; counts: number[]; mean?: number | null; median?: number | null; unit?: string }) {
@@ -16,6 +16,11 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 	const y = (value: number) => height - pad.b - (value / max) * (height - pad.t - pad.b);
 	const ticks = niceTicks(0, max, 4);
 	const labelEvery = Math.max(1, Math.ceil(edges.length / 9));
+	// Whole-mark totals get one bar per mark (edges at k ± 0.5), and a single total one bar around it:
+	// label each bar's mark under its centre. Edges are never rounded for a label (2.5 read "3",
+	// -0.5 read "-1": labels one bar off).
+	const single = edges.length === 2 && Math.abs(edges[1] - edges[0] - 1) < 1e-6;
+	const perMark = single || (edges.length > 1 && edges.every((edge, index) => Math.abs(Math.abs(edge - Math.round(edge)) - 0.5) < 1e-6 && (index === 0 || Math.abs(edge - edges[index - 1] - 1) < 1e-6)));
 	const showMedian = median !== null && median !== undefined && Math.abs(median - (mean ?? 0)) > (hi - lo) * 0.04;
 	// Each label points away from the other marker (the median's label sits on the lower row, so it must
 	// never reach across the mean line, which runs from the top); at the plot's edge a label turns inward.
@@ -50,13 +55,21 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 						</g>
 					);
 				})}
-				{edges.map((edge, index) =>
-					index % labelEvery === 0 ? (
-						<text key={index} x={x(edge)} y={height - pad.b + 16} className="chart-axis" textAnchor="middle">
-							{num(edge, 0)}
-						</text>
-					) : null,
-				)}
+				{perMark
+					? counts.map((_count, index) =>
+							index % labelEvery === 0 ? (
+								<text key={index} x={x((edges[index] + edges[index + 1]) / 2)} y={height - pad.b + 16} className="chart-axis" textAnchor="middle">
+									{num((edges[index] + edges[index + 1]) / 2, 3)}
+								</text>
+							) : null,
+						)
+					: edges.map((edge, index) =>
+							index % labelEvery === 0 ? (
+								<text key={index} x={x(edge)} y={height - pad.b + 16} className="chart-axis" textAnchor="middle">
+									{num(edge, 3)}
+								</text>
+							) : null,
+						)}
 				{mean !== null && mean !== undefined && (
 					<g>
 						<line x1={x(mean)} x2={x(mean)} y1={4} y2={height - pad.b} className="chart-marker mean" />
@@ -77,7 +90,8 @@ export function Histogram({ edges, counts, mean, median, unit = "marks" }: { edg
 			<div className="chart-readout small muted" aria-live="polite">
 				{hover !== null ? (
 					<>
-						<strong className="num">{counts[hover]}</strong> {counts[hover] === 1 ? "student" : "students"} scored {num(edges[hover], 1)} to {num(edges[hover + 1], 1)} {unit}
+						<strong className="num">{counts[hover]}</strong> {counts[hover] === 1 ? "student" : "students"} scored{" "}
+						{perMark ? num((edges[hover] + edges[hover + 1]) / 2, 3) : `${num(edges[hover], 3)} to ${num(edges[hover + 1], 3)}`} {unit}
 					</>
 				) : (
 					<>Hover a bar to see how many students fall in that range.</>
@@ -102,7 +116,7 @@ export function HBars({ items, total }: { items: Array<{ label: string; value: n
 					</span>
 					<span className="hbar-value num">
 						{item.value}
-						<span className="muted"> · {total ? Math.round((item.value / total) * 100) : 0}%</span>
+						<span className="muted"> · {sharePct(total ? (item.value / total) * 100 : 0, 0)}</span>
 					</span>
 				</div>
 			))}
@@ -122,7 +136,7 @@ export function SectionBars({ sections }: { sections: EvalSection[] }) {
 						<div className="row between">
 							<span className="small strong truncate">{section.name}</span>
 							<span className="small num muted">
-								avg {num(section.mean)} / {num(section.maxMarks, 0)} · <strong className="text">{num(section.meanPercent, 0)}%</strong>
+								avg {num(section.mean)} / {num(section.maxMarks, 2)} · <strong className="text">{num(section.meanPercent, 1)}%</strong>
 							</span>
 						</div>
 						<div className="section-track" title={box ? `Middle half of students: ${num(box.q1, 0)}% to ${num(box.q3, 0)}%` : undefined}>

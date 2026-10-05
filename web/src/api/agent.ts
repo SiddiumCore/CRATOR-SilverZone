@@ -8,17 +8,30 @@ export async function createSession(): Promise<string> {
 	return j.sessionId as string;
 }
 
-/** How a run reads handwriting (Process screen): offline on this computer, with AI, or not at all. */
-export type HandwritingChoice = "local" | "ai" | "off";
+/**
+ * How a run reads handwriting (Process screen). Each box is read the way it is set in the
+ * template; Offline only stops a run from using AI.
+ * - "template" (As set in the template): boxes set to Offline offline, boxes set to AI with AI
+ *   (offline instead, or blank for several values, when AI is not set up).
+ * - "local" (Offline only): no AI; boxes set to AI that hold several values stay blank.
+ * - "off": no box is read.
+ */
+export type HandwritingChoice = "template" | "local" | "off";
 
-/** Which reader ran for a run and what it left blank (run summary and status; src/generic/handwriting_plan.py). */
+/** What a run chose and what each reader read (run summary and status; src/generic/handwriting_plan.py). */
 export type HandwritingRecord = {
-	/** "template": an API caller that did not choose (each zone's own engine). */
-	choice: HandwritingChoice | "template";
+	/** "ai": a run of the round-4 choice (every box with AI). */
+	choice: HandwritingChoice | "ai";
+	/** The reader that ran: each box as set ("template") or offline only ("local"); null for Off. Missing on older runs. */
+	engine?: "template" | "local" | null;
 	offline: string[];
 	ai: string[];
 	/** Boxes left blank: several values in one box, which only AI can read. */
 	skipped: Array<{ name: string; values: string[] }>;
+	/** Boxes set to AI that were read offline (Offline only, or no AI key). */
+	aiReadOffline?: string[];
+	/** As set in the template was chosen, but no AI key was set up: the boxes set to AI were read offline or left blank. */
+	noKey?: boolean;
 };
 
 export async function startRun(
@@ -221,7 +234,7 @@ export type SystemCapabilities = {
 	recommended_omr_threads: number;
 	jpg_max_workers: number;
 	offline_handwriting_reserve?: number;
-	/** What the run endpoint understands beyond the original contract ("handwritingEngine", "newFolderPerRun"); missing on older agents. */
+	/** What the run endpoint understands beyond the original contract ("handwritingEngine", "handwritingTemplate", "newFolderPerRun"); missing on older agents. */
 	features?: string[];
 };
 export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false, offlineHandwriting = false): Promise<SystemCapabilities> {

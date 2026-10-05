@@ -673,6 +673,17 @@
 	max-width: 460px;
 }
 
+/* Student details (Grades & ranking): an ordered list of tie-row lines. */
+.student-details {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.student-details .tie-row {
+	min-width: 0;
+}
+
 aside .decimal-input {
 	width: 72px;
 }
@@ -1090,13 +1101,8 @@ aside .decimal-input {
 	color: #dc2626;
 }
 
-.checked-swatch.key {
-	color: #2563eb;
-}
-
-.checked-swatch.missed {
-	color: #d97706;
-	border-style: dashed;
+.checked-swatch.neutral {
+	color: #64748b;
 }
 
 :root[data-theme="dark"] .checked-swatch.right {
@@ -1107,12 +1113,8 @@ aside .decimal-input {
 	color: #f26b62;
 }
 
-:root[data-theme="dark"] .checked-swatch.key {
-	color: #6c9fe0;
-}
-
-:root[data-theme="dark"] .checked-swatch.missed {
-	color: #e0a43a;
+:root[data-theme="dark"] .checked-swatch.neutral {
+	color: #94a3b8;
 }
 
 .checked-sheet-frame {

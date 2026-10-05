@@ -212,9 +212,32 @@ def evaluate_checked_sheet_detail():
 		page.set_viewport_size({"width": size[0], "height": size[1]})
 		page.wait_for_timeout(500)
 		box = page.locator("img").bounding_box()
-		print("  image:", size, box)
+		# The scan starts under the header strip, whose bottom border is a full-width grey line.
+		header = page.evaluate("""() => {
+			const img = document.images[0];
+			const canvas = document.createElement("canvas");
+			canvas.width = img.naturalWidth;
+			canvas.height = Math.min(img.naturalHeight, 800);
+			const context = canvas.getContext("2d");
+			context.drawImage(img, 0, 0);
+			const edge = (x) => {
+				const data = context.getImageData(x, 0, 1, canvas.height).data;
+				let last = -1;
+				for (let y = 20; y < canvas.height; y++) {
+					const line = Math.abs(data[4 * y] - 224) < 8 && Math.abs(data[4 * y + 1] - 229) < 8 && Math.abs(data[4 * y + 2] - 235) < 8;
+					if (line) last = y;
+					else if (last >= 0) break;
+				}
+				return last + 1;
+			};
+			return Math.max(edge(8), edge(img.naturalWidth - 8));
+		}""")
+		if not 60 <= header <= 400:
+			raise RuntimeError(f"the header strip's bottom border was not found (got {header} px): check the clip by eye")
+		sheet = size[1] - header
+		print("  image:", size, box, "header", header)
 		# The answers panel of the exam sheet: the first rows of all four columns, at 1:1.
-		clip = {"x": box["x"] + size[0] * 0.075, "y": box["y"] + size[1] * 0.612, "width": size[0] * 0.85, "height": size[1] * 0.1106}
+		clip = {"x": box["x"] + size[0] * 0.075, "y": box["y"] + header + sheet * 0.544, "width": size[0] * 0.85, "height": sheet * 0.13}
 		shot(page, "evaluate-checked-sheet-detail", settle=200, clip=clip, keep_paths=True)
 
 

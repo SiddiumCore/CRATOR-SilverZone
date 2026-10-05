@@ -85,6 +85,7 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "loca
 	if (zone.kind === "icr") {
 		patch.charset = "digits";
 		patch.format = undefined; // any value
+		patch.same = undefined; // differs from sheet to sheet
 	}
 	if (zone.kind === "icr" || zone.kind === "handwriting") patch.flagUnclear = undefined; // flagged by default
 	if (zone.kind === "handwriting") {
@@ -520,6 +521,11 @@ const ICR_FORMAT_OPTIONS: Array<{ value: IcrFormat | ""; label: string; help: st
 	{ value: "date-dmy", label: "Date: day, month, year", help: "Read as DD MM YYYY. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
 	{ value: "date-mdy", label: "Date: month, day, year", help: "Read as MM DD YYYY. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
 	{ value: "date-ymd", label: "Date: year, month, day", help: "Read as YYYY MM DD. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
+	{
+		value: "class",
+		label: "Class (1 to 12)",
+		help: "The box is read as a whole: 4, 04, 4th, IV, iv or 4A are all read as 4. Flags the sheet when the class is unclear.",
+	},
 ];
 
 function IcrFormatField({ zone, onChange, readOnly }: { zone: Zone; onChange: (patch: Partial<Zone>) => void; readOnly?: boolean }) {
@@ -531,19 +537,18 @@ function IcrFormatField({ zone, onChange, readOnly }: { zone: Zone; onChange: (p
 	const dateProblem = charset !== "digits" ? "A date is read with Digits 0-9." : boxes !== 8 && boxes !== 6 ? `A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY), not ${boxes}.` : "";
 	// Why the date options are greyed out (a native option shows no tooltip of the app's own).
 	const dateRule = charset !== "digits" ? "The date options need Digits 0-9." : boxes !== 8 && boxes !== 6 ? "A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY)." : "";
+	// A class is one box read as a whole.
+	const classRule = boxes !== 1 ? "A class is written in one box." : "";
+	const classProblem = value === "class" && classRule ? `A class is written in one box, not ${boxes}. Until then the box is read as any value.` : undefined;
 	const option = ICR_FORMAT_OPTIONS.find((item) => item.value === value) ?? ICR_FORMAT_OPTIONS[0];
 	const base = isDate && boxes === 6 ? option.help.replace("YYYY", "YY").replace(" and years after next year", "") : option.help;
-	const help = !isDate && dateRule ? `${base} ${dateRule}` : base;
+	const help = !isDate && value !== "class" && dateRule ? `${base} ${dateRule}` : base;
+	const unavailable = (item: IcrFormat | "") => (item.startsWith("date-") ? dateRule : item === "class" ? classRule : "");
 	return (
-		<Field label="Expected value" help={help} error={isDate && dateProblem ? `${dateProblem} Until then the date is not checked.` : undefined}>
+		<Field label="Expected value" help={help} error={isDate && dateProblem ? `${dateProblem} Until then the date is not checked.` : classProblem}>
 			<select className="select sm" value={value} onChange={(event) => onChange({ format: (event.target.value || undefined) as IcrFormat | undefined })} disabled={readOnly} aria-label="Expected value">
 				{ICR_FORMAT_OPTIONS.map((item) => (
-					<option
-						key={item.value}
-						value={item.value}
-						disabled={item.value.startsWith("date-") && Boolean(dateProblem) && item.value !== value}
-						title={item.value.startsWith("date-") && dateRule && item.value !== value ? dateRule : undefined}
-					>
+					<option key={item.value} value={item.value} disabled={Boolean(unavailable(item.value)) && item.value !== value} title={item.value !== value ? unavailable(item.value) || undefined : undefined}>
 						{item.label}
 					</option>
 				))}
@@ -589,6 +594,12 @@ export function ZoneInspector({
 				)}
 				{(zone.kind === "barcode" || zone.kind === "qr") && <BubbleCheck square checked={zone.required !== false} onChange={(required) => onChange({ required })} label="Flag sheets where the code cannot be read" disabled={readOnly} />}
 				{zone.kind === "icr" && <BubbleCheck square checked={Boolean(zone.required)} onChange={(required) => onChange({ required })} label="Flag when left blank" disabled={readOnly} />}
+				{zone.kind === "icr" && (
+					<div className="col gap-1">
+						<BubbleCheck square checked={zone.same === true} onChange={(on) => onChange({ same: on ? true : undefined })} label="Same on every sheet" disabled={readOnly} />
+						<span className="xsmall muted">For a value every student writes the same, such as the exam date or centre code. A sheet that reads what most sheets read is not flagged as unclear; one that reads something else is flagged.</span>
+					</div>
+				)}
 				{(zone.kind === "icr" || zone.kind === "handwriting") && (
 					<div className="col gap-1">
 						<BubbleCheck square checked={zone.flagUnclear !== false} onChange={(on) => onChange({ flagUnclear: on ? undefined : false })} label="Flag unclear handwriting for review" disabled={readOnly} />
@@ -639,9 +650,9 @@ export function ZoneInspector({
 										? "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it."
 										: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
 									: outputs.length > 1
-										? "Read when AI is chosen on the Process screen. With Offline chosen there, this box is left blank (it holds several values)."
-										: "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
-								: undefined
+										? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values)."
+										: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
+								: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
 						}
 					>
 						<Segmented
@@ -656,14 +667,14 @@ export function ZoneInspector({
 									value: "local",
 									label: "Offline (on this computer)",
 									tip: "Offline (on this computer)",
-									tipDesc: "Free, and nothing leaves this computer. One value per box: draw one zone for each value.",
+									tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. One value per box: draw one zone for each value.",
 									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values. Offline reading needs one zone per value: remove the extra values first." : undefined,
 								},
 								{
 									value: "gemini",
 									label: "AI (most accurate)",
 									tip: "AI (most accurate)",
-									tipDesc: "Best on messy writing, and can read several values from one box. Read with AI when AI is chosen on the Process screen.",
+									tipDesc: "Best on messy writing, and can read several values from one box. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen.",
 									disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
 								},
 							]}

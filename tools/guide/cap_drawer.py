@@ -151,7 +151,7 @@ def drawer_paper_type():
 
 
 def drawer_zone_panel():
-	with session(scale=2, height=1100, storage={"crator-prefs-v2": P, "crator-drawer-layers-height": "150"}) as page:
+	with session(scale=2, height=1180, storage={"crator-prefs-v2": P, "crator-drawer-layers-height": "150"}) as page:
 		start_drawing(page, autodetect=False)
 		page.keyboard.press("w")
 		page.wait_for_timeout(300)

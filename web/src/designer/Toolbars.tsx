@@ -28,7 +28,7 @@ import type { ShortcutGroup } from "../ui/workspace";
 import { CATALOG, elementName, TypeIcon } from "./catalog";
 import { NumField } from "./controls";
 import { isLocked, num, PX_PER_MM, SIZED_TYPES } from "./model";
-import type { CanvasApi } from "./SheetCanvas";
+import { MAX_SCALE, MIN_SCALE, type CanvasApi } from "./SheetCanvas";
 
 // ------------------------------------------------------------ view store
 
@@ -369,7 +369,7 @@ function ZoomControls({ store, canvas }: { store: ViewStore; canvas: React.RefOb
 	return (
 		// The canvas must never see these clicks (a press here is not a press on the page).
 		<span className="ws-zoom" onPointerDown={(event) => event.stopPropagation()}>
-			<IconButton size="sm" label="Zoom out" data-tip-key="Ctrl+-" onClick={() => canvas.current?.zoomBy(1 / 1.25)}>
+			<IconButton size="sm" label="Zoom out" data-tip-key="Ctrl+-" disabled={scale <= MIN_SCALE * 1.001} onClick={() => canvas.current?.zoomStep(-1)}>
 				<MagnifyingGlassMinus size={15} />
 			</IconButton>
 			<input
@@ -400,12 +400,12 @@ function ZoomControls({ store, canvas }: { store: ViewStore; canvas: React.RefOb
 						event.currentTarget.blur();
 					} else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
 						event.preventDefault();
-						canvas.current?.zoomBy(event.key === "ArrowUp" ? 1.25 : 1 / 1.25);
+						canvas.current?.zoomStep(event.key === "ArrowUp" ? 1 : -1);
 						window.requestAnimationFrame(() => setText(String(Math.round((store.scale() / PX_PER_MM) * 100))));
 					}
 				}}
 			/>
-			<IconButton size="sm" label="Zoom in" data-tip-key="Ctrl+=" onClick={() => canvas.current?.zoomBy(1.25)}>
+			<IconButton size="sm" label="Zoom in" data-tip-key="Ctrl+=" disabled={scale >= MAX_SCALE * 0.999} onClick={() => canvas.current?.zoomStep(1)}>
 				<MagnifyingGlassPlus size={15} />
 			</IconButton>
 			<span className="dz-options-sep" aria-hidden />
