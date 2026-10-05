@@ -1,21 +1,60 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
-import { Barcode, Check, MagnifyingGlass, MagnifyingGlassPlus, PenNib, Play, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
+import { Barcode, Check, ListNumbers, MagnifyingGlass, MagnifyingGlassPlus, Password, PenNib, PencilLine, Play, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
 import { referenceUrl, thumbnailUrl, type TemplateSummary } from "../api/platform";
+import { plural } from "../lib/handwriting";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, Dialog, EmptyState } from "../ui";
 import { ImageLightbox } from "./ImageLightbox";
 
-export function templateFacts(template: TemplateSummary): string {
-	const parts: string[] = [];
-	if (template.questions) parts.push(`${template.questions} question${template.questions === 1 ? "" : "s"}`);
+type TemplateFact = { key: string; label: string; icon: ReactNode };
+
+/** What a template reads, one item per kind: questions, barcodes, QR codes, ICR boxes, handwriting boxes (else its field count). */
+export function templateFactList(template: TemplateSummary): TemplateFact[] {
+	const facts: TemplateFact[] = [];
 	const zones = template.zones ?? ({} as TemplateSummary["zones"]);
-	if (zones.barcode) parts.push(`${zones.barcode} barcode${zones.barcode === 1 ? "" : "s"}`);
-	if (zones.qr) parts.push(`${zones.qr} QR`);
-	if (zones.icr) parts.push(`${zones.icr} ICR`);
-	if (zones.handwriting) parts.push(`${zones.handwriting} handwriting`);
-	if (!parts.length) parts.push(`${template.fields ?? 0} fields`);
-	return parts.join(" · ");
+	if (template.questions) facts.push({ key: "questions", label: plural(template.questions, "question"), icon: <ListNumbers size={12} /> });
+	if (zones.barcode) facts.push({ key: "barcode", label: plural(zones.barcode, "barcode"), icon: <Barcode size={12} /> });
+	if (zones.qr) facts.push({ key: "qr", label: plural(zones.qr, "QR code"), icon: <QrCode size={12} /> });
+	// ICR: the character boxes (an older agent only counts the zones).
+	if (zones.icr) facts.push({ key: "icr", label: template.icrBoxes ? plural(template.icrBoxes, "ICR box", "ICR boxes") : `${zones.icr} ICR`, icon: <Password size={12} /> });
+	if (zones.handwriting) facts.push({ key: "handwriting", label: plural(zones.handwriting, "handwriting box", "handwriting boxes"), icon: <PencilLine size={12} /> });
+	if (!facts.length) facts.push({ key: "fields", label: plural(template.fields ?? 0, "field"), icon: <SquaresFour size={12} /> });
+	return facts;
+}
+
+export function templateFacts(template: TemplateSummary): string {
+	return templateFactList(template)
+		.map((fact) => fact.label)
+		.join(" · ");
+}
+
+/** The facts on one line; a fact never breaks inside ("1 handwriting box" wraps as a whole). */
+function TemplateFactsText({ template }: { template: TemplateSummary }) {
+	return (
+		<>
+			{templateFactList(template).map((fact, index) => (
+				<span key={fact.key}>
+					{index > 0 && " · "}
+					<span style={{ whiteSpace: "nowrap" }}>{fact.label}</span>
+				</span>
+			))}
+		</>
+	);
+}
+
+/** The template's facts as small chips (the Process screen's template panel). */
+export function TemplateFactChips({ template }: { template: TemplateSummary }) {
+	return (
+		<ul className="fact-chips" aria-label="What this template reads">
+			{templateFactList(template).map((fact) => (
+				<li key={fact.key} className="badge">
+					{fact.icon}
+					{fact.label}
+				</li>
+			))}
+		</ul>
+	);
 }
 
 const SOURCE_LABEL: Record<string, string> = { designer: "Designed", drawer: "Drawn", legacy: "Imported" };
@@ -144,7 +183,9 @@ export function TemplateCard({
 					</h3>
 					{actions && <span className="tpl-actions">{actions}</span>}
 				</div>
-				<p className="tpl-facts">{templateFacts(template)}</p>
+				<p className="tpl-facts">
+					<TemplateFactsText template={template} />
+				</p>
 				<div className="row wrap" style={{ gap: 6 }}>
 					<TemplateBadges template={template} />
 				</div>
@@ -195,7 +236,9 @@ export function TemplateLightbox({
 			onClose={onClose}
 			details={({ template }) => (
 				<div className="lightbox-details">
-					<span className="small secondary-text">{templateFacts(template)}</span>
+					<span className="small secondary-text">
+						<TemplateFactsText template={template} />
+					</span>
 					<span className="row wrap" style={{ gap: 6 }}>
 						{template.id === selectedId && (
 							<span className="badge accent">

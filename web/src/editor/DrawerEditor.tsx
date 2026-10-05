@@ -420,7 +420,7 @@ function UploadStep({ onReady }: { onReady: (info: DraftInfo, align: AlignResult
 // ------------------------------------------------------------------ editor
 
 function Editor({ templateId, draft }: { templateId: string | null; draft: { info: DraftInfo; align: AlignResult } | null }) {
-	const { toast } = useApp();
+	const { toast, ai } = useApp();
 	const confirm = useConfirm();
 	const [document, setDocumentState] = useState<TemplateDocument | null>(null);
 	const docRef = useRef<TemplateDocument | null>(null);
@@ -448,9 +448,11 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [saving, setSaving] = useState(false);
 	const [validation, setValidation] = useState<{ ok: boolean; error?: string; columns?: string[]; questions?: number } | null>(null);
 	const [symbologies, setSymbologies] = useState<Record<string, string>>({ any: "Any common barcode" });
-	// How new handwriting zones are read, and what Use defaults puts back: the
-	// offline reader (free) when this computer has it, else Gemini.
-	const [handwritingEngine, setHandwritingEngine] = useState<"local" | "gemini">("local");
+	// How new handwriting zones are read, and what Use defaults puts back: the offline
+	// reader (free, on this computer). Only a computer without it (an incomplete
+	// installation) that has AI set up starts new zones on AI.
+	const [offlineReader, setOfflineReader] = useState(true);
+	const handwritingEngine: "local" | "gemini" = !offlineReader && ai.configured ? "gemini" : "local";
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
 	const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -477,7 +479,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			.then((meta) => !cancelled && setSymbologies(meta.symbologies))
 			.catch(() => void 0);
 		getDrawerCapabilities()
-			.then((capabilities) => !cancelled && setHandwritingEngine(capabilities.offlineHandwriting === false ? "gemini" : "local"))
+			.then((capabilities) => !cancelled && setOfflineReader(capabilities.offlineHandwriting !== false))
 			.catch(() => void 0);
 		if (templateId) {
 			getTemplate(templateId)

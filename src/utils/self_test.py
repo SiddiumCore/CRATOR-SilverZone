@@ -1,0 +1,327 @@
+"""Packaged-app self-test: exercise everything a frozen build can be missing.
+
+PyInstaller finds imports by scanning bytecode. Libraries that import modules
+from strings or by scanning folders (reportlab's barcode widgets, its font
+metrics, CRATOR's own processor loader) or that need data files and native
+libraries (pypdfium2, zxing-cpp, onnxruntime, the ICR models) can be missing
+from an EXE although every test passes from source: a designer layout once
+failed on a client PC with "No module named 'reportlab.graphics.barcode.code93'".
+
+``run(kind)`` runs the checks for one executable ("agent" = CRATOR.exe, "runner"
+= CRATORRunner.exe) and returns a report; ``main(kind, argv)`` writes it as JSON
+and returns the exit code. The release smoke test runs both executables with
+``--self-test <report.json>`` and fails the build on any error. Works from
+source too (tests/test_self_test.py).
+"""
+
+from __future__ import annotations
+
+import importlib
+import json
+import os
+import pkgutil
+import sys
+import tempfile
+import time
+import traceback
+from pathlib import Path
+from typing import Any, Callable, Dict, List
+
+# Packages whose every module must import in each executable.
+PACKAGES = {
+    "agent": ["agent", "src.generic", "src.design", "src.scoring", "src.drawer", "src.processors", "src.utils"],
+    "runner": ["src.generic", "src.processors", "src.utils"],
+}
+# Development tools that are deliberately not bundled.
+SKIP_MODULES = {"src.utils.self_test", "agent.self_test"}
+SKIP_PREFIXES = ("src.tests", "src.tools.train_icr")
+# The reading pre-processors templates may name (src/processors, loaded by folder scan).
+PROCESSORS = {"CropOnMarkers", "CropPage", "FeatureBasedAlignment", "GaussianBlur", "Levels", "MedianBlur"}
+
+
+def _modules(package: str) -> List[str]:
+    pkg = importlib.import_module(package)
+    names = [package]
+    for info in pkgutil.walk_packages(getattr(pkg, "__path__", []), prefix=package + "."):
+        if info.name in SKIP_MODULES or info.name.startswith(SKIP_PREFIXES):
+            continue
+        names.append(info.name)
+    return names
+
+
+def check_imports(kind: str) -> str:
+    failed = []
+    count = 0
+    for package in PACKAGES[kind]:
+        for name in _modules(package):
+            try:
+                importlib.import_module(name)
+                count += 1
+            except Exception as exc:  # report every module, not just the first
+                if sys.platform != "win32" and "win32" in str(exc).lower():
+                    continue  # Windows-only helpers on other platforms
+                failed.append(f"{name}: {type(exc).__name__}: {exc}")
+    if failed:
+        raise RuntimeError("; ".join(failed[:12]) + (f" (+{len(failed) - 12} more)" if len(failed) > 12 else ""))
+    return f"{count} modules"
+
+
+def check_processors(kind: str) -> str:
+    from src.processors.manager import ProcessorManager
+
+    found = set(ProcessorManager().processors)
+    missing = PROCESSORS - found
+    if missing:
+        raise RuntimeError(f"pre-processors missing: {sorted(missing)}")
+    return ", ".join(sorted(found))
+
+
+def check_reportlab_barcodes(kind: str) -> str:
+    # Importing the package builds every barcode widget from code strings (code39, code93, usps, ...).
+    from reportlab.graphics.barcode import getCodes, qrencoder  # noqa: F401
+    from reportlab.graphics.barcode.code39 import Standard39  # noqa: F401
+    from reportlab.graphics.barcode.code128 import Code128  # noqa: F401
+
+    drawn = 0
+    for name, widget in sorted(getCodes().items()):
+        try:
+            widget().draw()
+            drawn += 1
+        except ImportError:
+            raise
+        except Exception:
+            pass  # a default value that a symbology rejects is not a packaging problem
+    return f"{len(getCodes())} symbologies, {drawn} drawn"
+
+
+def check_pdf_fonts(kind: str) -> str:
+    from reportlab.pdfbase.pdfmetrics import standardFonts, stringWidth
+
+    for font in standardFonts:
+        if stringWidth("CRATOR 0123456789", font, 10) <= 0:
+            raise RuntimeError(f"no metrics for {font}")
+    return f"{len(standardFonts)} standard fonts"
+
+
+def check_designs(kind: str) -> str:
+    """Every built-in designer sheet: lay out, render to PDF, rasterise; read its barcode back."""
+    import numpy as np
+    import zxingcpp
+    from src.design.layout import layout_design
+    from src.design.presets import PRESETS
+    from src.design.render import rasterize, render_pdf_bytes
+    from src.design.symbols import barcode_bars, qr_matrix
+
+    for symbology, value in (("code128", "26101007"), ("code39", "CRATOR-7"), ("ean13", "590123412345")):
+        bars, modules = barcode_bars(symbology, value)
+        if not bars or modules <= 0:
+            raise RuntimeError(f"{symbology} produced no bars")
+    if len(qr_matrix("https://crator.example/7")) < 21:
+        raise RuntimeError("QR matrix too small")
+    read_codes = 0
+    for preset_id, (factory, _title, _desc) in PRESETS.items():
+        design = factory()
+        layout_design(design)
+        page = rasterize(render_pdf_bytes(design), dpi=200, grayscale=True)[0]
+        if page is None or page.size == 0:
+            raise RuntimeError(f"{preset_id}: empty raster")
+        gray = page if page.ndim == 2 else page[..., 0]
+        read_codes += len(zxingcpp.read_barcodes(np.ascontiguousarray(gray)))
+    if read_codes == 0:
+        raise RuntimeError("no barcode could be read back from the rendered sheets")
+    return f"{len(PRESETS)} presets, {read_codes} codes read back"
+
+
+def check_report_graphics(kind: str) -> str:
+    from reportlab.graphics import renderPDF
+    from reportlab.graphics.charts.barcharts import VerticalBarChart
+    from reportlab.graphics.shapes import Drawing
+
+    drawing = Drawing(200, 120)
+    chart = VerticalBarChart()
+    chart.data = [(3, 5, 2, 7)]
+    drawing.add(chart)
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "chart.pdf"
+        renderPDF.drawToFile(drawing, str(out))
+        if out.stat().st_size < 500:
+            raise RuntimeError("chart PDF too small")
+    importlib.import_module("src.scoring.report_pdf")
+    return "chart PDF rendered"
+
+
+def check_checked_sheets(kind: str) -> str:
+    """Checked sheets draw their text with the UI's Geist (a WOFF2 file: Pillow's
+    FreeType needs brotli for it) and fall back to reportlab's Vera without a
+    word: a missing piece would only show as the wrong font on the sheets."""
+    import numpy as np
+
+    from src.scoring import checked_sheets as cs
+
+    fonts = cs.FontBook()
+    if cs._ui_font_files() and fonts.family != "Geist":
+        raise RuntimeError(f"the UI font is bundled but did not load (got {fonts.family})")
+    if fonts.family == "default":
+        raise RuntimeError("no TrueType font for checked sheets (reportlab's Vera is missing)")
+    info = {"exam": "Unit Test", "title": "Sample Student", "details": ["Roll 1001"], "total": 32, "max": 40, "percent": 80.0,
+            "rank": 1, "evaluated": 30, "grade": "A", "pass": True, "counts": {"correct": 8, "wrong": 1, "blank": 1},
+            "sections": [{"name": "Physics", "marks": 32, "max": 40, "percent": 80.0}], "note": "", "scored": True}
+    header = cs._HeaderPainter(1600, fonts).paint(info, "Checked with CRATOR")
+    if header.shape[1] != 1600 or float(header.std()) < 5.0:
+        raise RuntimeError("the checked-sheet header did not render")
+    badge = np.full((64, 64, 3), 255, np.uint8)
+    cs.draw_badge(badge, 32.0, 32.0, 40.0, "tick", (74, 150, 22), False)
+    if int((badge != 255).any(axis=2).sum()) < 400:
+        raise RuntimeError("the checked-sheet badge did not render")
+    return f"font {fonts.family}, header {header.shape[1]}x{header.shape[0]}"
+
+
+def check_excel(kind: str) -> str:
+    import xlsxwriter
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "check.xlsx"
+        book = xlsxwriter.Workbook(str(path))
+        sheet = book.add_worksheet("Results")
+        sheet.write_row(0, 0, ["File", "Q1", "Score"])
+        sheet.write_row(1, 0, ["sheet_001.jpg", "B", 4])
+        book.close()
+        if kind == "agent":
+            import openpyxl
+
+            workbook = openpyxl.load_workbook(path)
+            try:
+                values = [cell.value for cell in workbook["Results"][2]]
+            finally:
+                workbook.close()
+            if values != ["sheet_001.jpg", "B", 4]:
+                raise RuntimeError(f"read back {values}")
+    return "xlsx written" + (" and read" if kind == "agent" else "")
+
+
+def check_zxing(kind: str) -> str:
+    import numpy as np
+    import zxingcpp
+
+    zxingcpp.read_barcodes(np.full((64, 64), 255, np.uint8))
+    return "native library loaded"
+
+
+def check_pdfium(kind: str) -> str:
+    import pypdfium2
+
+    with tempfile.TemporaryDirectory() as folder:
+        from reportlab.pdfgen import canvas
+
+        path = Path(folder) / "page.pdf"
+        pdf = canvas.Canvas(str(path))
+        pdf.drawString(72, 720, "CRATOR")
+        pdf.save()
+        document = pypdfium2.PdfDocument(str(path))
+        try:
+            image = document[0].render(scale=1).to_numpy()
+        finally:
+            document.close()
+    if image.size == 0:
+        raise RuntimeError("empty render")
+    return "page rendered"
+
+
+def check_icr(kind: str) -> str:
+    import numpy as np
+    from src.generic.icr import CLASSES, BoxedIcr
+
+    if not BoxedIcr.available():
+        raise RuntimeError("ICR models missing")
+    reader = BoxedIcr.load()
+    glyph = np.zeros((28, 28), np.uint8)
+    glyph[6:22, 12:16] = 255
+    for charset in CLASSES:
+        probs = reader.classify([glyph], charset)
+        if probs.shape != (1, len(CLASSES[charset])):
+            raise RuntimeError(f"{charset}: output {probs.shape}")
+    return f"{len(CLASSES)} models"
+
+
+def check_offline_handwriting(kind: str) -> str:
+    import numpy as np
+    from src.generic.handwriting_local import LocalTextReader
+
+    reader = LocalTextReader.load()
+    crop = np.full((48, 240), 255, np.uint8)
+    result = reader.read([crop], ["text"])
+    if len(result) != 1:
+        raise RuntimeError("no result")
+    return "reader loaded and ran"
+
+
+def check_handwriting_plan(kind: str) -> str:
+    """The Offline / AI / Off choice: which reader reads which box (pure functions, no network)."""
+    from datetime import datetime
+
+    from src.generic.fields import normalize_crator
+    from src.generic.handwriting_plan import plan_zones, readers_summary, recorded_engine, run_record
+    from src.generic.run_folders import dated_folder_name
+
+    zones = [
+        {"id": "a", "kind": "handwriting", "name": "Name", "engine": "local", "charset": "name", "rect": [10, 10, 200, 40]},
+        {"id": "b", "kind": "handwriting", "name": "Class", "engine": "gemini", "rect": [10, 60, 200, 40]},
+        {"id": "c", "kind": "handwriting", "name": "Contact", "engine": "gemini", "rect": [10, 110, 400, 80], "outputs": [{"name": "Phone"}, {"name": "Email"}]},
+    ]
+    meta = normalize_crator({"fields": [], "zones": zones}, [1000, 1400])
+    ai, offline, skipped = plan_zones(meta, "local")
+    if ai or [zone["name"] for zone in offline] != ["Name", "Class"] or [zone["name"] for zone in skipped] != ["Contact"]:
+        raise RuntimeError("offline plan is wrong")
+    ai, offline, skipped = plan_zones(meta, "gemini")
+    if offline or skipped or len(ai) != 3 or ai[0]["outputs"][0].get("hint") != "a person's name":
+        raise RuntimeError("AI plan is wrong")
+    if readers_summary(meta)["offline"] != 2 or recorded_engine({"handwriting": run_record(meta, "off")}) != "local":
+        raise RuntimeError("reader summary or default reader is wrong")
+    if dated_folder_name('Exam: "A"', datetime(2026, 1, 2, 3, 4)) != "Exam_ _A_ 2026-01-02 03.04":
+        raise RuntimeError("dated folder name is wrong")
+    return "offline, AI and dated folders"
+
+
+CHECKS: Dict[str, List[Callable[[str], str]]] = {
+    "agent": [check_imports, check_processors, check_reportlab_barcodes, check_pdf_fonts, check_designs,
+              check_report_graphics, check_checked_sheets, check_excel, check_zxing, check_pdfium, check_icr,
+              check_offline_handwriting, check_handwriting_plan],
+    "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr, check_offline_handwriting, check_handwriting_plan],
+}
+
+
+def run(kind: str) -> Dict[str, Any]:
+    if kind not in CHECKS:
+        raise ValueError(f"unknown self-test kind {kind!r}")
+    results = []
+    for check in CHECKS[kind]:
+        started = time.perf_counter()
+        try:
+            detail, ok = check(kind), True
+        except Exception as exc:
+            detail, ok = f"{type(exc).__name__}: {exc}", False
+            tail = traceback.format_exc().strip().splitlines()[-3:]
+            detail += " | " + " / ".join(line.strip() for line in tail)
+        results.append({"check": check.__name__.replace("check_", ""), "ok": ok,
+                        "ms": round((time.perf_counter() - started) * 1000), "detail": detail[:600]})
+    return {"kind": kind, "frozen": bool(getattr(sys, "frozen", False)), "platform": sys.platform,
+            "ok": all(r["ok"] for r in results), "checks": results}
+
+
+def main(kind: str, argv: List[str]) -> int:
+    """``--self-test [report.json]``: run the checks, write the report, exit 0 when all pass."""
+    report = run(kind)
+    text = json.dumps(report, indent=2)
+    target = argv[0] if argv else ""
+    if target:
+        Path(target).write_text(text, encoding="utf-8")
+    else:
+        try:
+            print(text)
+        except Exception:
+            pass
+    return 0 if report["ok"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "agent", sys.argv[2:]))

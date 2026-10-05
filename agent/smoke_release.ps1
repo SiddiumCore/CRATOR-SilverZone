@@ -41,6 +41,25 @@ try {
     New-Item -ItemType Directory -Path $tempRoot | Out-Null
     Expand-Archive -LiteralPath $zip -DestinationPath $tempRoot
     $exe = Join-Path $tempRoot "CRATOR.exe"
+
+    # Self-test of both packaged executables (src/utils/self_test.py): every bundled module imports,
+    # reportlab barcodes and fonts, designer layout/PDF/raster with barcodes read back, Excel, zxing,
+    # pdfium, ICR and offline handwriting models. Catches modules a frozen build can miss.
+    $selfTests = @()
+    foreach ($target in @(@{ Name = "agent"; Exe = $exe }, @{ Name = "runner"; Exe = (Join-Path $tempRoot "CRATOR_Files\CRATORRunner.exe") })) {
+        $report = Join-Path $tempRoot ("selftest_" + $target.Name + ".json")
+        $run = Start-Process -FilePath $target.Exe -ArgumentList @("--self-test", "`"$report`"") -WorkingDirectory $tempRoot -WindowStyle Hidden -PassThru -Wait
+        if (-not (Test-Path -LiteralPath $report)) {
+            throw "Packaged $($target.Name) self-test wrote no report (exit code $($run.ExitCode))."
+        }
+        $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+        $failed = @($result.checks | Where-Object { -not $_.ok })
+        if ($run.ExitCode -ne 0 -or -not $result.ok -or $failed.Count -gt 0) {
+            throw ("Packaged $($target.Name) self-test failed: " + (($failed | ForEach-Object { "$($_.check): $($_.detail)" }) -join " | "))
+        }
+        $selfTests += "$($target.Name) $(@($result.checks).Count) checks"
+    }
+
     $process = Start-Process -FilePath $exe -WorkingDirectory $tempRoot -WindowStyle Hidden -PassThru
 
     $health = $null
@@ -98,6 +117,7 @@ try {
         GeminiConfigured = $gemini.configured
         GeminiModel = $gemini.model
         RequiredRoutesPresent = $true
+        SelfTests = ($selfTests -join "; ")
     } | Format-List
 
     Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:5757/shutdown" -TimeoutSec 5 | Out-Null
@@ -110,9 +130,14 @@ try {
         throw "Packaged CRATOR did not release port 5757 after shutdown."
     }
 } finally {
+    # CRATOR.exe is a one-file build: the started process runs the app as a child, so stop the
+    # whole tree and anything still running from the smoke folder (it keeps files and port 5757).
     if ($process -and -not $process.HasExited) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+        & taskkill.exe /PID $process.Id /T /F 2>&1 | Out-Null
     }
+    Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) } |
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     if ($process) {
         $process.WaitForExit(10000) | Out-Null
     }

@@ -218,6 +218,103 @@ process handling and verification.
 - Mac commands and tests: `pytest -q tests/test_power.py` (the Windows test skips; the no-op test runs).
 - Completion evidence:
 
+## CHG-20261005-01 — Packaged self-test, reportlab barcode modules, guide Esc, attribution clean-up
+
+- Status: Pending Mac verification
+- Source commits: owner review round 4 (5 October 2026), see `git log`.
+- Windows/shared change:
+  - **Bundling defect fixed:** reportlab creates its barcode widgets by `exec`-ing import strings when
+    `reportlab.graphics.barcode` loads (any Code 128/QR use imports code39, code93, usps, usps4s,
+    ecc200datamatrix, fourstate, lto). PyInstaller cannot see these, so the Windows v1.2.0 CRATOR.exe lacked six
+    modules and a designer layout failed on a client PC: "No module named 'reportlab.graphics.barcode.code93'".
+    `CRATOR.spec` now adds `collect_submodules('reportlab.graphics.barcode')`.
+  - **Packaged self-test** (`src/utils/self_test.py`): `CRATOR.exe --self-test <report.json>` (agent: every bundled
+    module of agent/src.generic/src.design/src.scoring/src.drawer/src.processors/src.utils imports; the six
+    pre-processors load; all reportlab barcode symbologies and standard fonts; every designer preset lays out,
+    renders to PDF, rasterises with pdfium and its barcode is read back with zxing; a chart PDF; Excel write/read;
+    zxing; pdfium; ICR models; offline handwriting) and `CRATORRunner.exe --self-test <report.json>` (runner:
+    imports, processors, Excel, zxing, ICR, offline handwriting). `agent/smoke_release.ps1` runs both and fails on
+    any error; it also stops the one-file app's whole process tree on failure.
+  - **Guide:** Esc closes the guide and returns to the screen it was opened from in this tab (one history step back
+    when the reader stayed on the first guide page); a guide opened in its own tab (editors, answer key) closes the
+    tab; a guide loaded directly goes to Process. The search box, an open menu, the screenshot view and dialogs take
+    Esc first; menus now mark Esc as handled (`ui/index.tsx` Menu).
+  - Original-author header lines removed from the code; `README.md` rewritten for CRATOR; the old upstream
+    `HOW TO RUN GUIDE/` folder deleted (owner decision; nothing used it); the MIT notice of the original reading core
+    kept in `THIRD_PARTY_NOTICES.md` (required by that licence); schema `$id`s renamed.
+- Mac files likely affected: `macos/CRATOR-macOS.spec` (add `collect_submodules('reportlab.graphics.barcode')`),
+  `macos/launcher.py` (route `--self-test <report.json>` to `src.utils.self_test.main("agent", …)` before anything
+  else, and the worker path to `main("runner", …)`), `macos/verify_bundle.sh` (run the bundle's self-test and fail on
+  a non-zero exit; it can replace part of `_run_bundle_self_test`).
+- Mac commands and tests: `pytest -q tests/test_self_test.py`; the bundle's `--self-test` report must be all `ok`.
+  In the app: open the guide with F1 from Results, press Esc → back on Results; open it from the drawer (new tab) →
+  Esc closes the tab.
+- Expected results: tests pass; self-test ok; Esc behaves as above in Safari and Chrome.
+- Completion evidence:
+
+## CHG-20261005-02 — Checked sheets (Evaluate)
+
+- Status: Pending Mac verification
+- Source commits: owner review round 4 (5 October 2026), see `git log`.
+- Windows/shared change: Evaluate can write one JPG per student, the straightened scan with a score header and the
+  marking drawn on it (green right, red wrong, blue the missed answer, dashed amber the answer of an unattempted
+  question, a badge and the marks earned beside each question). New `src/scoring/checked_sheets.py`;
+  `run_evaluation` gains `checked_sheets` / `checked_workers` / `checked_width`; the grading child starts a spawn
+  `ProcessPoolExecutor` (it turns its own daemon flag off; workers watch the child); new
+  `GET /api/eval/checked-sheet`; `/api/eval/open` accepts `which: "checked"`; option "Checked sheets (images)" and
+  the student dialog's Checked sheet view. Decision: [[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021]].
+  Badges are never placed nearer the next question's number than their own bubbles; tightly packed columns show
+  none. The packaged self-test gains `check_checked_sheets` (agent): the bundled Geist must load.
+- Mac files likely affected: none expected. Fonts: `Contents/Resources/ui/assets` (Geist WOFF2: Pillow's FreeType
+  needs brotli) or reportlab's Vera; names outside Latin-1 use `/System/Library/Fonts/Supplemental/Arial Unicode.ttf`.
+- Mac commands and tests: `pytest -q tests/test_checked_sheets.py`; in the app grade at least 24 sheets with
+  "Checked sheets (images)" on (the spawn pool runs only from 24 sheets) and confirm the folder fills and the
+  dialog view loads; stop a grading midway and confirm no `.tmp-` folder remains; the bundle's self-test reports
+  `checked_sheets` ok with "font Geist".
+- Expected results: tests pass; images identical in layout to Windows.
+- Risks and rollback: a frozen spawn pool started from a child process; if the pool cannot start the code falls back
+  to threads in the child.
+- Completion evidence:
+
+## CHG-20261005-03 — Boxed ICR review reasons, expected values, comb segmentation
+
+- Status: Pending Mac verification
+- Source commits: owner review round 4 (5 October 2026), see `git log`.
+- Windows/shared change: comb segmentation fixed for boxes a few px apart (double borders) and for a thin 1 against
+  its border; review reasons name the box and the second reading ("box 7 is 7 or 1"); an empty box inside a value
+  is "Incomplete"; new optional ICR zone `format` ("Expected value" in the drawer: every box filled, or a date
+  DD MM YYYY / MM DD YYYY / YYYY MM DD) with issue code `icr_date` (Results chip "Invalid dates"); in a date zone a
+  read 1 is accepted from 0.60. Decision: [[Knowledge/CRATOR/05_Decisions/ADR-022 - Boxed ICR Review Rule|ADR-022]].
+- Mac files likely affected: none (pure Python and UI, no new dependencies).
+- Mac commands and tests: `pytest -q tests/test_icr_decision.py tests/test_icr_boxed.py`;
+  `python tools/bench_icr.py --sheets 100` runs and prints the three rules.
+- Expected results: tests pass; benchmark figures match Windows within noise.
+- Completion evidence:
+
+## CHG-20261005-04 — Offline-first handwriting (AI optional), Process screen performance and dated folders
+
+- Status: Pending Mac verification
+- Source commits: owner review round 4 (5 October 2026), see `git log`.
+- Windows/shared change: handwriting is one choice per run, Offline (default) | AI (only once a key exists) | Off,
+  mapped to zones by `src/generic/handwriting_plan.py` (never edits the template); `POST /session/{id}/run` takes
+  `handwritingEngine`; the worker `--hwEngine`; `run.json` records `handwriting: {choice, offline, ai, skipped}`;
+  Results follows the recorded reader (Read with AI / Read handwriting again offline or with AI); the designer and
+  drawer say Offline / AI with AI gated on the key; Test on samples follows the Process choice (AI answers cached
+  while calibrating). "Gemini" appears only in Settings → AI handwriting (optional) and the guide's Set up AI
+  section. Processing performance is Balanced / Maximum / Custom; optional "New dated folder for each run"
+  (`src/generic/run_folders.py`, advertised in `/system/paths` `features`). Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]].
+- Mac files likely affected: `macos/CRATOR-macOS.spec` finds `handwriting_plan` and `run_folders` by static import
+  analysis only (they are imported lazily): confirm with the bundle's self-test (`check_handwriting_plan`, agent and
+  runner). Settings still stores the key in the Keychain (Add / Replace / Remove stored key; endpoints unchanged);
+  AI appears on the Process screen only once a key is saved.
+- Mac commands and tests: `pytest -q tests/test_handwriting_choice.py tests/test_results_round3.py
+  tests/test_recent_logs.py`; the bundle's self-test `handwriting_plan` ok; in the app, a template with offline boxes
+  shows Offline selected and AI absent before a key is saved; a dated-folder run creates
+  `<scans folder> YYYY-MM-DD HH.MM` on APFS and opens in Results and Evaluate.
+- Expected results: tests pass; no AI request without an explicit AI choice and a key.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

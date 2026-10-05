@@ -104,7 +104,9 @@ From left to right:
 | **Grade** | Opens this batch on the Evaluate screen. |
 | **Save result files** | Rewrites the result files (CSV, Excel, Access) with every correction. |
 | Folder icon (*Open files*) | Opens the results folder or one of its files. |
-| **⋯** (*More actions*) | **Read handwriting again…**. Shown once a handwriting reading of the batch has finished. |
+| **⋯** (*More actions*) | **Read handwriting again offline…** and **Read handwriting again with AI…** (once AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). |
+
+Under the top bar a line may say that a handwriting box holds several values, which only AI can read, with **Read with AI** (or **Set up AI in Settings**); see [Boxes only AI can read](guide:results-handwriting-ai).
 
 While you have sheets ticked, the top bar turns into the bulk-action bar (same height, so nothing jumps). See [Act on several sheets at once](guide:results-bulk).
 
@@ -159,15 +161,17 @@ On the Evaluate screen you can open a student and click one of their answers to 
 Use it to check a surprising answer on the scan, correct it if it was misread, and go straight back to grading. Grade again afterwards so the scores include the correction (see [Open the scan and come back](guide:evaluate-results-scan-round-trip)).
 
 ## Read handwriting after processing {#results-read-handwriting}
-<!-- keywords: read handwriting, retry handwriting, read handwriting again, handwriting blank, gemini, offline, contact details, names, later -->
+<!-- keywords: read handwriting, retry handwriting, read handwriting again, handwriting blank, ai, offline, read with ai, contact details, names, later -->
 
-Templates can have handwriting boxes (a name, a mobile number, an e-mail address) that are read by Gemini or by the offline reader on this computer. On the Process screen, reading them is **optional**: the switch **Read handwriting** (worded *with Gemini*, *offline* or *Gemini and offline* depending on the template) is off unless you turn it on (see [Handwriting while processing](guide:process-handwriting)). If a batch was processed with it off, the handwriting columns are blank. If the handwriting was stopped during processing (**Stop handwriting only**), the sheets read before the stop keep their values and the others are blank. ICR boxes (one character per printed box) are always read during processing and are not part of this.
+Templates can have handwriting boxes (a name, a mobile number, an e-mail address). On the Process screen you choose for each run how they are read: **Offline** (on this computer, the default), **AI** (once AI is set up) or **Off** (see [Handwriting: Offline, AI or Off](guide:process-handwriting)). If a batch was processed with **Off**, the handwriting columns are blank. If the handwriting was stopped during processing (**Stop handwriting only**), the sheets read before the stop keep their values and the others are blank. A box that holds several values (for example a contact band with a parent's name, a mobile number and an e-mail address in one box) is read only with AI; read offline, its columns stay blank. ICR boxes (one character per printed box) are always read during processing and are not part of this.
 
 The handwriting button in the Results top bar reads those boxes **afterwards, for the whole batch, without reading the bubbles again**:
 
 - your corrections and verified marks are kept (a value you typed by hand always wins over what the reader returns),
 - the handwriting columns are filled in, and unclear readings are flagged under **Unclear handwriting** (except boxes whose **Flag unclear handwriting for review** is off in the template),
 - at the end the result files are rewritten: the CSV, every other result file the batch already has (Excel, Access), and the formats ticked under **Result files**.
+
+It reads with **the batch's reader**: AI for a batch processed with **AI**, the offline reader for a batch processed with **Offline** or **Off**, so nothing is ever sent to AI unless you chose it. (A batch processed with an earlier CRATOR version is read as its template says, box by box.) To change the reader, use **Read with AI** (below) or **Read handwriting again…** in the **⋯** menu; the reader you choose there becomes the batch's reader.
 
 While it runs, the button shows the progress (*Reading 120/1,289*), a thin progress bar appears under the top bar, and **Stop reading** appears beside the button (see [Stop a reading](guide:results-handwriting-stop)). When it finishes you see *Handwriting read* with *The handwriting columns and result files were updated.* If some sheets could not be read, the message says so instead (*It could not be read on 3 sheets. Retry handwriting tries them again.*).
 
@@ -176,7 +180,7 @@ The reading keeps going if you open another screen or close the window. When you
 If the Access file cannot be written (for example because it is open in Access), the first message lists the files that were updated (*The handwriting columns, CSV and Excel were updated.*) and a second, red message *Access database was not created* gives the reason. When the folder already had an Access file, it adds *The Access database in the folder is the older one, without the handwriting.* Close the database and click **Save result files**.
 
 > [!EXAMPLE]
-> You processed 1,289 sheets quickly with handwriting off to get the answers out. The next day, open the batch in Results and click **Read handwriting**: the names and phone numbers are read and added to the same results, and the corrections you already made stay as they are.
+> You processed 1,289 sheets quickly with **Handwriting** set to **Off** to get the answers out. The next day, open the batch in Results and click **Read handwriting**: the names and phone numbers are read offline and added to the same results, and the corrections you already made stay as they are.
 
 ### Which button you see {#results-handwriting-buttons}
 <!-- keywords: read handwriting button, retry handwriting, failed sheets, read again, results menu, paid requests -->
@@ -185,32 +189,51 @@ The button only appears when it can do something useful:
 
 | Situation | What you see | What it does |
 |---|---|---|
-| The handwriting has not been read yet (processed with handwriting off, or stopped during processing before any sheet was read) | **Read handwriting** | Reads the handwriting boxes of this batch's template on every sheet, with the reader the template sets for each box (the offline reader, Gemini, or both). |
-| A reading stopped part-way (**Stop handwriting only** during processing, **Stop reading** here, an error, or CRATOR was closed), or a finished reading left some sheets out | **Continue reading handwriting (n left)** | Reads only the n sheets not read yet (including any that failed). Sheets already read are kept and not read again. Gemini boxes cost one request per sheet read. |
+| The handwriting has not been read yet (processed with **Off**, or stopped during processing before any sheet was read) | **Read handwriting** | Reads the handwriting boxes of this batch's template on every sheet with the batch's reader (offline after **Offline** or **Off**). |
+| A reading stopped part-way (**Stop handwriting only** during processing, **Stop reading** here, an error, or CRATOR was closed), or a finished reading left some sheets out | **Continue reading handwriting (n left)** | Reads only the n sheets not read yet (including any that failed). Sheets already read are kept and not read again. With AI: one request per sheet read. |
 | Every sheet was read by a reading that stopped just before its values were added to the results | **Continue reading handwriting** (no number) | Adds the values already read to the results. Nothing is read again. |
-| Some sheets failed (for example the network dropped while Gemini was reading) | **Retry handwriting (n)** | Reads the handwriting again only on the n sheets where it failed. Sheets already read are kept. Gemini boxes cost one request per sheet. |
+| Some sheets failed (for example the network dropped while AI was reading) | **Retry handwriting (n)** | Reads the handwriting again only on the n sheets where it failed. Sheets already read are kept. With AI: one request per sheet. |
 | Every sheet has been read | No button | Nothing is left to read. |
 
-Hover over the button for a reminder of what it will read; for **Continue reading handwriting** the tooltip says how many sheets are left and how many of them failed before. Sheets whose corner markers were not found are not counted in *n*: reading them again cannot help (type their values by hand instead).
+Hover over the button for a reminder of what it will read and with which reader; for **Continue reading handwriting** the tooltip says how many sheets are left and how many of them failed before. Sheets whose corner markers were not found are not counted in *n*: reading them again cannot help (type their values by hand instead).
 
-Once a reading has finished, the **⋯** (*More actions*) menu in the top bar has **Read handwriting again…** (also while a **Retry** or **Continue** button is shown; greyed out while a reading runs). It reads every sheet again from the start and replaces the values read before. A confirmation, *Read all handwriting again?*, says how many boxes and sheets will be read, with which reader, and reminds you that:
+### Boxes only AI can read {#results-handwriting-ai}
+<!-- keywords: read with ai, several values, contact details blank, only ai can read, set up ai, ai line -->
+
+When the batch is read offline and its template has a box that holds several values, a line under the top bar says so, for example *“Contact details” holds several values, which only AI can read.*
+
+![The line under the top bar for a box only AI can read, with Read with AI](shot:results-hw-ai)
+
+- **When AI is set up**, the line has **Read with AI**. It asks first, with the same confirmation as **Read handwriting again with AI…** (see below): *Read handwriting with AI?*, or *Read all handwriting again with AI?* when the batch already has handwriting values. It reads every handwriting box of the batch on every sheet with AI, naming the box that holds several values, says that values read before are replaced (a sheet whose new reading fails keeps them) and that values you corrected are kept, and gives the number of requests (*This sends up to 1,288 AI requests (one per sheet), paid by the AI key's account. Later retries of this batch also use AI.*). Click **Read with AI** (or **Read again with AI**) to go ahead. From then on the batch's reader is AI.
+- **When AI is not set up**, the line ends with **Set up AI in Settings** *to read it*; the link opens Settings (see [Set up AI (optional)](guide:settings-gemini)). Until then the box's columns stay blank: type the values while reviewing if you need them.
+
+### Read all handwriting again {#results-handwriting-again}
+<!-- keywords: read handwriting again, read again offline, read again with ai, more actions, switch reader -->
+
+Once a reading has finished, the **⋯** (*More actions*) menu in the top bar reads every sheet again from the start and replaces the values read before (also while a **Retry** or **Continue** button is shown; greyed out while a reading runs):
+
+| Menu item | Shown when | Reads |
+|---|---|---|
+| **Read handwriting again offline…** | The template has boxes the offline reader can read. | Those boxes, on this computer. Free. A box only AI can read keeps the values it has. |
+| **Read handwriting again with AI…** | AI is set up. | Every handwriting box, with AI: one request per sheet. |
+
+A confirmation (*Read all handwriting again offline?* or *Read all handwriting again with AI?*) says how many boxes and sheets will be read (for example *Reads both handwriting boxes on all 1,289 sheets again with AI*) and reminds you that:
 
 - a sheet whose new reading fails keeps its earlier values,
 - bubbles are not read again, and values you corrected are kept,
-- it is useful after an update of the offline reader, or after Gemini was unavailable (only the readers the template uses are named),
-- Gemini boxes cost one request per sheet again (it shows the number of requests, for example *1,289 requests*),
+- offline: it is useful after an update of the offline reader, free, and nothing leaves this computer; with AI: the number of requests it sends (for example *This sends up to 1,288 AI requests (one per sheet), paid by the AI key's account.*),
 - boxes added to the template after processing are not read: process the batch again for those.
 
-Click **Read again** to go ahead. When it finishes, the message also says how many sheets kept their earlier values, for example *3 sheets kept their earlier values because reading them again failed.* If you stop it, everything stays as it was before the reading started (the message says *The results were not changed.*); if it fails part way, the values read before are kept as well.
+Click **Read again offline** (or **Read again with AI**) to go ahead. The reader you choose becomes the batch's reader. When it finishes, the message also says how many sheets kept their earlier values, for example *3 sheets kept their earlier values because reading them again failed.* If you stop it, everything stays as it was before the reading started (the message says *The results were not changed.*); if it fails part way, the values read before are kept as well.
 
-The button and the menu are not shown at all when the batch's template has no handwriting boxes.
+The button, the line and the menu are not shown at all when the batch's template has no handwriting boxes.
 
 ### Stop a reading {#results-handwriting-stop}
 <!-- keywords: stop reading, stop handwriting, cancel handwriting, stopping, continue later -->
 
 **Stop reading** sits beside the progress button while a reading runs. Its tooltip says *Stops the handwriting reading now. Values already in the results stay as they are, and sheets read so far are not read again when you continue.* It becomes available a moment after the reading starts (so the second click of a double click on **Read handwriting** cannot stop it), and shows **Stopping…** while the reader processes close; every reader process is stopped.
 
-Afterwards a message *Handwriting reading stopped* says what is left, for example *Sheets read so far are kept. Continue reading handwriting reads the 900 sheets left.*, and the button becomes **Continue reading handwriting (n left)**. Click it when you are ready: it reads only the remaining sheets and then adds everything to the results. Stopping **Read handwriting again…** puts everything back as it was before that reading (*The results were not changed.*).
+Afterwards a message *Handwriting reading stopped* says what is left, for example *Sheets read so far are kept. Continue reading handwriting reads the 900 sheets left.*, and the button becomes **Continue reading handwriting (n left)**. Click it when you are ready: it reads only the remaining sheets, with the same reader, and then adds everything to the results. Stopping a **Read handwriting again…** or **Read with AI** that reads every sheet again puts everything back as it was before that reading (*The results were not changed.*).
 
 ### Which boxes are read {#results-handwriting-template}
 <!-- keywords: new handwriting box, added box not read, template changed, template saved with the run, snapshot -->
@@ -220,16 +243,17 @@ Handwriting is always read with **the template saved with the run**, exactly as 
 To read a box that was added later, process the batch again with the updated template (see [Results don't show my new template change](guide:troubleshooting-template-change)).
 
 ### What reading handwriting needs {#results-handwriting-needs}
-<!-- keywords: handwriting error, gemini key, input folder no longer available, offline reader not installed -->
+<!-- keywords: handwriting error, ai key, input folder no longer available, offline reader not installed -->
 
 If the reading cannot start, a message *Could not start handwriting reading* says why:
 
 - **The original scans**, in the folder they were processed from. If they were moved or deleted you see *The original input folder is no longer available: ...*
-- **For Gemini boxes, a Gemini API key** (see [Gemini handwriting](guide:settings-gemini)). Without one: *No Gemini API key is configured.*
-- **For offline boxes, the offline reader**, which is part of CRATOR. If it is missing: *The offline handwriting reader is not installed (onnxruntime).*
+- **For reading with AI, AI set up on this computer** (see [Set up AI (optional)](guide:settings-gemini)). Without it: *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.*
+- **For reading offline, a box the offline reader can read.** When every box holds several values: *No handwriting box of this run can be read offline: each holds several values, which only AI can read.*
+- **For reading offline, the offline reader**, which is part of CRATOR. If it is missing: *The offline handwriting reader is not installed (onnxruntime).*
 - **The template saved with the run** (in `.crator`). If it is damaged: *The template saved with this run could not be read.*
 
-The number of requests sent at once follows **Gemini requests at once** in **Settings > Processing defaults** (default 8; see [Gemini requests at once](guide:settings-gemini-concurrency)). If the reading stops with an error, you see *Handwriting reading failed* with *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* That log file records what happened. The sheets read before the error are kept: **Continue reading handwriting (n left)** reads the rest once the cause is fixed. (After a failed **Read handwriting again…**, the values from before that reading stay in place.)
+With AI, the number of requests sent at once follows **AI requests at once** in Settings (default 8; see [AI requests at once](guide:settings-gemini-concurrency)). If the reading stops with an error, you see *Handwriting reading failed* with *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* That log file records what happened. The sheets read before the error are kept: **Continue reading handwriting (n left)** reads the rest once the cause is fixed. (After a failed **Read handwriting again…**, the values from before that reading stay in place.) When AI cannot answer for some sheets (no internet, *AI request failed with HTTP 429* when the key's quota is used up), they are counted as failed: check the connection and the key, then use **Retry handwriting (n)**.
 
 ## Search {#results-search}
 <!-- keywords: search, find sheet, roll number, file name, find student, search box -->
@@ -245,7 +269,7 @@ Searching ignores upper and lower case and finds the text anywhere in the value:
 The search works together with the filter: with **Errors** on and `room-3` typed, you see only the sheets with errors whose file name contains `room-3`. Click the **x** in the box to clear the search.
 
 ## Filters {#results-filters}
-<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, unclear handwriting, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
+<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, unclear handwriting, invalid dates, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
 
 The chips next to the search box show only the sheets with a certain kind of problem. Each chip counts sheets, not problems: a sheet with three double-marked questions counts once under **Multiple marks**. A sheet with several kinds of problem counts under each of their chips, so the issue chips can add up to more than **Needs attention**. Hover over a chip to see what it means: for example **Multiple marks** says *Sheets with more than one bubble marked in a question* and **Errors** says *Sheets that could not be read*.
 
@@ -264,8 +288,9 @@ The chips next to the search box show only the sheets with a certain kind of pro
 | **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). |
 | **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is so light, or a bubble so smudged, that it is close to the line between marked and not marked. |
 | **Light marks** | *Sheets with a faint mark that is read only because the template's Light marks setting is above Standard* | The template's [Light marks](guide:drawer-light-marks) is **Sensitive** or **Very sensitive**, and an answer was read only because of it (**Standard** would have left it blank). The reason says the level, for example *Light mark, read because Light marks is set to Sensitive*. Check the scan: confirm a real answer, or clear a smudge. |
-| **Unclear handwriting** | *Sheets with handwriting the reader was unsure of* | The handwriting or ICR reader was not sure of some letters or digits in a box. |
-| **Incomplete IDs** | *Sheets with a blank position inside an ID or number* | A roll number, date or numeric answer grid has a blank position inside the value (shown as `?`, for example `12?45`). |
+| **Unclear handwriting** | *Sheets with handwriting the reader was unsure of* | The handwriting or ICR reader was not sure of some letters or digits in a box. For ICR boxes the reason names the box and what else it could be, for example *box 7 is 7 or 1*. |
+| **Invalid dates** | *Sheets with a handwritten date that does not exist or has an empty box* | An ICR zone whose **Expected value** is a date holds a date that does not exist (*month 17*, *day 31 in April*), a year before 1900 or after next year, or has an empty box (see [Expected value](guide:drawer-zone-icr)). |
+| **Incomplete IDs** | *Sheets with a blank position in an ID or number* | A roll number, date or numeric answer grid has a blank position inside the value (shown as `?`, for example `12?45`); or an ICR row has an empty box between written ones (*box 4 empty*), or fewer filled boxes than boxes when its **Expected value** is **Every box filled** (*9 of 10 boxes filled*). |
 | **Wrong format** | *Sheets with a value that doesn't match its expected format* | A combined value (a roll number, for example) does not match the **Expected format (optional)** set for that field in the template, such as `^\d{8}$` for 8 digits. |
 | **Codes not read** | *Sheets with a barcode or QR code that was not read* | A barcode or QR code could not be read and its zone is set to **Flag sheets where the code cannot be read**. |
 | **Duplicate IDs** | *Sheets whose ID is also on another sheet* | The same ID value is on another sheet of the batch. |

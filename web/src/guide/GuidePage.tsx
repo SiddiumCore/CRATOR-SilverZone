@@ -6,7 +6,7 @@ import { href, type Route } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, IconButton, Menu, Notice } from "../ui";
 import { chapterFigures, GUIDE, resolveTarget, shotUrl } from "./content";
-import { guideHref } from "./GuideLink";
+import { guideHref, guideReturn } from "./GuideLink";
 import { ChapterBody, ChapterIcon, Keys, type RenderContext } from "./markdown";
 import type { Chapter, Topic } from "./parse";
 import { highlighter, markParts, search, snippet, suggestions, type Hit, type Part, type SearchResult } from "./search";
@@ -102,6 +102,8 @@ export function GuidePage({ route }: { route: Route }) {
 	overlayOpen.current = lightbox !== null;
 	const navOpenRef = useRef(navOpen);
 	navOpenRef.current = navOpen;
+	const printingRef = useRef(printing);
+	printingRef.current = printing;
 
 	// Print styles apply only while the guide is on screen.
 	useEffect(() => {
@@ -242,7 +244,27 @@ export function GuidePage({ route }: { route: Route }) {
 		if (showResults) document.getElementById(`gd-result-${active}`)?.scrollIntoView({ block: "nearest" });
 	}, [active, showResults]);
 
-	// "/" or Ctrl+K: search. Esc closes the chapter list on narrow windows.
+	/**
+	 * Close the guide: back to the screen it was opened from in this tab (one step back in
+	 * history when the reader stayed on the first guide page, which also restores that page);
+	 * a guide opened in its own tab (from an editor or the answer key) closes that tab.
+	 */
+	const closeGuide = useCallback(() => {
+		const opener = guideReturn();
+		if (opener) {
+			if (opener.steps === 1 && window.history.length > 1) window.history.back();
+			else window.location.hash = opener.hash;
+			return;
+		}
+		window.close();
+		// Browsers only let a page close a tab it opened; otherwise go to the start screen.
+		window.setTimeout(() => {
+			if (!window.closed) window.location.hash = href("process");
+		}, 200);
+	}, []);
+
+	// "/" or Ctrl+K: search. Esc closes the chapter list on narrow windows, else the guide.
+	// (The search box, an open menu, the large screenshot view and dialogs take Esc first.)
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || overlayOpen.current) return;
@@ -255,13 +277,17 @@ export function GuidePage({ route }: { route: Route }) {
 			} else if (event.key === "/" && !mod && !event.altKey && !typing) {
 				event.preventDefault();
 				focusSearch();
-			} else if (event.key === "Escape" && navOpenRef.current) {
-				setNavOpen(false);
+			} else if (event.key === "Escape" && !mod && !event.altKey && !event.shiftKey) {
+				if (navOpenRef.current) setNavOpen(false);
+				else if (!typing && !document.querySelector(".menu") && !printingRef.current) {
+					event.preventDefault();
+					closeGuide();
+				}
 			}
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [focusSearch]);
+	}, [focusSearch, closeGuide]);
 
 	// Scroll to the chapter or section asked for; flash its heading and mark the searched words.
 	useLayoutEffect(() => {

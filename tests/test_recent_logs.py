@@ -87,9 +87,9 @@ def test_recent_logs_endpoint_returns_a_bounded_labeled_snapshot(monkeypatch, tm
             "[OMR] omr-5",
             "[OMR] omr-6",
             "[OMR] omr-7",
-            "[Gemini] gemini-5",
-            "[Gemini] gemini-6",
-            "[Gemini] gemini-7",
+            "[Handwriting] gemini-5",
+            "[Handwriting] gemini-6",
+            "[Handwriting] gemini-7",
         ],
         "limit": 6,
     }

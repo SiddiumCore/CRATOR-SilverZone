@@ -1616,6 +1616,9 @@ public static class ModernFolderPicker
 			"defaultCompressOutputPath": str(default_compress_output_dir()),
 			"pathSeparator": os.sep,
 			"platform": platform_name,
+			# What POST /session/{id}/run understands beyond the original contract (a newer
+			# published UI must not rely on an older agent for these).
+			"features": ["handwritingEngine", "newFolderPerRun"],
 			**budget.as_dict(),
 		}
 
@@ -1986,18 +1989,6 @@ public static class ModernFolderPicker
 			formats.insert(0, "csv")
 		return formats
 
-	def gemini_handwriting_zones(document: Dict[str, Any]) -> List[Dict[str, Any]]:
-		meta = document.get("crator") or {}
-		return [
-			zone
-			for zone in meta.get("zones", [])
-			if zone.get("kind") == "handwriting" and zone.get("engine", "gemini") == "gemini"
-		]
-
-	def offline_handwriting_zones(document: Dict[str, Any]) -> List[Dict[str, Any]]:
-		meta = document.get("crator") or {}
-		return [zone for zone in meta.get("zones", []) if zone.get("kind") == "handwriting" and zone.get("engine") == "local"]
-
 	def read_run_counts(outputs_dir: Path) -> Dict[str, Any]:
 		try:
 			summary = json.loads((outputs_dir / ".crator" / "run.json").read_text(encoding="utf-8"))
@@ -2029,6 +2020,8 @@ public static class ModernFolderPicker
 		infoThreads: Optional[int] = Form(default=8),
 		reserveForJpg: bool = Form(default=False),
 		outputFormats: Optional[str] = Form(default=None),
+		handwritingEngine: Optional[str] = Form(default=None),
+		newFolderPerRun: bool = Form(default=False),
 	):
 		info = session_store.get(session_id)
 		if not info:
@@ -2081,12 +2074,50 @@ public static class ModernFolderPicker
 			outputs_dir = info.selected_output_dir
 		else:
 			outputs_dir = default_omr_output_dir()
+		dated_base: Optional[Path] = None
+		dated_when = None
+		if newFolderPerRun:
+			# "New dated folder for each run": <results folder>/<scans folder name> YYYY-MM-DD HH.MM,
+			# so earlier results are never replaced. Every check below applies to this folder;
+			# it is made (atomically, " (2)" if taken meanwhile) just before the run starts.
+			import datetime as _datetime
 
-		handwriting_zones = gemini_handwriting_zones(document)
-		offline_zones = offline_handwriting_zones(document)
-		combined_mode = bool(extractContactInfo and (handwriting_zones or offline_zones))
-		uses_gemini = bool(combined_mode and handwriting_zones)
-		uses_offline = bool(combined_mode and offline_zones)
+			from src.generic.run_folders import dated_run_folder
+
+			dated_base = outputs_dir
+			dated_when = _datetime.datetime.now()
+			try:
+				outputs_dir = dated_run_folder(outputs_dir, inputs_dir.name, dated_when)
+			except OSError as exc:
+				raise HTTPException(status_code=400, detail=f"A new results folder could not be made: {exc}") from None
+
+		# Handwriting: the run's choice (Process screen: Offline / AI / Off). A caller
+		# that does not send one keeps the earlier contract: extractContactInfo reads
+		# every handwriting zone with the engine set in the template. The template
+		# itself is never changed (src/generic/handwriting_plan.py).
+		from src.generic.handwriting_plan import RUN_CHOICES, plan_zones, record_in_summary, run_record, worker_engine
+
+		requested_engine = str(handwritingEngine or "").strip().lower()
+		if not requested_engine:
+			hw_choice = "template" if extractContactInfo else "off"
+		elif requested_engine in RUN_CHOICES:
+			hw_choice = requested_engine
+		else:
+			raise HTTPException(status_code=400, detail="handwritingEngine must be local, ai or off.")
+		hw_engine = None if hw_choice == "off" else ("template" if hw_choice == "template" else worker_engine(hw_choice))
+		handwriting_zones, offline_zones, skipped_zones = plan_zones(meta, hw_engine) if hw_engine else ([], [], [])
+		handwriting_record = run_record(meta, hw_choice)
+		combined_mode = bool(handwriting_zones or offline_zones)
+		uses_gemini = bool(handwriting_zones)
+		uses_offline = bool(offline_zones)
+		skipped_note = ""
+		if skipped_zones:
+			names = ", ".join(f"\u201c{zone.get('name') or zone.get('id')}\u201d" for zone in skipped_zones)
+			skipped_note = (
+				f"The handwriting box {names} was left blank: it holds several values, which only AI can read."
+				if len(skipped_zones) == 1
+				else f"{len(skipped_zones)} handwriting boxes ({names}) were left blank: they hold several values, which only AI can read."
+			)
 		num_threads, cpu_budget = clamp_omr_threads(
 			numThreads,
 			gemini_enabled=uses_gemini,
@@ -2109,7 +2140,7 @@ public static class ModernFolderPicker
 			if not gemini_api_key:
 				raise HTTPException(
 					status_code=400,
-					detail="Handwriting reading with Gemini is on, but no Gemini API key is configured.",
+					detail="Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline.",
 				)
 
 		if not inputs_dir.exists() or not inputs_dir.is_dir():
@@ -2120,8 +2151,25 @@ public static class ModernFolderPicker
 			raise HTTPException(status_code=400, detail="Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.")
 		# Windows paths over ~260 characters fail mid-run (deep zone-image and
 		# record paths are appended to the output folder).
-		if os.name == "nt" and len(str(outputs_dir.resolve())) > 180:
-			raise HTTPException(status_code=400, detail="The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).")
+		def path_too_long(path: Path) -> Optional[str]:
+			if os.name != "nt":
+				return None
+			length = len(str(path.resolve()))
+			if length <= 180:
+				return None
+			if dated_base is None:
+				return "The output folder path is too long for Windows. Pick a shorter folder (under 180 characters)."
+			# The dated folder counts too: say what the chosen folder may have.
+			added = length - len(str(dated_base.resolve()))
+			return (
+				f"The output folder path is too long for Windows once the new dated folder is added "
+				f"(\u201c{path.name}\u201d adds {added} characters). Pick a results folder whose path is under "
+				f"{max(1, 180 - added)} characters (this one has {length - added}), or choose Replace previous results."
+			)
+
+		too_long = path_too_long(outputs_dir)
+		if too_long:
+			raise HTTPException(status_code=400, detail=too_long)
 		# Check for sheets before any run state is written, so a refused start
 		# never leaves a phantom "Processing" session behind.
 		try:
@@ -2131,6 +2179,17 @@ public static class ModernFolderPicker
 		if overall_omr_total == 0:
 			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
 
+		if dated_base is not None:
+			from src.generic.run_folders import create_dated_run_folder
+
+			try:
+				outputs_dir = create_dated_run_folder(dated_base, inputs_dir.name, dated_when)
+			except OSError as exc:
+				raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {exc}") from None
+			too_long = path_too_long(outputs_dir)  # " (2)" for a second run in the same minute
+			if too_long:
+				shutil.rmtree(outputs_dir, ignore_errors=True)
+				raise HTTPException(status_code=400, detail=too_long)
 		try:
 			outputs_dir.mkdir(parents=True, exist_ok=True)
 			cleanup_previous_run_artifacts(outputs_dir)
@@ -2165,6 +2224,7 @@ public static class ModernFolderPicker
 			"templateName": meta.get("name") or template_id,
 			"runDir": str(outputs_dir),
 			"formats": formats,
+			"handwriting": handwriting_record,
 		}
 		status_file.write_text(json.dumps(initial_status), encoding="utf-8")
 		for cache_log in (log_file, contact_log_file):
@@ -2217,6 +2277,7 @@ public static class ModernFolderPicker
 					contact_args = base_command + [
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
+						"--hwEngine", hw_engine or "template",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 					] + config_args
@@ -2384,6 +2445,12 @@ public static class ModernFolderPicker
 				else:
 					state = {"state": "error", "omrState": "error", "returnCode": rc}
 				state["contactState"] = None
+			if state.get("state") == "done":
+				# Which reader ran and what it left blank: Results reads it from run.json.
+				record_in_summary(outputs_dir, handwriting_record)
+				if skipped_note:
+					state["warnings"] = list(state.get("warnings") or []) + [skipped_note]
+			state["handwriting"] = handwriting_record
 			state["mode"] = initial_status["mode"]
 			state["templateId"] = template_id
 			state["templateName"] = initial_status["templateName"]
@@ -2476,6 +2543,7 @@ public static class ModernFolderPicker
 			"mode": initial_status["mode"], "numThreads": num_threads,
 			"cpuBudget": cpu_budget.as_dict(), "templateId": template_id,
 			"runDir": str(outputs_dir), "total": overall_omr_total,
+			"handwriting": handwriting_record,
 		}
 
 	@app.get("/session/{session_id}/status")
@@ -2572,7 +2640,7 @@ public static class ModernFolderPicker
 				read_recent_text_lines(info.working_dir / "run.log", bounded_limit),
 			),
 			(
-				"Gemini",
+				"Handwriting",
 				read_recent_text_lines(
 					info.working_dir / "contact_run.log",
 					bounded_limit,
@@ -2604,7 +2672,7 @@ public static class ModernFolderPicker
 		def event_generator():
 			log_paths = [
 				("OMR", info.working_dir / "run.log"),
-				("Gemini", info.working_dir / "contact_run.log"),
+				("Handwriting", info.working_dir / "contact_run.log"),
 			]
 			offsets = {str(path): 0 for _, path in log_paths}
 			while True:

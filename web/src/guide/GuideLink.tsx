@@ -11,6 +11,45 @@ export function guideHref(id?: string | null): string {
 	return id ? href("guide", { s: id }) : href("guide");
 }
 
+const RETURN_KEY = "crator-guide-return";
+const isGuideHash = (hash: string) => hash === "#/guide" || hash.startsWith("#/guide?") || hash.startsWith("#/guide/");
+
+/** Where this tab's guide was opened from, and how many guide pages it has gone through since. */
+export type GuideReturn = { hash: string; steps: number };
+
+/**
+ * Called on every route change (App): remembers the screen the guide was opened
+ * from in this tab, so Esc can take the reader back there (sessionStorage is per tab).
+ */
+export function trackGuideReturn(previousHash: string, nextHash: string): void {
+	if (previousHash === nextHash) return; // first render, not a navigation
+	try {
+		if (!isGuideHash(nextHash)) {
+			sessionStorage.removeItem(RETURN_KEY);
+			return;
+		}
+		if (!isGuideHash(previousHash)) {
+			// (no hash = the start screen, Process)
+			sessionStorage.setItem(RETURN_KEY, JSON.stringify({ hash: previousHash || "#/process", steps: 1 } satisfies GuideReturn));
+			return;
+		}
+		const saved = guideReturn();
+		if (saved) sessionStorage.setItem(RETURN_KEY, JSON.stringify({ ...saved, steps: saved.steps + 1 }));
+	} catch {
+		/* storage blocked: Esc then falls back to closing the tab or the home screen */
+	}
+}
+
+/** The screen this tab's guide was opened from, or null (opened in its own tab, or directly). */
+export function guideReturn(): GuideReturn | null {
+	try {
+		const saved = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? "null") as GuideReturn | null;
+		return saved && typeof saved.hash === "string" && !isGuideHash(saved.hash) && saved.steps >= 1 ? saved : null;
+	} catch {
+		return null;
+	}
+}
+
 /** Screens whose unsaved work must not be left to read the guide: it opens in a new tab there. */
 export function guideOpensInNewTab(path: string[], query?: URLSearchParams): boolean {
 	const [page, action] = path;

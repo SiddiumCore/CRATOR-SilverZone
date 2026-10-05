@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowRight,
+	CaretRight,
 	ChartBar,
 	CheckCircle,
+	Circle,
 	ClockCounterClockwise,
 	FileXls,
 	Flask,
 	FolderOpen,
+	Info,
 	ListChecks,
 	Play,
 	Stop,
@@ -14,16 +17,18 @@ import {
 	TerminalWindow,
 	Warning,
 } from "@phosphor-icons/react";
-import { createSession, getActiveSessions, getGeminiSettings, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type GeminiSettings, type Status, type SystemCapabilities } from "../api/agent";
+import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
-import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
-import { TemplateCard, TemplateLightbox, TemplatePickerDialog, templateFacts } from "../components/TemplateGallery";
+import { KeepEndName } from "../components/KeepEndName";
+import { TemplateCard, TemplateFactChips, TemplateLightbox, TemplatePickerDialog } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
+import { boxesHold, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
-import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Stat, Switch, useConfirm } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, useConfirm } from "../ui";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
 
@@ -38,13 +43,39 @@ function joinPath(base: string, ...parts: string[]): string {
 	return [base.replace(/[\\/]+$/, ""), ...parts].join(separator);
 }
 
+/**
+ * "<scans folder name> YYYY-MM-DD HH.MM": the folder a run makes with "New dated
+ * folder for each run" (the agent names it the same way: src/generic/run_folders.py,
+ * adding " (2)" if a run in the same minute made one already).
+ */
+function datedFolderName(inputName: string, now: Date): string {
+	// eslint-disable-next-line no-control-regex
+	const safe = inputName.replace(/[<>:"/\\|?*\u0000-\u001f]/g, "_").split(/\s+/).filter(Boolean).join(" ").slice(0, 80).replace(/[ .]+$/, "") || "Run";
+	const pad = (value: number) => String(value).padStart(2, "0");
+	return `${safe} ${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}.${pad(now.getMinutes())}`;
+}
+
+/** The current time, updated each minute while `active` (for the dated folder name shown before a run). */
+function useMinuteClock(active: boolean): Date {
+	const [now, setNow] = useState(() => new Date());
+	useEffect(() => {
+		if (!active) return;
+		setNow(new Date());
+		let timer = window.setTimeout(function tick() {
+			setNow(new Date());
+			timer = window.setTimeout(tick, 60_000 - (Date.now() % 60_000) + 50);
+		}, 60_000 - (Date.now() % 60_000) + 50);
+		return () => window.clearTimeout(timer);
+	}, [active]);
+	return now;
+}
+
 export function ProcessPage({ route: _route }: { route: Route }) {
-	const { prefs, setPrefs, toast, platform, setReviewCount } = useApp();
+	const { prefs, setPrefs, toast, setReviewCount, ai, refreshAi, platform } = useApp();
 	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 	const [templatesLoaded, setTemplatesLoaded] = useState(false);
 	const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
-	const [gemini, setGemini] = useState<GeminiSettings | null>(null);
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
@@ -57,12 +88,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const startedAt = useRef<number | null>(null);
 
 	const template = templates.find((item) => item.id === prefs.templateId) ?? null;
-	const hasHandwriting = Boolean(template?.zones?.handwriting);
-	const readHandwriting = hasHandwriting && prefs.readHandwriting;
-	// Older summaries have no engine split: every handwriting zone was Gemini.
-	const geminiZones = template?.handwritingEngines?.gemini ?? template?.zones?.handwriting ?? 0;
-	const offlineZones = template?.handwritingEngines?.local ?? 0;
-	const needsGeminiKey = readHandwriting && geminiZones > 0;
+	// Handwriting: Offline (default) | AI (when set up) | Off, shown only for templates with handwriting boxes.
+	const offer = handwritingOffer(template, prefs.handwriting, ai.configured);
+	const hasHandwriting = offer.zones > 0;
+	const handwriting = offer.effective;
 	const running = Boolean(status && ACTIVE.has(status.state));
 
 	useEffect(() => {
@@ -75,7 +104,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				}
 			})
 			.catch((error) => toast("error", "Templates could not be loaded", errorMessage(error)));
-		getGeminiSettings().then(setGemini).catch(() => setGemini(null));
+		refreshAi(); // a key file changed since the app opened counts at once
 		listRuns()
 			.then((response) => setRecent(response.runs.slice(0, 5)))
 			.catch(() => void 0);
@@ -99,30 +128,45 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			.catch(() => void 0);
 	}, [status?.state]);
 
+	// The recommended worker count leaves room for the handwriting readers this run starts:
+	// offline reader processes only when handwriting is read offline (agent/cpu_budget.py).
+	const readsAi = handwriting === "ai";
+	const readsOffline = handwriting === "local";
 	useEffect(() => {
-		getSystemPaths(needsGeminiKey, false, readHandwriting && offlineZones > 0)
+		getSystemPaths(readsAi, false, readsOffline)
 			.then(setCapabilities)
 			.catch(() => void 0);
-	}, [needsGeminiKey, readHandwriting, offlineZones]);
+	}, [readsAi, readsOffline]);
 
 	const defaultOutput = useMemo(() => {
 		if (!capabilities || !prefs.inputDir) return null;
 		return joinPath(capabilities.downloadsPath, "CRATOR Results", baseName(prefs.inputDir) || "Run");
 	}, [capabilities, prefs.inputDir]);
 	const outputDir = prefs.outputDir || defaultOutput;
+	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
+	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
+	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
+	const dated = datedAvailable && prefs.outputMode === "dated";
+	const now = useMinuteClock(dated && !running);
+	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
 	const maxWorkers = capabilities?.max_omr_threads ?? 8;
-	const workers = Math.min(maxWorkers, prefs.workers ?? capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const recommendedWorkers = Math.min(maxWorkers, capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
 
-	// "Use defaults" for the Output panel: result files, handwriting and workers
-	// (null = the count the agent recommends for this computer and template).
+	// "Use defaults" for the Output panel: result files, handwriting and processing performance.
 	const restoreDefaults = useRestoreDefaults();
-	const defaultWorkers = Math.min(maxWorkers, capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
-	const outputIsDefault =
-		sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && workers === defaultWorkers && (!hasHandwriting || prefs.readHandwriting === PROCESSING_DEFAULTS.readHandwriting);
+	const handwritingIsDefault = !hasHandwriting || handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective;
+	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwritingIsDefault;
 	const restoreOutputDefaults = () => {
-		const previous = { formats: prefs.formats, readHandwriting: prefs.readHandwriting, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], readHandwriting: PROCESSING_DEFAULTS.readHandwriting, workers: PROCESSING_DEFAULTS.workers }),
+			() =>
+				setPrefs({
+					formats: [...PROCESSING_DEFAULTS.formats],
+					handwriting: PROCESSING_DEFAULTS.handwriting,
+					workersMode: PROCESSING_DEFAULTS.workersMode,
+					workers: PROCESSING_DEFAULTS.workers,
+				}),
 			() => setPrefs(previous),
 		);
 	};
@@ -175,36 +219,36 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		setPrefs({ formats: ["csv", "xlsx", "accdb"].filter((item) => next.has(item)) });
 	};
 
+	const chooseWorkersMode = (mode: typeof prefs.workersMode) => {
+		// Custom starts from the count in use, so switching to it changes nothing yet.
+		setPrefs(mode === "custom" && prefs.workers === null ? { workersMode: mode, workers } : { workersMode: mode });
+	};
+
 	const start = async () => {
 		if (!template || !prefs.inputDir || !outputDir) return;
 		setStartError(null);
-		if (needsGeminiKey && gemini && !gemini.configured) {
-			setStartError(
-				platform === "macos"
-					? "This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off."
-					: "This template reads handwriting with Gemini, which needs a Gemini API key in gemini_config.json (Settings shows where). Add it there, or turn handwriting off.",
-			);
-			return;
-		}
-		// Warn before replacing results that a reviewer has corrected or graded.
-		try {
-			const existing = await peekRun(outputDir);
-			if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
-				const parts = [
-					existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
-					existing.verified ? `${existing.verified} verified` : "",
-					existing.graded ? "grading settings" : "",
-				].filter(Boolean);
-				const ok = await confirm({
-					title: "Replace the results in this folder?",
-					body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
-					confirmLabel: "Process and replace",
-					danger: true,
-				});
-				if (!ok) return;
+		// Warn before replacing results that a reviewer has corrected or graded
+		// (a new dated folder replaces nothing).
+		if (!dated) {
+			try {
+				const existing = await peekRun(outputDir);
+				if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
+					const parts = [
+						existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
+						existing.verified ? `${existing.verified} verified` : "",
+						existing.graded ? "grading settings" : "",
+					].filter(Boolean);
+					const ok = await confirm({
+						title: "Replace the results in this folder?",
+						body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
+						confirmLabel: "Process and replace",
+						danger: true,
+					});
+					if (!ok) return;
+				}
+			} catch {
+				/* the check is advisory */
 			}
-		} catch {
-			/* the check is advisory */
 		}
 		setStarting(true);
 		try {
@@ -218,8 +262,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				outputDirPath: outputDir,
 				numThreads: workers,
 				outputFormats: prefs.formats,
-				extractContactInfo: readHandwriting,
+				// Offline on a template whose boxes only AI can read reads nothing, but the
+				// run still records them as left blank (the finished panel says so).
+				handwritingEngine: handwriting === "ai" ? "ai" : hasHandwriting && prefs.handwriting !== "off" ? "local" : "off",
+				// An older agent ignores handwritingEngine and only knows this switch, which reads
+				// every box with the engine set in the template: there it is on only when that
+				// cannot send a box to AI the user did not choose.
+				extractContactInfo: agentKnowsChoice ? handwriting !== "off" : handwriting === "ai" || (handwriting === "local" && (template.handwritingEngines?.gemini ?? offer.zones) === 0),
 				infoThreads: prefs.infoThreads,
+				newFolderPerRun: dated,
 			});
 			setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 		} catch (error) {
@@ -248,6 +299,27 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	};
 
 	const canStart = Boolean(template && prefs.inputDir && outputDir && !running && !template.problem);
+	const outputName = dated ? datedName : baseName(outputDir);
+
+	// What the chosen reader does, and which boxes it leaves blank (one plain line each), naming them.
+	const aiOnlyNames = offer.aiOnly.map((zone) => zone.name);
+	const aiOnly = aiOnlyNames.length;
+	const them = aiOnly === 1 ? "it" : "them";
+	const handwritingHelp =
+		handwriting === "local"
+			? `Read on this computer by ${capabilities?.offline_handwriting_reserve || "a few"} reader processes beside the bubble workers. Free; nothing leaves this computer.`
+			: handwriting === "ai"
+				? "Read with AI beside bubble reading: one request per sheet, using your AI key. More accurate on messy writing."
+				: prefs.handwriting === "off" || !aiOnly
+					? "Handwriting columns stay blank. You can read them later on the Results screen."
+					: `${boxesHold(aiOnlyNames)} several values, which only AI can read. Choose AI to read ${them}; until then ${aiOnly === 1 ? "its" : "their"} columns stay blank.`;
+	const skippedNote = handwriting === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values and can only be read with AI; ${aiOnly === 1 ? "it is" : "they are"} left blank.${ai.configured ? ` Choose AI to read ${them}.` : ""}` : null;
+
+	// Windows refuses long paths mid-run: the agent checks the results folder (with the dated
+	// folder when there is one) against 180 characters; the checklist says it before Start.
+	const finalOutput = dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir;
+	const pathOverBy = platform === "windows" && finalOutput ? finalOutput.length - 180 : 0;
+	const readsWorkers = capabilities?.offline_handwriting_reserve ? "offline" : capabilities?.gemini_crop_reserve ? "ai" : null;
 
 	return (
 		<div className="page">
@@ -281,9 +353,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								<div className="current-template">
 									<TemplateCard template={template} onZoom={() => setZoomIndex(Math.max(0, templates.findIndex((item) => item.id === template.id)))} />
 									<div className="col gap-3">
-										<div>
+										<div className="col gap-2">
 											<h2>{template.name}</h2>
-											<p className="small muted">{templateFacts(template)}</p>
+											<TemplateFactChips template={template} />
 										</div>
 										{template.description && <p className="small secondary-text text-pretty">{template.description}</p>}
 										<p className="xsmall muted">Tip: test on 5 sheets after changing a template. It takes a second and shows exactly what a full run will read.</p>
@@ -303,7 +375,20 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								<Field label="Scanned sheets folder">
 									<PathPicker value={prefs.inputDir} placeholder="Choose the folder with scanned sheets" onPick={() => chooseFolder("input")} disabled={running} />
 								</Field>
-								<Field label="Save results to" help={!prefs.outputDir && defaultOutput ? "Default: a folder named after the input, inside Downloads > CRATOR Results." : "Results in this folder are replaced when you run again."}>
+								<Field
+									label="Save results to"
+									help={
+										dated
+											? datedName && outputDir
+												? `Each run gets a new folder inside it, for example “${datedName}”. Earlier results are kept.`
+												: "Choose the scanned sheets folder first. Each run then gets a new folder inside the results folder, named after the scans folder and the date and time."
+											: prefs.outputDir
+												? "Results in this folder are replaced when you run again."
+												: defaultOutput
+													? "Default: a folder named after the input, inside Downloads > CRATOR Results."
+													: "Choose the scanned sheets folder first. Results then go to a folder named after it, inside Downloads > CRATOR Results, unless you choose another folder here."
+									}
+								>
 									<PathPicker
 										value={prefs.outputDir}
 										placeholder={defaultOutput ? defaultOutput : "Choose an input folder first"}
@@ -311,6 +396,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										onClear={prefs.outputDir ? () => setPrefs({ outputDir: null }) : undefined}
 										disabled={running}
 									/>
+									{datedAvailable && (
+										<Segmented
+											size="sm"
+											ariaLabel="When you process again"
+											value={prefs.outputMode}
+											onChange={(outputMode) => setPrefs({ outputMode })}
+											disabled={running}
+											options={[
+												{ value: "replace", label: "Replace previous results", tip: "Replace previous results", tipDesc: "Each run writes into this folder. Results reviewed or graded there are kept as a backup until the next run, and CRATOR asks first." },
+												{ value: "dated", label: "New dated folder for each run", tip: "New dated folder for each run", tipDesc: "Each run writes into a new folder inside this one, named after the scans folder with the date and time. Nothing is replaced." },
+											]}
+										/>
+									)}
 								</Field>
 							</div>
 						</Panel>
@@ -323,42 +421,60 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={running} />
 								</div>
 								{hasHandwriting && (
-									<div className="col gap-2">
-										<Switch
-											checked={prefs.readHandwriting}
-											onChange={(value) => setPrefs({ readHandwriting: value })}
-											label={geminiZones > 0 ? (offlineZones > 0 ? "Read handwriting (Gemini and offline)" : "Read handwriting with Gemini") : "Read handwriting offline"}
-											description={
-												geminiZones > 0 && !gemini?.configured
-													? platform === "macos"
-														? "Needs a Gemini API key. Add one in Settings."
-														: "Needs a Gemini API key in gemini_config.json."
-													: [
-															geminiZones > 0 ? "Gemini runs alongside bubble reading in its own process and uses your API key." : "",
-															offlineZones > 0
-																? `Offline zones are read on this computer by ${capabilities?.offline_handwriting_reserve || "a few"} reader processes beside the bubble workers, so slightly fewer workers are recommended.`
-																: "",
-														]
-															.filter(Boolean)
-															.join(" ")
-											}
-											disabled={running}
-										/>
-									</div>
-								)}
-								<div className="row wrap gap-4">
-									<Field label="Workers" help={`Up to ${maxWorkers} on this computer. More workers = faster, as long as the computer stays responsive.`}>
-										<NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" />
+									<Field label="Handwriting">
+										{offer.choosable ? (
+											<>
+												<Segmented
+													ariaLabel="Handwriting"
+													value={handwriting}
+													onChange={(value) => setPrefs({ handwriting: value })}
+													disabled={running}
+													options={handwritingOptions(ai.configured, offer.offline === 0 ? `No handwriting box on this template can be read offline: ${offer.zones === 1 ? "it holds" : "each holds"} several values.` : undefined)}
+												/>
+												<p className="field-help">{handwritingHelp}</p>
+												{skippedNote && (
+													<p className="field-help hw-note">
+														<Info size={13} weight="fill" aria-hidden />
+														<span>{skippedNote}</span>
+													</p>
+												)}
+											</>
+										) : (
+											<p className="small secondary-text hw-note">
+												<Info size={14} weight="fill" aria-hidden />
+												<span>
+													{boxesHold(aiOnlyNames)} several values, which only AI can read, so {aiOnly === 1 ? "its columns are" : "their columns are"} left blank.{" "}
+													<button type="button" className="link-button" onClick={() => navigate("settings")}>
+														Set up AI in Settings
+													</button>{" "}
+													to read {them}.
+												</span>
+											</p>
+										)}
 									</Field>
-								</div>
+								)}
+								<Field label="Processing performance" help={performanceHelp(prefs.workersMode, workers, maxWorkers, { reading: readsWorkers })}>
+									<div className="row wrap gap-3">
+										<Segmented ariaLabel="Processing performance" value={prefs.workersMode} onChange={chooseWorkersMode} disabled={running} options={PERFORMANCE_OPTIONS} />
+										{prefs.workersMode === "custom" && <NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" disabled={running} />}
+									</div>
+								</Field>
 							</div>
 						</Panel>
 
 						{startError && <Notice tone="error">{startError}</Notice>}
 						<div className="start-bar">
-							<div className="col" style={{ gap: 2 }}>
+							<div className="col" style={{ gap: 2, minWidth: 0 }}>
 								<strong>{template ? template.name : "No template selected"}</strong>
-								<span className="small muted truncate">{prefs.inputDir ? `${baseName(prefs.inputDir)} → ${baseName(outputDir)}` : "Choose the scanned sheets folder to begin"}</span>
+								{prefs.inputDir ? (
+									<span className="small muted start-path" title={`${prefs.inputDir} → ${dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir ?? ""}`}>
+										<span className="truncate start-from">{baseName(prefs.inputDir)}</span>
+										<span className="start-arrow">→</span>
+										<KeepEndName name={outputName ?? ""} />
+									</span>
+								) : (
+									<span className="small muted truncate">Choose the scanned sheets folder to begin</span>
+								)}
 							</div>
 							{running ? (
 								<Button size="lg" variant="danger" icon={<Stop size={16} weight="fill" />} onClick={stop} disabled={status?.state === "stopping"}>
@@ -373,23 +489,84 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					</div>
 
 					<div className="col gap-4 sticky-col">
-						<RunPanel status={status} running={running} rate={rate} startedAt={startedAt.current} sessionId={sessionId} onStopHandwriting={stopHandwriting} />
+						<RunPanel
+							status={status}
+							running={running}
+							rate={rate}
+							startedAt={startedAt.current}
+							sessionId={sessionId}
+							onStopHandwriting={stopHandwriting}
+							idle={
+								<ul className="ready-list" aria-label="Before you start">
+									<ReadyItem
+										done={Boolean(template && !template.problem)}
+										label="Template"
+										value={template ? (template.problem ? `${template.name}: cannot be used` : template.name) : templatesLoaded ? "Not chosen" : "…"}
+										problem={Boolean(template?.problem)}
+										action={!template && templatesLoaded && templates.length > 0 ? { label: "Choose", onClick: () => setPickerOpen(true) } : undefined}
+									/>
+									<ReadyItem
+										done={Boolean(prefs.inputDir)}
+										label="Scanned sheets folder"
+										value={prefs.inputDir ? baseName(prefs.inputDir) : "Not chosen"}
+										title={prefs.inputDir ?? undefined}
+										action={!prefs.inputDir ? { label: "Choose", onClick: () => void chooseFolder("input") } : undefined}
+									/>
+									<ReadyItem
+										done={Boolean(outputDir) && pathOverBy <= 0}
+										problem={pathOverBy > 0}
+										label="Results folder"
+										value={
+											pathOverBy > 0
+												? `Path too long for Windows${dated ? " once the dated folder is added" : ""}: shorten it by ${plural(pathOverBy, "character")}.`
+												: !outputDir
+													? "Follows the scanned sheets folder"
+													: dated
+														? `New dated folder in ${baseName(outputDir)}`
+														: prefs.outputDir
+															? baseName(outputDir)
+															: `${baseName(outputDir)} (default)`
+										}
+										title={finalOutput ?? undefined}
+									/>
+								</ul>
+							}
+						/>
 						{!running && (
-							<Panel title="Recent results" actions={<Button size="sm" variant="ghost" onClick={() => navigate("results")}>All results</Button>}>
+							<Panel
+								title="Recent results"
+								actions={
+									<Button size="sm" variant="ghost" onClick={() => navigate("results")}>
+										All results
+										<ArrowRight size={14} />
+									</Button>
+								}
+							>
 								{recent.length ? (
 									<div className="recent-list">
-										{recent.map((run) => (
-											<button key={run.dir} type="button" className="recent-item" onClick={() => navigate("results", { dir: run.dir })}>
-												<ClockCounterClockwise size={16} className="muted" />
-												<div className="col grow" style={{ gap: 0 }}>
-													<span className="truncate">{run.name}</span>
-													<span className="xsmall muted">
-														{run.counts?.total ?? 0} sheets · {formatDate(run.created)}
-													</span>
-												</div>
-												{run.counts?.review || run.counts?.error ? <span className="badge review">{(run.counts.review ?? 0) + (run.counts.error ?? 0)}</span> : <span className="badge ok">OK</span>}
-											</button>
-										))}
+										{recent.map((run) => {
+											const flagged = (run.counts?.review ?? 0) + (run.counts?.error ?? 0);
+											return (
+												<button key={run.dir} type="button" className="recent-item" onClick={() => navigate("results", { dir: run.dir })}>
+													<ClockCounterClockwise size={16} className="muted recent-icon" />
+													<div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+														<KeepEndName name={run.name} />
+														<span className="xsmall muted">
+															{plural(run.counts?.total ?? 0, "sheet")} · {formatDate(run.created)}
+														</span>
+													</div>
+													{flagged ? (
+														<span className="badge review">
+															{formatNumber(flagged)}
+															<span className="sr-only"> to review</span>
+														</span>
+													) : (
+														<span className="badge ok">OK</span>
+													)}
+													<CaretRight size={14} className="recent-caret" aria-hidden />
+												</button>
+											);
+										})}
 									</div>
 								) : (
 									<p className="small muted">Finished runs appear here for quick review.</p>
@@ -441,7 +618,32 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	);
 }
 
-function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void }) {
+/** One line of the Ready checklist: done (tick) or still to do, with an optional Choose button. */
+function ReadyItem({ done, label, value, title, problem, action }: { done: boolean; label: string; value: string; title?: string; problem?: boolean; action?: { label: string; onClick: () => void } }) {
+	return (
+		<li className={`ready-item ${done ? "done" : ""} ${problem ? "problem" : ""}`}>
+			<span className="ready-icon" aria-hidden>
+				{done ? <CheckCircle size={18} weight="fill" /> : problem ? <Warning size={18} weight="fill" /> : <Circle size={18} />}
+			</span>
+			<span className="col grow" style={{ gap: 0, minWidth: 0 }}>
+				<span className="xsmall muted">
+					{label}
+					<span className="sr-only">{done ? " (done)" : " (to do)"}</span>
+				</span>
+				<span className={problem ? "small" : "small truncate"} title={title}>
+					{value}
+				</span>
+			</span>
+			{action && (
+				<Button size="sm" variant="ghost" onClick={action.onClick}>
+					{action.label}
+				</Button>
+			)}
+		</li>
+	);
+}
+
+function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting, idle }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void; idle: ReactNode }) {
 	const [now, setNow] = useState(Date.now());
 	useEffect(() => {
 		if (!running) return;
@@ -452,11 +654,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 	if (!status || status.state === "idle") {
 		return (
 			<Panel title="Ready" subtitle="Nothing is running">
-				<ul className="steps-hint">
-					<li>Pick the template that matches your answer sheet.</li>
-					<li>Test it on a few sheets to confirm every mark is read.</li>
-					<li>Process the whole folder, then review flagged sheets.</li>
-				</ul>
+				{idle}
 			</Panel>
 		);
 	}
@@ -488,7 +686,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					{status.mode === "combined" && contact && (
 						<div className="col gap-2 handwriting-progress">
 							<div className="row between">
-								<span className="small">Handwriting</span>
+								<span className="small">Handwriting{status.handwriting?.choice === "ai" ? " (AI)" : status.handwriting?.choice === "local" ? " (offline)" : ""}</span>
 								<span className="small num muted">
 									{formatNumber(contact.processed)} / {formatNumber(contact.total || total)}
 									{contact.failed ? ` · ${contact.failed} failed` : ""}
@@ -521,7 +719,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 						<Stat value={formatNumber(counts.error)} label="Errors" tone={counts.error ? "error" : undefined} />
 					</div>
 					<p className="small muted">
-						{formatNumber(counts.total)} sheets in {formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
+						{formatNumber(counts.total)} sheets in {status.seconds !== undefined && status.seconds < 1 ? "under a second" : formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
 						{status.workers ? (
 							<span style={{ whiteSpace: "nowrap" }}>
 								{" "}

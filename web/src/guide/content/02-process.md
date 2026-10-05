@@ -2,29 +2,29 @@
 id: process
 title: Process sheets
 icon: Play
-summary: Every control of the Process screen - template, test on samples, calibration, folders, result files, handwriting, workers, live progress, the finished panel and errors.
-keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, workers, handwriting, progress]
+summary: Every control of the Process screen - template, test on samples, calibration, folders, dated results folders, result files, handwriting (Offline, AI or Off), processing performance, live progress, the finished panel and errors.
+keywords: [process, run, start processing, scan, batch, read sheets, OMR run, test, calibrate, output folder, dated folder, workers, processing performance, handwriting, offline, ai, progress]
 ---
 
 ## What the Process screen is for {#process-overview}
 <!-- keywords: process screen, run a batch, read scans, process sheets -->
 
-**Process** turns a folder of scanned sheets into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box (and handwriting, if you switch it on), then writes the CSV and Excel files into the results folder and tells you how many sheets need a human look.
+**Process** turns a folder of scanned sheets into results. You choose a template and the scans folder, test the template on a few real sheets, and start. CRATOR reads every bubble, barcode, QR code and ICR box, and the handwriting boxes (offline on this computer, unless you choose otherwise), then writes the CSV and Excel files into the results folder and tells you how many sheets need a human look.
 
-Process is the screen CRATOR opens on. Your choices (template, folders, file types, handwriting, workers) are remembered for next time.
+Process is the screen CRATOR opens on. Your choices (template, folders, file types, handwriting, processing performance) are remembered for next time.
 
 ## A quick tour {#process-tour}
 <!-- keywords: layout, panels, overview, screen parts -->
 
-![The Process screen: Template, Sheets and Output panels on the left with the start bar below; the run panel and Recent results on the right](shot:process-tour)
+![The Process screen: Template, Sheets and Output panels on the left with the start bar below; the Ready checklist and Recent results on the right](shot:process-tour)
 
 | Part | Where | What it does |
 |---|---|---|
-| **Template** panel | Left, top | Shows the template in use. **Test on samples** and **Change** are in its header. |
-| **Sheets** panel | Left | **Scanned sheets folder** and **Save results to**. |
-| **Output** panel | Left | Result files (CSV, Excel, Access), **Read handwriting** (when the template has handwriting boxes), **Workers**, and **Use defaults**. |
+| **Template** panel | Left, top | Shows the template in use and what it reads. **Test on samples** and **Change** are in its header. |
+| **Sheets** panel | Left | **Scanned sheets folder**, **Save results to**, and whether a new run replaces the previous results or gets a new dated folder. |
+| **Output** panel | Left | Result files (CSV, Excel, Access), **Handwriting** (when the template has handwriting boxes), **Processing performance**, and **Use defaults**. |
 | Start bar | Left, bottom | The template name, "scans folder → results folder", and **Start processing** (or **Stop** while running). |
-| Run panel | Right, top | **Ready** before a run, live progress during a run, then **Finished**, **Stopped** or **Stopped with an error**. |
+| Run panel | Right, top | **Ready** with a checklist before a run, live progress during a run, then **Finished**, **Stopped** or **Stopped with an error**. |
 | **Recent results** | Right | The last five batches; click one to open it in Results. |
 
 The small **?** next to the title **Process sheets** opens this chapter of the guide.
@@ -40,7 +40,7 @@ The template tells CRATOR where everything sits on the sheet: the corner markers
 The panel shows:
 
 - a picture of the sheet, with a magnifier button (**Preview larger**) in its corner;
-- the template's name and its facts, for example "50 questions · 3 barcodes · 1 handwriting" (question count, then barcode, QR, ICR and handwriting zones; a template without questions shows its number of fields);
+- the template's name and what it reads as small chips, for example **50 questions**, **3 barcodes**, **1 handwriting box** (in this order: questions, barcodes, QR codes, ICR boxes counted by character box, handwriting boxes; a template with none of these shows its number of fields, for example **4 fields**);
 - its description, if it has one;
 - the tip "Tip: test on 5 sheets after changing a template. It takes a second and shows exactly what a full run will read."
 
@@ -66,7 +66,7 @@ Click **Change** to open **Choose a template**: "The template tells CRATOR where
 - **Preview larger** (the magnifier on a card) opens the sheet full size. See [Preview a template larger](guide:process-template-preview).
 - **Manage templates** closes the window and opens the Templates screen. **Close** (or [[Esc]]) closes it without changing anything.
 
-Each card shows small badges:
+Each card shows the template's facts in one line (for example "50 questions · 3 barcodes · 1 handwriting box") and small badges:
 
 | Badge | Meaning |
 |---|---|
@@ -126,7 +126,15 @@ After **Run test**:
 
 Click a value in the list, or a field on the scan, to select it: the scan zooms to that field. If a sheet's corner markers were not found, the scan says "Alignment markers were not found on this sheet, so it is shown unaligned."
 
-Handwriting in a test: boxes read offline are read in the test too (whatever the **Read handwriting** switch says), so you can check them. Boxes read by Gemini are never sent in a test, so a test costs nothing; their values stay blank.
+Handwriting in a test is read as the **Handwriting** choice of the Output panel reads it, and a line under the badges says how:
+
+| Choice | The test | The line says |
+|---|---|---|
+| **Offline** | Reads every box that holds one value on this computer; a box that holds several values stays blank. | "Handwriting read offline, as chosen on the Process screen." (and, for example, "“Contact details” holds several values, which only AI can read; it is left blank.") |
+| **AI** | Reads every box with AI: one request per sample sheet. Testing the same sheets again (for example after a calibration change) reuses the answers, so it costs nothing more. | "Handwriting read with AI, as chosen on the Process screen: one request per sample sheet (testing the same sheets again reuses the answers)." If AI cannot answer for some sheets, it adds why. |
+| **Off** | Reads no handwriting. | "Handwriting is not read: Off is chosen on the Process screen." |
+
+So a test never sends anything to AI unless **AI** is chosen; with **AI** chosen, a note under **Run test** says so before you start ("Handwriting boxes are read with AI, as chosen on the Process screen: one request per sample sheet. Choose Offline there to test without AI."). Moving the boxes while calibrating reuses the AI answers of the same sheets; moving a zone itself (in the drawer) reads it again. If the AI key was removed meanwhile, the test reads no handwriting and says "Handwriting was not read: AI is chosen on the Process screen, but AI is not set up on this computer."
 
 What to look for:
 
@@ -231,7 +239,19 @@ Rules:
 - On Windows the full path must be shorter than 180 characters.
 - The result files are named after this folder (for example `Final Exam.csv` and `Final Exam.xlsx`).
 
-The help line under it says "Results in this folder are replaced when you run again." Processing into a folder that already has results replaces them once the new run finishes. If the old results were corrected, verified or graded, CRATOR asks first: see [Replacing reviewed results](guide:process-replace-warning).
+The help line under it says "Results in this folder are replaced when you run again." Processing into a folder that already has results replaces them once the new run finishes. If the old results were corrected, verified or graded, CRATOR asks first: see [Replacing reviewed results](guide:process-replace-warning). To keep every run instead, choose **New dated folder for each run** (below).
+
+### Replace previous results, or a new dated folder for each run {#process-output-dated}
+<!-- keywords: new dated folder, dated folder, keep previous results, replace previous results, each run new folder, date and time folder, history -->
+
+Under **Save results to** you choose what happens when you process again:
+
+| Option | What happens |
+|---|---|
+| **Replace previous results** (default) | Each run writes into the results folder itself and replaces the results that were there (with the question first when they were reviewed or graded, and a backup in `.crator.prev`). |
+| **New dated folder for each run** | Each run writes into a new folder inside the results folder, named after the scans folder with the date and time of the run, for example `Final Exam 2026-10-05 14.30`. Nothing is replaced, so CRATOR does not ask. |
+
+With **New dated folder for each run**, the help line shows the name the next run gets ("Each run gets a new folder inside it, for example “Final Exam 2026-10-05 14.30”. Earlier results are kept."), and the start bar shows it after the arrow. A second run in the same minute gets " (2)" added. The result files are named after the dated folder (for example `Final Exam 2026-10-05 14.30.csv`), every dated folder appears on its own in **Recent results** and on the Results screen, and each can be graded on its own. The folder path must still be shorter than 180 characters on Windows, so keep the results folder short (for example `D:\Results`).
 
 ### The default results folder {#process-output-default}
 <!-- keywords: default output, Downloads, CRATOR Results, default folder -->
@@ -243,15 +263,15 @@ With **Save results to** empty, results go to a folder named after the scans fol
 | `D:\Scans\Final Exam` | `C:\Users\<you>\Downloads\CRATOR Results\Final Exam` |
 | `E:\Class 10 Maths` | `C:\Users\<you>\Downloads\CRATOR Results\Class 10 Maths` |
 
-Until you choose a scans folder the box says "Choose an input folder first".
+Until you choose a scans folder the box says "Choose an input folder first", and the help line "Choose the scanned sheets folder first. Results then go to a folder named after it, inside Downloads > CRATOR Results, unless you choose another folder here."
 
 > [!TIP]
-> To keep the results of an earlier run, choose a different results folder before processing the same scans again (for example `Final Exam - run 2`).
+> To keep the results of an earlier run, choose **New dated folder for each run**, or a different results folder before processing the same scans again (for example `Final Exam - run 2`).
 
 ## Output panel {#process-output}
 <!-- keywords: output panel, output settings, formats, handwriting, workers -->
 
-The Output panel decides which files are written, whether handwriting is read, and how many workers read the sheets. All its controls are locked while a run is going ("Settings are locked while sheets are being processed"). The same result files and workers are also in [Settings > Processing defaults](guide:settings-processing); both places change the same setting.
+The Output panel decides which files are written, how handwriting is read, and how many workers read the sheets. All its controls are locked while a run is going ("Settings are locked while sheets are being processed"). The same result files, handwriting choice and processing performance are also in [Settings > Processing defaults](guide:settings-processing); both places change the same setting.
 
 ### Result files: CSV, Excel, Access {#process-formats}
 <!-- keywords: CSV, Excel, xlsx, Access, accdb, formats, file types, output files -->
@@ -266,82 +286,92 @@ Columns: `File`, then the template's columns in order, then `Status`, `Review No
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` explains why, and the finished panel may show "Access database was not created: ...".
 
-### Read handwriting {#process-handwriting}
-<!-- keywords: handwriting, read handwriting, Gemini, offline, contact details, name, email, mobile, free text, switch -->
+### Handwriting: Offline, AI or Off {#process-handwriting}
+<!-- keywords: handwriting, read handwriting, offline, ai, off, contact details, name, email, mobile, free text, several values, left blank -->
 
-![The Output panel of a template with handwriting boxes: the result file boxes, the Read handwriting switch with its explanation, Workers and Use defaults](shot:process-output-panel)
+![The Output panel of a template with handwriting boxes: the result files, Handwriting with Offline chosen and its explanation, Processing performance and Use defaults](shot:process-output-panel)
 
-This switch appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). Its label tells you how those boxes are read:
+**Handwriting** appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). It decides how those boxes are read in this run:
 
-| Label | The template's handwriting boxes are read |
+| Choice | What happens |
 |---|---|
-| **Read handwriting offline** | On this computer, by CRATOR's own handwriting reader. No internet, no cost. |
-| **Read handwriting with Gemini** | By Google Gemini over the internet, with your Gemini API key. |
-| **Read handwriting (Gemini and offline)** | Some boxes by each. |
+| **Offline** (default) | The boxes are read on this computer by CRATOR's own handwriting reader. Free, no internet, nothing leaves the computer. Every box that holds one value is read. |
+| **AI** | Every handwriting box is read with AI: one request per sheet, using your AI key. Best on messy writing, and it also reads boxes that hold several values. Shown only once AI is set up (see [Set up AI (optional)](guide:settings-gemini)). |
+| **Off** | No handwriting is read; the handwriting columns stay blank. |
 
-The line under the switch explains what will happen:
+Point at a choice for a short explanation. The line under the choice says what will happen:
 
-- Gemini boxes: "Gemini runs alongside bubble reading in its own process and uses your API key."
-- Offline boxes: "Offline zones are read on this computer by 4 reader processes beside the bubble workers, so slightly fewer workers are recommended." (the number depends on your computer).
-- Gemini boxes without a key: "Needs a Gemini API key in gemini_config.json." on Windows, or "Needs a Gemini API key. Add one in Settings." on a Mac. See [Gemini handwriting](guide:settings-gemini).
+- **Offline**: "Read on this computer by 7 reader processes beside the bubble workers. Free; nothing leaves this computer." (the number depends on your computer).
+- **AI**: "Read with AI beside bubble reading: one request per sheet, using your AI key. More accurate on messy writing."
+- **Off**: "Handwriting columns stay blank. You can read them later on the Results screen."
 
-With the switch off, the handwriting columns stay blank. Everything else is always read: bubbles, barcodes, QR codes, ICR boxes (one character per box) and image crops do not depend on this switch.
+Bubbles, barcodes, QR codes, ICR boxes (one character per box) and image crops are always read, whatever you choose.
 
 Handwriting that CRATOR is not sure about is flagged "Handwriting unclear" so the sheet shows up for review (unless the box's **Flag unclear handwriting for review** option is turned off in the template). The offline reader flags a value only when it is unsure of letters or digits, not because of spaces, dots, apostrophes, commas or hyphens in a name or free-text box.
 
-### Why handwriting is off by default {#process-handwriting-why}
-<!-- keywords: handwriting off, why off, default off, cost, slow -->
+### Boxes that hold several values {#process-handwriting-several}
+<!-- keywords: several values, contact band, only ai can read, left blank, set up ai, offline unavailable -->
 
-**Read handwriting** starts switched off because:
+The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Silverzone Olympiad** template: parent's name, mobile number, e-mail and WhatsApp name in one box) can only be read with AI. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
 
-- Gemini requests are paid by the owner of the API key and need the internet.
-- Offline reading takes real processor time: it reserves several reader processes, so fewer workers are left for bubbles.
-- Many batches only need the answers and the roll number.
-- Nothing is lost by waiting: the Results screen can read the handwriting later, without reading the bubbles again (see below).
+- With **Offline**, such a box is left blank, and a line under the choice names it: "“Contact details” holds several values and can only be read with AI; it is left blank." (two boxes: "“A” and “B” hold …"; more: "3 boxes (“A”, “B”, “C”) hold …"). When AI is set up it adds "Choose AI to read it." The finished panel repeats it: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
+- When every handwriting box of the template holds several values and AI is set up, **Offline** is greyed out (pointing at it says "No handwriting box on this template can be read offline: it holds several values.") and **Off** is selected until you choose **AI**. The line says, for example, "“Contact details” holds several values, which only AI can read. Choose AI to read it; until then its columns stay blank."
+- When every box holds several values and AI is not set up, there is nothing to choose: the panel says, for example, "“Contact details” holds several values, which only AI can read, so its columns are left blank. Set up AI in Settings to read it." The link opens Settings.
 
-Switch it on when you need the handwritten values in the same run. CRATOR remembers your choice; **Use defaults** turns it off again.
+### Why Offline is the default {#process-handwriting-why}
+<!-- keywords: offline default, why offline, default handwriting, cost, privacy -->
+
+**Offline** is free, needs no internet and sends nothing anywhere, and it reads names, classes, dates and numbers in their own boxes well. Choose **AI** for batches where the writing is hard to read or a box holds several values, and **Off** when you only need the answers and the roll number (the Results screen can read the handwriting later, without reading the bubbles again). CRATOR remembers your choice; **Use defaults** sets it back to **Offline**.
 
 ### Speed with handwriting {#process-handwriting-speed}
-<!-- keywords: handwriting speed, slow handwriting, how long, Gemini speed, offline speed -->
+<!-- keywords: handwriting speed, slow handwriting, how long, AI speed, offline speed -->
 
 - Bubble reading never waits for handwriting: the two run side by side in separate processes, and the run finishes when both are done.
-- **Offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so the bubble workers' recommended number drops a little.
-- **Gemini**: the speed depends on your internet connection, on Google, and on **Gemini requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Writing results** while the handwriting bar catches up.
+- **Offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so **Balanced** uses a few fewer workers for bubbles.
+- **AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Writing results** while the handwriting bar catches up.
 
 ### Skipped handwriting? Read it later in Results {#process-handwriting-later}
 <!-- keywords: read handwriting later, after processing, forgot handwriting, results read handwriting -->
 
-If you processed with handwriting off, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, without reading the bubbles again, and updates the result files.
+If you processed with **Off**, open the batch in [Results](app:results). When the template saved with the batch has handwriting boxes that were not read yet, the top bar has **Read handwriting**: it reads only those boxes for every sheet, offline, without reading the bubbles again, and updates the result files. Boxes that hold several values are not read this way (only AI can read them).
 
 Other states of the same button:
 
 - **Retry handwriting (n)**: handwriting was read, but failed on n sheets. It reads only those sheets again.
-- **Continue reading handwriting (n left)**: a reading stopped part-way, for example after **Stop handwriting only** during processing or **Stop reading** on the Results screen. It reads only the sheets not read yet, including any that failed. Sheets already read are kept and are not read again (for Gemini boxes, not paid for again).
+- **Continue reading handwriting (n left)**: a reading stopped part-way, for example after **Stop handwriting only** during processing or **Stop reading** on the Results screen. It reads only the sheets not read yet, including any that failed. Sheets already read are kept and are not read again (with AI, not paid for again).
 - No button: every sheet was read.
 
-Once a reading has finished, **Read handwriting again…** in the top bar's **More actions** menu (the three dots) reads every sheet again; for Gemini boxes that means paid requests again for every sheet.
+Retry and Continue use the reader the batch was processed with: AI only for a batch processed with **AI**, offline for a batch processed with **Offline** or **Off**, so a reading on the Results screen never sends a box to AI you did not choose (batches processed with an earlier CRATOR version are read as their template says). Once a reading has finished, **Read handwriting again…** in the top bar's **More actions** menu (the three dots) reads every sheet again; with AI that means a new request for every sheet.
 
 See [Read handwriting after processing](guide:results-read-handwriting).
 
 It always uses the template saved with the batch. Boxes you add to the template afterwards are not read this way; process the batch again for that.
 
-### Workers {#process-workers}
-<!-- keywords: workers, threads, cores, CPU, speed, parallel, how many workers, recommended -->
+### Processing performance {#process-workers}
+<!-- keywords: workers, threads, cores, CPU, speed, parallel, how many workers, recommended, balanced, maximum, custom, processing performance -->
 
-**Workers** is how many sheets CRATOR reads at the same time. Help line: "Up to 15 on this computer. More workers = faster, as long as the computer stays responsive." (the number depends on your computer).
+**Processing performance** sets how many sheets CRATOR reads at the same time (workers):
 
-- **Range**: 1 up to the maximum for this computer. The maximum is the number of logical processors minus one for the system, minus what handwriting reading needs when it is switched on. Click **−** / **+**, or type a number and press [[Enter]]; [[↑]] and [[↓]] in the box step by one ([[Shift]] with an arrow steps by ten).
-- **Default**: the number CRATOR recommends for this computer: about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). Switching handwriting on can lower it.
-- CRATOR never uses more than the maximum, even if a higher number was saved earlier.
+| Option | What it does |
+|---|---|
+| **Balanced** (default) | The number of workers CRATOR recommends for this computer and template: fast, and the computer stays responsive. The line under it shows the number, for example "Uses 18 workers." |
+| **Maximum** | Every worker this computer can run, for example "Uses 27 workers, the most this computer supports." Fastest on a computer that does nothing else; other programs may feel slow during the run. |
+| **Custom** | Choose the number yourself: a box with **−** / **+** appears beside the choice, from 1 up to the maximum ("Up to 27 workers on this computer."). It starts from the number that was in use. Type a number and press [[Enter]]; [[↑]] and [[↓]] in the box step by one ([[Shift]] with an arrow steps by ten). |
 
-| Computer | Maximum | Recommended |
+Point at an option for a short explanation.
+
+- **The maximum** is the number of logical processors minus one for the system, minus what handwriting reading needs: offline reader processes when **Handwriting** is **Offline**, a little headroom when it is **AI**. The line then says so, for example (offline, 28 logical processors) "Uses 13 workers (some processors are kept for reading handwriting offline).", "Uses 20 workers, the most while also reading handwriting offline." and "Up to 20 workers on this computer while it is also reading handwriting offline."
+- **Balanced** is about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). It follows the template and the handwriting choice: switching handwriting to **Offline** can lower it.
+- CRATOR never uses more than the maximum, even if a higher **Custom** number was saved earlier.
+
+| Computer | Maximum | Balanced |
 |---|---|---|
 | 8 logical processors | 7 | 7 |
 | 16 logical processors | 15 | 10 |
-| 16 logical processors, offline handwriting on | 11 | 8 |
+| 16 logical processors, handwriting read offline | 11 | 8 |
 | 28 logical processors | 27 | 18 |
 
-When to change it: lower it if the computer becomes slow to use during a run (for example while you work in other programs); raise it towards the maximum on a computer that does nothing else.
+When to change it: keep **Balanced** for everyday batches; choose **Maximum** on a computer that does nothing else during the run; use **Custom** with a lower number if the computer becomes slow to use during a run (for example while you work in other programs).
 
 ### Use defaults {#process-use-defaults}
 <!-- keywords: use defaults, reset output, restore output settings -->
@@ -349,21 +379,34 @@ When to change it: lower it if the computer becomes slow to use during a run (fo
 **Use defaults** at the top right of the Output panel ("Puts the output settings back to their default values.") sets:
 
 - result files: **CSV** and **Excel (.xlsx)** on, **Access (.accdb)** off;
-- **Read handwriting**: off (only considered when the template has handwriting boxes);
-- **Workers**: the recommended number for this computer.
+- **Handwriting**: **Offline** (only considered when the template has handwriting boxes);
+- **Processing performance**: **Balanced**.
 
-It does not change the template or the folders. "Defaults restored" appears with **Undo**. The link is greyed out when everything already uses the defaults ("Already using the defaults") and while a run is going.
+It does not change the template, the folders or the choice under **Save results to**. "Defaults restored" appears with **Undo**. The link is greyed out when everything already uses the defaults ("Already using the defaults") and while a run is going.
 
 ## Start processing {#process-start}
 <!-- keywords: start, start processing, run, begin, go -->
 
-The start bar at the bottom left shows the template name and "scans folder → results folder" (or "Choose the scanned sheets folder to begin").
+The start bar at the bottom left shows the template name and "scans folder → results folder" (or "Choose the scanned sheets folder to begin"). With **New dated folder for each run**, the name after the arrow is the dated folder the run will make.
 
 **Start processing** is available when a template without problems, a scans folder and a results folder are set, and nothing is running. When you click it, CRATOR:
 
-1. checks that a Gemini key exists if Gemini boxes will be read;
-2. checks whether the results folder already holds reviewed or graded results and asks before replacing them;
+1. checks whether the results folder already holds reviewed or graded results and asks before replacing them (not with **New dated folder for each run**, which replaces nothing);
+2. checks that an AI key exists when **Handwriting** is **AI**, and that the offline reader is installed when it is **Offline**;
 3. starts reading. The run panel switches to live progress.
+
+### The Ready panel {#process-ready}
+<!-- keywords: ready, checklist, before you start, nothing is running, template chosen, folder chosen -->
+
+Before a run, the run panel is **Ready** ("Nothing is running") with a short checklist of what the run needs:
+
+| Line | Ticked when | It shows |
+|---|---|---|
+| **Template** | A template without problems is chosen. | Its name (or "Not chosen", with **Choose**). A template with a problem shows a red warning sign and "name: cannot be used". |
+| **Scanned sheets folder** | A scans folder is chosen. | The folder's name (or "Not chosen", with **Choose**, which opens the folder window). |
+| **Results folder** | A results folder is known, and (on Windows) its path is short enough. | The folder's name, "(default)" when it is the default folder, or "New dated folder in name" with **New dated folder for each run**. Before a scans folder is chosen: "Follows the scanned sheets folder". When the path would be longer than 180 characters (with the dated folder added, when there is one), a red sign and, for example, "Path too long for Windows once the dated folder is added: shorten it by 12 characters.". |
+
+When all three are ticked, **Start processing** is available.
 
 If something is wrong, a red message appears above the start bar; see [Troubleshooting](guide:process-troubleshooting).
 
@@ -381,7 +424,7 @@ If the results folder already has results with corrected sheets, verified sheets
 
 The previous results are kept once, in `.crator.prev`, until the next run into the same folder. A run that is stopped or fails never replaces the old results.
 
-Results without any review or grading work are replaced without asking.
+Results without any review or grading work are replaced without asking. With **New dated folder for each run** nothing is replaced, so this question never comes.
 
 ## Live progress {#process-progress}
 <!-- keywords: progress, sheets per minute, rate, time left, ETA, elapsed, speed, remaining -->
@@ -403,13 +446,13 @@ While a run is going, the run panel shows:
 The whole screen is locked during the run: the template, folders and output settings cannot change until it ends.
 
 ### Handwriting progress and Stop handwriting only {#process-progress-handwriting}
-<!-- keywords: handwriting progress, stop handwriting only, Gemini progress, failed handwriting, what was read is kept, continue reading handwriting -->
+<!-- keywords: handwriting progress, stop handwriting only, AI progress, offline progress, failed handwriting, what was read is kept, continue reading handwriting -->
 
-When handwriting is read in the same run, a **Handwriting** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
+When handwriting is read in the same run, a **Handwriting (offline)** or **Handwriting (AI)** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
 
 **Stop handwriting only** (under the handwriting bar while it is reading) stops handwriting reading but lets bubble reading finish. The handwriting read before the stop is kept: those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay blank. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
 
-On the Results screen the batch then offers **Continue reading handwriting (n left)**, which reads only the sheets that were not read: the sheets already read are not read again, so Gemini boxes are not paid for twice. If the stop came before any sheet was read, the panel says "Handwriting reading did not finish; its columns were left blank." and Results offers **Read handwriting** instead. A handwriting process that ends early by itself (for example after an error) is treated the same way as a stop. See [Skipped handwriting? Read it later in Results](guide:process-handwriting-later).
+On the Results screen the batch then offers **Continue reading handwriting (n left)**, which reads only the sheets that were not read: the sheets already read are not read again, so with AI they are not paid for twice. If the stop came before any sheet was read, the panel says "Handwriting reading did not finish; its columns were left blank." and Results offers **Read handwriting** instead. A handwriting process that ends early by itself (for example after an error) is treated the same way as a stop. See [Skipped handwriting? Read it later in Results](guide:process-handwriting-later).
 
 ### Stop {#process-stop}
 <!-- keywords: stop, cancel run, abort, interrupt -->
@@ -433,7 +476,7 @@ The run continues if you open another screen, reload the page or close the brows
 
 When the run ends, the panel shows **Finished** with the template name, three counts, a summary line and buttons:
 
-- "400 sheets in 6s at about 3,900 sheets per minute (5 × 2 workers)." The workers part shows how CRATOR split the workers into processes × threads per process (batches of fewer than 48 sheets, or fewer than 4 workers, run in one process).
+- "400 sheets in 6s at about 3,900 sheets per minute (5 × 2 workers)." (a run shorter than a second says "in under a second"). The workers part shows how CRATOR split the workers into processes × threads per process (batches of fewer than 48 sheets, or fewer than 4 workers, run in one process).
 
 | Button | What it does |
 |---|---|
@@ -449,7 +492,7 @@ When the run ends, the panel shows **Finished** with the template name, three co
 | Count | Meaning |
 |---|---|
 | **OK** | Every field was read clearly. |
-| **Need review** | At least one problem: multiple marks, an unclear mark, a light mark read because of the template's Light marks setting, an incomplete ID, a value in the wrong format, a code not read, a required field left blank, a duplicate roll number, or unclear handwriting. |
+| **Need review** | At least one problem: multiple marks, an unclear mark, a light mark read because of the template's Light marks setting, an incomplete ID, a value in the wrong format, a code not read, a required field left blank, a duplicate roll number, unclear handwriting, or a handwritten date that is not a real date. |
 | **Errors** | CRATOR could not read the sheet properly: the corner markers were not found, or the image could not be read. You can still check and type its values on the Results screen. |
 
 The counts include handwriting: a sheet whose handwriting is unclear counts under **Need review**. The same numbers appear in the Results list and the CSV `Status` column, and the Results badge in the sidebar shows **Need review** plus **Errors**.
@@ -461,7 +504,8 @@ Yellow notes under the summary line point out partial problems. The results are 
 
 | Warning | What to do |
 |---|---|
-| "Handwriting could not be read on 3 sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again." | Use **Retry handwriting (n)** on the Results screen, or type the values while reviewing. |
+| "Handwriting could not be read on 3 sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again." | Use **Retry handwriting (n)** on the Results screen, or type the values while reviewing. With AI, check the internet connection first. |
+| "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read." | The run read handwriting **Offline**, and this box holds several values. Set up AI and process with **AI** to read it, or type the values while reviewing. See [Boxes that hold several values](guide:process-handwriting-several). |
 | "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest." | You clicked **Stop handwriting only**, or the handwriting process ended early. The values read so far are in the results. Use **Continue reading handwriting (n left)** on the Results screen to read the other sheets. |
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
@@ -473,12 +517,12 @@ Yellow notes under the summary line point out partial problems. The results are 
 - **Stopped**: you clicked **Stop**. Start again to process the folder from the beginning.
 - **Stopped with an error**: the run could not finish. The panel shows the error, or "Processing ended unexpectedly. The recent log lines below usually say why."
 
-**Show recent logs** loads the last lines (at most 20) that the reading process wrote, labelled `[OMR]` for bubble reading and `[Gemini]` for the handwriting process. **Refresh recent logs** loads them again. These lines help when you ask for support.
+**Show recent logs** loads the last lines (at most 20) that the reading process wrote, labelled `[OMR]` for bubble reading and `[Handwriting]` for the handwriting process. **Refresh recent logs** loads them again. These lines help when you ask for support.
 
 ## Recent results {#process-recent}
 <!-- keywords: recent results, last runs, previous batches, history -->
 
-When nothing is running, **Recent results** lists the five newest batches: name, "400 sheets · 4 Oct 2026, 10:15", and a badge with the number of sheets to review (or **OK**). Click one to open it on the Results screen. **All results** opens the full list. Before your first run it says "Finished runs appear here for quick review."
+When nothing is running, **Recent results** lists the five newest batches: name, "400 sheets · 4 Oct 2026, 10:15", a badge with the number of sheets to review (or **OK**), and an arrow that shows the row opens. Click one to open it on the Results screen. **All results** (with its arrow) opens the full list. Before your first run it says "Finished runs appear here for quick review."
 
 ## Common tasks {#process-tasks}
 <!-- keywords: how to, tasks, examples, process a batch, reprocess -->
@@ -505,8 +549,8 @@ If you already corrected or verified sheets in that batch, CRATOR warns before r
 <!-- keywords: large batch, overnight, thousands, many sheets -->
 
 1. Test on 12 sample sheets first (**Sheets** 12).
-2. Set **Workers** to the maximum shown in the help line, if nobody uses the computer.
-3. Leave handwriting off if you do not need it now; read it later from Results.
+2. Choose **Processing performance** **Maximum**, if nobody uses the computer.
+3. Choose **Handwriting** **Off** if you do not need it now; read it later from Results.
 4. Start. You can close the browser; the run continues. Do not click **Exit CRATOR**, and keep the computer from sleeping.
 
 ## Troubleshooting {#process-troubleshooting}
@@ -521,9 +565,9 @@ Messages that can appear above the start bar or in the run panel:
 | "The output folder path is too long for Windows. Pick a shorter folder (under 180 characters)." | Windows limits path length. | Choose a folder closer to the drive root, for example `D:\Results\Exam`. |
 | "Choose a full output folder path (for example D:\Results\Exam)." | The results folder is not a full path. | Choose it with **Browse**. |
 | "Given input directory does not exist: '...'" | The scans folder was moved, renamed or is on a drive that is not connected. | Reconnect the drive or choose the folder again. |
-| "This template reads handwriting with Gemini, which needs a Gemini API key in gemini_config.json (Settings shows where). Add it there, or turn handwriting off." (Windows) or "This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off." (Mac) | **Read handwriting** is on, the template has Gemini boxes and no key is set. | Turn **Read handwriting** off, or add a key (Windows: `gemini_config.json`, whose place Settings shows; Mac: Settings). See [Gemini handwriting](guide:settings-gemini). |
-| "Handwriting reading with Gemini is on, but no Gemini API key is configured." | Same, checked by the agent. | Same. |
-| "This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR." | Parts of CRATOR are missing. | Turn handwriting off for now and reinstall CRATOR. |
+| "Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline." | **Handwriting** is **AI**, but the key was removed after the screen was opened. | Choose **Offline**, or add the key again (see [Set up AI (optional)](guide:settings-gemini)). |
+| "This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR." | Parts of CRATOR are missing. | Choose **Off** for **Handwriting** for now, and reinstall CRATOR. |
+| "The output folder path is too long for Windows once the new dated folder is added (“Final Exam 2026-10-05 14.30” adds 28 characters). Pick a results folder whose path is under 152 characters (this one has 160), or choose Replace previous results." | With **New dated folder for each run** the dated folder name counts too. | Choose a results folder with a shorter path (the message says how long it may be), for example `D:\Results`, or choose **Replace previous results**. |
 | "This template has no fields or zones yet. Add them in the Templates screen first." | The template is empty. | Open it on the Templates screen and add bubble blocks or zones. |
 | "Template '...' was not found. Choose a template first." | The template was deleted. | Click **Change** and choose another. |
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
@@ -535,6 +579,7 @@ Other situations:
 - **Many sheets flagged "Unclear mark" on the same fields.** The boxes sit slightly off: [calibrate](guide:process-calibrate) on sample sheets, then process again.
 - **Many Errors ("Alignment markers not found").** Check that all four corner markers are on the scans and not cut off, that the right template is chosen, and that the sheets were printed at 100 %. See [Tips for good scans](guide:getting-started-scan-tips).
 - **Wrong template chosen.** Process the batch again with the right template, into a new results folder.
-- **The computer is slow during a run.** Lower **Workers** for the next run.
+- **The computer is slow during a run.** Choose **Balanced**, or **Custom** with a lower number, for the next run.
 - **Start processing stays grey.** A scans folder is missing, the template has a problem, or a run is still going.
-- **The run seems stuck at the last sheets.** The panel says **Writing results** while the files are written; with handwriting on, it waits for the handwriting bar to finish.
+- **The run seems stuck at the last sheets.** The panel says **Writing results** while the files are written; when handwriting is read, it waits for the handwriting bar to finish.
+- **Handwriting columns are blank.** **Handwriting** was **Off**, the box holds several values (only AI can read it; see [Boxes that hold several values](guide:process-handwriting-several)), or the reading failed on those sheets (see the finished panel's warnings).

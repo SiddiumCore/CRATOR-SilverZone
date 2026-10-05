@@ -232,6 +232,16 @@
 	white-space: nowrap;
 }
 
+/* A results folder name in a top bar: shortened (keeping a dated folder's date and time), never pushing the actions off. */
+.topbar .topbar-title h1.topbar-name {
+	display: flex;
+	min-width: 0;
+}
+
+.topbar .topbar-title {
+	min-width: 0;
+}
+
 .topbar .topbar-title .crumb {
 	color: var(--text-3);
 	font-size: var(--text-sm);

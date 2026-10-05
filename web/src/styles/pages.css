@@ -203,14 +203,67 @@
 	color: var(--text-2);
 }
 
-.steps-hint {
+/* Ready panel: what is set before a run (template, scans folder, results folder). */
+.ready-list {
 	margin: 0;
-	padding-left: 18px;
+	padding: 0;
+	list-style: none;
 	display: flex;
 	flex-direction: column;
-	gap: var(--s-2);
+	gap: var(--s-3);
+}
+
+.ready-item {
+	position: relative; /* contains its screen-reader-only state (.sr-only) */
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+	min-width: 0;
+}
+
+.ready-icon {
+	display: inline-flex;
+	flex-shrink: 0;
+	color: var(--text-3);
+}
+
+.ready-item.done .ready-icon {
+	color: var(--success);
+}
+
+.ready-item.problem .ready-icon {
+	color: var(--danger);
+}
+
+.ready-item:not(.done) .small {
 	color: var(--text-2);
-	font-size: var(--text-sm);
+}
+
+/* Template panel: what the template reads, as small chips. */
+.fact-chips {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.fact-chips .badge svg {
+	color: var(--text-3);
+}
+
+/* One plain line under a choice (handwriting left blank, why there is nothing to choose). */
+.hw-note {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.hw-note svg {
+	flex-shrink: 0;
+	margin-top: 1px;
+	color: var(--info);
 }
 
 .recent-list {
@@ -220,6 +273,7 @@
 }
 
 .recent-item {
+	position: relative; /* contains the badge's screen-reader-only words (.sr-only) */
 	display: flex;
 	align-items: center;
 	gap: var(--s-3);
@@ -233,6 +287,41 @@
 
 .recent-item:hover {
 	background: var(--surface-2);
+}
+
+.recent-icon {
+	flex-shrink: 0;
+}
+
+/* Start bar: "scans folder → results folder"; a dated folder keeps its date and time. */
+.start-path {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.start-from {
+	flex: 0 1 auto;
+	min-width: 2em;
+}
+
+.start-arrow {
+	flex-shrink: 0;
+}
+
+/* The caret says the row opens; it nudges forward on hover. */
+.recent-caret {
+	flex-shrink: 0;
+	color: var(--text-3);
+	transition: transform var(--dur-fast) var(--ease-out), color var(--dur-fast) ease;
+}
+
+.recent-item:hover .recent-caret,
+.recent-item:focus-visible .recent-caret {
+	color: var(--text-2);
+	transform: translateX(2px);
 }
 
 /* ---------------------------------------------------------- test dialog */
@@ -929,4 +1018,23 @@
 	align-items: center;
 	gap: var(--s-2);
 	margin-left: auto;
+}
+
+/* Results: a line under the top bar about handwriting boxes only AI can read (with Read with AI, or the way to set AI up). */
+.hw-strip {
+	display: flex;
+	align-items: center;
+	gap: var(--s-3);
+	min-height: 44px;
+	padding: 6px var(--s-6);
+	border-bottom: 1px solid var(--border);
+	background: var(--info-soft);
+	color: var(--text);
+	font-size: var(--text-sm);
+	flex-shrink: 0;
+}
+
+.hw-strip > svg {
+	flex-shrink: 0;
+	color: var(--info);
 }

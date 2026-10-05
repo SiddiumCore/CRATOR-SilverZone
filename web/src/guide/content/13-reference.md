@@ -14,6 +14,7 @@ The words used across CRATOR and this guide.
 | Term | Meaning |
 |---|---|
 | **Agent** | The CRATOR program running on your computer. The screens you see talk to it; it reads the scans and writes the files. The sidebar shows **Agent connected** while it answers. |
+| **AI** | An optional second reader for handwriting boxes, over the internet with your own key: more accurate on messy writing, and it reads boxes that hold several values. Offered only once it is set up; see [Set up AI (optional)](guide:settings-gemini). |
 | **Answer key** | The correct answers used for grading, entered on the Evaluate screen. |
 | **Batch** | One folder of scans processed together, and the results it produced. |
 | **Bubble** | One circle (or box) a student fills in. |
@@ -24,10 +25,11 @@ The words used across CRATOR and this guide.
 | **Field** | A block of bubbles on the template: a set of questions, a roll number grid, a name grid, a paper type box. |
 | **Flag** | A reason for a person to look at a value (multiple marks, unclear mark, duplicate ID …). A sheet with at least one flag *needs review*. |
 | **Frame** | The rectangle between the centres of the four corner markers. Bubbles are read inside it. |
-| **Handwriting zone** | A box of free handwriting (name, e-mail) read by Gemini or by the offline reader. |
+| **Handwriting zone** | A box of free handwriting (name, e-mail) read by the offline reader on this computer, or with AI when AI is set up and chosen. |
 | **ICR** | Reading of handwritten characters written one per printed box (a mobile number in boxes), done offline. |
 | **Light marks** | A template setting: what counts as a mark, that is how faint a mark may be and still be read (**Standard**, **Sensitive** or **Very sensitive**). Default **Standard**. Answers read only because of a higher level are flagged *Light mark*. |
 | **Needs attention** | The Results filter that lists every sheet that needs review or has an error. |
+| **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default on the Process screen. It reads one value per box. |
 | **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
 | **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
 | **Results folder** | The folder where a batch's result files and its `.crator` folder are saved. |
@@ -39,7 +41,7 @@ The words used across CRATOR and this guide.
 | **Template** | The description of a sheet: where every field and zone sits, what each bubble means, and how the sheet is lined up. |
 | **Unclear-mark sensitivity** | Which marks are sent to you for checking: how close to the line between marked and empty a bubble must be to be flagged as an unclear mark. Default 8. It never changes what is read (that is **Light marks**). |
 | **Verify** | Mark a sheet as checked by a person: its remaining flags are cleared. |
-| **Workers** | How many sheets CRATOR reads at the same time. |
+| **Workers** | How many sheets CRATOR reads at the same time (**Processing performance**: **Balanced**, **Maximum** or **Custom**). |
 | **Zone** | A rectangle on the template read by something other than bubble reading: barcode, QR code, ICR boxes, handwriting, or an image crop. |
 
 ## Sheet status {#reference-status}
@@ -55,7 +57,7 @@ The words used across CRATOR and this guide.
 A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
 
 ## Review issue codes {#reference-issue-codes}
-<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, icr_date, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
 
 Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
 
@@ -66,10 +68,11 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `duplicate` | *Same ID as another sheet* (short: *Duplicate ID*) | *Duplicate ID: 21045789 also on scan_0412.jpg* | **Duplicate IDs** |
 | `multi` | *More than one bubble marked* (short: *Multiple marks*) | *Multiple marks: AB* (or *position 3* in a roll number grid) | **Multiple marks** |
 | `unread` | *Barcode or QR code not read* (short: *Code not read*) | *Code not read* | **Codes not read** |
-| `incomplete` | *Blank position inside an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* | **Incomplete IDs** |
+| `incomplete` | *Blank position in an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* (ICR boxes: *Incomplete: box 4 empty* or *Incomplete: 9 of 10 boxes filled*) | **Incomplete IDs** |
+| `icr_date` | *Not a valid date* (short: *Invalid date*) | *Not a valid date: month 17* (or *day 31 in April*, *year 2075 is in the future*, *box 3 empty*) | **Invalid dates** |
 | `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
-| `icr_low` | *Handwriting unclear* (short: *Unclear handwriting*) | *Handwriting unclear* | **Unclear handwriting** |
+| `icr_low` | *Unclear handwriting* | *Handwriting unclear* (ICR boxes name the box: *Handwriting unclear: box 7 is 7 or 1*) | **Unclear handwriting** |
 | `low_conf` | *Unclear mark (light or partly filled)* (short: *Unclear mark*) | *Unclear mark* | **Unclear marks** |
 | `light_mark` | *Light mark, read because Light marks is set to Sensitive* (short: *Light mark*) | *Light mark: read because Light marks is set to Sensitive* (in a roll number grid with *position 4,* first) | **Light marks** |
 
@@ -85,10 +88,11 @@ The rows are in the order the Results screen ranks them, most important first.
 | `duplicate` | The same value in a **Student ID** field on two or more sheets (up to three other files are named). Values with `?` or `*` are not compared. Verified sheets are not flagged. | Correct the misread ID (both flags then go), or verify both sheets if it is genuine. |
 | `multi` | Two or more bubbles marked in an answer that allows one (**Several marks allowed** off). In a roll number or name grid, a column with two marks. | Click the right bubble, or type the right value. If several marks are allowed on purpose, turn on **Several marks allowed** in the template. |
 | `unread` | A barcode or QR code could not be read and the zone has **Flag sheets where the code cannot be read** on (the default). | Type the code; improve the zone or the scan quality for future batches. See [A barcode or QR code is not read](guide:troubleshooting-barcode). |
-| `incomplete` | A roll number, date or numeric answer grid has an empty column between filled ones (shown as `?`). | Type the full value from the scan. |
+| `incomplete` | A roll number, date or numeric answer grid has an empty column between filled ones (shown as `?`). An ICR row has an empty box between written ones (shown as `?`), or, with **Expected value** set to **Every box filled**, fewer filled boxes than boxes. The ICR cases are not raised for zones with **Flag unclear handwriting for review** off, except **Every box filled**. | Type the full value from the scan. |
+| `icr_date` | An ICR zone whose **Expected value** is a date reads a date that does not exist, a year before 1900 or after next year (8 boxes), or has an empty box. Raised even with **Flag unclear handwriting for review** off. | Type the date from the scan, or verify the sheet if the student really wrote that date. |
 | `invalid` | A combined value does not match the field's **Expected format (optional)**. | Correct the value, or fix the expected format in the template. |
 | `blank` | A field with **Flag when left blank** has nothing marked, or an ICR box with **Flag when left blank** is empty. | Fill it in from the scan, or verify if it really is empty. |
-| `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline readers flag anything under 90% sure), or Gemini marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
+| `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline handwriting reader flags anything under 90% sure; for the ICR thresholds see [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting)), or the AI reader marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
 | `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). Not raised together with *Multiple marks* or *Light mark* on the same answer. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
 | `light_mark` | An answer was read only because the template's **Light marks** is **Sensitive** or **Very sensitive**: **Standard** would have left it blank. A higher level never changes an answer Standard reads. | Check the scan: if the faint mark is a real answer, verify the sheet; if it is a smudge or an erased answer, correct the value. If most of them are wrong, set **Light marks** back to a lower level. |
 
@@ -151,7 +155,7 @@ All values are kept as text in every file, so leading zeros (`00457`) are never 
 | **Barcode** | Code 128, Code 39, EAN, UPC, ITF, Codabar, Data Matrix, PDF417, Aztec and more (**Barcode type**, default *Any common barcode*). | Flags *Code not read* unless **Flag sheets where the code cannot be read** is off. |
 | **QR code** | QR codes. | Same flag option as barcodes. |
 | **ICR boxes** | One handwritten character per box: **Digits 0-9**, **Capital letters** or **Letters and digits**. | Read offline, very fast. |
-| **Handwriting** | Free handwriting, read **Gemini (most accurate)** or **Offline**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | Gemini can return several values from one box; offline reading gives one value per box, so draw one zone for each value. |
+| **Handwriting** | Free handwriting, read **Offline (on this computer)** or with **AI (most accurate)**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | AI can return several values from one box; offline reading gives one value per box, so draw one zone for each value. Which reader runs is chosen per run on the Process screen (**Offline**, **AI** or **Off**). |
 | **Image crop** | Nothing: the area is saved as a picture for every sheet (a photo, a signature). | Saved in the `zone_images` folder of the results folder. |
 
 Zones are cut from the original scan, so they may lie outside the marker frame, up to half a page beyond it on each side.
@@ -259,7 +263,7 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 
 | File | What it holds |
 |---|---|
-| `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed. |
+| `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed, and how handwriting was read (offline, AI or off, and any box left blank because only AI can read it). |
 | `sheets.jsonl` | What was read from every sheet: values, flags, how sure each bubble was, and how the scan lines up with the template. Never changed after processing. |
 | `template\` | A copy of the template exactly as it was used, with its marker image and reference picture. Results, handwriting reading and grading all use this copy. |
 | `counts.json` | The current OK / review / error counts, for the results list and the sidebar badge. Rebuilt automatically. |
@@ -322,10 +326,13 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 | **Light marks** | Default Standard (Standard, Sensitive, Very sensitive) |
 | **Unclear-mark sensitivity** | Default 8 (0 to 40) |
 | Offline handwriting and ICR: flagged below | 90% sure of a character |
-| **Gemini requests at once** | Default 8 (1 to 16) |
+| **AI requests at once** | Default 8 (1 to 16; shown once AI is set up) |
+| **Handwriting** (Process screen) | Default **Offline** (Offline, AI once set up, Off) |
+| **Processing performance** | Default **Balanced** (Balanced, Maximum, Custom: 1 up to the computer's maximum) |
 | **Test on samples** | 1 to 12 sheets |
 | Template upload | 80 MB, 80 megapixels per page |
 | Zones outside the marker frame | Up to half a page on each side |
 | Result files by default | CSV and Excel (Access off) |
 | Grading files by default | Excel results and Analysis PDF |
 | Default results folder | Downloads > CRATOR Results > (scans folder name) |
+| Dated results folder (**New dated folder for each run**) | (results folder) > (scans folder name) YYYY-MM-DD HH.MM, " (2)" for a second run in the same minute |

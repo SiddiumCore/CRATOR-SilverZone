@@ -37,6 +37,7 @@ from src.generic.fields import (
     output_columns,
     question_columns,
 )
+from src.generic.handwriting_plan import readers_summary
 
 TEMPLATE_FILE = "template.json"
 THUMBNAIL_FILE = "thumbnail.jpg"
@@ -112,6 +113,7 @@ class TemplateLibrary:
             columns = output_columns(meta_compiled)
             problem = None
         except TemplateModelError as exc:
+            meta_compiled = meta
             questions, columns, problem = 0, [], str(exc)
         stat = (folder / TEMPLATE_FILE).stat()
         zones = meta.get("zones") or []
@@ -130,6 +132,10 @@ class TemplateLibrary:
                 engine: sum(1 for zone in zones if zone.get("kind") == "handwriting" and (zone.get("engine") or "gemini") == engine)
                 for engine in ("gemini", "local")
             },
+            # What the Process screen's Offline / AI / Off choice can read (handwriting_plan).
+            "handwritingReaders": readers_summary(meta_compiled),
+            # Character boxes of the ICR zones (one handwritten character each).
+            "icrBoxes": sum(int(zone.get("boxes") or 1) for zone in zones if zone.get("kind") == "icr"),
             "columns": len(columns),
             "hasThumbnail": (folder / THUMBNAIL_FILE).is_file(),
             "hasReference": (folder / REFERENCE_FILE).is_file(),

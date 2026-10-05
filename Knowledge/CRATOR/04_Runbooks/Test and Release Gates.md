@@ -22,8 +22,8 @@ cd web; npx tsc --noEmit -p .; npm run build; cd ..   # type check + production 
 node tools/guide/check_content.mjs              # when Guide chapters or screenshots changed
 ```
 
-- `tests/` must have 0 failures and 0 errors. Current baseline (v1.2.0, 4 October
-  2026, after the Light marks setting and the throttling opt-out): 690 collected = 687 passed + 1 skip (directory symlinks unavailable
+- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 4,
+  5 October 2026): 780 collected = 777 passed + 1 skip (directory symlinks unavailable
   to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
   bracket "[A]" bubbles, sample1 markers outside the search band). It covers
   real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and
@@ -59,7 +59,15 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
     film; round 3 measured 3,740 and 4,753);
   - the owner's 1,289 EBSR scans (A4 at 150 dpi, about 280 KB) with his drawer
     template: 4,456/min with 8, 5,290 with 18, 5,297 with 24 (whole command
-    4,196 / 4,919 / 4,923).
+    4,196 / 4,919 / 4,923); round 4 (5 October 2026): 4,528 / 5,389 / 5,436
+    (whole command 4,265 / 5,013 / 5,052); with the two ICR combs added (mobile, 10
+    boxes, Every box filled; date, 8 boxes, DD MM YYYY): 5,099 with 18 and 5,171
+    with 24.
+  - checked sheets (Evaluate): `python tools/bench_checked.py --students 400
+    --dpi 300` builds a synthetic batch in a temporary folder and grades it in the
+    agent's spawned grading process with "Checked sheets (images)" on (27 drawing
+    workers on the i7-14700K): about 5,900 images/min from 300-dpi scans and 8,300/min
+    from 150-dpi scans (5 October 2026).
   If a run in the app is clearly slower than `bench_speed.py`, sample CPU per
   core during the run: workers confined to the efficiency cores (logical CPUs
   16-27 on the i7-14700K busy, 0-15 idle) means Windows background throttling;
@@ -102,6 +110,15 @@ to it.
 ## Packaged gate
 
 Test the actual final archive in a new disposable location. Verify identity/version, UI/assets, package layout, config policy without exposing secrets, APIs, worker launch, representative real processing, output schema, shutdown, and release of port `5757`.
+
+**Packaged self-test (since 5 October 2026).** Tests from source cannot see modules a frozen build misses
+(libraries that import from strings or by folder scans, data files, native libraries): the Windows v1.2.0 EXE
+lacked six reportlab barcode modules and a designer layout failed on a client PC ("No module named
+'reportlab.graphics.barcode.code93'"). `agent/smoke_release.ps1` therefore first runs
+`CRATOR.exe --self-test <report.json>` and `CRATOR_Files\CRATORRunner.exe --self-test <report.json>`
+(`src/utils/self_test.py`; checks listed in its module docstring and `CHECKS`) and fails on any error. When you add a
+library or a lazily imported feature, add a check there that exercises it; when a check fails, fix the PyInstaller
+spec (`collect_submodules` / `collect_data_files` / `collect_dynamic_libs`), never the check.
 
 Actual-Mac verification is mandatory before reporting the merged Mac source as
 locally verified. A public Mac release additionally requires a valid live

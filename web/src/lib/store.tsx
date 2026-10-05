@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { getGeminiSettings, getSystemPaths, type GeminiSettings, type HandwritingChoice } from "../api/agent";
 import { listRuns, type RunEntry } from "../api/platform";
 
 export type Theme = "light" | "dark";
@@ -6,13 +7,23 @@ export type ToastKind = "success" | "error" | "info";
 export type ToastAction = { label: string; onClick: () => void };
 export type Toast = { id: number; kind: ToastKind; title: string; body?: string; action?: ToastAction };
 
+/** Processing performance: the recommended worker count, the computer's maximum, or a count of your own (`workers`). */
+export type WorkersMode = "balanced" | "maximum" | "custom";
+/** Save results to: replace the folder's previous results, or a new dated folder inside it for each run. */
+export type OutputMode = "replace" | "dated";
+
 export type Preferences = {
 	templateId: string;
 	inputDir: string | null;
 	outputDir: string | null;
 	formats: string[];
-	readHandwriting: boolean;
+	/** How handwriting is read when the template has handwriting boxes (Offline is the default). */
+	handwriting: HandwritingChoice;
+	workersMode: WorkersMode;
+	/** The Custom worker count (null until one is chosen). */
 	workers: number | null;
+	outputMode: OutputMode;
+	/** AI requests at once (handwriting read with AI). */
 	infoThreads: number;
 	sidebarCollapsed: boolean;
 };
@@ -22,21 +33,54 @@ export const DEFAULT_PREFS: Preferences = {
 	inputDir: null,
 	outputDir: null,
 	formats: ["csv", "xlsx"],
-	readHandwriting: false,
+	handwriting: "local",
+	workersMode: "balanced",
 	workers: null,
+	outputMode: "replace",
 	infoThreads: 8,
 	sidebarCollapsed: false,
 };
 
-function readStorage<T>(key: string, fallback: T): T {
+const PREFS_KEY = "crator-prefs-v2";
+
+/**
+ * Stored preferences, brought up to date. Before round 4 handwriting was one
+ * switch (`readHandwriting`, off by default) and any stored worker count was
+ * used as it was: the switch is not carried over (Offline is the new default,
+ * free and on this computer), and a stored count becomes Custom with that
+ * count (`checkWorkers`: the provider turns it back into Balanced when it
+ * equals the recommendation). Unknown values fall back to the defaults.
+ */
+export function migratePreferences(raw: Record<string, unknown>): { prefs: Preferences; checkWorkers: boolean } {
+	const prefs = { ...DEFAULT_PREFS, ...raw } as Preferences & { readHandwriting?: unknown };
+	delete prefs.readHandwriting;
+	if (!["local", "ai", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
+	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
+	let checkWorkers = false;
+	if (!("workersMode" in raw)) {
+		prefs.workersMode = prefs.workers === null ? "balanced" : "custom";
+		checkWorkers = prefs.workersMode === "custom";
+	} else if (!["balanced", "maximum", "custom"].includes(prefs.workersMode)) {
+		prefs.workersMode = DEFAULT_PREFS.workersMode;
+	}
+	if (!["replace", "dated"].includes(prefs.outputMode)) prefs.outputMode = DEFAULT_PREFS.outputMode;
+	return { prefs, checkWorkers };
+}
+
+/** The stored preferences, brought up to date. Pure (React may call it twice): the provider saves a migration. */
+function readPreferences(): { prefs: Preferences; checkWorkers: boolean; migrated: boolean } {
 	try {
-		const raw = window.localStorage.getItem(key);
-		if (!raw) return fallback;
-		return { ...fallback, ...JSON.parse(raw) };
+		const raw = window.localStorage.getItem(PREFS_KEY);
+		const parsed = raw ? JSON.parse(raw) : null;
+		if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { prefs: { ...DEFAULT_PREFS }, checkWorkers: false, migrated: false };
+		return { ...migratePreferences(parsed), migrated: !("workersMode" in parsed) || "readHandwriting" in parsed };
 	} catch {
-		return fallback;
+		return { prefs: { ...DEFAULT_PREFS }, checkWorkers: false, migrated: false };
 	}
 }
+
+/** Whether handwriting can be read with AI on this computer (an AI key is set up; GET /gemini/settings). */
+export type AiStatus = { loaded: boolean; configured: boolean; settings: GeminiSettings | null };
 
 function writeStorage(key: string, value: unknown) {
 	try {
@@ -65,6 +109,12 @@ type AppContextValue = {
 	refreshReviewCount: () => void;
 	/** Sets the badge from a results list the caller already loaded. */
 	syncReviewCount: (runs: RunEntry[]) => void;
+	/** AI handwriting: set up (a key exists) or not. Read at start, when the window gets focus, and by screens that need it fresh. */
+	ai: AiStatus;
+	/** Reads the AI status again (on Windows the key file can change outside CRATOR). */
+	refreshAi: () => void;
+	/** Sets the AI status from an answer the caller already has (Settings saved or removed a key). */
+	setAiSettings: (settings: GeminiSettings) => void;
 };
 
 /**
@@ -92,7 +142,9 @@ function initialTheme(): Theme {
 
 export function AppProvider({ children }: { children: ReactNode }) {
 	const [theme, setThemeState] = useState<Theme>(initialTheme);
-	const [prefs, setPrefsState] = useState<Preferences>(() => readStorage("crator-prefs-v2", DEFAULT_PREFS));
+	const [initial] = useState(readPreferences);
+	const [prefs, setPrefsState] = useState<Preferences>(initial.prefs);
+	const [ai, setAi] = useState<AiStatus>({ loaded: false, configured: false, settings: null });
 	const [toasts, setToasts] = useState<Toast[]>([]);
 	const [platform, setPlatform] = useState("windows");
 	const [reviewCount, setReviewCountState] = useState(0);
@@ -148,10 +200,62 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	const setPrefs = useCallback((patch: Partial<Preferences>) => {
 		setPrefsState((current) => {
 			const next = { ...current, ...patch };
-			writeStorage("crator-prefs-v2", next);
+			writeStorage(PREFS_KEY, next);
 			return next;
 		});
 	}, []);
+
+	// Save preferences brought up to date from an earlier version (once).
+	useEffect(() => {
+		if (initial.migrated) writeStorage(PREFS_KEY, initial.prefs);
+	}, [initial]);
+
+	// A worker count stored before round 4 that equals the recommendation was never
+	// really chosen (the old screen saved whatever the stepper showed): Balanced.
+	useEffect(() => {
+		if (!initial.checkWorkers) return;
+		getSystemPaths(false, false)
+			.then((caps) => {
+				const recommended = Math.min(caps.max_omr_threads, caps.recommended_omr_threads);
+				setPrefsState((current) => {
+					if (current.workersMode !== "custom" || current.workers !== recommended) return current;
+					const next = { ...current, workersMode: "balanced" as const, workers: null };
+					writeStorage(PREFS_KEY, next);
+					return next;
+				});
+			})
+			.catch(() => void 0);
+	}, [initial.checkWorkers]);
+
+	const aiRequest = useRef(0);
+	const refreshAi = useCallback(() => {
+		const id = ++aiRequest.current;
+		getGeminiSettings()
+			.then((settings) => {
+				if (id === aiRequest.current) setAi({ loaded: true, configured: Boolean(settings.configured), settings });
+			})
+			.catch(() => {
+				// Agent busy or offline: keep what is known (an unknown status counts as not set up).
+				if (id === aiRequest.current) setAi((current) => (current.loaded ? current : { loaded: true, configured: false, settings: null }));
+			});
+	}, []);
+	const setAiSettings = useCallback((settings: GeminiSettings) => {
+		aiRequest.current++;
+		setAi({ loaded: true, configured: Boolean(settings.configured), settings });
+	}, []);
+
+	// On Windows the key file can change outside CRATOR: read the status again when the window gets focus.
+	useEffect(() => {
+		refreshAi();
+		let last = Date.now();
+		const onFocus = () => {
+			if (Date.now() - last < 3000) return;
+			last = Date.now();
+			refreshAi();
+		};
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, [refreshAi]);
 
 	const dismissToast = useCallback((id: number) => {
 		setToasts((current) => current.filter((item) => item.id !== id));
@@ -168,8 +272,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	);
 
 	const value = useMemo(
-		() => ({ theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount }),
-		[theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount],
+		() => ({ theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings }),
+		[theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings],
 	);
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

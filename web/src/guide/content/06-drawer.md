@@ -200,7 +200,7 @@ Press the key (without [[Ctrl]]) or click the tool. A drawing tool stays active,
 | **Barcode** | [[B]] | Area holding a barcode (Code 128, Code 39, EAN, ITF, Data Matrix, PDF417). Read on every sheet. |
 | **QR code** | [[Q]] | Area holding a QR code. Read on every sheet. |
 | **ICR boxes** | [[K]] | Row of boxes with one handwritten character each (mobile number, date). Read offline. |
-| **Handwriting** | [[W]] | Free handwriting (name, e-mail) read by Gemini or offline. |
+| **Handwriting** | [[W]] | Free handwriting (name, e-mail) read offline or with AI. |
 | **Image crop** | [[G]] | Save this area of every sheet as a picture (photo, signature). |
 
 The bubble and zone tools are disabled for read-only built-in templates.
@@ -375,7 +375,7 @@ Zone names must be unique, must not contain a dot, and can be up to 64 character
 - **Read code**: reads the code in this zone on the reference sheet and fits the zone to it. Shows "Read: ..." or "Nothing to read here".
 
 ### ICR boxes {#drawer-zone-icr}
-<!-- keywords: icr, boxes, handwritten digits, mobile number boxes, characters, detect boxes, comb -->
+<!-- keywords: icr, boxes, handwritten digits, mobile number boxes, characters, detect boxes, comb, expected value, date boxes, every box filled, date of birth, invalid date -->
 
 For a row of printed boxes with one handwritten character in each (a mobile number, a date, a PIN code).
 
@@ -383,23 +383,50 @@ For a row of printed boxes with one handwritten character in each (a mobile numb
 - **Flag unclear handwriting for review**: see [Flag unclear handwriting for review](guide:drawer-flag-unclear).
 - **Boxes** (1 to 60): how many boxes the row has.
 - **Characters**: **Digits 0-9** (default), **Capital letters** or **Letters and digits**.
+- **Expected value**: what the boxes must hold. CRATOR checks the value after reading it and gives a precise reason when it does not fit. The help under the list describes the option you chose.
 - **Detect boxes**: finds the printed boxes in this zone and counts them.
 
 ICR is read offline on this computer, about 0.2 ms per character, so it never slows processing.
 
+#### Expected value
+
+| Option | Use it for | What is flagged |
+|---|---|---|
+| **Any value** (default) | Anything else. | Only characters the reader is unsure of. |
+| **Every box filled** | A number that always has as many characters as boxes, such as a 10-digit mobile number in 10 boxes. | Also a value with an empty box, under **Incomplete IDs** with a reason such as *9 of 10 boxes filled*. |
+| **Date: day, month, year** | A date written DD MM YYYY, such as a date of birth or of the examination. | Also a date that does not exist (*month 13*, *day 31 in April*, *29 February 2023 is not in a leap year*), a year before 1900 or after next year (*year 2075 is in the future*, typically a 2 misread as a 7), and a date with an empty box (*box 3 empty*). These are listed under **Invalid dates**. |
+| **Date: month, day, year** | A date written MM DD YYYY. | As above. |
+| **Date: year, month, day** | A date written YYYY MM DD. | As above. |
+
+A date fills 8 boxes, or 6 boxes with a 2-digit year (then the year itself is not checked). With another number of boxes, or with letters, the panel says so in red ("A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY), not 7. Until then the date is not checked.") and the date options cannot be chosen.
+
+In a date zone CRATOR also accepts a 1 that the reader hesitates over: handwritten 1s vary a lot (a flag, a base, a slant), a read 1 is almost always right, and a misread 1 nearly always makes the date impossible, which is flagged anyway. Other digits are checked as in any zone. The value is still written exactly as read, for example `12112025`. A date zone keeps every box, so a date with an empty box shows `?` in its place (`1?112025`).
+
+The expected value is checked even when **Flag unclear handwriting for review** is off: you asked for it. A row left completely empty is not checked; tick **Flag when left blank** if it must be filled in.
+
+> [!EXAMPLE]
+> The EBSR sheet has a 10-box **Mobile No.** row and an 8-box **Date of examination** row. Set the first to **Every box filled** and the second to **Date: day, month, year**. A date read as `12172025` is flagged *Not a valid date (month 17)* instead of a vague *Unclear handwriting*, and a correct date is no longer flagged just because the reader hesitated over a 1.
+
 ### Handwriting zones {#drawer-zone-handwriting}
-<!-- keywords: handwriting, name box, email, gemini, offline, read with, kind of text, values in this box, hint -->
+<!-- keywords: handwriting, name box, email, ai, offline, read with, kind of text, values in this box, hint, several values -->
 
 For free handwriting: a name, an e-mail address, a phone number written on a line.
 
-**Read with**:
+**Read with** (point at an option for a short explanation):
 
-- **Offline**: the free reader on this computer, and the default for a new handwriting zone (with **Kind of text** set to **Any text**). It reads about 20 ms per box, in separate processes so bubble reading keeps its speed; no key and no cost. Offline reading gives one value per box, in the column named after the zone, so draw one zone for each value (name, mobile, e-mail ...). **Offline** is unavailable while a Gemini zone has more than one value. **Kind of text** ("Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).") offers **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** and **Any text**. When you switch a zone to Offline that has no kind of text yet (for example one that was read with Gemini from the start), CRATOR picks a kind from the zone's name (a zone called `Mobile_No` gets digits, `Email` gets e-mail, `Student_Name` gets a name). Renaming a zone never changes its kind of text: set it yourself.
-- **Gemini (most accurate)**: needs a Gemini API key in Settings (see [Gemini API key](guide:settings-gemini)) and makes paid requests when handwriting is read. **Values in this box** lists the columns Gemini fills, each with a hint (for example `Parent_Name` with the hint "parent's name"). **Add value** adds another column from the same box; the bin button (**Remove value**) removes one.
+- **Offline (on this computer)**: the free reader on this computer, and the default for a new handwriting zone (with **Kind of text** set to **Any text**). It reads about 20 ms per box, in separate processes so bubble reading keeps its speed; nothing leaves the computer and nothing costs. Offline reading gives one value per box, in the column named after the zone, so draw one zone for each value (name, mobile, e-mail ...). **Kind of text** ("Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).") offers **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** and **Any text**. When you switch a zone to Offline that has no kind of text yet (for example one that was set to AI from the start), CRATOR picks a kind from the zone's name (a zone called `Mobile_No` gets digits, `Email` gets e-mail, `Student_Name` gets a name). Renaming a zone never changes its kind of text: set it yourself. While a zone holds several values, **Offline** is greyed out; pointing at it says "This box holds several values. Offline reading needs one zone per value: remove the extra values first."
+- **AI (most accurate)**: best on messy writing, and it can read several values from one box. **Values in this box** lists the columns AI fills, each with a hint (for example `Parent_Name` with the hint "parent's name"): "AI returns one column per value. Add hints so it knows what to read." **Add value** adds another column from the same box; the bin button (**Remove value**) removes one. Until AI is set up on this computer, **AI (most accurate)** is greyed out on a zone that is not already set to it; pointing at it says "Set up AI in Settings first." (see [Set up AI (optional)](guide:settings-gemini)).
 
-The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) does a new handwriting zone start on **Gemini** instead.
+**Read with** describes the zone in the template; the reader that actually runs is chosen for each run on the Process screen (**Offline**, **AI** or **Off**, see [Handwriting: Offline, AI or Off](guide:process-handwriting)). The line under **Read with** on an AI zone says what that means:
 
-Handwriting is read during processing only when handwriting reading is turned on in the Process screen (see [Handwriting](guide:process-handwriting)).
+| Zone | AI set up | Line under **Read with** |
+|---|---|---|
+| One value | Yes | "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too." |
+| One value | No | "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI." |
+| Several values | Yes | "Read when AI is chosen on the Process screen. With Offline chosen there, this box is left blank (it holds several values)." |
+| Several values | No | "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it." |
+
+The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) and AI is set up does a new handwriting zone start on **AI (most accurate)** instead.
 
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->
@@ -410,6 +437,8 @@ The area is saved as a JPG picture for every sheet, in the results folder under 
 <!-- keywords: flag unclear handwriting, handwriting unclear, review, unsure reading -->
 
 ICR and handwriting zones have **Flag unclear handwriting for review** (on by default). On: when the reader is unsure about a value, the sheet is flagged for review (Results filter **Unclear handwriting**) so someone checks it. Off: "the text is still read and saved, but an unsure reading does not send the sheet to review." Turn it off for boxes that do not matter much (for example an optional e-mail) so they do not fill the review list.
+
+For ICR boxes the reason says which box the reader is unsure of and what else it could be, for example *Unclear handwriting (box 7 is 7 or 1)*: look at box 7 on the scan. An empty box between written ones is listed under **Incomplete IDs** (*box 4 empty*) rather than as unclear handwriting. With the option off, neither is flagged, but an **Expected value** is still checked.
 
 The offline reader flags a value only for unsure letters or digits. In a box read as **Name (letters)** or **Any text**, the spaces between words and a dot, apostrophe, comma or hyphen (as in *R. K. D'Souza-Rao*) never flag it on their own.
 
@@ -517,7 +546,7 @@ Each panel has a **Use defaults** button. It is greyed out ("Already using the d
 The reset is one step in the undo history: [[Ctrl+Z]] brings the old settings back.
 
 > [!NOTE]
-> On a handwriting zone, **Use defaults** puts back what a new zone gets: **Offline** with **Any text**. So on a normal installation it never switches a zone to paid Gemini reading. On a computer without the offline reader, the default (and what **Use defaults** sets) is **Gemini**.
+> On a handwriting zone, **Use defaults** puts back what a new zone gets: **Offline (on this computer)** with **Any text**. So it never switches a zone to AI. Only on a computer without the offline reader that has AI set up is the default (and what **Use defaults** sets) **AI (most accurate)**.
 
 ## Selecting items {#drawer-select}
 <!-- keywords: select, selection, click, shift click, ctrl click, marquee, drag select, select all, deselect -->
@@ -692,7 +721,7 @@ CRATOR checks the template while you work. While it has a problem, the red messa
 | Zone '...' extends too far outside the page | A zone reaches more than half a page beyond the frame. |
 | ... label '...' must not contain '.' | Remove the dot from the name. |
 | '...' validation pattern is invalid | Fix **Expected format**. |
-| Zone '...' is read offline, which reads one value per box ... | An offline handwriting zone has several values. Draw one zone per value, or read it with Gemini. |
+| Zone '...' is read offline, which reads one value per box: draw one zone per value, or read this zone with AI | An offline handwriting zone has several values. Draw one zone per value, or set the zone to **AI (most accurate)**. |
 
 ## Editing an existing template {#drawer-edit-existing}
 <!-- keywords: edit template, open template, reference image, no reference image, built-in read-only -->
@@ -762,7 +791,7 @@ The sheet: four corner markers; 50 questions in five columns of ten, options A B
 
 1. Press [[W]] (Handwriting) and drag a box over the area where the name is written. It appears as `handwriting_1`, read **Offline** (free, on this computer) with **Kind of text** **Any text**.
 2. Change **Name** to `Student_Name`.
-3. Set **Kind of text** to **Name (letters)**. Or choose **Gemini (most accurate)** under **Read with** if you have a Gemini API key and accept the cost.
+3. Set **Kind of text** to **Name (letters)**. (With AI set up, you could choose **AI (most accurate)** under **Read with** instead; it is read with AI when AI is chosen on the Process screen, one request per sheet.)
 4. Leave **Flag unclear handwriting for review** on.
 
 The top bar now shows "50 questions · 53 columns": 50 questions plus `Roll No`, `Paper_Type` and `Student_Name` (more if you kept barcodes or box rows that auto-detect found).

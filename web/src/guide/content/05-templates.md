@@ -44,7 +44,7 @@ A zone is a rectangle on the sheet that is read in another way:
 
 - **Barcode** and **QR code**: the code is decoded on every sheet.
 - **ICR boxes**: a row of boxes with one handwritten character each (a mobile number, a date). Read offline on this computer.
-- **Handwriting**: free handwriting such as a name or e-mail, read with Gemini or offline.
+- **Handwriting**: free handwriting such as a name or e-mail, read offline on this computer, or with AI if you set it up (see [Handwriting: Offline, AI or Off](guide:process-handwriting)).
 - **Image crop**: the area is saved as a picture for every sheet (a photo or a signature).
 
 Zones are explained in detail in [Zones](guide:drawer-zones).
@@ -63,7 +63,7 @@ Every answer the template reads becomes a column in the results (the CSV and Exc
 
 - Each question gives one column named after its label: `Q1`, `Q2` ... `Q50`.
 - A field whose answers are combined gives one column, for example `Roll No` with the value `204517`.
-- Each zone gives one column named after the zone, for example `barcode_1` or `Student_Name`. A Gemini handwriting zone gives one column per value you ask for.
+- Each zone gives one column named after the zone, for example `barcode_1` or `Student_Name`. A handwriting zone that holds several values gives one column per value (such a box can only be read with AI).
 
 The template drawer shows the count in its top bar, for example "50 questions · 53 columns".
 
@@ -97,7 +97,7 @@ Your templates are the ones you drew, designed, imported, duplicated or calibrat
 
 Each card shows a picture of the sheet, the template name, a line of facts and badges.
 
-- **Facts line**: what the template reads, for example "50 questions · 3 barcodes · 1 handwriting" (also QR and ICR zones). When there is nothing of that kind to list, it shows the number of fields instead, for example "4 fields".
+- **Facts line**: what the template reads, for example "50 questions · 3 barcodes · 1 handwriting box" (in this order: questions, barcodes, QR codes, ICR boxes counted by character box, handwriting boxes). When there is nothing of that kind to list, it shows the number of fields instead, for example "4 fields". The Process screen shows the same facts as small chips.
 - **Badges**:
 
 | Badge | Meaning |
@@ -285,7 +285,7 @@ CRATOR picks sheets spread through the folder (start, middle and end of the batc
 - In the middle: the sheet with the template drawn over it. Check that the boxes sit on the bubbles and that marked bubbles are highlighted.
 - On the right: every column and the value read. Rows with a problem show the reason (for example "Multiple marks" or "Unclear mark"). Click a row to zoom to that field on the sheet.
 
-What a test reads: bubbles, barcodes, QR codes, ICR boxes, offline handwriting and image crops. Handwriting zones read with Gemini are not read in a test (that would be a paid request); their columns stay empty.
+What a test reads: bubbles, barcodes, QR codes, ICR boxes, image crops, and the handwriting zones as the Process screen's **Handwriting** choice reads them: offline (the default; a zone that holds several values stays empty), with AI only when **AI** is chosen there (one request per sample sheet), or not at all with **Off**. A line under the badges says which (see [Read the test result](guide:process-test-result)).
 
 > [!TIP]
 > If one sheet shows "Alignment markers not found", look at the scan: a folded corner or a mark covered by a staple is the usual cause. If every sheet shows it, the template's alignment does not suit these scans; see [Troubleshooting](guide:templates-troubleshooting).

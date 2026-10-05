@@ -8,11 +8,13 @@ results (or in another folder, ``files_dir``)::
     <output>/<folder>_Results.xlsx          (and/or _Results.csv)
     <output>/<folder>_Analysis.pdf          when report=True
     <output>/<folder>_Student_Reports.pdf   when student_reports=True
+    <output>/<folder> Checked sheets/       when checked_sheets=True (one JPG per student)
     <output>/.crator/evaluation_result.json the full result dict (always in the run folder)
 
 The config lives at ``<output>/.crator/evaluation.json``
 (:func:`save_config` / :func:`load_config`). A grading process that is stopped
-mid-write leaves a ``.tmp-<pid>`` file: :func:`remove_temp_files` removes it.
+mid-write leaves a ``.tmp-<pid>`` file (or checked-sheets folder):
+:func:`remove_temp_files` removes it.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ from src.scoring.engine import evaluate, ranked_students
 CONFIG_FILE = "evaluation.json"
 RESULT_FILE = "evaluation_result.json"
 SUPPORTED_FORMATS = ("xlsx", "csv")
+CHECKED_STAGE = "Drawing checked sheets"  # progress messages: "<stage>" then "<stage>: 120 of 400"
 
 PathLike = Union[str, Path]
 
@@ -150,9 +153,14 @@ def remove_temp_files(output_dir: PathLike, files_dir: Optional[PathLike], pid: 
     Only the exact names :func:`temp_file_paths` lists are touched, never the
     result files themselves. A process that was just terminated can hold its
     file for a moment, so a locked file is tried again for up to ``wait`` seconds.
+    The checked-sheets folder it was building is deleted too, and a previous
+    checked-sheets folder it had moved aside to swap the new one in is put back.
     """
+    from src.scoring.checked_sheets import cleanup as cleanup_checked
+
+    target = Path(files_dir) if files_dir else Path(output_dir)
+    removed: List[Path] = cleanup_checked(target, result_stem(Path(output_dir)), pid, wait=wait)
     pending = [path for path in temp_file_paths(output_dir, files_dir, pid) if path.exists()]
-    removed: List[Path] = []
     deadline = time.monotonic() + wait
     while pending:
         locked = []
@@ -172,7 +180,7 @@ def remove_temp_files(output_dir: PathLike, files_dir: Optional[PathLike], pid: 
 
 
 def _remove_stale_temp_files(output_dir: Path, target_dir: Path) -> None:
-    """Temporary files an earlier grading left when it was killed mid-write (older than an hour)."""
+    """Temporary files (and checked-sheets folders) an earlier grading left when it was killed mid-write (older than an hour)."""
     stem = re.escape(result_stem(output_dir))
     places = (
         (target_dir, re.compile(rf"{stem}_(?:Results\.tmp-\d+\.xlsx|Results\.csv\.tmp-\d+|Analysis\.tmp-\d+\.pdf|Student_Reports\.tmp-\d+\.pdf)")),
@@ -193,6 +201,9 @@ def _remove_stale_temp_files(output_dir: Path, target_dir: Path) -> None:
                     os.unlink(entry.path)
             except OSError:
                 pass
+    from src.scoring.checked_sheets import remove_stale
+
+    remove_stale(target_dir, result_stem(output_dir), _STALE_TEMP_SECONDS)
 
 
 def config_path(output_dir: PathLike) -> Path:
@@ -284,6 +295,9 @@ def run_evaluation(
     student_reports: bool = False,
     progress: Optional[Callable[[str], None]] = None,
     files_dir: Optional[PathLike] = None,
+    checked_sheets: bool = False,
+    checked_workers: Optional[int] = None,
+    checked_width: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Evaluate a finished run and write its result files.
 
@@ -293,6 +307,12 @@ def run_evaluation(
     PDF files go to ``files_dir`` (checked by :func:`resolve_files_dir`;
     default: the run folder); the evaluation record stays in the run's
     ``.crator`` folder.
+
+    ``checked_sheets``: also write ``<stem> Checked sheets/`` there, one JPG
+    per student (src/scoring/checked_sheets.py), drawn by ``checked_workers``
+    processes (default: one per logical processor but one) at
+    ``checked_width`` pixels (default: from the scans). Its problems are
+    warnings too.
 
     Returns ``{"paths": {...}, "summary": result["summary"], "warnings": [...]}``.
     """
@@ -356,6 +376,28 @@ def run_evaluation(
         except Exception as exc:
             paths["studentPdf"] = None
             warnings.append(f"The student report cards could not be written: {exc}")
+    if checked_sheets:
+        stage(CHECKED_STAGE)
+        last_report = [0.0]
+
+        def drawn(done: int, total: int) -> None:
+            now = time.monotonic()
+            if done >= total or now - last_report[0] >= 0.25:
+                last_report[0] = now
+                stage(f"{CHECKED_STAGE}: {done:,} of {total:,}")
+
+        try:
+            from src.scoring.checked_sheets import write_checked_sheets
+
+            workers = checked_workers or max(1, (os.cpu_count() or 2) - 1)
+            checked = write_checked_sheets(output_dir, result, sheets, target_dir, stem, workers=workers,
+                                           width=checked_width, progress=drawn,
+                                           stamp=result["meta"]["evaluatedAt"])
+            paths["checked"] = checked["dir"]
+            warnings.extend(checked["warnings"])
+        except Exception as exc:  # the workbook is the primary output
+            paths["checked"] = None
+            warnings.append(f"The checked sheets could not be written: {exc}")
     stage("Saving evaluation record")
     result_path = run_dir(output_dir) / RESULT_FILE
     _write_json_atomic(result_path, result, compact=True)

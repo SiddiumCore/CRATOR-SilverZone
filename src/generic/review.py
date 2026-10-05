@@ -13,6 +13,7 @@ import json
 import shutil
 import tempfile
 import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
@@ -162,25 +163,36 @@ def _write_temp_template(document: Dict[str, Any], asset_dir: Optional[Path], te
 
 _TEST_READER: Any = None
 _TEST_READER_LOCK = threading.Lock()
+# AI answers of sample sheets, so re-testing the same sheets (a calibration change re-tests
+# at once) never pays for them again: (sheet, file size and time, the zones read) -> answer.
+_AI_TEST_CACHE: "OrderedDict[str, Any]" = OrderedDict()
+_AI_TEST_CACHE_SIZE = 96
+_AI_TEST_LOCK = threading.Lock()
 
 
-def _read_offline_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]]) -> None:
+def _set_values(record: Dict[str, Any], values: Dict[str, str], uncertain: Sequence[str], quiet: set) -> None:
+    from src.generic.assemble import issue
+
+    record["_hwRead"] = True  # its status is worked out again (read_test_handwriting)
+    record.setdefault("values", {}).update(values)
+    issues = record.setdefault("issues", [])
+    for name in uncertain:
+        if name in values and name not in quiet:
+            issues.append(issue(name, "icr_low"))
+
+
+def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], quiet: set) -> None:
     """Fill offline handwriting values into test records (the batch run reads
     them in the handwriting process; a test of a few sheets reads them here)."""
-    from src.generic.handwriting import local_zones
-
-    zones = local_zones(meta)
     if not zones:
         return
     from src.generic import handwriting_local
-    from src.generic.assemble import issue, sheet_status
-    from src.generic.fields import local_text_targets, quiet_columns
+    from src.generic.fields import local_text_targets
 
     if not handwriting_local.available():
         return
     global _TEST_READER
     targets = [target for zone in zones for target in local_text_targets(zone)]
-    quiet = quiet_columns(meta)
     with _TEST_READER_LOCK:
         if _TEST_READER is None:
             _TEST_READER = handwriting_local.LocalTextReader.load()
@@ -191,14 +203,116 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict
                 continue
             crops = [geometry.warp_page_rect(image, matrix, rect, max_side=1600) for _, rect, _ in targets]
             results = _TEST_READER.read(crops, [target[2] for target in targets])
-            values = record.setdefault("values", {})
-            issues = record.setdefault("issues", [])
-            for (name, _, _), result in zip(targets, results):
-                values[name] = str(result.get("text") or "")
-                if result.get("low") and name not in quiet:
-                    issues.append(issue(name, "icr_low"))
-            if record.get("status") != "error":
-                record["status"] = sheet_status(issues)
+            values = {name: str(result.get("text") or "") for (name, _, _), result in zip(targets, results)}
+            uncertain = [name for (name, _, _), result in zip(targets, results) if result.get("low")]
+            _set_values(record, values, uncertain, quiet)
+
+
+def _ai_cache_key(path: Path, zones: Sequence[Dict[str, Any]], matrix: Any, offset: Sequence[int] = (0, 0)) -> Optional[str]:
+    """The sheet (and its file), how it is aligned, and the zones as the template has them:
+    a calibration offset (``offset``, which moves every zone) does not count, so moving the
+    boxes while calibrating reuses the answers; changing a zone or the alignment does not."""
+    from src.generic.runstore import path_key
+
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return None
+    dx, dy = (int(value) for value in offset)
+    plan = [
+        {"rect": [zone["rect"][0] - dx, zone["rect"][1] - dy, zone["rect"][2], zone["rect"][3]], "outputs": zone.get("outputs")}
+        for zone in zones
+    ]
+    aligned = [round(float(value), 3 if index % 3 != 2 else 0) for index, value in enumerate(np.asarray(matrix, dtype=float).ravel()[:6])]
+    return json.dumps([path_key(path), stat.st_size, stat.st_mtime_ns, aligned, plan], sort_keys=True)
+
+
+def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], page: Sequence[int], quiet: set, api_key: str, extractor: Any = None, offset: Sequence[int] = (0, 0)) -> Dict[str, Any]:
+    """Read the AI zones of the sample sheets (one request per sheet; answers are kept for
+    re-tests). Returns ``{"failed": sheets the AI could not read, "error": the first reason}``."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from src.generic.handwriting import MAX_ZONE_SIDE, GeminiZoneExtractor, HandwritingError
+    from src.generic.zones import crop_zone
+
+    outcome: Dict[str, Any] = {"failed": 0, "error": None}
+    if not zones:
+        return outcome
+    if extractor is None:
+        extractor = GeminiZoneExtractor(api_key, zones)
+
+    def read(record: Dict[str, Any]) -> None:
+        matrix = geometry.matrix_from_list(record.get("M"))
+        if matrix is None:
+            return  # a sheet that could not be aligned: no request
+        key = _ai_cache_key(Path(record["path"]), zones, matrix, offset)
+        with _AI_TEST_LOCK:
+            cached = _AI_TEST_CACHE.get(key) if key else None
+            if cached is not None:
+                _AI_TEST_CACHE.move_to_end(key)  # type: ignore[arg-type]
+        if cached is None:
+            image = cv2.imread(str(record["path"]), cv2.IMREAD_GRAYSCALE)
+            if image is None:
+                return
+            try:
+                crops = [crop_zone(image, matrix, zone, page, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+                cached = extractor.extract(crops)
+            except Exception as exc:  # a dropped connection or a bad crop on one sheet never fails the test
+                reason = str(exc)[:200] if isinstance(exc, HandwritingError) else "AI reading failed on this sheet"
+                record["hwError"] = reason
+                with _AI_TEST_LOCK:
+                    outcome["failed"] += 1
+                    outcome["error"] = outcome["error"] or reason
+                return
+            if key:
+                with _AI_TEST_LOCK:
+                    _AI_TEST_CACHE[key] = cached
+                    while len(_AI_TEST_CACHE) > _AI_TEST_CACHE_SIZE:
+                        _AI_TEST_CACHE.popitem(last=False)
+        values, uncertain = cached
+        _set_values(record, dict(values), list(uncertain), quiet)
+
+    with ThreadPoolExecutor(max_workers=min(6, max(1, len(records))), thread_name_prefix="crator-test-ai") as executor:
+        list(executor.map(read, records))
+    return outcome
+
+
+def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]], page: Sequence[int], engine: Optional[str] = None, api_key: str = "", extractor: Any = None, offset: Sequence[int] = (0, 0)) -> Optional[Dict[str, Any]]:
+    """Read the handwriting of the sample sheets as a run with this choice would (handwriting_plan).
+
+    ``engine``: the Process screen's choice, ``local`` (also when not given: a test
+    never uses AI unless asked), ``ai`` (only with ``api_key``: no key, no reading)
+    or ``off``. ``offset``: the calibration offset the zones were moved by (AI
+    answers are kept across it). Returns what the test window says about it, or
+    None without handwriting boxes.
+    """
+    from src.generic.assemble import sheet_status
+    from src.generic.fields import quiet_columns
+    from src.generic.handwriting_plan import handwriting_zones, plan_zones
+
+    if not handwriting_zones(meta):
+        return None
+    choice = str(engine or "local").strip().lower()
+    if choice not in ("local", "ai", "off"):
+        choice = "local"
+    info: Dict[str, Any] = {"reader": choice, "offline": [], "ai": [], "skipped": [], "failed": 0, "error": None, "noKey": False}
+    if choice == "off":
+        return info
+    ai_zones, offline_zones, skipped = plan_zones(meta, "gemini" if choice == "ai" else "local")
+    names = lambda zones: [str(zone.get("name") or zone.get("id") or "") for zone in zones]  # noqa: E731
+    info["skipped"] = names(skipped)
+    quiet = quiet_columns(meta)
+    if ai_zones and not (api_key or extractor):
+        info["noKey"] = True
+        ai_zones = []
+    info["offline"], info["ai"] = names(offline_zones), names(ai_zones)
+    _read_offline_handwriting(records, offline_zones, quiet)
+    if ai_zones:
+        info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset))
+    for record in records:
+        if record.pop("_hwRead", False) and record.get("status") != "error":
+            record["status"] = sheet_status(record.get("issues") or [])
+    return info
 
 
 def test_template_on_sheets(
@@ -209,11 +323,15 @@ def test_template_on_sheets(
     resource_config: Optional[Path] = None,
     image_width: int = 1100,
     include_images: bool = True,
+    handwriting_engine: Optional[str] = None,
+    api_key: str = "",
+    calibration_offset: Sequence[int] = (0, 0),
 ) -> Dict[str, Any]:
     """Read up to a handful of sheets in-process; returns records + images.
 
     Used by the Test tab: the operator sees exactly what the batch run will
     read (same SheetProcessor code path) before processing thousands.
+    ``handwriting_engine`` / ``api_key``: see ``read_test_handwriting``.
     """
     from concurrent.futures import ThreadPoolExecutor
 
@@ -240,7 +358,7 @@ def test_template_on_sheets(
         compiled = json.loads(template_path.read_text(encoding="utf-8"))
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
-    _read_offline_handwriting(records, meta)
+    handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset)
     extent = view_extent(meta, page)
     # Same detail per page pixel when the view reaches past the frame.
     extent_width = int(round(image_width * extent[2] / float(page[0])))
@@ -258,6 +376,8 @@ def test_template_on_sheets(
             "timing": record.get("t", {}),
             "aligned": record.get("M") is not None,
         }
+        if record.get("hwError"):
+            entry["hwError"] = record["hwError"]
         if include_images:
             try:
                 image = sheet_image(record, page, width=extent_width, aligned=True, extent=extent)
@@ -274,4 +394,6 @@ def test_template_on_sheets(
         "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", 8.0)),
         "lightMarks": light_marks_level(meta),
         "sheets": results,
+        # How the handwriting was read (None without handwriting boxes).
+        "handwriting": handwriting,
     }

@@ -152,6 +152,33 @@ img {
 	min-width: 0;
 }
 
+/* A name whose end must stay visible (a dated results folder's date and time):
+   the start is shortened instead (components/KeepEndName.tsx). */
+.keep-end {
+	display: inline-flex;
+	max-width: 100%;
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.keep-end-head {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	min-width: 1.5em;
+}
+
+.keep-end-tail {
+	flex-shrink: 0;
+	white-space: pre;
+}
+
+/* A block that holds a KeepEndName and must not grow past its column. */
+.truncate-host {
+	display: flex;
+	min-width: 0;
+	max-width: 100%;
+}
+
 .break-anywhere {
 	overflow-wrap: anywhere;
 }

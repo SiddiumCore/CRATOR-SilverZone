@@ -26,6 +26,7 @@ ISSUE_TEXT = {
     "unreadable": "Image could not be read",
     "duplicate": "Duplicate ID",
     "icr_low": "Handwriting unclear",
+    "icr_date": "Not a valid date",
     "edited": "Edited by reviewer",
 }
 
@@ -142,6 +143,38 @@ def _assemble_joined(
     return value
 
 
+def _icr_format_applies(zone: Dict[str, Any]) -> bool:
+    """Whether the reader checks the zone's expected value (a date needs digits in 8 or 6 boxes)."""
+    value_format = zone.get("format")
+    if value_format == "full":
+        return True
+    if isinstance(value_format, str) and value_format.startswith("date-"):
+        return zone.get("charset", "digits") == "digits" and int(zone.get("boxes") or 0) in (6, 8)
+    return False
+
+
+def _icr_reasons(zone: Dict[str, Any], result: Dict[str, Any]) -> List[Tuple[str, str]]:
+    """Review issues of a boxed-handwriting (ICR) zone: ``[(code, detail)]``.
+
+    The reader lists its reasons in ``why`` (src/generic/icr.py compose_result).
+    Unsure characters are flagged unless the author turned "Flag unclear
+    handwriting" off; a zone with an expected format (a date, every box
+    filled) is always checked against it, since the author asked for that.
+    """
+    why = result.get("why")
+    if why is None:  # a result without reasons (older reader): unsure or not
+        why = [("icr_low", "")] if result.get("low") else []
+    flag_unclear = zone.get("flagUnclear", True)
+    checked = _icr_format_applies(zone)
+    reasons = []
+    for code, detail in why:
+        if code == "icr_low" or not checked:
+            if not flag_unclear:
+                continue
+        reasons.append((str(code), str(detail)))
+    return reasons
+
+
 def assemble_values(
     meta: Dict[str, Any],
     response: Dict[str, str],
@@ -193,9 +226,9 @@ def assemble_values(
                 issues.append(issue(zone["name"], "unread"))
         elif zone["kind"] == "icr":
             values[zone["name"]] = str(result.get("v", ""))
-            if result.get("low") and zone.get("flagUnclear", True):
-                issues.append(issue(zone["name"], "icr_low"))
-            elif zone.get("required") and not result.get("v"):
+            reasons = _icr_reasons(zone, result)
+            issues.extend(issue(zone["name"], code, detail) for code, detail in reasons)
+            if not reasons and zone.get("required") and not result.get("v"):
                 issues.append(issue(zone["name"], "blank"))
         elif zone["kind"] == "handwriting":
             outputs = result.get("values") or {}

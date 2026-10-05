@@ -1,15 +1,20 @@
-"""Handwriting extraction for a template's handwriting zones (Gemini and offline).
+"""Handwriting extraction for a template's handwriting zones (AI and offline).
 
 Runs as its own process (``main.py --handwritingOnly``) so bubble reading never
-waits for the network or for text recognition. For each sheet it aligns the
+waits for the network or for text recognition. Which reader reads which zone
+comes from the run's choice (``--hwEngine``, see ``handwriting_plan``): offline,
+AI, or each zone's own engine in the template. For each sheet it aligns the
 page with the template once, then
 
-* Gemini zones: cuts every zone from the ORIGINAL scan (sharp crops, minimal
-  image bytes) and sends one request per sheet whose JSON schema has exactly
-  the zone outputs as keys;
-* offline zones (``engine: "local"``): cuts one crop per value and reads it
-  with the PP-OCR recogniser (``handwriting_local``) in a small pool of worker
-  processes (one onnxruntime session per process, one thread each).
+* AI zones (Gemini): cuts every zone from the ORIGINAL scan (sharp crops,
+  minimal image bytes) and sends one request per sheet whose JSON schema has
+  exactly the zone outputs as keys;
+* offline zones: cuts one crop per value and reads it with the PP-OCR
+  recogniser (``handwriting_local``) in a small pool of worker processes (one
+  onnxruntime session per process, one thread each).
+
+User-facing messages say "AI" (rows' ``error`` is shown on the Results screen);
+only Settings and the guide name the provider.
 
 Results are checkpointed per sheet so an interrupted run resumes without
 re-paying for completed sheets.
@@ -230,7 +235,7 @@ class GeminiZoneExtractor:
     def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2):
         api_key = (api_key or "").strip()
         if not api_key:
-            raise HandwritingError("Gemini API key is not configured")
+            raise HandwritingError("No AI key is set up")
         self._api_key = api_key
         self.model = model
         self.zones = list(zones)
@@ -268,9 +273,9 @@ class GeminiZoneExtractor:
                     text = text[4:].strip()
             payload = json.loads(text)
         except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise HandwritingError("Gemini returned an unreadable response") from exc
+            raise HandwritingError("The AI reader returned an unreadable answer") from exc
         if not isinstance(payload, dict):
-            raise HandwritingError("Gemini returned a non-object response")
+            raise HandwritingError("The AI reader returned an unexpected answer")
         values = {name: _clean(payload.get(key)) for key, name in self.key_to_name.items()}
         uncertain = []
         for item in payload.get("uncertain_fields") or []:
@@ -290,12 +295,12 @@ class GeminiZoneExtractor:
                     return self.parse(response.read())
             except HTTPError as exc:
                 if exc.code not in retryable or attempt >= self.max_retries:
-                    raise HandwritingError(f"Gemini request failed with HTTP {exc.code}") from exc
+                    raise HandwritingError(f"AI request failed with HTTP {exc.code}") from exc
             except (TimeoutError, URLError) as exc:
                 if attempt >= self.max_retries:
-                    raise HandwritingError("Gemini request timed out or was unavailable") from exc
+                    raise HandwritingError("AI request timed out or the AI service was unavailable") from exc
             time.sleep(min(8.0, 2.0 ** attempt) + random.uniform(0.0, 0.35))
-        raise HandwritingError("Gemini extraction failed")
+        raise HandwritingError("AI reading failed")
 
 
 from src.generic.runstore import path_key as _path_key
@@ -385,6 +390,25 @@ def read_rows(path: Path) -> List[Dict[str, Any]]:
         if isinstance(row, dict) and row.get("path"):
             rows.append(row)
     return rows
+
+
+def planned_columns(zones: Sequence[Dict[str, Any]]) -> set:
+    """The output columns a reading of ``zones`` writes."""
+    return {str(output.get("name")) for zone in zones for output in (zone.get("outputs") or [{"name": zone.get("name")}])}
+
+
+def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
+    """Per sheet, the values (and unclear flags) of the columns a reading does not read, from
+    the run's ``handwriting.jsonl`` ({} when there is none or every column is read)."""
+    carried: Dict[str, Dict[str, Any]] = {}
+    for row in read_rows(final_path):
+        values = {column: value for column, value in (row.get("values") or {}).items() if column not in planned}
+        if values:
+            uncertain = [column for column in row.get("uncertain") or [] if column in values]
+            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain}
+        else:
+            carried.pop(_path_key(row["path"]), None)
+    return carried
 
 
 def keep_earlier_values(run_dir: Path, earlier: Sequence[Dict[str, Any]]) -> int:
@@ -493,11 +517,14 @@ def run_handwriting_extraction(
     resource_config: Optional[Path] = None,
     extractor: Optional[GeminiZoneExtractor] = None,
     local_processes: Optional[int] = None,
+    engine: str = "template",
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
     ``local_processes``: offline reader processes (None = default_local_processes(),
-    0 = read in this process).
+    0 = read in this process). ``engine``: ``template`` (each zone's own
+    engine), ``local`` (offline: every zone it can read; the others are left
+    blank) or ``gemini`` (every zone with AI); see ``handwriting_plan``.
     """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
@@ -507,14 +534,27 @@ def run_handwriting_extraction(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     document = compile_template(load_template_document(template_path))
-    zones = gemini_zones(document.get("crator"))
-    offline = local_zones(document.get("crator"))
+    from src.generic.handwriting_plan import plan_zones
+
+    zones, offline, skipped = plan_zones(document.get("crator"), engine)
+    if skipped:
+        names = ", ".join(str(zone.get("name") or zone.get("id")) for zone in skipped)
+        emit(f"CRATOR_STAGE status=extracting_contact_info message=Left blank (only AI can read them): {names}")
     final_path = output_dir / FINAL_FILE
     checkpoint_path = output_dir / CHECKPOINT_FILE
     if not zones and not offline:
-        final_path.write_text("", encoding="utf-8")
-        emit("CRATOR_STAGE status=complete message=No handwriting zones in this template")
+        if not final_path.exists():  # never empty the values a run already has
+            final_path.write_text("", encoding="utf-8")
+        message = "No handwriting zone this reader can read" if skipped else "No handwriting zones in this template"
+        emit(f"CRATOR_STAGE status=complete message={message}")
         return {"total": 0, "failed": 0}
+
+    # Reading a run again with a reader that reads fewer boxes (offline after AI:
+    # a box that holds several values is not read offline): the columns this
+    # reading does not read keep the values the run has (written into each new
+    # row, so the checkpoint keeps them for a later retry too).
+    planned = planned_columns(zones + offline)
+    carried = carried_values(final_path, planned)
 
     if zones and extractor is None:
         extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
@@ -561,7 +601,7 @@ def run_handwriting_extraction(
             event += f" file={file_name}"
         emit(event)
 
-    engines = " and ".join(name for name, used in (("Gemini", zones), ("offline", offline)) if used)
+    engines = " and ".join(name for name, used in (("AI", zones), ("offline", offline)) if used)
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
@@ -594,6 +634,11 @@ def run_handwriting_extraction(
         except Exception:
             errors.append("Unexpected handwriting extraction failure")
         row["error"] = "; ".join(errors)[:200]
+        keep = carried.get(_path_key(path))
+        if keep:
+            for column, value in keep["values"].items():
+                row["values"].setdefault(column, value)
+            row["uncertain"].extend(column for column in keep["uncertain"] if column not in row["uncertain"])
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]

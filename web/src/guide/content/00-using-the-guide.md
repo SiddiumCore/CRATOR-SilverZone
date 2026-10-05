@@ -25,6 +25,7 @@ Type in the search box at the top of the guide. Results appear as you type, best
 | [[↑]] and [[↓]] | Move through the results |
 | [[Enter]] | Opens the highlighted result |
 | [[Esc]] | Clears the search and shows the page you were reading |
+| [[Esc]] (outside the search box) | Closes the guide and takes you back to the screen you opened it from. A guide that opened in its own tab (from an editor or the answer key) closes that tab |
 
 When you open a result, the guide scrolls to that topic and marks the words you searched for for a moment. Your browser's back button takes you back to the results.
 

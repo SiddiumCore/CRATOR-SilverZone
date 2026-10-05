@@ -46,7 +46,7 @@ keywords: [keyboard, shortcuts, hotkeys, keys, key combinations, accelerators, k
 | [[↓]] / [[↑]] in the search box | Moves through the search results. | |
 | [[Enter]] in the search box | Opens the highlighted result. | |
 | [[Esc]] in the search box | Clears the search; a second [[Esc]] leaves the box. | |
-| [[Esc]] | Closes the chapter list on a narrow window. | |
+| [[Esc]] | Closes the chapter list on a narrow window; otherwise closes the guide and returns to the screen you opened it from. | A guide opened in its own tab (from an editor or the answer key) closes that tab. The search box, an open menu and the large screenshot view take [[Esc]] first. |
 | Click a screenshot | Opens it large: [[←]] / [[→]] step through the chapter's screenshots, [[Esc]] closes. | The same keys as the large template preview below. |
 
 ## Large template preview {#shortcuts-lightbox}

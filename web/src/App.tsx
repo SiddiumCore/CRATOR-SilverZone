@@ -17,7 +17,7 @@ import { shutdownAgent } from "./api/agent";
 import { BASE } from "./api/http";
 import { getMeta } from "./api/platform";
 import { UpdaterControl } from "./components/Updater";
-import { guideChapterFor, guideHref, guideOpensInNewTab } from "./guide/GuideLink";
+import { guideChapterFor, guideHref, guideOpensInNewTab, trackGuideReturn } from "./guide/GuideLink";
 import { navigate, useRoute } from "./lib/router";
 import { AppProvider, formatNumber, useApp } from "./lib/store";
 import { EvaluatePage } from "./pages/EvaluatePage";
@@ -107,6 +107,12 @@ function Shell() {
 	routePath.current = route.path;
 	const routeQuery = useRef(route.query);
 	routeQuery.current = route.query;
+	// Remember the screen the guide was opened from (Esc in the guide returns there).
+	const lastHash = useRef(window.location.hash);
+	useEffect(() => {
+		trackGuideReturn(lastHash.current, window.location.hash);
+		lastHash.current = window.location.hash;
+	}, [route]);
 
 	// F1 opens the guide at the chapter for this screen (never the browser's own help page).
 	// Capture phase: it works even where a screen stops key events from bubbling.

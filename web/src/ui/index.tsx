@@ -115,15 +115,51 @@ export function BubbleCheck({ checked, onChange, label, square, disabled, name, 
 	);
 }
 
-export function Segmented<T extends string>({ value, onChange, options, size, ariaLabel }: { value: T; onChange: (value: T) => void; options: Array<{ value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean }>; size?: "sm"; ariaLabel?: string }) {
+/**
+ * One choice of a few. Per option: `tip` / `tipDesc` show the app tooltip;
+ * `disabledReason` makes the option unavailable but still focusable and
+ * hoverable, so its tooltip can say why (a natively disabled button shows no tooltip).
+ */
+export function Segmented<T extends string>({
+	value,
+	onChange,
+	options,
+	size,
+	ariaLabel,
+	disabled,
+}: {
+	value: T;
+	onChange: (value: T) => void;
+	options: Array<{ value: T; label: ReactNode; icon?: ReactNode; disabled?: boolean; tip?: string; tipDesc?: string; disabledReason?: string }>;
+	size?: "sm";
+	ariaLabel?: string;
+	/** Every option unavailable (for example while sheets are being processed). */
+	disabled?: boolean;
+}) {
 	return (
 		<div className={`segmented ${size ?? ""}`} role="group" aria-label={ariaLabel}>
-			{options.map((option) => (
-				<button key={option.value} type="button" aria-pressed={option.value === value} disabled={option.disabled} onClick={() => onChange(option.value)}>
-					{option.icon}
-					{option.label}
-				</button>
-			))}
+			{options.map((option) => {
+				const unavailable = Boolean(option.disabledReason) && !disabled;
+				return (
+					<button
+						key={option.value}
+						type="button"
+						aria-pressed={option.value === value}
+						disabled={disabled || option.disabled}
+						aria-disabled={unavailable || undefined}
+						data-tip={option.tip}
+						data-tip-desc={unavailable ? option.disabledReason : option.tipDesc}
+						onClick={() => {
+							if (!unavailable) onChange(option.value);
+						}}
+					>
+						{option.icon}
+						{option.label}
+						{/* The reason is in the tooltip; screen readers hear it with the option. */}
+						{unavailable && <span className="sr-only">: {option.disabledReason}</span>}
+					</button>
+				);
+			})}
 		</div>
 	);
 }
@@ -482,6 +518,8 @@ export function Menu({ trigger, children, align = "right" }: { trigger: (props: 
 		};
 		const onKey = (event: KeyboardEvent) => {
 			if (event.key === "Escape") {
+				// Handled: the screen behind (e.g. the guide closing on Esc) must not act on it too.
+				event.preventDefault();
 				closeToTrigger();
 				return;
 			}

@@ -176,7 +176,63 @@ def results_set_value():
 		shot(page, "results-set-value", settle=300, element=page.locator(".dialog"), pad=10)
 
 
+def results_hw_ai():
+	"""A batch read offline whose template has a box only AI can read: the AI line under the top bar.
+
+	Made for the shot and removed after it: a copy of the class test template whose Class and
+	Test_Date boxes are one AI box holding both values, and 8 class-test scans processed offline
+	(the results list is put back as it was). AI shows as set up (common.session(ai=True)); nothing
+	is sent anywhere.
+	"""
+	import shutil
+
+	import agent_client as api
+
+	work = WORK / "hw_ai"
+	if work.exists():
+		shutil.rmtree(work)
+	run_in = work / "in" / "Class Test - Section C"
+	run_in.mkdir(parents=True)
+	for path in sorted(Path(SCANS_TEST).glob("*.jpg"))[:8]:
+		shutil.copy2(path, run_in / path.name)
+	out = work / "out" / "Class Test - Section C"
+	PATH_MAP.insert(0, (str(work / "out"), r"C:\Users\Teacher\Downloads\CRATOR Results"))
+	PATH_MAP.insert(0, (str(work / "in"), r"D:\Scans"))
+	registry = (DEMO / "userdata" / "recent_runs.json").read_text(encoding="utf-8")
+	template_id = api.call("POST", "/api/templates/class-test-50-questions/duplicate", {"name": "Class Test - contact box"})["template"]["id"]
+	try:
+		document = api.call("GET", f"/api/templates/{template_id}")["document"]
+		zones = [zone for zone in document["crator"]["zones"] if zone["name"] not in ("Class", "Test_Date")]
+		zones.append({"id": "hw_class_date", "kind": "handwriting", "name": "Class and date", "engine": "gemini", "rect": [326, 273, 891, 72],
+		              "outputs": [{"name": "Class", "hint": "class or section"}, {"name": "Test_Date", "hint": "date of the test"}]})
+		document["crator"]["zones"] = zones
+		api.call("POST", "/api/templates", {"document": document, "id": template_id})
+		p = prefs(templateId=template_id, inputDir=str(run_in), outputDir=str(out), handwriting="local")
+		with session(storage={"crator-prefs-v2": p}) as page:
+			goto(page, "#/process", 1200)
+			page.wait_for_selector(".current-template h2", timeout=15000)
+			page.click("button:has-text('Start processing')")
+			page.wait_for_function("() => (document.querySelector('.sticky-col section.panel')?.innerText || '').includes('Finished')", timeout=180000)
+		with session(scale=2, storage={"crator-prefs-v2": p}, ai=True) as page:
+			goto(page, "#/results?" + urllib.parse.urlencode({"dir": str(out)}), 1200)
+			page.wait_for_selector(".review-table tbody tr", timeout=15000)
+			page.wait_for_selector(".hw-strip", timeout=10000)
+			page.wait_for_timeout(1500)
+			wait_images(page)
+			park_mouse(page, *SIDE)
+			print("  line:", page.inner_text(".hw-strip").replace("\n", " | "))
+			top = page.locator(".topbar").bounding_box()
+			strip = page.locator(".hw-strip").bounding_box()
+			clip = {"x": top["x"], "y": top["y"], "width": top["width"], "height": strip["y"] + strip["height"] + 56 - top["y"]}
+			shot(page, "results-hw-ai", settle=300, clip=clip)
+	finally:
+		api.call("DELETE", f"/api/templates/{template_id}")
+		(DEMO / "userdata" / "recent_runs.json").write_text(registry, encoding="utf-8")
+		shutil.rmtree(work, ignore_errors=True)
+
+
 SHOTS = {
+	"results-hw-ai": results_hw_ai,
 	"results-list": results_list,
 	"results-review": results_review,
 	"results-filters": results_filters,

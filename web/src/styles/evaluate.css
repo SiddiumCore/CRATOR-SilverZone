@@ -1031,6 +1031,115 @@ aside .decimal-input {
 	background: var(--surface-2);
 }
 
+/* ------------------------------------------------------- checked sheets */
+
+.output-hint {
+	text-wrap: pretty;
+}
+
+.student-view-switch {
+	display: flex;
+}
+
+.checked-sheet {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	min-width: 0;
+}
+
+.checked-sheet-bar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s-2) var(--s-4);
+	flex-wrap: wrap;
+}
+
+.checked-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px var(--s-4);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-xs);
+	color: var(--text-2);
+}
+
+.checked-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* The box colours drawn on the sheet (checked_sheets.py RGB); they read on both themes. */
+.checked-swatch {
+	width: 12px;
+	height: 12px;
+	border: 2px solid currentColor;
+	border-radius: 4px;
+	flex-shrink: 0;
+}
+
+.checked-swatch.right {
+	color: #16964a;
+}
+
+.checked-swatch.wrong {
+	color: #dc2626;
+}
+
+.checked-swatch.key {
+	color: #2563eb;
+}
+
+.checked-swatch.missed {
+	color: #d97706;
+	border-style: dashed;
+}
+
+:root[data-theme="dark"] .checked-swatch.right {
+	color: #3fbf75;
+}
+
+:root[data-theme="dark"] .checked-swatch.wrong {
+	color: #f26b62;
+}
+
+:root[data-theme="dark"] .checked-swatch.key {
+	color: #6c9fe0;
+}
+
+:root[data-theme="dark"] .checked-swatch.missed {
+	color: #e0a43a;
+}
+
+.checked-sheet-frame {
+	position: relative;
+	display: flex;
+	/* The dialog's height less its header, switch, legend, note and footer. */
+	height: max(320px, calc(100vh - 340px));
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: var(--surface-sunken);
+}
+
+/* A flags notice above the view takes about 60px more. */
+.checked-sheet-frame.with-notice {
+	height: max(300px, calc(100vh - 404px));
+}
+
+.checked-sheet-frame > .checked-sheet-image {
+	flex: 1 1 auto;
+}
+
+.checked-sheet-frame > .empty {
+	margin: auto;
+	max-width: 420px;
+}
+
 /* ------------------------------------------------------------ charts */
 
 .chart svg {

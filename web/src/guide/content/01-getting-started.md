@@ -14,14 +14,14 @@ CRATOR reads scanned answer sheets (OMR or bubble sheets) on your own computer. 
 - the filled bubbles: answers, roll numbers, names written in bubble grids, dates, paper type or set, and any other choice;
 - barcodes and QR codes printed on the sheet;
 - ICR boxes (one handwritten digit or letter per box, such as a mobile number), read on this computer;
-- free handwriting (a name, an e-mail address), read either on this computer or with Google Gemini, when you switch it on.
+- free handwriting (a name, a class, an e-mail address), read on this computer, or with AI if you set it up (optional).
 
 It writes the results as a CSV file and an Excel workbook (and an Access database if you want one), flags every sheet that needs a human look, lets you correct those sheets next to the scan, and grades the batch against an answer key with marks, grades, ranks and a PDF analysis.
 
 CRATOR also lets you make your own sheets: draw a template on a scan of an existing sheet, or design and print a brand-new sheet.
 
 > [!NOTE]
-> Everything runs on your computer. Scans and results never leave it. The only exceptions are handwriting boxes you choose to read with Gemini (only those small box images are sent to Google) and the update check, which asks GitHub whether a newer version exists.
+> Everything runs on your computer. Scans and results never leave it. The only exceptions are handwriting boxes you choose to read with AI (only those small box images are sent to the AI service; see [Set up AI (optional)](guide:settings-gemini)) and the update check, which asks GitHub whether a newer version exists.
 
 ## How CRATOR runs on your computer {#getting-started-how-it-runs}
 <!-- keywords: agent, local agent, browser, CRATOR.exe, CRATOR.app, start, launch, 127.0.0.1, 5757, offline -->
@@ -84,7 +84,7 @@ On [Evaluate](app:evaluate) you enter the answer key (typed, pasted, imported fr
 3. **Choose the template.** In the **Template** panel click **Change**. In **Choose a template**, type `quick` in the search box and click the **Quick test - 50 questions** card. The panel now shows that template.
 4. **Choose the scans.** In the **Sheets** panel, click **Browse** next to **Scanned sheets folder** and pick `D:\Scans\Class 10 Maths`. **Save results to** now shows the default folder, `Downloads\CRATOR Results\Class 10 Maths`. Leave it, or click **Browse** to pick another place.
 5. **Test on a few sheets.** Click **Test on samples**, keep **Sheets** at 5 and click **Run test**. CRATOR reads 5 sheets spread through the folder. Click each sheet in the list and check that the marked bubbles (filled in teal) match what the student marked. If the boxes sit off the bubbles on every sheet, click **Auto-calibrate**, then **Save calibration** (see [Calibration](guide:process-calibrate)).
-6. **Process the whole folder.** Click **Looks right - process all** in the test window (or close it and click **Start processing**). The **Processing** panel shows the sheets done, **Sheets / min**, **Time left** and **Elapsed**.
+6. **Process the whole folder.** Click **Looks right - process all** in the test window (or close it and click **Start processing**). The **Processing** panel shows the sheets done, **Sheets / min**, **Time left** and **Elapsed**. The sheet's name, class and date boxes are read at the same time, on this computer (**Handwriting** **Offline**, the default).
 7. **Read the finished panel.** For example: **OK** 112, **Need review** 7, **Errors** 1. The CSV and Excel files are already in the results folder.
 8. **Review the flagged sheets.** Click **Review 8 flagged sheets**. Results opens with only those sheets. For each one, look at the highlighted field on the scan and click the right bubble or type the value (correcting a field clears its flag). If what was read is right, press [[V]] to mark the sheet verified. [[J]] and [[K]] move to the next and previous sheet. These letter keys work when the cursor is not in the value box (click the scan or the table first).
 9. **Open Evaluate.** Click **Grade** in the top bar of the Results screen (or open **Evaluate** in the sidebar and click the batch). Right after a run, **Grade with an answer key** in the finished panel on Process does the same.
@@ -117,7 +117,7 @@ At the top is the CRATOR name ("OMR studio"). Below it are the screens:
 | **Templates** | The template library; draw or design templates; print sheets. |
 | **Guide** (under **More**) | This guide. [[F1]] opens it at the chapter for the screen you are on; the sidebar shows the key next to the name. |
 | **Tools** (under **More**) | JPG compression and the file name check. See [Tools](guide:tools-overview). |
-| **Settings** (under **More**) | Theme, processing defaults, Gemini key, templates folder. See [Settings](guide:settings-overview). |
+| **Settings** (under **More**) | Theme, processing defaults, AI for handwriting (optional), templates folder. See [Settings](guide:settings-overview). |
 
 The selected screen is highlighted.
 
@@ -186,7 +186,7 @@ CRATOR also checks once by itself when the window opens.
 
 **On a Mac**, CRATOR downloads and checks the new ZIP, saves it in your Downloads folder and opens it. Quit CRATOR, extract the ZIP, and replace CRATOR.app in Applications.
 
-Your templates, settings, scans, results and Gemini key file are kept by every update.
+Your templates, settings, scans, results and AI key file are kept by every update.
 
 > [!NOTE]
 > Updates cannot start while sheets are being processed, handwriting is being read, JPGs are being compressed, a batch is being graded or sheets are being prepared for printing. Wait for the work to finish, then click the button again. When CRATOR runs from source code (developers) you see "Updates install from the packaged app".
@@ -265,15 +265,15 @@ Templates you create, import, duplicate or calibrate are saved in your user data
 [Settings > Templates](guide:settings-templates) shows the exact path and has **Open folder**. Built-in templates live inside the application and cannot be changed (saving a change to a built-in creates your own copy).
 
 ### Other places {#getting-started-other-files}
-<!-- keywords: recent runs, results list, preferences, compressed JPG folder, gemini_config.json, user data -->
+<!-- keywords: recent runs, results list, preferences, compressed JPG folder, ai key file, user data -->
 
 | What | Where |
 |---|---|
 | The results list (the batches shown on Results) | `recent_runs.json` in the same user data folder as your templates. Removing a batch from the list never deletes its folder. |
 | Template drafts, designer images, print data lists | Sub-folders of the user data folder (old drafts are cleaned up). |
-| Your choices on Process and Settings (template, folders, file types, workers, theme) | Stored by the browser on this computer. Another browser starts with the defaults. |
+| Your choices on Process and Settings (template, folders, file types, handwriting, processing performance, theme) | Stored by the browser on this computer. Another browser starts with the defaults. |
 | Compressed JPGs (Tools) | **Downloads > CRATOR-Compressed-JPG**, unless you choose another folder. |
-| The Gemini key | Windows: `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe`. Mac: your login Keychain. See [Gemini handwriting](guide:settings-gemini). |
+| The AI key (only if you set up AI) | Windows: a key file in the `CRATOR_Files` folder next to `CRATOR.exe`. Mac: your login Keychain. See [Set up AI (optional)](guide:settings-gemini). |
 
 ## Tips for good scans {#getting-started-scan-tips}
 <!-- keywords: scanning, scanner settings, dpi, resolution, image quality, mobile photo, crooked, skewed, markers, best practice -->
@@ -295,13 +295,13 @@ Good scans give clean results and few flagged sheets.
 <!-- keywords: FAQ, questions, internet, offline, privacy, cost, Mac, Windows, how many sheets -->
 
 **Does CRATOR need the internet?**
-No, except for Gemini handwriting reading and checking for updates. Bubbles, barcodes, QR codes, ICR boxes and offline handwriting are all read on your computer.
+No, except for reading handwriting with AI (optional) and checking for updates. Bubbles, barcodes, QR codes, ICR boxes and handwriting read offline (the default) are all read on your computer.
 
 **How fast is it?**
 It depends on the computer and the template. As an example, on a 20-core desktop processor CRATOR read a 50-question sheet at about 3,600 sheets per minute with 8 workers and about 4,700 with 20. Reading handwriting at the same time is slower. The Process screen shows the real speed live.
 
 **Does it cost anything?**
-CRATOR itself does not. Reading handwriting with Gemini uses your own Gemini API key, and Google may charge that key's account for the requests. See [What is sent to Gemini](guide:settings-gemini-cost).
+CRATOR itself does not, and handwriting read offline (the default) is free. Reading handwriting with AI uses your own API key, and the key's account may be charged for the requests (one per sheet). See [What is sent, and what it costs](guide:settings-gemini-cost).
 
 **Can several people use it?**
 CRATOR runs on one computer at a time. A results folder can be copied to another computer with CRATOR and opened there from the Results screen; keep the `.crator` folder with it. The scan images are shown only if they can still be found at their original location.

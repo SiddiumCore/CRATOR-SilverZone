@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowSquareOut, CaretLeft, CaretRight, ChartBar, FileCsv, FilePdf, FileXls, FolderOpen, MagnifyingGlass, X } from "@phosphor-icons/react";
-import { evalStudent, evalStudents, openEvalOutput, studentReviewHref, type EvalContext, type EvalItem, type EvalResult, type StudentDetail, type StudentRow } from "../api/evaluate";
+import { ArrowSquareOut, CaretLeft, CaretRight, ChartBar, CornersOut, DownloadSimple, Exam, FileCsv, FilePdf, FileXls, FolderOpen, Images, ListChecks, MagnifyingGlass, X } from "@phosphor-icons/react";
+import { checkedSheetUrl, evalStudent, evalStudents, fetchCheckedSheet, openEvalOutput, studentReviewHref, type EvalContext, type EvalItem, type EvalResult, type StudentDetail, type StudentRow } from "../api/evaluate";
 import { ApiError, errorMessage } from "../api/http";
 import { pickFolder, type Job } from "../api/platform";
 import { href } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
-import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, PathPicker, ProgressBar, Spinner } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, PathPicker, ProgressBar, Segmented, Spinner } from "../ui";
+import { ImageLightbox } from "../components/ImageLightbox";
+import { ZoomableImage } from "../components/ZoomableImage";
 import { DEFAULT_OUTPUTS, sameValue } from "./defaults";
 import { useRestoreDefaults } from "../components/defaults";
 import { HBars, Histogram, ItemMap, OptionShares, SectionBars } from "./charts";
 import { FLAG_TEXT, STUDENT_FLAG_TEXT, answerText, num, pct, questionLabel } from "./model";
 
-export type OutputOptions = { xlsx: boolean; csv: boolean; report: boolean; studentReports: boolean };
+export type OutputOptions = { xlsx: boolean; csv: boolean; report: boolean; studentReports: boolean; checkedSheets: boolean };
 
 export type StudentFilter = "" | "pass" | "fail" | "flagged";
 /** The Students list as the Evaluate URL keeps it: the open student, search, filter and page. */
@@ -68,7 +70,7 @@ export function ResultsTab({
 				>
 					<div className="col gap-3">
 						<ProgressBar value={job.progress.done} max={Math.max(1, job.progress.total)} indeterminate={!job.progress.total} label="Grading progress" />
-						<p className="small muted">Scoring {formatNumber(context.sheets ?? 0)} sheets and writing the files you chose. Large batches with report cards take a few minutes; you can keep working elsewhere.</p>
+						<p className="small muted">Scoring {formatNumber(context.sheets ?? 0)} sheets and writing the files you chose. Large batches with report cards or checked sheets take a few minutes; you can keep working elsewhere.</p>
 					</div>
 				</Panel>
 			</div>
@@ -148,7 +150,11 @@ function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions
 				<BubbleCheck square checked={outputs.csv} onChange={(csv) => setOutputs({ ...outputs, csv })} label="CSV" />
 				<BubbleCheck square checked={outputs.report} onChange={(report) => setOutputs({ ...outputs, report })} label="Analysis PDF" />
 				<BubbleCheck square checked={outputs.studentReports} onChange={(studentReports) => setOutputs({ ...outputs, studentReports })} label="Student report cards (PDF)" />
+				<BubbleCheck square checked={outputs.checkedSheets} onChange={(checkedSheets) => setOutputs({ ...outputs, checkedSheets })} label="Checked sheets (images)" />
 			</div>
+			<p className="xsmall muted output-hint">
+				Checked sheets: one JPG per student, the scan with right and wrong answers, the correct answers and the marks drawn on it. Off by default: it writes an image for every sheet.
+			</p>
 			<div className="output-folder">
 				<span className="small strong">Save files in</span>
 				<PathPicker value={folder.value} placeholder="This results folder (default)" onPick={() => void choose()} onClear={() => folder.set(null)} buttonLabel="Change" loading={picking} />
@@ -157,7 +163,7 @@ function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions
 	);
 }
 
-type OpenTarget = "xlsx" | "csv" | "pdf" | "studentPdf" | "folder";
+type OpenTarget = "xlsx" | "csv" | "pdf" | "studentPdf" | "checked" | "folder";
 
 function Dashboard({ context, result, outputs, setOutputs, folder, studentsView, onGrade, canGrade }: { context: EvalContext; result: EvalResult; outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder; studentsView: StudentsViewLink; onGrade: () => void; canGrade: boolean }) {
 	const { toast } = useApp();
@@ -171,7 +177,7 @@ function Dashboard({ context, result, outputs, setOutputs, folder, studentsView,
 		try {
 			await openEvalOutput(context.dir, which);
 		} catch (error) {
-			toast("error", which === "folder" ? "Could not open the folder" : "Could not open the file", errorMessage(error));
+			toast("error", which === "folder" || which === "checked" ? "Could not open the folder" : "Could not open the file", errorMessage(error));
 		}
 	};
 	const gradeItems = result.grades.bands.length
@@ -223,6 +229,11 @@ function Dashboard({ context, result, outputs, setOutputs, folder, studentsView,
 					{paths.studentPdf && (
 						<Button size="sm" icon={<FilePdf size={15} />} onClick={() => open("studentPdf")}>
 							Report cards
+						</Button>
+					)}
+					{paths.checked && (
+						<Button size="sm" icon={<Images size={15} />} onClick={() => open("checked")} data-tip="Open the folder with one checked image per student">
+							Checked sheets
 						</Button>
 					)}
 					{savedIn && (
@@ -457,6 +468,16 @@ function StudentsPanel({ context, result, view }: { context: EvalContext; result
 	const [loading, setLoading] = useState(false);
 	const [detail, setDetail] = useState<StudentDetail | null>(null);
 	const [opening, setOpening] = useState<number | null>(null);
+	// The student view last chosen (answers or the checked sheet), kept for the next student and visit.
+	const [studentView, setStudentViewState] = useState<StudentView>(readStudentView);
+	const setStudentView = (next: StudentView) => {
+		setStudentViewState(next);
+		try {
+			window.localStorage.setItem(STUDENT_VIEW_KEY, next);
+		} catch {
+			/* storage unavailable */
+		}
+	};
 	const tableRef = useRef<HTMLDivElement>(null);
 	const scrollPending = useRef(Boolean(initial));
 	const reopenPending = useRef(initial?.student ?? null);
@@ -606,22 +627,69 @@ function StudentsPanel({ context, result, view }: { context: EvalContext; result
 					</IconButton>
 				</div>
 			)}
-			<StudentDialog dir={context.dir} detail={detail} columns={columns} backHref={backHref} onClose={closeDetail} />
+			<StudentDialog
+				dir={context.dir}
+				detail={detail}
+				columns={columns}
+				rows={rows}
+				version={result.last?.evaluatedAt ?? ""}
+				view={studentView}
+				setView={setStudentView}
+				backHref={backHref}
+				onClose={closeDetail}
+			/>
 		</Panel>
 	);
 }
 
+type StudentView = "answers" | "sheet";
+const STUDENT_VIEW_KEY = "crator-eval-student-view";
+
+function readStudentView(): StudentView {
+	try {
+		return window.localStorage.getItem(STUDENT_VIEW_KEY) === "sheet" ? "sheet" : "answers";
+	} catch {
+		return "answers";
+	}
+}
+
+/** The name a student is shown by: a name column, else a roll/ID-like column, else the scan's file name. */
+function studentTitle(student: StudentRow, columns: string[]): string {
+	const named = columns.find((column) => /name/i.test(column) && student.values[column]);
+	const idLike = columns.find((column) => /roll|id\b|admission|reg|code|barcode|serial/i.test(column) && student.values[column]);
+	return (named && student.values[named]) || (idLike && student.values[idLike]) || student.file;
+}
+
 /**
- * One student's answers. Links into Results carry `back` (this Evaluate view
- * with the student open) so Results can offer a way back; they do not close
- * the dialog, so Back in the browser lands on the same view.
+ * One student's answers, or their checked sheet. Links into Results carry
+ * `back` (this Evaluate view with the student open) so Results can offer a way
+ * back; they do not close the dialog, so Back in the browser lands on the same view.
  */
-function StudentDialog({ dir, detail, columns, backHref, onClose }: { dir: string; detail: StudentDetail | null; columns: string[]; backHref: string; onClose: () => void }) {
+function StudentDialog({
+	dir,
+	detail,
+	columns,
+	rows,
+	version,
+	view,
+	setView,
+	backHref,
+	onClose,
+}: {
+	dir: string;
+	detail: StudentDetail | null;
+	columns: string[];
+	rows: StudentRow[];
+	version: string;
+	view: StudentView;
+	setView: (next: StudentView) => void;
+	backHref: string;
+	onClose: () => void;
+}) {
 	if (!detail) return null;
-	// Prefer a name, then a roll/ID-like column, for the dialog title.
 	const named = columns.find((column) => /name/i.test(column) && detail.values[column]);
 	const idLike = columns.find((column) => /roll|id\b|admission|reg|code|barcode|serial/i.test(column) && detail.values[column]);
-	const title = (named && detail.values[named]) || (idLike && detail.values[idLike]) || detail.file;
+	const title = studentTitle(detail, columns);
 	const back = { href: backHref, label: title };
 	const entries = Object.entries(detail.questions);
 	const counts = entries.reduce<Record<string, number>>((acc, [, q]) => ((acc[q.v] = (acc[q.v] ?? 0) + 1), acc), {});
@@ -637,50 +705,180 @@ function StudentDialog({ dir, detail, columns, backHref, onClose }: { dir: strin
 					<a className="btn" href={studentReviewHref(dir, detail.file, undefined, back)}>
 						<ArrowSquareOut size={15} /> Open the scan in Results
 					</a>
-					<Button variant="primary" onClick={onClose}>
+					<Button variant="primary" onClick={onClose} data-autofocus>
 						Done
 					</Button>
 				</>
 			}
 		>
 			<div className="col gap-4">
-				<div className="kpi-grid compact">
-					<Kpi label="Total" value={`${num(detail.total, 2)}`} note={`of ${num(detail.max, 2)} · ${num(detail.percent, 1)}%`} tone="accent" />
-					<Kpi label="Grade" value={detail.grade ?? "-"} note={detail.pass === null ? undefined : detail.pass ? "Passed" : "Failed"} />
-					<Kpi label="Percentile" value={num(detail.percentile, 2)} note={detail.z !== null ? `z ${num(detail.z, 2)}` : undefined} />
-					<Kpi label="Answers" value={`${counts.correct ?? 0} ✓`} note={`${counts.wrong ?? 0} wrong · ${counts.blank ?? 0} blank${counts.multi ? ` · ${counts.multi} multiple` : ""}`} />
+				{/* Answers: the figures and every answer. Checked sheet: the scan, whose header carries the figures. */}
+				<div className="student-view-switch">
+					<Segmented
+						size="sm"
+						value={view}
+						onChange={setView}
+						ariaLabel="Show"
+						options={[
+							{ value: "answers", label: "Answers", icon: <ListChecks size={14} /> },
+							{ value: "sheet", label: "Checked sheet", icon: <Exam size={14} /> },
+						]}
+					/>
 				</div>
-				{Object.keys(detail.sections).length > 1 && (
-					<div className="student-sections">
-						{Object.entries(detail.sections).map(([name, body]) => (
-							<div key={name} className="student-section">
-								<span className="small strong truncate">{name}</span>
-								<span className="num">{num(body.marks, 2)}</span>
-								<span className="xsmall muted">
-									{body.correct}✓ {body.wrong}✗ {body.blank}○
-								</span>
-							</div>
-						))}
-					</div>
-				)}
 				{detail.flags.length > 0 && <Notice tone="warning">{detail.flags.map((flag) => STUDENT_FLAG_TEXT[flag] ?? flag).join(" · ")}</Notice>}
-				<div className="verdict-grid" role="list" aria-label="Answers">
-					{entries.map(([column, q]) => (
-						<a
-							key={column}
-							role="listitem"
-							className={`verdict ${q.v}`}
-							href={studentReviewHref(dir, detail.file, column, back)}
-							data-tip={`Question ${questionLabel(column)}`}
-							data-tip-desc={`Marked ${q.r || "nothing"}, key ${answerText(q.k ?? undefined) || "-"}: ${q.v} (${q.m > 0 ? "+" : ""}${q.m}). Click to open the scan at this question.`}
-						>
-							<span className="verdict-q num">{questionLabel(column)}</span>
-							<span className="verdict-r">{q.r || "–"}</span>
-						</a>
-					))}
-				</div>
-				<p className="xsmall muted">Click a question to open the scan zoomed to that bubble.</p>
+				{view === "answers" ? (
+					<>
+						<div className="kpi-grid compact">
+							<Kpi label="Total" value={`${num(detail.total, 2)}`} note={`of ${num(detail.max, 2)} · ${num(detail.percent, 1)}%`} tone="accent" />
+							<Kpi label="Grade" value={detail.grade ?? "-"} note={detail.pass === null ? undefined : detail.pass ? "Passed" : "Failed"} />
+							<Kpi label="Percentile" value={num(detail.percentile, 2)} note={detail.z !== null ? `z ${num(detail.z, 2)}` : undefined} />
+							<Kpi label="Answers" value={`${counts.correct ?? 0} ✓`} note={`${counts.wrong ?? 0} wrong · ${counts.blank ?? 0} blank${counts.multi ? ` · ${counts.multi} multiple` : ""}`} />
+						</div>
+						{Object.keys(detail.sections).length > 1 && (
+							<div className="student-sections">
+								{Object.entries(detail.sections).map(([name, body]) => (
+									<div key={name} className="student-section">
+										<span className="small strong truncate">{name}</span>
+										<span className="num">{num(body.marks, 2)}</span>
+										<span className="xsmall muted">
+											{body.correct}✓ {body.wrong}✗ {body.blank}○
+										</span>
+									</div>
+								))}
+							</div>
+						)}
+						<div className="verdict-grid" role="list" aria-label="Answers">
+							{entries.map(([column, q]) => (
+								<a
+									key={column}
+									role="listitem"
+									className={`verdict ${q.v}`}
+									href={studentReviewHref(dir, detail.file, column, back)}
+									data-tip={`Question ${questionLabel(column)}`}
+									data-tip-desc={`Marked ${q.r || "nothing"}, key ${answerText(q.k ?? undefined) || "-"}: ${q.v} (${q.m > 0 ? "+" : ""}${q.m}). Click to open the scan at this question.`}
+								>
+									<span className="verdict-q num">{questionLabel(column)}</span>
+									<span className="verdict-r">{q.r || "–"}</span>
+								</a>
+							))}
+						</div>
+						<p className="xsmall muted">Click a question to open the scan zoomed to that bubble.</p>
+					</>
+				) : (
+					<CheckedSheetView dir={dir} detail={detail} title={title} columns={columns} rows={rows} version={version} />
+				)}
 			</div>
 		</Dialog>
+	);
+}
+
+/** What the boxes on a checked sheet mean (colours: src/scoring/checked_sheets.py RGB). */
+const CHECKED_LEGEND: Array<{ tone: string; label: string }> = [
+	{ tone: "right", label: "Marked right" },
+	{ tone: "wrong", label: "Marked wrong" },
+	{ tone: "key", label: "Correct answer" },
+	{ tone: "missed", label: "Correct answer, not attempted" },
+];
+
+/**
+ * The student's checked sheet: their scan with the marking drawn on it, drawn
+ * by the agent from the last grading (whether or not grading wrote the
+ * folder), with zoom and pan, full screen (← → browse the students of this
+ * page) and a copy to save.
+ */
+function CheckedSheetView({ dir, detail, title, columns, rows, version }: { dir: string; detail: StudentDetail; title: string; columns: string[]; rows: StudentRow[]; version: string }) {
+	const absent = detail.flags.includes("absent");
+	const [image, setImage] = useState<{ index: number; src: string | null; error: string | null }>({ index: detail.index, src: null, error: null });
+	const [fullScreen, setFullScreen] = useState<number | null>(null);
+	useEffect(() => {
+		if (absent) return;
+		const controller = new AbortController();
+		let objectUrl: string | null = null;
+		setImage({ index: detail.index, src: null, error: null });
+		fetchCheckedSheet(dir, detail.index, version, controller.signal)
+			.then((blob) => {
+				objectUrl = URL.createObjectURL(blob);
+				setImage({ index: detail.index, src: objectUrl, error: null });
+			})
+			.catch((error) => {
+				if (!controller.signal.aborted) setImage({ index: detail.index, src: null, error: errorMessage(error) });
+			});
+		return () => {
+			controller.abort();
+			if (objectUrl) URL.revokeObjectURL(objectUrl);
+		};
+	}, [absent, detail.index, dir, version]);
+	// Full screen browses the students of this page that have a sheet to show.
+	const items = useMemo(() => {
+		const list = rows.filter((row) => !row.flags.includes("absent"));
+		const source = list.some((row) => row.index === detail.index) ? list : [detail as StudentRow, ...list];
+		return source.map((row) => ({ id: String(row.index), src: checkedSheetUrl(dir, row.index, version), title: studentTitle(row, columns), row }));
+	}, [columns, detail, dir, rows, version]);
+	const current = Math.max(0, items.findIndex((item) => item.row.index === detail.index));
+	const unavailable = absent || Boolean(image.error);
+	return (
+		<div className="checked-sheet">
+			<div className="checked-sheet-bar">
+				<ul className="checked-legend" aria-label="What the boxes mean">
+					{CHECKED_LEGEND.map((item) => (
+						<li key={item.tone}>
+							<span className={`checked-swatch ${item.tone}`} aria-hidden />
+							{item.label}
+						</li>
+					))}
+				</ul>
+				<div className="row" style={{ gap: 6 }}>
+					<Button size="sm" variant="ghost" icon={<CornersOut size={14} />} onClick={() => setFullScreen(current)} disabled={unavailable}>
+						Full screen
+					</Button>
+					{unavailable ? (
+						<Button size="sm" variant="ghost" icon={<DownloadSimple size={14} />} disabled>
+							Save image
+						</Button>
+					) : (
+						<a className="btn sm ghost" href={checkedSheetUrl(dir, detail.index, version, true)} download>
+							<DownloadSimple size={14} /> Save image
+						</a>
+					)}
+				</div>
+			</div>
+			<div className={`checked-sheet-frame ${detail.flags.length > 0 ? "with-notice" : ""}`}>
+				{absent ? (
+					<EmptyState icon={<Exam size={26} />} title="No checked sheet">
+						This sheet could not be read (its corner markers were not found), so there is nothing to mark on it.
+					</EmptyState>
+				) : image.error ? (
+					<EmptyState icon={<Exam size={26} />} title="The checked sheet could not be drawn">
+						{image.error}
+					</EmptyState>
+				) : image.src && image.index === detail.index ? (
+					<ZoomableImage key={image.src} src={image.src} alt={`Checked sheet of ${title}`} className="checked-sheet-image" />
+				) : (
+					<div className="zoom-loading" aria-live="polite">
+						<Spinner size={20} />
+						<span className="small muted">Drawing the checked sheet</span>
+					</div>
+				)}
+			</div>
+			<p className="xsmall muted">Drawn from the last grading: beside each question, a tick or cross and the marks it earned. Scroll to zoom, drag to move, double-click for 100%.</p>
+			{fullScreen !== null && items.length > 0 && (
+				<ImageLightbox
+					items={items}
+					index={fullScreen}
+					onIndexChange={setFullScreen}
+					onClose={() => setFullScreen(null)}
+					details={(item) => (
+						<span className="xsmall muted">
+							{[item.row.rank ? `Rank ${item.row.rank}` : "Not ranked", `${num(item.row.total, 2)} of ${num(item.row.max, 2)}`, item.title !== item.row.file ? item.row.file : ""].filter(Boolean).join(" · ")}
+						</span>
+					)}
+					actions={(item) => (
+						<a className="btn sm ghost" href={checkedSheetUrl(dir, item.row.index, version, true)} download>
+							<DownloadSimple size={14} /> Save image
+						</a>
+					)}
+				/>
+			)}
+		</div>
 	);
 }

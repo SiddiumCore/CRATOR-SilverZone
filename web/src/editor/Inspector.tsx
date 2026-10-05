@@ -17,11 +17,12 @@ import {
 	SealCheck,
 	Trash,
 } from "@phosphor-icons/react";
-import type { BubbleField, FieldKind, FieldRole, TemplateDocument, Zone } from "../api/platform";
+import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zone } from "../api/platform";
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
 import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel, withLightMarks } from "../components/LightMarks";
+import { useApp } from "../lib/store";
 
 /** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
 const JOINED_KINDS: FieldKind[] = ["id", "alpha", "date", "numeric"];
@@ -75,12 +76,16 @@ export const fieldIsDefault = (field: BubbleField) => samePatch({ ...field, requ
 
 /**
  * The zone's options as its kind sets them; position, size, name and box count are kept.
- * ``engine``: how handwriting is read by default (offline when this computer has the reader).
+ * ``engine``: how handwriting is read by default (offline, unless this computer lacks the
+ * offline reader and has AI set up; see DrawerEditor).
  */
-export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "gemini"): Partial<Zone> {
+export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "local"): Partial<Zone> {
 	const patch: Partial<Zone> = { required: zone.kind === "barcode" || zone.kind === "qr" };
 	if (zone.kind === "barcode") patch.symbology = "any";
-	if (zone.kind === "icr") patch.charset = "digits";
+	if (zone.kind === "icr") {
+		patch.charset = "digits";
+		patch.format = undefined; // any value
+	}
 	if (zone.kind === "icr" || zone.kind === "handwriting") patch.flagUnclear = undefined; // flagged by default
 	if (zone.kind === "handwriting") {
 		patch.engine = engine;
@@ -90,7 +95,7 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "gemi
 	return patch;
 }
 
-export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "gemini") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
+export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "local") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
 
 export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS };
 
@@ -508,6 +513,45 @@ export function FieldInspector({
 	);
 }
 
+/** The ICR zone's expected value (stored as `format`, src/generic/fields.py): what each option checks after reading. */
+const ICR_FORMAT_OPTIONS: Array<{ value: IcrFormat | ""; label: string; help: string }> = [
+	{ value: "", label: "Any value", help: "Flags a sheet when the reader is unsure of a character." },
+	{ value: "full", label: "Every box filled", help: "Also flags a sheet when a box is left empty, e.g. a mobile number with 9 digits in 10 boxes." },
+	{ value: "date-dmy", label: "Date: day, month, year", help: "Read as DD MM YYYY. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
+	{ value: "date-mdy", label: "Date: month, day, year", help: "Read as MM DD YYYY. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
+	{ value: "date-ymd", label: "Date: year, month, day", help: "Read as YYYY MM DD. Also flags dates that do not exist (month 13, 31 April) and years after next year." },
+];
+
+function IcrFormatField({ zone, onChange, readOnly }: { zone: Zone; onChange: (patch: Partial<Zone>) => void; readOnly?: boolean }) {
+	const value = zone.format ?? "";
+	const isDate = value.startsWith("date-");
+	const charset = zone.charset ?? "digits";
+	const boxes = zone.boxes ?? 1;
+	// A date is checked when its digits fill 8 boxes (4-digit year) or 6 (2-digit year).
+	const dateProblem = charset !== "digits" ? "A date is read with Digits 0-9." : boxes !== 8 && boxes !== 6 ? `A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY), not ${boxes}.` : "";
+	// Why the date options are greyed out (a native option shows no tooltip of the app's own).
+	const dateRule = charset !== "digits" ? "The date options need Digits 0-9." : boxes !== 8 && boxes !== 6 ? "A date needs 8 boxes (DD MM YYYY) or 6 (DD MM YY)." : "";
+	const option = ICR_FORMAT_OPTIONS.find((item) => item.value === value) ?? ICR_FORMAT_OPTIONS[0];
+	const base = isDate && boxes === 6 ? option.help.replace("YYYY", "YY").replace(" and years after next year", "") : option.help;
+	const help = !isDate && dateRule ? `${base} ${dateRule}` : base;
+	return (
+		<Field label="Expected value" help={help} error={isDate && dateProblem ? `${dateProblem} Until then the date is not checked.` : undefined}>
+			<select className="select sm" value={value} onChange={(event) => onChange({ format: (event.target.value || undefined) as IcrFormat | undefined })} disabled={readOnly} aria-label="Expected value">
+				{ICR_FORMAT_OPTIONS.map((item) => (
+					<option
+						key={item.value}
+						value={item.value}
+						disabled={item.value.startsWith("date-") && Boolean(dateProblem) && item.value !== value}
+						title={item.value.startsWith("date-") && dateRule && item.value !== value ? dateRule : undefined}
+					>
+						{item.label}
+					</option>
+				))}
+			</select>
+		</Field>
+	);
+}
+
 export function ZoneInspector({
 	zone,
 	symbologies,
@@ -527,8 +571,10 @@ export function ZoneInspector({
 	onToggleLock: () => void;
 	readOnly?: boolean;
 }) {
+	const { ai } = useApp();
 	const outputs = zone.outputs ?? [{ name: zone.name, hint: "" }];
 	const locked = Boolean(zone.locked);
+	const engine = zone.engine ?? "gemini";
 	return (
 		<div className="inspector-body">
 			{readOnly ? <ReadOnlyNote /> : locked && <LockedNote onUnlock={onToggleLock} />}
@@ -578,25 +624,52 @@ export function ZoneInspector({
 							</select>
 						</Field>
 					</div>
+					<IcrFormatField zone={zone} onChange={onChange} readOnly={readOnly} />
 					<p className="xsmall muted">Read offline on this computer, about 0.2 ms per character, so it never slows processing.</p>
 				</div>
 			)}
 			{zone.kind === "handwriting" && (
 				<div className="inspector-section">
-					<Field label="Read with">
+					<Field
+						label="Read with"
+						help={
+							engine === "gemini"
+								? !ai.configured
+									? outputs.length > 1
+										? "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it."
+										: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+									: outputs.length > 1
+										? "Read when AI is chosen on the Process screen. With Offline chosen there, this box is left blank (it holds several values)."
+										: "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
+								: undefined
+						}
+					>
 						<Segmented
 							size="sm"
-							value={zone.engine ?? "gemini"}
-							onChange={(engine) =>
-								onChange(engine === "local" ? { engine, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine, outputs: outputs.map(({ name, hint }) => ({ name, hint })) })
+							value={engine}
+							disabled={readOnly}
+							onChange={(next) =>
+								onChange(next === "local" ? { engine: next, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine: next, outputs: outputs.map(({ name, hint }) => ({ name, hint })) })
 							}
 							options={[
-								{ value: "gemini", label: "Gemini (most accurate)", disabled: readOnly },
-								{ value: "local", label: "Offline", disabled: readOnly || (outputs.length > 1 && zone.engine !== "local") },
+								{
+									value: "local",
+									label: "Offline (on this computer)",
+									tip: "Offline (on this computer)",
+									tipDesc: "Free, and nothing leaves this computer. One value per box: draw one zone for each value.",
+									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values. Offline reading needs one zone per value: remove the extra values first." : undefined,
+								},
+								{
+									value: "gemini",
+									label: "AI (most accurate)",
+									tip: "AI (most accurate)",
+									tipDesc: "Best on messy writing, and can read several values from one box. Read with AI when AI is chosen on the Process screen.",
+									disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
+								},
 							]}
 						/>
 					</Field>
-					{zone.engine === "local" ? (
+					{engine === "local" ? (
 						<>
 							<Field label="Kind of text" help="Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).">
 								<select className="select sm" value={zone.charset ?? "text"} onChange={(event) => onChange({ charset: event.target.value })} disabled={readOnly}>
@@ -612,7 +685,7 @@ export function ZoneInspector({
 							</p>
 						</>
 					) : (
-					<Field label="Values in this box" help={outputs.length > 1 ? "Gemini returns one column per value. Add hints so it knows what to read. (Offline reading needs one zone per value.)" : "Gemini returns one column per value. Add hints so it knows what to read."}>
+					<Field label="Values in this box" help={outputs.length > 1 ? "AI returns one column per value. Add hints so it knows what to read. (Offline reading needs one zone per value.)" : "AI returns one column per value. Add hints so it knows what to read."}>
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
 								<div key={index} className="output-row">

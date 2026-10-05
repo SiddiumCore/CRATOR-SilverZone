@@ -28,6 +28,8 @@ instance lazily reads its own nets. No locks are taken on the hot path.
 
 from __future__ import annotations
 
+import calendar
+import datetime
 import math
 import os
 import sys
@@ -47,7 +49,24 @@ MODEL_FILES: Dict[str, str] = {
     "letters": "icr_letters.onnx",
     "alnum": "icr_alnum.onnx",
 }
+# A character whose top-1 probability is below its threshold is "unsure" and
+# its zone goes to review. The models answer about 0.955 for a clear glyph
+# (trained with label smoothing 0.05). Set by measurement (tools/bench_icr.py:
+# synthetic combs with known values; and the dates of a real batch of 1,289
+# sheets, where digits read at 0.85-0.90 disagreed with the exam date 6.6 % of
+# the time and at 0.90-0.94 2.1 %): a lower threshold would let through wrong
+# values that are flagged today, so it stays at 0.90 ...
 LOW_CONFIDENCE = 0.90
+# ... except a 1 in a date zone. Handwritten 1s vary (flag, base, slant) and
+# the model hesitates over them, but a read 1 was right 99.8 % of the time at
+# 0.75-0.90 and 98.6 % below 0.75 (730 such 1s in those dates), and a misread 1
+# almost always makes an impossible date (month 17, day 71, year 2075), which
+# the date check flags anyway.
+DATE_DIGIT_THRESHOLDS: Dict[str, float] = {"1": 0.60}
+ALTERNATIVE_MIN = 0.05  # a second reading this likely is named in the review reason ("7 or 1")
+DATE_FORMATS: Dict[str, Tuple[str, str, str]] = {"date-dmy": ("d", "m", "y"), "date-mdy": ("m", "d", "y"), "date-ymd": ("y", "m", "d")}
+MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+EARLIEST_YEAR = 1900
 GLYPH_SIZE = 28
 GLYPH_BOX = 20
 # Comb crops are scaled so one box is at most this many pixels tall: plenty of
@@ -239,26 +258,7 @@ def segment_comb(gray: np.ndarray, boxes: int, nominal: Sequence[float]) -> Comb
     vmask = cv2.morphologyEx(vmask, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, kv)))
     yb0 = int(max(0, ny0 - 0.2 * box_h))
     yb1 = int(min(H, ny1 + 0.2 * box_h))
-    vprof = vmask[yb0:yb1].sum(axis=0, dtype=np.float32) / box_h
-    lines = _runs(vprof, 0.55)
-    if lines:
-        # Printed borders run the full box height, continuously from the top
-        # border to the bottom one; handwriting strokes (the stem of a 1/4/7)
-        # are shorter or broken, so measure the longest unbroken vertical run.
-        thin = sorted(r[1] for r in lines)[len(lines) // 4]
-        # printed borders of one comb share a thickness; a heavy or slanted
-        # stroke gives a much wider run
-        lines = [r for r in lines if r[1] <= max(3.0, 0.22 * pitch) and r[1] <= 1.8 * thin + 1.0]
-        if lines:
-            band = vmask[yb0:yb1]
-            centres = np.clip(np.round([r[0] for r in lines]).astype(np.int64), 1, W - 2)
-            cores = np.maximum(np.maximum(band[:, centres - 1], band[:, centres]), band[:, centres + 1])
-            idx = np.arange(cores.shape[0])[:, None]
-            last_off = np.maximum.accumulate(np.where(cores == 0, idx, -1), axis=0)
-            longest = (idx - last_off).max(axis=0) / box_h  # longest unbroken run in each core
-            # borders of one comb are all about equally continuous (full height)
-            cut = max(0.78, 0.88 * float(longest.max()))
-            lines = [r for r, cont in zip(lines, longest.tolist()) if cont >= cut]
+    lines = _border_lines(gray, line_mask, vmask, (yb0, yb1), (ny0, ny1), box_h, pitch, kv, paper)
 
     # -- horizontal borders (computed once, sampled per cell) -------------------
     kh = max(5, int(round(0.30 * min(pitch, box_h * 1.2))))
@@ -392,6 +392,122 @@ def segment_comb(gray: np.ndarray, boxes: int, nominal: Sequence[float]) -> Comb
         r[6], r[7] = max(r[6], r[2]), max(r[7], r[3])
         cells.append(tuple(r) + (flags,))
     return CombLayout(cells, paper, ink_dark, ink_threshold, line_level, found, clean, band, vband)
+
+
+def _border_lines(gray, line_mask, vmask, band_rows, comb_rows, box_h: float, pitch: float, kv: int, paper: float):
+    """Printed left/right box borders in a comb crop: [(centre, half_width, peak)]."""
+    yb0, yb1 = band_rows
+    band = vmask[yb0:yb1]
+    lines = _runs(band.sum(axis=0, dtype=np.float32) / box_h, 0.55)
+    if not lines:
+        return []
+    # Separated boxes with a narrow gap: the right border of one box and the
+    # left border of the next merge into one wide run once dilated.
+    lines = _split_double_borders(lines, gray, line_mask[yb0:yb1], comb_rows, kv, box_h, pitch, paper)
+    # Printed borders run the full box height, continuously from the top
+    # border to the bottom one; handwriting strokes (the stem of a 1/4/7) are
+    # shorter or broken, so measure the longest unbroken vertical run.
+    start, end, longest = _spans(band, lines, box_h)
+    # Printed borders of one comb share a thickness; a heavy or slanted stroke
+    # gives a much wider run. The reference thickness comes from the
+    # full-height runs (the borders), not from short handwriting strokes,
+    # which are thinner and would make every printed border look "heavy".
+    tall = [i for i in range(len(lines)) if longest[i] >= 0.78]
+    widths = sorted(lines[i][1] for i in tall) if len(tall) >= 2 else sorted(r[1] for r in lines)
+    thin = widths[len(widths) // 4]
+    keep = [i for i, r in enumerate(lines) if r[1] <= max(3.0, 0.22 * pitch) and r[1] <= 1.8 * thin + 1.0]
+    # ... and all start at the top border and end at the bottom one: a stroke
+    # running past the box (the stem of a 6 or a 7 beside a border) does not.
+    cand = [i for i in keep if longest[i] >= 0.78]
+    if len(cand) >= 3:
+        top = _median([start[i] for i in cand])
+        bottom = _median([end[i] for i in cand])
+        lim = 0.12 * box_h + 1.0
+        keep = [i for i in keep if longest[i] < 0.78 or (abs(start[i] - top) <= lim and abs(end[i] - bottom) <= lim)]
+    if not keep:
+        return []
+    # borders of one comb are all about equally continuous (full height)
+    cut = max(0.78, 0.88 * max(longest[i] for i in keep))
+    return [lines[i] for i in keep if longest[i] >= cut]
+
+
+def _spans(band: np.ndarray, lines, box_h: float):
+    """Per line: (first row, last row, length in box heights) of the longest
+    unbroken vertical run in its +-1 px core."""
+    if not lines:
+        return [], [], []
+    W = band.shape[1]
+    centres = np.clip(np.round([r[0] for r in lines]).astype(np.int64), 1, W - 2)
+    cores = np.maximum(np.maximum(band[:, centres - 1], band[:, centres]), band[:, centres + 1])
+    idx = np.arange(cores.shape[0])[:, None]
+    last_off = np.maximum.accumulate(np.where(cores == 0, idx, -1), axis=0)
+    run = idx - last_off  # length of the unbroken run ending at each row
+    end = run.argmax(axis=0)
+    length = run[end, np.arange(run.shape[1])]
+    start = end - length + 1
+    return start.tolist(), end.tolist(), (length / box_h).tolist()
+
+
+def _split_double_borders(lines, gray, raw_band: np.ndarray, comb_rows, kv: int, box_h: float, pitch: float, paper: float):
+    """Split runs that are two printed borders a few pixels apart.
+
+    Boxes printed with a narrow gap (e.g. 4 px between the boxes of a date
+    group) give two parallel borders that merge into one wide run once the
+    line mask is dilated; the thickness test would then drop both and the
+    boxes would not be located. Such a run is split at its two darkest
+    columns when the paper shows between them (column lightness taken over
+    the box interior rows, where handwriting crosses only a few rows), both
+    lines start and end where the printed box does (within 10 % of the box
+    height) and the comb's double borders share one spacing. A handwriting
+    stroke beside a border (the stem of a 6 or a 7) starts or ends elsewhere.
+    """
+    wide = [i for i, r in enumerate(lines) if r[1] >= 2.5]
+    if not wide:
+        return lines
+    ny0, ny1 = comb_rows
+    r0 = int(max(0, round(ny0 + 0.25 * box_h)))
+    r1 = int(min(gray.shape[0], round(ny1 - 0.25 * box_h)))
+    if r1 - r0 < 3:
+        return lines
+    raw = cv2.morphologyEx(raw_band, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, kv)))
+    tol = max(2.0, 0.1 * box_h)
+    splits = {}
+    for i in wide:
+        centre, half, peak = lines[i]
+        a = int(max(1, math.floor(centre - half)))
+        b = int(min(gray.shape[1] - 1, math.ceil(centre + half) + 1))
+        if b - a < 5:
+            continue
+        cols = np.sort(gray[r0:r1, a:b], axis=0)[int(0.75 * (r1 - r0 - 1))].astype(np.float32)
+        minima = [k for k in range(1, cols.size - 1) if cols[k] <= cols[k - 1] and cols[k] <= cols[k + 1]]
+        if len(minima) < 2:
+            continue
+        m1, m2 = sorted(sorted(minima, key=lambda k: cols[k])[:2])
+        if m2 - m1 < 3 or (m2 - m1) > 0.4 * pitch:
+            continue
+        ridge = float(cols[m1 : m2 + 1].max())
+        valley = max(float(cols[m1]), float(cols[m2]))
+        if ridge - valley < max(6.0, 0.25 * (paper - min(float(cols[m1]), float(cols[m2])))):
+            continue
+        mid = m1 + int(np.argmax(cols[m1 : m2 + 1]))
+        ends = []
+        for m in (m1, m2):
+            rows = np.flatnonzero(raw[:, max(0, a + m - 1) : a + m + 2].any(axis=1))
+            if rows.size == 0:
+                break
+            ends.append((int(rows[0]), int(rows[-1])))
+        if len(ends) == 2 and abs(ends[0][0] - ends[1][0]) <= tol and abs(ends[0][1] - ends[1][1]) <= tol:
+            left_half = max(1.0, (a + mid - (centre - half)) / 2.0)
+            right_half = max(1.0, ((centre + half) - (a + mid)) / 2.0)
+            splits[i] = [(float(a + m1), left_half, peak), (float(a + m2), right_half, peak)]
+    if len(splits) >= 2:  # the double borders of one comb are all equally far apart
+        gaps = {i: q[1][0] - q[0][0] for i, q in splits.items()}
+        med = _median(list(gaps.values()))
+        splits = {i: q for i, q in splits.items() if abs(gaps[i] - med) <= max(1.5, 0.25 * med)}
+    out = []
+    for i, run in enumerate(lines):
+        out.extend(splits.get(i, [run]))
+    return out
 
 
 def _consensus(runs, xs, box_h: float) -> List[Optional[Tuple[float, float]]]:
@@ -680,7 +796,7 @@ def cell_to_glyph(gray: np.ndarray, layout: CombLayout, cell: Sequence[int]) -> 
         # neighbour box: unless much of it lies in this box it is the neighbour's
         if (x <= 0 or x + cw >= region_w) and ins < 0.1 * cell_area:
             continue
-        if sides & 3 and area < 0.12 * cell_area and cw <= 0.6 * iw and _is_spill(layout, cell, rows[i]):
+        if sides & 3 and area < 0.12 * cell_area and cw <= 0.6 * iw and _is_spill(layout, cell, rows[i], labels, i):
             continue
         keep.append(i)
     if not keep:
@@ -777,12 +893,16 @@ def _satellites(layout: CombLayout, cell, rows, keep: List[int], min_area: float
     return out, widest + 3
 
 
-def _is_spill(layout: CombLayout, cell, row) -> bool:
+def _is_spill(layout: CombLayout, cell, row, labels: Optional[np.ndarray] = None, label: int = 0) -> bool:
     """A piece of a NEIGHBOUR's character crossing a shared left/right border.
 
     Once the border is erased such a piece is a separate component inside this
     box: small, glued to the erased border, and the stroke continues on the far
-    side of the border. A character of this box does not continue there.
+    side of the border, in the rows where the piece meets the border. A
+    character of this box does not continue there. Only the band glued to the
+    piece is crossed: between separated boxes the paper of the gap ends it, so
+    the neighbour's own character beyond the gap is not taken for a
+    continuation (a thin 1 written against the border stays in its box).
     """
     ix0, iy0, ix1, iy1, ex0, ey0, ex1, ey1, sides = (int(v) for v in cell)
     x, y, cw, ch = row[0], row[1], row[2], row[3]
@@ -801,12 +921,28 @@ def _is_spill(layout: CombLayout, cell, row) -> bool:
         nz = np.flatnonzero(run)
         if nz.size == 0:
             continue
+        breaks = np.flatnonzero(np.diff(nz) > 1)
         if left:
-            outer = lo + int(nz[0])  # first band column on the neighbour's side
-            beyond = layout.mask[r0:r1, max(0, outer - 3) : outer]
+            first = int(nz[breaks[-1] + 1]) if breaks.size else int(nz[0])  # the band block next to the piece
+            if (edge - lo) - 1 - int(nz[-1]) > 2:
+                continue  # the piece does not reach the band
+            outer = lo + first  # first band column on the neighbour's side
+            cols = slice(max(0, outer - 3), outer)
         else:
-            outer = edge + int(nz[-1]) + 1
-            beyond = layout.mask[r0:r1, outer : outer + 3]
+            last = int(nz[breaks[0]]) if breaks.size else int(nz[-1])
+            if int(nz[0]) > 2:
+                continue
+            outer = edge + last + 1
+            cols = slice(outer, outer + 3)
+        rows = slice(r0, r1)
+        if labels is not None:
+            # the rows where the piece meets the border (its two outermost columns)
+            c0 = x if left else max(x, x + cw - 2)
+            edge_cols = labels[y : y + ch, c0 : c0 + 2] == label
+            touch = np.flatnonzero(edge_cols.any(axis=1))
+            if touch.size:
+                rows = slice(max(0, r0 + int(touch[0]) - 1), r0 + int(touch[-1]) + 2)
+        beyond = layout.mask[rows, cols]
         if beyond.size and beyond.any():
             return True
     return False
@@ -838,33 +974,115 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
     return z
 
 
-def compose_result(probs: Optional[np.ndarray], glyph_present: Sequence[bool], charset: str) -> Dict[str, Any]:
+def char_threshold(char: str, charset: str, value_format: Optional[str] = None) -> float:
+    """Top-1 probability below which a read character is unsure (see LOW_CONFIDENCE)."""
+    if charset == "digits" and value_format in DATE_FORMATS:
+        return DATE_DIGIT_THRESHOLDS.get(char, LOW_CONFIDENCE)
+    return LOW_CONFIDENCE
+
+
+def date_problem(text: str, value_format: str, today: Optional[datetime.date] = None) -> str:
+    """'' when ``text`` (one digit per box) is a real calendar date in the zone's order, else what is wrong.
+
+    8 boxes = 4-digit year (EARLIEST_YEAR up to next year: a later year is a
+    misread, e.g. 2025 read as 2075); 6 boxes = 2-digit year (any year).
+    """
+    order = DATE_FORMATS[value_format]
+    if not text.isdigit() or len(text) not in (6, 8):
+        return "not a date"
+    year_digits = len(text) - 4
+    parts: Dict[str, str] = {}
+    at = 0
+    for part in order:
+        size = year_digits if part == "y" else 2
+        parts[part] = text[at : at + size]
+        at += size
+    day, month, year = int(parts["d"]), int(parts["m"]), int(parts["y"])
+    if year_digits == 2:
+        year += 2000  # only for the leap-year test; a 2-digit year is never out of range
+    else:
+        latest = (today or datetime.date.today()).year + 1
+        if year < EARLIEST_YEAR:
+            return f"year {parts['y']} is before {EARLIEST_YEAR}"
+        if year > latest:
+            return f"year {parts['y']} is in the future"
+    if not 1 <= month <= 12:
+        return f"month {parts['m']}"
+    if day < 1:
+        return f"day {parts['d']}"
+    if day > calendar.monthrange(year, month)[1]:
+        if month == 2 and day == 29:
+            return f"29 February {parts['y'] if year_digits == 4 else chr(39) + parts['y']} is not in a leap year"
+        return f"day {parts['d']} in {MONTHS[month - 1]}"
+    return ""
+
+
+def _boxes(items: Sequence[str]) -> str:
+    """'box 4' / 'boxes 4, 7'."""
+    return ("box " if len(items) == 1 else "boxes ") + ", ".join(items)
+
+
+def compose_result(
+    probs: Optional[np.ndarray], glyph_present: Sequence[bool], charset: str, value_format: Optional[str] = None
+) -> Dict[str, Any]:
     """Zone result from per-cell class probabilities (rows for non-blank cells only).
 
     Leading/trailing blank boxes are trimmed; an internal blank becomes "?" for
-    digits (and marks the zone low) or " " for letters/alnum.
+    digits (and marks the zone low) or " " for letters/alnum. A date zone keeps
+    every box ("?" for each blank one).
+
+    ``why`` lists the review reasons as [issue code, detail]: "icr_low" (unsure
+    characters by box, with the second reading when it is likely: "box 7 is 7
+    or 1"), "incomplete" (a blank box inside the value; in a "full" zone, fewer
+    filled boxes than boxes) and "icr_date" (a date zone that is not a real
+    date, or has a blank box). ``low`` (unsure characters or a blank box
+    inside) is kept for callers that only need a yes/no.
     """
     classes = CLASSES[charset]
     present = list(glyph_present)
     if not any(present):
-        return {"v": "", "low": False, "conf": 1.0, "chars": [], "blank": True}
+        return {"v": "", "low": False, "conf": 1.0, "chars": [], "blank": True, "why": []}
+    dated = value_format in DATE_FORMATS
     first = present.index(True)
     last = len(present) - 1 - present[::-1].index(True)
     filler = "?" if charset == "digits" else " "
     chars: List[Dict[str, Any]] = []
+    unsure: List[Tuple[int, str, str]] = []  # (box, read, second reading or "")
+    empty: List[str] = []
     row = 0
     for k, has in enumerate(present):
         if has:
             p = probs[row]  # type: ignore[index]
-            j = int(p.argmax())
-            chars.append({"c": classes[j], "p": round(float(p[j]), 4)})
             row += 1
-        elif first < k < last:
+            j = int(p.argmax())
+            top = round(float(p[j]), 4)  # judged as shown ("p"), as before
+            chars.append({"c": classes[j], "p": top})
+            if top < char_threshold(classes[j], charset, value_format):
+                rest = np.array(p, dtype=np.float64)
+                rest[j] = -1.0
+                alt = int(rest.argmax())
+                unsure.append((k + 1, classes[j], classes[alt] if rest[alt] >= ALTERNATIVE_MIN else ""))
+        elif dated or first < k < last:
             chars.append({"c": filler, "p": 0.0 if filler == "?" else 1.0})
+            if filler == "?":
+                empty.append(str(k + 1))
     text = "".join(c["c"] for c in chars)
     conf = min(c["p"] for c in chars)
-    low = bool(any(c["p"] < LOW_CONFIDENCE for c in chars))
-    return {"v": text, "low": low, "conf": round(float(conf), 4), "chars": chars, "blank": False}
+    why: List[List[str]] = []
+    if unsure:
+        # "box 7 is 7 or 1; boxes 3, 9 unsure": where to look on the scan and what else it may be
+        named = [f"box {box} is {read} or {alt}" for box, read, alt in unsure if alt]
+        plain = [str(box) for box, _, alt in unsure if not alt]
+        why.append(["icr_low", "; ".join(named + ([_boxes(plain) + " unsure"] if plain else []))])
+    if dated:
+        problem = _boxes(empty) + " empty" if empty else date_problem(text, value_format)  # type: ignore[arg-type]
+        if problem:
+            why.append(["icr_date", problem])
+    elif value_format == "full" and not all(present):
+        why.append(["incomplete", f"{sum(present)} of {len(present)} boxes filled"])
+    elif empty:
+        why.append(["incomplete", _boxes(empty) + " empty"])
+    return {"v": text, "low": bool(unsure or empty), "conf": round(float(conf), 4), "chars": chars, "blank": False, "why": why}
 
 
 class BoxedIcr:
@@ -901,15 +1119,25 @@ class BoxedIcr:
         net.setInput(blob)
         return _softmax(np.asarray(net.forward(), dtype=np.float32).reshape(len(glyphs), -1))
 
-    def read_crop(self, gray: np.ndarray, boxes: int, nominal: Sequence[float], charset: str = "digits") -> Dict[str, Any]:
-        """Read a comb from an already-cut crop (``nominal`` = comb rect in crop px)."""
+    def read_crop(
+        self, gray: np.ndarray, boxes: int, nominal: Sequence[float], charset: str = "digits", value_format: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Read a comb from an already-cut crop (``nominal`` = comb rect in crop px).
+
+        ``value_format``: the zone's expected value ("full", "date-dmy", ...; see
+        src/generic/fields.py), checked after reading.
+        """
         if charset not in CLASSES:
             charset = "digits"
+        if value_format in DATE_FORMATS and (charset != "digits" or boxes not in (6, 8)):
+            value_format = None  # a date needs digits in 8 or 6 boxes (the editor says so): read as any value
+        elif value_format not in DATE_FORMATS and value_format != "full":
+            value_format = None  # absent or unknown: any value
         glyphs, _, _ = extract_glyphs(gray, boxes, nominal)
         present = [g is not None for g in glyphs]
         batch = [g for g in glyphs if g is not None]
         probs = self.classify(batch, charset) if batch else None
-        return compose_result(probs, present, charset)
+        return compose_result(probs, present, charset, value_format)
 
     def read_zone(self, image: np.ndarray, page_to_original: np.ndarray, zone: Dict[str, Any], page_dimensions: Sequence[int]) -> Dict[str, Any]:
         """Read an ``icr`` zone (rect in template page px) from the original scan."""
@@ -917,6 +1145,6 @@ class BoxedIcr:
             boxes = max(1, int(zone.get("boxes", 1) or 1))
             charset = str(zone.get("charset") or "digits")
             gray, nominal = crop_comb(image, page_to_original, zone["rect"], boxes)
-            return self.read_crop(gray, boxes, nominal, charset)
+            return self.read_crop(gray, boxes, nominal, charset, zone.get("format"))
         except Exception as exc:  # one odd zone must never fail the sheet
-            return {"v": "", "low": True, "conf": 0.0, "chars": [], "blank": False, "error": str(exc)[:160]}
+            return {"v": "", "low": True, "conf": 0.0, "chars": [], "blank": False, "why": [["icr_low", "could not be read"]], "error": str(exc)[:160]}

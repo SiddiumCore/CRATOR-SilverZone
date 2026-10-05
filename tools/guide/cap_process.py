@@ -1,5 +1,6 @@
 """Getting started + Process screenshots."""
 import json
+import re
 import shutil
 
 from common import *
@@ -54,11 +55,11 @@ def getting_started_reconnect():
 
 
 def process_tour():
-	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=None, formats=["csv", "xlsx"], readHandwriting=False, workers=None)
-	with session(height=1120, storage={"crator-prefs-v2": p}) as page:
+	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=None, formats=["csv", "xlsx"])
+	with session(height=1180, storage={"crator-prefs-v2": p}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
-		park_mouse(page, 1300, 1100)
+		park_mouse(page, 1300, 1160)
 		print("  main scrollHeight", page.evaluate("document.querySelector('.main').scrollHeight"))
 		shot(page, "process-tour", settle=800)
 
@@ -147,7 +148,7 @@ def process_calibrate():
 
 
 def process_output_panel():
-	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST, readHandwriting=True, workers=None)
+	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST, handwriting="local")
 	with session(scale=2, height=1300, storage={"crator-prefs-v2": p}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
@@ -187,7 +188,7 @@ def process_running():
 	if out.parent.exists():
 		shutil.rmtree(out.parent)
 	registry = save_registry()
-	p = prefs(templateId="class-test-50-questions", inputDir=str(run_in), outputDir=str(out), readHandwriting=True, workers=1)
+	p = prefs(templateId="class-test-50-questions", inputDir=str(run_in), outputDir=str(out), handwriting="local", workersMode="custom", workers=1)
 	try:
 		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
 			goto(page, "#/process", 1200)
@@ -212,10 +213,9 @@ def process_running():
 					done = int(txt.split("Class Test - 50 questions")[1].strip().split("\n")[0].replace(",", ""))
 				except (IndexError, ValueError):
 					done = 0
-				try:
-					hw = int(txt.split("Handwriting")[1].strip().split("/")[0].strip().replace(",", ""))
-				except (IndexError, ValueError):
-					hw = -1
+				# "Handwriting (offline)  260 / 400": the reader is named after the label.
+				found = re.search(r"Handwriting(?: \((?:offline|AI)\))?\s+([\d,]+)\s*/", txt)
+				hw = int(found.group(1).replace(",", "")) if found else -1
 				print("   poll", done, hw, has_rate)
 				if "Handwriting" in txt and has_rate and done >= HW_MIN_DONE and 0 < hw < 180 and ("Processing" in info["title"] or "Writing results" in info["title"]):
 					park_mouse(page, 5, 890)
@@ -233,7 +233,7 @@ def process_finished():
 	if out.parent.exists():
 		shutil.rmtree(out.parent)
 	registry = save_registry()
-	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=str(out), readHandwriting=False, workers=None)
+	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=str(out), handwriting="off")
 	try:
 		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
 			goto(page, "#/process", 1200)

@@ -49,7 +49,12 @@ export type Zone = {
 	locked?: boolean;
 	/** ICR / handwriting: false = read but do not flag unclear text for review. */
 	flagUnclear?: boolean;
+	/** ICR: the expected value, checked after reading (absent = any value). See ICR_FORMATS in src/generic/fields.py. */
+	format?: IcrFormat;
 };
+
+/** "full": every box filled (e.g. a mobile number); date-*: a real calendar date in that order (8 boxes, or 6 with a 2-digit year). */
+export type IcrFormat = "full" | "date-dmy" | "date-mdy" | "date-ymd";
 
 /** How faint a mark may be and still be read (template setting "Light marks"). */
 export type LightMarksLevel = "standard" | "sensitive" | "very-sensitive";
@@ -97,6 +102,10 @@ export type TemplateSummary = {
 	fields: number;
 	zones: Record<ZoneKind, number>;
 	handwritingEngines?: { gemini: number; local: number };
+	/** What the run's Offline / AI / Off choice can read: boxes the offline reader can read, and boxes only AI can (several values in one box). */
+	handwritingReaders?: { zones: number; offline: number; aiOnly: Array<{ name: string; values: string[] }> };
+	/** Character boxes in the ICR zones (one handwritten character each). */
+	icrBoxes?: number;
 	columns: number;
 	hasThumbnail: boolean;
 	hasReference: boolean;
@@ -175,13 +184,28 @@ export type TestSheet = {
 	image?: string;
 	imageSize?: [number, number];
 	imageError?: string;
+	/** Why AI could not read this sample's handwriting. */
+	hwError?: string;
 };
-export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
+/** How a test read the handwriting (src/generic/review.py read_test_handwriting); null without handwriting boxes. */
+export type TestHandwriting = {
+	reader: "local" | "ai" | "off";
+	/** Boxes read offline / with AI, and boxes left blank (several values in one box, read offline). */
+	offline: string[];
+	ai: string[];
+	skipped: string[];
+	/** Sample sheets AI could not read, and the first reason. */
+	failed: number;
+	error: string | null;
+	/** AI was asked for, but no key is set up: nothing was read. */
+	noKey: boolean;
+};
+export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; handwriting?: TestHandwriting | null };
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
 export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
-export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null }) =>
+export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null; handwritingEngine?: "local" | "ai" | "off" }) =>
 	sendJson<TestResult>("/api/templates/test", body);
 export const autoCalibrate = (body: { templateId: string; paths: string[]; calibration?: Calibration | null }) =>
 	sendJson<{ dx: number; dy: number; gain: number; aligned: boolean; atLimit: boolean; sheets: number }>("/api/templates/calibrate/auto", body);
@@ -238,9 +262,16 @@ export type RunSummary = {
 
 /** Sheet counts leave out sheets the run could not read (reading their handwriting cannot help). */
 export type RunHandwriting = {
-	/** Handwriting boxes in the template saved with the run. */
+	/** Handwriting boxes of the run's template its default reader reads (0: that reader can read none). */
 	zones: number;
 	engines: Array<"local" | "gemini">;
+	/** The default reader of a reading started here: offline, AI (only after a reading with AI), or each box's own engine (runs from before the choice). Missing from older agents. */
+	reader?: "local" | "ai" | "template";
+	/** Every handwriting box of the template, and those the offline reader can read. */
+	total?: number;
+	offline?: number;
+	/** Boxes only AI can read (several values in one box). */
+	aiOnly?: Array<{ name: string; values: string[] }>;
 	/** A reading pass has finished (handwriting.jsonl has rows). */
 	read: boolean;
 	/** Rows in handwriting.jsonl. */
@@ -254,6 +285,10 @@ export type RunHandwriting = {
 	/** Sheets read by a reading that stopped part-way: their values are not in the results yet. */
 	unsaved: number;
 	updated: number | null;
+	/** What processing (or the last reading chosen here) chose: "local" (offline), "ai", "off", "template" (an API caller); null for runs from before the choice. */
+	choice?: "local" | "ai" | "off" | "template" | null;
+	/** Boxes that reading left blank because only AI can read them (several values in one box). */
+	skipped?: string[];
 };
 
 export type SheetRow = {
@@ -329,8 +364,9 @@ export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: bool
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
 /** `again`: read every sheet, not only the ones not read yet or that failed. */
-export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false) =>
-	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}) });
+/** `engine`: read offline or with AI (it becomes the batch's reader); omitted = the batch's reader. */
+export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "ai") =>
+	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}) });
 /** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
 export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });
 /** `result` of a finished handwriting job. `kept`: sheets that kept their earlier values because reading them again failed. */

@@ -896,6 +896,7 @@ function LayoutTab({ el, schema, onChange, layoutEl, keptInside = false }: { el:
 // --------------------------------------------------------------- data
 
 function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: DesignElement; schema: DesignSchema; onChange: Change; layoutEl: LayoutElement | undefined; knownColumns: string[]; focus: { id: string; nonce: number } | null }) {
+	const { ai } = useApp();
 	const nameRef = useFocusRequest(focus, el);
 	const type = el.type;
 	const columns = layoutEl?.columns ?? [];
@@ -1025,14 +1026,29 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 		return (
 			<Section>
 				{nameRow()}
-				<Row label="Read with">
+				<Row
+					label="Read with"
+					help={
+						engine === "gemini"
+							? ai.configured
+								? "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
+								: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+							: undefined
+					}
+				>
 					<Segmented
 						size="sm"
 						value={engine}
 						onChange={(next) => onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next })}
 						options={[
-							{ value: "gemini", label: "Gemini (most accurate)" },
-							{ value: "local", label: "Offline" },
+							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, and nothing leaves this computer. Kind of text limits what the reader may return." },
+							{
+								value: "gemini",
+								label: "AI (most accurate)",
+								tip: "AI (most accurate)",
+								tipDesc: "Best on messy writing. Read with AI when AI is chosen on the Process screen.",
+								disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
+							},
 						]}
 					/>
 				</Row>

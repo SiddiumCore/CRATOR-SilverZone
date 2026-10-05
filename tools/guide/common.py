@@ -91,14 +91,22 @@ UPDATER_OK = {
 
 def prefs(**patch):
     base = {"templateId": "final-exam-2026", "inputDir": None, "outputDir": None, "formats": ["csv", "xlsx"],
-            "readHandwriting": False, "workers": None, "infoThreads": 8, "sidebarCollapsed": False}
+            "handwriting": "local", "workersMode": "balanced", "workers": None, "outputMode": "replace",
+            "infoThreads": 8, "sidebarCollapsed": False}
     base.update(patch)
     return base
 
 
+# GET /gemini/settings as the screens see it: AI not set up (the default experience), or set up with a key file.
+AI_OFF = {"configured": False, "source": "none", "model": "gemini-3.1-flash-lite", "configPath": str(REPO / "gemini_config.json")}
+AI_ON = {"configured": True, "source": "config_file", "model": "gemini-3.1-flash-lite", "configPath": str(REPO / "gemini_config.json")}
+
+
 @contextmanager
 def session(scale: float = 1, width: int = 1440, height: int = 900, dark: bool = False, storage: dict | None = None,
-            updater: bool = True, headless: bool = True):
+            updater: bool = True, headless: bool = True, ai: bool = False):
+    """``ai``: whether AI handwriting shows as set up. The agent is never asked (a key file on
+    the capture machine must not change the shots); no AI request is ever made."""
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=headless)
         context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=scale,
@@ -114,6 +122,8 @@ def session(scale: float = 1, width: int = 1440, height: int = 900, dark: bool =
             body = json.dumps(UPDATER_OK)
             context.route("**/updater/status", lambda route: route.fulfill(status=200, content_type="application/json", body=body))
             context.route("**/updater/check", lambda route: route.fulfill(status=200, content_type="application/json", body=body))
+        ai_body = json.dumps(AI_ON if ai else AI_OFF)
+        context.route("**/gemini/settings", lambda route: route.fulfill(status=200, content_type="application/json", body=ai_body))
         page = context.new_page()
         errors: list[str] = []
         page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)

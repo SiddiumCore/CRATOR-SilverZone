@@ -62,21 +62,32 @@ def settings_page():
 	with session(height=1080) as page:
 		page.evaluate("() => 0")
 		goto(page, "#/settings", 1500)
-		page.wait_for_selector("text=Gemini handwriting", timeout=10000)
+		page.wait_for_selector("text=AI handwriting (optional)", timeout=10000)
 		park_mouse(page, 115, 600)
 		print("  main scrollHeight", page.evaluate("document.querySelector('.main').scrollHeight"))
 		shot(page, "settings-page", settle=600)
 
 
+def ai_panel(page, shot_id):
+	goto(page, "#/settings", 1500)
+	page.wait_for_selector("text=AI handwriting (optional)", timeout=10000)
+	panel = page.locator("section.panel", has=page.locator("h2", has_text="AI handwriting")).first
+	panel.scroll_into_view_if_needed()
+	page.wait_for_timeout(400)
+	park_mouse(page, 115, 600)
+	shot(page, shot_id, settle=400, element=panel, pad=6)
+
+
 def settings_gemini():
+	"""The AI panel before AI is set up (Windows: the key file to add the key to)."""
 	with session(scale=2) as page:
-		goto(page, "#/settings", 1500)
-		page.wait_for_selector("text=Gemini handwriting", timeout=10000)
-		panel = page.locator("section.panel", has=page.locator("h2", has_text="Gemini handwriting")).first
-		panel.scroll_into_view_if_needed()
-		page.wait_for_timeout(400)
-		park_mouse(page, 115, 600)
-		shot(page, "settings-gemini", settle=400, element=panel, pad=6)
+		ai_panel(page, "settings-gemini")
+
+
+def settings_ai_on():
+	"""The AI panel once AI is set up (a key in the key file)."""
+	with session(scale=2, ai=True) as page:
+		ai_panel(page, "settings-ai-on")
 
 
 SHOTS = {
@@ -84,6 +95,7 @@ SHOTS = {
 	"tools-match-report": tools_match_report,
 	"settings-page": settings_page,
 	"settings-gemini": settings_gemini,
+	"settings-ai-on": settings_ai_on,
 }
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Flask, Play } from "@phosphor-icons/react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Crosshair, Flask, PencilLine, Play } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
-import { autoCalibrate, pickFolder, sampleFiles, saveCalibration, testTemplate, type Calibration, type TemplateDocument, type TemplateSummary, type TestResult } from "../api/platform";
+import { autoCalibrate, pickFolder, sampleFiles, saveCalibration, testTemplate, type Calibration, type TemplateDocument, type TemplateSummary, type TestHandwriting, type TestResult } from "../api/platform";
 import { useApp, formatNumber } from "../lib/store";
 import { Button, DefaultsButton, Dialog, EmptyState, Field, IconButton, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
 import { useRestoreDefaults } from "./defaults";
@@ -35,7 +35,9 @@ export function TestDialog({
 	/** Called after a calibration is saved (a built-in is saved as a new copy). */
 	onTemplateChanged?: (template: TemplateSummary) => void;
 }) {
-	const { prefs, setPrefs, toast } = useApp();
+	const { prefs, setPrefs, toast, ai } = useApp();
+	// Handwriting is read as the Process screen's choice reads it (AI only once it is set up).
+	const handwritingEngine = prefs.handwriting === "ai" && !ai.configured ? "local" : prefs.handwriting;
 	const [folder, setFolder] = useState<string | null>(prefs.inputDir);
 	const [count, setCount] = useState(5);
 	const [running, setRunning] = useState(false);
@@ -70,7 +72,7 @@ export function TestDialog({
 		setRunning(true);
 		setError(null);
 		try {
-			const response = await testTemplate({ templateId: activeId, draftId, document, paths, markerData, calibration: canCalibrate && nextCalibration !== NO_CALIBRATION ? nextCalibration : null });
+			const response = await testTemplate({ templateId: activeId, draftId, document, paths, markerData, calibration: canCalibrate && nextCalibration !== NO_CALIBRATION ? nextCalibration : null, handwritingEngine });
 			setResult(response);
 			if (!keepSelection) {
 				setIndex(0);
@@ -224,6 +226,12 @@ export function TestDialog({
 						Run test
 					</Button>
 				</div>
+				{handwritingEngine === "ai" && (
+					<p className="xsmall muted hw-note">
+						<PencilLine size={13} aria-hidden />
+						<span>Handwriting boxes are read with AI, as chosen on the Process screen: one request per sample sheet. Choose Offline there to test without AI.</span>
+					</p>
+				)}
 				{error && <Notice tone="error">{error}</Notice>}
 				{!result && !running && !error && (
 					<EmptyState icon={<Flask size={22} />} title="Pick a few filled sheets">
@@ -240,6 +248,12 @@ export function TestDialog({
 								About {formatNumber(summary.avg, 0)} ms per sheet on one thread (full runs use every core).
 							</span>
 						</div>
+						{result.handwriting && (
+							<p className="small secondary-text hw-note">
+								<PencilLine size={14} aria-hidden />
+								<span>{testHandwritingText(result.handwriting)}</span>
+							</p>
+						)}
 						{canCalibrate && (
 							<div className="calibrate-bar">
 								<div className="calibrate-head">
@@ -347,6 +361,19 @@ export function TestDialog({
 			</div>
 		</Dialog>
 	);
+}
+
+/** One line on how the test read the handwriting (as the Process screen's Handwriting choice reads it). */
+function testHandwritingText(hw: TestHandwriting): string {
+	const quote = (names: string[]) => names.map((name) => `“${name}”`).join(", ");
+	if (hw.reader === "off") return "Handwriting is not read: Off is chosen on the Process screen.";
+	if (hw.noKey) return "Handwriting was not read: AI is chosen on the Process screen, but AI is not set up on this computer.";
+	if (hw.reader === "ai") {
+		const failed = hw.failed ? ` AI could not read it on ${hw.failed} sample ${hw.failed === 1 ? "sheet" : "sheets"}: ${hw.error ?? "no answer"}.` : "";
+		return `Handwriting read with AI, as chosen on the Process screen: one request per sample sheet (testing the same sheets again reuses the answers).${failed}`;
+	}
+	const skipped = hw.skipped.length ? ` ${quote(hw.skipped)} ${hw.skipped.length === 1 ? "holds" : "hold"} several values, which only AI can read; ${hw.skipped.length === 1 ? "it is" : "they are"} left blank.` : "";
+	return `Handwriting read offline, as chosen on the Process screen.${skipped}`;
 }
 
 function describeOffset(dx: number, dy: number): string {

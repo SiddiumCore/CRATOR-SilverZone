@@ -142,7 +142,7 @@ type History = { past: Design[]; future: Design[] };
 const sameDesign = (a: Design, b: Design) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart }) {
-	const { toast, setPrefs } = useApp();
+	const { toast, setPrefs, ai } = useApp();
 	const confirm = useConfirm();
 	const [design, setDesignState] = useState<Design>(start.design);
 	const designRef = useRef(design);
@@ -179,8 +179,10 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	const [saved, setSaved] = useState<TemplateSummary | null>(null);
 	const [viewStore] = useState(createViewStore);
 	// How new handwriting boxes are read, and what Use defaults puts back: the offline
-	// reader (free) when this computer has it, else Gemini (as in the template drawer).
-	const [handwritingEngine, setHandwritingEngine] = useState<"local" | "gemini">("local");
+	// reader (free, on this computer). Only a computer without it (an incomplete
+	// installation) that has AI set up starts new boxes on AI.
+	const [offlineReader, setOfflineReader] = useState(true);
+	const handwritingEngine: "local" | "gemini" = !offlineReader && ai.configured ? "gemini" : "local";
 	const localDefaults = useMemo<LocalDefaults>(() => (handwritingEngine === "local" ? { handwriting: { engine: "local" } } : {}), [handwritingEngine]);
 	const canvas = useRef<CanvasApi>(null);
 	const lastCommit = useRef<{ key: string | null; time: number }>({ key: null, time: 0 });
@@ -201,7 +203,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 	useEffect(() => {
 		let cancelled = false;
 		getDrawerCapabilities()
-			.then((capabilities) => !cancelled && setHandwritingEngine(capabilities.offlineHandwriting === false ? "gemini" : "local"))
+			.then((capabilities) => !cancelled && setOfflineReader(capabilities.offlineHandwriting !== false))
 			.catch(() => void 0);
 		return () => {
 			cancelled = true;

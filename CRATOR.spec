@@ -14,7 +14,12 @@ if Path('src/generic/models').is_dir():
 extra_datas += collect_data_files('reportlab')
 extra_datas += collect_data_files('pypdfium2')
 extra_binaries = collect_dynamic_libs('pypdfium2_raw') + collect_dynamic_libs('zxingcpp')
-extra_hidden = []
+# reportlab builds its barcode widgets by exec'ing import strings when the
+# package loads (any Code 128 / QR use imports code39, code93, usps, ...):
+# invisible to the bytecode scan, so bundle every barcode module. A designer
+# layout once failed on a client PC: "No module named
+# 'reportlab.graphics.barcode.code93'". `CRATOR.exe --self-test` checks this.
+extra_hidden = collect_submodules('reportlab.graphics.barcode')
 try:
     import onnxruntime  # noqa: F401  (offline handwriting in template tests / run checks)
 

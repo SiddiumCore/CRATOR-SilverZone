@@ -3,7 +3,7 @@ id: evaluate
 title: Evaluate and grade
 icon: ChartBar
 summary: Grade a processed batch with an answer key - sets, marking rules, grades and ranking, the results dashboard and every file grading writes.
-keywords: [grade, grading, marks, marking, score, scoring, answer key, key, evaluation, evaluate, negative marking, partial marking, rank, ranking, percentile, report card, analysis, miskey, set, paper type, booklet, result, pass, fail]
+keywords: [grade, grading, marks, marking, score, scoring, answer key, key, evaluation, evaluate, negative marking, partial marking, rank, ranking, percentile, report card, analysis, miskey, set, paper type, booklet, result, pass, fail, checked sheet, marked sheet, corrected sheet]
 ---
 
 ## What Evaluate does {#evaluate-overview}
@@ -832,7 +832,7 @@ You see **Not graded yet** with a **Grade N sheets** button and "Set up the answ
 ![The Results tab before grading: Not graded yet, the Files to write choices and the Save files in folder](shot:evaluate-results-files)
 
 ### Files to write {#evaluate-results-files}
-<!-- keywords: files to write, excel, csv, analysis pdf, report cards, output choice -->
+<!-- keywords: files to write, excel, csv, analysis pdf, report cards, checked sheets, output choice -->
 
 **FILES TO WRITE** chooses which files grading creates:
 
@@ -842,6 +842,9 @@ You see **Not graded yet** with a **Grade N sheets** button and "Set up the answ
 | **CSV** | `<batch>_Results.csv` | Off |
 | **Analysis PDF** | `<batch>_Analysis.pdf` | On |
 | **Student report cards (PDF)** | `<batch>_Student_Reports.pdf` | Off |
+| **Checked sheets (images)** | a folder `<batch> Checked sheets` with one JPG per student | Off |
+
+The line under the choices explains the last one: "Checked sheets: one JPG per student, the scan with right and wrong answers, the correct answers and the marks drawn on it. Off by default: it writes an image for every sheet." See [Checked sheets](guide:evaluate-files-checked-sheets).
 
 `<batch>` is the name of the results folder. The choices are remembered on this computer for every batch. **Use defaults** goes back to Excel and Analysis PDF, saved in the results folder (it also resets **Save files in**). The dashboard always appears, even with no file chosen. What is in each file: [Output files](guide:evaluate-files).
 
@@ -863,23 +866,23 @@ You see **Not graded yet** with a **Grade N sheets** button and "Set up the answ
 ### Grade and follow progress {#evaluate-results-grading}
 <!-- keywords: grading progress, how long, progress bar, grading finished -->
 
-Click **Grade** (top bar), **Grade N sheets** or **Grade again**. CRATOR saves the settings, switches to the Results tab and shows **Grading** with a progress bar and the current step: "Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report", "Writing student report cards", "Saving evaluation record".
+Click **Grade** (top bar), **Grade N sheets** or **Grade again**. CRATOR saves the settings, switches to the Results tab and shows **Grading** with a progress bar and the current step: "Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report", "Writing student report cards", "Drawing checked sheets" (with a count, for example "Drawing checked sheets: 120 of 400"), "Saving evaluation record".
 
-"Large batches with report cards take a few minutes; you can keep working elsewhere." Grading runs in the background: you can switch tabs or screens, and when you come back to the batch the progress is shown again.
+"Large batches with report cards or checked sheets take a few minutes; you can keep working elsewhere." Grading runs in the background: you can switch tabs or screens, and when you come back to the batch the progress is shown again.
 
 When it ends you see **Grading finished** - "Results, ranks and the report are ready." (or "N note(s) to read on the dashboard"), **Grading failed** with the reason, or **Grading cancelled**.
 
 ### Cancel grading {#evaluate-results-cancel}
 <!-- keywords: cancel grading, stop grading -->
 
-**Cancel** (top right of the **Grading** panel) stops grading at once and shows **Grading cancelled**. The dashboard keeps the last finished grading. An existing result file is never left half written: each file is written under a temporary name and only replaces the old one when it is complete. A file that was already finished before you cancelled (for example the Excel file, when you cancel during the PDF) has already been replaced. A file that was still being written when you cancelled is removed, so no temporary file is left in the folder. Grade again to bring everything up to date.
+**Cancel** (top right of the **Grading** panel) stops grading at once and shows **Grading cancelled**. The dashboard keeps the last finished grading. An existing result file is never left half written: each file is written under a temporary name and only replaces the old one when it is complete. A file that was already finished before you cancelled (for example the Excel file, when you cancel during the PDF) has already been replaced. A file that was still being written when you cancelled is removed, so no temporary file is left in the folder. Checked sheets work the same way: the images are drawn into a temporary folder that replaces the `<batch> Checked sheets` folder only when every image is ready, so a cancelled grading never leaves a half-filled folder and the previous images stay as they were. Grade again to bring everything up to date.
 
 ### Files bar {#evaluate-results-files-bar}
 <!-- keywords: open excel, open pdf, open report cards, open folder, graded date -->
 
-At the top of the dashboard: **Graded** with the date and time, "N of M sheets scored · max X marks", and **Saved in** with the folder the files were written to (point at it to see the whole path). Buttons open the files the last grading wrote, in their usual program: **Excel**, **CSV**, **Analysis PDF**, **Report cards** (only the ones that were written). The folder button (**Open the folder with these files**) opens that folder in File Explorer.
+At the top of the dashboard: **Graded** with the date and time, "N of M sheets scored · max X marks", and **Saved in** with the folder the files were written to (point at it to see the whole path). Buttons open the files the last grading wrote, in their usual program: **Excel**, **CSV**, **Analysis PDF**, **Report cards** (only the ones that were written). **Checked sheets** ("Open the folder with one checked image per student") opens the folder of checked sheets in File Explorer. The folder button (**Open the folder with these files**) opens the folder the files were saved in.
 
-If a file was moved or deleted after grading you see **Could not open the file** - "That file is no longer there. Grade again to write it." For the folder button it is **Could not open the folder** - "The folder with the result files no longer exists."
+If a file was moved or deleted after grading you see **Could not open the file** - "That file is no longer there. Grade again to write it." For a missing checked-sheets folder it is **Could not open the folder** - "That folder is no longer there. Grade again to write it."; for the folder button, **Could not open the folder** - "The folder with the result files no longer exists."
 
 ### Notes from grading {#evaluate-results-notes}
 <!-- keywords: notes from grading, warnings, unknown set warning, no answer key warning -->
@@ -892,7 +895,8 @@ A yellow box **N notes from grading** (**1 note from grading**) lists up to six 
 - "Set column 'Paper type' was not found on any sheet"
 - "Group-by column 'Class' was not found on any sheet"
 - "There are 4 answer-key sets but no set column; set AA is used for every sheet"
-- "The analysis PDF could not be written: …" (or "The student report cards could not be written: …")
+- "The analysis PDF could not be written: …" (or "The student report cards could not be written: …", "The checked sheets could not be written: …")
+- "2 sheets have no checked image: EXAM_058.jpg (left out of grading, unreadable), …"
 
 The scoring notes are also written in the Excel **Summary** sheet (under **Notes**) and at the end of the analysis PDF (**Notes from the evaluation**).
 
@@ -1032,16 +1036,33 @@ Columns: **Rank**, the student details you chose, **Group rank** (with groups), 
 ### Student dialog {#evaluate-results-student-dialog}
 <!-- keywords: student details, student answers, verdict grid, answers grid, per question result -->
 
-The dialog's title is the student's name (or roll number, or the file name), with the file, set and rank (or "unranked") below.
+The dialog's title is the student's name (or roll number, or the file name), with the file, set and rank (or "unranked") below. Under it, **Answers** and **Checked sheet** switch between the two views of the student; the dialog opens in the view you used last. Flags, if any (for example "Set unreadable or not marked (default set used)"), show in both.
+
+**Answers** shows:
 
 - Tiles: **Total** (of the maximum and the percentage), **Grade** (with Passed / Failed), **Percentile** (with the z-score: how many standard deviations above or below the average), **Answers** (the number correct, marked with a tick, with the wrong, blank and multiple counts below).
 - With two or more sections: a small card per section with its marks and its correct, wrong and blank counts (shown with a tick, a cross and a circle).
-- Flags, if any (for example "Set unreadable or not marked (default set used)").
 - The answer grid: one cell per question with the question number and what the student marked. Green: correct or bonus. Red: wrong, several options marked or unreadable. Amber: partial credit. Grey: blank, dropped or ignored. Point at a cell: "Q12: marked B, key C, wrong (-1)".
 
 **Done** closes the dialog.
 
-![A student's dialog: Total, Grade, Percentile and Answers tiles, section cards and the coloured answer grid](shot:evaluate-student-dialog)
+![A student's dialog in the Answers view: Total, Grade, Percentile and Answers tiles, section cards and the coloured answer grid](shot:evaluate-student-dialog)
+
+### Checked sheet view {#evaluate-results-checked-sheet}
+<!-- keywords: checked sheet, marked sheet, see the sheet with marks, zoom, full screen, save image, corrected answer sheet -->
+
+**Checked sheet** shows the student's scan with the marking drawn on it: the same image as in the [checked sheets folder](guide:evaluate-files-checked-sheets). CRATOR draws it from the last grading when you open it ("Drawing the checked sheet"), so it works even when **Checked sheets (images)** was off when you graded.
+
+| Control | What it does |
+|---|---|
+| Legend | **Marked right** (green box), **Marked wrong** (red), **Correct answer** (blue), **Correct answer, not attempted** (amber, dashed). |
+| **Full screen** | Opens the image in a large viewer. [[←]] and [[→]] go to the previous and next student of the current page of the Students list, [[Ctrl+=]] / [[Ctrl+-]] zoom, [[Ctrl+0]] fits the image, [[Esc]] closes the viewer (the dialog stays open). The viewer's **Save image** saves the student shown. |
+| **Save image** | Saves this student's checked sheet as a JPG, named like the files in the folder ("1001 - Riya Das.jpg"). |
+| Zoom | Scroll to zoom, drag to move, double-click to switch between the whole sheet and 100%. The buttons under the image zoom out, show 100% (the percentage), zoom in and fit the image. |
+
+A sheet whose corner markers were not found shows **No checked sheet** - "This sheet could not be read (its corner markers were not found), so there is nothing to mark on it." Any other problem shows **The checked sheet could not be drawn** with the reason, for example "This sheet is no longer in these results. Grade again to check it."
+
+![The Checked sheet view of a student: the legend, Full screen and Save image, and the scan with the score header, coloured boxes and a tick or cross with the marks beside every question](shot:evaluate-checked-sheet)
 
 ### Open the scan and come back {#evaluate-results-scan-round-trip}
 <!-- keywords: open scan, view sheet, check bubble, back to evaluate, return to student -->
@@ -1060,7 +1081,7 @@ If the reading was wrong, correct it on the Results screen first, come back, and
 ### Grade again {#evaluate-results-grade-again}
 <!-- keywords: grade again, regrade, re-grade, update results, files overwritten -->
 
-The **Grade again** panel at the bottom of the dashboard: "Change the key or marking in the other tabs, then grade again. Files are overwritten." It also holds **Files to write** and **Save files in**, so you can add report cards later without leaving the tab.
+The **Grade again** panel at the bottom of the dashboard: "Change the key or marking in the other tabs, then grade again. Files are overwritten." It also holds **Files to write** and **Save files in**, so you can add report cards or checked sheets later without leaving the tab.
 
 Grading again writes the files with the same names, replacing the old ones. A file you did not choose this time is not deleted: an older copy may stay in the folder, but the dashboard only offers the files written by the last grading.
 
@@ -1075,6 +1096,7 @@ Files are named after the results folder. For a results folder called `Class10_U
 | `Class10_UT3_Results.csv` | **CSV** chosen |
 | `Class10_UT3_Analysis.pdf` | **Analysis PDF** chosen |
 | `Class10_UT3_Student_Reports.pdf` | **Student report cards (PDF)** chosen |
+| `Class10_UT3 Checked sheets\` (a folder of JPG images) | **Checked sheets (images)** chosen |
 
 They are written in the results folder, or in the folder chosen in **Save files in**. They are separate from the files the Results screen saves (`Class10_UT3.csv`, `Class10_UT3.xlsx` and so on), which grading does not touch.
 
@@ -1118,6 +1140,38 @@ If nobody could be graded, the PDF has only a cover that explains why (for examp
 <!-- keywords: report card, student report, individual report, one page per student -->
 
 `<batch>_Student_Reports.pdf` has a report card for each ranked student, in rank order: the student's name and details, the set (when there are several sets) and the file; tiles for **Score** (with the class average), **Percent**, **Rank** ("of N students"), **Percentile** and **Grade** or **Result**; with sections, a bar chart of the student against the class average and a section table; and an **Answers** grid with each question's answer, key and marks, coloured by result. Long papers continue on a second page. Absent students and students with an unknown set get no report card.
+
+### Checked sheets {#evaluate-files-checked-sheets}
+<!-- keywords: checked sheets, checked sheet folder, marked answer sheet, image per student, jpg, ticks and crosses, show students their sheet -->
+
+The folder `<batch> Checked sheets` holds one JPG per graded student: their scan, straightened, with the marking drawn on it, ready to print, share or show to a student. Nothing on the scan is covered: a header is added above it.
+
+**The header** shows the test name, the student (name, the other student details, the set when there are several, the file name), the total out of the maximum in large figures with the percentage and rank ("Rank 3 of 62"), **Grade** and **Passed** / **Failed** when you set grades or a pass mark, a card per section (with two or more sections) with its marks, percentage and a bar, the counts ("79 correct", "15 wrong", "6 not attempted", and partly right, multiple marks or bonus when there are any), and a key band explaining the boxes, with "Checked with CRATOR" and the grading date. A sheet with a blank or unknown set says **Not scored** and why; one scored with the default set says so.
+
+**On the sheet**, for every scored question:
+
+| Drawn | Means |
+|---|---|
+| Green box | The student marked this option, and it is right. |
+| Red box | The student marked this option, and it is wrong. Every mark of a question with several marks is red. |
+| Blue box | The correct answer, when the student got the question wrong. Around a red box it means: this option is part of the answer, but the answer as a whole was wrong. |
+| Amber dashed box | The correct answer of a question the student did not attempt. |
+| Amber box | A marked option that earned partial credit (multi-correct questions with partial marking). |
+| Grey box | A mark on a bonus, dropped or ignored question (beyond an attempt limit). |
+| Badge beside the question | Green tick: right. Red cross: wrong, several marks or unreadable. Amber tick: partly right. Grey dash in a ring: not attempted. Grey star: bonus. Grey slash: dropped or ignored. |
+| Number next to the badge | The marks the question earned: `+4`, `−1`, `0`, `+2.5`. |
+
+Numeric answers marked digit by digit get boxes around the digits that were read (green when right, red when wrong) and, when the answer is wrong or blank, the key as text, for example "key 12.5". Badges are placed where the sheet has empty paper (CRATOR looks at the print of the scans), so they never cover a bubble, a question number or printed text. A badge is also never placed closer to the next question's number than to its own bubbles, where it could be read as belonging to the next question. On tightly packed sheets badges are smaller and the marks number is left out. When the columns of questions are packed so closely that there is no such place, those columns show no badges at all; the box colours still show every result.
+
+What is drawn is what was scored: the answers as read, with the corrections made on the Results screen. If a correction changed an answer, the box is around the corrected option even if the ink is elsewhere.
+
+![Part of a checked sheet at full size: green boxes on right answers, red boxes on wrong ones with the correct answer in blue, a dashed amber box on an unanswered question, and a tick or cross with the marks beside every question](shot:evaluate-checked-sheet-detail)
+
+- **File names**: "Roll - Name.jpg" from the student details (the first column with "name" in its name, and a roll or ID column), for example `1001 - Riya Das.jpg`; with only one of them, that one; with neither, the scan's file name. Repeated names are numbered: `1001 - Riya Das (2).jpg`.
+- **Which students**: every graded student whose sheet was aligned. Sheets left out of grading (unreadable) and sheets whose corner markers were not found get no image; a note from grading lists them.
+- **Size**: each image is 1600 to 1800 pixels wide, sharp enough to print on A4, and usually 0.4 to 1 MB. For 1,000 students allow up to 1 GB of disk space.
+- **Speed**: the images are drawn on all processor cores while you wait, at thousands of sheets per minute on a modern computer.
+- **Grading again** replaces the folder as a whole, only once every new image is ready. Close any image you have open from the folder first: if Windows keeps a file in use, the old folder stays and a note says the checked sheets could not be written.
 
 ### Files CRATOR keeps for itself {#evaluate-files-internal}
 <!-- keywords: evaluation_result.json, evaluation_summary.json, .crator files -->
@@ -1167,6 +1221,14 @@ In `<results folder>\.crator\` grading keeps `evaluation.json` (your settings), 
 <!-- keywords: regrade after review, correct sheet then grade, edits included -->
 
 Corrections made on the [Results](app:results) screen (bubbles, roll numbers, set values, handwriting) are included the next time you grade. Correct the sheets, return to Evaluate and click **Grade again**. You do not need to process the batch again.
+
+### Give each student their checked sheet {#evaluate-task-checked-sheets}
+<!-- keywords: share checked sheets, send marked sheet, print checked sheets, parent teacher meeting -->
+
+1. On the Results tab, tick **Checked sheets (images)** in **Files to write** (in **Grade again** after the first grading).
+2. Click **Grade again** and wait for "Drawing checked sheets" to finish.
+3. Click **Checked sheets** in the files bar: File Explorer opens the folder, one image per student named "Roll - Name.jpg".
+4. Print them, or send each student their own file. For a single student you can also open them in the Students list, choose **Checked sheet** and click **Save image**.
 
 ## Troubleshooting {#evaluate-troubleshooting}
 <!-- keywords: problem, not working, help, troubleshooting, error -->
@@ -1227,6 +1289,14 @@ The statistical flags need at least 10 graded students. With several sets whose 
 <!-- keywords: reliability dash, needs more students -->
 
 It needs at least two graded students, at least two scored questions, and some difference between the students: different totals (for Cronbach's alpha) or different numbers of right answers (for KR-20, shown with "(KR-20)"). With very small groups the number is not meaningful anyway.
+
+### A student has no checked sheet {#evaluate-trouble-checked-missing}
+<!-- keywords: checked sheet missing, no checked image, could not be drawn, checked sheets not written -->
+
+- The sheet's corner markers were not found (the sheet is absent or left out): there is no straightened scan to mark. Fix the sheet on the [Results](app:results) screen if you can, then grade again.
+- The scan was moved, renamed or replaced after processing: "The scan is missing or cannot be read" or "The scan has changed since it was processed". Put it back, or process the batch again.
+- "The checked sheets could not be written: the folder path is too long for Windows": choose a shorter folder in **Save files in**.
+- "The checked sheets could not be written: …" after grading again: an image from the folder may be open in another program. Close it and grade again.
 
 ### Files could not be written or an old file opens {#evaluate-trouble-files}
 <!-- keywords: file open in excel, permission denied, cannot overwrite, old results, file missing -->

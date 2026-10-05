@@ -8,7 +8,9 @@ through students without re-reading ``evaluation_result.json``.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import tempfile
 import threading
 from pathlib import Path
@@ -25,21 +27,24 @@ SUMMARY_FILE = "evaluation_summary.json"
 MAX_KEY_BYTES = 20 * 1024 * 1024
 # Files of the last grading that /open may open, with the extensions they must have.
 OPENABLE_FILES = {"xlsx": (".xlsx",), "csv": (".csv",), "pdf": (".pdf",), "studentPdf": (".pdf",)}
+# Folders of the last grading that /open may open, with the ending their name must have.
+OPENABLE_FOLDERS = {"checked": " Checked sheets"}
 
 
 def _error(status: int, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail=message)
 
 
-def _attachment(filename: str, fallback: str) -> str:
+def _attachment(filename: str, fallback: str, disposition: str = "attachment") -> str:
     """Content-Disposition for a download whose name may hold any characters (a Hindi folder name).
 
     Header values must be Latin-1: an ASCII ``filename`` (non-ASCII characters
     dropped, ``fallback`` when nothing is left) plus the real name as
-    ``filename*`` (RFC 6266), which browsers prefer.
+    ``filename*`` (RFC 6266), which browsers prefer. ``disposition``:
+    ``attachment`` (save) or ``inline`` (show; saved under that name).
     """
     ascii_name = " ".join("".join(ch for ch in filename if 32 <= ord(ch) < 127 and ch not in '"\\').split()).strip(" -.")
-    return f"attachment; filename=\"{ascii_name or fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
+    return f"{disposition}; filename=\"{ascii_name or fallback}\"; filename*=UTF-8''{quote(filename, safe='')}"
 
 
 class ResultCache:
@@ -339,6 +344,14 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         formats = [str(item).lower() for item in body.get("formats") or ["xlsx"]]
         report = bool(body.get("report", True))
         student_reports = bool(body.get("studentReports", False))
+        # One image per student with the marking drawn on the scan (checked_sheets.py).
+        checked_sheets = bool(body.get("checkedSheets", False))
+        checked_width = body.get("checkedSheetsWidth")
+        if checked_width is not None:
+            from src.scoring.checked_sheets import WIDTH_LIMITS
+
+            if isinstance(checked_width, bool) or not isinstance(checked_width, int) or not WIDTH_LIMITS[0] <= checked_width <= WIDTH_LIMITS[1]:
+                raise _error(400, f"The width of the checked sheets must be a whole number of pixels from {WIDTH_LIMITS[0]} to {WIDTH_LIMITS[1]}.")
         # Where the Excel/CSV/PDF files go (None: this results folder). The
         # evaluation record always stays in the run's .crator folder.
         chosen = body.get("outputDir")
@@ -369,7 +382,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 process = context.Process(
                     target=evaluation_worker,
                     args=(str(folder), config, formats, report, student_reports, messages),
-                    kwargs={"files_dir": str(files_dir) if files_dir else None},
+                    kwargs={"files_dir": str(files_dir) if files_dir else None,
+                            "checked_sheets": checked_sheets, "checked_width": checked_width},
                     daemon=True,
                     name="crator-grading",
                 )
@@ -415,12 +429,22 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             return outcome
 
         def work(job):
+            from src.scoring.pipeline import CHECKED_STAGE
+
             steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",
-                     "Writing student report cards", "Saving evaluation record"]
+                     "Writing student report cards", CHECKED_STAGE, "Saving evaluation record"]
 
             def progress(message: str) -> None:
-                index = steps.index(message) if message in steps else 0
-                job.progress(index, len(steps), message)
+                # Progress in hundredths of a step; drawing checked sheets reports
+                # "<stage>: 120 of 400" and fills its step as the images are written.
+                stage, _, detail = message.partition(": ")
+                index = steps.index(stage) if stage in steps else 0
+                share = 0.0
+                counted = re.fullmatch(r"([\d,]+) of ([\d,]+)", detail.strip()) if detail else None
+                if counted:
+                    done, total = (int(part.replace(",", "")) for part in counted.groups())
+                    share = min(1.0, done / total) if total else 0.0
+                job.progress(int(round((index + share) * 100)), len(steps) * 100, message)
 
             outcome = run_in_child(job, progress) if ctx_allows_processes() else None
             if outcome is None:  # child processes unavailable: run here (cancel between steps)
@@ -428,9 +452,13 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                     job.check()
                     progress(message)
 
+                from agent.eval_worker import checked_sheet_workers
+
                 outcome = run_evaluation(folder, config=config, formats=formats, report=report,
                                          student_reports=student_reports, progress=progress_inline,
-                                         files_dir=files_dir)
+                                         files_dir=files_dir, checked_sheets=checked_sheets,
+                                         checked_workers=checked_sheet_workers() if checked_sheets else None,
+                                         checked_width=checked_width)
             if outcome.get("cancelled"):
                 return {"cancelled": True}
             outcome["warnings"] = list(dict.fromkeys(warnings + list(outcome.get("warnings") or [])))
@@ -466,14 +494,14 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
     async def open_output(request: Request):
         """Open a file written by the last grading, or the folder the files are in.
 
-        The request names which file (``xlsx``, ``csv``, ``pdf``, ``studentPdf``
-        or ``folder``), never a path: only paths recorded in this run's
-        evaluation_summary.json are opened.
+        The request names which file (``xlsx``, ``csv``, ``pdf``, ``studentPdf``),
+        folder (``checked``: the checked sheets) or ``folder``, never a path:
+        only paths recorded in this run's evaluation_summary.json are opened.
         """
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         which = str(body.get("which") or "")
-        if which != "folder" and which not in OPENABLE_FILES:
+        if which != "folder" and which not in OPENABLE_FILES and which not in OPENABLE_FOLDERS:
             raise _error(400, "Unknown file to open.")
         record = read_summary_file(folder)
         if not record:
@@ -484,6 +512,15 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             target = Path(str(record.get("outputDir") or folder))
             if not target.is_absolute() or not target.is_dir():
                 raise _error(404, "The folder with the result files no longer exists.")
+        elif which in OPENABLE_FOLDERS:
+            recorded = (record.get("paths") or {}).get(which)
+            if not recorded:
+                raise _error(404, "The last grading did not write that folder.")
+            target = Path(str(recorded))
+            if not target.is_absolute() or not target.name.endswith(OPENABLE_FOLDERS[which]):
+                raise _error(400, "That folder cannot be opened from here.")
+            if not target.is_dir():
+                raise _error(404, "That folder is no longer there. Grade again to write it.")
         else:
             recorded = (record.get("paths") or {}).get(which)
             if not recorded:
@@ -569,6 +606,48 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         payload["questions"] = match.get("questions") or {}
         payload["z"] = match.get("z")
         return payload
+
+    # Geometry, fonts and label masks of the batches drawn lately (render_student keys them).
+    checked_cache: Dict[str, Any] = {}
+    checked_lock = threading.Lock()
+
+    @router.get("/checked-sheet")
+    def checked_sheet(request: Request, dir: str, index: int, download: int = 0):
+        """One student's checked sheet (JPG), drawn now from the last grading.
+
+        Works whether or not grading wrote the checked-sheets folder. The ETag
+        follows the grading record and the run record, so the browser keeps an
+        image until either changes.
+        """
+        from src.scoring.checked_sheets import CheckedSheetError, render_student
+        from src.scoring.pipeline import RESULT_FILE
+
+        folder = known_run(dir)
+        data = results.load(folder)
+        if data is None:
+            raise _error(404, "This run has not been graded yet.")
+        stamps = []
+        for path in (runstore.run_dir(folder) / RESULT_FILE, *(runstore.run_dir(folder) / name for name in run_cache.FILES)):
+            try:
+                stat = path.stat()
+                stamps.append(f"{stat.st_mtime_ns:x}-{stat.st_size:x}")
+            except OSError:
+                stamps.append("0")
+        signature = f"{folder}|{int(index)}|{'|'.join(stamps)}".encode("utf-8")
+        etag = '"' + hashlib.sha1(signature).hexdigest()[:24] + '"'
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        _summary, bundle, _ = run_cache.load(folder)
+        try:
+            with checked_lock:
+                image, filename = render_student(folder, data, int(index), sheets=bundle["sheets"], renderer_cache=checked_cache)
+        except CheckedSheetError as exc:
+            raise _error(exc.status, str(exc)) from None
+        except FileNotFoundError as exc:
+            raise _error(404, str(exc)) from None
+        headers["Content-Disposition"] = _attachment(filename, "checked sheet.jpg", "attachment" if download else "inline")
+        return Response(content=image, media_type="image/jpeg", headers=headers)
 
     router.results = results  # type: ignore[attr-defined]
     return router

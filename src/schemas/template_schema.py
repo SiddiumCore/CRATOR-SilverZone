@@ -29,9 +29,9 @@ zero_to_one_number = {
 
 TEMPLATE_SCHEMA = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://github.com/Udayraj123/OMRChecker/tree/master/src/schemas/template-schema.json",
+    "$id": "https://github.com/SiddiumCore/OMR/schemas/template-schema.json",
     "title": "Template Validation Schema",
-    "description": "OMRChecker input template schema",
+    "description": "CRATOR input template schema",
     "type": "object",
     "required": [
         "bubbleDimensions",

@@ -4,8 +4,11 @@ import { sameValue, useRestoreDefaults } from "../components/defaults";
 
 export { sameValue };
 
-/** Files grading writes unless changed: the Excel results and the analysis PDF. */
-export const DEFAULT_OUTPUTS = { xlsx: true, csv: false, report: true, studentReports: false };
+/**
+ * Files grading writes unless changed: the Excel results and the analysis PDF.
+ * Checked sheets are off: they write one image for every sheet.
+ */
+export const DEFAULT_OUTPUTS = { xlsx: true, csv: false, report: true, studentReports: false, checkedSheets: false };
 
 /** DEFAULT_MARKS in src/scoring/config.py: +1 correct, 0 wrong, 0 blank, several marks = wrong. */
 export const DEFAULT_MARKS: Marks = { correct: 1, wrong: 0, blank: 0, multi: "wrong" };

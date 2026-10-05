@@ -2,8 +2,8 @@
 id: settings
 title: Settings
 icon: Gear
-summary: Theme, processing defaults (result files, workers, Gemini requests at once), the Gemini API key, the templates folder, updates, and where preferences are kept.
-keywords: [settings, preferences, options, configuration, theme, dark mode, defaults, workers, gemini key, api key, templates folder, update]
+summary: Theme, processing defaults (result files, handwriting, processing performance), setting up AI for handwriting (optional), the templates folder, updates, and where preferences are kept.
+keywords: [settings, preferences, options, configuration, theme, dark mode, defaults, workers, processing performance, handwriting, offline, templates folder, update]
 ---
 
 ## What Settings are for {#settings-overview}
@@ -11,16 +11,16 @@ keywords: [settings, preferences, options, configuration, theme, dark mode, defa
 
 **Settings** (under **More** in the sidebar) holds the choices that apply to the whole app: "Preferences are stored on this computer." The small **?** next to the title **Settings** opens this chapter of the guide.
 
-![The Settings screen: Appearance, Processing defaults, Gemini handwriting and Templates](shot:settings-page)
+![The Settings screen: Appearance, Processing defaults, AI handwriting (optional) and Templates](shot:settings-page)
 
 | Panel | What it sets |
 |---|---|
 | **Appearance** | Light or dark theme. |
-| **Processing defaults** | Result files, **Workers**, **Gemini requests at once**. |
-| **Gemini handwriting** | Whether a Gemini API key is set, where it comes from, and (on a Mac) adding or removing it. |
+| **Processing defaults** | Result files, **Handwriting** (**Offline**, **AI** or **Off**) and **Processing performance**. |
+| **AI handwriting (optional)** | Whether AI is set up for reading handwriting, how to add the key, and (once it is set up) **AI requests at once**. |
 | **Templates** | Where your templates are saved, with **Open folder**. |
 
-Changes apply at once; there is no Save button (only a new Gemini key on a Mac needs **Save**).
+Changes apply at once; there is no Save button (only a new key on a Mac needs **Save**).
 
 ## Appearance {#settings-appearance}
 <!-- keywords: theme, light, dark, dark mode, night mode, colours, system theme -->
@@ -32,7 +32,7 @@ Choose **Light** or **Dark**. The whole app switches at once. It is the same set
 ## Processing defaults {#settings-processing}
 <!-- keywords: processing defaults, default formats, default workers, run settings -->
 
-These are the same settings as the Output panel of the [Process screen](guide:process-output): changing one place changes the other. They are used for every new run. On the Results screen, **Save result files** and **Read handwriting** also write the file types ticked here (plus any result file the batch already has), and **Read handwriting** uses **Gemini requests at once**.
+These are the same settings as the Output panel of the [Process screen](guide:process-output): changing one place changes the other. They are used for every new run. On the Results screen, **Save result files** and **Read handwriting** also write the file types ticked here (plus any result file the batch already has).
 
 ### Result files {#settings-formats}
 <!-- keywords: result files, CSV, Excel, xlsx, Access, accdb, default formats -->
@@ -45,43 +45,90 @@ These are the same settings as the Output panel of the [Process screen](guide:pr
 
 See [Result files](guide:process-formats) for what each file contains.
 
-### Workers {#settings-workers}
-<!-- keywords: workers, threads, CPU, logical processors, speed, cores -->
+### Handwriting {#settings-handwriting}
+<!-- keywords: handwriting default, offline, ai, off, read handwriting -->
 
-How many sheets are read at the same time. The help line says how many logical processors your computer has and the maximum, for example "16 logical processors; up to 15 workers after headroom for the system."
+How handwriting boxes are read when a template has them: **Offline** (the default), **AI** or **Off**. It is the same choice as **Handwriting** on the Process screen; see [Handwriting: Offline, AI or Off](guide:process-handwriting) for what each does.
 
-- Range: 1 to that maximum. Click **−** / **+**, or type a number and press [[Enter]] ([[↑]] / [[↓]] step by one, by ten with [[Shift]]).
-- Default: the number CRATOR recommends for this computer (about two thirds of the maximum, at least 8 and at most 20).
-- The maximum here is the one without handwriting reading. When a run reads handwriting, the Process screen may lower the number, because handwriting reader processes need part of the computer. See [Workers](guide:process-workers).
+- **AI** is listed only once AI is set up (see [Set up AI (optional)](guide:settings-gemini)). Until then the help line says "For templates with handwriting boxes, as on the Process screen. AI is offered once it is set up below."
+- If AI was chosen and the key is removed later, handwriting is read **Offline** until AI is set up again.
 
-### Gemini requests at once {#settings-gemini-concurrency}
-<!-- keywords: Gemini requests at once, concurrency, parallel requests, info threads, Gemini speed -->
+### Processing performance {#settings-workers}
+<!-- keywords: workers, threads, CPU, logical processors, speed, cores, balanced, maximum, custom, processing performance -->
 
-How many handwriting requests are sent to Gemini at the same time: 1 to 16, default 8. "Network concurrency for handwriting; does not use OMR workers."
+How many sheets are read at the same time (workers):
 
-- It matters only for templates with handwriting boxes read by Gemini, during a run with **Read handwriting** on, or when reading handwriting from the Results screen.
-- Higher values finish Gemini reading sooner on a good connection. If many sheets fail to read with Gemini, or your connection is slow, lower it.
-- It does not slow down bubble reading: Gemini requests mostly wait on the network.
+| Option | Workers |
+|---|---|
+| **Balanced** (default) | The number CRATOR recommends for this computer, shown under it, for example "Uses 18 workers for a template without handwriting; fewer while a template's handwriting is read, which needs some processors." Fast, and the computer stays responsive. |
+| **Maximum** | Every worker this computer can run: "Uses 27 workers, the most this computer supports, for a template without handwriting; fewer while a template's handwriting is read, which needs some processors." |
+| **Custom** | A number of your own: a box with **−** / **+** appears beside the choice, and the help line gives the maximum, for example "Up to 27 workers on this computer; fewer while a template's handwriting is read, which needs some processors." |
+
+- In the **Custom** box, type a number and press [[Enter]], or use [[↑]] / [[↓]] (by ten with [[Shift]]). It starts from the number that was in use.
+- The numbers here are the ones without handwriting reading. When a run reads handwriting offline, the Process screen shows a little less, because the offline reader processes need part of the computer. See [Processing performance](guide:process-workers).
 
 ### Use defaults for processing {#settings-processing-defaults}
 <!-- keywords: use defaults, reset processing -->
 
-**Use defaults** at the top right of **Processing defaults** ("Puts the result files, workers and Gemini requests back to their default values.") sets CSV and Excel on, Access off, **Workers** to the recommended number and **Gemini requests at once** to 8, with **Undo**. (The **Read handwriting** switch lives on the Process screen and has its own **Use defaults** there.)
+**Use defaults** at the top right of **Processing defaults** ("Puts the result files, handwriting and processing performance back to their default values.") sets CSV and Excel on, Access off, **Handwriting** to **Offline** and **Processing performance** to **Balanced**, with **Undo**.
 
-## Gemini handwriting {#settings-gemini}
-<!-- keywords: Gemini, API key, Google, handwriting, key configured, no key, model, gemini-3.1-flash-lite -->
+## Set up AI (optional) {#settings-gemini}
+<!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->
 
-Handwriting boxes can be read offline on this computer, or by Google Gemini. Each handwriting box in a template chooses its engine. Gemini needs an API key. This panel shows:
+CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for handwriting boxes, **AI**, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key.
 
-- the model CRATOR uses (subtitle **Model gemini-3.1-flash-lite**);
-- **Key configured** (green) or **No key** (amber);
-- **Source**: where the key was found: **Environment variable**, **gemini_config.json**, **macOS Keychain**, **Windows Credential Manager**, or **Not configured**.
+What AI adds:
 
-At the bottom: "Only the handwriting zones of each sheet are sent to Gemini, never the whole page. Bubble reading, barcodes and boxed-digit ICR always run offline."
+- It is more accurate on messy or unusual handwriting.
+- It reads boxes that hold several values in one box (for example a contact band with a parent's name, a mobile number and an e-mail address). The offline reader reads one value per box, so it leaves such boxes blank.
 
-![The Gemini handwriting panel: the key status badge, the source, and how the key is set on this computer](shot:settings-gemini)
+Bubbles, barcodes, QR codes, ICR boxes and image crops are always read on this computer, with or without AI.
 
-You need a key only if one of your templates has handwriting boxes set to Gemini and you read handwriting. Offline handwriting boxes, bubbles, barcodes, QR codes and ICR boxes never need it.
+The **AI handwriting (optional)** panel shows where you are:
+
+- **Not set up**: "Handwriting is read offline on this computer. Add an AI key to read handwriting with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's handwriting boxes are then sent to Google Gemini." Below it, how to add the key on this computer (see below).
+- **Set up**: a green **AI is set up** badge with "Google Gemini, model gemini-3.1-flash-lite", **AI requests at once**, how the key is kept on this computer, and "Key from: ..." (where the key was found).
+
+![The AI handwriting panel before AI is set up: what AI does, and the key file to add the key to (Windows)](shot:settings-gemini)
+
+![The AI handwriting panel once AI is set up: the provider and model, AI requests at once, and the key file](shot:settings-ai-on)
+
+### What happens without a key {#settings-ai-without}
+<!-- keywords: no key, without ai, offline only, ai not set up, several values blank -->
+
+Nothing changes for bubbles, codes and ICR boxes. For handwriting:
+
+- The Process screen offers **Offline** and **Off** only (no **AI**).
+- Every handwriting box that holds one value is read offline.
+- A box that holds several values is left blank, and the Process screen says so, naming it ("“Contact details” holds several values and can only be read with AI; it is left blank."). If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
+
+### Get a key {#settings-ai-key}
+<!-- keywords: get key, create key, google ai studio, api key, google account -->
+
+You need a Google Gemini API key from your own Google account. You can create one in Google AI Studio (`aistudio.google.com`, **Get API key**). Keep it private, like a password: anyone with the key can make requests charged to your account.
+
+### Add the key on Windows {#settings-gemini-windows}
+<!-- keywords: windows, gemini_config.json, add key, rotate key, change key, new key, config file, check again -->
+
+On Windows, CRATOR reads the key from a small file. The panel says "To add a Google Gemini API key, save it in this file:", then the full path of the file on this computer (for example `C:\CRATOR\CRATOR_Files\gemini_config.json`), "as `{"gemini_api_key": "your-key"}`."
+
+1. Open the file shown in the panel with Notepad (it is `CRATOR_Files\gemini_config.json` next to `CRATOR.exe`).
+2. Make its content exactly one line: `{"gemini_api_key": "your-key-here"}`, with your key between the second pair of quotes. Save the file.
+3. Click **Check again** in the panel (or open Settings again). The badge changes to **AI is set up**. There is no need to restart CRATOR.
+
+To change the key later, replace it in the file; the next handwriting reading uses the new key. To stop using AI, remove the key from the file (leave `{"gemini_api_key": ""}`). In-app updates keep your file.
+
+Instead of the file you can set a Windows environment variable `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) to the key and restart CRATOR. When one is set, it is used instead of the file, and the panel says "This computer has a GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, and CRATOR uses that key."
+
+### Add, replace or remove the key on a Mac {#settings-gemini-mac}
+<!-- keywords: mac, macOS, keychain, add key, replace key, remove key, paste key -->
+
+On a Mac the panel has a key box:
+
+1. Paste the key into **Add key** (or **Replace key** once AI is set up). The box hides what you paste. Help: "A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key."
+2. Click **Save** (available once at least 16 characters are entered). "AI key saved securely" confirms it and the panel shows **AI is set up**. A key with spaces, or shorter than 16 or longer than 512 characters, is refused: "Enter a valid Gemini API key."
+
+**Remove stored key** (shown when the key comes from the Keychain) asks first: "Remove the stored AI key?" "Handwriting is then read offline on this computer until a key is added again." Click **Remove key** to confirm.
 
 ### Where the key is stored {#settings-gemini-storage}
 <!-- keywords: key storage, where is the key, gemini_config.json, keychain, credential manager, environment variable, GEMINI_API_KEY -->
@@ -92,39 +139,40 @@ CRATOR looks for the key in this order and uses the first one it finds:
 |---|---|---|
 | 1 | Environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
 | 2 | `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe` | Your login Keychain (saved from this panel) |
-| 3 | Windows Credential Manager (a key stored by an older CRATOR version) | - |
+| 3 | Windows Credential Manager (a key stored by an older CRATOR version; the panel then offers **Remove stored key**) | - |
 
-The key is used only when handwriting is read with Gemini (this panel only checks whether one exists). It is handed to the handwriting process and is never shown in the CRATOR window. CRATOR never displays a stored key.
+The key is used only when handwriting is read with AI (the panel only checks whether one exists). It is handed to the handwriting process and is never shown in the CRATOR window.
 
-### Add, replace or remove the key on a Mac {#settings-gemini-mac}
-<!-- keywords: mac, macOS, keychain, add key, replace key, remove key, paste key -->
+### AI requests at once {#settings-gemini-concurrency}
+<!-- keywords: AI requests at once, concurrency, parallel requests, info threads, AI speed -->
 
-On a Mac the panel has a key box:
+Shown once AI is set up: how many sheets' handwriting is sent to AI at the same time, 1 to 16, default 8. "How many sheets' handwriting is sent to AI at the same time (1 to 16). Network only: it does not use workers."
 
-1. Paste the key into **Add key** (or **Replace key** when one is already stored). The box hides what you paste. Help: "Stored in your login Keychain. CRATOR never shows a stored key."
-2. Click **Save** (available once at least 16 characters are entered). "Gemini key saved securely" confirms it. A key with spaces, or shorter than 16 or longer than 512 characters, is refused: "Enter a valid Gemini API key."
+- Higher values finish AI reading sooner on a good connection. If many sheets fail to read with AI, or your connection is slow, lower it.
+- It does not slow down bubble reading: AI requests mostly wait on the network.
+- It is used during processing with **AI** chosen, and when the Results screen reads handwriting with AI.
+- **Use defaults** at the top right of the panel ("Puts the AI settings back to their default values.") sets it back to 8, with **Undo**.
 
-**Remove stored key** (shown when the key comes from the Keychain) asks first: "Remove the stored Gemini key?" "Handwriting reading with Gemini stops working until a key is added again." Click **Remove key** to confirm.
+### What is sent, and what it costs {#settings-gemini-cost}
+<!-- keywords: cost, price, billing, paid, privacy, what is sent, data sent to Google, how much, one request per sheet -->
 
-### Set or rotate the key on Windows {#settings-gemini-windows}
-<!-- keywords: windows, gemini_config.json, rotate key, change key, new key, config file -->
-
-On Windows the panel has no key box. It says: "On Windows, CRATOR reads the key from this file each time it reads handwriting:", then the full path of the file on this computer (for example `C:\CRATOR\CRATOR_Files\gemini_config.json`), then "To change the key, replace the file; there is no need to restart. (If this computer has a GEMINI_API_KEY setting, that key is used instead.)" The panel never shows the key itself.
-
-The file is `CRATOR_Files\gemini_config.json` next to `CRATOR.exe`. Its content is one line: `{"gemini_api_key": "your-key-here"}` (your key between the second pair of quotes).
-
-To change the key, replace the file (or the key inside it). The next handwriting reading uses the new key; you do not need to restart CRATOR. Open Settings again to see the badge change to **Key configured**. In-app updates keep your existing file.
-
-### What is sent to Gemini, and what it costs {#settings-gemini-cost}
-<!-- keywords: cost, price, billing, paid, privacy, what is sent, data sent to Google, how much -->
-
-- **What is sent**: for each sheet, only the image of each handwriting box set to Gemini, cut from the aligned scan. Never the whole page, the answers or the other fields.
-- **When**: only when you read handwriting: **Read handwriting** on the Process screen during a run, or **Read handwriting** / **Continue reading handwriting (n left)** / **Retry handwriting (n)** / **Read handwriting again…** on the Results screen. **Test on samples** never sends anything to Gemini.
-- **Cost**: Gemini is a paid Google service. Requests are counted against the Google account that owns the API key, at Google's prices (check your Google AI or Google Cloud account for the current prices and any free allowance). CRATOR itself charges nothing.
-- **Reading again costs again**: **Read handwriting again…** (in the Results menu) re-reads every sheet, which means new paid requests for every Gemini box. **Retry handwriting (n)** only reads the sheets that failed, and **Continue reading handwriting (n left)** only the sheets not read yet: neither sends a sheet that was already read.
+- **What is sent**: for each sheet, only the images of its handwriting boxes, cut from the scan. Never the whole page, the answers or the other fields. They go to Google over the internet, under Google's terms for the Gemini API.
+- **When**: only when handwriting is read with AI: processing with **Handwriting** set to **AI**, **Test on samples** while **AI** is chosen there (one request per sample sheet; testing the same sheets again reuses the answers), or reading handwriting with AI on the Results screen (**Read with AI**, **Read handwriting again with AI…**, and Retry or Continue for a batch read with AI). **Offline** and **Off** never send anything.
+- **Cost**: one request per sheet that has handwriting (all of a sheet's boxes go in one request). Requests are counted against the Google account that owns the key, at Google's prices (check your Google AI Studio or Google Cloud account for the current prices and any free allowance). CRATOR itself charges nothing.
+- **Reading again costs again**: **Read handwriting again with AI…** (in the Results menu) and **Read with AI** read every sheet again, which means a new request for every sheet. **Retry handwriting (n)** reads only the sheets that failed, and **Continue reading handwriting (n left)** only the sheets not read yet.
 
 > [!TIP]
-> To keep costs down, process with handwriting off, review the batch, and read handwriting only for batches where you need the handwritten values. Or set the boxes to the offline reader when the handwriting is simple (names, digits).
+> To keep costs down, process with **Offline** (or **Off**), review the batch, and read handwriting with AI only for batches or boxes where the offline reading is not good enough.
+
+### When the key does not work {#settings-ai-key-problems}
+<!-- keywords: key not working, no key, key not saved, environment variable wins, http 429, quota, ai fails -->
+
+| Problem | What to do |
+|---|---|
+| The panel still says AI is not set up although `gemini_config.json` has a key (Windows) | Check that the file is in `CRATOR_Files` next to `CRATOR.exe` and that it is valid JSON exactly like the example above, then click **Check again**. |
+| "Key from: Environment variable" but you want to use another key | An environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set on this computer and always wins. Remove it from the system's environment variables, then restart CRATOR (a running program keeps the environment it started with). |
+| "Key not saved" (Mac) | The message under it says why. "Enter a valid Gemini API key." means the pasted text is not a key (check for spaces). Otherwise the Keychain refused it: check that your login Keychain is unlocked and try again. |
+| Handwriting reading with AI fails on many sheets ("AI request timed out or the AI service was unavailable", "AI request failed with HTTP 429") | Check the internet connection and that the key is valid and has quota left in your Google account; lower **AI requests at once**; then use **Retry handwriting (n)** on the Results screen. |
 
 ## Templates folder {#settings-templates}
 <!-- keywords: templates folder, user templates, open folder, APPDATA, backup templates, copy templates -->
@@ -138,24 +186,23 @@ Built-in templates are not in this folder; they are part of the application.
 ## Updates {#settings-updates}
 <!-- keywords: update, check for updates, version, upgrade, new version -->
 
-Updates are not on this screen: they are in the sidebar footer, under **Version**. **Check for updates** checks GitHub; **Update to v…** (Windows) installs a newer version and restarts CRATOR; **Download v…** (Mac) downloads it for you to install. CRATOR also checks once when the window opens. Your settings, templates, results and Gemini key file are kept. See [Updates](guide:getting-started-updates).
+Updates are not on this screen: they are in the sidebar footer, under **Version**. **Check for updates** checks GitHub; **Update to v…** (Windows) installs a newer version and restarts CRATOR; **Download v…** (Mac) downloads it for you to install. CRATOR also checks once when the window opens. Your settings, templates, results and AI key file are kept. See [Updates](guide:getting-started-updates).
 
 ## Where preferences are kept {#settings-storage}
 <!-- keywords: preferences stored, browser storage, lost settings, reset settings, another browser -->
 
-Your choices on Settings and on the Process screen (theme, template, scans and results folders, result files, **Read handwriting**, **Workers**, **Gemini requests at once**, collapsed sidebar) are stored by the browser on this computer.
+Your choices on Settings and on the Process screen (theme, template, scans and results folders, **Replace previous results** or **New dated folder for each run**, result files, **Handwriting**, **Processing performance**, **AI requests at once**, collapsed sidebar) are stored by the browser on this computer.
 
 - They survive restarts and updates.
-- Another browser, a private window, or clearing the browser's site data starts with the defaults again. Your templates, results and Gemini key are not affected; they are stored elsewhere (see [Where your files go](guide:getting-started-files)).
+- Another browser, a private window, or clearing the browser's site data starts with the defaults again. Your templates, results and AI key are not affected; they are stored elsewhere (see [Where your files go](guide:getting-started-files)).
+- Choices saved by an earlier CRATOR version carry over: a worker number you had set becomes **Custom** with that number (or **Balanced** if it was the recommended one). The old **Read handwriting** switch does not carry over: handwriting starts on **Offline**, the default.
 
 ## Troubleshooting {#settings-troubleshooting}
-<!-- keywords: problem, key not working, no key, settings lost -->
+<!-- keywords: problem, key not working, no key, settings lost, ai not offered -->
 
 | Problem | What to do |
 |---|---|
-| **No key** although `gemini_config.json` has a key (Windows) | Check that the file is in `CRATOR_Files` next to `CRATOR.exe` and that it is valid JSON exactly like the example above, then open Settings again. |
-| **Source: Environment variable** but you want to use another key | An environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set on this computer and always wins. Remove it from the system's environment variables, then restart CRATOR (a running program keeps the environment it started with). |
-| "Key not saved" (Mac) | The message under it says why. "Enter a valid Gemini API key." means the pasted text is not a key (check for spaces). Otherwise the Keychain refused it: check that your login Keychain is unlocked and try again. |
-| Handwriting reading with Gemini fails on many sheets | Check the internet connection and that the key is valid and has quota left in your Google account; lower **Gemini requests at once**; then use **Retry handwriting (n)** on the Results screen. |
+| **AI** is not offered on the Process screen | AI is not set up on this computer: see [Set up AI (optional)](guide:settings-gemini). |
+| The AI key is not taken, or reading with AI fails | See [When the key does not work](guide:settings-ai-key-problems). |
 | Settings went back to the defaults | You are using another browser, a private window, or the browser's site data was cleared. Set them again. |
-| **Workers** cannot go higher | The maximum depends on the number of logical processors of this computer. |
+| **Custom** cannot go higher | The maximum depends on the number of logical processors of this computer. |

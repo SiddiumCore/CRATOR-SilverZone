@@ -2,9 +2,6 @@
 
  CRATOR
 
- Author: Udayraj Deshmukh
- Github: https://github.com/Udayraj123
-
 """
 
 import argparse
@@ -145,7 +142,17 @@ def build_argument_parser():
         required=False,
         dest="handwriting_only",
         action="store_true",
-        help="Read the template's handwriting zones (Gemini and offline) only; skip bubble reading.",
+        help="Read the template's handwriting zones (AI and offline) only; skip bubble reading.",
+    )
+
+    argparser.add_argument(
+        "--hwEngine",
+        required=False,
+        dest="hw_engine",
+        default="template",
+        choices=("template", "local", "gemini"),
+        help="--handwritingOnly: which reader reads the zones: template (each zone's own engine, default), "
+        "local (offline: every zone it can read) or gemini (every zone with AI).",
     )
 
     argparser.add_argument(
@@ -154,7 +161,7 @@ def build_argument_parser():
         type=int,
         default=8,
         dest="info_threads",
-        help="Independent Gemini request concurrency (default: 8, range: 1-16).",
+        help="Independent AI (Gemini) request concurrency (default: 8, range: 1-16).",
     )
 
     argparser.add_argument(
@@ -283,6 +290,7 @@ def entry_point_for_args(args):
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
+                engine=args.get("hw_engine") or "template",
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction
@@ -329,5 +337,10 @@ if __name__ == "__main__":
     from src.utils.power import keep_full_speed
 
     keep_full_speed()  # a batch the user waits for is not background work (src/utils/power.py)
+    if len(sys.argv) >= 2 and sys.argv[1] == "--self-test":
+        # Release smoke test: everything a frozen build can be missing (src/utils/self_test.py)
+        from src.utils.self_test import main as self_test
+
+        sys.exit(self_test("runner", sys.argv[2:]))
     args = parse_args()
     entry_point_for_args(args)

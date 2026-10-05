@@ -70,7 +70,7 @@ export const CATALOG: CatalogGroup[] = [
 		blurb: "Space for handwriting",
 		icon: PencilLine,
 		items: [
-			{ type: "handwriting", label: "Handwriting", hint: "Free text, read by Gemini or offline", icon: PencilLine, key: "w" },
+			{ type: "handwriting", label: "Handwriting", hint: "Free text, read offline or with AI", icon: PencilLine, key: "w" },
 			{ type: "signature", label: "Signature", hint: "Signature box with caption", icon: Signature, key: "s" },
 			{ type: "photo", label: "Photo", hint: "Passport-size photo box", icon: UserSquare, key: "p" },
 		],

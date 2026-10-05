@@ -319,6 +319,9 @@
 /* ------------------------------------------------------- toggles/checks */
 
 .switch {
+	/* The containing block of the hidden input: without it the input is placed against the
+	   page, outside every scrolling panel, and makes the whole window scroll. */
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: var(--s-2);
@@ -386,6 +389,7 @@
 
 /* Bubble checkbox/radio: the product's signature mark. */
 .bubble-check {
+	position: relative; /* contains the hidden input (see .switch) */
 	display: inline-flex;
 	align-items: center;
 	gap: var(--s-2);
@@ -454,6 +458,7 @@
 }
 
 .segmented button {
+	position: relative; /* contains a screen-reader-only label (.sr-only) */
 	height: 28px;
 	padding: 0 var(--s-3);
 	border-radius: 6px;
@@ -469,11 +474,12 @@
 	transition: background-color var(--dur-fast) ease, color var(--dur-fast) ease;
 }
 
-.segmented button:hover:not([aria-pressed="true"]):not(:disabled) {
+.segmented button:hover:not([aria-pressed="true"]):not(:disabled):not([aria-disabled="true"]) {
 	color: var(--text);
 }
 
-.segmented button:disabled {
+.segmented button:disabled,
+.segmented button[aria-disabled="true"] {
 	opacity: 0.5;
 	cursor: not-allowed;
 }

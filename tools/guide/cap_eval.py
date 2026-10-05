@@ -183,6 +183,41 @@ def evaluate_student_dialog():
 		shot(page, "evaluate-student-dialog", settle=300, element=page.locator(".dialog"), pad=10)
 
 
+def evaluate_checked_sheet():
+	"""The student dialog's Checked sheet view (drawn on demand, so the batch need not have written the folder)."""
+	with session(scale=2, height=1000, storage={"crator-prefs-v2": prefs()}) as page:
+		open_dashboard(page)
+		panel = page.locator("section.panel:has(h2:text-is('Students'))").first
+		panel.scroll_into_view_if_needed()
+		page.wait_for_timeout(800)
+		panel.locator("tbody tr").nth(2).click()
+		page.wait_for_selector(".dialog", timeout=10000)
+		page.locator(".dialog").get_by_role("button", name="Checked sheet", exact=True).click()
+		page.wait_for_selector(".checked-sheet-frame .zoom-surface.ready", timeout=20000)
+		page.wait_for_timeout(1200)
+		park_mouse(page, *SIDE)
+		print("  dialog:", page.locator(".dialog-header").inner_text().replace("\n", " | "))
+		shot(page, "evaluate-checked-sheet", settle=300, element=page.locator(".dialog"), pad=10)
+
+
+def evaluate_checked_sheet_detail():
+	"""A piece of a checked sheet at full size: boxes, badges and marks on the first answer rows."""
+	import agent_client as api
+
+	students = api.call("GET", "/api/eval/students", dir=RES_EXAM, limit=5)["students"]
+	query = urllib.parse.urlencode({"dir": RES_EXAM, "index": students[2]["index"]})
+	with session(scale=1, width=1600, height=2669) as page:
+		page.goto(f"http://127.0.0.1:{AGENT}/api/eval/checked-sheet?{query}", wait_until="load")
+		size = page.evaluate("() => { const img = document.images[0]; return [img.naturalWidth, img.naturalHeight]; }")
+		page.set_viewport_size({"width": size[0], "height": size[1]})
+		page.wait_for_timeout(500)
+		box = page.locator("img").bounding_box()
+		print("  image:", size, box)
+		# The answers panel of the exam sheet: the first rows of all four columns, at 1:1.
+		clip = {"x": box["x"] + size[0] * 0.075, "y": box["y"] + size[1] * 0.612, "width": size[0] * 0.85, "height": size[1] * 0.1106}
+		shot(page, "evaluate-checked-sheet-detail", settle=200, clip=clip, keep_paths=True)
+
+
 def evaluate_sets():
 	"""Needs: python make_sets_copy.py make (and remove afterwards)."""
 	sets_dir = str(RES / "Final Exam 2026 - Paper types")
@@ -214,6 +249,8 @@ SHOTS = {
 	"evaluate-results-dashboard": evaluate_results_dashboard,
 	"evaluate-results-questions": evaluate_results_questions,
 	"evaluate-student-dialog": evaluate_student_dialog,
+	"evaluate-checked-sheet": evaluate_checked_sheet,
+	"evaluate-checked-sheet-detail": evaluate_checked_sheet_detail,
 }
 
 if __name__ == "__main__":

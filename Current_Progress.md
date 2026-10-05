@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 4 October 2026  
+Last updated: 5 October 2026  
 Canonical version: `1.2.0` (Windows candidate built and smoke-tested locally on 4 October 2026, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-3 and the Light marks setting, committed (`b758214` source, `a801d14` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -144,6 +144,39 @@ Challenges, Generic UI and Output Challenges.
     undo step and runs no re-test; the test endpoint falls back to defaults for malformed saved values (was a 500);
     built-in preset thumbnails are rendered as printed, without the LOGO box; the guide notes Fn+F1 on a Mac and
     that single-bubble questions never use the light look; guide screenshots re-shot from the current demo data.
+- Owner review round 4 (5 October 2026, source only; not yet in a ZIP):
+  - **Checked sheets** (ADR-021): Evaluate option "Checked sheets (images)" writes one JPG per student, the
+    straightened scan with a score header and the marking (green right, red wrong, blue the missed answer, dashed
+    amber the answer of an unattempted question, badge and marks beside each question); the student dialog's Checked
+    sheet view draws any student on demand. Spawn pool in the grading child: about 5,900 images/min (300-dpi scans)
+    and 8,300/min (150 dpi) on 27 workers (`tools/bench_checked.py`). Badges are never placed nearer the next
+    question's number than their own bubbles; tightly packed columns (EBSR) show boxes only.
+  - **Designer layout error on another PC** ("No module named 'reportlab.graphics.barcode.code93'"): reportlab
+    imports its barcode modules from strings, invisible to PyInstaller; `CRATOR.spec` now bundles all of them. New
+    **packaged self-test** (`CRATOR.exe --self-test`, `CRATORRunner.exe --self-test`, `src/utils/self_test.py`,
+    run by `agent/smoke_release.ps1`) exercises everything a frozen build can miss (imports, barcodes, designs with
+    read-back, PDF, Excel, zxing, pdfium, ICR, offline handwriting, checked-sheet fonts, handwriting plan).
+  - **ICR reviews** (ADR-022): comb segmentation fixed for boxes a few px apart (EBSR date borders found 857 → 1,223
+    of 1,284 sheets; exact dates 761 → 820); reasons name the box and the second reading ("box 7 is 7 or 1"); optional
+    **Expected value** per ICR zone (every box filled, or a date with a real-calendar check, chip "Invalid dates");
+    with it, EBSR date flags 945 → 772 with no more misses. Mobile flags stay about 70%: on the current model every
+    looser rule measured (lower threshold, ensembles, PP-OCR second opinion, retraining) lets proportionally more
+    wrong numbers through, so the owner chose to keep the rule strict (5 October 2026).
+  - **Guide**: Esc closes it and returns to the screen it was opened from (a guide in its own tab closes the tab).
+  - **Offline-first handwriting, AI optional** (ADR-023): Process "Handwriting: Offline | AI | Off" (AI only once a
+    key exists; shown only for templates with handwriting boxes); "Gemini" only in Settings → AI handwriting
+    (optional) and the guide's Set up AI section; Results follows the recorded reader (Read with AI / Read again);
+    drawer and designer engines Offline / AI; Test on samples follows the choice.
+  - **Process screen** (features taken from the owner's mock-ups, the current design kept): Processing performance
+    Balanced / Maximum / Custom; template chips; live Ready checklist; arrows on Recent results; optional "New dated
+    folder for each run".
+  - **Attribution**: the original author's header lines removed from the code, README rewritten for CRATOR, the
+    old upstream `HOW TO RUN GUIDE/` folder (OMRChecker's documentation, notes and test scripts; unused) deleted on
+    the owner's decision, the upstream MIT notice kept in `THIRD_PARTY_NOTICES.md` (the licence requires it).
+  - Verification (5 October 2026): `pytest tests` 780 collected: 777 passed, 0 failures, 3 skipped; `src/tests` the
+    same 16 legacy failures; `tsc` clean; guide check 14 chapters, 615 ids, 70 screenshots, no problems; speed on the
+    owner's 1,289 EBSR scans 4,528 / 5,389 / 5,436 sheets/min with 8 / 18 / 24 workers (reference 4,456 / 5,290 /
+    5,297), 5,171 with 24 and two ICR combs. Mac items CHG-20261005-01…04.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
@@ -203,12 +236,14 @@ The UI (generic platform source) has seven sidebar entries:
 - A dropped agent connection shows a reconnecting overlay instead of unmounting
   work; editors with unsaved changes ask before leaving.
 - Windows shows no Gemini-key editor; it continues to use `gemini_config.json`
-  and Settings shows that file's path (`configPath`; `null` on macOS). macOS
-  alone shows Keychain create/replace/remove controls. **Open folder** (Settings
-  and Templates) opens the user templates folder on both platforms
-  (`/api/templates/open-user-folder`).
-- The Process screen recommends a worker count from the CPU budget and allows up
-  to the computed maximum.
+  and Settings → **AI handwriting (optional)** shows that file's path
+  (`configPath`; `null` on macOS) with Check again. macOS alone shows Keychain
+  create/replace/remove controls. The provider and model are named only once a
+  key exists (ADR-023). **Open folder** (Settings and Templates) opens the user
+  templates folder on both platforms (`/api/templates/open-user-folder`).
+- The Process screen's **Processing performance** is Balanced (the worker count
+  recommended from the CPU budget, default), Maximum (the computed maximum) or
+  Custom (a stepper up to the maximum).
 - The header shows the installed version and the updater action.
 - When the agent is offline, the web page shows separate Windows and macOS
   download buttons. The current Mac download is explicitly Apple silicon,
@@ -242,18 +277,25 @@ The UI (generic platform source) has seven sidebar entries:
 
 ### Handwriting extraction (Gemini and offline)
 
-- A template's handwriting zones choose their engine: **Gemini** (several
-  values per box, with hints) or **offline** (PP-OCRv6 on this computer, one
-  value per box with a text kind: name, digits, e-mail, letters+digits, text).
-  Both run in the separate handwriting process; offline zones use a pool of
-  reader processes reserved by the CPU budget (ADR-013). Unclear values are
-  flagged for review. A Gemini key is needed only for Gemini zones.
+- **Offline first, AI optional (ADR-023):** each run chooses **Offline**
+  (default; PP-OCRv6 on this computer), **AI** (Gemini; offered only once a key
+  exists) or **Off**, shown only for templates with handwriting boxes; the
+  template is never edited (`src/generic/handwriting_plan.py`). Offline reads
+  offline zones and AI zones that hold one value; a box that holds several values
+  (the Silverzone contact band) can only be read with AI and stays blank with
+  Offline, which the screen says. `run.json` records the reader; Results follows
+  it and never falls back to AI on its own. In the editors a zone's engine is
+  "Offline (on this computer)" or "AI (most accurate)" (AI available once a key
+  exists). Both readers run in the separate handwriting process; offline zones use
+  a pool of reader processes reserved by the CPU budget (ADR-013). Unclear values
+  are flagged for review.
 - Only the zone crops are aligned/cropped and sent to Gemini, reducing image usage and request cost.
 - The configured model is `gemini-3.1-flash-lite`.
 - For Silverzone, Gemini extracts `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username` as structured data.
 - Extraction works in two modes:
-  - combined with a new OMR run (Process → Read handwriting);
-  - after a run, from Results → Read handwriting (checkpointed, resumable).
+  - combined with a new OMR run (Process → Handwriting: Offline or AI);
+  - after a run, from Results → Read handwriting, Read with AI, or ⋯ → Read
+    handwriting again offline / with AI (checkpointed, resumable).
 - In combined mode, the agent starts OMR and Gemini as separate, equal-priority runner processes. OMR never waits for Gemini requests. Each process reports its own progress, and a finalizer merges results once both have ended.
 - Gemini failures are per sheet. Successful sheets are retained; failed/skipped sheets get blank contact columns; final CSV and Access output must still be created.
 - Gemini progress must remain visible even when its speed differs from OMR. The UI reports waiting/cropping/requests/finalizing as well as completed, remaining, and failed/skipped counts.

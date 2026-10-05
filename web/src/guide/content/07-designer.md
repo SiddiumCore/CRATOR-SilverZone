@@ -53,7 +53,7 @@ The start screen, **Design a new template**, offers a blank page and four polish
 
 Click **Use this starter** (anywhere on the card) to open it. The arrow button at the top left (**Back to templates**) returns to the Templates screen.
 
-The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to read with **Gemini (most accurate)**. To read them without a Gemini key, select each box and switch **Read with** to **Offline** on its Data tab before you save.
+The handwriting boxes of the starters (the name, class and date lines of **Quick test** and the comments box of **Survey**) are set to **AI (most accurate)**. Each holds one value, so processing with **Offline** (the default on the Process screen) reads them on this computer anyway, as any text. To give a box a **Kind of text** for offline reading (for example digits for a date), select it and switch **Read with** to **Offline (on this computer)** on its Data tab before you save.
 
 > [!TIP]
 > Starting from the starter closest to your paper is usually faster than starting blank: the spacing and sizes are already tuned for reliable reading.
@@ -238,7 +238,7 @@ New elements get sensible starting values: a heading (for example `ANSWERS` or `
 | Codes | [Barcode](guide:designer-barcode) | [[B]] | Code 128, Code 39 or EAN-13. |
 | Codes | [QR code](guide:designer-qr) | [[Q]] | From a column, serial or fixed text. |
 | Codes | [ICR boxes](guide:designer-icr) | [[K]] | Handwritten characters, read offline. |
-| Write-in | [Handwriting](guide:designer-handwriting) | [[W]] | Free text, read by Gemini or offline. |
+| Write-in | [Handwriting](guide:designer-handwriting) | [[W]] | Free text, read offline or with AI. |
 | Write-in | [Signature](guide:designer-signature) | [[S]] | Signature box with caption. |
 | Write-in | [Photo](guide:designer-photo) | [[P]] | Passport-size photo box. |
 | Content | [Text](guide:designer-text) | [[T]] | Headings and labels, with {placeholders}. |
@@ -281,7 +281,7 @@ Every box applies while you type, after a short pause, so the page updates as yo
 **Use defaults** in the element header puts the element's style and options back to the type's defaults: bubble size and spacing, frame, shading, question numbers, option letters, several marks, flag blank, role and similar settings. It keeps what the sheet asks and where it is: position and size, the heading, output names, where codes get their data, pre-printing, and the content (questions and numbering, options, arrangement, statements, text, rules, captions). The tooltip lists exactly what stays for that element, and the toast that follows ("Defaults restored") has **Undo**. The button is greyed out (**Already using the defaults**) when there is nothing to reset.
 
 > [!NOTE]
-> On a handwriting box, **Use defaults** keeps the hint, puts **Guide lines** back to 1 and sets **Read with** to what a new box gets: **Offline** with **Kind of text** **Any text**. So on a normal installation it never switches a box to paid Gemini reading. Only on a computer without the offline reader is the default (and what **Use defaults** sets) **Gemini (most accurate)**.
+> On a handwriting box, **Use defaults** keeps the hint, puts **Guide lines** back to 1 and sets **Read with** to what a new box gets: **Offline (on this computer)** with **Kind of text** **Any text**. So it never switches a box to AI. Only on a computer where the offline reader is missing (an incomplete installation) and AI is set up is the default (and what **Use defaults** sets) **AI (most accurate)**.
 
 ## Answer blocks {#designer-answers}
 <!-- keywords: questions, answer block, bubble block -->
@@ -581,7 +581,7 @@ The size of an ICR row follows from the number of boxes, the box size and the ga
 <!-- keywords: write-in, handwriting, signature, photo -->
 
 ### Handwriting {#designer-handwriting}
-<!-- keywords: handwriting box, free text, name box, Gemini, offline, kind of text, hint, guide lines -->
+<!-- keywords: handwriting box, free text, name box, ai, offline, read with, kind of text, hint, guide lines -->
 
 A box for free handwriting, such as a name, a class or comments. Default 90 × 12 mm, output name `Handwriting`.
 
@@ -591,11 +591,17 @@ A box for free handwriting, such as a name, a class or comments. Default 90 × 1
 | **Guide lines** | Content | Dotted writing lines inside the box. | 1 (0-40) |
 | **W**, **H** | Layout | | 90 × 12 mm |
 | **Column name** | Data | | `Handwriting` |
-| **Read with** | Data | **Gemini (most accurate)** or **Offline**. | Offline (Gemini on a computer without the offline reader) |
+| **Read with** | Data | **Offline (on this computer)** or **AI (most accurate)**. | **Offline (on this computer)** |
 | **Kind of text** (Offline) | Data | **Name (letters)**, **Number or phone (digits)**, **E-mail address**, **Letters and digits (username, code)** or **Any text**. "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading." | **Any text**, or a guess from the column name when you switch to Offline |
-| **Hint** (Gemini) | Data | "Tells the reader what to expect, e.g. “the candidate's full name”." Up to 200 characters. | none |
+| **Hint** (AI) | Data | "Tells the reader what to expect, e.g. “the candidate's full name”." Up to 200 characters. | none |
 
-**Offline** reads on this computer, with no internet and no cost; a new handwriting box starts with it whenever the offline reader is installed. **Gemini** sends the box to Google Gemini, which needs a Gemini key in Settings and makes paid requests. When you switch a box from Gemini to **Offline** and its **Kind of text** is still **Any text**, CRATOR picks a kind of text from the column name (`Mobile_No` becomes digits, `Email` an e-mail address, `Name` a name).
+**Read with** sets how the box is described in the template; the reader that actually runs is chosen for each run on the Process screen (**Offline**, **AI** or **Off**, see [Handwriting: Offline, AI or Off](guide:process-handwriting)):
+
+- **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text**, with no internet and no cost. When the Process screen uses **AI**, the kind of text is passed to the AI reader as a hint.
+- **AI (most accurate)**: the box carries a **Hint** for the AI reader. When the Process screen uses **Offline**, the box is still read offline (as **Any text**), because it holds one value. Under the choice: "Read with AI when AI is chosen on the Process screen. With Offline chosen there, this box is read offline too."
+- Without AI set up on this computer, **AI (most accurate)** is greyed out on a box that is not already set to it; pointing at it says "Set up AI in Settings first." A box that already uses it (for example in a starter) says "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+
+Point at an option for a short explanation. When you switch a box from AI to **Offline** and its **Kind of text** is still **Any text**, CRATOR picks a kind of text from the column name (`Mobile_No` becomes digits, `Email` an e-mail address, `Name` a name).
 
 ### Signature {#designer-signature}
 <!-- keywords: signature box, invigilator signature, caption, cut-out image -->

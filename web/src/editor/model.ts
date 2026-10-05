@@ -38,7 +38,7 @@ export const ZONE_TOOLS: Array<{ kind: ZoneKind; label: string; hint: string; ke
 	{ kind: "barcode", label: "Barcode", hint: "Area holding a barcode (Code 128, Code 39, EAN, ITF, Data Matrix, PDF417). Read on every sheet.", key: "b" },
 	{ kind: "qr", label: "QR code", hint: "Area holding a QR code. Read on every sheet.", key: "q" },
 	{ kind: "icr", label: "ICR boxes", hint: "Row of boxes with one handwritten character each (mobile number, date). Read offline.", key: "k" },
-	{ kind: "handwriting", label: "Handwriting", hint: "Free handwriting (name, e-mail) read by Gemini or offline.", key: "w" },
+	{ kind: "handwriting", label: "Handwriting", hint: "Free handwriting (name, e-mail) read offline or with AI.", key: "w" },
 	{ kind: "image", label: "Image crop", hint: "Save this area of every sheet as a picture (photo, signature).", key: "g" },
 ];
 

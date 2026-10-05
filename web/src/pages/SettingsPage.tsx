@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
-import { getGeminiSettings, getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type GeminiSettings, type SystemCapabilities } from "../api/agent";
+import { ArrowClockwise, FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
+import { getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
-import { FALLBACK_WORKERS, PROCESSING_DEFAULTS, sameValue, useRestoreDefaults } from "../components/defaults";
+import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
+import { handwritingOptions } from "../lib/handwriting";
 import { useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
@@ -14,34 +15,36 @@ function systemTheme(): Theme {
 }
 
 const SOURCE_TEXT: Record<string, string> = {
-	environment: "Environment variable",
+	environment: "Environment variable (GEMINI_API_KEY or GOOGLE_API_KEY)",
 	config_file: "gemini_config.json",
 	macos_keychain: "macOS Keychain",
 	windows_credential: "Windows Credential Manager",
-	none: "Not configured",
+	none: "Not set up",
 };
 
 export function SettingsPage() {
-	const { theme, setTheme, prefs, setPrefs, toast, platform } = useApp();
+	const { theme, setTheme, prefs, setPrefs, toast, platform, ai, refreshAi, setAiSettings } = useApp();
 	const confirm = useConfirm();
-	const [gemini, setGemini] = useState<GeminiSettings | null>(null);
 	const [meta, setMeta] = useState<MetaInfo | null>(null);
 	const [caps, setCaps] = useState<SystemCapabilities | null>(null);
 	const [key, setKey] = useState("");
 	const [busy, setBusy] = useState(false);
+	const gemini = ai.settings;
+	const configured = ai.configured;
 
 	useEffect(() => {
-		getGeminiSettings().then(setGemini).catch(() => setGemini(null));
+		refreshAi();
 		getMeta().then(setMeta).catch(() => void 0);
 		getSystemPaths(false, false).then(setCaps).catch(() => void 0);
-	}, []);
+	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const save = async () => {
 		setBusy(true);
 		try {
-			setGemini(await saveGeminiApiKey(key.trim()));
+			setAiSettings(await saveGeminiApiKey(key.trim()));
 			setKey("");
-			toast("success", "Gemini key saved securely");
+			toast("success", "AI key saved securely");
+			refreshAi();
 		} catch (error) {
 			toast("error", "Key not saved", errorMessage(error));
 		} finally {
@@ -50,12 +53,13 @@ export function SettingsPage() {
 	};
 
 	const remove = async () => {
-		const ok = await confirm({ title: "Remove the stored Gemini key?", body: "Handwriting reading with Gemini stops working until a key is added again.", confirmLabel: "Remove key", danger: true });
+		const ok = await confirm({ title: "Remove the stored AI key?", body: "Handwriting is then read offline on this computer until a key is added again.", confirmLabel: "Remove key", danger: true });
 		if (!ok) return;
 		setBusy(true);
 		try {
-			setGemini(await removeGeminiApiKey());
-			toast("success", "Gemini key removed");
+			setAiSettings(await removeGeminiApiKey());
+			toast("success", "AI key removed");
+			refreshAi();
 		} catch (error) {
 			toast("error", "Key not removed", errorMessage(error));
 		} finally {
@@ -82,16 +86,35 @@ export function SettingsPage() {
 		);
 	};
 	const maxWorkers = caps?.max_omr_threads ?? 64;
-	const workers = Math.min(maxWorkers, prefs.workers ?? caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
-	const defaultWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
-	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && workers === defaultWorkers && prefs.infoThreads === PROCESSING_DEFAULTS.infoThreads;
+	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
+	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
+	// AI is offered only once it is set up; until then a stored "AI" reads offline.
+	const handwriting = prefs.handwriting === "ai" && !configured ? "local" : prefs.handwriting;
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting;
 	const restoreProcessing = () => {
-		const previous = { formats: prefs.formats, workers: prefs.workers, infoThreads: prefs.infoThreads };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], workers: PROCESSING_DEFAULTS.workers, infoThreads: PROCESSING_DEFAULTS.infoThreads }),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
 			() => setPrefs(previous),
 		);
 	};
+	const restoreAi = () => {
+		const previous = prefs.infoThreads;
+		restoreDefaults(
+			() => setPrefs({ infoThreads: PROCESSING_DEFAULTS.infoThreads }),
+			() => setPrefs({ infoThreads: previous }),
+		);
+	};
+	const chooseWorkersMode = (mode: typeof prefs.workersMode) => {
+		setPrefs(mode === "custom" && prefs.workers === null ? { workersMode: mode, workers } : { workersMode: mode });
+	};
+
+	const keyFile = gemini?.configPath ?? "gemini_config.json in the CRATOR_Files folder";
+	const checkAgain = (
+		<Button size="sm" icon={<ArrowClockwise size={14} />} onClick={refreshAi}>
+			Check again
+		</Button>
+	);
 
 	return (
 		<div className="page">
@@ -118,7 +141,7 @@ export function SettingsPage() {
 					/>
 				</Panel>
 
-				<Panel title="Processing defaults" actions={<DefaultsButton onClick={restoreProcessing} isDefault={processingIsDefault} what="the result files, workers and Gemini requests" />}>
+				<Panel title="Processing defaults" actions={<DefaultsButton onClick={restoreProcessing} isDefault={processingIsDefault} what="the result files, handwriting and processing performance" />}>
 					<div className="col gap-4">
 						<Field label="Result files">
 							<div className="row wrap gap-6">
@@ -127,52 +150,116 @@ export function SettingsPage() {
 								<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} />
 							</div>
 						</Field>
-						<div className="grid-2">
-							<Field label="Workers" help={caps ? `${caps.logical_processors} logical processors; up to ${caps.max_omr_threads} workers after headroom for the system.` : undefined}>
-								<NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" />
-							</Field>
-							<Field label="Gemini requests at once" help="Network concurrency for handwriting; does not use OMR workers.">
-								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={16} ariaLabel="Gemini concurrency" />
-							</Field>
-						</div>
+						<Field
+							label="Handwriting"
+							help={configured ? "For templates with handwriting boxes, as on the Process screen." : "For templates with handwriting boxes, as on the Process screen. AI is offered once it is set up below."}
+						>
+							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(configured)} />
+						</Field>
+						<Field
+							label="Processing performance"
+							help={performanceHelp(prefs.workersMode, workers, maxWorkers, { settings: true })}
+						>
+							<div className="row wrap gap-3">
+								<Segmented ariaLabel="Processing performance" value={prefs.workersMode} onChange={chooseWorkersMode} options={PERFORMANCE_OPTIONS} />
+								{prefs.workersMode === "custom" && <NumberStepper value={workers} onChange={(value) => setPrefs({ workers: value })} min={1} max={maxWorkers} ariaLabel="Workers" />}
+							</div>
+						</Field>
 					</div>
 				</Panel>
 
-				<Panel title="Gemini handwriting" subtitle={gemini ? `Model ${gemini.model}` : undefined}>
-					<div className="col gap-4">
-						<div className="row gap-3">
-							<span className={`badge ${gemini?.configured ? "ok" : "review"}`}>
-								<Key size={12} /> {gemini?.configured ? "Key configured" : "No key"}
-							</span>
-							<span className="small muted">Source: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}</span>
+				<Panel
+					title={
+						<div className="row gap-2">
+							<h2>AI handwriting (optional)</h2>
+							<GuideLink id="settings-gemini" title="Set up AI (optional)" />
 						</div>
-						{platform === "macos" ? (
-							<>
-								<Field label={gemini?.configured ? "Replace key" : "Add key"} help="Stored in your login Keychain. CRATOR never shows a stored key.">
+					}
+					actions={configured ? <DefaultsButton onClick={restoreAi} isDefault={prefs.infoThreads === PROCESSING_DEFAULTS.infoThreads} what="the AI settings" /> : undefined}
+				>
+					{!ai.loaded ? (
+						<div className="skeleton" style={{ height: 96 }} />
+					) : configured ? (
+						<div className="col gap-4">
+							<div className="row wrap gap-3">
+								<span className="badge ok">
+									<Key size={12} /> AI is set up
+								</span>
+								<span className="small secondary-text">
+									Google Gemini, model <span className="mono">{gemini?.model}</span>
+								</span>
+							</div>
+							<Field label="AI requests at once" help="How many sheets' handwriting is sent to AI at the same time (1 to 16). Network only: it does not use workers.">
+								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={16} ariaLabel="AI requests at once" />
+							</Field>
+							{platform === "macos" ? (
+								<>
+									<Field label="Replace key" help="Stored in your login Keychain. CRATOR never shows a stored key.">
+										<div className="row">
+											<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a new Google Gemini API key" aria-label="New Google Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
+											<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < 16}>
+												Save
+											</Button>
+										</div>
+									</Field>
+									{gemini?.source === "macos_keychain" && (
+										<div>
+											<Button variant="danger" onClick={remove} disabled={busy}>
+												Remove stored key
+											</Button>
+										</div>
+									)}
+								</>
+							) : (
+								<Notice tone="info" action={checkAgain}>
+									{gemini?.source === "environment" ? (
+										<>This computer has a GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, and CRATOR uses that key. To use the key file instead, remove the variable and restart CRATOR.</>
+									) : gemini?.source === "windows_credential" ? (
+										<>The key is stored in Windows Credential Manager.</>
+									) : (
+										<>
+											CRATOR reads the key from this file each time it reads handwriting:
+											<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{keyFile}</code>
+											To change the key, replace it in the file; to stop using AI, remove it. There is no need to restart.
+										</>
+									)}
+								</Notice>
+							)}
+							{platform !== "macos" && gemini?.source === "windows_credential" && (
+								<div>
+									<Button variant="danger" onClick={remove} disabled={busy}>
+										Remove stored key
+									</Button>
+								</div>
+							)}
+							<p className="xsmall muted">
+								Key from: {SOURCE_TEXT[gemini?.source ?? "none"] ?? gemini?.source}. Only the handwriting boxes of each sheet are sent to AI, never the whole page. Bubbles, barcodes and ICR boxes are always read on this computer.
+							</p>
+						</div>
+					) : (
+						<div className="col gap-4">
+							<p className="small secondary-text text-pretty">
+								Handwriting is read offline on this computer. Add an AI key to read handwriting with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's handwriting boxes are then sent to Google Gemini.
+							</p>
+							{platform === "macos" ? (
+								<Field label="Add key" help="A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key.">
 									<div className="row">
-										<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
+										<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a Google Gemini API key" aria-label="Google Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
 										<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < 16}>
 											Save
 										</Button>
 									</div>
 								</Field>
-								{gemini?.configured && gemini.source === "macos_keychain" && (
-									<div>
-										<Button variant="danger" onClick={remove} disabled={busy}>
-											Remove stored key
-										</Button>
-									</div>
-								)}
-							</>
-						) : (
-							<Notice tone="info">
-								On Windows, CRATOR reads the key from this file each time it reads handwriting:
-								<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{gemini?.configPath ?? "gemini_config.json in the CRATOR_Files folder"}</code>
-								To change the key, replace the file; there is no need to restart. (If this computer has a GEMINI_API_KEY setting, that key is used instead.)
-							</Notice>
-						)}
-						<p className="xsmall muted">Only the handwriting zones of each sheet are sent to Gemini, never the whole page. Bubble reading, barcodes and boxed-digit ICR always run offline.</p>
-					</div>
+							) : (
+								<Notice tone="info" action={checkAgain}>
+									To add a Google Gemini API key, save it in this file:
+									<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{keyFile}</code>
+									as <code className="mono">{'{"gemini_api_key": "your-key"}'}</code>. CRATOR reads the file each time it reads handwriting; there is no need to restart.
+								</Notice>
+							)}
+							<p className="xsmall muted">Only the handwriting boxes of each sheet are sent, never the whole page. Google may charge the key's account for each request (one per sheet with handwriting).</p>
+						</div>
+					)}
 				</Panel>
 
 				<Panel title="Templates">

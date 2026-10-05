@@ -2,9 +2,6 @@
 
  CRATOR
 
- Author: Udayraj Deshmukh
- Github: https://github.com/Udayraj123
-
 """
 import cv2
 import numpy as np

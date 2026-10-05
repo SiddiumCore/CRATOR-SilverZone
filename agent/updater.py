@@ -344,7 +344,7 @@ class UpdateManager:
                 "In-app updates are not available for this CRATOR platform build"
             )
         if self._active_work():
-            raise UpdateError("Finish or stop all OMR, Gemini, and JPG work before checking for updates")
+            raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before checking for updates")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         with self._status_lock:
@@ -401,7 +401,7 @@ class UpdateManager:
         if not self._packaged:
             raise UpdateError("In-app installation is available only in the packaged CRATOR application")
         if self._active_work():
-            raise UpdateError("Finish or stop all OMR, Gemini, and JPG work before installing an update")
+            raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before installing an update")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         staging: Path | None = None
@@ -526,7 +526,7 @@ class MacUpdateManager(UpdateManager):
 
     def check(self) -> dict[str, Any]:
         if self._active_work():
-            raise UpdateError("Finish or stop all OMR, Gemini, and JPG work before checking for updates")
+            raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before checking for updates")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         with self._status_lock:
@@ -579,7 +579,7 @@ class MacUpdateManager(UpdateManager):
         if not self._packaged:
             raise UpdateError("Update download is available only in the packaged CRATOR application")
         if self._active_work():
-            raise UpdateError("Finish or stop all OMR, Gemini, and JPG work before downloading an update")
+            raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before downloading an update")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         destination: Path | None = None

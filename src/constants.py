@@ -2,9 +2,6 @@
 
  CRATOR
 
- Author: Udayraj Deshmukh
- Github: https://github.com/Udayraj123
-
 """
 from dotmap import DotMap
 

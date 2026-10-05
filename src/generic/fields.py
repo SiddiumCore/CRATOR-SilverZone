@@ -46,6 +46,11 @@ Zone (a rectangle read by a non-bubble reader)::
      "locked": true,                      # optional: the editor keeps it in place
      # icr, handwriting: "flagUnclear": false   (optional: read, but do not flag unclear text)
      # icr:          "boxes": 10, "charset": "digits" | "letters" | "alnum"
+     #               "format": "full" | "date-dmy" | "date-mdy" | "date-ymd"   (optional;
+     #               absent = any value. "full": every box must be filled, e.g. a
+     #               mobile number. date-*: a calendar date in that order, digits in
+     #               8 boxes (4-digit year) or 6 (2-digit year), otherwise not
+     #               checked; see src/generic/icr.py)
      # handwriting:  "engine": "gemini" | "local",
      #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
      #               local only: "charset": "text" | "name" | "digits" | "email" | "alnum"
@@ -84,6 +89,7 @@ BUBBLE_KINDS = (
 ZONE_KINDS = ("barcode", "qr", "icr", "handwriting", "image")
 ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
+ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd")
 HANDWRITING_ENGINES = ("gemini", "local")
 LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
 # How far (fraction of the page size) a zone may extend beyond the marker frame
@@ -353,6 +359,18 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
         if charset not in ICR_CHARSETS:
             raise TemplateModelError(f"Zone '{zone['name']}' charset must be one of {ICR_CHARSETS}")
         zone["charset"] = charset
+        # The expected value, checked after reading. Stored only when set
+        # (absent = any value), so older templates and readers are unaffected.
+        # A date needs digits in 8 or 6 boxes; with other boxes the reader skips
+        # the date check (the editor says so) rather than refusing the template
+        # while the author is still adjusting the boxes.
+        value_format = zone.get("format")
+        if value_format in (None, "", "any"):
+            zone.pop("format", None)
+        elif value_format not in ICR_FORMATS:
+            raise TemplateModelError(f"Zone '{zone['name']}' format must be one of {ICR_FORMATS}")
+    else:
+        zone.pop("format", None)
     if kind == "handwriting":
         engine = zone.get("engine", "gemini")
         if engine not in HANDWRITING_ENGINES:
@@ -377,11 +395,11 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
         if engine == "local":
             zone["charset"] = _text_charset(zone.get("charset", "text"), f"Zone '{zone['name']}'")
             # The offline reader returns the text of one box; it cannot split a
-            # box into several values the way Gemini does.
+            # box into several values the way the AI reader (Gemini) does.
             if len(cleaned) > 1 and any("rect" not in item for item in cleaned):
                 raise TemplateModelError(
                     f"Zone '{zone['name']}' is read offline, which reads one value per box: "
-                    "draw one zone per value, or read this zone with Gemini"
+                    "draw one zone per value, or read this zone with AI"
                 )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")

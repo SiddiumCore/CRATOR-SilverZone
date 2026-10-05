@@ -8,6 +8,7 @@ import { KeyTab } from "../evaluate/KeyTab";
 import { MarkingTab } from "../evaluate/MarkingTab";
 import { ResultsTab, type OutputFolder, type OutputOptions, type StudentFilter, type StudentsView, type StudentsViewLink } from "../evaluate/ResultsTab";
 import { DEFAULT_OUTPUTS } from "../evaluate/defaults";
+import { KeepEndName } from "../components/KeepEndName";
 import { GuideLink } from "../guide/GuideLink";
 import { answeredCount, maxMarks, num, setNames, settledCount } from "../evaluate/model";
 import { navigate, type Route } from "../lib/router";
@@ -108,7 +109,9 @@ function EvaluatePicker() {
 									<ChartBar size={18} />
 								</span>
 								<span className="col" style={{ gap: 2, minWidth: 0 }}>
-									<strong className="truncate">{run.name}</strong>
+									<strong className="truncate-host">
+										<KeepEndName name={run.name} />
+									</strong>
 									<span className="small muted truncate">{run.template}</span>
 									<span className="xsmall muted">
 										{formatNumber(run.counts?.total)} sheets · {formatDate(run.created)}
@@ -322,7 +325,7 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 		setTab("results");
 		let started: Job;
 		try {
-			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports, outputDir });
+			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports, checkedSheets: outputs.checkedSheets, outputDir });
 		} catch (error) {
 			toast("error", "Grading could not start", errorMessage(error));
 			return;
@@ -385,7 +388,9 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 					<IconButton label="All batches" onClick={leave}>
 						<CaretLeft size={16} />
 					</IconButton>
-					<h1 className="truncate">{context.name}</h1>
+					<h1 className="topbar-name">
+						<KeepEndName name={context.name} />
+					</h1>
 					<span className="crumb">
 						{context.templateName} · {formatNumber(context.sheets ?? 0)} sheets
 					</span>

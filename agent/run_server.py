@@ -82,6 +82,11 @@ def setup_environment() -> Path:
 def main() -> None:
 	if len(sys.argv) == 3 and sys.argv[1] == "--apply-update":
 		raise SystemExit(apply_staged_update(Path(sys.argv[2])))
+	if len(sys.argv) >= 2 and sys.argv[1] == "--self-test":
+		# Release smoke test: everything a frozen build can be missing (src/utils/self_test.py)
+		from src.utils.self_test import main as self_test
+
+		raise SystemExit(self_test("agent", sys.argv[2:]))
 	exe_dir = setup_environment()
 	resource_override = os.environ.get("CRATOR_RESOURCE_ROOT", "").strip()
 	resource_root = (

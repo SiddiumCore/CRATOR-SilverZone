@@ -1,0 +1,61 @@
+"""Results folder names for "New dated folder for each run" (Process screen > Save results to).
+
+Each run then writes to ``<chosen or default results folder>/<scans folder name> YYYY-MM-DD HH.MM``,
+so earlier results are never replaced. Names are safe on Windows (no ``<>:"/\\|?*``,
+no trailing dot or space) and unique: a second run in the same minute gets " (2)".
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+MAX_NAME = 80  # characters kept from the scans folder name (Windows paths stay short)
+
+
+def safe_folder_name(name: str, fallback: str = "Run") -> str:
+    """A folder name Windows accepts, from any text (``fallback`` when nothing is left)."""
+    text = _UNSAFE.sub("_", str(name or ""))
+    text = " ".join(text.split())[:MAX_NAME]
+    text = text.rstrip(" .")
+    return text or fallback
+
+
+def dated_folder_name(input_name: str, when: Optional[datetime] = None) -> str:
+    """``"<scans folder name> YYYY-MM-DD HH.MM"`` (local time)."""
+    stamp = (when or datetime.now()).strftime("%Y-%m-%d %H.%M")
+    return f"{safe_folder_name(input_name)} {stamp}"
+
+
+def _candidates(base: Path, name: str):
+    yield base / name
+    for index in range(2, 1000):
+        yield base / f"{name} ({index})"
+
+
+def dated_run_folder(base: Path, input_name: str, when: Optional[datetime] = None) -> Path:
+    """A results folder inside ``base`` that does not exist yet, named after the scans folder and the time."""
+    base = Path(base)
+    name = dated_folder_name(input_name, when)
+    for candidate in _candidates(base, name):
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"Too many results folders named '{name}' in {base}")
+
+
+def create_dated_run_folder(base: Path, input_name: str, when: Optional[datetime] = None) -> Path:
+    """Make and return the folder ``dated_run_folder`` names, atomically: two runs started in
+    the same minute (two windows) never share a folder; the second gets " (2)"."""
+    base = Path(base)
+    name = dated_folder_name(input_name, when)
+    for candidate in _candidates(base, name):
+        try:
+            candidate.mkdir(parents=True, exist_ok=False)
+            return candidate
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"Too many results folders named '{name}' in {base}")

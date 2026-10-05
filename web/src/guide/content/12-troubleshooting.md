@@ -63,17 +63,22 @@ On the Evaluate screen the set column is then `Paper_Type` and the sets are offe
 This is verified by an automated test that reads a real sample sheet both ways: read down the columns and joined, it gives `BB` with no flag; read across the rows, it is flagged as *Multiple marks*.
 
 ### Many sheets are under Unclear handwriting {#troubleshooting-unclear-handwriting}
-<!-- keywords: unclear handwriting, handwriting flagged, icr, names flagged, too many unclear, offline reader, gemini uncertain -->
+<!-- keywords: unclear handwriting, handwriting flagged, icr, names flagged, too many unclear, offline reader, ai uncertain -->
 
-**What it means.** A handwriting box (read by Gemini or by the offline reader) or an ICR box was read, but the reader was not sure of some of the letters or digits. The value is filled in; the flag asks you to check it against the scan.
+**What it means.** A handwriting box (read offline or with AI) or an ICR box was read, but the reader was not sure of some of the letters or digits. The value is filled in; the flag asks you to check it against the scan.
 
 - **Offline reader**: a value is flagged when the reader is less than 90% sure of at least one letter or digit, or when the box has writing but nothing could be read.
-- **Gemini**: a value is flagged when Gemini reports that box as hard to read.
-- **ICR boxes**: a value is flagged when the reader is less than 90% sure of at least one character.
+- **AI**: a value is flagged when the AI reader reports that box as hard to read.
+- **ICR boxes**: a value is flagged when the reader is less than 90% sure of at least one character. The reason names the box and the other likely reading, for example *box 7 is 7 or 1*, so you only need to look at that box. In a zone whose **Expected value** is a date, a 1 is accepted from 60% (see below).
+
+**ICR dates and mobile numbers.** On a real batch of 1,289 sheets, digits the reader was 85-90% sure of were wrong about 1 time in 15, so a flagged ICR value is worth a glance even when it looks right at first sight. Two things reduce the flags without letting more wrong values through:
+
+- Set the zone's **Expected value** in the template (see [Expected value](guide:drawer-zone-icr)). For a date, CRATOR then checks that the date exists and flags impossible dates precisely (*Not a valid date: month 17*); because of that check, a 1 the reader hesitates over (handwritten 1s vary a lot) is accepted. On that batch the date of examination went from 945 flagged sheets to 772, and correct dates that were flagged anyway from 63% to 45%, with no more wrong dates slipping through. For a mobile number choose **Every box filled**: a number with a missing digit is then flagged as *9 of 10 boxes filled*.
+- Since this version CRATOR also finds the printed boxes of a date row reliably (boxes a few pixels apart, dashes between the groups). On that batch 59 more dates were read exactly right. Process the batch again to apply it.
 
 **Recent improvement.** The offline reader no longer flags a name or free-text value only because of the gap between words, or a dot, apostrophe, comma or hyphen (as in *R. K. D'Souza-Rao*). Only unsure letters or digits flag it now. On a batch of 1,289 sheets this took the flagged names from 88 down to 29, and those 29 were real problems (misreads, shifted or crossed-out names).
 
-**To apply it to a batch read before the improvement:** open the batch in Results and choose **Read handwriting again…** in the **⋯** (*More actions*) menu of the top bar. It reads every sheet again with the template saved with the batch. Offline boxes cost nothing; boxes read with Gemini are sent again, which means paid requests again. Your typed corrections are kept.
+**To apply it to a batch read before the improvement:** open the batch in Results and choose **Read handwriting again offline…** in the **⋯** (*More actions*) menu of the top bar. It reads every sheet again on this computer, with the template saved with the batch, at no cost. Your typed corrections are kept. (**Read handwriting again with AI…** would send a paid request for every sheet.)
 
 **To work through the flags quickly:** click the **Unclear handwriting** chip. Each sheet opens zoomed to its handwriting box; type the right text if needed, press [[Enter]], or press [[V]] if the reading is right (click the scan or the table first: in the value box [[V]] types a letter).
 
@@ -118,6 +123,8 @@ Incomplete values (with `?`) and values with a double mark (`*`) are not compare
 
 In a roll number, date or numeric answer grid, a column inside the value has no mark, so the value is shown with `?` in that place (`12?45`). A `*` means that column has two marks. Leading and trailing empty columns are simply left out. Look at the scan, type the full value and press [[Enter]].
 
+ICR boxes are listed here too: an empty box between written ones (*box 4 empty*, shown as `?`), or, when the zone's **Expected value** is **Every box filled**, a row with fewer filled boxes than boxes (*9 of 10 boxes filled*). A date zone with an empty box is listed under **Invalid dates** instead.
+
 ### Required blanks {#troubleshooting-required-blank}
 <!-- keywords: required blank, left blank, empty field, flag when left blank -->
 
@@ -127,6 +134,13 @@ The field (or ICR box) is set to **Flag when left blank** in the template and no
 <!-- keywords: invalid value, wrong format, does not match the expected format, pattern, regular expression -->
 
 The reason reads *Doesn't match the expected format* (*Wrong format* in the Status column, *Invalid value* in the result files). The field has an **Expected format (optional)** in the template (for example `^\d{8}$` for an 8-digit roll number) and the value read does not match it. These sheets are listed under the **Wrong format** chip (and under **Needs attention**). Correct the value, or fix the expected format in the template if it is wrong.
+
+### Invalid dates (not a valid date) {#troubleshooting-invalid-date}
+<!-- keywords: invalid date, not a valid date, month 13, day 31, year in the future, 2075, date boxes, icr date -->
+
+An ICR zone whose **Expected value** is a date (see [Expected value](guide:drawer-zone-icr)) holds something that is not a real date. The reason says what is wrong: *month 17*, *day 31 in April*, *29 February 2023 is not in a leap year*, *year 2075 is in the future* (a year after next year), *year 1899 is before 1900*, or *box 3 empty*. Usually one digit was misread (a 1 read as a 7 turns month 11 into 17) or the student skipped a box. Look at the boxes on the scan and type the date; if the student really wrote that date, verify the sheet.
+
+If every sheet is flagged, check the order: a date written DD MM YYYY needs **Date: day, month, year**, one written MM DD YYYY needs **Date: month, day, year**.
 
 ## Scans and alignment {#troubleshooting-scans}
 <!-- keywords: scans, scanning, alignment, markers, image problems -->
@@ -261,27 +275,31 @@ The Access file needs Microsoft Access or the free Microsoft Access Database Eng
 When the reason is *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.*, the `.accdb` file in the results folder is open in Access (or read-only). The same message appears on the finished panel, after **Save result files** and after reading handwriting in Results; the CSV and Excel files are still updated, and on the Results screen the message also says when the Access file in the folder is the older one. Close the database (or make the file writable) and click **Save result files**.
 
 ## Handwriting {#troubleshooting-handwriting}
-<!-- keywords: handwriting, gemini, offline reader, names, contact details -->
+<!-- keywords: handwriting, ai, offline reader, names, contact details -->
 
 ### The handwriting columns are blank {#troubleshooting-handwriting-blank}
 <!-- keywords: handwriting blank, names empty, mobile empty, contact columns empty, stop handwriting only, continue reading handwriting -->
 
-Reading handwriting is optional while processing, and the switch on the Process screen is off unless you turn it on. Open the batch in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
+If the batch was processed with **Handwriting** set to **Off**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch offline without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
+
+If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline** leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or draw one zone per value in the template, so the offline reader can read them.
 
 If only some sheets are blank, their reading failed (the finished panel says *Handwriting could not be read on N sheet(s)*). Click **Retry handwriting (n)** in Results. If a reading stopped part-way, the button is **Continue reading handwriting (n left)**: it reads only the sheets not read yet.
 
-If you clicked **Stop handwriting only** during processing (or the handwriting process ended early), the sheets read before the stop keep their handwriting and the rest are blank. The finished panel says *Handwriting reading stopped after N sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest.* Click **Continue reading handwriting (n left)** in Results: the sheets already read are not read again, so Gemini boxes are not paid for twice. When the stop came before any sheet was read, the panel says *Handwriting reading did not finish; its columns were left blank.* and Results offers **Read handwriting**.
+If you clicked **Stop handwriting only** during processing (or the handwriting process ended early), the sheets read before the stop keep their handwriting and the rest are blank. The finished panel says *Handwriting reading stopped after N sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest.* Click **Continue reading handwriting (n left)** in Results: the sheets already read are not read again, so with AI they are not paid for twice. When the stop came before any sheet was read, the panel says *Handwriting reading did not finish; its columns were left blank.* and Results offers **Read handwriting**.
 
 ### Read handwriting fails or is not offered {#troubleshooting-handwriting-fails}
-<!-- keywords: read handwriting error, no gemini key, input folder not available, no handwriting zones -->
+<!-- keywords: read handwriting error, no ai key, input folder not available, no handwriting zones, read with ai not offered -->
 
 | Message | What to do |
 |---|---|
-| *No Gemini API key is configured.* | Add a key (see [Gemini handwriting](guide:settings-gemini)), or read the boxes offline instead. |
+| *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch is read with AI (it was processed with **AI**, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
+| *No handwriting box of this run can be read offline: each holds several values, which only AI can read.* | Read it with AI (**Read with AI**, once AI is set up), or type the values while reviewing. |
 | *The offline handwriting reader is not installed (onnxruntime).* | Parts of CRATOR are missing: reinstall CRATOR. |
 | *The original input folder is no longer available: ...* | Put the scans back where they were processed from. |
 | *This run's template has no handwriting zones.* | The batch's template had no handwriting boxes when it was processed. Add them to the template and process the batch again. |
 | *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* | Open that log file for the cause. |
+| **Read with AI** is not shown | It appears only for a batch read offline whose template has a box that holds several values, and only once AI is set up (otherwise the line offers **Set up AI in Settings**). To read every box with AI anyway, use **Read handwriting again with AI…** in the **⋯** menu. |
 | *The template saved with this run could not be read.* | The `.crator\template` folder is damaged or missing; copy the whole results folder back from a backup. |
 
 While a reading of the batch is still running (it continues if you leave Results), the top bar shows its progress (for example *Reading 640/1,289*) and **Stop reading** instead of the button, also after you come back to the batch. Wait for it to finish, or stop it and continue later.
@@ -320,11 +338,11 @@ Sheets with the status **Error** (markers not found, image unreadable) have no a
 ### Processing is slow {#troubleshooting-slow}
 <!-- keywords: slow processing, speed up, faster, workers, sheets per minute, takes long -->
 
-- **Workers**: on the Process screen (and in **Settings > Processing defaults**), **Workers** sets how many sheets are read at once, up to what your computer allows. The default is chosen for your computer; more is faster as long as the computer stays responsive. See [Workers](guide:process-workers).
+- **Processing performance**: on the Process screen (and in **Settings > Processing defaults**), **Balanced** uses the number of workers chosen for your computer, **Maximum** every worker it can run (fastest when nothing else runs), and **Custom** a number of your own. See [Processing performance](guide:process-workers).
 - **Close other heavy programs** while a large batch runs.
 - **Copy the scans to this computer** first. Reading thousands of files from a network share or a slow USB stick can be the slowest part.
 - **Shrink very large scans**: big TIFF files take longer to open. **Tools > Compress scans to JPG** makes compact copies, keeping the folder structure (see [Compress scans to JPG](guide:tools-compress)).
-- **Handwriting**: Gemini boxes run in their own process beside bubble reading, and the run finishes only when they are done. Offline boxes use a few reader processes, so slightly fewer workers are recommended. For the fastest answers, process with handwriting off and use **Read handwriting** in Results later. During a run, **Stop handwriting only** stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
+- **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read offline, it uses a few reader processes, so **Balanced** uses slightly fewer workers; read with AI, it waits on the internet. For the fastest answers, process with **Handwriting** set to **Off** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
 - **Test on samples** shows *About N ms per sheet on one thread*, a quick way to compare templates.
 
 The Process screen shows the live speed (**Sheets / min**), **Time left** and **Elapsed**. The first seconds of a large batch are slower while the worker processes start.
@@ -345,14 +363,14 @@ If the agent was not running when the page was first opened, or after **Exit CRA
 One screen failed while the rest of CRATOR still works. *Your files and saved work are safe.* Click **Reload**, or pick another screen in the sidebar. If it happens again in the same place, note what you clicked and the message shown, and report it.
 
 ### "Processing could not start" and other start messages {#troubleshooting-start-errors}
-<!-- keywords: processing could not start, gemini key needed, start error, template problem -->
+<!-- keywords: processing could not start, ai key needed, start error, template problem -->
 
 | Message | What to do |
 |---|---|
-| *This template reads handwriting with Gemini, which needs a Gemini API key in gemini_config.json (Settings shows where). Add it there, or turn handwriting off.* (Windows), *This template reads handwriting with Gemini, which needs a Gemini API key. Add it in Settings, or turn handwriting off.* (Mac), or *Handwriting reading with Gemini is on, but no Gemini API key is configured.* | Add the key (see [Gemini handwriting](guide:settings-gemini)), or turn **Read handwriting** off and read it later from Results. |
-| *This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.* | Turn handwriting off, or reinstall CRATOR. |
+| *Reading handwriting with AI needs an AI key, and none is set up on this computer. Set up AI in Settings, or read handwriting offline.* | **Handwriting** is **AI**, but the key was removed after the screen was opened. Choose **Offline** on the Process screen, or set up AI again (see [Set up AI (optional)](guide:settings-gemini)). |
+| *This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.* | Choose **Off** for **Handwriting**, or reinstall CRATOR. |
 | *Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.* | Choose a results folder outside the scans folder. |
-| *The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).* | Choose a folder with a shorter path, for example `D:\Results\Exam`. |
+| *The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).* (with **New dated folder for each run**: *… once the new dated folder is added …*, giving the length your folder may have) | Choose a folder with a shorter path, for example `D:\Results\Exam`. |
 | *No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.* | See ["No sheet images were found"](guide:troubleshooting-no-images). |
 | *This template has no fields or zones yet. Add them in the Templates screen first.* | Finish the template first. |
 | *Processing was stopped. Start again to process the folder from the beginning.* | A stopped run does not continue where it left off; the previous results in the folder are untouched. |

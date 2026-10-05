@@ -1,4 +1,4 @@
-import { ApiError, BASE, getJson, sendForm, sendJson } from "./http";
+import { ApiError, BASE, getJson, sendForm, sendJson, url } from "./http";
 import type { Job } from "./platform";
 
 export type Marks = { correct: number; wrong: number; blank: number; multi: "wrong" | "blank" };
@@ -205,11 +205,36 @@ const enc = encodeURIComponent;
  */
 export const studentReviewHref = (dir: string, file: string, column?: string, back?: { href: string; label: string }) =>
 	`#/results?dir=${enc(dir)}&q=${enc(file)}${column ? `&col=${enc(column)}` : ""}${back ? `&back=${enc(back.href)}&backLabel=${enc(back.label)}` : ""}`;
-/** `outputDir`: the folder for the Excel/CSV/PDF files (null = the results folder). */
-export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean; outputDir: string | null }) =>
+/**
+ * `outputDir`: the folder for the Excel/CSV/PDF files (null = the results folder).
+ * `checkedSheets`: also write one checked image per student (`<folder> Checked sheets`).
+ */
+export const runEvaluation = (dir: string, config: EvalConfig, opts: { formats: string[]; report: boolean; studentReports: boolean; checkedSheets: boolean; outputDir: string | null }) =>
 	sendJson<Job>("/api/eval/run", { dir, config, ...opts });
-/** Open a file written by the last grading, or the folder it is in (only recorded paths). */
-export const openEvalOutput = (dir: string, which: "xlsx" | "csv" | "pdf" | "studentPdf" | "folder") => sendJson<{ ok: boolean; path: string }>("/api/eval/open", { dir, which });
+/** Open a file written by the last grading, the checked-sheets folder, or the folder the files are in (only recorded paths). */
+export const openEvalOutput = (dir: string, which: "xlsx" | "csv" | "pdf" | "studentPdf" | "checked" | "folder") => sendJson<{ ok: boolean; path: string }>("/api/eval/open", { dir, which });
+/**
+ * One student's checked sheet, drawn by the agent from the last grading (works
+ * whether or not grading wrote the folder). `version` changes when the student
+ * is graded again; `download` asks for a file to save.
+ */
+export const checkedSheetUrl = (dir: string, index: number, version: string, download = false) =>
+	url("/api/eval/checked-sheet", { dir, index, v: version || undefined, download: download ? 1 : undefined });
+/** The checked sheet as an image file, with the agent's reason when it cannot be drawn. */
+export async function fetchCheckedSheet(dir: string, index: number, version: string, signal?: AbortSignal): Promise<Blob> {
+	const response = await fetch(checkedSheetUrl(dir, index, version), { signal });
+	if (!response.ok) {
+		let detail = `The checked sheet could not be drawn (${response.status})`;
+		try {
+			const body = await response.json();
+			if (body && typeof body.detail === "string") detail = body.detail;
+		} catch {
+			/* non-JSON error body */
+		}
+		throw new ApiError(detail, response.status);
+	}
+	return response.blob();
+}
 export const evalResult = (dir: string) => getJson<EvalResult>("/api/eval/result", { dir });
 export const evalRunningJob = (dir: string) => getJson<{ job: Job | null }>("/api/eval/job", { dir });
 export const evalStudents = (dir: string, params: { offset?: number; limit?: number; q?: string; filter?: string; sort?: string } = {}) =>

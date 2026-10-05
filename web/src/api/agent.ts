@@ -8,7 +8,41 @@ export async function createSession(): Promise<string> {
 	return j.sessionId as string;
 }
 
-export async function startRun(sessionId: string, opts: { templateId?: string; outputFormats?: string[]; setLayout?: boolean; inputDirName?: string; outputDirName?: string; inputDirPath?: string; outputDirPath?: string; numThreads?: number; extractContactInfo?: boolean; contactInfoOnly?: boolean; infoThreads?: number; reserveForJpg?: boolean }): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string }> {
+/** How a run reads handwriting (Process screen): offline on this computer, with AI, or not at all. */
+export type HandwritingChoice = "local" | "ai" | "off";
+
+/** Which reader ran for a run and what it left blank (run summary and status; src/generic/handwriting_plan.py). */
+export type HandwritingRecord = {
+	/** "template": an API caller that did not choose (each zone's own engine). */
+	choice: HandwritingChoice | "template";
+	offline: string[];
+	ai: string[];
+	/** Boxes left blank: several values in one box, which only AI can read. */
+	skipped: Array<{ name: string; values: string[] }>;
+};
+
+export async function startRun(
+	sessionId: string,
+	opts: {
+		templateId?: string;
+		outputFormats?: string[];
+		setLayout?: boolean;
+		inputDirName?: string;
+		outputDirName?: string;
+		inputDirPath?: string;
+		outputDirPath?: string;
+		numThreads?: number;
+		/** Older agents only understand this: read every handwriting zone with the template's engines. */
+		extractContactInfo?: boolean;
+		contactInfoOnly?: boolean;
+		infoThreads?: number;
+		reserveForJpg?: boolean;
+		/** The run's handwriting choice (wins over extractContactInfo on agents that know it). */
+		handwritingEngine?: HandwritingChoice;
+		/** Write into "<output>/<scans folder> YYYY-MM-DD HH.MM" instead of replacing the output folder's results. */
+		newFolderPerRun?: boolean;
+	},
+): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord }> {
 	const fd = new FormData();
 	if (opts.templateId) fd.append("templateId", opts.templateId);
 	if (opts.outputFormats?.length) fd.append("outputFormats", opts.outputFormats.join(","));
@@ -22,6 +56,8 @@ export async function startRun(sessionId: string, opts: { templateId?: string; o
 	if (opts.contactInfoOnly) fd.append("contactInfoOnly", "true");
 	if (opts.infoThreads) fd.append("infoThreads", Math.max(1, Math.min(16, opts.infoThreads)).toString());
 	if (opts.reserveForJpg) fd.append("reserveForJpg", "true");
+	if (opts.handwritingEngine) fd.append("handwritingEngine", opts.handwritingEngine);
+	if (opts.newFolderPerRun) fd.append("newFolderPerRun", "true");
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -55,6 +91,7 @@ export type Status = {
 	seconds?: number;
 	workers?: { processes: number; threadsPerProcess: number };
 	numThreads?: number;
+	handwriting?: HandwritingRecord;
 };
 export type CompressStatus = { state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped"; inputPath?: string; outputPath?: string; progress: RunProgress; messages: string[]; errors: string[] };
 export type RecentLogs = { lines: string[]; limit: number };
@@ -184,6 +221,8 @@ export type SystemCapabilities = {
 	recommended_omr_threads: number;
 	jpg_max_workers: number;
 	offline_handwriting_reserve?: number;
+	/** What the run endpoint understands beyond the original contract ("handwritingEngine", "newFolderPerRun"); missing on older agents. */
+	features?: string[];
 };
 export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false, offlineHandwriting = false): Promise<SystemCapabilities> {
 	const query = new URLSearchParams({ geminiEnabled: String(geminiEnabled), jpgEnabled: String(jpgEnabled), offlineHandwriting: String(offlineHandwriting) });
@@ -202,7 +241,7 @@ export type GeminiSettings = {
 
 export async function getGeminiSettings(): Promise<GeminiSettings> {
 	const r = await fetch(`${BASE}/gemini/settings`);
-	if (!r.ok) throw new Error("Failed to read Gemini settings");
+	if (!r.ok) throw new Error("Failed to read the AI settings");
 	return r.json();
 }
 
@@ -320,7 +359,7 @@ export async function stopContactRun(sessionId: string): Promise<Status> {
 	const r = await fetch(`${BASE}/session/${sessionId}/contact/stop`, { method: "POST" });
 	if (!r.ok) {
 		const j = await r.json().catch(() => null);
-		throw new Error(j?.detail || "Failed to stop Gemini extraction");
+		throw new Error(j?.detail || "Failed to stop handwriting reading");
 	}
 	return r.json();
 }

@@ -1,0 +1,103 @@
+---
+type: decision
+status: accepted
+platforms: [shared]
+last_verified: 2026-10-05
+tags: [crator, decision/adr, handwriting, ui]
+---
+
+# ADR-023 — Offline-first handwriting, AI optional
+
+- Status: accepted
+- Date: 2026-10-05
+- Platforms: shared (Mac checks in [[mac_updates]] CHG-20261005-04)
+
+## Context
+
+The owner found the Process screen's "Read handwriting" slider confusing and
+asked for: offline reading as the default, applied only when the template
+supports it; a clear choice between offline and AI; and "Gemini" removed from
+the UI ("AI" instead), with the Gemini models and set-up steps shown only once a
+user configures a key ("till then local it is"). Each template zone carried its
+own engine (`"gemini"` or `"local"`), so a template set to AI silently made AI
+the path for every run.
+
+## Decision
+
+- **One choice per run, never a template edit:** Process screen **Handwriting:
+  Offline | AI | Off**, shown only for templates with handwriting boxes; Offline
+  is the default; AI is offered only when a key exists. `POST /session/{id}/run`
+  takes `handwritingEngine` (`local` / `ai` / `off`); the worker gets
+  `main.py --handwritingOnly --hwEngine template|local|gemini`.
+- **Mapping** in `src/generic/handwriting_plan.py` (standard library only):
+  `local` reads offline zones and AI zones that hold one value (as text); AI zones
+  that hold several values in one box (the Silverzone contact band) cannot be
+  split offline and are skipped, and the screen says so before and after the run;
+  `gemini` reads every zone with AI (an offline zone becomes one image covering its
+  value boxes, its text kinds become hints); `template` is each zone's own engine
+  (old runs, and API callers that do not send the choice).
+- **Recorded:** `run.json` gains `handwriting: {choice, offline, ai, skipped}`.
+  A reading started from Results follows it: AI only after an AI run or when
+  chosen explicitly (`engine`), offline after an Offline or Off run, template
+  engines for runs made before this change. Nothing falls back to AI on its own.
+  A reader chosen in Results becomes the batch's reader only if it read at least
+  one sheet; values only AI read are carried into later offline readings, so
+  switching readers never loses paid values.
+- **Results:** a line names boxes only AI can read, with **Read with AI**
+  (confirmation with the box, sheet and request counts) or a **Set up AI in
+  Settings** link; the ⋯ menu has **Read handwriting again offline…** / **with
+  AI…**.
+- **Editors:** the designer and the drawer offer "Offline (on this computer)" /
+  "AI (most accurate)"; AI is unavailable ("Set up AI in Settings first.") until a
+  key exists; new zones start on Offline.
+- **Test on samples** follows the Process choice (Offline when nothing is sent);
+  with AI, one request per sample sheet, said before Run test, and the answers
+  are reused while calibrating (cache keyed on the sheet file, its alignment and
+  the zones before the calibration offset).
+- **Wording:** "Gemini" appears only in Settings → **AI handwriting (optional)**
+  once a key exists (provider and model, requests at once, how to change or remove
+  the key) and in the guide's **Set up AI (optional)** section. Internal names
+  (`gemini_config.json`, `engine: "gemini"`) are unchanged.
+- **Same round, same screen:** **Processing performance** Balanced (the
+  recommended worker count, default) / Maximum / Custom (the stepper appears only
+  for Custom); stored counts migrate (equal to the recommendation → Balanced,
+  else Custom). Template facts as chips, a live **Ready** checklist, arrows on
+  **Recent results**, and an optional **New dated folder for each run**
+  (`<results folder>/<scans folder> YYYY-MM-DD HH.MM`, created atomically, " (2)"
+  in the same minute; offered only when the agent lists the feature in
+  `/system/paths` `features`).
+
+## Alternatives considered
+
+- **Keep the per-zone engine as the only switch:** that is the confusion the owner
+  reported, and it needs a template edit to change a run.
+- **Fall back to AI when offline cannot read a zone:** a silent paid call; rejected.
+- **Carry the old "Read handwriting" setting over:** the owner asked for Offline
+  by default; templates that need AI (Silverzone contact band) need AI picked once.
+
+## Consequences and risks
+
+- An Offline run leaves boxes that hold several values blank, and says so.
+- The owner's Silverzone set-up needs AI chosen once on the Process screen.
+- A stored "AI" choice without a key shows and runs as Offline and returns when a
+  key is added again (the daily key-file rotation does not wipe it).
+- Test on samples with AI costs up to 12 requests per test (reused afterwards).
+
+## Invariants
+
+- No AI request without an explicit AI choice and a key.
+- The template is never edited by the run choice.
+
+## Validation
+
+`tests/test_handwriting_choice.py` (45, AI mocked), `tests/test_results_round3.py`,
+`tests/test_recent_logs.py`; packaged self-test `check_handwriting_plan` (both
+executables). Full suite 5 October 2026: 780 collected, 777 passed, 3 skipped.
+
+## Related code and notes
+
+`src/generic/handwriting_plan.py`, `src/generic/run_folders.py`,
+`src/generic/handwriting.py`, `src/generic/review.py`, `agent/api.py`,
+`agent/app.py`, `main.py`, `web/src/pages/ProcessPage.tsx`,
+`web/src/pages/ResultsPage.tsx`, `web/src/pages/SettingsPage.tsx`,
+`web/src/lib/handwriting.ts`, guide chapters 02, 03, 06, 10, 12.
