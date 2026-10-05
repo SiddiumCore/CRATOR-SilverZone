@@ -35,9 +35,9 @@ Read this file first when continuing the project. It contains the current design
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
 - `web/dist/` and `docs/` are byte-identical (89 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets `index-nSlV8UC_.js`,
-  `index-L-CqAwpg.css`, lazy `GuidePage-DepAjzbR.js` / `GuidePage-CsR06tiD.css`.
-  The packaged `CRATOR_Files/ui` is byte-identical to `web/dist`. The complete
+  `contact_info_extraction_plan.md`). Active assets (round 5, `43a7f11`) `index-Bt9seA-G.js`,
+  `index-ClKANzq5.css`, lazy `GuidePage-BQ0t5xRs.js` / `GuidePage-CsR06tiD.css`.
+  The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); round 5 is source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
 
@@ -181,7 +181,7 @@ Challenges, Generic UI and Output Challenges.
     same 16 legacy failures; `tsc` clean; guide check 14 chapters, 615 ids, 70 screenshots, no problems; speed on the
     owner's 1,289 EBSR scans 4,528 / 5,389 / 5,436 sheets/min with 8 / 18 / 24 workers (reference 4,456 / 5,290 /
     5,297), 5,171 with 24 and two ICR combs. Mac items CHG-20261005-01…04.
-- Owner review round 5 (6 October 2026, source only; the owner asked not to build the ZIP yet):
+- Owner review round 5 (6 October 2026; `6e6ad2e` source, `43a7f11` UI build; the owner asked not to build the ZIP yet):
   - **Editor zoom** (drawer and designer, `web/src/lib/zoom.ts`): Ctrl+wheel 10% per notch, anchored under the cursor;
     pinch follows the fingers; −/+ step a finer ladder (…, 75, 80, 90, 100, 110, 125, 150, …).
   - **Each handwriting box's own engine wins** (ADR-023 amendment): Process "Handwriting" is **As set in the template**
