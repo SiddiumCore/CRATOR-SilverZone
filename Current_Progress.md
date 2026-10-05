@@ -1,24 +1,27 @@
 # CRATOR current handoff
 
 Last updated: 5 October 2026  
-Canonical version: `1.2.0` (Windows candidate built and smoke-tested locally on 4 October 2026, not published); last published release `v1.1.2`  
-Source state: generic OMR platform, owner review rounds 2-3 and the Light marks setting, committed (`b758214` source, `a801d14` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
+Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
+Source state: generic OMR platform, owner review rounds 2-4 and the Light marks setting, committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
 
 ## Current release state
 
-- **v1.2.0 Windows candidate (4 October 2026), built and verified locally, not
-  published.** It contains the generic platform, owner review rounds 2 and 3, the
-  in-app Guide, the Light marks setting and the Windows throttling opt-out
-  (commits `b758214` source, `a801d14` UI build, `af8f04c` worker throttling fix).
-  - `dist/CRATOR.zip`: `305,519,812` bytes, SHA-256
-    `4EDE197933427E00D212C62B109F3EBC6C0F16F541DB2763A9D3236ED721B564`
-    (rebuilt from `af8f04c`; the first v1.2.0 build from `a801d14`, 305,514,010 bytes,
-    `5DA40BB7…160CD3E2`, lacked the throttling fix and was replaced, never published).
+- **v1.2.0 Windows candidate (rebuilt 5 October 2026), built and verified locally,
+  not published.** It contains the generic platform, owner review rounds 2, 3 and 4
+  (checked sheets, packaged self-test and the reportlab barcode fix, ICR review rule,
+  offline-first handwriting), the in-app Guide, the Light marks setting and the
+  Windows throttling opt-out (round 4: `f307b36` source, `2d3be16` UI build).
+  - `dist/CRATOR.zip`: `310,290,524` bytes, SHA-256
+    `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`.
+    Earlier v1.2.0 builds were replaced and never published: from `af8f04c`
+    (305,519,812 bytes, `4EDE1979…ED721B564`; it lacked six reportlab barcode modules,
+    the designer-layout failure the owner saw on another PC) and from `a801d14`
+    (305,514,010 bytes, `5DA40BB7…160CD3E2`, without the throttling fix).
   - Roots exactly `CRATOR.exe`, `CRATOR_Files/`, `update-manifest.json`
-    (117 entries). Validation record below.
+    (121 entries). Validation record below.
   - Not publishable yet: the GitHub contract needs `CRATOR-macOS-arm64.zip` for
     the same version, and the Mac side has not applied the generic-platform queue
     (`mac_updates.md`). The owner chose not to publish.
@@ -31,9 +34,9 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- `web/dist/` and `docs/` are byte-identical (85 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets `index-CBLyOfZL.js`,
-  `index-DawnzyCp.css`, lazy `GuidePage-CCtJRDzb.js` / `GuidePage-CsR06tiD.css`.
+- `web/dist/` and `docs/` are byte-identical (89 files; `docs/` also keeps
+  `contact_info_extraction_plan.md`). Active assets `index-nSlV8UC_.js`,
+  `index-L-CqAwpg.css`, lazy `GuidePage-DepAjzbR.js` / `GuidePage-CsR06tiD.css`.
   The packaged `CRATOR_Files/ui` is byte-identical to `web/dist`. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
@@ -144,12 +147,13 @@ Challenges, Generic UI and Output Challenges.
     undo step and runs no re-test; the test endpoint falls back to defaults for malformed saved values (was a 500);
     built-in preset thumbnails are rendered as printed, without the LOGO box; the guide notes Fn+F1 on a Mac and
     that single-bubble questions never use the light look; guide screenshots re-shot from the current demo data.
-- Owner review round 4 (5 October 2026, source only; not yet in a ZIP):
+- Owner review round 4 (5 October 2026; `f307b36` source, `2d3be16` UI build; in the rebuilt v1.2.0 ZIP):
   - **Checked sheets** (ADR-021): Evaluate option "Checked sheets (images)" writes one JPG per student, the
     straightened scan with a score header and the marking (green right, red wrong, blue the missed answer, dashed
     amber the answer of an unattempted question, badge and marks beside each question); the student dialog's Checked
-    sheet view draws any student on demand. Spawn pool in the grading child: about 5,900 images/min (300-dpi scans)
-    and 8,300/min (150 dpi) on 27 workers (`tools/bench_checked.py`). Badges are never placed nearer the next
+    sheet view draws any student on demand. Spawn pool in the grading child: about 6,900 images/min (300-dpi scans)
+    and 9,600/min (150 dpi) on 27 workers for the 50-question Quick test (`tools/bench_checked.py`), about 5,900 and
+    8,300 for the 100-question Standard exam. Badges are never placed nearer the next
     question's number than their own bubbles; tightly packed columns (EBSR) show boxes only.
   - **Designer layout error on another PC** ("No module named 'reportlab.graphics.barcode.code93'"): reportlab
     imports its barcode modules from strings, invisible to PyInstaller; `CRATOR.spec` now bundles all of them. New
@@ -555,6 +559,38 @@ Repository: `https://github.com/SiddiumCore/OMR`
 Every future EXE/ZIP/version handoff must include the matching GitHub tag, exact
 asset names, hashes/sizes, Pages/docs instructions, platform-specific updater
 test, and any first-time/manual-update warning.
+
+## v1.2.0 Windows candidate rebuild validation record (5 October 2026, owner review round 4)
+
+- Version: `1.2.0` kept (never published; latest published release `v1.1.2`).
+- Source gate: `pytest tests` 780 collected: 777 passed, 0 failures, 3 skipped (1 Windows symlink skip, 2
+  documented drawer xfails); `src/tests` exactly the 16 known legacy failures; `tsc` clean; guide check 14 chapters,
+  615 ids, 70 screenshots, no problems; integrated browser QA of every changed screen (light/dark, 1280×720 and
+  1440×900, about 310 states, no console errors) with its 11 findings fixed and re-verified.
+- Build: `agent\build_with_ui.bat` from `f307b36` (safe cleanup 0/5; Python 3.10.19, PyInstaller 6.17.0, Node
+  24.11.0, npm 11.6.1); the UI build committed as `2d3be16`, `web/dist` == `docs/` (89 files).
+- ZIP audit: `dist/CRATOR.zip` 310,290,524 bytes, SHA-256
+  `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`; 121 entries, exact roots; no
+  inputs/outputs/agent_work/cache/build entries; manifest `crator-omr` / `1.2.0` (5 managed, 1 seeded path);
+  packaged Gemini config equals the root config (compared by hash, key not shown), example config blank;
+  packaged UI == `web/dist` (89 files); five built-in library templates; legacy marker ratio 18; `CRATOR.exe`
+  157,705,386 bytes, `CRATORRunner.exe` 145,608,736 bytes.
+- Packaged self-test (new): agent 13 checks and runner 7 checks all ok in the frozen build, including
+  `reportlab_barcodes` (20 symbologies drawn), `designs` (4 presets laid out, rendered, rasterised, 2 codes read
+  back), `checked_sheets` ("font Geist") and `handwriting_plan`.
+- `smoke_release.ps1 -ExpectedVersion 1.2.0`: health ok, `crator-omr` 1.2.0, UI 200, updater packaged, Gemini
+  configured (model `gemini-3.1-flash-lite`), required routes present, self-tests passed.
+- `smoke_omr_release.ps1`: `silverzone-olympiad`, 2 rows, 67 columns, both status OK, 50 answers each, contacts
+  blank, Excel 7,425 bytes, Access 454,656 bytes.
+- Packaged checked sheets: 48 synthetic students graded through the packaged agent with "Checked sheets (images)":
+  48 images, no warnings, the packaged process tree grew from 3 to 11 processes while drawing (the frozen spawn
+  pool started, not the thread fallback), on-demand image 200 `image/jpeg`; header in Geist, section percentages
+  correct.
+- Packaged speed (the extracted ZIP's own agent with an isolated user-data folder holding a copy of the owner's
+  template; owner's 1,289 EBSR scans; 27 workers = 12 × 2; handwriting off): reading 5,392 and 5,386 sheets/min
+  (previous v1.2.0 build 5,338 / 5,354).
+- Port 5757 released after every packaged test; post-validation safe cleanup run (`-RemoveKnownTestOutputs`); only
+  `dist/CRATOR.zip` remains in `dist/`.
 
 ## v1.2.0 Windows candidate validation record (4 October 2026)
 

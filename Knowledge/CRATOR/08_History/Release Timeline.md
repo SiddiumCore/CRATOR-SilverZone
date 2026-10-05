@@ -60,5 +60,16 @@ tags: [crator, history/releases]
   SHA-256 `4EDE197933427E00D212C62B109F3EBC6C0F16F541DB2763A9D3236ED721B564`; packaged speed 5,338/min on the
   owner's 1,289 EBSR scans.
   Not published (no Mac v1.2.0 yet; owner instruction).
+- **5 October 2026 owner review round 4 and v1.2.0 rebuild:** `f307b36` source and
+  `2d3be16` UI build — checked sheets (ADR-021), packaged self-test plus the
+  reportlab barcode bundling fix (a designer layout had failed on a client PC with
+  the earlier v1.2.0 build), ICR review reasons and expected values (ADR-022),
+  offline-first handwriting with AI optional (ADR-023), Process screen performance
+  modes and dated folders, guide Esc, attribution clean-up (upstream "HOW TO RUN
+  GUIDE" removed); `tests/` 780 collected (777 passed, 3 skipped). Windows
+  `dist/CRATOR.zip` rebuilt: 310,290,524 bytes, SHA-256
+  `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`; packaged
+  self-tests, both smoke tests, a packaged checked-sheet grading and packaged speed
+  (5,392/min) verified. Mac items CHG-20261005-01…04. Not published.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 tags: [crator, runbook/testing]
 ---
 
@@ -66,8 +66,10 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
   - checked sheets (Evaluate): `python tools/bench_checked.py --students 400
     --dpi 300` builds a synthetic batch in a temporary folder and grades it in the
     agent's spawned grading process with "Checked sheets (images)" on (27 drawing
-    workers on the i7-14700K): about 5,900 images/min from 300-dpi scans and 8,300/min
-    from 150-dpi scans (5 October 2026).
+    workers on the i7-14700K; the built-in Quick test, 50 questions): about 6,900
+    images/min from 300-dpi scans and 9,600/min from 150-dpi scans (5 October 2026).
+    Denser sheets draw slower (the built-in Standard exam, 100 questions, measured
+    about 5,900 and 8,300).
   If a run in the app is clearly slower than `bench_speed.py`, sample CPU per
   core during the run: workers confined to the efficiency cores (logical CPUs
   16-27 on the i7-14700K busy, 0-15 idle) means Windows background throttling;

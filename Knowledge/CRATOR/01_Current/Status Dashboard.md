@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-05
 tags: [crator, status/current]
 ---
 
@@ -32,17 +32,27 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   Standard / Sensitive / Very sensitive per template; higher levels only fill
   blanks and flag each one; Standard reads exactly as before. `tests/` 687
   collected (684 passed, 1 skip, 2 xfails).
-- **v1.2.0 Windows candidate** built and smoke-tested locally on 4 October 2026
-  (rebuilt from `af8f04c` with the Windows throttling fix; `dist/CRATOR.zip`
-  305,519,812 bytes, SHA-256 `4EDE1979…ED721B564`, packaged speed 5,338/min on the
-  owner's 1,289 scans; full record in [[Current_Progress]]). Not published: the
-  Mac v1.2.0 package needs the parity queue first.
+- Owner review round 4 (`f307b36` source, `2d3be16` UI build, 5 October 2026):
+  checked sheets ([[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021]]),
+  packaged self-test and the reportlab barcode bundling fix, ICR review reasons and
+  expected values ([[Knowledge/CRATOR/05_Decisions/ADR-022 - Boxed ICR Review Rule|ADR-022]]),
+  offline-first handwriting with AI optional
+  ([[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]]),
+  Process screen performance modes, guide Esc, attribution clean-up. `tests/` 780
+  collected (777 passed, 1 skip, 2 xfails).
+- **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
+  with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
+  packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full
+  record in [[Current_Progress]]). Not published: the Mac v1.2.0 package needs the
+  parity queue first.
 - Mac parity: [[mac_updates]] CHG-20261003-01…08 (dependencies, frozen process
   pool, user data, outputs, UI build, PDF fonts, offline ICR, worker count),
   CHG-20261004-01 (editor workspace, Cmd/Option shortcuts, results bulk actions,
-  review outside the frame) and CHG-20261004-02 (Guide, F1, handwriting states,
-  Evaluate and designer fixes) are all pending a real Mac. The Mac was last
-  verified on 17 September 2026, before the generic platform.
+  review outside the frame), CHG-20261004-02 (Guide, F1, handwriting states,
+  Evaluate and designer fixes), CHG-20261004-03 (Light marks) and
+  CHG-20261005-01…04 (self-test and barcode bundling, checked sheets, ICR, offline-first
+  handwriting) are all pending a real Mac. The Mac was last verified on 17 September
+  2026, before the generic platform.
 
 ## Current product baseline
 

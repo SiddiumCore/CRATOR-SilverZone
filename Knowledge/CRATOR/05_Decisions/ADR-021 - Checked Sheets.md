@@ -118,9 +118,11 @@ and fast on all cores, and "include everything".
 - Packaged self-test `check_checked_sheets`: the bundled Geist must load, a header
   and a badge render.
 - Speed (i7-14700K, quiet machine, 5 October 2026, 400 synthetic students through
-  the spawned grading process, 27 drawing workers): about 5,900 images/min from
-  300-dpi scans and 8,300/min from 150-dpi scans. Reproduce with
-  `python tools/bench_checked.py --students 400 --dpi 300`.
+  the spawned grading process, 27 drawing workers): about 6,900 images/min from
+  300-dpi scans and 9,600/min from 150-dpi scans on the built-in Quick test
+  (50 questions), reproduce with `python tools/bench_checked.py --students 400
+  --dpi 300`; denser sheets draw slower (the built-in Standard exam, 100 questions:
+  about 5,900 and 8,300).
 
 ## Related code and notes
 
