@@ -1,3 +1,4 @@
+import { clampAtOnce } from "../lib/aiRate";
 import { BASE } from "./http";
 export type TemplateKind = "main" | "default";
 
@@ -67,7 +68,7 @@ export async function startRun(
 	if (opts.numThreads) fd.append("numThreads", Math.max(1, Math.trunc(opts.numThreads)).toString());
 	if (opts.extractContactInfo) fd.append("extractContactInfo", "true");
 	if (opts.contactInfoOnly) fd.append("contactInfoOnly", "true");
-	if (opts.infoThreads) fd.append("infoThreads", Math.max(1, Math.min(16, opts.infoThreads)).toString());
+	if (opts.infoThreads) fd.append("infoThreads", clampAtOnce(opts.infoThreads).toString());
 	if (opts.reserveForJpg) fd.append("reserveForJpg", "true");
 	if (opts.handwritingEngine) fd.append("handwritingEngine", opts.handwritingEngine);
 	if (opts.newFolderPerRun) fd.append("newFolderPerRun", "true");

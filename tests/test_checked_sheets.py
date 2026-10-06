@@ -824,6 +824,10 @@ def test_api_grades_with_checked_sheets_and_draws_one_on_demand(client, graded, 
     assert int(np.abs(sheet[header.shape[0] + 2:header.shape[0] + 12].astype(np.int16) - 255).max()) > 0  # the scan starts below it
     again = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll"])}, headers={"If-None-Match": strip.headers["etag"]})
     assert again.status_code == 304
+    # A new look (an app update) draws both again instead of the browser keeping the old image.
+    monkeypatch.setattr(cs, "DRAWING_VERSION", cs.DRAWING_VERSION + 1)
+    assert client.get("/api/eval/checked-sheet", params={"dir": str(folder), "index": index}, headers={"If-None-Match": etag}).status_code == 200
+    assert client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll"])}, headers={"If-None-Match": strip.headers["etag"]}).status_code == 200
     swapped = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Q1", "Roll"])})
     reordered = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll", "Q1"])})
     assert swapped.status_code == reordered.status_code == 200 and swapped.headers["etag"] != reordered.headers["etag"]

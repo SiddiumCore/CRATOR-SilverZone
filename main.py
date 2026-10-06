@@ -42,11 +42,13 @@ def normalize_num_threads(value):
 
 
 def normalize_info_threads(value):
+    from src.utils.ai_rate import AI_DEFAULT_AT_ONCE, clamp_at_once
+
     try:
-        return max(1, min(16, int(value)))
+        int(value)
     except (TypeError, ValueError):
-        _logger().warning(f"Invalid --infoThreads value '{value}', using 8")
-        return 8
+        _logger().warning(f"Invalid --infoThreads value '{value}', using {AI_DEFAULT_AT_ONCE}")
+    return clamp_at_once(value)
 
 
 def normalize_formats(value):
@@ -161,7 +163,7 @@ def build_argument_parser():
         type=int,
         default=8,
         dest="info_threads",
-        help="Independent AI (Gemini) request concurrency (default: 8, range: 1-16).",
+        help="AI requests at once (default: 8, range: 1-268, about 7,000 requests a minute at the top; src/utils/ai_rate.py).",
     )
 
     argparser.add_argument(

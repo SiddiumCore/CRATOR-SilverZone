@@ -65,6 +65,9 @@ MIN_WIDTH = 1600
 MAX_WIDTH = 1800
 WIDTH_LIMITS = (1000, 4000)  # what a caller may ask for instead
 JPEG_QUALITY = 88
+# Raise when the look of the sheets or of their header changes: it is part of the
+# ETags in agent/api_eval.py, so a browser never keeps an image drawn the old way.
+DRAWING_VERSION = 2
 # Corner markers sit on the frame corners: a margin (fraction of the page width)
 # shows them whole, with the sheet's title above the frame.
 MARKER_MARGIN = 0.05
@@ -1413,9 +1416,9 @@ class _HeaderPainter:
     Three lines (sizes are for a 1,600 px wide image and scale with it; the
     strip is about 130 px high, 155 with a second line of sections):
 
-    1. the exam (and set) in small capitals, a set note, "Checked with CRATOR"
-       and the grading date when there is room; the legend of the boxes on
-       the right (grey "Not scored" only when the sheet has grey boxes);
+    1. the exam (and set) in small capitals and a set note; the legend of the
+       boxes on the right (grey "Not scored" only when the sheet has grey
+       boxes). No app name and no date on the sheet (owner's request);
     2. the student (the first student detail in large type, the next two
        small); the total of the maximum, the percentage, grade and pass / fail
        on the right;
@@ -1457,6 +1460,7 @@ class _HeaderPainter:
         return text.rstrip(" \u00b7") + "\u2026", size
 
     def paint(self, info: Mapping[str, Any], stamp: str) -> np.ndarray:
+        # ``stamp`` (the grading date) is no longer drawn; callers and saved specs still pass it.
         from PIL import Image, ImageDraw
 
         W, px = self.width, self.px
@@ -1528,8 +1532,8 @@ class _HeaderPainter:
                 details, details_size = self.fit(details, 18, 500, pad + room - left, 15)
                 text(left, y_title, details, details_size, 500, "text")
 
-        # ---- line 1: the legend of the boxes on the right; the exam and set, a
-        # set note and "Checked with CRATOR" with the date (when there is room) on the left
+        # ---- line 1: the legend of the boxes on the right; the exam and set and a
+        # set note on the left
         badge, swatch = px(20), px(17)
         # Only what the sheet can show: no green or red on a sheet that is not scored.
         legend = [("correct", "Correct answer"), ("wrong", "Wrong mark")] if scored else []
@@ -1558,15 +1562,9 @@ class _HeaderPainter:
         text(pad, y_exam, exam, exam_size, 650, "accent", tracking=1.4)
         x = pad + self.text_width(exam, exam_size, 650, 1.4) + px(24)
         note = str(info.get("note") or "") if scored else ""  # "Not scored: ..." goes on line 3
-        note_drawn = False
         if note and room_end - x >= px(120):
             note, note_size = self.fit(note, 15, 600, room_end - x, 13)
             text(x, y_exam, note, note_size, 600, "warn_ink")
-            x += self.text_width(note, note_size, 600) + px(24)
-            note_drawn = True
-        stamp_text = f"Checked with CRATOR  \u00b7  {stamp}" if stamp else "Checked with CRATOR"
-        if not note_drawn and x + self.text_width(stamp_text, 14, 500) <= room_end:  # a set note keeps the line to itself
-            text(x, y_exam, stamp_text, 14, 500, "faint")
 
         # ---- line 3, right: the answer counts, with the badges of the sheet
         counted: List[Tuple[str, str, bool, int]] = []

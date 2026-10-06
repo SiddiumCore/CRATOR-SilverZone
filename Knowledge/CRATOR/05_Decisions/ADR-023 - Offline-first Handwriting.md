@@ -128,3 +128,21 @@ default truth and the run choice never overrides it:
   choice × key × box kind, old clients, Results and Test on samples, and the
   owner's case (an Offline box is never sent to AI, the worker does not even
   get the key).
+
+## Amendment (6 October 2026, owner review round 7): AI requests at once
+
+- The owner's AI key allows 10,000 requests a minute; he set CRATOR's ceiling
+  at 7,000. "AI requests at once" is 1 to 268 (was 1 to 16): at 2.3 s an answer
+  (median of the owner-approved 50-sheet test) 268 at once is about 7,000 a
+  minute. Settings shows what the chosen number means per minute.
+- `src/utils/ai_rate.py` (mirrored in `web/src/lib/aiRate.ts`; a test keeps the
+  numbers equal): `clamp_at_once` for every entry point, and `wait_for_slot`, a
+  sliding one-minute limiter of 7,000 passed by every attempt (retries
+  included) of both Gemini senders. It is per reading process: a run and a
+  Results "Read with AI" at the same time are not added together (the UI says
+  "each reading").
+- Alignment runs on at most `ALIGN_THREADS` (24) threads in both readers, so a
+  sheet waiting for an answer holds only its crops (at 268 a page and a
+  template copy per waiting sheet would have held gigabytes).
+- One request per sheet, unchanged: it carries every AI box of the sheet as
+  separate images; one box with several values (each with a hint) is one image.

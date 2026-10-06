@@ -41,6 +41,7 @@ from src.generic.library import TemplateLibrary
 from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets, view_extent
 from src.generic.runner import discover_sheets
 from src.generic.zones import SYMBOLOGY_LABELS
+from src.utils.ai_rate import clamp_at_once
 
 MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 
@@ -1043,7 +1044,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         input_dir = Path(summary.get("inputDir") or "")
         if not input_dir.is_dir():
             raise _error(400, f"The original input folder is no longer available: {input_dir}")
-        info_threads = max(1, min(16, int(body.get("infoThreads") or 8)))
+        info_threads = clamp_at_once(body.get("infoThreads"))
         formats = [str(item).lower() for item in body.get("formats") or ["csv", "xlsx"]]
         command = ctx.worker_command() + [
             "-i", str(input_dir), "--outputDir", str(folder / ".crator"),

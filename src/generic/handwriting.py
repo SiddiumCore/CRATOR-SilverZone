@@ -55,6 +55,7 @@ from src.generic.runner import (
     load_template_document,
 )
 from src.generic.zones import crop_zone
+from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
 
 GEMINI_MODEL = "gemini-3.1-flash-lite"
 FINAL_FILE = "handwriting.jsonl"
@@ -289,6 +290,7 @@ class GeminiZoneExtractor:
         endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
         retryable = {408, 429, 500, 502, 503, 504}
         for attempt in range(self.max_retries + 1):
+            wait_for_slot()  # never more than AI_MAX_PER_MINUTE requests a minute (src/utils/ai_rate.py)
             request = Request(endpoint, data=body, method="POST", headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key})
             try:
                 with urlopen(request, timeout=self.timeout_seconds) as response:
@@ -572,7 +574,7 @@ def run_handwriting_extraction(
     total = len(sheets)
     end_partial_line(checkpoint_path)
     done = load_checkpoint(checkpoint_path)
-    workers = max(1, min(16, int(info_threads or 8)))
+    workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
     if offline and pending_count:
@@ -583,6 +585,10 @@ def run_handwriting_extraction(
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process.
         workers = max(workers, min(24, local_reader.processes + 2))
+    # Aligning holds a whole page and a template copy per thread, so it runs on
+    # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
+    # wait for an AI answer, however many requests are allowed at once.
+    align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
     lock = threading.Lock()
     counters = {"processed": 0, "failed": 0}
     results: Dict[str, Dict[str, Any]] = {}
@@ -605,6 +611,11 @@ def run_handwriting_extraction(
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
+    def prepare(path: Path) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
+        image, page_to_original = aligner.align(path)
+        local_crops = local_reader.crops(image, page_to_original) if local_reader else None
+        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops
+
     def work(path: Path) -> Dict[str, Any]:
         try:
             relative = str(path.relative_to(input_dir)).replace("\\", "/")
@@ -613,11 +624,11 @@ def run_handwriting_extraction(
         row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "error": ""}
         errors: List[str] = []
         try:
-            image, page_to_original = aligner.align(path)
-            local_future = local_reader.submit(local_reader.crops(image, page_to_original)) if local_reader else None
+            crops, local_crops = align_pool.submit(prepare, path).result()
+            local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
             if zones:
                 try:
-                    values, uncertain = extractor.extract(aligner.zone_crops(image, page_to_original, zones))  # type: ignore[union-attr]
+                    values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                 except HandwritingError as exc:
@@ -659,6 +670,7 @@ def run_handwriting_extraction(
                         counters["failed"] += 1
                     progress("error" if row["error"] else "success", path.name)
     finally:
+        align_pool.shutdown(wait=True, cancel_futures=True)
         if local_reader is not None:
             local_reader.close()
 

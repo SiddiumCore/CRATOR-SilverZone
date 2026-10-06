@@ -166,7 +166,7 @@ def check_checked_sheets(kind: str) -> str:
     info = {"exam": "Unit Test", "title": "Sample Student", "details": ["Roll 1001"], "total": 32, "max": 40, "percent": 80.0,
             "rank": 1, "evaluated": 30, "grade": "A", "pass": True, "counts": {"correct": 8, "wrong": 1, "blank": 1},
             "sections": [{"name": "Physics", "marks": 32, "max": 40, "percent": 80.0}], "note": "", "scored": True}
-    header = cs._HeaderPainter(1600, fonts).paint(info, "Checked with CRATOR")
+    header = cs._HeaderPainter(1600, fonts).paint(info, "")
     if header.shape[1] != 1600 or float(header.std()) < 5.0:
         raise RuntimeError("the checked-sheet header did not render")
     badge = np.full((64, 64, 3), 255, np.uint8)

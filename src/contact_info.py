@@ -15,6 +15,8 @@ from urllib.request import Request, urlopen
 
 import cv2
 
+from src.utils.ai_rate import wait_for_slot
+
 
 CONTACT_INFO_COLUMNS = [
     "Parent_Name",
@@ -264,6 +266,7 @@ class GeminiContactExtractor:
         retryable_statuses = {408, 429, 500, 502, 503, 504}
 
         for attempt in range(self.max_retries + 1):
+            wait_for_slot()  # never more than AI_MAX_PER_MINUTE requests a minute (src/utils/ai_rate.py)
             request = Request(
                 endpoint,
                 data=body,

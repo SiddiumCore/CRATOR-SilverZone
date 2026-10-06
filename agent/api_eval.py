@@ -619,7 +619,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         follows the grading record and the run record, so the browser keeps an
         image until either changes.
         """
-        from src.scoring.checked_sheets import CheckedSheetError, render_student
+        from src.scoring.checked_sheets import DRAWING_VERSION, CheckedSheetError, render_student
         from src.scoring.pipeline import RESULT_FILE
 
         folder = known_run(dir)
@@ -633,7 +633,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 stamps.append(f"{stat.st_mtime_ns:x}-{stat.st_size:x}")
             except OSError:
                 stamps.append("0")
-        signature = f"{folder}|{int(index)}|{'|'.join(stamps)}".encode("utf-8")
+        signature = f"sheet-{DRAWING_VERSION}|{folder}|{int(index)}|{'|'.join(stamps)}".encode("utf-8")
         etag = '"' + hashlib.sha1(signature).hexdigest()[:24] + '"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == etag:
@@ -664,7 +664,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         ``X-Preview-Title`` is the detail the title comes from (a later one when
         the first is empty on that sheet).
         """
-        from src.scoring.checked_sheets import WIDTH_LIMITS, CheckedSheetError, header_preview
+        from src.scoring.checked_sheets import DRAWING_VERSION, WIDTH_LIMITS, CheckedSheetError, header_preview
         from src.scoring.config import EvaluationConfigError, default_config
         from src.scoring.pipeline import CONFIG_FILE, RESULT_FILE, load_config
 
@@ -692,7 +692,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 stamps.append(f"{stat.st_mtime_ns:x}-{stat.st_size:x}")
             except OSError:
                 stamps.append("0")
-        signature = f"header-1|{folder}|{json.dumps(wanted)}|{size}|{'|'.join(stamps)}".encode("utf-8")
+        signature = f"header-{DRAWING_VERSION}|{folder}|{json.dumps(wanted)}|{size}|{'|'.join(stamps)}".encode("utf-8")
         etag = '"' + hashlib.sha1(signature).hexdigest()[:24] + '"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache",
                    "Access-Control-Expose-Headers": "ETag, X-Preview-File, X-Preview-Example, X-Preview-Title"}

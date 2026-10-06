@@ -328,8 +328,8 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 | **Light marks** | Default Standard (Standard, Sensitive, Very sensitive) |
 | **Unclear-mark sensitivity** | Default 8 (0 to 40) |
 | Offline handwriting and ICR: flagged below | 90% sure of a character |
-| **AI requests at once** | Default 8 (1 to 16; shown once AI is set up) |
-| **Handwriting** (Process screen) | Default **Offline** (Offline, AI once set up, Off) |
+| **AI requests at once** | Default 8 (1 to 268; each reading sends at most 7,000 requests a minute; shown once AI is set up) |
+| **Handwriting** (Process screen) | Default **As set in the template** (As set in the template, Offline only, Off; only one reading option when no box is set to AI) |
 | **Processing performance** | Default **Balanced** (Balanced, Maximum, Custom: 1 up to the computer's maximum) |
 | **Test on samples** | 1 to 12 sheets |
 | Template upload | 80 MB, 80 megapixels per page |

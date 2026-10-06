@@ -162,11 +162,9 @@ def create_app() -> FastAPI:
 		return await call_next(request)
 
 	def clamp_info_threads(value: Optional[int]) -> int:
-		try:
-			num_threads = int(value if value is not None else 4)
-		except (TypeError, ValueError):
-			num_threads = 4
-		return max(1, min(16, num_threads))
+		from src.utils.ai_rate import clamp_at_once
+
+		return clamp_at_once(value if value is not None else 4, default=4)
 
 	def decode_credential_blob(blob: Any) -> str:
 		if isinstance(blob, str):

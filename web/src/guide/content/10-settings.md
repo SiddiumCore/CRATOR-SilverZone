@@ -147,7 +147,7 @@ The key is used only when handwriting is read with AI (the panel only checks whe
 ### AI requests at once {#settings-gemini-concurrency}
 <!-- keywords: AI requests at once, concurrency, parallel requests, info threads, AI speed -->
 
-Shown once AI is set up: how many sheets' handwriting is sent to AI at the same time, 1 to 16, default 8. "How many sheets' handwriting is sent to AI at the same time (1 to 16). Network only: it does not use workers."
+Shown once AI is set up: how many sheets' handwriting is sent to AI at the same time, 1 to 268, default 8. Each sheet is one AI request, however many handwriting boxes it has. An answer takes about 2.3 seconds, so the help under the field says what your number means per minute, for example "8 at once is about 209 requests a minute"; 268 at once is about 7,000 a minute. Each reading (a run, or **Read with AI** on the Results screen) sends at most 7,000 requests a minute, however fast the answers come; two readings at the same time can together send twice that. Set it within your AI key's own limit (requests and tokens per minute): above it, Google refuses some requests and CRATOR retries them after a pause.
 
 - Higher values finish AI reading sooner on a good connection. If many sheets fail to read with AI, or your connection is slow, lower it.
 - It does not slow down bubble reading: AI requests mostly wait on the network.

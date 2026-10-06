@@ -24,6 +24,7 @@ from src.entry import emit_machine_event, is_valid_crop
 from src.logger import logger
 from src.template import Template
 from src.tools.access_export import export_csv_to_access
+from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once
 from src.utils.macos_metadata import (
     is_macos_metadata_file_name,
     is_macos_system_directory_name,
@@ -266,7 +267,7 @@ def run_standalone_contact_extraction(
     if not api_key:
         raise RuntimeError("Gemini API key is not configured")
 
-    workers = max(1, min(16, int(info_threads or 8)))
+    workers = clamp_at_once(info_threads)
     images = _find_images(input_dir)
     total = len(images)
     if total == 0:
@@ -308,12 +309,13 @@ def run_standalone_contact_extraction(
             worker_state.templates = templates
         return templates
 
+    def prepare(file_path: Path) -> Tuple[object, str]:
+        main_template, default_template = get_templates()
+        return _prepare_contact_crop(file_path, main_template, default_template)
+
     def process_image(index: int, file_path: Path):
         try:
-            main_template, default_template = get_templates()
-            crop, template_used = _prepare_contact_crop(
-                file_path, main_template, default_template
-            )
+            crop, template_used = align_pool.submit(prepare, file_path).result()
             result = extractor.extract_safely(crop)
             return index, file_path, result, template_used
         except Exception as exc:
@@ -332,7 +334,12 @@ def run_standalone_contact_extraction(
     )
     emit_progress("start")
 
+    # Pages are aligned on at most ALIGN_THREADS threads (each holds a page and
+    # two template copies); the request threads hold only the crop while they
+    # wait for the AI.
     with ThreadPoolExecutor(
+        max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-contact-align"
+    ) as align_pool, ThreadPoolExecutor(
         max_workers=workers, thread_name_prefix="crator-contact-only"
     ) as executor:
         futures = {

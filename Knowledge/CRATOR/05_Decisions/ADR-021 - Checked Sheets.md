@@ -179,3 +179,14 @@ first: the order must not depend on the sheet's layout and must be obvious.
   Class — Change" opens the panel.
 - Rejected: deriving the order from the template's layer order (it would tie
   editing z-order to reports and give one fixed order per template).
+
+## Amendment (6 October 2026, owner review round 7): no app name, no date
+
+- The owner asked to remove "Checked with CRATOR" and the date and time from
+  the header. Line 1 is now the exam (and set), a set note and the legend.
+  `paint(info, stamp)` keeps its parameter for callers and saved specs but no
+  longer draws it.
+- `DRAWING_VERSION` (`src/scoring/checked_sheets.py`) is part of the ETags of
+  `GET /api/eval/checked-sheet` and `GET /api/eval/checked-header-preview`:
+  raise it whenever the look changes, or a browser keeps showing images drawn
+  the old way (it revalidates and would get 304 for an unchanged run).

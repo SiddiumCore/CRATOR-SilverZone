@@ -5,8 +5,9 @@ import { errorMessage } from "../api/http";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
+import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } from "../lib/aiRate";
 import { handwritingOptions } from "../lib/handwriting";
-import { useApp, type Theme } from "../lib/store";
+import { formatNumber, useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
 /** The theme CRATOR starts with when none was chosen: the system's (see initialTheme in lib/store.tsx). */
@@ -188,8 +189,11 @@ export function SettingsPage() {
 									Google Gemini, model <span className="mono">{gemini?.model}</span>
 								</span>
 							</div>
-							<Field label="AI requests at once" help="How many sheets' handwriting is sent to AI at the same time (1 to 16). Network only: it does not use workers.">
-								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={16} ariaLabel="AI requests at once" />
+							<Field
+								label="AI requests at once"
+								help={`How many sheets' handwriting is sent to AI at the same time (1 to ${formatNumber(AI_MAX_AT_ONCE)}). ${formatNumber(prefs.infoThreads)} at once is about ${formatNumber(perMinute(prefs.infoThreads))} requests a minute (an answer takes about ${AI_SECONDS_PER_REQUEST} seconds); each reading sends at most ${formatNumber(AI_MAX_PER_MINUTE)} a minute. Set it within your AI key's limit. Network only: it does not use workers.`}
+							>
+								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={AI_MAX_AT_ONCE} ariaLabel="AI requests at once" />
 							</Field>
 							{platform === "macos" ? (
 								<>

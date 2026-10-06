@@ -395,6 +395,28 @@ process handling and verification.
 - Expected results: same as Windows; the preview identical to the sheet header.
 - Completion evidence:
 
+## CHG-20261006-06 — AI requests at once up to 268 (7,000 a minute), no date on checked sheets
+
+- Status: Pending Mac verification
+- Source commits: owner review round 7 (6 October 2026), see `git log`.
+- Windows/shared change: new `src/utils/ai_rate.py` (`clamp_at_once`, `per_minute`, `wait_for_slot`) and
+  `web/src/lib/aiRate.ts`; clamps 1–16 → 1–268 in `main.py`, `agent/app.py`, `agent/api.py`,
+  `src/generic/handwriting.py`, `src/standalone_contact.py`, `web/src/api/agent.ts`; the per-minute limiter in
+  `GeminiZoneExtractor.extract` and `GeminiContactExtractor`; an alignment pool of `ALIGN_THREADS` (24) in
+  `run_handwriting_extraction` and `run_standalone_contact_extraction`; Settings help with the per-minute figure. Checked sheets: no app name and no date in
+  the header (`_HeaderPainter.paint`), `DRAWING_VERSION` in the ETags of `agent/api_eval.py`. Guide 04, 10, 13 and
+  shots `evaluate-checked-sheet`, `evaluate-student-details`, `settings-ai-on`. Decisions:
+  [[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021]] and
+  [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]] (round 7).
+- Mac files likely affected: none (the Mac reads the key from the Keychain or the environment; the limiter is plain
+  Python threads).
+- Mac commands and tests: `pytest -q tests/test_ai_rate.py tests/test_checked_sheets.py tests/test_handwriting_choice.py
+  src/tests/test_standalone_contact.py`;
+  in the app, with AI set up, Settings → AI requests at once shows "8 at once is about 209 requests a minute…" and
+  typing 500 gives 268.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

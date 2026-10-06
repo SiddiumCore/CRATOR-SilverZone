@@ -222,6 +222,26 @@ Challenges, Generic UI and Output Challenges.
     measured yet).
   - Verification: `pytest tests` 857 collected, 854 passed, 0 failures, 3 skipped; `tsc` clean; guide check 14
     chapters, 616 ids, 71 screenshots, no problems. Mac item CHG-20261006-05.
+- Owner review round 7 (6 October 2026; source and UI build commits in `git log`; no ZIP):
+  - **Checked sheets**: no "Checked with CRATOR" and no date and time in the header (owner's request); the top line is
+    the test (and set), a set note and the legend. `DRAWING_VERSION` in `src/scoring/checked_sheets.py` is part of the
+    checked-sheet and header-preview ETags, so a browser never keeps an image drawn the old way after an update.
+  - **AI requests at once: 1 to 268** (was 1 to 16; the owner's key allows 10,000 requests a minute and he set the
+    ceiling at 7,000): `src/utils/ai_rate.py`, mirrored in `web/src/lib/aiRate.ts`. Settings says what the number means
+    per minute at 2.3 s an answer (8: about 209; 268: about 6,991). Every attempt of a reading, retries included, passes
+    a sliding one-minute limiter of 7,000 (per reading process). Pages are aligned on at most 24 threads
+    (`ALIGN_THREADS`; handwriting reading and the contact-details-only reading), so only the small crops wait for
+    answers: at 268 a whole page per waiting sheet would have held gigabytes. Load check: 60 sheets at 100 at once with a 0.4 s fake AI, 24 aligning and 49 waiting at most.
+  - **Discussed, not built**: one AI request per sheet already carries all its AI boxes, and one large box with several
+    values is one image; the drawer shows the scan outside the frame only for templates aligned from a scan (the owner
+    will draw a new template to add a Name box below the frame); training the ICR models on the owner's sheets with
+    their linked spreadsheets (owner: may ship to all clients as weights only; the data never enters the repo) is
+    planned and waits for the data location.
+  - Verification: `pytest tests` 863 collected, 860 passed, 0 failures, 3 skipped (6 new); `tsc` clean; guide check 14
+    chapters, 616 ids, 71 screenshots, no problems; browser check of the Settings field in light and dark (1, 8, 100,
+    268, 500 → 268, Use defaults) and of a run started at 100 at once (the worker gets `--infoThreads 100`; no AI call);
+    independent review of the diff (its one finding, the contact-only reading's alignment, fixed). Mac item
+    CHG-20261006-06.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
@@ -345,7 +365,7 @@ The UI (generic platform source) has seven sidebar entries:
 - Gemini failures are per sheet. Successful sheets are retained; failed/skipped sheets get blank contact columns; final CSV and Access output must still be created.
 - Gemini progress must remain visible even when its speed differs from OMR. The UI reports waiting/cropping/requests/finalizing as well as completed, remaining, and failed/skipped counts.
 - Standalone extraction uses checkpoint/resume behavior so completed Gemini work is not unnecessarily repeated after interruption.
-- Request concurrency is independent of OMR CPU worker count and is clamped to the supported range `1`–`16`.
+- Request concurrency ("AI requests at once") is independent of OMR CPU worker count: 1–268 (`src/utils/ai_rate.py`; 268 at once is about 7,000 requests a minute at 2.3 s per request), and each reading process sends at most 7,000 requests a minute (owner's limit, 6 October 2026; two readings at the same time are not added together). Sheets are aligned on at most 24 threads (`ALIGN_THREADS` in `src/utils/ai_rate.py`), so only the small crops wait for the AI. One request per sheet carries all of its AI boxes.
 - On Windows, runtime credentials come from root `gemini_config.json` in
   source/development and `CRATOR_Files/gemini_config.json` in the package. The
   Windows UI does not expose or edit the key, and the config file takes
