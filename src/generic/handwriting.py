@@ -74,6 +74,22 @@ Rules:
 - Ignore printed labels, instructions, box borders and guide lines.
 - List the keys whose values were hard to read in "uncertain_fields".
 """
+# Two or more boxes are sent joined into one picture (see _joined_pictures): an
+# image costs the same tokens whatever its size, so this costs about half
+# (owner-approved test, 7 October 2026: 1,355 instead of about 3,700 input
+# tokens a sheet, answers 1.8 s instead of 2.3 s, accuracy as good or better).
+_JOINED_PROMPT = _PROMPT.replace(
+    "Each image below is one labelled zone of the same sheet. Return the requested\nvalues as JSON using exactly the given keys.",
+    "The image below holds several zones of the same sheet, stacked top to bottom. Each zone\n"
+    "starts under a grey band titled ZONE 1, ZONE 2, ... Read each value only from its own zone.\n"
+    "Return the requested values as JSON using exactly the given keys.",
+)
+assert _JOINED_PROMPT != _PROMPT
+JOIN_BAND, JOIN_GAP = 30, 8  # the grey "ZONE n" band above each box, and the white gap around it
+# A joined picture is never larger than one box may be on its own, so Gemini
+# never has to shrink the writing more than it would for a single box.
+JOIN_MAX_SIDE = MAX_ZONE_SIDE
+JOIN_MAX_PIXELS = 1_000_000
 
 
 class HandwritingError(RuntimeError):
@@ -199,8 +215,12 @@ def _json_key(name: str, used: set) -> str:
     return key
 
 
-def build_request_plan(zones: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], Dict[str, Any], str]:
-    """Return (json_key -> output name, response schema, zone description text)."""
+def build_request_plan(zones: Sequence[Dict[str, Any]], label: str = "Image") -> Tuple[Dict[str, str], Dict[str, Any], str]:
+    """Return (json_key -> output name, response schema, zone description text).
+
+    ``label`` names each zone in the text: "Image" (one picture per zone) or
+    "ZONE" (zones joined into one picture under "ZONE n" bands).
+    """
     used: set = set()
     key_to_name: Dict[str, str] = {}
     properties: Dict[str, Any] = {}
@@ -214,7 +234,7 @@ def build_request_plan(zones: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str],
             properties[key] = {"type": "string"}
             hint = f" ({output['hint']})" if output.get("hint") else ""
             described.append(f'"{key}"{hint}')
-        lines.append(f"Image {zone_index} - zone '{zone['name']}': " + ", ".join(described))
+        lines.append(f"{label} {zone_index} - zone '{zone['name']}': " + ", ".join(described))
     properties["uncertain_fields"] = {"type": "array", "items": {"type": "string"}}
     schema = {
         "type": "object",
@@ -223,6 +243,50 @@ def build_request_plan(zones: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str],
         "additionalProperties": False,
     }
     return key_to_name, schema, "\n".join(lines)
+
+
+def _joined_groups(crops: Sequence[np.ndarray]) -> List[List[int]]:
+    """Which boxes share a picture: in order, as many as fit in JOIN_MAX_SIDE x JOIN_MAX_PIXELS
+    (a box that is larger on its own gets a picture of its own, as it would without joining)."""
+    groups: List[List[int]] = []
+    current: List[int] = []
+    height = width = 0
+    for index, crop in enumerate(crops):
+        h, w = int(crop.shape[0]), int(crop.shape[1])
+        new_height = (height or JOIN_GAP) + JOIN_BAND + h + JOIN_GAP
+        new_width = max(width, w + 2 * JOIN_GAP)
+        if current and (new_height > JOIN_MAX_SIDE or new_height * new_width > JOIN_MAX_PIXELS):
+            groups.append(current)
+            current = []
+            new_height, new_width = JOIN_GAP + JOIN_BAND + h + JOIN_GAP, w + 2 * JOIN_GAP
+        current.append(index)
+        height, width = new_height, new_width
+    if current:
+        groups.append(current)
+    return groups
+
+
+def _joined_picture(crops: Sequence[np.ndarray], first_number: int) -> np.ndarray:
+    """Boxes stacked top to bottom on white, each under a grey band "ZONE n"."""
+    grays = [crop if crop.ndim == 2 else cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY) for crop in crops]
+    width = max(int(crop.shape[1]) for crop in grays) + 2 * JOIN_GAP
+    height = JOIN_GAP + sum(JOIN_BAND + int(crop.shape[0]) + JOIN_GAP for crop in grays)
+    canvas = np.full((height, width), 255, np.uint8)
+    y = JOIN_GAP
+    for number, crop in enumerate(grays, start=first_number):
+        canvas[y:y + JOIN_BAND, JOIN_GAP:width - JOIN_GAP] = 205
+        cv2.putText(canvas, f"ZONE {number}", (JOIN_GAP + 8, y + JOIN_BAND - 9), cv2.FONT_HERSHEY_SIMPLEX, 0.7, 40, 2, cv2.LINE_AA)
+        y += JOIN_BAND
+        canvas[y:y + crop.shape[0], JOIN_GAP:JOIN_GAP + crop.shape[1]] = crop
+        y += int(crop.shape[0]) + JOIN_GAP
+    return canvas
+
+
+def _jpeg_part(image: np.ndarray) -> Dict[str, Any]:
+    ok, encoded = cv2.imencode(".jpg", image, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+    if not ok:
+        raise HandwritingError("Could not encode a zone image")
+    return {"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(encoded.tobytes()).decode("ascii")}}
 
 
 def _clean(value: Any, limit: int = 320) -> str:
@@ -243,15 +307,21 @@ class GeminiZoneExtractor:
         self.timeout_seconds = max(5.0, float(timeout_seconds))
         self.max_retries = max(0, int(max_retries))
         self.key_to_name, self.schema, self.zone_text = build_request_plan(self.zones)
+        self.joined_text = build_request_plan(self.zones, label="ZONE")[2]
 
     def _payload(self, crops: Sequence[np.ndarray]) -> bytes:
-        parts: List[Dict[str, Any]] = [{"text": _PROMPT + "\nZones and keys:\n" + self.zone_text}]
-        for index, crop in enumerate(crops, start=1):
-            ok, encoded = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
-            if not ok:
-                raise HandwritingError("Could not encode a zone image")
-            parts.append({"text": f"Image {index}:"})
-            parts.append({"inlineData": {"mimeType": "image/jpeg", "data": base64.b64encode(encoded.tobytes()).decode("ascii")}})
+        if len(crops) == 1:  # one box: one picture, as always
+            parts: List[Dict[str, Any]] = [{"text": _PROMPT + "\nZones and keys:\n" + self.zone_text}, {"text": "Image 1:"}, _jpeg_part(crops[0])]
+        else:  # several boxes: joined into as few pictures as fit (usually one)
+            groups = _joined_groups(crops)
+            prompt = _JOINED_PROMPT if len(groups) == 1 else _JOINED_PROMPT.replace(
+                "The image below holds several zones of the same sheet, stacked top to bottom.",
+                "The images below hold the zones of the same sheet, stacked top to bottom in each image.",
+            )
+            parts = [{"text": prompt + "\nZones and keys:\n" + self.joined_text}]
+            for picture, group in enumerate(groups, start=1):
+                parts.append({"text": f"Image {picture}:"})
+                parts.append(_jpeg_part(_joined_picture([crops[i] for i in group], group[0] + 1)))
         payload = {
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {

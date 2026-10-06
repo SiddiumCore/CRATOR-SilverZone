@@ -417,6 +417,18 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261007-01 — A sheet's AI boxes sent as one picture
+
+- Status: Pending Mac verification
+- Source commits: see `git log` (7 October 2026, after owner review round 7).
+- Windows/shared change: `src/generic/handwriting.py` (`_JOINED_PROMPT`, `_joined_groups`, `_joined_picture`,
+  `GeminiZoneExtractor._payload`, `build_request_plan(label=)`); guide 10-settings "What is sent"; decision
+  [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]] (7 October amendment).
+- Mac files likely affected: none (OpenCV's built-in Hershey font draws the "ZONE n" bands; no font files).
+- Mac commands and tests: `pytest -q tests/test_ai_picture.py tests/test_handwriting_choice.py`.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

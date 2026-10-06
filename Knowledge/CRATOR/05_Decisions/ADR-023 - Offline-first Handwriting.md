@@ -146,3 +146,18 @@ default truth and the run choice never overrides it:
   template copy per waiting sheet would have held gigabytes).
 - One request per sheet, unchanged: it carries every AI box of the sheet as
   separate images; one box with several values (each with a hint) is one image.
+
+## Amendment (7 October 2026): a sheet's AI boxes in one picture
+
+- Gemini charges about the same tokens per picture whatever its size (about
+  1,120), so three small boxes cost three times one. Two or more AI boxes of a
+  sheet are now stacked into one picture, each under a grey "ZONE n" band, and
+  the prompt names the zones "ZONE n" (`_JOINED_PROMPT`). One box is sent
+  exactly as before.
+- A new picture starts only when the next box would make it taller than
+  1,400 px or larger than 1 MP, so no box is shrunk more than when sent alone.
+- Owner-approved paid test on the 50 hand-labelled EBSR sheets (Mobile, Class,
+  Date): 1,355 input tokens a sheet instead of about 3,700, $0.00042 a sheet
+  instead of $0.00094, median answer 1.81 s instead of 2.30 s; right 137 of 139
+  (separate pictures 134), wrong and not flagged 2 (separate 5). Tests:
+  `tests/test_ai_picture.py`.

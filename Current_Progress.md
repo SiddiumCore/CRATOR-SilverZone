@@ -255,7 +255,10 @@ Challenges, Generic UI and Output Challenges.
       the three boxes stacked in one 554x255 picture under "ZONE n" bands): 1,355 input tokens a sheet instead of about
       3,700, $0.00042 a sheet ($0.54 per 1,289 instead of $1.22), median answer 1.81 s instead of 2.30 s; right
       Mobile 42/43, Class 48/48, Date 47/48 (separate pictures: 42/43, 48/48, 44/48); wrong and not flagged 2 of 139
-      (separate: 5). Not built yet (owner's decision).
+      (separate: 5). Built on the owner's go-ahead: `GeminiZoneExtractor._payload` joins two or more boxes into
+      one picture (`_joined_groups`, `_joined_picture`; a new picture only past 1,400 px high or 1 MP, so no box is
+      shrunk more than on its own); one box is sent exactly as before. The production request is byte-identical to
+      the tested one (checked on 10 of the 50 sheets). `tests/test_ai_picture.py`.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
