@@ -420,7 +420,7 @@ process handling and verification.
 ## CHG-20261007-01 — A sheet's AI boxes sent as one picture
 
 - Status: Pending Mac verification
-- Source commits: see `git log` (7 October 2026, after owner review round 7).
+- Source commits: `181708d` (source), `9dc005f` (UI build), 7 October 2026.
 - Windows/shared change: `src/generic/handwriting.py` (`_JOINED_PROMPT`, `_joined_groups`, `_joined_picture`,
   `GeminiZoneExtractor._payload`, `build_request_plan(label=)`); guide 10-settings "What is sent"; decision
   [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]] (7 October amendment).
@@ -432,7 +432,7 @@ process handling and verification.
 ## CHG-20261007-02 — The bubble reading hands over how it straightened each sheet
 
 - Status: Pending Mac verification
-- Source commits: see `git log` (7 October 2026, after owner review round 7).
+- Source commits: `bcef904` (source), `9dc005f` (UI build), 7 October 2026.
 - Windows/shared change: `src/generic/runner.py` (`SheetProcessor(hw_stage=)`, `_stage`, `GenericRun.run` writes
   `.done`), `src/generic/handwriting.py` ("Sheets straightened by the bubble workers": `write_stage`,
   `write_stage_failure`, `mark_stage_done`, `StagedMatrices`, `run_handwriting_extraction(crops_from=)`), `main.py`

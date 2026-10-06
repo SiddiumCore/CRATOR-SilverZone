@@ -255,11 +255,11 @@ Challenges, Generic UI and Output Challenges.
       the three boxes stacked in one 554x255 picture under "ZONE n" bands): 1,355 input tokens a sheet instead of about
       3,700, $0.00042 a sheet ($0.54 per 1,289 instead of $1.22), median answer 1.81 s instead of 2.30 s; right
       Mobile 42/43, Class 48/48, Date 47/48 (separate pictures: 42/43, 48/48, 44/48); wrong and not flagged 2 of 139
-      (separate: 5). Built on the owner's go-ahead: `GeminiZoneExtractor._payload` joins two or more boxes into
+      (separate: 5). Built on the owner's go-ahead (`181708d`): `GeminiZoneExtractor._payload` joins two or more boxes into
       one picture (`_joined_groups`, `_joined_picture`; a new picture only past 1,400 px high or 1 MP, so no box is
       shrunk more than on its own); one box is sent exactly as before. The production request is byte-identical to
       the tested one (checked on 10 of the 50 sheets). `tests/test_ai_picture.py`.
-    - **The bubble reading hands over how it straightened each sheet** (owner: "if we are stopping a process from
+    - **The bubble reading hands over how it straightened each sheet** (`bcef904`; UI build `9dc005f`; owner: "if we are stopping a process from
       happening twice then we should do it ... test this and if it causes any problem revert it"): in a run with
       handwriting the agent passes `--hwStage <stage>/boxes` to the bubble run and `--hwCropsFrom` to the handwriting
       reader; each worker writes the sheet's page -> scan matrix (238 bytes of JSON, full precision) or a `.fail`
