@@ -4,7 +4,9 @@ Runs as its own process (``main.py --handwritingOnly``) so bubble reading never
 waits for the network or for text recognition. Which reader reads which zone
 comes from the run's choice (``--hwEngine``, see ``handwriting_plan``): offline,
 AI, or each zone's own engine in the template. For each sheet it aligns the
-page with the template once, then
+page with the template once (in a run, the bubble workers have usually done
+that already and left how in the stage folder: see "Sheets straightened by the
+bubble workers" below), then
 
 * AI zones (Gemini): cuts every zone from the ORIGINAL scan (sharp crops,
   minimal image bytes) and sends one request per sheet whose JSON schema has
@@ -28,6 +30,7 @@ Output (in ``output_dir``)::
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import multiprocessing
 import os
@@ -174,7 +177,7 @@ class LocalZoneReader:
             _local_init()
 
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
-        return [geometry.warp_page_rect(image, page_to_original, rect, max_side=LOCAL_MAX_SIDE) for _, rect, _ in self.targets]
+        return offline_target_crops(image, page_to_original, self.targets)
 
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
         if self._pool is not None:
@@ -524,6 +527,150 @@ def keep_earlier_values(run_dir: Path, earlier: Sequence[Dict[str, Any]]) -> int
     return len(kept)
 
 
+def ai_zone_crops(image: np.ndarray, page_to_original: np.ndarray, zones: Sequence[Dict[str, Any]], page_dimensions: Sequence[int]) -> List[np.ndarray]:
+    """The pictures of the AI zones, cut from the original scan (one cut for every caller)."""
+    return [crop_zone(image, page_to_original, zone, page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+
+
+def offline_target_crops(image: np.ndarray, page_to_original: np.ndarray, targets: Sequence[Tuple[str, Any, str]]) -> List[np.ndarray]:
+    """The pictures the offline reader reads, one per value (``local_text_targets``)."""
+    return [geometry.warp_page_rect(image, page_to_original, rect, max_side=LOCAL_MAX_SIDE) for _, rect, _ in targets]
+
+
+# -- Sheets straightened by the bubble workers -----------------------------------
+#
+# In a run with handwriting, the bubble workers straighten every sheet anyway;
+# they leave how (the page -> scan matrix) in the stage folder, one small file
+# per sheet, so this reader only opens the scan and cuts its boxes instead of
+# straightening the sheet a second time. Measured 7 October 2026: straightening
+# 84 ms a sheet, opening the scan 7.8 ms, cutting a box 0.5 ms; with the second
+# straightening, an AI reading at 268 at once slowed the bubble reading by 46%
+# (1,200 sheets, 24 workers). A sheet without a matrix (markers not found, a
+# stopped or older bubble reader) is straightened here, as before. The boxes
+# are cut from the same scan with the same matrix, so they are identical.
+
+STAGE_DONE = ".done"  # written by the bubble reading once every sheet was handed over (also after a failure)
+STAGE_FIRST_WAIT = 120.0  # seconds to wait for the first sheet
+STAGE_IDLE_WAIT = 30.0  # seconds without a new sheet before the rest are straightened here
+
+
+def stage_signature(page_dimensions: Sequence[int]) -> str:
+    return json.dumps({"page": [int(v) for v in page_dimensions]})
+
+
+def stage_file(folder: Path, path: object) -> Path:
+    return Path(folder) / (hashlib.sha1(_path_key(path).encode("utf-8")).hexdigest()[:24] + ".json")
+
+
+def write_stage(folder: Path, path: object, page_dimensions: Sequence[int], page_to_original: np.ndarray) -> None:
+    """Bubble worker: leave how this sheet was straightened (written whole, then renamed).
+
+    Full precision (JSON keeps every float exactly), so the boxes cut with it
+    are the ones this reader would cut after straightening the sheet itself."""
+    data = {"signature": stage_signature(page_dimensions), "M": [float(value) for value in np.asarray(page_to_original).reshape(-1)]}
+    target = stage_file(folder, path)
+    temp = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    temp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(temp, target)
+
+
+def write_stage_failure(folder: Path, path: object) -> None:
+    """Bubble worker: this sheet was not straightened (the reader tries itself and reports why)."""
+    stage_file(folder, path).with_suffix(".fail").touch()
+
+
+def mark_stage_done(folder: Path) -> None:
+    try:
+        Path(folder).mkdir(parents=True, exist_ok=True)
+        (Path(folder) / STAGE_DONE).write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+
+
+class StagedMatrices:
+    """Handwriting reader: how the bubble workers straightened each sheet (files in ``folder``).
+
+    One thread lists the folder every 50 ms; ``take`` waits for a sheet's file
+    until the bubble reading is done (``STAGE_DONE``) or nothing new arrived
+    for a while, then returns None and the caller straightens the sheet itself.
+    """
+
+    def __init__(self, folder: Path, page_dimensions: Sequence[int]) -> None:
+        self.folder = Path(folder)
+        self.signature = stage_signature(page_dimensions)
+        self.used = 0
+        self.fallback = 0
+        self._cond = threading.Condition()
+        self._names: set = set()
+        self._finished = False
+        self._closed = False
+        self._done_seen = False
+        self._started = time.monotonic()
+        self._last_new: Optional[float] = None
+        self._thread = threading.Thread(target=self._watch, name="crator-staged-sheets", daemon=True)
+        self._thread.start()
+
+    def _watch(self) -> None:
+        while True:
+            try:
+                names = {entry.name for entry in os.scandir(self.folder)}
+            except OSError:
+                names = set()
+            now = time.monotonic()
+            with self._cond:
+                if self._closed:
+                    return
+                new = names - self._names
+                if new:
+                    self._names |= new
+                    self._last_new = now
+                quiet = now - (self._last_new if self._last_new is not None else self._started)
+                limit = STAGE_IDLE_WAIT if self._last_new is not None else STAGE_FIRST_WAIT
+                self._done_seen = STAGE_DONE in names
+                if self._done_seen or quiet > limit:
+                    self._finished = True
+                self._cond.notify_all()
+                if self._finished:
+                    return
+            time.sleep(0.05)
+
+    def take(self, path: object) -> Optional[np.ndarray]:
+        """The page -> scan matrix of this sheet, or None (straighten it here)."""
+        target = stage_file(self.folder, path)
+        failed = target.with_suffix(".fail").name
+        with self._cond:
+            while target.name not in self._names and failed not in self._names and not self._finished:
+                self._cond.wait(0.5)
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+            if data.get("signature") != self.signature:
+                raise ValueError("straightened for another page size")
+            matrix = np.asarray(data["M"], dtype=np.float64).reshape(3, 3)
+            if not np.isfinite(matrix).all():
+                raise ValueError("unusable matrix")
+        except Exception:  # missing (no markers, not handed over) or unusable: straighten here
+            with self._cond:
+                self.fallback += 1
+            return None
+        try:
+            target.unlink()
+        except OSError:
+            pass
+        with self._cond:
+            self.used += 1
+        return matrix
+
+    def close(self) -> None:
+        with self._cond:
+            self._closed = True
+            done = self._done_seen or (self.folder / STAGE_DONE).exists()
+        self._thread.join(timeout=1.0)
+        if done:  # the bubble reading has finished: nothing more will arrive
+            import shutil
+
+            shutil.rmtree(self.folder, ignore_errors=True)
+
+
 class _Aligner:
     """Per-thread template copies for aligning sheets before cropping zones."""
 
@@ -550,7 +697,7 @@ class _Aligner:
         return self.zone_crops(image, page_to_original, zones)
 
     def zone_crops(self, image: np.ndarray, page_to_original: np.ndarray, zones: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
-        return [crop_zone(image, page_to_original, zone, self.page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+        return ai_zone_crops(image, page_to_original, zones, self.page_dimensions)
 
     def align(self, path: Path) -> Tuple[np.ndarray, np.ndarray]:
         """(original gray image, page -> original matrix) for one sheet."""
@@ -590,6 +737,7 @@ def run_handwriting_extraction(
     extractor: Optional[GeminiZoneExtractor] = None,
     local_processes: Optional[int] = None,
     engine: str = "template",
+    crops_from: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
@@ -597,6 +745,10 @@ def run_handwriting_extraction(
     0 = read in this process). ``engine``: ``template`` (each zone's own
     engine) or ``local`` (offline: every zone it can read; the others are left
     blank); see ``handwriting_plan``. A zone set to offline is never read with AI.
+    ``crops_from``: the stage folder where the bubble workers of the same run
+    leave how they straightened each sheet (``StagedMatrices``); this reader
+    then only opens the scan and cuts the boxes. Sheets without one are
+    straightened here.
     """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
@@ -659,6 +811,7 @@ def run_handwriting_extraction(
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
+    staged = StagedMatrices(Path(crops_from), aligner.page_dimensions) if crops_from is not None and pending_count else None
     lock = threading.Lock()
     counters = {"processed": 0, "failed": 0}
     results: Dict[str, Dict[str, Any]] = {}
@@ -681,10 +834,18 @@ def run_handwriting_extraction(
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
-    def prepare(path: Path) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
-        image, page_to_original = aligner.align(path)
+    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
         local_crops = local_reader.crops(image, page_to_original) if local_reader else None
         return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops
+
+    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
+        if page_to_original is None:
+            return boxes(*aligner.align(path))
+        # Straightened by the bubble reading: only open the scan (as align() does) and cut.
+        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        if image is None:
+            raise HandwritingError("Image could not be opened")
+        return boxes(image, page_to_original)
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -694,7 +855,8 @@ def run_handwriting_extraction(
         row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "error": ""}
         errors: List[str] = []
         try:
-            crops, local_crops = align_pool.submit(prepare, path).result()
+            matrix = staged.take(path) if staged is not None else None
+            crops, local_crops = align_pool.submit(prepare, path, matrix).result()
             local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
             if zones:
                 try:
@@ -743,6 +905,9 @@ def run_handwriting_extraction(
         align_pool.shutdown(wait=True, cancel_futures=True)
         if local_reader is not None:
             local_reader.close()
+        if staged is not None:
+            staged.close()
+            emit(f"Handwriting sheets: {staged.used} straightened by the bubble reading, {staged.fallback} straightened here")
 
     ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
     temp = final_path.with_suffix(".jsonl.tmp")

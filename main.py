@@ -158,6 +158,24 @@ def build_argument_parser():
     )
 
     argparser.add_argument(
+        "--hwStage",
+        required=False,
+        dest="hw_stage",
+        default=None,
+        help="Generic run: also leave how each sheet was straightened in this folder for the handwriting "
+        "reader of the same run (--hwCropsFrom), so it does not straighten the sheets again.",
+    )
+
+    argparser.add_argument(
+        "--hwCropsFrom",
+        required=False,
+        dest="hw_crops_from",
+        default=None,
+        help="--handwritingOnly: use how the bubble reading of the same run straightened each sheet "
+        "(--hwStage); sheets without that are straightened as usual.",
+    )
+
+    argparser.add_argument(
         "--infoThreads",
         required=False,
         type=int,
@@ -275,6 +293,18 @@ def template_is_generic(template_path):
 
 
 def entry_point_for_args(args):
+    try:
+        _run_for_args(args)
+    finally:
+        if args.get("hw_stage") and not args.get("handwriting_only"):
+            # However the bubble reading ended, the handwriting reader of the
+            # same run stops waiting for boxes (src/generic/handwriting.py).
+            from src.generic.handwriting import mark_stage_done
+
+            mark_stage_done(Path(args["hw_stage"]))
+
+
+def _run_for_args(args):
     if args["debug"] is True:
         # Disable tracebacks
         sys.tracebacklimit = 0
@@ -293,6 +323,7 @@ def entry_point_for_args(args):
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
                 engine=args.get("hw_engine") or "template",
+                crops_from=Path(args["hw_crops_from"]) if args.get("hw_crops_from") else None,
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction
@@ -319,8 +350,13 @@ def entry_point_for_args(args):
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 export_formats=formats,
                 skip_export=bool(args.get("skip_export")),
+                hw_stage=Path(args["hw_stage"]) if args.get("hw_stage") else None,
             )
         else:
+            if args.get("hw_stage"):  # only the generic runner cuts boxes: the handwriting reader must not wait
+                from src.generic.handwriting import mark_stage_done
+
+                mark_stage_done(Path(args["hw_stage"]))
             from src.entry import entry_point
 
             entry_point(

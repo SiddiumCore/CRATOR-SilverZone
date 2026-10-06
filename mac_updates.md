@@ -429,6 +429,23 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261007-02 — The bubble reading hands over how it straightened each sheet
+
+- Status: Pending Mac verification
+- Source commits: see `git log` (7 October 2026, after owner review round 7).
+- Windows/shared change: `src/generic/runner.py` (`SheetProcessor(hw_stage=)`, `_stage`, `GenericRun.run` writes
+  `.done`), `src/generic/handwriting.py` ("Sheets straightened by the bubble workers": `write_stage`,
+  `write_stage_failure`, `mark_stage_done`, `StagedMatrices`, `run_handwriting_extraction(crops_from=)`), `main.py`
+  (`--hwStage`, `--hwCropsFrom`), `agent/app.py` (a run with handwriting passes both). Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-003 - Independent OMR and Gemini Processes|ADR-003]] (7 October amendment).
+- Mac files likely affected: none. The stage folder is a plain folder under the session's working folder; the
+  handover files are written whole and renamed (`os.replace`, atomic on APFS too).
+- Mac commands and tests: `pytest -q tests/test_handwriting_boxes.py tests/test_handwriting_offline.py`; in the app,
+  a run with an offline handwriting box: the handwriting log ends "Handwriting sheets: N straightened by the bubble
+  reading, 0 straightened here".
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

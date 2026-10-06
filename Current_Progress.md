@@ -259,6 +259,19 @@ Challenges, Generic UI and Output Challenges.
       one picture (`_joined_groups`, `_joined_picture`; a new picture only past 1,400 px high or 1 MP, so no box is
       shrunk more than on its own); one box is sent exactly as before. The production request is byte-identical to
       the tested one (checked on 10 of the 50 sheets). `tests/test_ai_picture.py`.
+    - **The bubble reading hands over how it straightened each sheet** (owner: "if we are stopping a process from
+      happening twice then we should do it ... test this and if it causes any problem revert it"): in a run with
+      handwriting the agent passes `--hwStage <stage>/boxes` to the bubble run and `--hwCropsFrom` to the handwriting
+      reader; each worker writes the sheet's page -> scan matrix (238 bytes of JSON, full precision) or a `.fail`
+      marker, the run writes `.done` however it ends, and the reader only opens the scan and cuts its boxes
+      (`StagedMatrices`); a sheet without a matrix (no markers, a stopped bubble run: 120 s for the first, 30 s idle)
+      is straightened there as before. Pictures and values are identical with and without it (test). First tried
+      handing over the cut boxes themselves: dropped, because compressing them cost the workers 4-19 ms a sheet and
+      raw files would have meant hundreds of MB on disk for big batches. Measured (same setup as above, two attempts
+      each): bubbles alone 5,383 sheets/min, handing over 5,322 (-1%); with the AI reading at 8 / 50 / 268 at once
+      -1.6% / -3% / -9% (was -3% / -19% / -46%); the AI reading at 268 used 28 CPU seconds instead of 310, about
+      230 MB instead of 500, and finished with the bubbles in 18.5 s (was 25 s). `tests/test_handwriting_boxes.py`
+      (10) and the end-to-end run in `tests/test_handwriting_offline.py` (its log must say 0 straightened again).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

@@ -2265,13 +2265,18 @@ public static class ModernFolderPicker
 				if combined_mode:
 					shutil.rmtree(handwriting_stage, ignore_errors=True)
 					handwriting_stage.mkdir(parents=True, exist_ok=True)
-					omr_args = args + ["--skipExport"]
+					# The bubble workers leave how they straightened each sheet in this
+					# folder, so the handwriting reader does not straighten the sheets
+					# a second time (src/generic/handwriting.py, "Sheets straightened by the bubble workers").
+					handwriting_boxes = handwriting_stage / "boxes"
+					omr_args = args + ["--skipExport", "--hwStage", str(handwriting_boxes)]
 					contact_args = base_command + [
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
 						"--hwEngine", hw_engine or "template",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
+						"--hwCropsFrom", str(handwriting_boxes),
 					] + config_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key

@@ -190,6 +190,10 @@ def test_full_run_reads_offline_handwriting_without_gemini(client, tmp_path, mon
     status = _wait_done(client, session_id, timeout=240)
     assert status["state"] == "done", status
     assert status["mode"] == "combined" and status["contactState"] == "done", status
+    # The bubble workers handed over how they straightened each sheet: the reader straightened none again.
+    working = Path(client.get(f"/session/{session_id}").json()["workingDir"])
+    log = (working / "contact_run.log").read_text(encoding="utf-8", errors="replace")
+    assert f"Handwriting sheets: {len(TRUTH)} straightened by the bubble reading, 0 straightened here" in log, log[-2000:]
     with open(output / "results.csv", encoding="utf-8-sig") as handle:
         rows = list(csv.DictReader(handle))
     mobiles = sorted(row["Mobile_No"] for row in rows)

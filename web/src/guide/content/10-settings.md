@@ -150,7 +150,7 @@ The key is used only when handwriting is read with AI (the panel only checks whe
 Shown once AI is set up: how many sheets' handwriting is sent to AI at the same time, 1 to 268, default 8. Each sheet is one AI request, however many handwriting boxes it has. An answer takes about 2.3 seconds, so the help under the field says what your number means per minute, for example "8 at once is about 209 requests a minute"; 268 at once is about 7,000 a minute. Each reading (a run, or **Read with AI** on the Results screen) sends at most 7,000 requests a minute, however fast the answers come; two readings at the same time can together send twice that. Set it within your AI key's own limit (requests and tokens per minute): above it, Google refuses some requests and CRATOR retries them after a pause.
 
 - Higher values finish AI reading sooner on a good connection. If many sheets fail to read with AI, or your connection is slow, lower it.
-- It does not slow down bubble reading: AI requests mostly wait on the network.
+- It slows bubble reading only a little: AI requests mostly wait on the network, and during a run the AI reading reuses how bubble reading straightened each sheet, so it only opens each scan and cuts out the boxes. On a fast computer with 1,200 sheets, bubble reading took about 3% longer with 50 at once and about 9% longer with 268, and the whole run still finished far sooner than with 8.
 - It is used while processing reads the boxes set to AI with AI, and when the Results screen reads handwriting with AI.
 - **Use defaults** at the top right of the panel ("Puts the AI settings back to their default values.") sets it back to 8, with **Undo**.
 

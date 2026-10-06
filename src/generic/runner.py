@@ -224,6 +224,7 @@ class SheetProcessor:
         local_icr: bool = True,
         save_zone_images: bool = True,
         profile: bool = False,
+        hw_stage: Optional[str] = None,
     ) -> None:
         self.args = (
             snapshot_path,
@@ -235,6 +236,7 @@ class SheetProcessor:
             local_icr,
             save_zone_images,
             profile,
+            hw_stage,
         )
         self.snapshot_path = Path(snapshot_path)
         self.input_dir = Path(input_dir)
@@ -252,6 +254,16 @@ class SheetProcessor:
         self.code_zones = [zone for zone in zones if zone["kind"] in ("barcode", "qr")]
         self.icr_zones = [zone for zone in zones if zone["kind"] == "icr"] if local_icr else []
         self.image_zones = [zone for zone in zones if zone["kind"] == "image"]
+        # A run with handwriting: leave how each sheet was straightened for the
+        # handwriting reader, which then does not straighten it again
+        # (src/generic/handwriting.py, "Sheets straightened by the bubble workers").
+        self.hw_stage: Optional[Path] = None
+        if hw_stage and any(zone["kind"] == "handwriting" for zone in zones):
+            from src.generic.handwriting import write_stage, write_stage_failure
+
+            self.hw_stage = Path(hw_stage)
+            self.hw_stage.mkdir(parents=True, exist_ok=True)
+            self._write_stage, self._write_stage_failure = write_stage, write_stage_failure
         self._local = threading.local()
         main_template = self.template()
         self.exclude = []
@@ -304,10 +316,26 @@ class SheetProcessor:
         record.update(fields)
         return record
 
+    def _stage(self, path: Path, page_to_original: Optional[np.ndarray] = None) -> None:
+        """Hand over how this sheet was straightened, or that it was not (never fails the sheet)."""
+        if self.hw_stage is None:
+            return
+        try:
+            if page_to_original is not None:
+                self._write_stage(self.hw_stage, path, self.page_dimensions, page_to_original)
+                return
+        except Exception:
+            pass
+        try:
+            self._write_stage_failure(self.hw_stage, path)
+        except Exception:
+            pass
+
     def process(self, index: int, path: Path) -> Dict[str, Any]:
         try:
             return self._process(index, Path(path))
         except Exception as exc:  # one bad file must never stop the batch
+            self._stage(Path(path))
             problems = [issue("", "unreadable", str(exc)[:200])]
             return self._record(index, Path(path), status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
 
@@ -319,6 +347,7 @@ class SheetProcessor:
         if self.profile:
             timings["read"] = time.perf_counter() - started
         if image is None:
+            self._stage(path)
             problems = [issue("", "unreadable")]
             return self._record(index, path, status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
 
@@ -340,6 +369,7 @@ class SheetProcessor:
         if self.profile:
             timings["align"] = time.perf_counter() - mark
         if aligned is None:
+            self._stage(path)
             problems = [issue("", "no_markers")]
             return self._record(
                 index, path, status="error", issues=problems, values=self._blank_values(),
@@ -361,6 +391,8 @@ class SheetProcessor:
         if "matrix" in context:
             page_matrix = geometry.original_to_page(context["matrix"], context["aligned_shape"], self.page_dimensions)
             page_to_original = geometry.invert(page_matrix)
+        if self.hw_stage is not None:
+            self._stage(path, page_to_original)
 
         zone_results: Dict[str, Dict[str, Any]] = {}
         mark = time.perf_counter()
@@ -478,7 +510,9 @@ class GenericRun:
         progress: Callable[[str], None] = emit,
         profile: bool = False,
         allow_processes: bool = True,
+        hw_stage: Optional[Path] = None,
     ) -> None:
+        self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
         self.input_dir = Path(input_dir).resolve()
         self.output_dir = Path(output_dir).resolve()
         self.template_source = Path(template_path).resolve()
@@ -574,6 +608,15 @@ class GenericRun:
         return [record for record in results if record is not None]
 
     def run(self) -> Dict[str, Any]:
+        try:
+            return self._run()
+        finally:
+            if self.hw_stage is not None:  # the handwriting reader stops waiting for boxes (also after a failure)
+                from src.generic.handwriting import mark_stage_done
+
+                mark_stage_done(self.hw_stage)
+
+    def _run(self) -> Dict[str, Any]:
         if not self.input_dir.is_dir():
             raise FileNotFoundError(f"Input folder does not exist: {self.input_dir}")
         if _is_same_or_inside(self.output_dir, self.input_dir):
@@ -593,6 +636,7 @@ class GenericRun:
             self.local_icr,
             self.save_zone_images,
             self.profile,
+            str(self.hw_stage) if self.hw_stage else None,
         )
         sheets = discover_sheets(self.input_dir, [Path(item) for item in processor.exclude])
         total = len(sheets)
@@ -680,8 +724,10 @@ def run_generic(
     resource_config: Optional[Path] = None,
     export_formats: Sequence[str] = ("csv", "xlsx"),
     skip_export: bool = False,
+    hw_stage: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config)
+    runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config,
+                        hw_stage=hw_stage)
     summary = runner.run()
     if not skip_export:
         from src.generic.export import build_outputs
