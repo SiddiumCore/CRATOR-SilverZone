@@ -34,10 +34,10 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- `web/dist/` and `docs/` are byte-identical (89 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets (round 5, `43a7f11`) `index-Bt9seA-G.js`,
-  `index-ClKANzq5.css`, lazy `GuidePage-BQ0t5xRs.js` / `GuidePage-CsR06tiD.css`.
-  The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); round 5 is source only. The complete
+- `web/dist/` and `docs/` are byte-identical (90 files; `docs/` also keeps
+  `contact_info_extraction_plan.md`). Active assets (round 6, `38182e0`) `index-HoMcxZno.js`,
+  `index-BzbaxU0h.css`, lazy `GuidePage-B58tHqbo.js`.
+  The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
 
@@ -207,7 +207,7 @@ Challenges, Generic UI and Output Challenges.
   - Verification (6 October 2026): `pytest tests` 856 collected, 853 passed, 0 failures, 3 skipped; `tsc` clean; guide
     check 14 chapters, 616 ids, 70 screenshots, no problems; speed on the owner's 1,289 scans 5,456 sheets/min without
     ICR (24 workers), 5,084 with the three ICR zones. Mac items CHG-20261006-01…04.
-- Owner review round 6 (6 October 2026, source only):
+- Owner review round 6 (6 October 2026; `42d0a48` source, `38182e0` UI build; no ZIP):
   - **Checked-sheet header made visual** (ADR-021 amendment): Grades & ranking → Student details is a full-width panel;
     rows drag by a grip (↑/↓ and Alt+↑/↓ too); under the list a live preview of the real header strip
     (`GET /api/eval/checked-header-preview`, pixel-identical to the sheet), real details with the last grading's marks or
