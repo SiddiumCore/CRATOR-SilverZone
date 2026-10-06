@@ -272,7 +272,7 @@ Challenges, Generic UI and Output Challenges.
       -1.6% / -3% / -9% (was -3% / -19% / -46%); the AI reading at 268 used 28 CPU seconds instead of 310, about
       230 MB instead of 500, and finished with the bubbles in 18.5 s (was 25 s). `tests/test_handwriting_boxes.py`
       (10) and the end-to-end run in `tests/test_handwriting_offline.py` (its log must say 0 straightened again).
-    - **Reading again on Results reuses the straightening saved with the batch** (owner: "if it's forever then do it,
+    - **Reading again on Results reuses the straightening saved with the batch** (`38e9efa`; UI build `72694d5`; owner: "if it's forever then do it,
       if not straighten it again"): the run record keeps `M` for as long as the results folder exists (written once;
       a re-run writes a new record), but it describes the scan as it was. So `sheets.jsonl` now also keeps each scan's
       size and modification time (`scan`) and `M` at full precision (9-decimal rounding flipped single pixels by up

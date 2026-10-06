@@ -449,7 +449,7 @@ process handling and verification.
 ## CHG-20261007-03 — Reading again on Results reuses the straightening saved with the batch
 
 - Status: Pending Mac verification
-- Source commits: see `git log` (7 October 2026).
+- Source commits: `38e9efa` (source), `72694d5` (UI build), 7 October 2026.
 - Windows/shared change: `src/generic/runner.py` (`scan_fingerprint`; records get `scan` and a full-precision `M`),
   `src/generic/geometry.py` (`matrix_to_list(digits=None)`), `src/generic/handwriting.py` (`recorded_matrices`,
   `run_handwriting_extraction(record_path=)`), `main.py` (`--hwRecord`), `agent/api.py` (the Results reading passes
