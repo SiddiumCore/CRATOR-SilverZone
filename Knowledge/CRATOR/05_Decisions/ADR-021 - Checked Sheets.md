@@ -157,3 +157,25 @@ choose what identifies the student.
   name and ID fields (a barcode/QR/ICR value only without either).
 - **Validation:** `tests/test_checked_sheets.py` (18 tests). Speed unchanged:
   best 6,723 -> 7,070 images/min (400 students, 300 dpi, `tools/bench_checked.py`).
+
+## Amendment (6 October 2026, owner review round 6): header preview
+
+The owner asked how to put the name (printed below a barcode on the sheet)
+first: the order must not depend on the sheet's layout and must be obvious.
+
+- The Student details order (Grades & ranking, now a full-width panel) is
+  edited against a **live preview of the real header strip**: rows drag by a
+  grip (Esc cancels), ↑/↓ buttons and Alt+↑/↓ for the keyboard, moves announced.
+  `header_preview()` draws the strip with `_cached_renderer`, the same cache and
+  painter as `render_student`, so it is pixel-identical to the sheet's header
+  (test). Endpoint `GET /api/eval/checked-header-preview?dir&columns=<JSON>[&width]`
+  (same folder/registry checks as the other eval routes; ETag over columns,
+  width, result, settings, template and run files).
+- Drawn for the first graded sheet with the last grading's marks; before any
+  grading, the first aligned sheet's real details with example marks, labelled
+  "Example score: grade once to see real totals" in the strip. A grading none
+  of whose students is still in the run gives 404, not an example.
+- Results tab, with Checked sheets ticked: "Top of each sheet: Name · Roll ·
+  Class — Change" opens the panel.
+- Rejected: deriving the order from the template's layer order (it would tie
+  editing z-order to reports and give one fixed order per template).

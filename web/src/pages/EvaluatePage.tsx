@@ -275,6 +275,23 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 	useEffect(() => {
 		bodyRef.current?.scrollTo({ top: 0 });
 	}, [tab]);
+	// "Change" beside "Top of each sheet" (Results): Grades & ranking, scrolled to Student
+	// details once the tab is on screen (a ref: resetting it must not re-run this effect).
+	const showDetails = useRef(false);
+	useEffect(() => {
+		if (!showDetails.current || tab !== "grading") return;
+		showDetails.current = false;
+		const frame = window.requestAnimationFrame(() => {
+			const anchor = document.getElementById("student-details");
+			if (!anchor) return;
+			anchor.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+			anchor.focus({ preventScroll: true });
+			anchor.classList.remove("flash");
+			void anchor.offsetWidth; // restart the outline animation
+			anchor.classList.add("flash");
+		});
+		return () => window.cancelAnimationFrame(frame);
+	}, [tab]);
 
 	const keyed = useMemo(() => (config ? setNames(config).reduce((sum, name) => sum + answeredCount(config, name), 0) : 0), [config]);
 	const gradeBlocker = !config ? "Loading" : keyed === 0 ? "Enter or import the answer key first." : validation && !validation.ok ? validation.error ?? "The settings have a problem." : null;
@@ -469,6 +486,13 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 						onCancel={cancelGrading}
 						canGrade={!gradeBlocker && job?.state !== "running"}
 						gradeBlocker={gradeBlocker}
+						sheetTop={{
+							columns: config.studentColumns,
+							change: () => {
+								showDetails.current = true;
+								setTab("grading");
+							},
+						}}
 					/>
 				)}
 			</div>

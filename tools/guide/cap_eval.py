@@ -100,13 +100,30 @@ def evaluate_marking():
 
 
 def evaluate_grading():
+	"""The whole tab, down to the Student details panel and its preview (the window is made tall enough)."""
 	with session(height=1120, storage={"crator-prefs-v2": prefs()}) as page:
 		goto(page, route(RES_B, "grading"), 1500)
 		page.wait_for_selector(".eval-tab[aria-selected=true]", timeout=15000)
+		page.wait_for_selector("#student-details .header-preview-frame img", timeout=20000)
+		overflow = page.evaluate("(() => { const body = document.querySelector('.eval-body'); return body.scrollHeight - body.clientHeight; })()")
+		page.set_viewport_size({"width": 1440, "height": min(1800, 1120 + max(0, overflow))})
 		page.wait_for_timeout(1200)
 		park_mouse(page, *SIDE)
 		print("  body scrollHeight", page.evaluate("document.querySelector('.eval-body').scrollHeight"), "client", page.evaluate("document.querySelector('.eval-body').clientHeight"))
 		shot(page, "evaluate-grading", settle=500)
+
+
+def evaluate_student_details():
+	"""The Student details panel of the graded exam: the ordered list and the live preview of a checked sheet's top."""
+	with session(scale=2, height=1000, storage={"crator-prefs-v2": prefs()}) as page:
+		goto(page, route(RES_EXAM, "grading"), 1500)
+		page.wait_for_selector("#student-details .header-preview-frame img", timeout=20000)
+		panel = page.locator("#student-details")
+		panel.scroll_into_view_if_needed()
+		page.wait_for_timeout(1000)
+		park_mouse(page, *SIDE)
+		print("  panel:", panel.inner_text().replace("\n", " | ")[:400])
+		shot(page, "evaluate-student-details", settle=300, element=panel.locator("section.panel"), pad=6)
 
 
 def evaluate_results_files():
@@ -267,6 +284,7 @@ SHOTS = {
 	"evaluate-quick-entry": evaluate_quick_entry,
 	"evaluate-marking": evaluate_marking,
 	"evaluate-grading": evaluate_grading,
+	"evaluate-student-details": evaluate_student_details,
 	"evaluate-results-files": evaluate_results_files,
 	"evaluate-picker": evaluate_picker,
 	"evaluate-results-dashboard": evaluate_results_dashboard,

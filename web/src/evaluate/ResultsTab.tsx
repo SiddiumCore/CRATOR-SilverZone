@@ -27,6 +27,8 @@ export type StudentsViewLink = { initial: () => StudentsView | null; restored: (
 
 /** Where grading saves its files: null = the results folder. */
 export type OutputFolder = { value: string | null; set: (dir: string | null) => void; resultsDir: string };
+/** The student details at the top of each checked sheet (the live settings), and the way to change them. */
+export type SheetTop = { columns: string[]; change: () => void };
 
 export function ResultsTab({
 	context,
@@ -41,6 +43,7 @@ export function ResultsTab({
 	onCancel,
 	canGrade,
 	gradeBlocker,
+	sheetTop,
 }: {
 	context: EvalContext;
 	result: EvalResult | null;
@@ -54,6 +57,7 @@ export function ResultsTab({
 	onCancel: () => void;
 	canGrade: boolean;
 	gradeBlocker: string | null;
+	sheetTop: SheetTop;
 }) {
 	const running = job?.state === "running";
 	if (running) {
@@ -91,18 +95,18 @@ export function ResultsTab({
 					<EmptyState icon={<ChartBar size={28} />} title="Not graded yet" actions={<Button variant="primary" onClick={onGrade} disabled={!canGrade}>Grade {formatNumber(context.sheets ?? 0)} sheets</Button>}>
 						{gradeBlocker ?? "Set up the answer key and marking, then grade. You get an Excel results file with ranks, an analysis PDF with charts, and this dashboard."}
 					</EmptyState>
-					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} />
+					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} sheetTop={sheetTop} />
 				</Panel>
 			</div>
 		);
 	}
-	return <Dashboard context={context} result={result} outputs={outputs} setOutputs={setOutputs} folder={folder} studentsView={studentsView} onGrade={onGrade} canGrade={canGrade} />;
+	return <Dashboard context={context} result={result} outputs={outputs} setOutputs={setOutputs} folder={folder} studentsView={studentsView} onGrade={onGrade} canGrade={canGrade} sheetTop={sheetTop} />;
 }
 
 /** Same folder (Windows paths: case and trailing slashes do not matter). */
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase() === b.replace(/[\\/]+$/, "").replace(/\//g, "\\").toLowerCase();
 
-function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder }) {
+function OutputChooser({ outputs, setOutputs, folder, sheetTop }: { outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder; sheetTop: SheetTop }) {
 	const { toast } = useApp();
 	const restoreDefaults = useRestoreDefaults();
 	const [picking, setPicking] = useState(false);
@@ -155,6 +159,25 @@ function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions
 			<p className="xsmall muted output-hint">
 				Checked sheets: one JPG per student, the scan with right and wrong answers, the correct answers and the marks drawn on it. Off by default: it writes an image for every sheet.
 			</p>
+			{outputs.checkedSheets && (
+				// The student details printed at the top of each sheet, with a way to change them.
+				<p className="small output-hint sheet-top">
+					<span className="muted">Top of each sheet:</span>{" "}
+					{sheetTop.columns.length ? (
+						sheetTop.columns.slice(0, 3).map((column, index) => (
+							<span key={column}>
+								{index > 0 && <span className="muted"> · </span>}
+								{index === 0 ? <strong>{column}</strong> : column}
+							</span>
+						))
+					) : (
+						<span>the template's name and roll number</span>
+					)}{" "}
+					<button type="button" className="link-button" onClick={sheetTop.change}>
+						Change
+					</button>
+				</p>
+			)}
 			<div className="output-folder">
 				<span className="small strong">Save files in</span>
 				<PathPicker value={folder.value} placeholder="This results folder (default)" onPick={() => void choose()} onClear={() => folder.set(null)} buttonLabel="Change" loading={picking} />
@@ -165,7 +188,7 @@ function OutputChooser({ outputs, setOutputs, folder }: { outputs: OutputOptions
 
 type OpenTarget = "xlsx" | "csv" | "pdf" | "studentPdf" | "checked" | "folder";
 
-function Dashboard({ context, result, outputs, setOutputs, folder, studentsView, onGrade, canGrade }: { context: EvalContext; result: EvalResult; outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder; studentsView: StudentsViewLink; onGrade: () => void; canGrade: boolean }) {
+function Dashboard({ context, result, outputs, setOutputs, folder, studentsView, onGrade, canGrade, sheetTop }: { context: EvalContext; result: EvalResult; outputs: OutputOptions; setOutputs: (next: OutputOptions) => void; folder: OutputFolder; studentsView: StudentsViewLink; onGrade: () => void; canGrade: boolean; sheetTop: SheetTop }) {
 	const { toast } = useApp();
 	const summary = result.summary;
 	const stats = summary.stats;
@@ -291,7 +314,7 @@ function Dashboard({ context, result, outputs, setOutputs, folder, studentsView,
 
 			<Panel title="Grade again" subtitle="Change the key or marking in the other tabs, then grade again. Files are overwritten.">
 				<div className="row between wrap" style={{ gap: 16 }}>
-					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} />
+					<OutputChooser outputs={outputs} setOutputs={setOutputs} folder={folder} sheetTop={sheetTop} />
 					<Button variant="primary" onClick={onGrade} disabled={!canGrade}>
 						Grade again
 					</Button>

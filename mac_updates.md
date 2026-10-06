@@ -380,6 +380,21 @@ process handling and verification.
 - Expected results: tests pass.
 - Completion evidence:
 
+## CHG-20261006-05 — Student details: live header preview and drag to reorder
+
+- Status: Pending Mac verification
+- Source commits: owner review round 6 (6 October 2026), see `git log`.
+- Windows/shared change: `src/scoring/checked_sheets.py` (`header_preview`, `_cached_renderer`), `agent/api_eval.py`
+  (`GET /api/eval/checked-header-preview`), UI `web/src/evaluate/StudentDetails.tsx` (new), `GradingTab.tsx`,
+  `ResultsTab.tsx`, `EvaluatePage.tsx`, `evaluate.css`; guide 04-evaluate plus shots `evaluate-grading` and
+  `evaluate-student-details`. Decision: [[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021]] (round 6).
+- Mac files likely affected: none.
+- Mac commands and tests: `pytest -q tests/test_checked_sheets.py`; in the app drag a Student details row with the
+  trackpad (the preview follows; Esc cancels), Option+↑/↓ moves the focused row, and on Results "Change" scrolls to the
+  panel.
+- Expected results: same as Windows; the preview identical to the sheet header.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

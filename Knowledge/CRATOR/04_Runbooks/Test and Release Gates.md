@@ -22,8 +22,8 @@ cd web; npx tsc --noEmit -p .; npm run build; cd ..   # type check + production 
 node tools/guide/check_content.mjs              # when Guide chapters or screenshots changed
 ```
 
-- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 5,
-  6 October 2026): 856 collected = 853 passed + 1 skip (directory symlinks unavailable
+- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 6,
+  6 October 2026): 857 collected = 854 passed + 1 skip (directory symlinks unavailable
   to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
   bracket "[A]" bubbles, sample1 markers outside the search band). It covers
   real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and

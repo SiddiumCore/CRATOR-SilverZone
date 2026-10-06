@@ -649,5 +649,78 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         headers["Content-Disposition"] = _attachment(filename, "checked sheet.jpg", "attachment" if download else "inline")
         return Response(content=image, media_type="image/jpeg", headers=headers)
 
+    @router.get("/checked-header-preview")
+    def checked_header_preview(request: Request, dir: str, columns: str = "[]", width: Optional[str] = None):
+        """The header strip of a checked sheet with these student details, as PNG
+        (Grades & ranking > Student details shows it while the order is changed).
+
+        ``columns``: a JSON list of column names, in order (empty: the template's
+        suggestion, as on the sheets). Drawn by the checked-sheet painter itself
+        for the run's first student (src/scoring/checked_sheets.header_preview):
+        with the last grading's scores, else example scores marked as such. The
+        ETag follows the columns, the width, the grading record, the settings,
+        the template and the run record. ``X-Preview-File`` names the student's
+        scan; ``X-Preview-Example`` is 1 when the scores are an example;
+        ``X-Preview-Title`` is the detail the title comes from (a later one when
+        the first is empty on that sheet).
+        """
+        from src.scoring.checked_sheets import WIDTH_LIMITS, CheckedSheetError, header_preview
+        from src.scoring.config import EvaluationConfigError, default_config
+        from src.scoring.pipeline import CONFIG_FILE, RESULT_FILE, load_config
+
+        folder = known_run(dir)
+        try:
+            wanted = json.loads(columns)
+        except (TypeError, ValueError):
+            raise _error(400, "'columns' must be a JSON list of column names.") from None
+        if not isinstance(wanted, list) or len(wanted) > 50 or not all(isinstance(item, str) and len(item) <= 200 for item in wanted):
+            raise _error(400, "'columns' must be a JSON list of column names.")
+        wanted = list(dict.fromkeys(item.strip() for item in wanted if item.strip()))
+        size: Optional[int] = None
+        if width not in (None, ""):
+            try:
+                size = int(str(width))
+            except ValueError:
+                size = -1
+            if not WIDTH_LIMITS[0] <= size <= WIDTH_LIMITS[1]:
+                raise _error(400, f"The width must be a whole number between {WIDTH_LIMITS[0]} and {WIDTH_LIMITS[1]} pixels.")
+        base = runstore.run_dir(folder)
+        stamps = []
+        for path in (base / RESULT_FILE, base / CONFIG_FILE, base / "template" / "template.json", *(base / name for name in run_cache.FILES)):
+            try:
+                stat = path.stat()
+                stamps.append(f"{stat.st_mtime_ns:x}-{stat.st_size:x}")
+            except OSError:
+                stamps.append("0")
+        signature = f"header-1|{folder}|{json.dumps(wanted)}|{size}|{'|'.join(stamps)}".encode("utf-8")
+        etag = '"' + hashlib.sha1(signature).hexdigest()[:24] + '"'
+        headers = {"ETag": etag, "Cache-Control": "private, no-cache",
+                   "Access-Control-Expose-Headers": "ETag, X-Preview-File, X-Preview-Example, X-Preview-Title"}
+        if request.headers.get("if-none-match") == etag:
+            return Response(status_code=304, headers=headers)
+        data = results.load(folder)
+        config = None
+        if data is None:  # not graded yet: the saved settings (exam name, sections, grades) for the example
+            meta, _questions_meta, warnings = template_info(folder)
+            try:
+                config = load_config(folder, warnings=warnings)
+            except EvaluationConfigError:
+                config = None
+            if config is None:
+                config = default_config(meta, name=runstore.read_summary(folder).get("templateName") or folder.name)
+        _summary, bundle, _ = run_cache.load(folder)
+        try:
+            with checked_lock:
+                preview = header_preview(folder, wanted, sheets=bundle["sheets"], result=data, config=config,
+                                         width=size, renderer_cache=checked_cache)
+        except CheckedSheetError as exc:
+            raise _error(exc.status, str(exc)) from None
+        except FileNotFoundError as exc:
+            raise _error(404, str(exc)) from None
+        headers["X-Preview-File"] = quote(preview["file"], safe="")
+        headers["X-Preview-Example"] = "1" if preview["example"] else "0"
+        headers["X-Preview-Title"] = quote(preview["title_column"], safe="")
+        return Response(content=preview["png"], media_type="image/png", headers=headers)
+
     router.results = results  # type: ignore[attr-defined]
     return router

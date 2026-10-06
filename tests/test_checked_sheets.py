@@ -445,6 +445,57 @@ def test_no_details_chosen_falls_back_to_the_template_id(graded):
     assert sorted(spec["name"] for spec in prepared["specs"]) == ["410007.jpg", "410019.jpg"]  # not S001.jpg
 
 
+def test_the_header_preview_is_the_sheets_header(graded):
+    """Grades & ranking > Student details previews the header strip with the painter
+    of the sheets: after a grading it is the first student's checked-sheet header,
+    pixel for pixel; the details follow the order asked for; before a grading the
+    scores are an example, marked as such."""
+    output, _outcome, result = graded
+    sheets = _sheets(output)
+    preview = cs.header_preview(output, ["Roll"], sheets=sheets, result=result, renderer_cache={})
+    assert preview["example"] is False and preview["file"] == "S001.jpg"  # the first sheet in run order
+    assert preview["title_column"] == "Roll"
+    # A first detail that is empty on this sheet: the next one is the title, and the preview says which.
+    assert cs.header_preview(output, ["Name", "Roll"], sheets=[dict(sheet, values=dict(sheet["values"], Name="")) for sheet in sheets],
+                             result=result)["title_column"] == "Roll"
+    strip = cv2.imdecode(np.frombuffer(preview["png"], np.uint8), cv2.IMREAD_COLOR)
+    prepared = cs.prepare(output, result, sheets)
+    renderer = cs.Renderer(prepared["geometry"], prepared["width"])
+    spec = next(item for item in prepared["specs"] if item["file"] == "S001.jpg")
+    image = renderer.render(spec)
+    header = image[:image.shape[0] - renderer.height]
+    assert strip.shape == header.shape == (preview["height"], preview["width"], 3)
+    assert np.array_equal(strip, header)  # the same pixels as the checked sheet's top
+
+    def drawn(columns):
+        return cv2.imdecode(np.frombuffer(cs.header_preview(output, columns, sheets=sheets, result=result)["png"], np.uint8), cv2.IMREAD_COLOR)
+
+    roll_first, question_first = drawn(["Roll", "Q1"]), drawn(["Q1", "Roll"])
+    assert roll_first.shape == question_first.shape and not np.array_equal(roll_first, question_first)
+
+    example = cs.header_preview(output, ["Roll"], sheets=sheets, result=None, config=CONFIG)
+    assert example["example"] is True and example["width"] == preview["width"] and 100 <= example["height"] <= 165
+    assert not np.array_equal(cv2.imdecode(np.frombuffer(example["png"], np.uint8), cv2.IMREAD_COLOR), strip)
+    info = cs._example_header({"index": 0, "file": "S001.jpg", "values": {"Roll": "410007"}}, CONFIG, ["Roll"])
+    assert info["note"] == cs.EXAMPLE_NOTE and info["title"] == "410007" and info["total"] == 60 and info["max"] == 80
+    assert [section["name"] for section in info["sections"]] == ["Physics", "Chemistry"]
+    # The example's grade and result come from the settings at 75% (the engine's band rule), no set is shown,
+    # and a set column chosen as a detail is left out as on the sheets.
+    settings = {"name": "Mock", "sets": {"A": {}, "B": {}}, "setColumn": "Set", "pass": {"percent": 80},
+                "grading": {"bands": [{"min": 0, "grade": "E"}, {"min": 91, "grade": "A1"}, {"min": 71, "grade": "B1"}]}}
+    info = cs._example_header({"index": 0, "file": "S001.jpg", "values": {"Set": "B", "Roll": "7"}}, settings, ["Set", "Roll"])
+    assert (info["grade"], info["pass"], info["set"], info["title"], info["sections"]) == ("B1", False, "", "7", [])
+    assert (info["total"], info["max"], info["percent"], info["scored"]) == (75, 100, 75.0, True)
+    # Nothing to draw for: no sheet, or a grading whose students are no longer in the run.
+    with pytest.raises(cs.CheckedSheetError) as no_sheets:
+        cs.header_preview(output, ["Roll"], sheets=[], result=None, config=CONFIG)
+    assert no_sheets.value.status == 404
+    moved = [dict(sheet, rel=f"other/{sheet['file']}", file=f"X{sheet['file']}") for sheet in sheets]
+    with pytest.raises(cs.CheckedSheetError, match="Grade again") as gone:
+        cs.header_preview(output, ["Roll"], sheets=moved, result=dict(result, students=[dict(student, index=99) for student in result["students"]]))
+    assert gone.value.status == 404
+
+
 def test_codes_are_a_fallback_only_without_a_name_or_id():
     meta = {"fields": [], "zones": [{"id": "z1", "kind": "barcode", "name": "barcode_1", "rect": [0, 0, 100, 40], "outputs": [{"name": "barcode_1"}]},
                                     {"id": "z2", "kind": "handwriting", "name": "Name", "rect": [0, 50, 300, 40], "outputs": [{"name": "Name"}]}]}
@@ -756,6 +807,42 @@ def test_api_grades_with_checked_sheets_and_draws_one_on_demand(client, graded, 
     record["paths"]["checked"] = str(folder / ".crator")
     record_path.write_text(json.dumps(record), encoding="utf-8")
     assert client.post("/api/eval/open", json={"dir": str(folder), "which": "checked"}, headers=ORIGIN).status_code == 400
+
+    # The Student details preview: the real header strip, as on that student's sheet.
+    preview_url = "/api/eval/checked-header-preview"
+    strip = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll"])})
+    assert strip.status_code == 200 and strip.headers["content-type"] == "image/png"
+    assert strip.headers["x-preview-example"] == "0" and strip.headers["x-preview-file"] == "S001.jpg" and strip.headers["x-preview-title"] == "Roll"
+    assert "X-Preview-Title" in strip.headers["access-control-expose-headers"]
+    header = cv2.imdecode(np.frombuffer(strip.content, np.uint8), cv2.IMREAD_COLOR)
+    first = next(student["index"] for student in students if student["file"] == "S001.jpg")
+    sheet = cv2.imdecode(np.frombuffer(client.get("/api/eval/checked-sheet", params={"dir": str(folder), "index": first}).content, np.uint8),
+                         cv2.IMREAD_COLOR)
+    assert header.shape[1] == sheet.shape[1] and 100 <= header.shape[0] <= 165
+    top = sheet[:header.shape[0]].astype(np.int16)
+    assert float(np.abs(top - header.astype(np.int16)).mean()) < 2.0  # the sheet is a JPG: only its compression differs
+    assert int(np.abs(sheet[header.shape[0] + 2:header.shape[0] + 12].astype(np.int16) - 255).max()) > 0  # the scan starts below it
+    again = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll"])}, headers={"If-None-Match": strip.headers["etag"]})
+    assert again.status_code == 304
+    swapped = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Q1", "Roll"])})
+    reordered = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll", "Q1"])})
+    assert swapped.status_code == reordered.status_code == 200 and swapped.headers["etag"] != reordered.headers["etag"]
+    assert not np.array_equal(cv2.imdecode(np.frombuffer(swapped.content, np.uint8), cv2.IMREAD_COLOR),
+                              cv2.imdecode(np.frombuffer(reordered.content, np.uint8), cv2.IMREAD_COLOR))
+    assert client.get(preview_url, params={"dir": str(tmp_path), "columns": "[]"}).status_code == 403  # not a known run
+    assert client.get(preview_url, params={"dir": "", "columns": "[]"}).status_code == 400
+    assert client.get(preview_url, params={"dir": str(folder), "columns": "Roll,Name"}).status_code == 400  # not a JSON list
+    assert client.get(preview_url, params={"dir": str(folder), "columns": "[]", "width": 99}).status_code == 400
+    assert client.get(preview_url, params={"dir": str(folder), "columns": "[]", "width": "abc"}).status_code == 400
+    assert client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["x"] * 51)}).status_code == 400
+    # Not graded (the result file gone): the same student's details with example scores.
+    result_path = folder / ".crator" / "evaluation_result.json"
+    kept = result_path.read_bytes()
+    result_path.unlink()
+    example = client.get(preview_url, params={"dir": str(folder), "columns": json.dumps(["Roll"])})
+    assert example.status_code == 200 and example.headers["x-preview-example"] == "1" and example.headers["etag"] != strip.headers["etag"]
+    assert cv2.imdecode(np.frombuffer(example.content, np.uint8), cv2.IMREAD_COLOR).shape[1] == header.shape[1]
+    result_path.write_bytes(kept)
 
     # A sheet that was not aligned has no checked sheet (a clear reason, not a broken image).
     sheets_path = folder / ".crator" / "sheets.jsonl"

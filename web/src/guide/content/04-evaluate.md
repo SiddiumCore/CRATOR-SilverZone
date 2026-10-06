@@ -715,7 +715,7 @@ For each student, in this order:
 ## Grades and ranking {#evaluate-grading}
 <!-- keywords: grades, grading bands, ranking, rank, pass mark, percentile, grades tab -->
 
-![The Grades & ranking tab: CBSE grade bands, the ranking method with tie-breaks, and the Pass mark and Student details panels](shot:evaluate-grading)
+![The Grades & ranking tab: CBSE grade bands, the ranking method with tie-breaks, the Pass mark and Unreadable sheets panels, and at the bottom the Student details panel with the preview of a checked sheet's top](shot:evaluate-grading)
 
 ### Grades {#evaluate-grading-bands}
 <!-- keywords: grade bands, grade table, A1 A2, minimum percentage, add grade, remove grade -->
@@ -805,15 +805,21 @@ Turning **Report pass / fail** off also clears the section minimums. **Use defau
 ### Student details {#evaluate-grading-student-columns}
 <!-- keywords: student details, student columns, roll number, name column, which columns in excel, title of the checked sheet, top of checked sheet, name or roll number on the sheet, barcode on the sheet, report card name, order of student details -->
 
-"Shown at the top of checked sheets and in the reports (the first one in large type)." This one setting decides how each student is named everywhere: at the top of their [checked sheet](guide:evaluate-files-checked-sheets) and report card, in the analysis PDF, in the Excel and CSV files and in the Students table of the dashboard.
+The **Student details** panel is at the bottom of the Grades & ranking tab, across its whole width: "Shown at the top of checked sheets and in the reports (the first one in large type)." This one setting decides how each student is named everywhere: at the top of their [checked sheet](guide:evaluate-files-checked-sheets) and report card, in the analysis PDF, in the Excel and CSV files and in the Students table of the dashboard.
+
+![The Student details panel: Name (Title) and Roll in order with their grips and arrows, chips to add Set or Roll_Barcode, and below them the preview of the top of a checked sheet with the student's name in large type](shot:evaluate-student-details)
 
 - The chosen details are listed in order. The first one, marked **Title**, is shown in large type at the top of the student's checked sheet and report card (and is the title of the student dialog); the next two are shown under it in small type, for example "Roll No 1001 · Class 10 B". "Checked sheets and report cards show the first three; the Excel file and the results table show them all." The analysis PDF shows the first two or three.
-- The up and down arrows (for example **Move Roll up**) change the order; **×** (for example **Remove Roll**) takes a detail out.
-- The template's other columns are shown below as chips: click one to add it at the end. Any column can be chosen: roll number, name, class, a barcode or QR value, a handwriting box …
+- **Change the order** by dragging a row by its grip (the dots at its left) up or down; [[Esc]] while dragging puts it back. With the keyboard, focus the grip and press [[↑]] / [[↓]], or press [[Alt+↑]] / [[Alt+↓]] anywhere on the row. The arrow buttons (for example **Move Roll up**) do the same. **×** (for example **Remove Roll**) takes a detail out.
+- The template's other columns are shown beside the list under **Add a detail**: click one to add it at the end. Any column can be chosen: roll number, name, class, a barcode or QR value, a handwriting box …
 - With none chosen you see "None chosen: the reports show only the scan's file name. Add the roll number or the name." Checked sheets then show the template's name and roll number fields (a barcode, QR or ICR value only for a sheet that has neither).
 
+**Preview: the top of a checked sheet.** Under the list is the header strip exactly as it will be printed at the top of the checked sheets: CRATOR draws it with the same drawing code as the sheets, for the first sheet of the batch (the first graded one after a grading). It follows the order a moment after you change it (also while you drag and pause over a place); the previous picture stays until the new one is ready. Under it: "Drawn for the first graded sheet (EXAM_001.jpg) with the last grading's marks. A new order applies to the files and checked sheets the next time you grade." Before the first grading the details are real but the marks are an example, marked as such in the strip and in bold under it: "Example score: grade once to see real totals." When the first detail is empty on that sheet, the note says so, for example "Name is empty on this sheet, so Roll is in large type."
+
 > [!EXAMPLE]
-> To put the roll number in large type and the name under it, click **Move Roll up**. To show a barcode value instead of the roll number, remove **Roll** and click the barcode's chip.
+> The name is printed below a barcode on your sheet and you want the name in large type, then the roll number: drag **Name** above the other rows (or click **Move Name up** until it is first) and check the preview. To show a barcode value instead of the roll number, remove **Roll** and click the barcode's chip.
+
+On the Results tab, when **Checked sheets (images)** is ticked, a line under the file choices shows what will be printed: "Top of each sheet: **Name** · Roll · Class" with **Change**, which opens Grades & ranking at this panel.
 
 The default is the template's name fields, then its student ID fields (and barcode, QR or ICR box values when the sheet has no ID field). The set field is never a default column; the **Set** column is shown anyway. **Use defaults** restores that choice. The search box of the Students panel searches these columns and the file name. A change takes effect when you grade again: in the files, on the checked sheets and in the Students table.
 
@@ -852,7 +858,7 @@ You see **Not graded yet** with a **Grade N sheets** button and "Set up the answ
 | **Student report cards (PDF)** | `<batch>_Student_Reports.pdf` | Off |
 | **Checked sheets (images)** | a folder `<batch> Checked sheets` with one JPG per student | Off |
 
-The line under the choices explains the last one: "Checked sheets: one JPG per student, the scan with right and wrong answers, the correct answers and the marks drawn on it. Off by default: it writes an image for every sheet." See [Checked sheets](guide:evaluate-files-checked-sheets).
+The line under the choices explains the last one: "Checked sheets: one JPG per student, the scan with right and wrong answers, the correct answers and the marks drawn on it. Off by default: it writes an image for every sheet." See [Checked sheets](guide:evaluate-files-checked-sheets). With it ticked, one more line shows the student details printed at the top of each sheet, for example "Top of each sheet: **Name** · Roll", and **Change** opens [Student details](guide:evaluate-grading-student-columns) on the Grades & ranking tab.
 
 `<batch>` is the name of the results folder. The choices are remembered on this computer for every batch. **Use defaults** goes back to Excel and Analysis PDF, saved in the results folder (it also resets **Save files in**). The dashboard always appears, even with no file chosen. What is in each file: [Output files](guide:evaluate-files).
 
@@ -1159,7 +1165,7 @@ The folder `<batch> Checked sheets` holds one JPG per graded student: their scan
 **The header** is a strip about 130 pixels high on a 1,600-pixel-wide image (under 2 cm when printed on A4), in three short lines:
 
 - **Top line**: the test name (with the set when there are several, for example "FINAL EXAM 2026 · SET B"), then "Checked with CRATOR" and the grading date when there is room; on the right, what the boxes mean: **Correct answer** (green), **Wrong mark** (red) and, only when the sheet has grey boxes, **Not scored** (grey). A sheet that is not scored (blank or unknown set) has only grey boxes, so it shows only **Not scored**.
-- **Middle line**: the student in large type: the first of the [Student details](guide:evaluate-grading-student-columns) you chose (for example the name), with the next two in small type (for example "Roll No 1001 · Class 10 B"). On the right, the total out of the maximum with the percentage, and **Grade** and **Passed** / **Failed** when you set grades or a pass mark.
+- **Middle line**: the student in large type: the first of the [Student details](guide:evaluate-grading-student-columns) you chose (for example the name), with the next two in small type (for example "Roll No 1001 · Class 10 B"). Grades & ranking shows this strip as a live preview while you change the order. On the right, the total out of the maximum with the percentage, and **Grade** and **Passed** / **Failed** when you set grades or a pass mark.
 - **Bottom line**: with two or more sections, the marks of each section ("Physics 34/76 · Chemistry 43/80"); on the right, the counts with the badges used on the sheet: ticks (correct), crosses (wrong, several marks or unreadable), dashes (not attempted), and amber ticks (partly right) or stars (bonus) when there are any.
 
 There is no rank and no file name in the header; the file name is shown only for a student with no details at all. Long names are shortened with "…", and sections that do not fit continue on a second line, then "+3 more", so nothing overlaps. A sheet with a blank or unknown set says **Not scored** and why; one scored with the default set says so.

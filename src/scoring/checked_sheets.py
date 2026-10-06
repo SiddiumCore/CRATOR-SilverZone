@@ -36,6 +36,10 @@ per worker and reused as alpha masks.
 A batch is written into ``<stem> Checked sheets.tmp-<pid>`` and swapped in
 only when complete; a stopped grading leaves at most that folder, which
 :func:`src.scoring.pipeline.remove_temp_files` deletes.
+
+Grades & ranking > Student details previews the header strip while its order
+is changed: :func:`header_preview` draws it with the same renderer and cache
+as :func:`render_student`, so the preview is the sheet's header, pixel for pixel.
 """
 
 from __future__ import annotations
@@ -853,6 +857,7 @@ def header_info(student: Mapping[str, Any], result: Mapping[str, Any], columns: 
         "exam": str(summary.get("name") or config.get("name") or "Evaluation"),
         "set": str(student["set"]) if several_sets else "",
         "title": title,
+        "titleColumn": shown[0][0] if shown else "",  # the detail the title comes from ("": the file name)
         "details": details,
         "total": student.get("total"),
         "max": student.get("max"),
@@ -2051,7 +2056,6 @@ def render_student(output_dir: Path, result: Mapping[str, Any], index: int, shee
     ``renderer_cache`` (a dict the caller keeps) reuses the geometry, fonts and
     label masks between calls; it is keyed by the template, the config and the width.
     """
-    from src.generic.fields import question_columns
     from src.generic.runstore import load_run
 
     output_dir = Path(output_dir)
@@ -2065,12 +2069,29 @@ def render_student(output_dir: Path, result: Mapping[str, Any], index: int, shee
         raise CheckedSheetError("This sheet is no longer in these results. Grade again to check it.", 404)
     if not sheet.get("M") or len(sheet.get("M") or []) != 9:
         raise CheckedSheetError("This sheet was not aligned (its corner markers were not found), so it cannot be checked on the scan.")
+    config = result.get("config") or {}
+    meta, meta_by_column, geometry, renderer = _cached_renderer(output_dir, config, sheets, width, renderer_cache)
+    columns, codes = identity_columns(config, meta)
+    person, shown = person_and_columns(student, sheet, columns, codes)
+    spec = build_spec(person, sheet, result, geometry, meta_by_column, shown,
+                      _local_stamp((result.get("meta") or {}).get("evaluatedAt")))
+    data = encode_jpeg(renderer.render(spec))
+    return data, file_stem_for(person, shown) + ".jpg"
+
+
+def _cached_renderer(output_dir: Path, config: Mapping[str, Any], sheets: Sequence[Mapping[str, Any]], width: Optional[int],
+                     renderer_cache: Optional[Dict[str, Any]]) -> Tuple[Dict[str, Any], Dict[str, Mapping[str, Any]], Dict[str, Any], "Renderer"]:
+    """``(meta, meta_by_column, geometry, renderer)`` of a run's checked sheets, kept in
+    ``renderer_cache`` (keyed by the template, the grading's config, the width and
+    the sheets), so sheets and header previews drawn on demand share one geometry,
+    one output width and one font book."""
     import hashlib
     import json
 
+    from src.generic.fields import question_columns
     from src.generic.runstore import run_dir
 
-    config = result.get("config") or {}
+    output_dir = Path(output_dir)
     document, meta, page = template_parts(output_dir)
     questions_meta = question_columns(meta)
     meta_by_column = {str(item["column"]): item for item in questions_meta}
@@ -2094,9 +2115,109 @@ def render_student(output_dir: Path, result: Mapping[str, Any], index: int, shee
                     renderer_cache.pop(key, None)
             renderer_cache[str(output_dir)] = (signature, geometry, renderer)
             renderer_cache["_fonts"] = renderer.fonts
-    columns, codes = identity_columns(config, meta)
-    person, shown = person_and_columns(student, sheet, columns, codes)
-    spec = build_spec(person, sheet, result, geometry, meta_by_column, shown,
-                      _local_stamp((result.get("meta") or {}).get("evaluatedAt")))
-    data = encode_jpeg(renderer.render(spec))
-    return data, file_stem_for(person, shown) + ".jpg"
+    return meta, meta_by_column, geometry, renderer
+
+
+EXAMPLE_NOTE = "Example score: grade once to see real totals"
+
+
+def _example_header(person: Mapping[str, Any], config: Mapping[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
+    """The header of a batch not graded yet: the student's real details with
+    example scores (75% of an example maximum, the grade and pass or fail the
+    settings would give 75%), marked in the strip itself by :data:`EXAMPLE_NOTE`."""
+    names = [str(section.get("name")) for section in config.get("sections") or [] if section.get("name")]
+    counts = {"correct": 30, "wrong": 8, "blank": 2}
+    if len(names) > 1:
+        bodies = {name: {"marks": 30, "max": 40, "percent": 75.0} for name in names}
+        total, maximum = 30 * len(names), 40 * len(names)
+    else:
+        bodies, total, maximum = {"": {}}, 75, 100
+    next(iter(bodies.values())).update(counts)
+    from src.scoring.engine import grade_for
+
+    bands = sorted((config.get("grading") or {}).get("bands") or [], key=lambda item: -float(item.get("min") or 0))
+    grade = grade_for([{"min": float(band.get("min") or 0), "grade": band.get("grade")} for band in bands], 75.0)
+    # Pass or fail from the overall pass mark only (an example has no section marks to hold against minimums).
+    percent = (config.get("pass") or {}).get("percent")
+    sets = list((config.get("sets") or {}).keys())
+    student = dict(person, set=sets[0] if sets else "A", flags=[], sections=bodies, total=total, max=maximum, percent=75.0,
+                   grade=grade, **{"pass": None if percent is None else 75.0 >= float(percent)})
+    result = {"summary": {"name": config.get("name")}, "config": config,
+              "sections": [{"name": name} for name in names] if len(names) > 1 else []}
+    info = header_info(student, result, columns)
+    info.update({"set": "", "note": EXAMPLE_NOTE, "neutral": False})
+    return info
+
+
+def header_preview(output_dir: Path, columns: Sequence[str], sheets: Optional[Sequence[Mapping[str, Any]]] = None,
+                   result: Optional[Mapping[str, Any]] = None, config: Optional[Mapping[str, Any]] = None,
+                   width: Optional[int] = None, renderer_cache: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """The header strip a checked sheet gets with the student details ``columns``
+    (in that order; empty: the template's suggestion, as on the sheets), as PNG.
+
+    Returns ``{"png", "width", "height", "file", "example", "title_column"}``
+    (the detail the title comes from: a later one when the first is empty on
+    this sheet; "" for the file name). Drawn for the
+    first student of the run in sheet order (preferring one whose sheet was
+    aligned and scored), with the painter and width of the real sheets: after a
+    grading (``result``) it is that student's checked-sheet header, pixel for
+    pixel, except that the details follow ``columns``; before one, their real
+    details with example scores, marked as such in the strip (``config``: the
+    settings to take the exam name, sections, grades and pass mark from).
+    Raises :class:`CheckedSheetError` (404) when there is no sheet to draw for:
+    no sheet at all, or a grading none of whose students is in the run any more.
+    """
+    from src.generic.runstore import load_run
+
+    output_dir = Path(output_dir)
+    if sheets is None:
+        _summary, sheets = load_run(output_dir)
+    chosen = None  # (preference, student, sheet): aligned and scored first
+    for student in sorted((result or {}).get("students") or [], key=lambda item: int(item.get("index") or 0)):
+        sheet = locate_sheet(student, sheets)
+        if sheet is None:
+            continue
+        aligned = len(sheet.get("M") or []) == 9
+        scored = student.get("set") is not None and "unknown_set" not in (student.get("flags") or [])
+        preference = 0 if aligned and scored else 1 if aligned else 2
+        if chosen is None or preference < chosen[0]:
+            chosen = (preference, student, sheet)
+        if preference == 0:
+            break
+    if chosen is not None and result is not None:
+        grading = result.get("config") or {}
+        meta, meta_by_column, geometry, renderer = _cached_renderer(output_dir, grading, sheets, width, renderer_cache)
+        student, sheet = chosen[1], chosen[2]
+        ids, codes = identity_columns(dict(grading, studentColumns=list(columns)), meta)
+        person, shown = person_and_columns(student, sheet, ids, codes)
+        spec = build_spec(person, sheet, result, geometry, meta_by_column, shown,
+                          _local_stamp((result.get("meta") or {}).get("evaluatedAt")))
+        image = renderer.header(spec["header"], spec["stamp"])
+        title_column = str(spec["header"].get("titleColumn") or "")
+        example = False
+    elif result is not None:  # graded, but none of its students is in the run any more
+        raise CheckedSheetError("The graded sheets are no longer in these results. Grade again to see the preview.", 404)
+    else:
+        if not sheets:
+            raise CheckedSheetError("This batch has no sheets to show.", 404)
+        settings = dict(config or (result or {}).get("config") or {})
+        document, meta, page = template_parts(output_dir)
+        index, sheet = next(((position, item) for position, item in enumerate(sheets) if len(item.get("M") or []) == 9),
+                            (0, sheets[0]))
+        ids, codes = identity_columns(dict(settings, studentColumns=list(columns)), meta)
+        person, shown = person_and_columns({"index": index, "file": str(sheet.get("file") or ""), "values": {}}, sheet, ids, codes)
+        info = _example_header(person, settings, shown)
+        output_width = choose_width([item for item in sheets if item.get("M")], render_extent(meta, document, page), width)
+        fonts = (renderer_cache or {}).get("_fonts") or FontBook()
+        if renderer_cache is not None:
+            renderer_cache["_fonts"] = fonts
+        with fonts.lock:
+            image = _HeaderPainter(output_width, fonts).paint(info, "")
+        title_column = str(info.get("titleColumn") or "")
+        student = person
+        example = True
+    ok, data = cv2.imencode(".png", image, [int(cv2.IMWRITE_PNG_COMPRESSION), 3])
+    if not ok:
+        raise CheckedSheetError("The preview could not be encoded.")
+    return {"png": data.tobytes(), "width": int(image.shape[1]), "height": int(image.shape[0]),
+            "file": str(student.get("file") or ""), "example": example, "title_column": title_column}

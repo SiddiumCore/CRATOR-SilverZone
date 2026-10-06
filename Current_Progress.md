@@ -207,6 +207,21 @@ Challenges, Generic UI and Output Challenges.
   - Verification (6 October 2026): `pytest tests` 856 collected, 853 passed, 0 failures, 3 skipped; `tsc` clean; guide
     check 14 chapters, 616 ids, 70 screenshots, no problems; speed on the owner's 1,289 scans 5,456 sheets/min without
     ICR (24 workers), 5,084 with the three ICR zones. Mac items CHG-20261006-01…04.
+- Owner review round 6 (6 October 2026, source only):
+  - **Checked-sheet header made visual** (ADR-021 amendment): Grades & ranking → Student details is a full-width panel;
+    rows drag by a grip (↑/↓ and Alt+↑/↓ too); under the list a live preview of the real header strip
+    (`GET /api/eval/checked-header-preview`, pixel-identical to the sheet), real details with the last grading's marks or
+    labelled example marks; Results tab hint "Top of each sheet: … — Change".
+  - **ICR research for the owner** (no code change): without a learned model, digits cannot be read reliably (on 1,420
+    real digits: template matching 77.5%, classic k-NN/HOG 94%, the CNN ensemble 99.4%; a whole 10-digit number 8% /
+    54% / 94%). 84% of the flagged mobile numbers are read right, nearly all with one doubtful box. Learning from
+    corrections (73 corrected sheets, tested on 73 unseen) cut date flags 65% -> 47% but helped mobiles little: kept
+    for a later decision. Owner-approved paid AI test, 50 sheets, one request per sheet with Mobile + Class + Date:
+    $0.047 (~$0.00094 per sheet, ~$1.22 per 1,289), 2.3 s per request; AI right 97.7% / 100% / 91.7% with few flags
+    but 5 confident errors in 139 values (offline: 1). AI and offline agreeing would be the safe combination (not
+    measured yet).
+  - Verification: `pytest tests` 857 collected, 854 passed, 0 failures, 3 skipped; `tsc` clean; guide check 14
+    chapters, 616 ids, 71 screenshots, no problems. Mac item CHG-20261006-05.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

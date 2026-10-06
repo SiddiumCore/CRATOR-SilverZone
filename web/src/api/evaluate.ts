@@ -235,6 +235,35 @@ export async function fetchCheckedSheet(dir: string, index: number, version: str
 	}
 	return response.blob();
 }
+
+/**
+ * The header strip a checked sheet gets with these student details, in this order:
+ * a PNG drawn by the agent with the checked-sheet painter itself, for the run's first
+ * student (`file`), with the last grading's scores or, before a grading, example
+ * scores (`example`, also written in the strip). `titleColumn`: the detail the title
+ * comes from (a later one when the first is empty on that sheet; "" for the file name).
+ */
+export async function fetchCheckedHeaderPreview(dir: string, columns: string[], signal?: AbortSignal): Promise<{ blob: Blob; file: string; example: boolean; titleColumn: string }> {
+	const response = await fetch(url("/api/eval/checked-header-preview", { dir, columns: JSON.stringify(columns) }), { signal });
+	if (!response.ok) {
+		let detail = `The preview could not be drawn (${response.status})`;
+		try {
+			const body = await response.json();
+			if (body && typeof body.detail === "string") detail = body.detail;
+		} catch {
+			/* non-JSON error body */
+		}
+		throw new ApiError(detail, response.status);
+	}
+	const header = (name: string) => {
+		try {
+			return decodeURIComponent(response.headers.get(name) ?? "");
+		} catch {
+			return ""; // a malformed header: not shown
+		}
+	};
+	return { blob: await response.blob(), file: header("X-Preview-File"), example: response.headers.get("X-Preview-Example") === "1", titleColumn: header("X-Preview-Title") };
+}
 export const evalResult = (dir: string) => getJson<EvalResult>("/api/eval/result", { dir });
 export const evalRunningJob = (dir: string) => getJson<{ job: Job | null }>("/api/eval/job", { dir });
 export const evalStudents = (dir: string, params: { offset?: number; limit?: number; q?: string; filter?: string; sort?: string } = {}) =>

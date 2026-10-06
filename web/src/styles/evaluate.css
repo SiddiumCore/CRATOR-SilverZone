@@ -682,6 +682,120 @@
 
 .student-details .tie-row {
 	min-width: 0;
+	padding-left: 4px;
+	background: var(--surface);
+	transition: box-shadow var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+/* The row being dragged: lifted, with the accent border. */
+.student-details .tie-row.dragging {
+	border-color: var(--accent);
+	box-shadow: var(--shadow-md);
+}
+
+.student-details-grip {
+	display: inline-grid;
+	place-items: center;
+	width: 24px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--text-3);
+	cursor: grab;
+	touch-action: none;
+	flex-shrink: 0;
+}
+
+.student-details-grip:hover {
+	color: var(--text);
+	background: var(--surface-2);
+}
+
+.student-details-grip:focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring);
+}
+
+body.dragging-row,
+body.dragging-row * {
+	cursor: grabbing !important;
+	user-select: none;
+}
+
+/* The list and the columns to add side by side; one column on narrow windows. */
+.student-details-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 460px) minmax(0, 1fr);
+	gap: var(--s-3) var(--s-6);
+	align-items: start;
+}
+
+@media (max-width: 900px) {
+	.student-details-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.student-details-anchor {
+	scroll-margin-top: var(--s-4);
+}
+
+.student-details-anchor:focus {
+	outline: none;
+}
+
+/* "Change" on the Results tab brings the panel here: a short accent outline. */
+.student-details-anchor.flash > .panel {
+	animation: student-details-flash 1.4s ease-out;
+}
+
+@keyframes student-details-flash {
+	from {
+		box-shadow: 0 0 0 3px var(--accent);
+	}
+	to {
+		box-shadow: 0 0 0 3px transparent;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.student-details-anchor.flash > .panel {
+		animation: none;
+	}
+}
+
+/* The live preview: the header strip of a checked sheet, as the agent draws it (white paper in both themes). */
+.header-preview {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-2);
+	margin: 0;
+}
+
+.header-preview-frame {
+	border: 1px solid var(--border);
+	border-radius: var(--radius-md);
+	overflow: hidden;
+	background: #fff;
+	box-shadow: var(--shadow-sm);
+}
+
+.header-preview-frame img {
+	display: block;
+	width: 100%;
+	height: auto;
+}
+
+.header-preview-skeleton {
+	aspect-ratio: 1600 / 128;
+	border-radius: 0;
+}
+
+.header-preview-error {
+	margin: 0;
+	padding: var(--s-3) var(--s-4);
+	background: var(--surface);
 }
 
 aside .decimal-input {
