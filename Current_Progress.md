@@ -243,6 +243,19 @@ Challenges, Generic UI and Output Challenges.
     268, 500 → 268, Use defaults) and of a run started at 100 at once (the worker gets `--infoThreads 100`; no AI call);
     independent review of the diff (its one finding, the contact-only reading's alignment, fixed). Mac item
     CHG-20261006-06.
+  - Measured after the round (7 October 2026, owner-approved):
+    - **AI reading next to bubble reading** (1,200 copies of `inputs/Input_1.jpeg`, Silverzone template, 24 workers,
+      fake AI answering in 2.3 s; `tools`-style script in scratch): bubble reading alone 5,330 sheets/min; with an AI
+      reading at 8 at once 5,180 (-3%), at 50 4,320 (-19%), at 268 2,890 (-46%; below-normal priority for the AI
+      process only 3,160). Cause: the AI reading straightens every sheet again itself (0.23-0.26 CPU s a sheet, as much
+      as the bubble reading), so a fast AI reading competes for the CPU. Memory is not the problem: about 0.5 GB at
+      268. Fix proposed to the owner: let the bubble workers cut the AI boxes (they already hold the straightened
+      sheet and save its matrix `M`), and read with `M` from the run record on Results.
+    - **One picture per sheet** (paid, $0.021; the same 50 hand-labelled EBSR sheets and boxes as the 6 October test,
+      the three boxes stacked in one 554x255 picture under "ZONE n" bands): 1,355 input tokens a sheet instead of about
+      3,700, $0.00042 a sheet ($0.54 per 1,289 instead of $1.22), median answer 1.81 s instead of 2.30 s; right
+      Mobile 42/43, Class 48/48, Date 47/48 (separate pictures: 42/43, 48/48, 44/48); wrong and not flagged 2 of 139
+      (separate: 5). Not built yet (owner's decision).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
