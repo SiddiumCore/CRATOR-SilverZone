@@ -222,7 +222,8 @@ Challenges, Generic UI and Output Challenges.
     measured yet).
   - Verification: `pytest tests` 857 collected, 854 passed, 0 failures, 3 skipped; `tsc` clean; guide check 14
     chapters, 616 ids, 71 screenshots, no problems. Mac item CHG-20261006-05.
-- Owner review round 7 (6 October 2026; source and UI build commits in `git log`; no ZIP):
+- Owner review round 7 (6 October 2026; `d9c69d6` source, `b6ac31f` UI build with active assets `index-w4aO2xJz.js`,
+  `index-BzbaxU0h.css`, lazy `GuidePage-C-Q0pbwS.js`; no ZIP):
   - **Checked sheets**: no "Checked with CRATOR" and no date and time in the header (owner's request); the top line is
     the test (and set), a set note and the legend. `DRAWING_VERSION` in `src/scoring/checked_sheets.py` is part of the
     checked-sheet and header-preview ETags, so a browser never keeps an image drawn the old way after an update.

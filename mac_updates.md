@@ -398,7 +398,7 @@ process handling and verification.
 ## CHG-20261006-06 — AI requests at once up to 268 (7,000 a minute), no date on checked sheets
 
 - Status: Pending Mac verification
-- Source commits: owner review round 7 (6 October 2026), see `git log`.
+- Source commits: `d9c69d6` (source), `b6ac31f` (UI build), owner review round 7 (6 October 2026).
 - Windows/shared change: new `src/utils/ai_rate.py` (`clamp_at_once`, `per_minute`, `wait_for_slot`) and
   `web/src/lib/aiRate.ts`; clamps 1–16 → 1–268 in `main.py`, `agent/app.py`, `agent/api.py`,
   `src/generic/handwriting.py`, `src/standalone_contact.py`, `web/src/api/agent.ts`; the per-minute limiter in
