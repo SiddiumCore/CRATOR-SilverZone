@@ -56,6 +56,7 @@ from src.generic.runner import (
     emit,
     generic_crop_is_valid,
     load_template_document,
+    scan_fingerprint,
 )
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
@@ -587,6 +588,28 @@ def mark_stage_done(folder: Path) -> None:
         pass
 
 
+def recorded_matrices(sheets_path: Path) -> Dict[str, Tuple[str, np.ndarray]]:
+    """Reading a processed batch again (Results): path key -> (the scan's fingerprint
+    when it was processed, page -> scan matrix), from the run record.
+
+    The record keeps both for as long as the results folder exists; a sheet is
+    reused only while its scan is unchanged (``scan_fingerprint``). Records
+    written before 7 October 2026 have no fingerprint: those sheets are
+    straightened again."""
+    saved: Dict[str, Tuple[str, np.ndarray]] = {}
+    for row in read_rows(sheets_path):
+        values, scan = row.get("M"), row.get("scan")
+        if not scan or not isinstance(values, list) or len(values) != 9:
+            continue
+        try:
+            matrix = np.asarray(values, dtype=np.float64).reshape(3, 3)
+        except (TypeError, ValueError):
+            continue
+        if np.isfinite(matrix).all():
+            saved[_path_key(row["path"])] = (str(scan), matrix)
+    return saved
+
+
 class StagedMatrices:
     """Handwriting reader: how the bubble workers straightened each sheet (files in ``folder``).
 
@@ -738,6 +761,7 @@ def run_handwriting_extraction(
     local_processes: Optional[int] = None,
     engine: str = "template",
     crops_from: Optional[Path] = None,
+    record_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
@@ -748,7 +772,9 @@ def run_handwriting_extraction(
     ``crops_from``: the stage folder where the bubble workers of the same run
     leave how they straightened each sheet (``StagedMatrices``); this reader
     then only opens the scan and cuts the boxes. Sheets without one are
-    straightened here.
+    straightened here. ``record_path``: reading a processed batch again, the
+    run record (``sheets.jsonl``) whose saved straightening is reused for every
+    scan unchanged since (``recorded_matrices``).
     """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
@@ -812,6 +838,8 @@ def run_handwriting_extraction(
     # wait for an AI answer, however many requests are allowed at once.
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
     staged = StagedMatrices(Path(crops_from), aligner.page_dimensions) if crops_from is not None and pending_count else None
+    recorded = recorded_matrices(Path(record_path)) if record_path is not None and pending_count else {}
+    straightened = {"before": 0, "here": 0}  # sheets straightened by the bubble reading (now or when processed) / here
     lock = threading.Lock()
     counters = {"processed": 0, "failed": 0}
     results: Dict[str, Dict[str, Any]] = {}
@@ -856,6 +884,12 @@ def run_handwriting_extraction(
         errors: List[str] = []
         try:
             matrix = staged.take(path) if staged is not None else None
+            if matrix is None and recorded:
+                saved = recorded.get(_path_key(path))
+                if saved is not None and saved[0] == scan_fingerprint(path):  # the scan has not changed since
+                    matrix = saved[1]
+            with lock:
+                straightened["before" if matrix is not None else "here"] += 1
             crops, local_crops = align_pool.submit(prepare, path, matrix).result()
             local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
             if zones:
@@ -907,7 +941,8 @@ def run_handwriting_extraction(
             local_reader.close()
         if staged is not None:
             staged.close()
-            emit(f"Handwriting sheets: {staged.used} straightened by the bubble reading, {staged.fallback} straightened here")
+        if staged is not None or recorded:
+            emit(f"Handwriting sheets: {straightened['before']} straightened by the bubble reading, {straightened['here']} straightened here")
 
     ordered = [results[_path_key(path)] for path in sheets if _path_key(path) in results]
     temp = final_path.with_suffix(".jsonl.tmp")

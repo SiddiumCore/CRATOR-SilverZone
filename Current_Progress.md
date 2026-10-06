@@ -272,6 +272,13 @@ Challenges, Generic UI and Output Challenges.
       -1.6% / -3% / -9% (was -3% / -19% / -46%); the AI reading at 268 used 28 CPU seconds instead of 310, about
       230 MB instead of 500, and finished with the bubbles in 18.5 s (was 25 s). `tests/test_handwriting_boxes.py`
       (10) and the end-to-end run in `tests/test_handwriting_offline.py` (its log must say 0 straightened again).
+    - **Reading again on Results reuses the straightening saved with the batch** (owner: "if it's forever then do it,
+      if not straighten it again"): the run record keeps `M` for as long as the results folder exists (written once;
+      a re-run writes a new record), but it describes the scan as it was. So `sheets.jsonl` now also keeps each scan's
+      size and modification time (`scan`) and `M` at full precision (9-decimal rounding flipped single pixels by up
+      to 4 grey levels); the Results reading (`--hwRecord`) reuses `M` only while `scan` matches the file. A changed
+      scan, and every sheet of an older record, is straightened again. Same pictures and values (tests); ADR-014
+      amendment (its field list also said `M` was original→page: it is page→scan).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

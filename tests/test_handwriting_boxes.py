@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.generic import handwriting as hw  # noqa: E402
 from src.generic.fields import compile_template  # noqa: E402
-from src.generic.runner import GenericRun, load_template_document  # noqa: E402
+from src.generic.runner import GenericRun, load_template_document, scan_fingerprint  # noqa: E402
 
 hw_local = pytest.importorskip("src.generic.handwriting_local")
 OFFLINE = hw_local.available()
@@ -94,7 +94,8 @@ def test_the_bubble_reading_hands_over_exactly_how_it_straightened_each_sheet(tm
         data = json.loads(hw.stage_file(stage, path).read_text(encoding="utf-8"))
         handed = np.asarray(data["M"], dtype=np.float64).reshape(3, 3)
         assert np.array_equal(handed, own), path.name  # full precision: the same boxes are cut
-        assert np.allclose(handed.reshape(-1), record[path.name]["M"], atol=1e-6)  # what the run record keeps
+        assert np.array_equal(handed.reshape(-1), np.asarray(record[path.name]["M"]))  # the run record keeps it exactly too
+        assert record[path.name]["scan"] == scan_fingerprint(path)
 
 
 @pytest.mark.skipif(not OFFLINE, reason="onnxruntime or the PP-OCR model is not installed")
@@ -186,3 +187,49 @@ def test_templates_without_handwriting_hand_over_nothing(tmp_path):
     template, sheets, stage = _template(tmp_path, handwriting=False), _sheets(tmp_path), tmp_path / "stage"
     _bubbles(sheets, template, tmp_path / "out", stage)
     assert [p.name for p in stage.iterdir()] == [hw.STAGE_DONE]
+
+
+# -- reading a processed batch again (Results): the straightening saved in the run record
+
+
+def _record(tmp_path: Path) -> Path:
+    return tmp_path / "out" / ".crator" / "sheets.jsonl"
+
+
+@pytest.mark.skipif(not OFFLINE, reason="onnxruntime or the PP-OCR model is not installed")
+def test_reading_again_reuses_the_saved_straightening_of_unchanged_scans(tmp_path, monkeypatch):
+    template, sheets = _template(tmp_path), _sheets(tmp_path)
+    GenericRun(sheets, tmp_path / "out", template, num_threads=2, allow_processes=False).run()
+    fresh, again = _FakeAI(), _FakeAI()
+    hw.run_handwriting_extraction(sheets, tmp_path / "a", template, info_threads=1, extractor=fresh, local_processes=0)
+    count = _CountAlign(monkeypatch)
+    result = hw.run_handwriting_extraction(sheets, tmp_path / "b", template, info_threads=1, extractor=again, local_processes=0,
+                                           record_path=_record(tmp_path))
+    assert result == {"total": 2, "failed": 0} and count.calls == 0
+    a, b = _rows(tmp_path / "a"), _rows(tmp_path / "b")
+    assert {k: (v["values"], v["uncertain"], v["error"]) for k, v in a.items()} == {k: (v["values"], v["uncertain"], v["error"]) for k, v in b.items()}
+    sent = [sorted((crop.shape, crop.tobytes()) for crops in fake.crops for crop in crops) for fake in (fresh, again)]
+    assert sent[0] == sent[1]  # the very same pictures
+
+
+def test_a_scan_changed_since_processing_is_straightened_again(tmp_path, monkeypatch):
+    import os
+
+    template, sheets = _template(tmp_path, offline_box=False), _sheets(tmp_path)
+    GenericRun(sheets, tmp_path / "out", template, num_threads=2, allow_processes=False).run()
+    changed = sheets / "Input_2.jpeg"
+    stat = changed.stat()
+    os.utime(changed, ns=(stat.st_atime_ns, stat.st_mtime_ns + 5_000_000_000))  # re-saved (re-scanned, edited) later
+    count = _CountAlign(monkeypatch)
+    result = hw.run_handwriting_extraction(sheets, tmp_path / "hw", template, info_threads=2, extractor=_FakeAI(), record_path=_record(tmp_path))
+    assert result == {"total": 2, "failed": 0} and count.calls == 1  # only the changed scan
+
+
+def test_older_records_without_a_scan_fingerprint_are_straightened_again(tmp_path, monkeypatch):
+    template, sheets = _template(tmp_path, offline_box=False), _sheets(tmp_path)
+    GenericRun(sheets, tmp_path / "out", template, num_threads=2, allow_processes=False).run()
+    rows = [json.loads(line) for line in _record(tmp_path).read_text(encoding="utf-8").splitlines()]
+    _record(tmp_path).write_text("".join(json.dumps({k: v for k, v in row.items() if k != "scan"}) + "\n" for row in rows), encoding="utf-8")
+    count = _CountAlign(monkeypatch)
+    result = hw.run_handwriting_extraction(sheets, tmp_path / "hw", template, info_threads=2, extractor=_FakeAI(), record_path=_record(tmp_path))
+    assert result == {"total": 2, "failed": 0} and count.calls == 2

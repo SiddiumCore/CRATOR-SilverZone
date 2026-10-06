@@ -190,10 +190,14 @@ def full_page_image(
     return image, [x0, y0, x1 - x0, y1 - y0]
 
 
-def matrix_to_list(matrix: Optional[np.ndarray]) -> Optional[list]:
+def matrix_to_list(matrix: Optional[np.ndarray], digits: Optional[int] = 9) -> Optional[list]:
+    """``digits=None`` keeps every float exactly (JSON round-trips it), so boxes cut
+    with the saved matrix are the very boxes cut with the original."""
     if matrix is None:
         return None
-    return [round(float(value), 9) for value in np.asarray(matrix).reshape(-1)]
+    if digits is None:
+        return [float(value) for value in np.asarray(matrix).reshape(-1)]
+    return [round(float(value), digits) for value in np.asarray(matrix).reshape(-1)]
 
 
 def matrix_from_list(values: Optional[Sequence[float]]) -> Optional[np.ndarray]:

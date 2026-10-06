@@ -266,7 +266,7 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 | File | What it holds |
 |---|---|
 | `run.json` | The run summary: scans folder, results folder, template name, columns, counts at the end of processing, workers and speed, and how handwriting was read (the choice, which boxes were read offline and which with AI, and any box left blank because only AI can read it). |
-| `sheets.jsonl` | What was read from every sheet: values, flags, how sure each bubble was, and how the scan lines up with the template. Never changed after processing. |
+| `sheets.jsonl` | What was read from every sheet: values, flags, how sure each bubble was, how the scan lines up with the template, and the scan's file size and time (reading handwriting again reuses how it lines up only while the scan is unchanged). Never changed after processing. |
 | `template\` | A copy of the template exactly as it was used, with its marker image and reference picture. Results, handwriting reading and grading all use this copy. |
 | `counts.json` | The current OK / review / error counts, for the results list and the sidebar badge. Rebuilt automatically. |
 | `edits.json` | Reviewer corrections and verified marks. |

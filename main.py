@@ -176,6 +176,15 @@ def build_argument_parser():
     )
 
     argparser.add_argument(
+        "--hwRecord",
+        required=False,
+        dest="hw_record",
+        default=None,
+        help="--handwritingOnly, reading a processed batch again: its run record (sheets.jsonl); the "
+        "straightening saved there is reused for every scan unchanged since.",
+    )
+
+    argparser.add_argument(
         "--infoThreads",
         required=False,
         type=int,
@@ -324,6 +333,7 @@ def _run_for_args(args):
                 local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
                 engine=args.get("hw_engine") or "template",
                 crops_from=Path(args["hw_crops_from"]) if args.get("hw_crops_from") else None,
+                record_path=Path(args["hw_record"]) if args.get("hw_record") else None,
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction

@@ -28,7 +28,7 @@ level), so a stopped or failed re-run never touches reviewed results.
 | File | Writer | Content |
 |---|---|---|
 | `run.json` | runner | summary: input/output dirs, template id/name, columns, page size, counts, workers, seconds, sheets/min |
-| `sheets.jsonl` | runner | one record per sheet: `i, file, rel, path, folder, status, issues[], values{}, raw, stats, zones, light, M (original→page), size, t` |
+| `sheets.jsonl` | runner | one record per sheet: `i, file, rel, path, folder, scan, status, issues[], values{}, raw, stats, zones, light, M (page→scan), size, t` |
 | `template/` | runner | snapshot of the compiled template and its assets |
 | `handwriting.jsonl` | Gemini/local handwriting worker | values per sheet path (+ uncertain columns, errors) |
 | `handwriting.checkpoint.jsonl` | handwriting worker | append-only attempts (last wins); lets a stopped or failed reading resume without re-reading done sheets |
@@ -112,3 +112,16 @@ checkpoint line, rebuilt result files, issue counts), `tests/test_followups_roun
 
 `src/generic/runstore.py`, `src/generic/export.py`, `src/generic/assemble.py`,
 [[Knowledge/CRATOR/02_Product/Output Data Contract|Output Data Contract]].
+
+## Amendment (7 October 2026): straightening kept for later readings
+
+- `M` (the page→scan matrix) is written at full precision, and a new `scan`
+  field holds the scan's file size and modification time
+  (`runner.scan_fingerprint`).
+- Reading handwriting again on Results (`--hwRecord`) reuses a sheet's `M`
+  instead of straightening it again, but only while `scan` still matches the
+  file: a scan replaced or edited after processing is straightened again, and
+  so is every sheet of a record written before this change (no `scan`). The
+  record itself is kept for as long as the results folder exists; a re-run
+  writes a new one. Pictures and values are identical to straightening again
+  (`tests/test_handwriting_boxes.py`).

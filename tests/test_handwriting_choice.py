@@ -528,6 +528,8 @@ def test_results_reading_keeps_the_offline_reader_of_an_offline_run(client, tmp_
     assert response.status_code == 200, response.text  # no AI key needed: read offline
     assert _finish(client, response.json()["id"])["state"] == "done"
     assert _engine_of(results_worker[0]) == "local"
+    command = results_worker[0]  # the straightening saved with the run is offered to the reader
+    assert Path(command[command.index("--hwRecord") + 1]).resolve() == (out / ".crator" / "sheets.jsonl").resolve()
 
 
 def test_results_reading_of_an_older_run_uses_the_template(client, tmp_path, results_worker, no_ai_key):

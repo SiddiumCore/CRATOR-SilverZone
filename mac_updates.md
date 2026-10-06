@@ -446,6 +446,21 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261007-03 — Reading again on Results reuses the straightening saved with the batch
+
+- Status: Pending Mac verification
+- Source commits: see `git log` (7 October 2026).
+- Windows/shared change: `src/generic/runner.py` (`scan_fingerprint`; records get `scan` and a full-precision `M`),
+  `src/generic/geometry.py` (`matrix_to_list(digits=None)`), `src/generic/handwriting.py` (`recorded_matrices`,
+  `run_handwriting_extraction(record_path=)`), `main.py` (`--hwRecord`), `agent/api.py` (the Results reading passes
+  it); guide 03-results and 13-reference. Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contract|ADR-014]] (7 October amendment).
+- Mac files likely affected: none. `os.stat().st_mtime_ns` exists on macOS; a scan copied with Finder keeps its
+  modification time, a re-saved one gets a new one (it is then straightened again, as intended).
+- Mac commands and tests: `pytest -q tests/test_handwriting_boxes.py tests/test_handwriting_choice.py`.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

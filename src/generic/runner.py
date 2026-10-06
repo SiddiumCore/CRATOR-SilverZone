@@ -88,6 +88,16 @@ def discover_sheets(input_dir: Path, exclude: Sequence[Path] = ()) -> List[Path]
 # ---------------------------------------------------------------------------
 
 
+def scan_fingerprint(path: object) -> str:
+    """File size and modification time of a scan ("" when it cannot be read): it
+    changes when the file is replaced or edited."""
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return ""
+    return f"{stat.st_size:x}-{stat.st_mtime_ns:x}"
+
+
 def load_template_document(template_path: Path) -> Dict[str, Any]:
     with Path(template_path).open("r", encoding="utf-8") as handle:
         return json.load(handle)
@@ -313,6 +323,9 @@ class SheetProcessor:
             "path": str(path),
             "folder": path.parent.name,
         }
+        scan = scan_fingerprint(path)
+        if scan:  # the scan as it was read: a later reading reuses M only while it is unchanged
+            record["scan"] = scan
         record.update(fields)
         return record
 
@@ -430,7 +443,8 @@ class SheetProcessor:
             stats={label: [int(v[0]), float(v[1]), 1 if v[2] else 0] for label, v in stats.items()},
             zones={key: {k: v for k, v in result.items() if k in ("v", "fmt", "ok", "low")} for key, result in zone_results.items()},
             light=light,
-            M=geometry.matrix_to_list(page_to_original),
+            # Full precision: a later handwriting reading reuses it (src/generic/handwriting.py).
+            M=geometry.matrix_to_list(page_to_original, digits=None),
             size=[int(image.shape[1]), int(image.shape[0])],
         )
         if self.profile:

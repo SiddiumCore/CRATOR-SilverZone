@@ -1052,6 +1052,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "--hwEngine", engine,
             "--infoThreads", str(info_threads),
             "--resourceConfig", str(ctx.resource_path("templates", "config.json")),
+            # How each sheet was straightened when the batch was processed: reused
+            # for every scan unchanged since, so the sheets are not straightened again.
+            "--hwRecord", str(folder / ".crator" / "sheets.jsonl"),
         ]
 
         record = folder / ".crator"
