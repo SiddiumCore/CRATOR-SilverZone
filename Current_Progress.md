@@ -279,7 +279,7 @@ Challenges, Generic UI and Output Challenges.
       to 4 grey levels); the Results reading (`--hwRecord`) reuses `M` only while `scan` matches the file. A changed
       scan, and every sheet of an older record, is straightened again. Same pictures and values (tests); ADR-014
       amendment (its field list also said `M` was original→page: it is page→scan).
-- **CRATOR's own sheet engine** (7 October 2026; ADR-024; owner: "try your code maybe you can even improve it… If we
+- **CRATOR's own sheet engine** (7 October 2026, `9d48479`; ADR-024; owner: "try your code maybe you can even improve it… If we
   achieve better results… try it, if not revert… no problem in keeping the license"). The OMRChecker-derived engine
   (about 5,000 lines: `src/core.py`, `src/template.py`, `src/processors/`, `src/schemas/`, `src/defaults/`,
   `src/entry.py`, `src/evaluation.py` and helpers) is replaced by CRATOR's own `src/engine/` (about 1,250 lines:

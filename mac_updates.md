@@ -464,7 +464,7 @@ process handling and verification.
 ## CHG-20261007-04 — CRATOR's own sheet engine replaces the OMRChecker-derived one
 
 - Status: Pending Mac replication
-- Source commits: see `Current_Progress.md` (7 October 2026, branch `own-engine` merged into `master`).
+- Source commits: `9d48479` (7 October 2026; made on branch `own-engine`, fast-forwarded into `master`).
 - Windows/shared change: the engine files `src/core.py`, `src/template.py`, `src/entry.py`, `src/evaluation.py`,
   `src/constants.py`, `src/logger.py`, `src/processors/`, `src/schemas/`, `src/defaults/` and
   `src/utils/{image,parsing,validations,interaction,file}.py` are deleted and replaced by `src/engine/`

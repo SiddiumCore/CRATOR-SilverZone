@@ -40,7 +40,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]]),
   Process screen performance modes, guide Esc, attribution clean-up. `tests/` 780
   collected (777 passed, 1 skip, 2 xfails).
-- **CRATOR's own sheet engine** (7 October 2026, source only,
+- **CRATOR's own sheet engine** (`9d48479`, 7 October 2026, source only,
   [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]]): the
   OMRChecker-derived engine is replaced by `src/engine` with identical results on
   6,886 sheets and 1.7–2.3× the reading speed (400 Silverzone sheets 8,848/min
