@@ -383,13 +383,7 @@ def create_app() -> FastAPI:
 	def format_template_json(template: Dict[str, Any]) -> str:
 		lines = ["{"]
 		items = list(template.items())
-		section_break_after = {
-			"bubbleDimensions",
-			"customLabels",
-			"fieldBlocks",
-			"outputColumns",
-			"preProcessors",
-		}
+		section_break_after = {"bubbleDimensions", "preProcessors", "fieldBlocks", "outputColumns", "customLabels"}
 		for index, (key, value) in enumerate(items):
 			is_last = index == len(items) - 1
 			lines.extend(format_json_property(key, value, 2, not is_last))
@@ -448,14 +442,14 @@ def create_app() -> FastAPI:
 		raise HTTPException(status_code=404, detail="No preview image found. Pick an input folder or add inputs/New_OMR.jpg.")
 
 	def config_for_preview():
-		from src.utils.parsing import open_config_with_defaults
+		from src.engine.settings import load_settings
 
 		for candidate in (
 			resource_path("templates", "config.json"),
 			resource_path("inputs", "config.json"),
 		):
 			if candidate.exists():
-				return open_config_with_defaults(candidate)
+				return load_settings(candidate)
 		raise HTTPException(status_code=404, detail="No config.json found for template preview.")
 
 	def render_template_preview(content: str, kind: Optional[str], input_dir_path: Optional[str]) -> Dict[str, Any]:
@@ -466,8 +460,8 @@ def create_app() -> FastAPI:
 
 		try:
 			import cv2
-			from src.template import Template
-			from src.utils.image import ImageUtils
+			from src.engine import SheetTemplate
+			from src.engine.imaging import scale_to_height
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Preview dependencies could not be loaded: {e}")
 
@@ -491,18 +485,14 @@ def create_app() -> FastAPI:
 						resource_path("inputs", "omr_marker.jpg"),
 					],
 				)
-				template = Template(temp_template, tuning_config)
-				processed_image = template.image_instance_ops.apply_preprocessors(
-					str(image_path), source_image, template
-				)
-				if processed_image is None:
+				template = SheetTemplate(temp_template, tuning_config)
+				straightened = template.straighten(source_image, image_path)
+				if straightened is None:
 					warning = "Preprocessing failed, so the preview is drawn on the uncropped image."
 					processed_image = source_image
-				layout = template.image_instance_ops.draw_template_layout(
-					processed_image, template, shifted=False, border=2
-				)
-		except SystemExit as e:
-			raise HTTPException(status_code=400, detail=f"Preview preprocessing stopped: {e}") from None
+				else:
+					processed_image = straightened.page
+				layout = template.draw_layout(processed_image)
 		except HTTPException:
 			raise
 		except Exception as e:
@@ -511,7 +501,7 @@ def create_app() -> FastAPI:
 		height, width = layout.shape[:2]
 		max_height = 1600
 		if height > max_height:
-			layout = ImageUtils.resize_util_h(layout, max_height)
+			layout = scale_to_height(layout, max_height)
 			height, width = layout.shape[:2]
 		ok, encoded = cv2.imencode(".jpg", layout, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
 		if not ok:

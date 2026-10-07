@@ -121,13 +121,8 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     The template's Light marks level (``crator.review.lightMarks``) decides
     the ``light_marks`` section: off for Standard, else that level's limits.
     """
-    from copy import deepcopy
-
-    from dotmap import DotMap
-
-    from src.defaults import CONFIG_DEFAULTS, LIGHT_MARK_LEVEL_PARAMS
+    from src.engine.settings import LIGHT_MARK_LEVELS, default_settings, load_settings
     from src.generic.fields import light_marks_level
-    from src.utils.parsing import open_config_with_defaults
 
     candidates = [Path(template_dir) / "config.json"]
     if resource_config is not None:
@@ -135,22 +130,18 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     config = None
     for candidate in candidates:
         if candidate.exists():
-            config = open_config_with_defaults(candidate)
+            config = load_settings(candidate)
             break
     if config is None:
-        config = DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
+        config = default_settings()
     dims = processing_dimensions(document)
     if dims:
         config.dimensions.processing_width = dims[0]
         config.dimensions.processing_height = dims[1]
     level = light_marks_level(document.get("crator"))
     config.light_marks.enabled = level != "standard"
-    for key, value in LIGHT_MARK_LEVEL_PARAMS.get(level, {}).items():
+    for key, value in LIGHT_MARK_LEVELS.get(level, {}).items():
         config.light_marks[key] = value
-    # Batch runs never open diagnostic windows or write image stacks.
-    config.outputs.show_image_level = 0
-    config.outputs.save_image_level = 0
-    config.outputs.save_detections = False
     return config
 
 
@@ -177,9 +168,9 @@ def _quad_is_plausible(centres: Optional[Sequence[Sequence[float]]]) -> bool:
     """Reject marker quadrilaterals that are badly skewed (false markers)."""
     if not centres or len(centres) != 4:
         return True
-    from src.utils.image import ImageUtils
+    from src.engine.imaging import corners_in_order
 
-    ordered = ImageUtils.order_points(np.asarray(centres, dtype=np.float32))
+    ordered = corners_in_order(np.asarray(centres, dtype=np.float32))
     for index in range(4):
         previous_point = ordered[index - 1]
         point = ordered[index]
@@ -275,11 +266,12 @@ class SheetProcessor:
             self.hw_stage.mkdir(parents=True, exist_ok=True)
             self._write_stage, self._write_stage_failure = write_stage, write_stage_failure
         self._local = threading.local()
-        main_template = self.template()
-        self.exclude = []
-        for pre_processor in main_template.pre_processors:
-            self.exclude.extend(str(item) for item in pre_processor.exclude_files())
-        self.columns = output_columns(self.meta) if self.meta is not None else list(main_template.output_columns)
+        from src.engine import SheetTemplate
+
+        # One template for every thread: straightening and reading keep no state between sheets.
+        self._template = SheetTemplate(self.snapshot_path, self.tuning_config)
+        self.exclude = [str(item) for item in self._template.excluded_files()]
+        self.columns = output_columns(self.meta) if self.meta is not None else list(self._template.output_columns)
         self.raw_labels: List[str] = []
         if self.meta is not None:
             from src.generic.fields import engine_labels
@@ -291,13 +283,7 @@ class SheetProcessor:
                 self.raw_labels.extend(group["labels"])
 
     def template(self):
-        template = getattr(self._local, "template", None)
-        if template is None:
-            from src.template import Template
-
-            template = Template(self.snapshot_path, self.tuning_config)
-            self._local.template = template
-        return template
+        return self._template
 
     def _icr(self):
         reader = getattr(self._local, "icr", None)
@@ -364,24 +350,20 @@ class SheetProcessor:
             problems = [issue("", "unreadable")]
             return self._record(index, path, status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
 
-        context: Dict[str, Any] = {}
         mark = time.perf_counter()
-        aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
-        if aligned is not None and self.uses_markers:
+        straightened = template.straighten(image, path)
+        if straightened is not None and self.uses_markers:
             if self.legacy_validation:
-                from src.entry import is_valid_crop
+                from src.generic.crop_check import is_valid_crop
 
-                valid = is_valid_crop(aligned)
+                valid = is_valid_crop(straightened.page)
             else:
-                centres = None
-                for pre_processor in template.pre_processors:
-                    centres = getattr(pre_processor, "last_marker_centres", None) or centres
-                valid = generic_crop_is_valid(aligned, self.page_dimensions, centres)
+                valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
             if not valid:
-                aligned = None
+                straightened = None
         if self.profile:
             timings["align"] = time.perf_counter() - mark
-        if aligned is None:
+        if straightened is None:
             self._stage(path)
             problems = [issue("", "no_markers")]
             return self._record(
@@ -392,18 +374,14 @@ class SheetProcessor:
         mark = time.perf_counter()
         stats: Dict[str, Any] = {}
         response: Dict[str, str] = {}
-        multi_marked = 0
-        if template.field_blocks:
-            response, _, multi_marked, _ = template.image_instance_ops.read_omr_response(
-                template, image=aligned, name=path.name, save_dir=None, field_stats=stats, draw=False
-            )
+        multi_marked = False
+        if template.blocks:
+            response, multi_marked = template.read(straightened.page, stats)
         if self.profile:
             timings["bubbles"] = time.perf_counter() - mark
 
-        page_to_original = None
-        if "matrix" in context:
-            page_matrix = geometry.original_to_page(context["matrix"], context["aligned_shape"], self.page_dimensions)
-            page_to_original = geometry.invert(page_matrix)
+        page_matrix = geometry.original_to_page(straightened.matrix, straightened.shape, self.page_dimensions)
+        page_to_original = geometry.invert(page_matrix)
         if self.hw_stage is not None:
             self._stage(path, page_to_original)
 

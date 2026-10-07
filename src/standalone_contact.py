@@ -19,17 +19,17 @@ from src.contact_info import (
     blank_contact_info,
     crop_contact_region,
 )
-from src.defaults import CONFIG_DEFAULTS
-from src.entry import emit_machine_event, is_valid_crop
-from src.logger import logger
-from src.template import Template
+from src.engine import SheetTemplate
+from src.engine.settings import default_settings, load_settings
+from src.events import emit_machine_event
+from src.generic.crop_check import is_valid_crop
+from src.log import logger
 from src.tools.access_export import export_csv_to_access
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once
 from src.utils.macos_metadata import (
     is_macos_metadata_file_name,
     is_macos_system_directory_name,
 )
-from src.utils.parsing import open_config_with_defaults
 
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".tif", ".tiff"}
@@ -155,11 +155,8 @@ def _load_checkpoint_successes(
     return {current_images[key][0]: row for key, row in successful_by_key.items()}
 
 
-def _has_crop_on_markers(template: Template) -> bool:
-    return any(
-        processor.__class__.__name__ == "CropOnMarkers"
-        for processor in template.pre_processors
-    )
+def _has_crop_on_markers(template: SheetTemplate) -> bool:
+    return any(step["name"] == "CropOnMarkers" for step in template.document["preProcessors"])
 
 
 def _safe_output_stem(input_dir: Path) -> str:
@@ -178,14 +175,14 @@ def _load_tuning_config(input_dir: Path, main_template_path: Path):
     ]
     for candidate in candidates:
         if candidate.exists():
-            return open_config_with_defaults(candidate)
-    return CONFIG_DEFAULTS
+            return load_settings(candidate)
+    return default_settings()
 
 
 def _prepare_contact_crop(
     file_path: Path,
-    main_template: Template,
-    default_template: Template,
+    main_template: SheetTemplate,
+    default_template: SheetTemplate,
 ) -> Tuple[object, str]:
     image = cv2.imread(str(file_path), cv2.IMREAD_GRAYSCALE)
     if image is None:
@@ -194,9 +191,8 @@ def _prepare_contact_crop(
     original_image = image.copy()
     selected_template = main_template
     template_used = "Main"
-    aligned = main_template.image_instance_ops.apply_preprocessors(
-        file_path, image, main_template
-    )
+    straightened = main_template.straighten(image, file_path)
+    aligned = straightened.page if straightened is not None else None
 
     if (
         _has_crop_on_markers(main_template)
@@ -208,9 +204,8 @@ def _prepare_contact_crop(
     if aligned is None:
         template_used = "Default"
         selected_template = default_template
-        aligned = default_template.image_instance_ops.apply_preprocessors(
-            file_path, original_image, default_template
-        )
+        straightened = default_template.straighten(original_image, file_path)
+        aligned = straightened.page if straightened is not None else None
 
     if aligned is None:
         raise RuntimeError("Neither marker nor no-marker preprocessing produced a sheet")
@@ -299,12 +294,12 @@ def run_standalone_contact_extraction(
             f"status={status} file={file_name}"
         )
 
-    def get_templates() -> Tuple[Template, Template]:
+    def get_templates() -> Tuple[SheetTemplate, SheetTemplate]:
         templates = getattr(worker_state, "templates", None)
         if templates is None:
             templates = (
-                Template(main_template_path, tuning_config),
-                Template(default_template_path, tuning_config),
+                SheetTemplate(main_template_path, tuning_config),
+                SheetTemplate(default_template_path, tuning_config),
             )
             worker_state.templates = templates
         return templates

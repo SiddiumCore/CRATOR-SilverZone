@@ -129,17 +129,15 @@ def build_document() -> dict:
 
 
 def build_reference(document: dict) -> "cv2.Mat":
+    from src.engine import SheetTemplate, load_settings
     from src.generic import geometry
-    from src.template import Template
-    from src.utils.parsing import open_config_with_defaults
 
-    config = open_config_with_defaults(ROOT / "templates" / "config.json")
-    template = Template(ROOT / "templates" / "main" / "template.json", config)
+    config = load_settings(ROOT / "templates" / "config.json")
+    template = SheetTemplate(ROOT / "templates" / "main" / "template.json", config)
     color = cv2.imread(str(ROOT / "inputs" / "Input_2.jpeg"), cv2.IMREAD_COLOR)
     gray = cv2.cvtColor(color, cv2.COLOR_BGR2GRAY)
-    context: dict = {}
-    template.image_instance_ops.apply_preprocessors("Input_2.jpeg", gray, template, context)
-    page = geometry.original_to_page(context["matrix"], context["aligned_shape"], document["pageDimensions"])
+    straightened = template.straighten(gray, "Input_2.jpeg")
+    page = geometry.original_to_page(straightened.matrix, straightened.shape, document["pageDimensions"])
     aligned = geometry.aligned_page_image(color, geometry.invert(page), document["pageDimensions"])
     for x, y, w, h in BLUR_RECTS:
         region = aligned[y : y + h, x : x + w]

@@ -138,8 +138,8 @@ def crop_contact_region(image, template):
         y = int(region["y"])
         width = int(region["width"])
         height = int(region["height"])
-        page_width = int(template.page_dimensions[0])
-        page_height = int(template.page_dimensions[1])
+        page_width = int(template.page_size[0])
+        page_height = int(template.page_size[1])
     except (KeyError, TypeError, ValueError, IndexError) as exc:
         raise ContactInfoError(
             "The selected template has no valid infoExtraction region"

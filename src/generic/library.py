@@ -287,17 +287,10 @@ class TemplateLibrary:
                 shutil.copyfile(default_marker, target)
 
     def validate_with_engine(self, template_id: str) -> None:
-        from dotmap import DotMap
-        from copy import deepcopy
+        from src.engine import SheetTemplate, default_settings
 
-        from src.defaults import CONFIG_DEFAULTS
-        from src.template import Template
-
-        config = DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
         try:
-            Template(self.template_path(template_id), config)
-        except SystemExit as exc:
-            raise TemplateModelError(f"Template could not be loaded (marker missing?): {exc}") from None
+            SheetTemplate(self.template_path(template_id), default_settings())
         except Exception as exc:
             raise TemplateModelError(f"Template could not be loaded: {exc}") from None
 

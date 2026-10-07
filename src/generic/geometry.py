@@ -13,7 +13,7 @@ from typing import Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from src.core import resize_matrix
+from src.engine.imaging import scaling_matrix as resize_matrix
 
 
 def original_to_page(

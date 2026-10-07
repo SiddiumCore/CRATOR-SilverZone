@@ -1,44 +1,49 @@
-"""
+"""CRATOR's command line: reads a folder of scanned sheets with a template.
 
- CRATOR
+The CRATOR agent starts this for every run (bubble reading, handwriting
+reading); it can also be run by hand:
 
+    python main.py -i <scans> -o <results> --template <template.json> [-t 8]
+
+Heavy modules (OpenCV, pandas, the engine) are imported inside the functions:
+worker processes of the runner re-import this module, so its top level stays
+light and each worker starts fast.
 """
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
 
-# Heavy modules (OpenCV, pandas, the OMR engine) are imported inside the
-# functions below. Worker processes spawned by the generic runner re-import
-# this module, so keeping its top level light makes each worker start fast.
-
 MIN_THREADS = 1
 MAX_THREADS = max(1, os.cpu_count() or 1)
 EXPORT_FORMATS = ("csv", "xlsx", "accdb")
+# Templates used when --template is not given: the app's default sheet, and the
+# Silverzone template with the contact band crop for --contactInfoOnly.
+DEFAULT_TEMPLATE = Path("templates") / "library" / "silverzone-olympiad" / "template.json"
+CONTACT_TEMPLATE = Path("templates") / "main" / "template.json"
 
 
 def _logger():
-    from src.logger import logger
+    from src.log import logger
 
     return logger
 
 
 def normalize_num_threads(value):
+    """Worker count within 1..CPU count (4 when the value is not a number)."""
     try:
-        num_threads = int(value)
+        count = int(value)
     except (TypeError, ValueError):
         _logger().warning(f"Invalid --numThreads value '{value}', using 4")
         return 4
-
-    if num_threads < MIN_THREADS:
+    if count < MIN_THREADS:
         _logger().warning(f"--numThreads must be at least {MIN_THREADS}; using {MIN_THREADS}")
         return MIN_THREADS
-    if num_threads > MAX_THREADS:
+    if count > MAX_THREADS:
         _logger().warning(f"--numThreads must be at most {MAX_THREADS}; using {MAX_THREADS}")
         return MAX_THREADS
-    return num_threads
+    return count
 
 
 def normalize_info_threads(value):
@@ -52,6 +57,7 @@ def normalize_info_threads(value):
 
 
 def normalize_formats(value):
+    """Requested result files, always including CSV."""
     requested = [item.strip().lower() for item in str(value or "csv,xlsx").split(",") if item.strip()]
     formats = [item for item in requested if item in EXPORT_FORMATS]
     if "csv" not in formats:
@@ -59,246 +65,54 @@ def normalize_formats(value):
     return formats
 
 
+# (flags, settings) for every option, in help order.
+_OPTIONS = [
+    (("-i", "--inputDir"), dict(dest="input_paths", nargs="*", default=["inputs"], help="Folder(s) of scanned sheets to read.")),
+    (("-o", "--outputDir"), dict(dest="output_dir", default="outputs", help="Folder for the results.")),
+    (("--template", "--template-main", "--templateMain"), dict(dest="template_path", default=None, help="The template (template.json) to read the sheets with (default: the built-in Silverzone olympiad template; with --contactInfoOnly, templates/main).")),
+    (("-t", "--numThreads"), dict(dest="num_threads", type=int, default=4, help=f"Sheet-reading workers (default 4, 1 to {MAX_THREADS}).")),
+    (("--formats",), dict(dest="formats", default="csv,xlsx", help="Result files: a comma list of csv, xlsx, accdb.")),
+    (("--skipExport",), dict(dest="skip_export", action="store_true", help="Write the run record only; the agent builds the result files later.")),
+    (("--resourceConfig",), dict(dest="resource_config", default=None, help="Reading settings (config.json) used when the template folder has none.")),
+    (("--generic",), dict(dest="generic", action="store_true", help="Accepted for compatibility; every template is read by the generic runner.")),
+    (("--handwritingOnly",), dict(dest="handwriting_only", action="store_true", help="Read only the template's handwriting boxes (AI and offline).")),
+    (("--hwEngine",), dict(dest="hw_engine", default="template", choices=("template", "local"), help="With --handwritingOnly: template (each box's own reader, default) or local (everything offline, no AI).")),
+    (("--hwStage",), dict(dest="hw_stage", default=None, help="Also leave how each sheet was straightened in this folder for the handwriting reader of the same run (--hwCropsFrom).")),
+    (("--hwCropsFrom",), dict(dest="hw_crops_from", default=None, help="With --handwritingOnly: use the straightening the bubble reading of the same run left here (--hwStage).")),
+    (("--hwRecord",), dict(dest="hw_record", default=None, help="With --handwritingOnly, reading a processed batch again: its run record (sheets.jsonl), whose straightening is reused for every unchanged scan.")),
+    (("--infoThreads",), dict(dest="info_threads", type=int, default=8, help="AI requests at once (default 8, 1 to 268: about 7,000 requests a minute at the top; src/utils/ai_rate.py).")),
+    (("--hwProcesses",), dict(dest="hw_processes", type=int, default=None, help="Offline handwriting reader processes (default: CPU count - 2, at most 12; 0 = in this process).")),
+    (("--contactInfoOnly",), dict(dest="contact_info_only", action="store_true", help="(Silverzone) Read only the contact band of each sheet with AI, without bubbles.")),
+    (("--template-default", "--templateDefault"), dict(dest="template_path_default", default=str(Path("templates") / "default" / "template.json"), help="(Silverzone, with --contactInfoOnly) the no-marker fallback template.")),
+    (("--skipAccessExport",), dict(dest="skip_access_export", action="store_true", help="Leave the Access database to the agent.")),
+    (("-d", "--debug"), dict(dest="debug", action="store_false", help="Show full error tracebacks.")),
+    # Older command lines: accepted, no longer used.
+    (("-a", "--autoAlign"), dict(dest="autoAlign", action="store_true", help=argparse.SUPPRESS)),
+    (("-l", "--setLayout"), dict(dest="setLayout", action="store_true", help=argparse.SUPPRESS)),
+    (("--extractContactInfo",), dict(dest="extract_contact_info", action="store_true", help=argparse.SUPPRESS)),
+    (("--template-name", "--templateName"), dict(dest="template_name", default="Main", help=argparse.SUPPRESS)),
+]
+
+
 def build_argument_parser():
-    # construct the argument parse and parse the arguments
-    argparser = argparse.ArgumentParser()
-
-    argparser.add_argument(
-        "-i",
-        "--inputDir",
-        default=["inputs"],
-        # https://docs.python.org/3/library/argparse.html#nargs
-        nargs="*",
-        required=False,
-        type=str,
-        dest="input_paths",
-        help="Specify an input directory.",
-    )
-
-    argparser.add_argument(
-        "-d",
-        "--debug",
-        required=False,
-        dest="debug",
-        action="store_false",
-        help="Enables debugging mode for showing detailed errors",
-    )
-
-    argparser.add_argument(
-        "-o",
-        "--outputDir",
-        default="outputs",
-        required=False,
-        dest="output_dir",
-        help="Specify an output directory.",
-    )
-
-    argparser.add_argument(
-        "-a",
-        "--autoAlign",
-        required=False,
-        dest="autoAlign",
-        action="store_true",
-        help="(experimental) Enables automatic template alignment - \
-        use if the scans show slight misalignments.",
-    )
-
-    argparser.add_argument(
-        "-l",
-        "--setLayout",
-        required=False,
-        dest="setLayout",
-        action="store_true",
-        help="Set up OMR template layout - modify your json file and \
-        run again until the template is set.",
-    )
-
-    argparser.add_argument(
-        "-t",
-        "--numThreads",
-        required=False,
-        type=int,
-        default=4,
-        dest="num_threads",
-        help=f"Number of OMR workers (default: 4, range: 1-{MAX_THREADS})",
-    )
-
-    argparser.add_argument(
-        "--extractContactInfo",
-        required=False,
-        dest="extract_contact_info",
-        action="store_true",
-        help="Extract contact information from the configured sheet crop with Gemini.",
-    )
-
-    argparser.add_argument(
-        "--contactInfoOnly",
-        required=False,
-        dest="contact_info_only",
-        action="store_true",
-        help="(legacy) Extract the Silverzone contact band only; skip OMR.",
-    )
-
-    argparser.add_argument(
-        "--handwritingOnly",
-        required=False,
-        dest="handwriting_only",
-        action="store_true",
-        help="Read the template's handwriting zones (AI and offline) only; skip bubble reading.",
-    )
-
-    argparser.add_argument(
-        "--hwEngine",
-        required=False,
-        dest="hw_engine",
-        default="template",
-        choices=("template", "local"),
-        help="--handwritingOnly: which reader reads the zones: template (each zone's own engine, default) "
-        "or local (offline: every zone it can read; no AI).",
-    )
-
-    argparser.add_argument(
-        "--hwStage",
-        required=False,
-        dest="hw_stage",
-        default=None,
-        help="Generic run: also leave how each sheet was straightened in this folder for the handwriting "
-        "reader of the same run (--hwCropsFrom), so it does not straighten the sheets again.",
-    )
-
-    argparser.add_argument(
-        "--hwCropsFrom",
-        required=False,
-        dest="hw_crops_from",
-        default=None,
-        help="--handwritingOnly: use how the bubble reading of the same run straightened each sheet "
-        "(--hwStage); sheets without that are straightened as usual.",
-    )
-
-    argparser.add_argument(
-        "--hwRecord",
-        required=False,
-        dest="hw_record",
-        default=None,
-        help="--handwritingOnly, reading a processed batch again: its run record (sheets.jsonl); the "
-        "straightening saved there is reused for every scan unchanged since.",
-    )
-
-    argparser.add_argument(
-        "--infoThreads",
-        required=False,
-        type=int,
-        default=8,
-        dest="info_threads",
-        help="AI requests at once (default: 8, range: 1-268, about 7,000 requests a minute at the top; src/utils/ai_rate.py).",
-    )
-
-    argparser.add_argument(
-        "--hwProcesses",
-        required=False,
-        type=int,
-        default=None,
-        dest="hw_processes",
-        help="Offline handwriting reader processes (default: CPU count - 2, max 12; 0 = in-process).",
-    )
-
-    argparser.add_argument(
-        "--skipAccessExport",
-        required=False,
-        dest="skip_access_export",
-        action="store_true",
-        help="Defer Access creation to the coordinating CRATOR agent.",
-    )
-
-    argparser.add_argument(
-        "--generic",
-        required=False,
-        dest="generic",
-        action="store_true",
-        help="Use the generic-template runner (automatic for CRATOR templates).",
-    )
-
-    argparser.add_argument(
-        "--formats",
-        required=False,
-        dest="formats",
-        default="csv,xlsx",
-        help="Generic runner output formats: comma list of csv, xlsx, accdb.",
-    )
-
-    argparser.add_argument(
-        "--skipExport",
-        required=False,
-        dest="skip_export",
-        action="store_true",
-        help="Generic runner: write the run record only; the agent builds files later.",
-    )
-
-    argparser.add_argument(
-        "--resourceConfig",
-        required=False,
-        dest="resource_config",
-        default=None,
-        help="Tuning config used when the template folder has no config.json.",
-    )
-
-    argparser.add_argument(
-        "--template",
-        "--template-main",
-        "--templateMain",
-        required=False,
-        dest="template_path",
-        default=str(Path("templates") / "main" / "template.json"),
-        help="Path to the primary CRATOR template JSON.",
-    )
-
-    argparser.add_argument(
-        "--template-default",
-        "--templateDefault",
-        required=False,
-        dest="template_path_default",
-        default=str(Path("templates") / "default" / "template.json"),
-        help="Path to the default/no-marker template JSON (legacy runs only).",
-    )
-
-    argparser.add_argument(
-        "--template-name",
-        "--templateName",
-        required=False,
-        dest="template_name",
-        default="Main",
-        help="Name written to the Template Used column in legacy single-template mode.",
-    )
-    return argparser
+    parser = argparse.ArgumentParser(prog="CRATOR", description="Read scanned answer sheets with a CRATOR template.")
+    for flags, settings in _OPTIONS:
+        parser.add_argument(*flags, required=False, **settings)
+    return parser
 
 
 def parse_args(argv=None):
-    argparser = build_argument_parser()
-    (
-        args,
-        unknown,
-    ) = argparser.parse_known_args(argv)
-
-    args = vars(args)
-
-    if len(unknown) > 0:
-        _logger().warning(f"\nError: Unknown arguments: {unknown}", unknown)
-        argparser.print_help()
+    parser = build_argument_parser()
+    namespace, leftovers = parser.parse_known_args(argv)
+    if leftovers:
+        _logger().warning(f"Unknown options: {' '.join(leftovers)}")
+        parser.print_help()
         sys.exit(11)
+    args = vars(namespace)
     args["num_threads"] = normalize_num_threads(args.get("num_threads", 4))
     args["info_threads"] = normalize_info_threads(args.get("info_threads", 8))
     args["formats"] = normalize_formats(args.get("formats"))
     return args
-
-
-def template_is_generic(template_path):
-    if not template_path:
-        return False
-    try:
-        with open(template_path, "r", encoding="utf-8") as handle:
-            return "crator" in json.load(handle)
-    except (OSError, ValueError, TypeError):
-        return False
 
 
 def entry_point_for_args(args):
@@ -314,12 +128,12 @@ def entry_point_for_args(args):
 
 
 def _run_for_args(args):
-    if args["debug"] is True:
-        # Disable tracebacks
-        sys.tracebacklimit = 0
-    # Legacy callers (and the OMRChecker test-suite) omit template_path and let
-    # the engine find template.json in the input tree.
-    use_generic = (args.get("generic") or template_is_generic(args.get("template_path"))) and not args.get("setLayout")
+    if args.get("debug", True):
+        sys.tracebacklimit = 0  # errors as one line unless --debug
+    if args.get("setLayout"):
+        _logger().error("Layout checks moved to Templates > Test on sample sheets in the CRATOR app.")
+        sys.exit(2)
+    template = Path(args["template_path"]) if args.get("template_path") else None
     for root in args["input_paths"]:
         if args.get("handwriting_only"):
             from src.generic.handwriting import run_handwriting_extraction
@@ -327,7 +141,7 @@ def _run_for_args(args):
             run_handwriting_extraction(
                 input_dir=Path(root),
                 output_dir=Path(args["output_dir"]),
-                template_path=Path(args["template_path"]),
+                template_path=template or DEFAULT_TEMPLATE,
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
@@ -341,12 +155,12 @@ def _run_for_args(args):
             run_standalone_contact_extraction(
                 input_dir=Path(root),
                 output_dir=Path(args["output_dir"]),
-                main_template_path=Path(args["template_path"]),
+                main_template_path=template or CONTACT_TEMPLATE,
                 default_template_path=Path(args["template_path_default"]),
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 skip_access_export=bool(args.get("skip_access_export")),
             )
-        elif use_generic:
+        else:
             from src.generic.runner import run_generic
 
             formats = list(args.get("formats") or ["csv", "xlsx"])
@@ -355,30 +169,18 @@ def _run_for_args(args):
             run_generic(
                 Path(root),
                 Path(args["output_dir"]),
-                Path(args["template_path"]),
+                template or DEFAULT_TEMPLATE,
                 num_threads=normalize_num_threads(args.get("num_threads", 4)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 export_formats=formats,
                 skip_export=bool(args.get("skip_export")),
                 hw_stage=Path(args["hw_stage"]) if args.get("hw_stage") else None,
             )
-        else:
-            if args.get("hw_stage"):  # only the generic runner cuts boxes: the handwriting reader must not wait
-                from src.generic.handwriting import mark_stage_done
-
-                mark_stage_done(Path(args["hw_stage"]))
-            from src.entry import entry_point
-
-            entry_point(
-                Path(root),
-                args,
-                num_threads=normalize_num_threads(args.get("num_threads", 4)),
-            )
 
 
 if __name__ == "__main__":
     # Must run before anything else so packaged (frozen) worker processes
-    # started by the generic runner's process pool dispatch correctly.
+    # started by the runner's process pool dispatch correctly.
     import multiprocessing
 
     multiprocessing.freeze_support()
@@ -390,5 +192,4 @@ if __name__ == "__main__":
         from src.utils.self_test import main as self_test
 
         sys.exit(self_test("runner", sys.argv[2:]))
-    args = parse_args()
-    entry_point_for_args(args)
+    entry_point_for_args(parse_args())

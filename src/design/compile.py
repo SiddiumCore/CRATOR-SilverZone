@@ -216,7 +216,7 @@ def compile_design(
     """Return a complete engine template document for ``design``.
 
     The result passes ``src.generic.fields.compile_template`` (it *is* its
-    output) and loads with ``src.template.Template`` once ``omr_marker.jpg``
+    output) and loads with ``src.engine.SheetTemplate`` once ``omr_marker.jpg``
     sits next to it (see ``write_template_folder``). Raises ``DesignError``
     when the design cannot produce a valid template; with ``strict=True`` any
     lint error also raises.

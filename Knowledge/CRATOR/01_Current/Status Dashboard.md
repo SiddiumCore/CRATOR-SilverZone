@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-05
+last_verified: 2026-10-07
 tags: [crator, status/current]
 ---
 
@@ -40,6 +40,14 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]]),
   Process screen performance modes, guide Esc, attribution clean-up. `tests/` 780
   collected (777 passed, 1 skip, 2 xfails).
+- **CRATOR's own sheet engine** (7 October 2026, source only,
+  [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]]): the
+  OMRChecker-derived engine is replaced by `src/engine` with identical results on
+  6,886 sheets and 1.7–2.3× the reading speed (400 Silverzone sheets 8,848/min
+  and the owner's 1,289 scans 11,546/min with 24 workers). No OMRChecker code or
+  files ship, so the MIT notice is gone from the product; `src/tests` and the
+  legacy command-line pipeline were removed. Mac checks: [[mac_updates]]
+  CHG-20261007-04.
 - **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
   with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full

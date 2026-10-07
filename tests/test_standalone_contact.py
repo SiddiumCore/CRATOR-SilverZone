@@ -18,7 +18,7 @@ from src.contact_info import (
 def test_standalone_contact_creates_ordered_contact_csv_without_omr(
     monkeypatch, tmp_path
 ):
-    root = Path(__file__).resolve().parents[2]
+    root = Path(__file__).resolve().parents[1]
     input_dir = tmp_path / "Previous OMR Sheets"
     output_dir = tmp_path / "contact-output"
     input_dir.mkdir()
@@ -104,7 +104,7 @@ def test_standalone_contact_resumes_successes_and_retries_failed_and_missing(
     (input_dir / "B.jpeg").touch()
     (input_dir / "A.jpeg").touch()
     monkeypatch.setenv("GEMINI_API_KEY", "test-secret-api-key")
-    monkeypatch.setattr(standalone_contact, "Template", lambda *_args: object())
+    monkeypatch.setattr(standalone_contact, "SheetTemplate", lambda *_args: object())
     monkeypatch.setattr(
         standalone_contact,
         "_prepare_contact_crop",

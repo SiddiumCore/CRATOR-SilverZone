@@ -41,10 +41,10 @@ TRUTH = {
 
 
 def _align(path: Path, tmp: Path):
-    """Exactly the runner's sequence: compiled template snapshot, apply_preprocessors, original->page inverse."""
+    """Exactly the runner's sequence: compiled template snapshot, straighten, original->page inverse."""
+    from src.engine import SheetTemplate
     from src.generic.fields import compile_template
     from src.generic.runner import build_tuning_config, load_template_document
-    from src.template import Template
 
     document = compile_template(load_template_document(TEMPLATE))
     for item in TEMPLATE.parent.iterdir():
@@ -52,13 +52,12 @@ def _align(path: Path, tmp: Path):
             shutil.copy2(item, tmp / item.name)
     snapshot = tmp / "template.json"
     snapshot.write_text(json.dumps(document), encoding="utf-8")
-    template = Template(snapshot, build_tuning_config(TEMPLATE.parent, document, None))
+    template = SheetTemplate(snapshot, build_tuning_config(TEMPLATE.parent, document, None))
     image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-    context = {}
-    aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
-    assert aligned is not None and "matrix" in context
+    straightened = template.straighten(image, path)
+    assert straightened is not None
     dims = [int(document["pageDimensions"][0]), int(document["pageDimensions"][1])]
-    p2o = geometry.invert(geometry.original_to_page(context["matrix"], context["aligned_shape"], dims))
+    p2o = geometry.invert(geometry.original_to_page(straightened.matrix, straightened.shape, dims))
     assert p2o is not None
     return image, p2o, dims
 

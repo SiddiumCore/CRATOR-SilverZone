@@ -44,16 +44,13 @@ def _marker() -> np.ndarray:
 
 def _engine_page_to_original(name: str) -> np.ndarray:
     """What the batch runner computes for the built-in Silverzone template."""
-    from src.template import Template
-    from src.utils.parsing import open_config_with_defaults
+    from src.engine import SheetTemplate, load_settings
 
-    config = open_config_with_defaults(ROOT / "templates" / "config.json")
-    config.outputs.show_image_level = 0
-    template = Template(ROOT / "templates" / "main" / "template.json", config)
+    config = load_settings(ROOT / "templates" / "config.json")
+    template = SheetTemplate(ROOT / "templates" / "main" / "template.json", config)
     gray = cv2.cvtColor(_image(name), cv2.COLOR_BGR2GRAY)
-    context: dict = {}
-    template.image_instance_ops.apply_preprocessors(name, gray, template, context)
-    return geometry.invert(geometry.original_to_page(context["matrix"], context["aligned_shape"], SZ_PAGE))
+    straightened = template.straighten(gray, name)
+    return geometry.invert(geometry.original_to_page(straightened.matrix, straightened.shape, SZ_PAGE))
 
 
 def _shifts(a: np.ndarray, b: np.ndarray):
@@ -178,15 +175,11 @@ def test_page_mode_matches_engine_croppage():
     result = align_document(image, "page", page_width=300, page_height=400, processing=(666, 820))
     assert result["pageDimensions"] == [300, 400]
     assert result["preProcessors"][0]["name"] == "CropPage"
-    from src.template import Template
-    from src.utils.parsing import open_config_with_defaults
+    from src.engine import SheetTemplate, load_settings
 
-    config = open_config_with_defaults(folder / "config.json")
-    config.outputs.show_image_level = 0
-    template = Template(folder / "template.json", config)
-    context: dict = {}
-    template.image_instance_ops.apply_preprocessors("adrian", cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), template, context)
-    runtime = geometry.invert(geometry.original_to_page(context["matrix"], context["aligned_shape"], [300, 400]))
+    template = SheetTemplate(folder / "template.json", load_settings(folder / "config.json"))
+    straightened = template.straighten(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY), "adrian")
+    runtime = geometry.invert(geometry.original_to_page(straightened.matrix, straightened.shape, [300, 400]))
     mine = np.array(result["page_to_original"]).reshape(3, 3)
     pts = np.array([[0, 0], [300, 0], [300, 400], [0, 400], [150, 200]], dtype=float)
     assert np.abs(geometry.map_points(mine, pts) - geometry.map_points(runtime, pts)).max() < 0.01

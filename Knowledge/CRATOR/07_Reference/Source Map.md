@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-07
 tags: [crator, reference/source]
 ---
 
@@ -20,10 +20,10 @@ tags: [crator, reference/source]
 | Template drawer | `src/drawer/` (documents, align, markers, bubbles incl. the marking-example rule, codes, `_grid`, `_detect`, `_imaging`) |
 | Sheet designer | `src/design/` (model, layout, render, compile, presets, `build_presets`, `print_jobs`, `fonts` (non-Latin fallback), `symbols`) |
 | Evaluation | `src/scoring/` (config, engine, keys (import, `stated`), pipeline (output folder, temp clean-up), excel_results, `report_pdf`) |
-| OMR core (unchanged reading) | `src/core.py`, `src/template.py`, `src/processors/CropOnMarkers.py` |
-| Legacy runner | `src/entry.py`, `barcode_utils.py`, `src/contact_info.py`, `src/standalone_contact.py`, `src/contact_merge.py` |
+| Sheet engine (CRATOR's own, ADR-024) | `src/engine/` (`settings.py`, `labels.py`, `sheet.py` `SheetTemplate`, `steps.py` straightening steps, `marks.py` bubble reading, `imaging.py`), `src/log.py`, `src/events.py`, `src/generic/crop_check.py` |
+| Silverzone contact path | `barcode_utils.py`, `src/contact_info.py`, `src/standalone_contact.py`, `src/contact_merge.py` |
 | Access/JPG/file match | `src/tools/access_export.py`, `src/tools/jpg_compressor.py`, `src/tools/file_match.py` |
-| Platform/IO helpers | `src/utils/cv_unicode.py` (unicode-safe imread/imwrite), `src/utils/pdfium_lock.py`, `src/utils/macos_metadata.py`, `src/utils/interaction.py` |
+| Platform/IO helpers | `src/utils/cv_unicode.py` (unicode-safe imread/imwrite), `src/utils/pdfium_lock.py`, `src/utils/macos_metadata.py` |
 | Templates | `templates/library/<id>/` (built-ins), `templates/main/` (legacy) |
 | React UI | `web/src/App.tsx` (shell, sidebar, lazy Guide route, F1), `web/src/pages/*`, `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/components/*` (incl. `ResultsBulk.tsx`, `ZoomableImage.tsx`, `ImageLightbox.tsx`, `defaults.ts`), `web/src/ui/` (kit: `index.tsx`, `TooltipLayer.tsx`, `workspace.tsx`), `web/src/api/*`, `web/src/lib/*` (incl. `saveQueue.ts`, `fieldOptions.ts`, `leaveGuard.ts`), `web/src/styles/*` |
 | In-app Guide | `web/src/guide/GuidePage.tsx` (page, search box, print), `GuideLink.tsx` (main-bundle helpers: `guideHref`, `guideOpensInNewTab`, `guideChapterFor`, "?" link), `content.ts` (bundles chapters and screenshots), `parse.ts` (Markdown subset), `markdown.tsx` (renderer), `search.ts`, `checks.ts` (dev-only content check), `content/NN-<id>.md` (14 chapters), `shots/*.webp` (65 screenshots); styles `web/src/styles/guide.css`. Authoring: [[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]] |

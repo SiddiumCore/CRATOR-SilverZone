@@ -54,35 +54,35 @@ def test_old_templates_compile_byte_for_byte_as_before():
 
 
 def test_tuning_config_per_level(tmp_path):
-    from src.core import STROKE_PARAM_DEFAULTS, ImageInstanceOps
-    from src.defaults import CONFIG_DEFAULTS, LIGHT_MARK_LEVEL_PARAMS
+    from src.engine.marks import STROKE_DEFAULTS, _light_limits
+    from src.engine.settings import DEFAULTS, LIGHT_MARK_LEVELS
     from src.generic.runner import build_tuning_config
 
     # The centre-ink fallback's limits are the module constants by default.
-    assert dict(CONFIG_DEFAULTS.stroke_params) == STROKE_PARAM_DEFAULTS
+    assert dict(DEFAULTS["stroke_params"]) == STROKE_DEFAULTS
     document = {"pageDimensions": [1000, 1000], "crator": {"review": {}}}
     standard = build_tuning_config(tmp_path, document, ROOT / "templates" / "config.json")
     assert standard.light_marks.enabled is False
-    assert ImageInstanceOps(standard).light_mark_limits is None
-    assert ImageInstanceOps(standard).stroke_limits == STROKE_PARAM_DEFAULTS
-    for level, params in LIGHT_MARK_LEVEL_PARAMS.items():
+    assert _light_limits(standard) is None
+    assert dict(standard.stroke_params) == STROKE_DEFAULTS
+    for level, params in LIGHT_MARK_LEVELS.items():
         document["crator"]["review"]["lightMarks"] = level
         config = build_tuning_config(tmp_path, document, ROOT / "templates" / "config.json")
         assert config.light_marks.enabled is True
-        assert ImageInstanceOps(config).light_mark_limits == params
+        assert _light_limits(config) == params
     # Legacy OMRChecker templates (no crator block) read as Standard.
     assert build_tuning_config(tmp_path, {"pageDimensions": [1000, 1000]}).light_marks.enabled is False
 
 
 def test_config_json_may_tune_the_fallback_but_not_wrongly(tmp_path):
-    from src.utils.parsing import open_config_with_defaults
+    from src.engine.settings import SettingsError, load_settings
 
     path = tmp_path / "config.json"
     path.write_text(json.dumps({"stroke_params": {"DARK_PIXEL_THRESHOLD": 170}}), encoding="utf-8")
-    assert open_config_with_defaults(path).stroke_params.DARK_PIXEL_THRESHOLD == 170
+    assert load_settings(path).stroke_params.DARK_PIXEL_THRESHOLD == 170
     path.write_text(json.dumps({"stroke_params": {"INNER_MARGIN_RATIO": 0.9}}), encoding="utf-8")
-    with pytest.raises(Exception, match="config JSON is Invalid"):
-        open_config_with_defaults(path)
+    with pytest.raises(SettingsError, match="INNER_MARGIN_RATIO' must be at most 0.45"):
+        load_settings(path)
 
 
 # ---------------------------------------------------------------- the engine
@@ -105,21 +105,20 @@ def _strip(marks, size=30, paper=238):
 
 
 def test_second_look_reads_a_thin_circle_and_nothing_else():
-    from src.core import ImageInstanceOps
-    from src.defaults import LIGHT_MARK_LEVEL_PARAMS
+    from src.engine.marks import light_marks as look
+    from src.engine.settings import LIGHT_MARK_LEVELS
 
-    params = LIGHT_MARK_LEVEL_PARAMS["sensitive"]
-    look = ImageInstanceOps.get_light_mark_flags
-    assert look(ImageInstanceOps, _strip(["", "circle", "", ""]), params) == [False, True, False, False]
-    assert look(ImageInstanceOps, _strip(["", "", "", ""]), params) == [False] * 4
+    params = LIGHT_MARK_LEVELS["sensitive"]
+    assert look(_strip(["", "circle", "", ""]), params) == [False, True, False, False]
+    assert look(_strip(["", "", "", ""]), params) == [False] * 4
     # A smooth grey smear is not ink at this level.
-    assert look(ImageInstanceOps, _strip(["", "smear", "", ""]), params) == [False] * 4
+    assert look(_strip(["", "smear", "", ""]), params) == [False] * 4
     # More than half of the options darker is shading or print, not marks.
-    assert look(ImageInstanceOps, _strip(["circle", "circle", "circle", ""]), params) == [False] * 4
+    assert look(_strip(["circle", "circle", "circle", ""]), params) == [False] * 4
     # Two light marks in four options are read (and flagged as multiple marks later).
-    assert look(ImageInstanceOps, _strip(["circle", "", "circle", ""]), params) == [True, False, True, False]
+    assert look(_strip(["circle", "", "circle", ""]), params) == [True, False, True, False]
     # A single bubble has nothing to compare with.
-    assert look(ImageInstanceOps, _strip(["circle"]), params) == [False]
+    assert look(_strip(["circle"]), params) == [False]
 
 
 def test_light_marks_only_fill_blanks_and_flag_them():

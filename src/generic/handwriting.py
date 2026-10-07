@@ -695,7 +695,7 @@ class StagedMatrices:
 
 
 class _Aligner:
-    """Per-thread template copies for aligning sheets before cropping zones."""
+    """Straightens sheets before their zones are cut (one template shared by all threads)."""
 
     def __init__(self, snapshot_path: Path, template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path]):
         self.snapshot_path = snapshot_path
@@ -704,16 +704,16 @@ class _Aligner:
         self.meta = document.get("crator") or {}
         self.uses_markers = any(p.get("name") == "CropOnMarkers" for p in document.get("preProcessors", []))
         self.legacy = self.meta.get("validation") == "legacy"
-        self._local = threading.local()
+        self._template = None
+        self._lock = threading.Lock()
 
     def template(self):
-        template = getattr(self._local, "template", None)
-        if template is None:
-            from src.template import Template
+        with self._lock:
+            if self._template is None:
+                from src.engine import SheetTemplate
 
-            template = Template(self.snapshot_path, self.config)
-            self._local.template = template
-        return template
+                self._template = SheetTemplate(self.snapshot_path, self.config)
+            return self._template
 
     def crops(self, path: Path, zones: Sequence[Dict[str, Any]]) -> List[np.ndarray]:
         image, page_to_original = self.align(path)
@@ -727,24 +727,19 @@ class _Aligner:
         image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         if image is None:
             raise HandwritingError("Image could not be opened")
-        template = self.template()
-        context: Dict[str, Any] = {}
-        aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
-        if aligned is not None and self.uses_markers:
+        straightened = self.template().straighten(image, path)
+        if straightened is not None and self.uses_markers:
             if self.legacy:
-                from src.entry import is_valid_crop
+                from src.generic.crop_check import is_valid_crop
 
-                valid = is_valid_crop(aligned)
+                valid = is_valid_crop(straightened.page)
             else:
-                centres = None
-                for processor in template.pre_processors:
-                    centres = getattr(processor, "last_marker_centres", None) or centres
-                valid = generic_crop_is_valid(aligned, self.page_dimensions, centres)
+                valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
             if not valid:
-                aligned = None
-        if aligned is None or "matrix" not in context:
+                straightened = None
+        if straightened is None:
             raise HandwritingError("Alignment markers not found")
-        page_matrix = geometry.original_to_page(context["matrix"], context["aligned_shape"], self.page_dimensions)
+        page_matrix = geometry.original_to_page(straightened.matrix, straightened.shape, self.page_dimensions)
         page_to_original = geometry.invert(page_matrix)
         if page_to_original is None:
             raise HandwritingError("Alignment failed")

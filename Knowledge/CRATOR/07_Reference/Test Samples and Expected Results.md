@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-03
+last_verified: 2026-10-07
 tags: [crator, reference/tests]
 ---
 
@@ -30,11 +30,16 @@ data: blur school and student details in anything shared (owner decision).
   are required by default. Input_2 Q46 is a faint outline and may be flagged
   "unclear" by a drawn template (correct behaviour).
 
-## Legacy runner (`templates/main`)
+## Command line without a template (`main.py -i inputs`)
 
-- 65 ordered columns; `Template Used=Main` for both; all `F001`–`F050`
-  populated; four blank contact fields when Gemini is off; non-empty Access file
-  matching CSV fields/values.
+- Reads with the built-in Silverzone template (the app's default; the legacy
+  `templates/main` runner was removed with the old engine, ADR-024): 67 columns
+  (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`,
+  `File Path`), both sheets `OK`, all `F001`–`F050` populated, Input_1 codes
+  `S93400` / `00AA` / `001F04`, four blank contact fields when handwriting is
+  not read. These are the values the legacy runner wrote (63 shared columns,
+  0 differences; it named the file column `FILENM` and added
+  `Template Used=Main`).
 
 ## Suites
 
@@ -42,10 +47,12 @@ data: blur school and student details in anything shared (owner decision).
   run record and review, drawer/designer/print/evaluation APIs, calibration,
   ICR (model SHA-256s, MNIST/EMNIST accuracy, real sheet), offline handwriting,
   unicode paths, re-run safety, PDFium concurrency, CPU budget.
-- `src/tests` — upstream OMRChecker suite; its known legacy failures (obsolete
-  sample snapshots) are unchanged by the generic work.
+- `tests/test_sheet_engine.py` — CRATOR's own engine (ADR-024): template and
+  settings messages, bubble layout, reading, integral averages equal to
+  `cv2.mean`, one template shared by threads, corner-only marker search. The
+  upstream OMRChecker suite `src/tests` was removed on 7 October 2026.
 - Release tests also cover marker alignment, bounded light marks, lazy
-  Matplotlib and level-6 plot size, Finder metadata, checkpoint resume,
+  Matplotlib, Finder metadata, checkpoint resume,
   symlink/Unicode path matching, atomic JPG/Access output, duplicate-start
   rejection, finalizer cancellation, updater behavior, UI/assets, shutdown, and
   released port.

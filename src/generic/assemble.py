@@ -244,10 +244,8 @@ def assemble_values(
 
 def legacy_values(template, response: Dict[str, str]) -> Dict[str, str]:
     """Exactly the established engine output for templates without ``crator``."""
-    from src.utils.parsing import get_concatenated_response
-
-    concatenated = get_concatenated_response(response, template)
-    return {column: str(concatenated.get(column, "")) for column in template.output_columns}
+    joined = template.joined_answers(response)
+    return {column: str(joined.get(column, "")) for column in template.output_columns}
 
 
 def sheet_status(issues: Iterable[Dict[str, str]], error: bool = False) -> str:

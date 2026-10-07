@@ -1,8 +1,8 @@
 # CRATOR current handoff
 
-Last updated: 6 October 2026  
+Last updated: 7 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
-Source state: generic OMR platform, owner review rounds 2-4 and the Light marks setting, committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
+Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
@@ -279,6 +279,44 @@ Challenges, Generic UI and Output Challenges.
       to 4 grey levels); the Results reading (`--hwRecord`) reuses `M` only while `scan` matches the file. A changed
       scan, and every sheet of an older record, is straightened again. Same pictures and values (tests); ADR-014
       amendment (its field list also said `M` was original→page: it is page→scan).
+- **CRATOR's own sheet engine** (7 October 2026; ADR-024; owner: "try your code maybe you can even improve it… If we
+  achieve better results… try it, if not revert… no problem in keeping the license"). The OMRChecker-derived engine
+  (about 5,000 lines: `src/core.py`, `src/template.py`, `src/processors/`, `src/schemas/`, `src/defaults/`,
+  `src/entry.py`, `src/evaluation.py` and helpers) is replaced by CRATOR's own `src/engine/` (about 1,250 lines:
+  `settings.py`, `labels.py`, `sheet.py` `SheetTemplate`, `steps.py`, `marks.py`, `imaging.py`), plus `src/log.py`,
+  `src/events.py` and `src/generic/crop_check.py` (CRATOR's crop acceptance, moved unchanged).
+  - **Same results:** old and new side by side on 6,886 sheets (OMRChecker samples, mobile tests, `inputs/` with three
+    templates, 400 Silverzone sheets, the owner's 1,289 scans with three templates and both Light marks levels):
+    0 differences in pages (pixel for pixel), matrices, marker centres, answers and statistics. The runner-level
+    comparison (status, issues, values, raw marks, stats, zones, light flags, `M`, size) also found 0 differing sheets.
+    Exactness needed `cv2.mean`'s sum × (1/n), floating-point gap accumulation with Python rounding, marker outlines
+    drawn before the warp, and float32 corner arithmetic.
+  - **Faster:** the marker size is searched only in the four corner regions (same size and positions on 6,858 marker
+    sheets), bubbles are measured with integral images, and one template serves all threads of a process. Through the
+    real command (`tools/bench_speed.py`, old and new alternated, mean of 2 rounds): 400 Silverzone sheets 6,342/min
+    with 8 workers and 8,848 with 24 (old 3,831 / 4,701); the owner's 1,289 scans 6,942 and 11,546 (old 4,001 /
+    5,106). One thread: 75.4 → 36.9 ms a sheet.
+  - **Licence:** no OMRChecker code or files ship. The marker images were byte-identical to an OMRChecker sample and
+    are replaced with CRATOR's drawn marker (404 sheets read identically, straightening moved 0.0 px);
+    `THIRD_PARTY_NOTICES.md` no longer carries the OMRChecker licence; the sample scans stay in `samples/` as
+    repository-only test data (`samples/NOTICE.md`), never bundled. A copied-code check (every tracked CRATOR Python
+    file against OMRChecker at the fork point and today's master) finds only two 3-line template JSON examples with the
+    file format's key names.
+  - **Removed:** the legacy entry pipeline (`main.py` sends every template through the generic runner; without
+    `--template` it reads with the built-in Silverzone template and writes every value the legacy command wrote,
+    codes included), `--setLayout` (exits 2 with a message), `auto_align`, debug image windows, the in-process legacy
+    contact extraction, the upstream suite `src/tests` (current-product tests moved to `tests/`), and the libraries only
+    the old engine used (deepmerge, dotmap, jsonschema, screeninfo; test-only freezegun, pytest-mock, syrupy), plus the
+    legacy pipeline's helpers `csv_merge_auto.py` and `Delete_all_the_rest_except_result.py`. A template starting with a
+    byte-order mark still loads; whole numbers may be written `666.0` as before. Independent review: no serious
+    finding; its minor points are fixed (wrong step option values and a marker larger than every corner are reported
+    instead of crashing, the old contact-region limits restored, the packaged self-test now straightens and reads a
+    drawn sheet in both executables, dead `SystemExit` handlers removed).
+  - Verification: `pytest tests` 941 collected, 938 passed, 0 failures, 1 skipped, 2 documented xfails (36 new); final
+    old-against-new comparison after the last edit 6,886 sheets, 0 differing; new `tests/test_sheet_engine.py` (template and settings messages, layout rounding,
+    filled/blank/double/thin marks, integral averages equal to `cv2.mean` bit for bit, 8 threads on one template, the
+    corner search choosing the whole-page search's size and positions on all 7 bundled marker sheets). Mac item
+    CHG-20261007-04.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
@@ -360,17 +398,17 @@ The UI (generic platform source) has seven sidebar entries:
 
 - The Silverzone production sheet is the built-in generic template
   `templates/library/silverzone-olympiad/` (default selection on the Process
-  screen); `templates/main/` remains for the legacy runner path and its tests.
+  screen and the default of `main.py`); `templates/main/` remains for the
+  Silverzone contact path (`--contactInfoOnly`) and its tests.
   Its output has 62 template columns (`F001`–`F050`, codes, the four contact
   columns last) plus run columns (file, status, review notes).
 - The current marker scale is `sheetToMarkerWidthRatio: 18`. This is deliberate calibration for the physical marker size on the current form. It was not the cause of the old `Input_2.jpeg` fallback.
 - The former `Input_2.jpeg` “Default template” result came from crop acceptance rejecting a valid marker crop because of page brightness/content. The acceptance logic was corrected. Do not restore that brightness-based rejection.
-- `setLayout` is a diagnostic/layout operation only. Normal marker-based processing must work without asking the user to use it.
+- Normal marker-based processing never needs a layout step. `setLayout` was removed with the old engine (ADR-024); layout checks are Templates → Test on sample sheets.
 - Light/two-stroke marks use the bounded thin-stroke fallback only within the printed bubble-center region for the bubble currently being evaluated. It must not interpret arbitrary light lines elsewhere on the sheet or transfer a line to a different answer.
 - The template's Light marks level (ADR-019) only adds a second look, inside each bubble of a question the Standard reading leaves blank; it never changes an answer Standard reads, and every answer it reads is flagged `light_mark`. Standard must stay identical to the reading before the setting existed.
 - Both bundled sample sheets in `inputs/` must align with the built-in
-  Silverzone template and populate all 50 `F001`–`F050` answer fields (legacy
-  path: template `Main`).
+  Silverzone template and populate all 50 `F001`–`F050` answer fields.
 - The four final template columns are, in order: `Parent_Name`, `Mobile_No`,
   `Email`, and `Whatsapp_Username` (the outputs of the template's handwriting
   zone).
@@ -495,15 +533,13 @@ is not ready, do not publish that shared tag as latest.
 - `agent/api.py`, `agent/api_drawer.py`, `agent/api_eval.py`, `agent/api_design.py` — generic-platform routes (templates/runs/calibration, drawer, evaluation, designer/print); `agent/jobs.py` background jobs; `agent/eval_worker.py` spawned grading.
 - `src/generic/` — generic runner (`runner.py`), template model (`fields.py`), library (`library.py`), run record (`runstore.py`), exports (`export.py`), zones/barcodes (`zones.py`), boxed ICR (`icr.py`), handwriting process (`handwriting.py`, offline reader `handwriting_local.py`), calibration (`calibrate.py`), review helpers (`review.py`); models in `src/generic/models/` (see `MODELS.md`).
 - `src/drawer/` — drawer vision (upload/PDF, align, markers, bubble and code detection); `src/design/` — sheet designer (model, layout, render, compile, presets); `src/scoring/` — evaluation (config, engine, Excel/PDF reports).
-- `src/entry.py` — legacy OMR runner and progress emission (the generic runner is used for every library template).
-- `src/core.py` — bubble measurement/detection, including the bounded thin-stroke fallback.
-- `src/processors/CropOnMarkers.py` — marker alignment/crop behavior.
+- `src/engine/` — CRATOR's own sheet engine (ADR-024): `sheet.py` (`SheetTemplate`: template checks, bubble layout, `straighten`, `read`), `steps.py` (marker crop and the other straightening steps), `marks.py` (bubble measurement, thresholds, the bounded thin-stroke and Light marks looks), `settings.py` (config.json defaults and range checks), `labels.py`, `imaging.py`; `src/log.py`, `src/events.py` (progress events), `src/generic/crop_check.py` (crop acceptance).
 - `src/contact_info.py` — contact crop and Gemini extraction.
 - `src/standalone_contact.py` — standalone contact workflow/checkpointing.
 - `src/contact_merge.py` — contact-to-OMR result merging.
 - `src/tools/access_export.py` — Access output.
 - `src/tools/jpg_compressor.py` and `src/tools/file_match.py` — optional tools.
-- `templates/library/` — built-in generic templates (Silverzone + designer sheets); `templates/main/` — legacy production template and marker.
+- `templates/library/` — built-in generic templates (Silverzone + designer sheets); `templates/main/` — the Silverzone contact-path template and marker.
 - `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/guide/*` (in-app Guide: chapters `content/*.md`, screenshots `shots/*.webp`, parser, search), `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
 - `tools/guide/` — synthetic demo data and screenshot capture for the Guide (runbook `Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md`); `src/tools/make_light_mark_examples.py` — the Light marks example bubbles and their engine table.
 - `docs/` — GitHub Pages remote UI. It must be synchronized from the same `web/dist/` build whenever the UI changes.
@@ -571,9 +607,9 @@ is off by default so ordinary cleanup never guesses about user output.
 Use the `omr` conda environment:
 
 ```powershell
-conda run --no-capture-output -n omr python -m pytest -q tests/test_cpu_budget.py tests/test_contact_merge.py tests/test_updater.py tests/test_access_export.py tests/test_recent_logs.py tests/test_run_server.py src/tests/test_current_omr_samples.py src/tests/test_contact_info.py src/tests/test_standalone_contact.py src/tests/test_jpg_compressor.py src/tests/test_macos_metadata_scanning.py src/tests/test_matplotlib_lazy_import.py src/tests/test_set_layout.py
+conda run --no-capture-output -n omr python -m pytest -q tests/test_cpu_budget.py tests/test_contact_merge.py tests/test_updater.py tests/test_access_export.py tests/test_recent_logs.py tests/test_run_server.py tests/test_current_omr_samples.py tests/test_contact_info.py tests/test_standalone_contact.py tests/test_jpg_compressor.py tests/test_macos_metadata_scanning.py tests/test_matplotlib_lazy_import.py tests/test_sheet_engine.py
 conda run -n omr python -m compileall -q agent src
-conda run -n omr python -c "from pathlib import Path; from src.template import Template; from src.utils.parsing import open_config_with_defaults; config=open_config_with_defaults(Path('templates/config.json')); Template(Path('templates/main/template.json'), config); print('template ok')"
+conda run -n omr python -c "from pathlib import Path; from src.engine import SheetTemplate, load_settings; SheetTemplate(Path('templates/main/template.json'), load_settings(Path('templates/config.json'))); print('template ok')"
 ```
 
 For a Windows release, also verify without revealing the key that root
@@ -589,7 +625,7 @@ handwriting, calibration, unicode paths, re-run safety and PDFium concurrency;
 then `npx tsc --noEmit -p .` and `npm run build` in `web/`, and copy `web/dist`
 to `docs/`.
 
-Historical note: the broad legacy suite contains old upstream sample/template expectations and has not been the release gate. Do not “fix” current single-template behavior merely to satisfy obsolete JR/SR/default-template assumptions. The focused current-product tests above are the gate unless the legacy fixtures are deliberately modernized.
+Historical note: the upstream OMRChecker suite (`src/tests`, with obsolete sample snapshots and JR/SR/default-template assumptions) was never the release gate and was removed with the old engine on 7 October 2026 (ADR-024); its current-product tests now live in `tests/`.
 
 ### 4. Build one canonical ZIP
 

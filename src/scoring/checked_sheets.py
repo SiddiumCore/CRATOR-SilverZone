@@ -424,7 +424,7 @@ class InkMap:
             native = page_scale(values) or 1.0
             shrink = native / INK_SCALE
             if shrink > 1.5:
-                from src.core import resize_matrix
+                from src.engine.imaging import scaling_matrix as resize_matrix
 
                 target = (max(1, int(round(image.shape[1] / shrink))), max(1, int(round(image.shape[0] / shrink))))
                 matrix = resize_matrix(image.shape[1], image.shape[0], target[0], target[1]) @ matrix
@@ -1237,7 +1237,7 @@ class Renderer:
 
     def _load(self, spec: Mapping[str, Any]) -> np.ndarray:
         """The drawn area of the page from the original scan, straightened, at the output size."""
-        from src.core import resize_matrix
+        from src.engine.imaging import scaling_matrix as resize_matrix
 
         path = str(spec.get("path") or "")
         matrix_values = spec.get("M") or []

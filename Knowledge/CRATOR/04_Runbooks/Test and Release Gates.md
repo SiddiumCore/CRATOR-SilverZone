@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-05
+last_verified: 2026-10-07
 tags: [crator, runbook/testing]
 ---
 
@@ -17,22 +17,25 @@ starts real subprocess runs; run it when the machine is otherwise quiet
 
 ```powershell
 python -m pytest -q tests                       # the whole generic suite
-python -m pytest -q src/tests                   # legacy upstream suite (see below)
 cd web; npx tsc --noEmit -p .; npm run build; cd ..   # type check + production build (build = tsc -b && vite build)
 node tools/guide/check_content.mjs              # when Guide chapters or screenshots changed
 ```
 
-- `tests/` must have 0 failures and 0 errors. Current baseline (owner review round 6,
-  6 October 2026): 857 collected = 854 passed + 1 skip (directory symlinks unavailable
+- `tests/` must have 0 failures and 0 errors. Current baseline (CRATOR's own engine,
+  7 October 2026): 941 collected = 938 passed + 1 skip (directory symlinks unavailable
   to the Windows account) + 2 documented xfails (`test_drawer_samples.py`:
   bracket "[A]" bubbles, sample1 markers outside the search band). It covers
   real-subprocess runs, drawer/designer/evaluation APIs, ICR model integrity and
   accuracy, offline handwriting, partial results and Stop, calibration, unicode
   paths, re-run safety and PDFium concurrency.
-- `src/tests` (upstream suite): exactly the 16 known legacy failures (14
-  obsolete sample snapshots, a bubble-dimension edge case, `test_no_template`);
-  any other failure is a regression. Never change current behavior to satisfy
-  those obsolete fixtures.
+- The upstream OMRChecker suite `src/tests` was removed with the old engine on
+  7 October 2026 ([[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]]):
+  its current-product tests moved to `tests/`, and the engine's own contracts are
+  in `tests/test_sheet_engine.py`.
+- Engine changes: any change under `src/engine/` must keep every result
+  identical unless it is a measured, recorded reading decision. Compare old and
+  new on real batches sheet by sheet (pages, matrices, answers, statistics), not
+  only on the test sheets.
 - UI: after `npm run build`, mirror `web/dist` into `docs/` (remove stale
   hashed assets; keep the Pages-only `docs/contact_info_extraction_plan.md`),
   then prove equality, for example:
@@ -57,6 +60,11 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
     each, half of them 1600×1133): 3,750/min with 8 workers, 4,770 with 18,
     4,800 with 20, 4,620 with 24 (the "up to 4,700 sheets a minute" in the
     film; round 3 measured 3,740 and 4,753);
+  - CRATOR's own engine (7 October 2026, ADR-024), old and new alternated in
+    one session, mean of 2 rounds: 400 Silverzone sheets 6,342/min with 8
+    workers and 8,848 with 24 (old engine 3,831 and 4,701); the owner's 1,289
+    EBSR scans with `ebsr0021273` 6,942 with 8 and 11,546 with 24 (old 4,001 and
+    5,106). Whole command: 5,506 / 7,280 and 6,607 / 10,650;
   - the owner's 1,289 EBSR scans (A4 at 150 dpi, about 280 KB) with his drawer
     template: 4,456/min with 8, 5,290 with 18, 5,297 with 24 (whole command
     4,196 / 4,919 / 4,923); round 4 (5 October 2026): 4,528 / 5,389 / 5,436
@@ -83,22 +91,22 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
   synthetic data ([[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]]).
 - Mac impact recorded in [[mac_updates]].
 
-## Legacy/current-product focused gate
+## Focused packaging gate
 
 The focused list in [[Current_Progress]] ("Validate source before packaging")
-remains the packaging gate for the legacy `Main` runner. The rules below apply
-to it.
+remains the packaging gate for the command line and the Silverzone contact path.
+The rules below apply to it.
 
 - Run focused tests for every touched subsystem, including failure/cancellation paths.
 - Compile/import shared modules and load `templates/main/template.json`.
-- Validate lazy Matplotlib: ordinary OMR imports do not load `matplotlib.pyplot`; level-6 diagnostics retain the expected figure size.
+- Validate lazy Matplotlib: importing the engine, the runner and `main.py` loads no `matplotlib` module (`tests/test_matplotlib_lazy_import.py`).
 - Validate platform guards: Windows reports Windows capabilities and rejects the Mac-only template-folder route; Mac-specific imports do not break Windows.
 - If UI changed, run the TypeScript/Vite production build and prove `web/dist` and `docs` are synchronized.
 - Never change current behavior merely to satisfy obsolete JR/SR or upstream snapshot fixtures.
 
 ## Current regression behaviors
 
-- Two baseline sheets resolve to `Main`, retain deterministic order, populate 50 answers, and produce 65 columns (legacy entry point, `main.py` / `src/tests`).
+- `main.py` without `--template` reads the two baseline sheets with the built-in `silverzone-olympiad` template (the app's default) and writes the same values the former legacy entry point wrote, barcode codes included (`tests/test_current_omr_samples.py`); `templates/main` stays for the Silverzone contact path (`--contactInfoOnly`).
 - In the packaged app the same two sheets run through the generic runner with the built-in `silverzone-olympiad` template: 67 columns (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`, `File Path`), status OK, 50 answers each, Excel and (when requested) Access written, port 5757 released on shutdown (`agent/smoke_omr_release.ps1`).
 - One- and multi-worker OMR values match.
 - OMR-only, standalone contact, combined processing, partial Gemini failure, checkpoint resume, stop/cancellation, and finalizer paths behave as documented.

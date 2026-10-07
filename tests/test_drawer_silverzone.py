@@ -244,19 +244,18 @@ def test_snap_single_write_in_box_keeps_the_printed_border(name):
 
 def _read_with_engine(document: dict, image_name: str, folder: Path):
     from src.generic.fields import compile_template
+    from src.engine import SheetTemplate
     from src.generic.runner import build_tuning_config
-    from src.template import Template
 
     folder.mkdir(parents=True, exist_ok=True)
     compiled = compile_template(document)
     (folder / "template.json").write_text(json.dumps(compiled), encoding="utf-8")
     shutil.copyfile(MARKER, folder / "omr_marker.jpg")
     config = build_tuning_config(folder, compiled)
-    template = Template(folder / "template.json", config)
+    template = SheetTemplate(folder / "template.json", config)
     gray = cv2.imread(str(ROOT / "inputs" / image_name), cv2.IMREAD_GRAYSCALE)
-    context: dict = {}
-    aligned_image = template.image_instance_ops.apply_preprocessors(image_name, gray, template, context)
-    response, *_ = template.image_instance_ops.read_omr_response(template, aligned_image, image_name, draw=False)
+    straightened = template.straighten(gray, image_name)
+    response, _ = template.read(straightened.page)
     return compiled, response
 
 

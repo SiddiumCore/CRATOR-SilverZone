@@ -782,9 +782,10 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
             else:
                 owner[column] = item.element["id"]
 
-    # Current engine limitation (src/utils/file.py load_json reads JSON with the
-    # platform encoding): on Windows some non-Latin characters stop the template
-    # loading, and non-ASCII bubble labels are read back garbled.
+    # Written when the engine read template.json with the platform encoding (on
+    # Windows some non-Latin characters stopped the loading and non-ASCII bubble
+    # labels came back garbled). The engine now reads UTF-8; these warnings stay
+    # until non-Latin labels are checked end to end (outputs, Excel, Access).
     for item in items:
         el = item.element
         texts = [str(value) for key, value in el.items() if isinstance(value, str) and key not in ("id", "type")]

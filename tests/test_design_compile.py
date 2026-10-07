@@ -27,13 +27,9 @@ ALL = list(PRESETS)
 
 
 def _engine_config():
-    from copy import deepcopy
+    from src.engine import default_settings
 
-    from dotmap import DotMap
-
-    from src.defaults import CONFIG_DEFAULTS
-
-    return DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
+    return default_settings()
 
 
 @pytest.mark.parametrize("preset", ALL + ["showcase"])
@@ -55,11 +51,11 @@ def test_compiled_template_is_engine_ready(preset, tmp_path):
     columns = output_columns(meta)
     assert columns == meta["columns"] and len(columns) == len(set(columns))
     # the real engine loader accepts it
-    from src.template import Template
+    from src.engine import SheetTemplate
 
     path = write_template_folder(document, tmp_path / "tpl")
-    template = Template(path, _engine_config())
-    assert template.page_dimensions == document["pageDimensions"]
+    template = SheetTemplate(path, _engine_config())
+    assert template.page_size == document["pageDimensions"]
     assert (tmp_path / "tpl" / "omr_marker.jpg").is_file()
 
 

@@ -31,5 +31,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-021 - Checked Sheets|ADR-021 — Checked sheets]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-022 - Boxed ICR Review Rule|ADR-022 — Boxed ICR review rule and expected values]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023 — Offline-first handwriting, AI optional]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024 — CRATOR's own sheet engine]]
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

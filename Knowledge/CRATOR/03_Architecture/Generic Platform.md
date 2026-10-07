@@ -2,7 +2,7 @@
 type: architecture
 status: current
 platforms: [shared]
-last_verified: 2026-10-04
+last_verified: 2026-10-07
 tags: [crator, architecture, generic]
 ---
 
@@ -60,10 +60,13 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
 
 ## Engine pipeline per sheet (`src/generic/runner.py`)
 
-1. `imread` grayscale → template preprocessors (CropOnMarkers / CropPage /
-   FeatureBasedAlignment) with the transform tracked (`context["matrix"]`).
-2. Bubble reading with the unchanged OMRChecker core (`read_omr_response`,
-   `draw=False`, per-field stats).
+1. `imread` grayscale → `SheetTemplate.straighten` (CRATOR's own engine,
+   `src/engine`, ADR-024): the template's steps (CropOnMarkers / CropPage /
+   FeatureBasedAlignment / filters) give the page, the scan→page matrix and the
+   marker centres (`Straightened`). One template per process, shared by its
+   threads.
+2. Bubble reading by `SheetTemplate.read` (`src/engine/marks.py`, per-field
+   stats).
 3. Zones cut from the **original** scan through the inverse transform (they
    may extend beyond the marker frame by up to `fields.ZONE_MARGIN` = 0.5, half
    the page width/height): barcodes/QR (zxing-cpp), boxed ICR,

@@ -75,7 +75,7 @@ import copy
 import re
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
-from src.constants import FIELD_TYPES
+from src.engine.labels import FIELD_TYPES
 
 SCHEMA_VERSION = 2
 
@@ -134,7 +134,7 @@ FIELD_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
 DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
 # "Light marks" (``review.lightMarks``): how faint a mark may be and still be
 # read. Stored only when not standard; the engine limits of each level are in
-# src/defaults/config.py LIGHT_MARK_LEVEL_PARAMS.
+# src/engine/settings.py LIGHT_MARK_LEVELS.
 LIGHT_MARK_LEVELS = ("standard", "sensitive", "very-sensitive")
 LIGHT_MARK_LABELS = {"standard": "Standard", "sensitive": "Sensitive", "very-sensitive": "Very sensitive"}
 
@@ -743,9 +743,9 @@ def compile_template(template: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _parse_label_list(labels: Sequence[str]) -> List[str]:
-    from src.utils.parsing import parse_fields
+    from src.engine.labels import expand_labels
 
-    return parse_fields("Field labels", list(labels))
+    return expand_labels("Field labels", list(labels))
 
 
 def import_legacy(template: Dict[str, Any], name: str = "Imported template") -> Dict[str, Any]:

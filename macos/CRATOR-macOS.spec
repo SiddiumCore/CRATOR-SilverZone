@@ -168,8 +168,7 @@ for required_path, label in (
 
 hidden_imports = sorted(
     set(
-        collect_submodules("src.processors")
-        + collect_submodules("screeninfo.enumerators")
+        collect_submodules("src.engine")
         + [
             "agent.app",
             "agent.run_server",

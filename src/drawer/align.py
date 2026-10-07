@@ -1,7 +1,7 @@
 """Align an uploaded sheet into the OMR engine's template coordinate frame.
 
-The "markers" and "page" modes run the REAL engine (``src.template.Template``
-+ ``ImageInstanceOps.apply_preprocessors``) on a temporary template folder, so
+The "markers" and "page" modes run the REAL engine (``src.engine.SheetTemplate``
+and its ``straighten``) on a temporary template folder, so
 coordinates drawn on the returned reference are exactly the coordinates the
 batch runner reads at run time.
 
@@ -26,7 +26,6 @@ import math
 import shutil
 import tempfile
 import threading
-from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -81,15 +80,11 @@ def engine_marker_crop(gray: np.ndarray, box: Sequence[float], match_scale: floa
 
 
 def _tuning_config(processing: Tuple[int, int]):
-    from dotmap import DotMap
+    from src.engine.settings import default_settings
 
-    from src.defaults import CONFIG_DEFAULTS
-
-    config = DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
+    config = default_settings()
     config.dimensions.processing_width = int(processing[0])
     config.dimensions.processing_height = int(processing[1])
-    config.outputs.show_image_level = 0
-    config.outputs.save_image_level = 0
     return config
 
 
@@ -100,8 +95,8 @@ def _run_engine(
     page_dimensions: Sequence[int],
     marker_image: Optional[np.ndarray] = None,
 ) -> Tuple[Optional[np.ndarray], Dict[str, Any], Optional[List[List[float]]]]:
-    """apply_preprocessors through a temporary template folder."""
-    from src.template import Template
+    """The engine's straightening through a temporary template folder: (page, context, marker centres)."""
+    from src.engine import SheetTemplate
 
     folder = Path(tempfile.mkdtemp(prefix="crator_drawer_"))
     try:
@@ -119,13 +114,16 @@ def _run_engine(
             (folder / MARKER_FILE).write_bytes(encoded.tobytes())
         config = _tuning_config(processing)
         with _ENGINE_LOCK:
-            template = Template(folder / "template.json", config)
-        context: Dict[str, Any] = {}
-        aligned = template.image_instance_ops.apply_preprocessors("drawer-upload", gray, template, context)
-        centres = None
-        for pre in template.pre_processors:
-            centres = getattr(pre, "last_marker_centres", None) or centres
-        return aligned, context, centres
+            template = SheetTemplate(folder / "template.json", config)
+        straightened = template.straighten(gray, "drawer-upload")
+        if straightened is None:
+            return None, {}, None
+        context: Dict[str, Any] = {
+            "matrix": straightened.matrix,
+            "aligned_shape": straightened.shape,
+            "source_shape": straightened.source_shape,
+        }
+        return straightened.page, context, straightened.marker_centres
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -233,7 +231,7 @@ def align_document(
         return _align_page_then_markers(color, gray, proc, page_width, page_height, marker_image, warnings)
 
     # --- markers ---------------------------------------------------------
-    from src.core import resize_matrix
+    from src.engine.imaging import scaling_matrix as resize_matrix
     from src.generic import geometry
 
     from_proc = np.linalg.inv(resize_matrix(width, height, proc[0], proc[1]))

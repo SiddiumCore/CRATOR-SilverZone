@@ -1,5 +1,4 @@
 import json
-import csv
 from types import SimpleNamespace
 from pathlib import Path
 
@@ -15,10 +14,7 @@ from src.contact_info import (
     crop_contact_region,
     normalize_contact_info,
 )
-from src.entry import process_files
-from src.template import Template
-from src.utils.file import Paths, setup_dirs_for_paths, setup_outputs_for_template
-from src.utils.parsing import open_config_with_defaults
+from src.engine import SheetTemplate, load_settings
 
 
 def test_normalize_contact_info_preserves_string_values():
@@ -58,7 +54,7 @@ def test_printed_at_symbol_is_not_treated_as_username():
 def test_crop_contact_region_uses_normalized_template_coordinates():
     image = np.arange(50 * 100, dtype=np.uint8).reshape((50, 100))
     template = SimpleNamespace(
-        page_dimensions=[200, 100],
+        page_size=[200, 100],
         info_extraction={
             "region": {"x": 20, "y": 30, "width": 120, "height": 40}
         },
@@ -71,15 +67,13 @@ def test_crop_contact_region_uses_normalized_template_coordinates():
 
 
 def test_main_template_markers_align_the_current_sheet_and_include_contact_band():
-    root = Path(__file__).resolve().parents[2]
-    tuning_config = open_config_with_defaults(root / "templates" / "config.json")
-    template = Template(root / "templates" / "main" / "template.json", tuning_config)
+    root = Path(__file__).resolve().parents[1]
+    tuning_config = load_settings(root / "templates" / "config.json")
+    template = SheetTemplate(root / "templates" / "main" / "template.json", tuning_config)
     image_path = root / "inputs" / "Input_1.jpeg"
     image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
 
-    aligned = template.image_instance_ops.apply_preprocessors(
-        image_path, image, template
-    )
+    aligned = template.straighten(image, image_path).page
     crop = crop_contact_region(aligned, template)
 
     assert aligned is not None
@@ -176,45 +170,3 @@ def test_bounded_executor_futures_keep_their_own_sheet_result():
         }
     finally:
         executor.shutdown()
-
-
-def test_process_files_appends_mocked_contact_values_to_the_correct_row(
-    monkeypatch, tmp_path
-):
-    root = Path(__file__).resolve().parents[2]
-    tuning_config = open_config_with_defaults(root / "templates" / "config.json")
-    template = Template(root / "templates" / "default" / "template.json", tuning_config)
-    paths = Paths(tmp_path)
-    setup_dirs_for_paths(paths)
-    outputs = setup_outputs_for_template(paths, template)
-    monkeypatch.setenv("GEMINI_API_KEY", "test-secret-api-key")
-    mocked = normalize_contact_info(
-        {
-            "parent_name": "Correct Parent",
-            "mobile_no": "0123456789",
-            "email": "correct@example.com",
-            "whatsapp_username": "correct_user",
-            "uncertain_fields": [],
-        }
-    )
-    monkeypatch.setattr(
-        GeminiContactExtractor, "extract_safely", lambda _self, _crop: mocked
-    )
-
-    process_files(
-        [root / "inputs" / "Input_1.jpeg"],
-        template,
-        tuning_config,
-        evaluation_config=None,
-        outputs_namespace=outputs,
-        num_threads=2,
-        template_default=None,
-        template_label="Default",
-        extract_contact_info=True,
-        info_threads=3,
-    )
-
-    with open(outputs.files_obj["Results"], newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
-    assert len(rows) == 1
-    assert [rows[0][column] for column in CONTACT_INFO_COLUMNS] == mocked.as_row()

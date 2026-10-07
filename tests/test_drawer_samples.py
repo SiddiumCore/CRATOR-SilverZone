@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import random
 import zlib
-from copy import deepcopy
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -55,24 +54,15 @@ def discover_samples() -> List[Dict[str, Any]]:
 
 
 def _tuning(sample: Dict[str, Any]):
-    from dotmap import DotMap
+    from src.engine import load_settings
 
-    from src.defaults import CONFIG_DEFAULTS
-    from src.utils.parsing import open_config_with_defaults
-
-    if sample["config"] is not None:
-        config = open_config_with_defaults(sample["config"])
-    else:
-        config = DotMap(deepcopy(CONFIG_DEFAULTS.toDict()), _dynamic=False)
-    config.outputs.show_image_level = 0
-    config.outputs.save_image_level = 0
-    return config
+    return load_settings(sample["config"])  # None: the defaults
 
 
 def load_template(sample: Dict[str, Any]):
-    from src.template import Template
+    from src.engine import SheetTemplate
 
-    return Template(sample["template"], _tuning(sample))
+    return SheetTemplate(sample["template"], _tuning(sample))
 
 
 def align_sample(sample: Dict[str, Any], image_path: Path) -> Tuple[Optional[np.ndarray], str]:
@@ -83,13 +73,12 @@ def align_sample(sample: Dict[str, Any], image_path: Path) -> Tuple[Optional[np.
     template = load_template(sample)
     color = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
     gray = cv2.cvtColor(color, cv2.COLOR_BGR2GRAY)
-    page = [int(v) for v in template.page_dimensions]
-    context: Dict[str, Any] = {}
-    aligned = template.image_instance_ops.apply_preprocessors(str(image_path), gray, template, context)
-    if aligned is not None and "matrix" in context:
-        p2o = geometry.invert(geometry.original_to_page(context["matrix"], context["aligned_shape"], page))
+    page = [int(v) for v in template.page_size]
+    straightened = template.straighten(gray, image_path)
+    if straightened is not None:
+        p2o = geometry.invert(geometry.original_to_page(straightened.matrix, straightened.shape, page))
         return geometry.aligned_page_image(color, p2o, page), "engine"
-    names = [p.__class__.__name__ for p in template.pre_processors]
+    names = [step["name"] for step in template.document["preProcessors"]]
     if "CropOnMarkers" not in names:
         return None, "engine failed"
     marker_path = sample["folder"] / "omr_marker.jpg"
@@ -106,17 +95,17 @@ def gt_blocks(sample: Dict[str, Any], page_shape) -> List[Dict[str, Any]]:
     """Ground-truth grids from the OMRChecker fieldBlocks."""
     template = load_template(sample)
     blocks = []
-    for block in template.field_blocks:
-        values = len(block.traverse_bubbles[0]) if block.traverse_bubbles else 1
-        labels = len(block.traverse_bubbles)
-        first = block.traverse_bubbles[0][0]
-        bw, bh = (int(v) for v in block.bubble_dimensions)
+    for block in template.blocks:
+        values = len(block.rows[0]) if block.rows else 1
+        labels = len(block.rows)
+        first = block.rows[0][0]
+        bw, bh = (int(v) for v in block.bubble_size)
         vertical = True
         if values > 1:
-            second = block.traverse_bubbles[0][1]
+            second = block.rows[0][1]
             vertical = second.x == first.x
         elif labels > 1:
-            vertical = block.traverse_bubbles[1][0].y == first.y
+            vertical = block.rows[1][0].y == first.y
         # Recover gaps from the template definition (floats, not rounded).
         raw = _raw_block(sample, block.name)
         bubbles_gap = float(raw.get("bubblesGap", 0) or 0)

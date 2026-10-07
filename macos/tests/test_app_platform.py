@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from agent.app import create_app
 from agent.config import AgentConfig
 from macos import platform as mac_platform
-from src.entry import emit_machine_event
+from src.events import emit_machine_event
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]

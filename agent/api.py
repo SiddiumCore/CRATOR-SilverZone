@@ -453,10 +453,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             result = await run_in_threadpool(
                 auto_calibrate, document, paths, asset_dir, None, ctx.resource_path("templates", "config.json"), int(body.get("radius") or 14)
             )
-        except ValueError as exc:
+        except ValueError as exc:  # includes the engine's TemplateError
             raise _error(400, str(exc)) from None
-        except SystemExit as exc:
-            raise _error(400, f"Template could not be loaded: {exc}") from None
         return result
 
     @router.post("/templates/{template_id}/calibrate")
@@ -541,8 +539,6 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             )
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
-        except SystemExit as exc:
-            raise _error(400, f"Template could not be loaded (is the marker image missing?): {exc}") from None
         except Exception as exc:  # engine rejected the template (bad preprocessor, options...)
             raise _error(400, f"The engine could not use this template: {str(exc)[:300] or exc.__class__.__name__}") from None
         # The sheets are read with the calibration; the test window compares it

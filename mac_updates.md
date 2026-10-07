@@ -33,8 +33,8 @@ process handling and verification.
   items are applied: the 4 tests in `tests/test_scoring_pipeline.py` (their `REAL_RUN` sample run is a Windows
   temp path, `tests/test_scoring_pipeline.py:18`), the process-tree test in `tests/test_followups_round3.py` when
   `psutil` is not installed (it is in `requirements.dev.txt` since CHG-20261004-02; add it to the Mac test
-  environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` has 16 known legacy
-  failures on Windows.
+  environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` no longer exists
+  (CHG-20261007-04).
 
 ## CHG-20261003-01 — New runtime dependencies and bundle contents
 
@@ -411,7 +411,7 @@ process handling and verification.
 - Mac files likely affected: none (the Mac reads the key from the Keychain or the environment; the limiter is plain
   Python threads).
 - Mac commands and tests: `pytest -q tests/test_ai_rate.py tests/test_checked_sheets.py tests/test_handwriting_choice.py
-  src/tests/test_standalone_contact.py`;
+  tests/test_standalone_contact.py`;
   in the app, with AI set up, Settings → AI requests at once shows "8 at once is about 209 requests a minute…" and
   typing 500 gives 268.
 - Expected results: same as Windows.
@@ -459,6 +459,46 @@ process handling and verification.
   modification time, a re-saved one gets a new one (it is then straightened again, as intended).
 - Mac commands and tests: `pytest -q tests/test_handwriting_boxes.py tests/test_handwriting_choice.py`.
 - Expected results: same as Windows.
+- Completion evidence:
+
+## CHG-20261007-04 — CRATOR's own sheet engine replaces the OMRChecker-derived one
+
+- Status: Pending Mac replication
+- Source commits: see `Current_Progress.md` (7 October 2026, branch `own-engine` merged into `master`).
+- Windows/shared change: the engine files `src/core.py`, `src/template.py`, `src/entry.py`, `src/evaluation.py`,
+  `src/constants.py`, `src/logger.py`, `src/processors/`, `src/schemas/`, `src/defaults/` and
+  `src/utils/{image,parsing,validations,interaction,file}.py` are deleted and replaced by `src/engine/`
+  (`settings.py`, `labels.py`, `sheet.py`, `steps.py`, `marks.py`, `imaging.py`), `src/log.py`, `src/events.py`
+  (`emit_machine_event`) and `src/generic/crop_check.py`. Every caller uses `SheetTemplate` (`straighten`, `read`,
+  `draw_layout`). `main.py` sends every template through the generic runner and defaults to the built-in Silverzone
+  template; `--setLayout` exits 2. The upstream suite `src/tests` is deleted; its current-product tests are in
+  `tests/`, and `pytest.ini` collects `tests`. The marker images (`templates/omr_marker.jpg`, `templates/main/`,
+  `templates/library/silverzone-olympiad/`, `inputs/`) are CRATOR's drawn marker. `THIRD_PARTY_NOTICES.md` drops
+  OMRChecker; `samples/NOTICE.md` covers the repository-only test scans. `requirements.txt` drops deepmerge, dotmap,
+  jsonschema and screeninfo; `requirements.dev.txt` drops freezegun, pytest-mock and syrupy. `csv_merge_auto.py` and
+  `Delete_all_the_rest_except_result.py` (legacy pipeline helpers) are deleted. The packaged self-test
+  (`check_processors`) straightens and reads a drawn sheet in both apps. Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]].
+- Behavioral contract: identical reading results (6,886 sheets compared on Windows, 0 differences); about twice the
+  reading speed.
+- Earlier items in this file name files that no longer exist (`src/core.py`, `src/defaults/config.py`,
+  `src/schemas/config_schema.py`, `src/entry.py`, `src/processors/*`): their behaviour is now in `src/engine/`.
+  Test commands that name `src/tests/...` now use `tests/...` (same file names).
+- Mac files changed on Windows (verify on the Mac): `macos/CRATOR-macOS.spec` (`collect_submodules("src.engine")`
+  instead of `src.processors`; the `screeninfo.enumerators` hidden import removed), `macos/requirements-macos.txt`
+  (deepmerge, dotmap, jsonschema, screeninfo removed; rebuild the environment), `macos/tests/test_app_platform.py`
+  (imports `emit_machine_event` from `src.events`).
+- Mac files likely affected: `macos/verify_bundle.sh` and `macos/launcher.py` if they check for old module names
+  (none found on Windows); `macos/tests/test_app_platform.py::test_set_layout_api_does_not_mutate_input_or_output`
+  expects `--setLayout` in the worker command, but the agent has refused `setLayout` since the generic platform
+  (`86d0c59`, 3 October 2026; HTTP 400): update that test to expect the 400.
+- Mac commands and tests: `pytest -q tests/test_sheet_engine.py tests/test_current_omr_samples.py
+  tests/test_matplotlib_lazy_import.py tests/test_light_marks.py tests/test_drawer_align.py tests/test_design_compile.py`;
+  the whole `pytest -q tests macos/tests`; the packaged self-tests of both apps (`check_processors` loads every step
+  and the Silverzone template); a real run of the two sample sheets in the app.
+- Expected results: same as Windows; `tests` has no `src/tests` part any more.
+- Risks and rollback: a missing `src.engine` module in the bundle shows as an import error in the self-test; roll back
+  to the previous bundle.
 - Completion evidence:
 
 ## Empty item template

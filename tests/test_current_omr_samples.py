@@ -3,26 +3,21 @@ from pathlib import Path
 import cv2
 
 from agent.app import CONTACT_PROGRESS_PATTERN
-from src.entry import is_valid_crop
-from src.template import Template
-from src.utils.parsing import open_config_with_defaults
+from src.engine import SheetTemplate, load_settings
+from src.generic.crop_check import is_valid_crop
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def _read_main_template_response(file_name):
-    tuning_config = open_config_with_defaults(ROOT / "templates" / "config.json")
-    template = Template(ROOT / "templates" / "main" / "template.json", tuning_config)
+    tuning_config = load_settings(ROOT / "templates" / "config.json")
+    template = SheetTemplate(ROOT / "templates" / "main" / "template.json", tuning_config)
     image_path = ROOT / "inputs" / file_name
     image = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
 
-    aligned = template.image_instance_ops.apply_preprocessors(
-        image_path, image, template
-    )
-    response, _, multi_marked, _ = template.image_instance_ops.read_omr_response(
-        template, aligned, file_name
-    )
+    aligned = template.straighten(image, image_path).page
+    response, multi_marked = template.read(aligned)
     answers = {key: value for key, value in response.items() if key.startswith("F")}
     return aligned, answers, multi_marked
 
@@ -103,3 +98,29 @@ def test_contact_progress_parser_accepts_plain_and_rich_wrapped_events():
         "success",
         "Input_2.jpeg",
     )
+
+
+def test_the_command_without_a_template_reads_like_the_app(tmp_path):
+    """main.py without --template uses the app's default (built-in Silverzone)
+    template: every value the earlier legacy command wrote, barcode codes included."""
+    import csv
+    import subprocess
+    import sys
+
+    result = subprocess.run(
+        [sys.executable, "main.py", "-i", str(ROOT / "inputs"), "-o", str(tmp_path / "out"), "-t", "1"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    with open(tmp_path / "out" / "out.csv", encoding="utf-8-sig", newline="") as handle:
+        rows = {row["File"]: row for row in csv.DictReader(handle)}
+    assert sorted(rows) == ["Input_1.jpeg", "Input_2.jpeg"]
+    first, second = rows["Input_1.jpeg"], rows["Input_2.jpeg"]
+    assert (first["Subject S Code"], first["Paper Type"], first["Class S No"]) == ("S93400", "00AA", "001F04")
+    assert (second["Subject S Code"], second["Paper Type"], second["Class S No"]) == ("", "", "")
+    assert first["Status"] == second["Status"] == "OK"
+    assert all(first[f"F{question:03d}"] for question in range(1, 51))
+    assert list(first)[-8:] == ["Parent_Name", "Mobile_No", "Email", "Whatsapp_Username", "Status", "Review Notes", "Folder", "File Path"]

@@ -33,7 +33,7 @@ a = Analysis(
     pathex=[],
     binaries=extra_binaries,
     datas=extra_datas,
-    hiddenimports=collect_submodules('src.generic') + collect_submodules('src.design') + collect_submodules('src.scoring') + collect_submodules('src.drawer') + extra_hidden + [
+    hiddenimports=collect_submodules('src.engine') + collect_submodules('src.generic') + collect_submodules('src.design') + collect_submodules('src.scoring') + collect_submodules('src.drawer') + extra_hidden + [
         'zxingcpp',
         'xlsxwriter',
         'openpyxl',

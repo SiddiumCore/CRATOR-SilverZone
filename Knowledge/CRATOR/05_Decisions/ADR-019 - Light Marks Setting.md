@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-04
+last_verified: 2026-10-07
 tags: [crator, decision/adr, accuracy, omr]
 ---
 
@@ -163,3 +163,13 @@ sections `drawer-light-marks`, `templates-light-marks`,
 `process-calibrate-light-marks`. Builds on
 [[Knowledge/CRATOR/05_Decisions/ADR-018 - Sample Sheet Calibration|ADR-018]] and the bounded thin-stroke rule in
 [[Knowledge/CRATOR/06_Challenges/OMR Detection Challenges|OMR Detection Challenges]].
+
+## Amendment (7 October 2026): new code, same reading
+
+The engine was rewritten as CRATOR's own code
+([[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]]) with the
+same results on 6,886 sheets, both Light marks levels included. The code named
+above now lives in `src/engine/marks.py` (`ink_marks`, `light_marks`,
+`read_marks`, `STROKE_DEFAULTS`) and `src/engine/settings.py` (`DEFAULTS`
+`stroke_params` / `light_marks`, `LIGHT_MARK_LEVELS`, the `LIMITS` range
+checks that replace `src/schemas/config_schema.py`).

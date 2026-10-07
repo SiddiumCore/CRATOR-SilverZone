@@ -92,7 +92,7 @@ def auto_calibrate(
 
     from src.generic.review import _write_temp_template
     from src.generic.runner import build_tuning_config
-    from src.template import Template
+    from src.engine import SheetTemplate
 
     radius = max(2, min(MAX_OFFSET, int(radius)))
     paths = [Path(path) for path in sheet_paths if Path(path).is_file()][:12]
@@ -103,30 +103,28 @@ def auto_calibrate(
         template_path = _write_temp_template(document, asset_dir, temp, marker_bytes)
         compiled = json.loads(template_path.read_text(encoding="utf-8"))
         config = build_tuning_config(template_path.parent, compiled, resource_config)
-        template = Template(template_path, config)
-        if not template.field_blocks:
+        template = SheetTemplate(template_path, config)
+        if not template.blocks:
             raise ValueError("This template has no bubble fields to calibrate.")
         from src.generic.geometry import aligned_page_image, invert, original_to_page
 
-        width, height = int(template.page_dimensions[0]), int(template.page_dimensions[1])
+        width, height = int(template.page_size[0]), int(template.page_size[1])
         pages: List[np.ndarray] = []
         for path in paths:
             image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
             if image is None:
                 continue
-            context: Dict[str, Any] = {}
-            aligned = template.image_instance_ops.apply_preprocessors(path, image, template, context)
-            if aligned is None:
+            straightened = template.straighten(image, path)
+            if straightened is None:
                 continue
             page = None
-            if context.get("matrix") is not None:
-                # Full-resolution page straight from the scan: printed bubble
-                # outlines are visible here, unlike at processing resolution.
-                page_to_original = invert(original_to_page(context["matrix"], aligned.shape, (width, height)))
-                if page_to_original is not None:
-                    page = aligned_page_image(image, page_to_original, (width, height))
+            # Full-resolution page straight from the scan: printed bubble
+            # outlines are visible here, unlike at processing resolution.
+            page_to_original = invert(original_to_page(straightened.matrix, straightened.page.shape, (width, height)))
+            if page_to_original is not None:
+                page = aligned_page_image(image, page_to_original, (width, height))
             if page is None:
-                page = cv2.resize(aligned, (width, height), interpolation=cv2.INTER_AREA)
+                page = cv2.resize(straightened.page, (width, height), interpolation=cv2.INTER_AREA)
             pages.append(page)
         if not pages:
             raise ValueError("None of the sample sheets could be aligned, so the offset cannot be measured.")
@@ -138,11 +136,11 @@ def auto_calibrate(
         # letters were tried as edge features; they bias the peak.)
         mask = np.zeros((height, width), np.float32)
         pitch = None
-        for block in template.field_blocks:
-            box_w, box_h = block.bubble_dimensions
+        for block in template.blocks:
+            box_w, box_h = block.bubble_size
             disc = max(3, int(round(min(box_w, box_h) * 0.40)))
             centres = []
-            for strip in block.traverse_bubbles:
+            for strip in block.rows:
                 for bubble in strip:
                     centre = (int(round(bubble.x + box_w / 2.0)), int(round(bubble.y + box_h / 2.0)))
                     centres.append(centre)

@@ -19,7 +19,7 @@ runner_datas = []
 if Path('src/generic/models').is_dir():
     runner_datas.append(('src/generic/models', 'src/generic/models'))
 runner_binaries = pyzbar_binaries + collect_dynamic_libs('zxingcpp')
-runner_hidden = collect_submodules('src.generic') + ['zxingcpp', 'xlsxwriter']
+runner_hidden = collect_submodules('src.engine') + collect_submodules('src.generic') + ['zxingcpp', 'xlsxwriter']
 try:
     import onnxruntime  # noqa: F401  (optional: local handwriting reader)
 

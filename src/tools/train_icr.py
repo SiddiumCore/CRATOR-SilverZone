@@ -9,7 +9,7 @@ Reproducible end to end::
 
 Requirements (training machine only, never the packaged app): torch (CUDA used
 when available), numpy, opencv-python, onnx (for torch.onnx export), plus the
-light CRATOR imports pulled in by ``src`` (rich, dotmap, screeninfo). The
+light CRATOR imports pulled in by ``src`` (rich). The
 shipped models were trained with torch 2.9.1+cu130 on an RTX 4060 (~12 min per
 model, CPU-bound on rendering with 20 worker processes). The product itself
 only needs OpenCV (cv2.dnn) to run the exported ``.onnx`` files.
