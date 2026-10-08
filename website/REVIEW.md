@@ -4,6 +4,8 @@ Reviewed 9 October 2026 against commit `47353d4` in **OMR_launch_web / launch-we
 
 All **54 original behavior claims** were checked against source. `LEGAL_CLAIMS.md` retains their IDs, adds explicit evidence and pending gates, and adds C55–C58 for CORS, additional network paths, speed and accessibility. App licensing/telemetry/template/update-integrity gates are not established by a source benchmark or website licence download.
 
+Follow-up, 9 October 2026: Claude's fairness decisions have been applied to legal-text version **2026-10-2** and the repeated website copy. See [FAIRNESS_REPORT.md](FAIRNESS_REPORT.md) for the changes and fresh checks, and C59–C77 in [LEGAL_CLAIMS.md](LEGAL_CLAIMS.md) for the new promises and pending work. The fairness table below records the original concerns; conflicting wording there describes the earlier draft.
+
 ## Wrong, incomplete or overstated wording and its fix
 
 | Finding | Correction / evidence |

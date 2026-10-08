@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-version: 2026-10-1
+version: 2026-10-2
 effective: 2026-10-09
 review: lawyer-pending
 ---
@@ -20,11 +20,11 @@ When you choose Google's AI reader, images cut from the selected handwriting are
 | Connection | Information sent | When and purpose |
 | --- | --- | --- |
 | Online activation and renewal | Licence or demo key; random installation ID; hashed PC parts; app version, build and platform; operating-system name, version and build; whether it is a virtual machine and its vendor. A move request also includes the move choice. | At activation, and background renewal when online, at most once a day. Identifies the licensed PC, applies allowed-PC and demo limits, and issues fresh signed permission. Ordinary paid permission lasts up to 30 days. |
-| Deactivation / licence move | Key, installation ID and hashed PC parts. | When you release a PC from your licence. Records how many moves you have used. |
+| Deactivation / licence move | Key, installation ID and hashed PC parts. | When you release a PC from your licence. Counts self-service moves for planned changes only. Reinstalling Windows or CRATOR on the same PC uses no move. A fault-related support move is free and uses no self-service move. |
 | Demo batch permission | Key, installation ID, hashed PC parts, a random batch ID and requested sheet count. | Before every demo batch. Reserves the scans allowed for that batch. |
-| Demo completion receipt | Key, installation ID, hashed PC parts, batch-permission and batch IDs, sheets actually read, and a combined image hash. | After reading; queued if disconnected. An accepted receipt returns unused scans. The planned app checks this signed receipt before demo evaluation. A hash is a code calculated from image files, **not an image or its answers**. Individual image hashes stay in the local run record; the server receives the combined digest. |
-| Usage statistics | Installation ID and the daily groups listed below. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from renewal; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Paid customers may turn this off. |
-| Update checks and downloads | Requests for release information and, if you choose to update, release files. The host sees your IP address and request headers, including the app version. | When checking for updates. Currently GitHub and its release-download hosts are used. This is separate from usage statistics. IT staff can disable the current updater through its startup configuration; a school-lab setting is planned. |
+| Demo completion receipt | Key, installation ID, hashed PC parts, batch-permission and batch IDs, sheets actually read, and a combined image hash. | After every demo batch, including stopped or failed ones; queued if disconnected. Unused scans are returned automatically when CRATOR next connects. The planned app checks this signed receipt before demo evaluation. A hash is a code calculated from image files, **not an image or its answers**. Individual image hashes stay in the local run record; the server receives the combined digest. |
+| Usage statistics | Only a random installation ID identifies the report, with the daily groups listed below and no student data. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from renewal; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Compulsory for demos, with notice before activation. Paid customers may turn this off. |
+| Update checks and downloads | Requests for release information and, if you choose to update, covered release files. The host sees your IP address and request headers, including the app version. | When checking for updates. CRATOR never downloads or installs an uncovered paid version by itself and first explains what it needs. Covered versions stay available to download. Currently GitHub and its release-download hosts are used. This is separate from usage statistics. IT staff can disable the current updater through its startup configuration; a school-lab setting is planned. |
 | Optional Google AI reading | Images cut from selected handwriting areas, their field names, reading hints and instructions, and the expected answer format. The contact-reading command sends its configured contact area and instructions. Your own Google API key authorises the request. | When you run the AI reader, including a template test or batch using areas already set to AI, or use Read with AI. Check the saved reader choice before starting. Offline handwriting needs neither Google nor a key. |
 | Website demo request | Your name, school, email, phone, optional approximate student count, message, and the hidden anti-spam field. | When you submit the form. Lets us assess the request and contact you about a demo. No key is issued automatically. |
 | Website offline activation | Paid key, installation ID, hashed PC parts, app version/build/platform and an activation request code. | After you press the activation button. Issues a signed licence file for the original PC, normally for 365 days, never beyond the licence end. |
@@ -33,13 +33,15 @@ The licence key itself is sent over an encrypted HTTPS connection. The planned a
 
 The planned launch app will record the Terms version, acceptance time, installation ID and institution name at activation. This record will show which agreement was accepted. This recording is not available in the current app or licensing API.
 
-## Every daily usage group
+## Daily usage statistics
+
+**Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. The statistics contain **no student data**. They use only a **random installation ID**, not a licence key or hardware identifier. The server can link that ID to your licence, so it is not anonymous. If your school does not want these statistics, [contact us](/contact/) at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}} to ask for a short trial without the demo. A lawyer must review whether compulsory demo statistics allow valid consent before launch.
 
 The server accepts only the listed report fields. The planned app will fill them with counts and technical labels, without sheet content. The groups are:
 
 | Group | Fields in plain words |
 | --- | --- |
-| Report day and app | Calendar day; app version, build identifier and release type (stable, preview or development). The request also identifies the installation. The server records which licence it belongs to. |
+| Report day and app | Calendar day; app version, build identifier and release type (stable, preview or development). Only the random installation ID identifies the report. The server records which licence it belongs to. |
 | Computer | Operating-system name, version and build; processor model and core count; rounded memory in GB; graphics processor name; each screen's width and height (screen count follows from this list); language; time zone; whether it is a virtual machine and its vendor. A virtual machine is a software-based computer running inside another computer. |
 | Time and batches | App starts; minutes open; batches started, finished, failed and cancelled; sheets read; median sheets per minute. |
 | Review and evaluation | Number of review corrections and evaluations. No correction values, scores or answers. |
@@ -79,7 +81,7 @@ The DPDP Act and Rules 2025 have phased commencement. The principal customer-fac
 | --- | --- |
 | Respond to a demo/support request | Information you voluntarily provide for that request; consent where required and, once applicable, a use allowed under DPDP section 7(a) only where its conditions are met. No unrelated marketing. |
 | Activate, renew and administer a licence | Necessary information disclosed before activation; specific informed consent where required, or an applicable statutory permitted use. Having a contract is **not** a standalone DPDP legal basis. Refusal may prevent activation because we cannot allocate a licensed PC. |
-| Daily usage statistics | Disclosed consent with activation. Paid customers have a separate off switch. Statistics are a stated condition of the limited demo; you can decline the demo or stop using it. A lawyer must check whether requiring these statistics for a demo allows valid consent under DPDP. |
+| Daily usage statistics | The demo's activation screen will state that statistics are compulsory before activation. Paid customers have a separate off switch. If your school does not want demo statistics, contact us to ask for a short trial without the demo. A lawyer must check whether requiring these statistics for a demo allows valid consent under DPDP. |
 | Record acceptance, address complaints, prevent abuse | Limited records needed for the stated service/security purposes, using consent or a specific permitted use as applicable. Legal obligations and claims may require some records to be kept. |
 
 We will provide the required separate, clear notice and consent controls as the DPDP duties take effect. This policy does not itself turn browsing, silence or a pre-ticked box into consent. We do not rely on a general European-style “legitimate interests” basis under DPDP.
@@ -119,7 +121,7 @@ We limit disclosures and access to the stated purposes and keep records of admin
 
 ## Your choices and rights
 
-In the planned launch app, paid users can turn **usage statistics off in Settings → Privacy and data**. This does not turn off activation, renewal, licence moves, demo accounting or update checks. The demo's statistics switch is unavailable. The planned launch app's “See exactly what CRATOR sends” viewer will show the queued daily report. Do not confuse statistics with optional AI: choose the offline reader separately.
+In the planned launch app, paid users can turn **usage statistics off in Settings → Privacy and data**. This does not turn off activation, renewal, licence moves, demo accounting or update checks. Demo statistics are compulsory, with notice before activation; [ask us for a short trial without the demo](/contact/) if your school does not want them. The planned launch app's “See exactly what CRATOR sends” viewer will show the queued daily report. Do not confuse statistics with optional AI: choose the offline reader separately.
 
 Write to {{GRIEVANCE_EMAIL}} to ask what customer/licensing information we hold, correct it, request deletion, withdraw consent or raise a complaint. Include your institution and a contact address; use only the last five key characters initially. We will verify your authority with proportionate information, not student scans. If withdrawing required licensing consent makes the service impossible, we will explain the consequence and any remaining lawful retention. Local student data must be requested from the school; we cannot retrieve it from your PC.
 

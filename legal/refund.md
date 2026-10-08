@@ -1,6 +1,6 @@
 ---
 title: Refund and cancellation policy
-version: 2026-10-1
+version: 2026-10-2
 effective: 2026-10-09
 review: lawyer-pending
 ---
@@ -11,19 +11,19 @@ CRATOR is supplied by {{BUSINESS_NAME}}, owned by {{OWNER_NAME}}, at {{POSTAL_AD
 
 ## Electronic delivery
 
-A key counts as **delivered when it is made available to you in our delivery email or the delivery channel agreed in your order**, with enough information to retrieve it. Activation is a later step. A payment acknowledgement without the key is not delivery. We retain the delivery record; if a message bounces or you cannot retrieve the key, contact us to resend it. There is no physical product or shipping charge.
+A key counts as **delivered only when your school actually receives it** by email, WhatsApp or another agreed channel. Activation is a later step. A payment acknowledgement without the key is not delivery. **A bounced or undelivered key does not start the refund window.** We retain the delivery record; if the key does not arrive or you cannot retrieve it, contact us to resend it. There is no physical product or shipping charge.
 
 Delivery timing will be stated before payment. We will not call a key “instant delivery” unless the delivery system actually supports it. If we miss the agreed delivery time, you may request delivery or cancellation and a full refund of the undelivered licence.
 
 ## The refund window
 
-Request cancellation and a refund within **{{REFUND_DAYS}} calendar days after key delivery** if CRATOR is unsuitable or does not work on your PC. Include the purchase reference, delivery date, institution name and a short explanation at {{SUPPORT_EMAIL}}. Initially give only the last five key characters. Never send student sheets, card information, passwords or a Google key.
+Request cancellation and a refund within **{{REFUND_DAYS}} calendar days from the date your school actually receives the key** if CRATOR is unsuitable or does not work on your PC. Include the purchase reference, key receipt date, institution name and a short explanation at {{SUPPORT_EMAIL}}. Initially give only the last five key characters. Never send student sheets, card information, passwords or a Google key.
 
 We may offer troubleshooting, but you do not have to accept extended troubleshooting in place of a qualifying timely refund. For a qualifying cancellation we refund the licence amount paid, including tax charged on that sale as applicable. Duplicate charges and undelivered keys are refundable independently of this suitability window.
 
 ## After the window
 
-Ordinary change-of-mind requests after {{REFUND_DAYS}} days may be declined. Defective, materially misdescribed or undelivered products and mandatory consumer remedies are assessed under applicable law even after the window. “Key delivered” is not a blanket waiver of these rights. We explain the decision and you may use the grievance route below.
+Ordinary change-of-mind requests more than {{REFUND_DAYS}} calendar days after your school actually receives the key may be declined. Defective, materially misdescribed or undelivered products and mandatory consumer remedies are assessed under applicable law even after the window. Receiving the key does not waive these rights. We explain the decision and you may use the grievance route below.
 
 ## What cancellation does
 

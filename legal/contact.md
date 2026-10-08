@@ -1,6 +1,6 @@
 ---
 title: Contact and support
-version: 2026-10-1
+version: 2026-10-2
 effective: 2026-10-09
 review: lawyer-pending
 ---
@@ -19,7 +19,21 @@ review: lawyer-pending
 
 For a demo, use the [demo request form](/demo/). For prices, email or call us. For licence help, send your institution, app version, the last five key characters and a short description. Do not send student sheets, results, passwords or Google API keys.
 
+Demo usage statistics are compulsory, with notice on the activation screen before activation. They contain no student data and use only a random installation ID. If your school does not want them, email {{SUPPORT_EMAIL}} or call / WhatsApp {{PHONE_WHATSAPP}} to ask for a short trial without the demo.
+
 Our target first support reply is **one to two working days** during the stated hours. This is not a guaranteed repair deadline. Complaints use the deadlines measured in calendar time below and do not wait for a support-hours window to start.
+
+## Licence and demo help
+
+Reinstalling Windows or CRATOR on the **same PC never uses a move**; CRATOR recognises the same PC. The default **two self-service moves in a rolling year** are for planned PC changes, unless your licence states otherwise. If a PC breaks down or is replaced because of a fault, support moves the licence **free within two working days of the school's request**, after a simple confirmation such as the school name and key's last five characters. This does not use a self-service move.
+
+CRATOR reports back after every demo batch, including stopped or failed ones. Unused scans return automatically when CRATOR next connects. If a CRATOR server outage or bug costs your school demo scans, ask support to restore them.
+
+Immediate suspension is allowed only for a key used on more PCs than it allows, fraud or payment reversal, or attacks on CRATOR's servers. We tell the school why and review the case **within two working days of suspension**. If we were wrong, including a mistaken PC or clock diagnosis, we restore the key **at once**. Other material breaches get notice and **15 days to remedy them before suspension or termination**. These move and suspension deadlines apply separately from the ordinary support reply target.
+
+CRATOR never downloads or installs an uncovered paid version by itself; it first explains what the update needs. Covered versions stay available to download. Only a manually installed uncovered version stops reading new sheets and tells you how to return to a covered version. Your licence stays valid.
+
+If your key has not arrived, ask us to resend it. The **{{REFUND_DAYS}}-calendar-day refund window starts when your school actually receives the key** by email, WhatsApp or another agreed channel. A bounced or undelivered key does not start it. See the [Refund policy](/refund/).
 
 ## Grievances and privacy rights
 
