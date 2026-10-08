@@ -19,6 +19,7 @@ export interface Env {
   KEY_PEPPER: string;
   KEY_ENC_KEY: string;
   JWKS_FETCHER?: Fetcher;
+  ASSETS: Fetcher;
 }
 
 export interface Fingerprint {
@@ -53,6 +54,7 @@ export interface KeyRow {
   status: "active" | "paused" | "revoked";
   seats: number;
   moves_per_year: number;
+  moves_reset_at: number | null;
   updates_until: number | null;
   valid_until: number | null;
   allow_offline: number;

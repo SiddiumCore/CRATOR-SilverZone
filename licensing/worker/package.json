@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run && node --test ../tools/test/*.test.mjs ../sheets/test/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

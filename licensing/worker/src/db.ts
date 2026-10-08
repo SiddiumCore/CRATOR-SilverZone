@@ -14,24 +14,15 @@ export async function findKeyById(env: Env, id: string): Promise<KeyRow | null> 
 export async function findPc(env: Env, fp: Fingerprint): Promise<PcRow | null> {
   const fields = ["uuid", "disk", "guid", "board"] as const;
   const present = fields.filter((field) => fp[field] !== "");
-  const clauses = present.map((field) => `(fp_${field} <> '' AND fp_${field} = ?)`).join(" OR ");
+  const clauses = present.map((field, index) => `(fp_${field} <> '' AND fp_${field} = ?${index + 1})`).join(" OR ");
   if (!clauses) return null;
-  const candidates = await env.DB.prepare(`SELECT * FROM pcs WHERE ${clauses}`).bind(...present.map((field) => fp[field])).all<PcRow>();
-  let best: { pc: PcRow; equal: number } | null = null;
-  for (const pc of candidates.results) {
-    let equal = 0;
-    let stored = 0;
-    for (const field of fields) {
-      const value = pc[`fp_${field}`];
-      if (value !== "") {
-        stored += 1;
-        if (fp[field] !== "" && value === fp[field]) equal += 1;
-      }
-    }
-    const matches = stored < 2 ? stored > 0 && equal === stored : equal >= 2;
-    if (matches && (!best || equal > best.equal || (equal === best.equal && pc.last_seen > best.pc.last_seen))) best = { pc, equal };
-  }
-  return best?.pc ?? null;
+  const equal = present.map((field, index) => `(fp_${field}<>'' AND fp_${field}=?${index + 1})`).join("+");
+  const stored = fields.map(field => `(fp_${field}<>'')`).join("+");
+  // Preserve the partial-index OR lookup and rank matching PCs entirely in D1.
+  return env.DB.prepare(`SELECT * FROM pcs WHERE (${clauses})
+    AND ((${equal})>=2 OR ((${stored})=1 AND (${equal})=1))
+    ORDER BY (${equal}) DESC,last_seen DESC LIMIT 1`)
+    .bind(...present.map(field => fp[field])).first<PcRow>();
 }
 
 export async function createPc(env: Env, fp: Fingerprint, vm: VmInfo, now: number, app?: AppInfo, os?: OsInfo): Promise<PcRow> {
@@ -87,7 +78,9 @@ export async function activeSeat(env: Env, keyId: string, pcId: string): Promise
 
 export async function movesUsed(env: Env, keyId: string, now: number): Promise<number> {
   const row = await env.DB.prepare(`SELECT COUNT(*) AS count FROM seat_events
-    WHERE key_id=?1 AND event IN ('deactivation','move') AND at>?2`).bind(keyId, now - 365 * 86400).first<{ count: number }>();
+    WHERE key_id=?1 AND event IN ('deactivation','move')
+    AND at>MAX(?2,COALESCE((SELECT moves_reset_at FROM keys WHERE id=?1),?2))`)
+    .bind(keyId, now - 365 * 86400).first<{ count: number }>();
   return row?.count ?? 0;
 }
 
@@ -95,7 +88,8 @@ export async function movesLeft(env: Env, key: KeyRow, now: number): Promise<num
   return Math.max(0, key.moves_per_year - await movesUsed(env, key.id, now));
 }
 
-export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean, demoIsVm = pc.is_vm === 1): Promise<void> {
+export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean,
+  demoIsVm = pc.is_vm === 1): Promise<void> {
   // All eligibility reads are repeated inside the serialized D1 batch. In-memory
   // locks would not protect requests handled by other Worker isolates.
   const eligible = `FROM keys k JOIN pcs p ON p.id=?2 WHERE k.id=?1
@@ -131,8 +125,13 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
   if (currentKey.type === "demo") {
     const currentPc = (await env.DB.prepare("SELECT * FROM pcs WHERE id=?1").bind(pc.id).first<PcRow>())!;
     const history = await env.DB.prepare("SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2").bind(key.id, pc.id).first();
-    if (currentPc.demo_used && !history && !currentKey.allow_repeat_demo && !currentPc.allow_demo_again) throw new ApiError("demo_used_on_pc", 403);
-    if (currentKey.demo_started_at !== null && (now >= currentKey.demo_started_at + currentKey.demo_days! * 86400 || currentKey.demo_scans_used >= currentKey.demo_scans_total!)) throw new ApiError("demo_ended", 403);
+    if (currentPc.demo_used && !history && !currentKey.allow_repeat_demo
+      && !currentPc.allow_demo_again) throw new ApiError("demo_used_on_pc", 403);
+    if (currentKey.demo_started_at !== null
+      && (now >= currentKey.demo_started_at + currentKey.demo_days! * 86400
+        || currentKey.demo_scans_used >= currentKey.demo_scans_total!)) {
+      throw new ApiError("demo_ended", 403);
+    }
   }
   const left = await movesLeft(env, key, now);
   if (!allowMove) throw new ApiError("no_seats", 409, { seats: key.seats, movesLeft: left });
@@ -143,7 +142,8 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
       ${eligible} AND k.type='paid'
       AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)
       AND (SELECT COUNT(*) FROM seats WHERE key_id=?1 AND active=1)>=k.seats
-      AND (SELECT COUNT(*) FROM seat_events WHERE key_id=?1 AND event IN ('move','deactivation') AND at>?4-31536000)<k.moves_per_year`),
+      AND (SELECT COUNT(*) FROM seat_events WHERE key_id=?1 AND event IN ('move','deactivation')
+        AND at>MAX(?4-31536000,COALESCE(k.moves_reset_at,?4-31536000)))<k.moves_per_year`),
     bind(`UPDATE seats SET active=0,deactivated_at=?4,last_seen=?4 WHERE key_id=?1 AND active=1
       AND pc_id=(SELECT pc_id FROM seat_events WHERE id=last_insert_rowid()) AND changes()=1`),
     bind(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
@@ -168,7 +168,8 @@ export async function deactivateSeat(
   const result = await env.DB.batch([
     env.DB.prepare(`UPDATE seats SET active=0,deactivated_at=?2,last_seen=?2 WHERE id=?1 AND active=1
       AND (?3=0 OR (SELECT moves_per_year FROM keys WHERE id=?4)>
-        (SELECT COUNT(*) FROM seat_events WHERE key_id=?4 AND event IN ('move','deactivation') AND at>?2-31536000)) RETURNING id`)
+        (SELECT COUNT(*) FROM seat_events WHERE key_id=?4 AND event IN ('move','deactivation')
+          AND at>MAX(?2-31536000,COALESCE((SELECT moves_reset_at FROM keys WHERE id=?4),?2-31536000)))) RETURNING id`)
       .bind(seat.id, now, countsAsMove ? 1 : 0, key.id),
     env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,?3,?4 WHERE changes()=1")
       .bind(key.id, pcId, countsAsMove ? "deactivation" : "admin_deactivation", now),
@@ -182,7 +183,9 @@ export async function deactivateSeat(
 }
 
 export async function blockedVersions(env: Env): Promise<string[]> {
-  const rows = await env.DB.prepare("SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version").all<{ version: string }>();
+  const rows = await env.DB.prepare("SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version LIMIT 101")
+    .all<{ version: string }>();
+  if (rows.results.length > 100) throw new ApiError("count_too_large", 409);
   return rows.results.map((row) => row.version);
 }
 

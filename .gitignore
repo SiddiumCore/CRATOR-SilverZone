@@ -43,6 +43,7 @@ CRATOR.log*
 licensing/worker/node_modules/
 licensing/worker/.wrangler/
 licensing/worker/.dev.vars*
+licensing/worker/secret-names.production.json
 /website/node_modules/
 /website/dist/
 /website/.test-runtime/

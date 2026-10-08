@@ -1,12 +1,18 @@
 import { decryptKey, encryptKey, generateLicenceKey, hmacHex, randomId } from "./crypto";
 import { deactivateSeat, findKeyById, movesLeft } from "./db";
-import { ApiError, json, readJson } from "./http";
+import { scanTotals, usageJson } from "./aggregates";
+import { ApiError, json, jsonText, readJson } from "./http";
 import type { AdminPrincipal, Env, KeyRow } from "./types";
 import { bad, boolean, integer, object, string } from "./validation";
 
 interface NewKeyOptions {
   type: "demo" | "paid";
-  customer: { name: string; school: string; email: string; phone: string };
+  customer: {
+    name: string;
+    school: string;
+    email: string;
+    phone: string;
+  };
   seats: number;
   movesPerYear: number;
   updatesUntil: number | null;
@@ -17,12 +23,29 @@ interface NewKeyOptions {
   notes: string;
 }
 
-interface NewKeyResult { id: string; key: string; type: "demo" | "paid" }
+interface NewKeyResult {
+  id: string;
+  key: string;
+  type: "demo" | "paid";
+}
 interface NewKeyRecord {
-  id: string; hash: string; encrypted: string; type: "demo" | "paid"; seats: number; movesPerYear: number;
-  updatesUntil: number | null; validUntil: number | null; allowOffline: number; customerName: string;
-  customerSchool: string; customerEmail: string; customerPhone: string; notes: string;
-  demoScans: number | null; demoDays: number; now: number;
+  id: string;
+  hash: string;
+  encrypted: string;
+  type: "demo" | "paid";
+  seats: number;
+  movesPerYear: number;
+  updatesUntil: number | null;
+  validUntil: number | null;
+  allowOffline: number;
+  customerName: string;
+  customerSchool: string;
+  customerEmail: string;
+  customerPhone: string;
+  notes: string;
+  demoScans: number | null;
+  demoDays: number;
+  now: number;
 }
 
 function csv(rows: Record<string, unknown>[]): Response {
@@ -32,7 +55,8 @@ function csv(rows: Record<string, unknown>[]): Response {
     if (typeof value === "string" && /^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  const body = [columns.map(escape).join(","), ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))].join("\r\n") + "\r\n";
+  const body = [columns.map(escape).join(","),
+    ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))].join("\r\n") + "\r\n";
   return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
@@ -45,8 +69,12 @@ async function audit(env: Env, principal: AdminPrincipal, action: string, target
   await auditStatement(env, principal, action, target, changes, now).run();
 }
 
-function auditStatement(env: Env, principal: AdminPrincipal, action: string, target: string, changes: unknown, now: number, conditional = false): D1PreparedStatement {
-  return env.DB.prepare(`INSERT INTO audit(actor,action,target_id,at,changes_json) SELECT ?1,?2,?3,?4,?5${conditional ? " WHERE changes()=1" : ""}`)
+function auditStatement(env: Env, principal: AdminPrincipal, action: string, target: string, changes: unknown,
+  now: number, conditional = false): D1PreparedStatement {
+  return env.DB.prepare(`
+    INSERT INTO audit(actor,action,target_id,at,changes_json)
+    SELECT ?1,?2,?3,?4,?5${conditional ? " WHERE changes()=1" : ""}
+  `)
     .bind(principal.actor, action, target, now, JSON.stringify(changes));
 }
 
@@ -78,18 +106,20 @@ function customerFrom(value: unknown): NewKeyOptions["customer"] {
 function parseNewKey(source: Record<string, unknown>, env: Env, now: number): { options: NewKeyOptions; count: number } {
   const type = string(source, "type", 4);
   if (type !== "demo" && type !== "paid") bad("type");
-  const count = source.count === undefined ? 1 : integer(source, "count", 1, 10_000)!;
+  const count = source.count === undefined ? 1 : integer(source, "count", 1, 100)!;
   const paid = type === "paid";
   // Validate supplied options even when demo invariants override their values.
   if (source.seats !== undefined) integer(source, "seats", 1, 100_000);
   if (source.movesPerYear !== undefined) integer(source, "movesPerYear", 0, 100_000);
   if (source.allowOffline !== undefined) boolean(source, "allowOffline");
   const seats = paid ? (source.seats === undefined ? 1 : integer(source, "seats", 1, 100_000)!) : 1;
-  const movesPerYear = paid ? (source.movesPerYear === undefined ? Number(env.DEFAULT_MOVES) : integer(source, "movesPerYear", 0, 100_000)!) : 0;
+  const movesPerYear = paid
+    ? (source.movesPerYear === undefined ? Number(env.DEFAULT_MOVES) : integer(source, "movesPerYear", 0, 100_000)!) : 0;
   const updatesUntil = paid ? nullableTime(source, "updatesUntil", now + 365 * 86400) : null;
   const validUntil = nullableTime(source, "validUntil", null);
   const demoScans = type === "demo" && source.demoScans !== undefined ? integer(source, "demoScans", 0, 1_000_000_000, true) : null;
-  const demoDays = type === "demo" ? (source.demoDays === undefined ? Number(env.DEMO_DAYS) : integer(source, "demoDays", 1, 3650)!) : Number(env.DEMO_DAYS);
+  const demoDays = type === "demo"
+    ? (source.demoDays === undefined ? Number(env.DEMO_DAYS) : integer(source, "demoDays", 1, 3650)!) : Number(env.DEMO_DAYS);
   const allowOffline = paid && (source.allowOffline === undefined ? true : boolean(source, "allowOffline"));
   return {
     count,
@@ -116,7 +146,8 @@ function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[], requestId?
      customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at)
     SELECT
       json_extract(value,'$.id'),json_extract(value,'$.hash'),json_extract(value,'$.encrypted'),json_extract(value,'$.type'),'active',
-      json_extract(value,'$.seats'),json_extract(value,'$.movesPerYear'),json_extract(value,'$.updatesUntil'),json_extract(value,'$.validUntil'),
+      json_extract(value,'$.seats'),json_extract(value,'$.movesPerYear'),json_extract(value,'$.updatesUntil'),
+        json_extract(value,'$.validUntil'),
       json_extract(value,'$.allowOffline'),json_extract(value,'$.customerName'),json_extract(value,'$.customerSchool'),
       json_extract(value,'$.customerEmail'),json_extract(value,'$.customerPhone'),json_extract(value,'$.notes'),
       json_extract(value,'$.demoScans'),0,json_extract(value,'$.demoDays'),json_extract(value,'$.now'),json_extract(value,'$.now')
@@ -124,7 +155,8 @@ function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[], requestId?
   return requestId ? statement.bind(JSON.stringify(records), requestId) : statement.bind(JSON.stringify(records));
 }
 
-async function makeKey(env: Env, options: NewKeyOptions, now: number): Promise<{ result: NewKeyResult; record: NewKeyRecord; statement: D1PreparedStatement }> {
+async function makeKey(env: Env, options: NewKeyOptions,
+  now: number): Promise<{ result: NewKeyResult; record: NewKeyRecord }> {
   const generated = await generateLicenceKey();
   const id = randomId("k_");
   const hash = await hmacHex(env.KEY_PEPPER, generated.normalized);
@@ -136,23 +168,19 @@ async function makeKey(env: Env, options: NewKeyOptions, now: number): Promise<{
     customerEmail: options.customer.email, customerPhone: options.customer.phone, notes: options.notes,
     demoScans: options.demoScans, demoDays: options.demoDays, now
   };
-  return { result: { id, key: generated.display, type: options.type }, record, statement: insertKeyStatement(env, record) };
+  return { result: { id, key: generated.display, type: options.type }, record };
 }
 
 export async function createKeys(
   env: Env, options: NewKeyOptions, count: number, now: number,
   extras?: (keys: NewKeyResult[]) => D1PreparedStatement[]
 ): Promise<NewKeyResult[]> {
-  const allMade: Array<{ result: NewKeyResult; record: NewKeyRecord }> = [];
-  for (let start = 0; start < count; start += 250) {
-    const size = Math.min(250, count - start);
-    const group = await Promise.all(Array.from({ length: size }, () => makeKey(env, options, now)));
-    allMade.push(...group);
-  }
-  const statements: D1PreparedStatement[] = [];
-  for (let start = 0; start < allMade.length; start += 250) {
-    statements.push(insertKeyRecordsStatement(env, allMade.slice(start, start + 250).map((item) => item.record)));
-  }
+  if (!Number.isInteger(count) || count < 1 || count > 100) bad("count");
+  // Warm the cached HMAC/AES imports once before starting concurrent crypto work.
+  const first = await makeKey(env, options, now);
+  const rest = await Promise.all(Array.from({ length: count - 1 }, () => makeKey(env, options, now)));
+  const allMade = [first, ...rest];
+  const statements = [insertKeyRecordsStatement(env, allMade.map(item => item.record))];
   const output = allMade.map((item) => item.result);
   if (extras) statements.push(...extras(output));
   await env.DB.batch(statements);
@@ -160,9 +188,11 @@ export async function createKeys(
 }
 
 async function overview(env: Env, now: number): Promise<Response> {
-  const [keys, seats, demos, requests, activations] = await Promise.all([
+  const [keys, seats, demos, requests, activations, scans] = await Promise.all([
     env.DB.prepare("SELECT type,status,COUNT(*) AS count FROM keys GROUP BY type,status").all(),
-    env.DB.prepare("SELECT COUNT(*) AS count FROM seats WHERE active=1").first<{ count: number }>(),
+    env.DB.prepare(`SELECT COUNT(*) AS count FROM seats s JOIN keys k ON k.id=s.key_id
+      WHERE s.active=1 AND k.type='paid' AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?1)`)
+      .bind(now).first<{ count: number }>(),
     env.DB.prepare(`SELECT COUNT(DISTINCT k.id) AS count FROM keys k JOIN seats s ON s.key_id=k.id AND s.active=1
       WHERE k.type='demo' AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?1)
       AND ?1<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total`).bind(now).first<{ count: number }>(),
@@ -170,20 +200,24 @@ async function overview(env: Env, now: number): Promise<Response> {
     env.DB.prepare(`SELECT
       SUM(CASE WHEN at>=?1 THEN 1 ELSE 0 END) AS d7,
       SUM(CASE WHEN at>=?2 THEN 1 ELSE 0 END) AS d30
-      FROM seat_events WHERE event='activation'`).bind(now - 7 * 86400, now - 30 * 86400).first<{ d7: number | null; d30: number | null }>()
+      FROM seat_events WHERE event='activation'`)
+    .bind(now - 7 * 86400, now - 30 * 86400)
+    .first<{ d7: number | null; d30: number | null }>(),
+    scanTotals(env, now)
   ]);
-  const ticketRows = await env.DB.prepare("SELECT created_at,sealed,used,granted FROM tickets WHERE created_at>=?1").bind(now - 30 * 86400).all<{ created_at: number; sealed: number; used: number | null; granted: number }>();
-  const scans = (since: number): number => ticketRows.results.filter((row) => row.created_at >= since).reduce((sum, row) => sum + (row.sealed ? row.used ?? 0 : row.granted), 0);
   const byTypeStatus: Record<string, number> = {};
-  for (const row of keys.results as unknown as Array<{ type: string; status: string; count: number }>) byTypeStatus[`${row.type}.${row.status}`] = row.count;
+  const counts = keys.results as unknown as Array<{ type: string; status: string; count: number }>;
+  for (const row of counts) {
+    byTypeStatus[`${row.type}.${row.status}`] = row.count;
+  }
   return json({
-    keys: byTypeStatus, activeSeats: seats?.count ?? 0, activeDemos: demos?.count ?? 0,
-    scans: { today: scans(Math.floor(now / 86400) * 86400), days7: scans(now - 7 * 86400), days30: scans(now - 30 * 86400) },
+    keys: byTypeStatus, activeSeats: seats?.count ?? 0, activePaidPcs: seats?.count ?? 0, activeDemos: demos?.count ?? 0,
+    scans,
     activations: { days7: activations?.d7 ?? 0, days30: activations?.d30 ?? 0 }, demoRequestsNew: requests?.count ?? 0
   });
 }
 
-async function listKeys(request: Request, env: Env): Promise<Response> {
+async function listKeys(request: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(request.url);
   const q = url.searchParams.get("q") ?? "";
   if (q.length > 200) bad("q");
@@ -201,24 +235,48 @@ async function listKeys(request: Request, env: Env): Promise<Response> {
       OR customer_email LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\')`);
     values.push(values[0], values[0], values[0], values[0], values[0]);
   }
-  if (type === "demo" || type === "paid") { conditions.push("type=?"); values.push(type); }
-  if (status === "active" || status === "paused" || status === "revoked") { conditions.push("status=?"); values.push(status); }
+  if (type === "demo" || type === "paid") {
+    conditions.push("type=?");
+    values.push(type);
+  }
+  if (status === "active" || status === "paused" || status === "revoked") {
+    conditions.push("status=?");
+    values.push(status);
+  }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
-  const result = await env.DB.prepare(`SELECT * FROM keys ${where} ORDER BY created_at DESC,id LIMIT ? OFFSET ?`).bind(...values, limit, offset).all<KeyRow>();
+  const result = await env.DB.prepare(`SELECT *, CASE WHEN type='paid' THEN MAX(0,moves_per_year-
+    (SELECT COUNT(*) FROM seat_events WHERE key_id=keys.id AND event IN ('move','deactivation')
+      AND at>MAX(?,COALESCE(keys.moves_reset_at,?)))) ELSE NULL END AS moves_left
+    FROM keys ${where} ORDER BY created_at DESC,id LIMIT
+      ? OFFSET ?`).bind(now - 365 * 86400, now - 365 * 86400, ...values, limit, offset).all<KeyRow>();
   return json({ keys: result.results.map(publicKey), limit, offset });
 }
 
-async function keyDetail(env: Env, id: string): Promise<Response> {
+async function keyDetail(env: Env, id: string, now: number, url?: URL): Promise<Response> {
   const key = await findKeyById(env, id);
   if (!key) throw new ApiError("not_found", 404);
-  const [seats, tickets, events] = await Promise.all([
+  const limit = url ? queryInteger(url, "seatsLimit", 100, 1, 1000) : 100;
+  const offset = url ? queryInteger(url, "seatsOffset", 0, 0, 1_000_000_000) : 0;
+  const [seats, tickets, events, trail, left] = await Promise.all([
     env.DB.prepare(`SELECT s.id,s.install,s.active,s.activated_at,s.deactivated_at,s.last_seen,
       p.id AS pc_id,p.is_vm,p.vm_vendor,p.last_app_version,p.last_os_name,p.last_os_version,p.last_os_build
-      FROM seats s JOIN pcs p ON p.id=s.pc_id WHERE s.key_id=?1 ORDER BY s.active DESC,s.last_seen DESC`).bind(id).all(),
-    env.DB.prepare("SELECT id,pc_id,run_id,granted,created_at,expires_at,sealed,used,digest,sealed_at FROM tickets WHERE key_id=?1 ORDER BY created_at DESC LIMIT 50").bind(id).all(),
-    env.DB.prepare("SELECT pc_id,event,at FROM seat_events WHERE key_id=?1 ORDER BY at DESC LIMIT 100").bind(id).all()
+      FROM seats s JOIN pcs p ON p.id=s.pc_id WHERE s.key_id=?1 ORDER BY s.active DESC,s.last_seen DESC,
+        s.id LIMIT ?2 OFFSET ?3`).bind(id, limit + 1, offset).all(),
+    env.DB.prepare(`
+      SELECT id,pc_id,run_id,granted,created_at,expires_at,sealed,used,digest,sealed_at FROM tickets
+      WHERE key_id=?1 ORDER BY created_at DESC LIMIT 50
+    `).bind(id).all(),
+    env.DB.prepare("SELECT pc_id,event,at FROM seat_events WHERE key_id=?1 ORDER BY at DESC,id DESC LIMIT 100").bind(id).all(),
+    env.DB.prepare(`SELECT * FROM audit WHERE target_id=?1 OR target_id LIKE ?2
+      OR (action='key.create' AND EXISTS(SELECT 1 FROM json_each(audit.changes_json,'$.ids') WHERE value=?1))
+      OR (action='key.replace' AND json_extract(changes_json,'$.replacementId')=?1)
+      ORDER BY at DESC,id DESC LIMIT 100`)
+      .bind(id, `${id}:%`).all(),
+    key.type === "paid" ? movesLeft(env, key, now) : Promise.resolve(null)
   ]);
-  return json({ key: publicKey(key), seats: seats.results, tickets: tickets.results, events: events.results });
+  return json({ key: publicKey(key), movesLeft: left, seats: seats.results.slice(0, limit),
+    seatsNext: seats.results.length > limit ? offset + limit : null, tickets: tickets.results,
+      events: events.results, audit: trail.results });
 }
 
 async function patchKey(request: Request, env: Env, principal: AdminPrincipal, id: string, now: number): Promise<Response> {
@@ -232,38 +290,45 @@ async function patchKey(request: Request, env: Env, principal: AdminPrincipal, i
   const updates: string[] = [];
   const values: unknown[] = [];
   const changes: Record<string, unknown> = {};
-  const add = (column: string, value: unknown, publicName = column): void => { updates.push(`${column}=?`); values.push(value); changes[publicName] = value; };
+  const add = (column: keyof KeyRow, value: unknown, publicName: string = column): void => {
+    if (key[column] === value) return;
+    updates.push(`${column}=?`);
+    values.push(value);
+    changes[publicName] = value;
+  };
   if (source.status !== undefined) {
     const status = string(source, "status", 7);
     if (!(["active", "paused", "revoked"] as string[]).includes(status)) bad("status");
     add("status", status);
   }
   if (source.seats !== undefined) add("seats", key.type === "demo" ? 1 : integer(source, "seats", 1, 100_000));
-  if (source.movesPerYear !== undefined) add("moves_per_year", key.type === "demo" ? 0 : integer(source, "movesPerYear", 0, 100_000), "movesPerYear");
+  if (source.movesPerYear !== undefined) add("moves_per_year", key.type === "demo" ? 0
+    : integer(source, "movesPerYear", 0, 100_000), "movesPerYear");
   if (source.updatesUntil !== undefined) add("updates_until", nullableTime(source, "updatesUntil", key.updates_until), "updatesUntil");
   if (source.validUntil !== undefined) add("valid_until", nullableTime(source, "validUntil", key.valid_until), "validUntil");
-  if (source.demoScansTotal !== undefined) add("demo_scans_total", integer(source, "demoScansTotal", key.demo_scans_used, 1_000_000_000), "demoScansTotal");
+  if (source.demoScansTotal !== undefined) add("demo_scans_total",
+    integer(source, "demoScansTotal", key.demo_scans_used, 1_000_000_000), "demoScansTotal");
   if (source.demoDays !== undefined) add("demo_days", integer(source, "demoDays", 1, 3650), "demoDays");
-  if (source.allowOffline !== undefined) add("allow_offline", key.type === "paid" && boolean(source, "allowOffline") ? 1 : 0, "allowOffline");
+  if (source.allowOffline !== undefined) add("allow_offline", key.type === "paid"
+    && boolean(source, "allowOffline") ? 1 : 0, "allowOffline");
   if (source.allowRepeatDemo !== undefined) add("allow_repeat_demo", boolean(source, "allowRepeatDemo") ? 1 : 0, "allowRepeatDemo");
   if (source.notes !== undefined) add("notes", string(source, "notes", 2000));
   if (source.customer !== undefined) {
-    const customer = customerFrom(source.customer);
-    add("customer_name", customer.name, "customer.name"); add("customer_school", customer.school, "customer.school");
-    add("customer_email", customer.email, "customer.email"); add("customer_phone", customer.phone, "customer.phone");
+    const customer = object(source.customer, "customer");
+    for (const [field, max] of Object.entries({ name: 80, school: 80, email: 254, phone: 40 })) {
+      if (Object.hasOwn(customer, field)) add(`customer_${field}` as keyof KeyRow, string(customer, field, max), `customer.${field}`);
+    }
   }
+  if (source.resetMoves === true) add("moves_reset_at", now, "movesResetAt");
   const statements: D1PreparedStatement[] = [];
   if (updates.length) {
-    updates.push("updated_at=?"); values.push(now, id);
+    updates.push("updated_at=?");
+    values.push(now, id);
     statements.push(env.DB.prepare(`UPDATE keys SET ${updates.join(",")} WHERE id=?`).bind(...values));
-  }
-  if (source.resetMoves === true) {
-    statements.push(env.DB.prepare("DELETE FROM seat_events WHERE key_id=?1 AND event IN ('move','deactivation')").bind(id));
-    changes.resetMoves = true;
   }
   statements.push(auditStatement(env, principal, "key.patch", id, changes, now));
   await env.DB.batch(statements);
-  return keyDetail(env, id);
+  return keyDetail(env, id, now);
 }
 
 async function convertKey(request: Request, env: Env, principal: AdminPrincipal, id: string, now: number): Promise<Response> {
@@ -280,7 +345,7 @@ async function convertKey(request: Request, env: Env, principal: AdminPrincipal,
       .bind(id, seats, Number(env.DEFAULT_MOVES), updatesUntil, validUntil, now),
     auditStatement(env, principal, "key.convert", id, { seats, updatesUntil, validUntil }, now)
   ]);
-  return keyDetail(env, id);
+  return keyDetail(env, id, now);
 }
 
 async function replaceKey(env: Env, principal: AdminPrincipal, id: string, now: number): Promise<Response> {
@@ -294,76 +359,77 @@ async function replaceKey(env: Env, principal: AdminPrincipal, id: string, now: 
   };
   const made = await makeKey(env, options, now);
   await env.DB.batch([
-    made.statement,
+    insertKeyStatement(env, made.record),
     env.DB.prepare(`UPDATE keys SET allow_repeat_demo=?2,demo_scans_used=?3,demo_started_at=?4 WHERE id=?1`)
       .bind(made.result.id, old.allow_repeat_demo, old.demo_scans_used, old.demo_started_at),
     env.DB.prepare("UPDATE keys SET status='revoked',updated_at=?2 WHERE id=?1").bind(id, now),
     env.DB.prepare("UPDATE seats SET key_id=?2 WHERE key_id=?1").bind(id, made.result.id),
-    env.DB.prepare("INSERT INTO audit(actor,action,target_id,at,changes_json) VALUES(?1,'key.replace',?2,?3,?4)")
+    env.DB.prepare(`
+      INSERT INTO audit(actor,action,target_id,at,changes_json) VALUES(?1,'key.replace',?2,?3,?4)
+    `)
       .bind(principal.actor, id, now, JSON.stringify({ replacementId: made.result.id }))
   ]);
   return json({ oldKeyId: id, ...made.result });
 }
 
-async function pcDetail(env: Env, id: string): Promise<Response> {
+async function pcDetail(env: Env, id: string, url: URL): Promise<Response> {
   const pc = await env.DB.prepare(`SELECT id,fp_uuid,fp_disk,fp_guid,fp_board,is_vm,vm_vendor,demo_used,
-    allow_demo_again,first_seen,last_seen,last_app_version,last_os_name,last_os_version,last_os_build FROM pcs WHERE id=?1`).bind(id).first();
+    allow_demo_again,first_seen,last_seen,last_app_version,last_os_name,last_os_version,
+      last_os_build FROM pcs WHERE id=?1`).bind(id).first();
   if (!pc) throw new ApiError("not_found", 404);
+  const limit = queryInteger(url, "limit", 100, 1, 1000);
+  const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
   const seats = await env.DB.prepare(`SELECT s.key_id,s.install,s.active,s.activated_at,s.deactivated_at,s.last_seen,k.type,k.status
-    FROM seats s JOIN keys k ON k.id=s.key_id WHERE s.pc_id=?1 ORDER BY s.last_seen DESC`).bind(id).all();
-  return json({ pc, seats: seats.results });
-}
-
-async function usage(env: Env, days: number, now: number): Promise<Record<string, unknown>[]> {
-  const since = new Date((now - (days - 1) * 86400) * 1000).toISOString().slice(0, 10);
-  const result = await env.DB.prepare("SELECT install,day,report_json FROM telemetry_daily WHERE day>=?1 ORDER BY day").bind(since).all<{ install: string; day: string; report_json: string }>();
-  const grouped = new Map<string, { day: string; installs: Set<string>; sheetsRead: number; versions: Record<string, number>; osVersions: Record<string, number>; errors: Record<string, number> }>();
-  for (const row of result.results) {
-    const value = JSON.parse(row.report_json) as any;
-    let day = grouped.get(row.day);
-    if (!day) {
-      day = { day: row.day, installs: new Set(), sheetsRead: 0, versions: {}, osVersions: {}, errors: {} };
-      grouped.set(row.day, day);
-    }
-    day.installs.add(row.install);
-    day.sheetsRead += value.use?.sheetsRead ?? 0;
-    const version = value.app?.version;
-    if (version) day.versions[version] = (day.versions[version] ?? 0) + 1;
-    const os = `${value.computer?.os ?? "unknown"} ${value.computer?.osVersion ?? ""}`.trim();
-    day.osVersions[os] = (day.osVersions[os] ?? 0) + 1;
-    for (const fault of [...(value.health?.errors ?? []), ...(value.health?.crashes ?? [])]) {
-      day.errors[fault.code] = (day.errors[fault.code] ?? 0) + (fault.count ?? 0);
-    }
-  }
-  return [...grouped.values()].map(({ installs, ...day }) => ({ ...day, activeInstalls: installs.size }));
+    FROM seats s JOIN keys k ON k.id=s.key_id WHERE s.pc_id=?1 ORDER BY s.last_seen DESC,
+      s.id LIMIT ?2 OFFSET ?3`).bind(id, limit + 1, offset).all();
+  return json({ pc, seats: seats.results.slice(0, limit), limit, offset,
+    next: seats.results.length > limit ? offset + limit : null });
 }
 
 async function exportTable(request: Request, env: Env, now: number): Promise<Response> {
   const url = new URL(request.url);
   const table = url.searchParams.get("table");
   const format = url.searchParams.get("format") ?? "json";
+  const limit = queryInteger(url, "limit", 500, 1, 1000);
+  const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
+  if (format !== "json" && format !== "csv") bad("format");
   let rows: Record<string, unknown>[];
   if (table === "keys") {
     const result = await env.DB.prepare(`SELECT id,type,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
-      allow_repeat_demo,customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,
-      demo_scans_used,demo_days,demo_started_at,created_at,updated_at FROM keys ORDER BY created_at`).all();
+      allow_repeat_demo,moves_reset_at,customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,
+      demo_scans_used,demo_days,demo_started_at,created_at,updated_at,
+      CASE WHEN type='paid' THEN MAX(0,moves_per_year-(SELECT COUNT(*) FROM seat_events WHERE key_id=keys.id
+        AND event IN ('move','deactivation') AND at>MAX(?1,COALESCE(keys.moves_reset_at,?1)))) ELSE NULL END AS moves_left
+      FROM keys ORDER BY created_at,id LIMIT ?2 OFFSET ?3`)
+      .bind(now - 365 * 86400, limit + 1, offset).all();
     rows = result.results as Record<string, unknown>[];
   } else if (table === "pcs") {
     const result = await env.DB.prepare(`SELECT id,fp_uuid,fp_disk,fp_guid,fp_board,is_vm,vm_vendor,demo_used,
-      allow_demo_again,first_seen,last_seen,last_app_version,last_os_name,last_os_version,last_os_build FROM pcs ORDER BY first_seen`).all();
+      allow_demo_again,first_seen,last_seen,last_app_version,last_os_name,last_os_version,
+        last_os_build FROM pcs ORDER BY first_seen,id LIMIT ?1 OFFSET ?2`).bind(limit + 1, offset).all();
     rows = result.results as Record<string, unknown>[];
   } else if (table === "seats") {
-    rows = (await env.DB.prepare("SELECT key_id,pc_id,install,active,activated_at,deactivated_at,last_seen FROM seats ORDER BY id").all()).results as Record<string, unknown>[];
+    rows = (await env.DB.prepare(`
+      SELECT key_id,pc_id,install,active,activated_at,deactivated_at,last_seen FROM seats ORDER BY id
+      LIMIT ?1 OFFSET ?2
+    `).bind(limit + 1, offset).all()).results as Record<string, unknown>[];
   } else if (table === "usage") {
-    rows = await usage(env, 30, now);
+    rows = (await usageJson(env, 30, now, limit + 1, offset)).map(row => JSON.parse(row));
   } else if (table === "demo_requests") {
-    rows = (await env.DB.prepare("SELECT * FROM demo_requests ORDER BY created_at").all()).results as Record<string, unknown>[];
+    rows = (await env.DB.prepare("SELECT * FROM demo_requests ORDER BY created_at,id LIMIT ?1 OFFSET ?2").bind(limit + 1,
+      offset).all()).results as Record<string,
+      unknown>[];
   } else {
     bad("table");
   }
-  if (format === "csv") return csv(rows);
-  if (format !== "json") bad("format");
-  return json({ table, rows });
+  const next = rows.length > limit ? offset + limit : null;
+  rows = rows.slice(0, limit);
+  if (format === "csv") {
+    const response = csv(rows);
+    if (next !== null) response.headers.set("X-Next-Offset", String(next));
+    return response;
+  }
+  return json({ table, rows, limit, offset, next });
 }
 
 export async function handleAdmin(request: Request, env: Env, principal: AdminPrincipal, now: number): Promise<Response> {
@@ -371,16 +437,21 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
   const path = url.pathname;
   if (["POST", "PUT", "PATCH"].includes(request.method)) object(await readJson(request));
   if (request.method === "GET" && path === "/admin/api/overview") return overview(env, now);
-  if (request.method === "GET" && path === "/admin/api/keys") return listKeys(request, env);
+  if (request.method === "GET" && path === "/admin/api/settings") return json({
+    downloadUrl: `${env.SITE_ORIGIN}/download/`, demoScans: Number(env.DEMO_SCANS),
+    demoVmScans: Number(env.DEMO_VM_SCANS), demoDays: Number(env.DEMO_DAYS), movesPerYear: Number(env.DEFAULT_MOVES)
+  });
+  if (request.method === "GET" && path === "/admin/api/keys") return listKeys(request, env, now);
   if (request.method === "POST" && path === "/admin/api/keys") {
     const parsed = parseNewKey(object(await readJson(request)), env, now);
     const keys = await createKeys(env, parsed.options, parsed.count, now, (created) => [
-      auditStatement(env, principal, "key.create", "bulk", { ...parsed.options, count: parsed.count, ids: created.map((key) => key.id) }, now)
+      auditStatement(env, principal, "key.create", "bulk",
+        { ...parsed.options, count: parsed.count, ids: created.map((key) => key.id) }, now)
     ]);
     return url.searchParams.get("format") === "csv" ? csv(keys as unknown as Record<string, unknown>[]) : json({ keys }, 201);
   }
   const keyMatch = path.match(/^\/admin\/api\/keys\/(k_[0-9A-HJKMNP-TV-Z]{12})$/);
-  if (request.method === "GET" && keyMatch) return keyDetail(env, keyMatch[1]!);
+  if (request.method === "GET" && keyMatch) return keyDetail(env, keyMatch[1]!, now, url);
   const revealMatch = path.match(/^\/admin\/api\/keys\/(k_[0-9A-HJKMNP-TV-Z]{12})\/reveal$/);
   if (request.method === "POST" && revealMatch) {
     const key = await findKeyById(env, revealMatch[1]!);
@@ -404,10 +475,11 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
     return json({ ok: true });
   }
   const pcMatch = path.match(/^\/admin\/api\/pcs\/(p_[0-9A-HJKMNP-TV-Z]{12})$/);
-  if (request.method === "GET" && pcMatch) return pcDetail(env, pcMatch[1]!);
+  if (request.method === "GET" && pcMatch) return pcDetail(env, pcMatch[1]!, url);
   const allowDemoMatch = path.match(/^\/admin\/api\/pcs\/(p_[0-9A-HJKMNP-TV-Z]{12})\/allow-demo$/);
   if (request.method === "POST" && allowDemoMatch) {
-    if (!(await env.DB.prepare("SELECT 1 AS found FROM pcs WHERE id=?1").bind(allowDemoMatch[1]!).first())) throw new ApiError("not_found", 404);
+    if (!(await env.DB.prepare("SELECT 1 AS found FROM pcs WHERE id=?1").bind(allowDemoMatch[1]!).first())) throw new ApiError("not_found",
+      404);
     await env.DB.batch([
       env.DB.prepare("UPDATE pcs SET allow_demo_again=1 WHERE id=?1").bind(allowDemoMatch[1]!),
       auditStatement(env, principal, "pc.allow-demo", allowDemoMatch[1]!, { allowDemoAgain: true }, now)
@@ -416,9 +488,14 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
   }
   if (request.method === "GET" && path === "/admin/api/demo-requests") {
     const status = url.searchParams.get("status");
-    const result = status ? await env.DB.prepare("SELECT * FROM demo_requests WHERE status=?1 ORDER BY created_at DESC").bind(status).all()
-      : await env.DB.prepare("SELECT * FROM demo_requests ORDER BY created_at DESC").all();
-    return json({ requests: result.results });
+    if (status !== null && !["new", "approved", "declined"].includes(status)) bad("status");
+    const limit = queryInteger(url, "limit", 100, 1, 1000);
+    const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
+    const result = await env.DB.prepare(`SELECT * FROM demo_requests
+      WHERE (?1 IS NULL OR status=?1) ORDER BY created_at DESC,id LIMIT ?2 OFFSET ?3`)
+      .bind(status, limit + 1, offset).all();
+    return json({ requests: result.results.slice(0, limit), limit, offset,
+      next: result.results.length > limit ? offset + limit : null });
   }
   const requestAction = path.match(/^\/admin\/api\/demo-requests\/(d_[0-9A-HJKMNP-TV-Z]{12})\/(approve|decline)$/);
   if (request.method === "POST" && requestAction) {
@@ -427,7 +504,9 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
     if (item.status !== "new") throw new ApiError("not_allowed", 409);
     if (requestAction[2] === "decline") {
       const results = await env.DB.batch([
-        env.DB.prepare("UPDATE demo_requests SET status='declined',updated_at=?2 WHERE id=?1 AND status='new' RETURNING id").bind(item.id, now),
+        env.DB.prepare(`
+      UPDATE demo_requests SET status='declined',updated_at=?2 WHERE id=?1 AND status='new' RETURNING id
+    `).bind(item.id, now),
         auditStatement(env, principal, "demo-request.decline", item.id, { status: "declined" }, now, true)
       ]);
       if (results[0]?.results.length !== 1) throw new ApiError("not_allowed", 409);
@@ -441,7 +520,10 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
     const made = await makeKey(env, options, now);
     const results = await env.DB.batch([
       insertKeyRecordsStatement(env, [made.record], item.id),
-      env.DB.prepare("UPDATE demo_requests SET status='approved',approved_key_id=?2,updated_at=?3 WHERE id=?1 AND status='new' AND changes()=1").bind(item.id, made.result.id, now),
+      env.DB.prepare(`
+      UPDATE demo_requests SET status='approved',approved_key_id=?2,updated_at=?3 WHERE id=?1 AND
+      status='new' AND changes()=1
+    `).bind(item.id, made.result.id, now),
       auditStatement(env, principal, "demo-request.approve", item.id, { status: "approved", keyId: made.result.id }, now, true)
     ]);
     if ((results[0]?.meta.changes ?? 0) !== 1) throw new ApiError("not_allowed", 409);
@@ -449,21 +531,32 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
   }
   if (request.method === "GET" && path === "/admin/api/usage") {
     const days = queryInteger(url, "days", 30, 1, 400);
-    return json({ days, usage: await usage(env, days, now) });
+    const rows = await usageJson(env, days, now);
+    return jsonText(`{"days":${days},"serverTime":${now},"usage":[${rows.join(",")}]}`);
   }
   if (request.method === "GET" && path === "/admin/api/releases") {
-    return json({ releases: (await env.DB.prepare("SELECT * FROM releases_policy ORDER BY version DESC").all()).results });
+    const limit = queryInteger(url, "limit", 100, 1, 1000);
+    const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
+    const result = await env.DB.prepare("SELECT * FROM releases_policy ORDER BY version DESC LIMIT ?1 OFFSET ?2")
+      .bind(limit + 1, offset).all();
+    return json({ releases: result.results.slice(0, limit), limit, offset,
+      next: result.results.length > limit ? offset + limit : null });
   }
   if (request.method === "PUT" && path === "/admin/api/releases") {
     const source = object(await readJson(request));
     const version = string(source, "version", 32, { pattern: /^[0-9]+\.[0-9]+\.[0-9]+$/ });
     const state = string(source, "state", 7);
     if (state !== "allowed" && state !== "blocked") bad("state");
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO releases_policy(version,state,updated_at) VALUES(?1,?2,?3)
-        ON CONFLICT(version) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at`).bind(version, state, now),
-      auditStatement(env, principal, "release.put", version, { state }, now)
+    const result = await env.DB.batch([
+      env.DB.prepare(`INSERT INTO releases_policy(version,state,updated_at)
+        SELECT ?1,?2,?3 WHERE ?2='allowed'
+          OR EXISTS(SELECT 1 FROM releases_policy WHERE version=?1 AND state='blocked')
+          OR (SELECT COUNT(*) FROM releases_policy WHERE state='blocked')<100
+        ON CONFLICT(version) DO UPDATE SET state=excluded.state,updated_at=excluded.updated_at
+        RETURNING version`).bind(version, state, now),
+      auditStatement(env, principal, "release.put", version, { state }, now, true)
     ]);
+    if (result[0]?.results.length !== 1) throw new ApiError("count_too_large", 409);
     return json({ ok: true });
   }
   if (request.method === "GET" && path === "/admin/api/audit") {

@@ -44,6 +44,13 @@ export function json(data: unknown, status = 200, headers?: HeadersInit): Respon
   return new Response(JSON.stringify(data), { status, headers: out });
 }
 
+// SQL already encoded this JSON; avoid parsing and serializing aggregate documents again.
+export function jsonText(body: string): Response {
+  return new Response(body, { headers: {
+    "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store"
+  } });
+}
+
 export function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) {
     return json({ error: error.code, message: error.message, ...error.extra }, error.status);

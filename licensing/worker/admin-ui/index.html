@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>CRATOR · Licence desk</title>
+    <link rel="stylesheet" href="/panel.css">
+    <script type="module" src="/app.js">
+  </script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to page content</a>
+  <header>
+    <a class="brand" href="#overview">CRATOR <span>Licence desk</span>
+  </a>
+  <span class="private">Private · Owner access</span>
+</header>
+<div class="shell">
+  <nav aria-label="Main navigation">
+    <a href="#overview">Overview</a>
+    <a href="#keys">Keys</a>
+    <a href="#requests">Demo requests</a>
+    <a href="#usage">Usage</a>
+    <a href="#releases">Releases</a>
+    <a href="#audit">Audit log</a>
+    <a href="#export">Export</a>
+  </nav>
+  <main id="content" tabindex="-1">
+    <div id="notice" role="alert" hidden>
+    </div>
+    <div id="page" aria-live="polite">
+      <p>Opening your licence desk…</p>
+    </div>
+  </main>
+</div>
+<dialog id="confirmation" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title">Please confirm</h2>
+  <p id="confirm-text">
+</p>
+<div class="actions">
+  <button id="confirm-cancel" autofocus>Keep as it is</button>
+  <button id="confirm-ok" class="primary">Continue</button>
+</div>
+</dialog>
+</body>
+</html>
