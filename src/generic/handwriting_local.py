@@ -45,6 +45,15 @@ REC_HEIGHT = 48
 MIN_WIDTH = 160
 MAX_WIDTH = 1600
 
+# Cross-out detector thresholds, calibrated on the owner's 43-batch external
+# transcription set (see tests/test_ai_unsure.py).  Keep these explicit: this
+# is a deterministic review flag, not another learned model.
+CROSS_LINE_WIDTH = 0.995      # a nearly straight stroke across the writing
+CROSS_LINE_WEIGHTED = 0.98    # discounts strokes away from its middle band
+CROSS_DENSE_SHORT = 0.91      # densest 25% x 45% patch of a short value
+CROSS_DENSE_MEDIUM = 0.83
+CROSS_DENSE_LONG = 0.72
+
 _LOWER = "abcdefghijklmnopqrstuvwxyz"
 _UPPER = _LOWER.upper()
 _DIGITS = "0123456789"
@@ -105,7 +114,118 @@ def _levels(gray: np.ndarray) -> Tuple[float, float]:
     return paper, dark
 
 
-def clean_crop(gray: np.ndarray) -> Tuple[List[np.ndarray], bool]:
+def _ink_analysis(gray: np.ndarray) -> Optional[Dict[str, Any]]:
+    """The thresholded ink and components shared by cleaning and cross-out detection."""
+    if gray.ndim == 3:
+        gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+    H, W = gray.shape[:2]
+    if H < 8 or W < 8:
+        return None
+    paper, dark = _levels(gray)
+    contrast = paper - dark
+    if contrast < 40:
+        return None
+    sens = (gray < paper - max(20.0, 0.25 * contrast)).astype(np.uint8)
+    hl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, int(0.5 * W)), 1)))
+    vl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
+    printed_lines = cv2.dilate(hl | vl, np.ones((3, 3), np.uint8))
+    candidates = gray[(sens & (1 - printed_lines)).astype(bool)]
+    if candidates.size < 20:
+        return None
+    cum = np.cumsum(np.bincount(candidates, minlength=256))
+    ink_dark = float(np.searchsorted(cum, max(1, int(0.02 * cum[-1]))))
+    if paper - ink_dark < 40:
+        return None
+    raw_ink = (gray < paper - max(30.0, 0.45 * (paper - ink_dark))).astype(np.uint8)
+    ink = raw_ink & (1 - printed_lines)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
+    if count <= 1:
+        return None
+    st = stats[1:]
+    x, y, w, h, area = st[:, 0], st[:, 1], st[:, 2], st[:, 3], st[:, 4]
+    min_area = max(8, int(0.0005 * H * W))
+    edge = (x <= 1) | (y <= 1) | (x + w >= W - 1) | (y + h >= H - 1)
+    sliver = ((w <= 4) & (h >= 0.4 * H)) | ((h <= 4) & (w >= 0.2 * W))
+    good = (area >= min_area) & ~(edge & (sliver | (area < 3 * min_area)))
+    if not good.any():
+        return None
+    tall = float(np.percentile(h[good], 75))
+    good &= (h >= 0.25 * tall) | (area >= 4 * min_area)
+    if not good.any() or int(area[good].sum()) < max(30, 0.002 * H * W):
+        return None
+    return {
+        "gray": gray, "height": H, "width": W, "raw": raw_ink, "ink": ink,
+        "labels": labels, "count": count, "x": x, "y": y, "w": w, "h": h,
+        "area": area, "good": good,
+    }
+
+
+def crossed_out(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) -> bool:
+    """Flag a long middle strike or an unusually dense overwritten patch.
+
+    Printed borders and guide lines are separated with the same masks used by
+    ``clean_crop``.  A strike is then sought in the original ink (because a
+    real horizontal strike resembles a printed line); density is measured only
+    inside the surviving writing bounds.
+    """
+    found = _analysis if _analysis is not None else _ink_analysis(np.asarray(gray))
+    if found is None:
+        return False
+    x, y, w, h, good = (found[key] for key in ("x", "y", "w", "h", "good"))
+    x0, y0 = int(x[good].min()), int(y[good].min())
+    x1, y1 = int((x + w)[good].max()), int((y + h)[good].max())
+    box_w, box_h = max(1, x1 - x0), max(1, y1 - y0)
+    box = found["raw"][y0:y1, x0:x1]
+    if box.size == 0:
+        return False
+
+    straight = cv2.morphologyEx(
+        box, cv2.MORPH_OPEN,
+        cv2.getStructuringElement(cv2.MORPH_RECT, (max(12, int(0.55 * box_w)), 1)),
+    )
+    line_count, _line_labels, line_stats, _ = cv2.connectedComponentsWithStats(straight, connectivity=8)
+    for _lx, ly, lw, lh, _area in line_stats[1:line_count]:
+        centre = abs((float(ly) + float(lh) / 2.0) - box_h / 2.0) / box_h
+        width = float(lw) / box_w
+        weighted = width * max(0.0, 1.0 - centre / 0.5)
+        if centre <= 0.40 and width >= CROSS_LINE_WIDTH and weighted >= CROSS_LINE_WEIGHTED:
+            return True
+
+    edges = cv2.Canny((box * 255).astype(np.uint8), 50, 150)
+    segments = cv2.HoughLinesP(
+        edges, 1, np.pi / 180,
+        threshold=max(8, int(0.10 * box_w)),
+        minLineLength=max(10, int(0.22 * box_w)),
+        maxLineGap=max(2, int(0.035 * box_w)),
+    )
+    if segments is not None:
+        for xa, ya, xb, yb in segments[:, 0]:
+            dx, dy = abs(float(xb - xa)), abs(float(yb - ya))
+            angle = math.degrees(math.atan2(dy, max(dx, 1e-6)))
+            centre = abs((float(ya + yb) / 2.0) - box_h / 2.0) / box_h
+            width = dx / box_w
+            weighted = width * max(0.0, 1.0 - centre / 0.5)
+            if angle <= 45 and centre <= 0.40 and width >= CROSS_LINE_WIDTH and weighted >= CROSS_LINE_WEIGHTED:
+                return True
+
+    # A correction scribbled over a value has a much denser local patch than
+    # ordinary strokes. Longer values legitimately contain more ink, so their
+    # threshold is slightly lower; compact boxes keep the strictest threshold.
+    ink_aspect = box_w / box_h
+    patch = cv2.boxFilter(
+        box.astype(np.float32), -1,
+        (max(5, int(0.25 * box_w)), max(3, int(0.45 * box_h))),
+        normalize=True,
+    )
+    density = float(patch.max())
+    return bool(
+        (ink_aspect >= 2.5 and density >= CROSS_DENSE_SHORT)
+        or (ink_aspect >= 3.0 and density >= CROSS_DENSE_MEDIUM)
+        or (ink_aspect >= 8.0 and density >= CROSS_DENSE_LONG)
+    )
+
+
+def clean_crop(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) -> Tuple[List[np.ndarray], bool]:
     """Find the handwriting inside a zone crop: blank test, tight crop, line split.
 
     Printed box borders / underlines are detected (long straight runs) and
@@ -117,44 +237,12 @@ def clean_crop(gray: np.ndarray) -> Tuple[List[np.ndarray], bool]:
 
     Returns ``(line_images, has_ink)``: gray uint8 crops of the original pixels.
     """
-    if gray.ndim == 3:
-        gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
-    H, W = gray.shape[:2]
-    if H < 8 or W < 8:
+    found = _analysis if _analysis is not None else _ink_analysis(np.asarray(gray))
+    if found is None:
         return [], False
-    paper, dark = _levels(gray)
-    contrast = paper - dark
-    if contrast < 40:
-        return [], False
-    sens = (gray < paper - max(20.0, 0.25 * contrast)).astype(np.uint8)
-    hl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, int(0.5 * W)), 1)))
-    vl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
-    lines = cv2.dilate(hl | vl, np.ones((3, 3), np.uint8))
-    # ink tone from the dark pixels that are not printed lines (a black box
-    # border must not make light pencil / blue ink look like background)
-    candidates = gray[(sens & (1 - lines)).astype(bool)]
-    if candidates.size < 20:
-        return [], False
-    cum = np.cumsum(np.bincount(candidates, minlength=256))
-    ink_dark = float(np.searchsorted(cum, max(1, int(0.02 * cum[-1]))))
-    if paper - ink_dark < 40:
-        return [], False
-    ink = (gray < paper - max(30.0, 0.45 * (paper - ink_dark))).astype(np.uint8) & (1 - lines)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(ink, connectivity=8)
-    if count <= 1:
-        return [], False
-    st = stats[1:]
-    x, y, w, h, area = st[:, 0], st[:, 1], st[:, 2], st[:, 3], st[:, 4]
-    min_area = max(8, int(0.0005 * H * W))
-    edge = (x <= 1) | (y <= 1) | (x + w >= W - 1) | (y + h >= H - 1)
-    sliver = ((w <= 4) & (h >= 0.4 * H)) | ((h <= 4) & (w >= 0.2 * W))  # border remnants
-    good = (area >= min_area) & ~(edge & (sliver | (area < 3 * min_area)))
-    if not good.any():
-        return [], False
-    tall = float(np.percentile(h[good], 75))
-    good &= (h >= 0.25 * tall) | (area >= 4 * min_area)  # dust far below the writing size
-    if not good.any() or int(area[good].sum()) < max(30, 0.002 * H * W):
-        return [], False
+    gray, H, W = found["gray"], found["height"], found["width"]
+    labels, count = found["labels"], found["count"]
+    x, y, w, h, area, good = (found[key] for key in ("x", "y", "w", "h", "area", "good"))
     x0, y0 = int(x[good].min()), int(y[good].min())
     x1, y1 = int((x + w)[good].max()), int((y + h)[good].max())
     med_h = float(np.median(h[good]))
@@ -422,9 +510,12 @@ class LocalTextReader:
         charsets = [c if c in CHARSETS else "text" for c in charsets]
         jobs: List[Tuple[int, np.ndarray]] = []
         inked: List[bool] = []
+        crossed: List[bool] = []
         for i, crop in enumerate(crops):
-            lines, has_ink = clean_crop(np.asarray(crop))
+            array = np.asarray(crop)
+            lines, has_ink = clean_crop(array)
             inked.append(has_ink)
+            crossed.append(crossed_out(array) if has_ink else False)
             for line in lines:
                 jobs.append((i, line))
         decoded = self.recognise_lines([j[1] for j in jobs], [charsets[j[0]] for j in jobs]) if jobs else []
@@ -444,8 +535,9 @@ class LocalTextReader:
                 {
                     "text": text,
                     "conf": round(conf, 4),
-                    "low": bool(conf < LOW_CONFIDENCE or (inked[i] and not text)),
+                    "low": bool(crossed[i] or conf < LOW_CONFIDENCE or (inked[i] and not text)),
                     "blank": not inked[i],
+                    "crossed": crossed[i],
                 }
             )
         return out

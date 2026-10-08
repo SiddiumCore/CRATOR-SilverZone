@@ -21,7 +21,10 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 ``ai`` (the choice before round 5, which read every box with AI) is read as
 ``template``: no caller can make the run read a box set to Offline with AI.
 
-Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above.
+Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above,
+plus ``ai-unsure`` for the explicit paid Results action.  That last mode sends
+every handwriting box only on sheets with unresolved offline review flags and
+copies back only the flagged values; it is never a run choice or fallback.
 """
 
 from __future__ import annotations
@@ -37,7 +40,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # The run choice as the Process screen and POST /session/{id}/run send it.
 RUN_CHOICES = ("template", "local", "off")
 # The engines the handwriting worker accepts (main.py --hwEngine).
-WORKER_ENGINES = ("template", "local")
+WORKER_ENGINES = ("template", "local", "ai-unsure")
 # Older callers: "ai" (and the worker's former "gemini") meant every box with AI;
 # both now read each box as the template sets it.
 _AS_TEMPLATE = ("ai", "gemini")
@@ -63,6 +66,11 @@ def zone_values(zone: Dict[str, Any]) -> List[str]:
 def ai_boxes(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """The handwriting boxes set to AI in the template."""
     return [zone for zone in handwriting_zones(meta) if zone_engine(zone) == "gemini"]
+
+
+def ai_unsure_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Every handwriting box, as pictures for an explicit AI unsure-values pass."""
+    return copy.deepcopy(handwriting_zones(meta))
 
 
 def readable_offline(zone: Dict[str, Any]) -> bool:
@@ -95,12 +103,12 @@ def normalize_choice(choice: Optional[str]) -> str:
 
 
 def normalize_engine(engine: Optional[str]) -> str:
-    """``template`` / ``local`` (``ai`` and ``gemini`` mean template); anything else is an error."""
+    """A worker engine (``ai`` and ``gemini`` mean template); anything else is an error."""
     value = str(engine or "template").strip().lower()
     if value in _AS_TEMPLATE:
         value = "template"
     if value not in WORKER_ENGINES:
-        raise ValueError(f"Unknown handwriting engine '{engine}': use template or local")
+        raise ValueError(f"Unknown handwriting engine '{engine}': use template, local or ai-unsure")
     return value
 
 
@@ -111,9 +119,13 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     returned zones are copies, ready for the readers. ``template``: each box
     with its own engine. ``local``: every box the offline reader can read;
     skipped zones are the template's own (unchanged) zones it cannot read.
-    A box set to Offline is never read with AI.
+    A box set to Offline is never read with AI by the normal run engines.
+    ``ai-unsure`` returns every handwriting zone for its explicit review pass;
+    per-sheet selection and flagged-value-only merging happen in handwriting.py.
     """
     engine = normalize_engine(engine)
+    if engine == "ai-unsure":
+        return ai_unsure_zones(meta), [], []
     ai: List[Dict[str, Any]] = []
     offline: List[Dict[str, Any]] = []
     skipped: List[Dict[str, Any]] = []

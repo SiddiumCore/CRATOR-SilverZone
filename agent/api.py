@@ -576,6 +576,28 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         with the run until handwriting.jsonl or sheets.jsonl change, or the
         checkpoint does (a read that stopped part-way only wrote that).
         """
+        def with_unsure(state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            if state is None:
+                return None
+            columns = {
+                str(output.get("name") if isinstance(output, dict) else output)
+                for zone in (bundle.get("meta") or {}).get("zones") or []
+                if zone.get("kind") == "handwriting"
+                for output in (zone.get("outputs") or [{"name": zone.get("name", "")}])
+            }
+            flagged = {
+                (sheet.get("i"), item.get("col"))
+                for sheet in bundle.get("sheets") or []
+                for item in sheet.get("issues") or []
+                if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in columns
+            }
+            if not flagged:
+                return state
+            result = dict(state)
+            result["unsureBoxes"] = len(flagged)
+            result["unsureSheets"] = len({sheet for sheet, _column in flagged})
+            return result
+
         cached = bundle.get("handwriting")
         if cached is not None and cached[1] is None:
             return None
@@ -585,7 +607,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except OSError:
             mark = None
         if cached is not None and cached[0] == mark:
-            return cached[1]
+            return with_unsure(cached[1])
         from src.generic.handwriting_plan import ai_boxes, handwriting_zones, plan_zones, readers_summary, recorded_engine, zone_name
 
         meta = bundle["meta"]
@@ -622,7 +644,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 **progress,
             }
         bundle["handwriting"] = (mark, state)
-        return state
+        return with_unsure(state)
 
     @router.get("/runs")
     def list_runs():
@@ -1001,7 +1023,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         summary = runstore.read_summary(folder)
         template_path = folder / ".crator" / "template" / "template.json"
         from src.generic.fields import compile_template
-        from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, keep_earlier_values, read_rows
+        from src.generic.handwriting import AI_UNSURE_RESULT_FILE, CHECKPOINT_FILE, FINAL_FILE, keep_earlier_values, read_rows
         from src.generic.handwriting_plan import handwriting_zones, normalize_engine, plan_zones, record_in_summary, recorded_engine, run_record
 
         try:
@@ -1014,16 +1036,21 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if requested in (None, ""):
             requested = None
             engine = recorded_engine(summary)
+        elif str(requested).strip().lower() == "ai-unsure":
+            engine = "ai-unsure"
         else:
             try:
                 engine = normalize_engine(str(requested))
             except ValueError:
-                raise _error(400, "engine must be template or local.") from None
+                raise _error(400, "engine must be template, local or ai-unsure.") from None
+        ai_unsure = engine == "ai-unsure"
+        if ai_unsure and again:
+            raise _error(400, "ai-unsure reads only the boxes that are currently flagged; again must be false.")
         # A reader chosen here becomes the run's reader (run.json), so Retry and Continue
         # finish the same reading and the screen describes what the columns hold.
         chosen = engine
         previous = summary.get("handwriting") if isinstance(summary.get("handwriting"), dict) else {}
-        remember = requested is not None and (previous.get("choice"), previous.get("engine")) != (chosen, engine)
+        remember = not ai_unsure and requested is not None and (previous.get("choice"), previous.get("engine")) != (chosen, engine)
         ai_zones, offline_zones, _skipped = plan_zones(meta, engine)
         if not ai_zones and not offline_zones:
             raise _error(400, "No handwriting box of this run can be read offline: each holds several values, which only AI can read.")
@@ -1032,6 +1059,21 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             api_key, _source = ctx.gemini_key()
             if not api_key:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
+        if ai_unsure:
+            handwriting_columns = {
+                str(output.get("name") if isinstance(output, dict) else output)
+                for zone in handwriting_zones(meta)
+                for output in (zone.get("outputs") or [{"name": zone.get("name", "")}])
+            }
+            _loaded_summary, loaded_sheets = runstore.load_run(folder)
+            flagged = {
+                (sheet.get("i"), item.get("col"))
+                for sheet in loaded_sheets
+                for item in sheet.get("issues") or []
+                if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in handwriting_columns
+            }
+            if not flagged:
+                raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")
         if offline_zones:
             from src.generic.handwriting_local import available
 
@@ -1054,6 +1096,59 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         ]
 
         record = folder / ".crator"
+        if ai_unsure:
+            result_path = record / AI_UNSURE_RESULT_FILE
+
+            def work_unsure(job):
+                env = os.environ.copy()
+                env["GEMINI_API_KEY"] = api_key
+                log_path = record / "handwriting.log"
+                result_path.unlink(missing_ok=True)
+                with log_path.open("wb") as log:
+                    process = subprocess.Popen(command, cwd=str(ctx.project_root), stdout=log, stderr=subprocess.STDOUT, env=env, **ctx.worker_popen_options)
+                    jobs.attach_process(job.id, process, terminate=ctx.terminate_tree)
+                    while process.poll() is None:
+                        time.sleep(0.5)
+                        text = log_path.read_text(encoding="utf-8", errors="ignore") if log_path.exists() else ""
+                        matches = ctx.contact_progress_pattern.findall(text)
+                        if matches:
+                            last = matches[-1]
+                            job.progress(int(last[0]), int(last[1]), f"{last[2]} failed")
+                        if job.cancelled:
+                            ctx.terminate_tree(process)
+                            break
+                if job.cancelled:
+                    try:
+                        process.wait(timeout=15)
+                    except subprocess.TimeoutExpired:
+                        pass
+                    return {"cancelled": True}
+                if process.returncode != 0:
+                    raise RuntimeError("Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.")
+                try:
+                    reading = json.loads(result_path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    reading = {"sheetsRead": 0, "boxesReplaced": 0, "failed": 0}
+                updated = dict(previous)
+                updated["aiUnsure"] = {
+                    "sheetsRead": int(reading.get("sheetsRead") or 0),
+                    "boxesReplaced": int(reading.get("boxesReplaced") or 0),
+                    "when": reading.get("when"),
+                }
+                record_in_summary(folder, updated)
+                cache.invalidate(folder)
+                from src.generic.export import build_outputs, result_stem
+
+                stem = result_stem(folder)
+                present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
+                written = build_outputs(folder, formats=formats + present)
+                return {"files": written, "kept": 0, "aiUnsure": reading, **output_notes(written)}
+
+            try:
+                return jobs.start("handwriting", work_unsure, label=f"Handwriting for {folder.name}", key=f"hw:{folder}")
+            except RuntimeError as exc:
+                raise _error(409, str(exc)) from None
+
         checkpoint = record / CHECKPOINT_FILE
         set_aside = record / f"{CHECKPOINT_FILE}.previous"
         final_aside = record / f"{FINAL_FILE}.previous"

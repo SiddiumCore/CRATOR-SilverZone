@@ -501,6 +501,26 @@ process handling and verification.
   to the previous bundle.
 - Completion evidence:
 
+## CHG-20261008-01 — Read only the unsure handwriting with AI; "possibly crossed out" hint
+
+- Status: Pending Mac verification
+- Source commits: see `Current_Progress.md` (8 October 2026).
+- Windows/shared change: `src/generic/handwriting_local.py` (crossed-out hint, `crossed` per value),
+  `src/generic/handwriting.py` (prompt: ignore struck-through writing; `_run_ai_unsure_extraction`,
+  `AI_UNSURE_RESULT_FILE`), `src/generic/handwriting_plan.py` (`ai-unsure` worker engine, `ai_unsure_zones`),
+  `src/generic/review.py`, `src/generic/runstore.py`, `src/generic/assemble.py` (`hw_crossed` issue),
+  `agent/api.py` (`/runs/handwriting` engine `ai-unsure`, summary `unsureBoxes`/`unsureSheets`), `main.py`
+  (`--hwEngine ai-unsure`), `web/src/pages/ResultsPage.tsx` (strip, key dialog, confirmation),
+  `web/src/api/platform.ts`, guide 03-results and 10-settings. Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023]] (8 October amendment).
+- Mac files likely affected: none. The key dialog saves through `PUT /gemini/settings`, which stores the
+  key in the macOS Keychain on the Mac.
+- Mac commands and tests: `pytest -q tests/test_ai_unsure.py tests/test_handwriting_choice.py`; in the app,
+  a batch with unsure handwriting shows the strip; without a key the dialog appears (Keychain save), then
+  the confirmation with the request count.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

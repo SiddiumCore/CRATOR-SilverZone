@@ -170,15 +170,18 @@ _AI_TEST_CACHE_SIZE = 96
 _AI_TEST_LOCK = threading.Lock()
 
 
-def _set_values(record: Dict[str, Any], values: Dict[str, str], uncertain: Sequence[str], quiet: set) -> None:
+def _set_values(record: Dict[str, Any], values: Dict[str, str], uncertain: Sequence[str], quiet: set, crossed: Sequence[str] = ()) -> None:
     from src.generic.assemble import issue
 
     record["_hwRead"] = True  # its status is worked out again (read_test_handwriting)
     record.setdefault("values", {}).update(values)
     issues = record.setdefault("issues", [])
     for name in uncertain:
-        if name in values and name not in quiet:
+        if name in values and name not in quiet and name not in crossed:
             issues.append(issue(name, "icr_low"))
+    for name in crossed:
+        if name in values:
+            issues.append(issue(name, "hw_crossed"))
 
 
 def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], quiet: set) -> None:
@@ -205,7 +208,8 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dic
             results = _TEST_READER.read(crops, [target[2] for target in targets])
             values = {name: str(result.get("text") or "") for (name, _, _), result in zip(targets, results)}
             uncertain = [name for (name, _, _), result in zip(targets, results) if result.get("low")]
-            _set_values(record, values, uncertain, quiet)
+            crossed = [name for (name, _, _), result in zip(targets, results) if result.get("crossed")]
+            _set_values(record, values, uncertain, quiet, crossed)
 
 
 def _ai_cache_key(path: Path, zones: Sequence[Dict[str, Any]], matrix: Any, offset: Sequence[int] = (0, 0)) -> Optional[str]:

@@ -182,6 +182,21 @@ If the Access file cannot be written (for example because it is open in Access),
 > [!EXAMPLE]
 > You processed 1,289 sheets quickly with **Handwriting** set to **Off** to get the answers out. The next day, open the batch in Results and click **Read handwriting**: the names and phone numbers are read offline and added to the same results, and the corrections you already made stay as they are.
 
+### Read only unsure handwriting with AI {#results-handwriting-unsure-ai}
+<!-- keywords: unsure handwriting, crossed out, overwritten, read with ai, gemini key dialog, paid confirmation, one request per sheet -->
+
+The offline reader flags handwriting it is unsure of, including writing that may be crossed out or overwritten (a hint: check the image) and ink it found but could not read. When any such values still need review and no handwriting reading is running, a strip under the top bar says, for example, **12 handwriting boxes on 9 sheets are unsure or crossed out.** Click **Read with AI** to ask AI about only those values.
+
+Nothing is sent when the strip appears. CRATOR sends the images only after you click the button and complete the paid-request confirmation:
+
+1. If AI is not set up, a **Set up AI handwriting** dialog asks for the Gemini API key. The field hides the key and says, *Requests are paid by this key's account. The key is stored securely on this computer.* **Save** stores it using the same secure setting as [Settings > AI handwriting](guide:settings-gemini); an invalid key or storage error stays in the dialog. **Cancel** sends nothing.
+2. CRATOR then asks **Read N unsure handwriting boxes with AI?** The message gives the exact request count: one paid AI request for each sheet that has an unsure box. It also says that only unsure and crossed-out boxes are replaced; confident readings and values you corrected are kept.
+3. Click **Read with AI** in that confirmation to start. The normal handwriting progress button, progress bar and **Stop reading** controls show while it runs.
+
+Each request contains that sheet's handwriting boxes so AI can read the writing in context, but CRATOR copies back only the values that were flagged and not corrected. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check. If AI returns nothing for a box, its offline reading and flag stay as they were.
+
+This action is separate from the template's Offline/AI setting. It never starts automatically, never runs as a fallback or retry, and never changes the batch's normal handwriting reader.
+
 ### Which button you see {#results-handwriting-buttons}
 <!-- keywords: read handwriting button, retry handwriting, failed sheets, read again, results menu, paid requests -->
 

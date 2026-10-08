@@ -299,6 +299,9 @@ export type RunHandwriting = {
 	choice?: "template" | "local" | "off" | "ai" | null;
 	/** Boxes that reading left blank because only AI can read them (several values in one box). */
 	skipped?: string[];
+	/** Currently unresolved offline handwriting values that AI can be explicitly asked to reread. */
+	unsureBoxes?: number;
+	unsureSheets?: number;
 };
 
 export type SheetRow = {
@@ -376,7 +379,7 @@ export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "acc
 /** `again`: read every sheet, not only the ones not read yet or that failed. */
 /** `engine`: read offline or with AI (it becomes the batch's reader); omitted = the batch's reader. */
 /** `engine`: "template" reads each box as set in the template (the boxes set to AI with AI), "local" everything offline; none = the batch's reader. */
-export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template") =>
+export const startRunHandwriting = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"], again = false, engine?: "local" | "template" | "ai-unsure") =>
 	sendJson<Job>("/api/runs/handwriting", { dir, infoThreads, formats, ...(again ? { again: true } : {}), ...(engine ? { engine } : {}) });
 /** The handwriting reading running for a results folder (the review screen follows it when it opens), or null. */
 export const runHandwritingJob = (dir: string) => getJson<{ job: Job | null }>("/api/runs/handwriting/job", { dir });

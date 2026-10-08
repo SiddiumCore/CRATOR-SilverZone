@@ -36,3 +36,7 @@ CRATOR.log*
 .DS_Store
 ._*
 /.obsidian/
+
+# Owner's real sheets, spreadsheets and training crops: never in the repository
+/Training data/
+/2025_26_Math.xlsx

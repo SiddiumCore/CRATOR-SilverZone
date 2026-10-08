@@ -161,3 +161,25 @@ default truth and the run choice never overrides it:
   instead of $0.00094, median answer 1.81 s instead of 2.30 s; right 137 of 139
   (separate pictures 134), wrong and not flagged 2 (separate 5). Tests:
   `tests/test_ai_picture.py`.
+
+## Amendment (8 October 2026): read only the unsure boxes with AI, on request
+
+- The offline reader marks values it is unsure of ("Handwriting unclear") and, as a hint,
+  writing that is possibly crossed out or overwritten (`hw_crossed`, "Possibly crossed out or
+  overwritten"). Measured on 8,400 real Silverzone lines: 92 % of crossed-out lines were
+  already flagged unclear, so the hint adds no new flags; it only names the likely reason
+  (right about half the time), which is why the wording says "possibly".
+- Results shows "N handwriting boxes on M sheets are unsure or crossed out." with **Read with
+  AI**. Without a key, a dialog asks for the Gemini key (stored with the same secure setting as
+  Settings); then a confirmation states the paid request count (one per sheet with unsure
+  boxes). Only then `POST /runs/handwriting` with engine `ai-unsure` runs (worker
+  `--hwEngine ai-unsure`). It is never automatic, never a fallback or retry, never a run choice,
+  and never changes the batch's reader.
+- Each request carries that sheet's handwriting boxes; only the flagged, uncorrected values are
+  replaced, and only where AI returned text (an empty answer keeps the offline value and its
+  flag). run.json records `handwriting.aiUnsure` (sheets read, boxes replaced, when).
+- Every AI prompt now says: "If writing is crossed out or overwritten, ignore the struck-through
+  writing and give only the final replacement."
+- Tests: `tests/test_ai_unsure.py` (detector, no key, only flagged sheets/values, corrections
+  kept, empty answers keep the offline value; AI mocked). Guide: 03-results, 10-settings.
+

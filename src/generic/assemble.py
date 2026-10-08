@@ -26,6 +26,7 @@ ISSUE_TEXT = {
     "unreadable": "Image could not be read",
     "duplicate": "Duplicate ID",
     "icr_low": "Handwriting unclear",
+    "hw_crossed": "possibly crossed out or overwritten",
     "icr_date": "Not a valid date",
     "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",

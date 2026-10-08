@@ -290,9 +290,13 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
             _merge_handwriting(sheet["values"], written)
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
+            crossed = set(written.get("crossed") or [])
             for column in written.get("uncertain") or []:
-                if column in sheet["values"] and column not in handwriting.quiet:
+                if column in sheet["values"] and column not in handwriting.quiet and column not in crossed:
                     sheet["issues"].append(issue(column, "icr_low"))
+            for column in crossed:
+                if column in sheet["values"]:
+                    sheet["issues"].append(issue(column, "hw_crossed"))
         sheet_edits = edits.get(sheet.get("rel") or sheet.get("path")) or {}
         edited_columns = set()
         for column, change in (sheet_edits.get("values") or {}).items():

@@ -25,6 +25,7 @@ import {
 	XCircle,
 } from "@phosphor-icons/react";
 import { errorMessage } from "../api/http";
+import { saveGeminiApiKey } from "../api/agent";
 import {
 	bulkEditSheets,
 	cancelJob,
@@ -67,9 +68,9 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
-import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
+import { Button, Dialog, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -80,6 +81,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
 	{ key: "light_mark", label: "Light marks", issue: "light_mark" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
+	{ key: "hw_crossed", label: "Possibly crossed out", issue: "hw_crossed" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
 	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
@@ -124,6 +126,7 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	invalid: { text: "Doesn't match the expected format", one: "Wrong format", many: "wrong formats", sheets: "Sheets with a value that doesn't match its expected format" },
 	blank: { text: "Required answer left blank", one: "Required blank", many: "required blanks", sheets: "Sheets with a required answer left blank" },
 	icr_low: { text: "Unclear handwriting", one: "Unclear handwriting", many: "unclear handwriting boxes", sheets: "Sheets with handwriting the reader was unsure of" },
+	hw_crossed: { text: "Possibly crossed out or overwritten", one: "Possibly crossed out or overwritten", many: "possibly crossed-out or overwritten handwriting boxes", sheets: "Sheets with handwriting that may be crossed out or overwritten" },
 	low_conf: { text: "Unclear mark (light or partly filled)", one: "Unclear mark", many: "unclear marks", sheets: "Sheets with a bubble marked lightly or only partly filled" },
 	light_mark: { text: "Light mark, read because of the template's Light marks setting", one: "Light mark", many: "light marks", sheets: "Sheets with a faint mark that is read only because the template's Light marks setting is above Standard" },
 };
@@ -517,7 +520,7 @@ function ReviewView({
 	/** Opened from a student in Evaluate: the way back there. */
 	back?: { href: string; label: string } | null;
 }) {
-	const { toast, refreshReviewCount, prefs, ai } = useApp();
+	const { toast, refreshReviewCount, prefs, ai, refreshAi, setAiSettings } = useApp();
 	const confirm = useConfirm();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -539,6 +542,10 @@ function ReviewView({
 	const [selectionNote, setSelectionNote] = useState<string | null>(null);
 	const [bulkBusy, setBulkBusy] = useState<BulkBusy>(null);
 	const [setValueOpen, setSetValueOpen] = useState(false);
+	const [aiKeyOpen, setAiKeyOpen] = useState(false);
+	const [aiKey, setAiKey] = useState("");
+	const [aiKeyError, setAiKeyError] = useState<string | null>(null);
+	const [aiKeyBusy, setAiKeyBusy] = useState(false);
 	const [saveState, setSaveState] = useState<SaveState>("idle");
 	const tableRef = useRef<HTMLDivElement>(null);
 	// A cell click selects a sheet AND a column; keep that column when the sheet loads.
@@ -1110,7 +1117,7 @@ function ReviewView({
 	 * chooses the reader (it becomes the batch's reader): "template" reads each box as set in the
 	 * template (the boxes set to AI with AI, the boxes set to Offline offline), "local" everything offline.
 	 */
-	const readHandwriting = async (again = false, engine?: "local" | "template") => {
+	const readHandwriting = async (again = false, engine?: "local" | "template" | "ai-unsure") => {
 		if (hwStarting.current) return; // the second click of a double click
 		hwStarting.current = true;
 		let job: Job;
@@ -1129,6 +1136,51 @@ function ReviewView({
 		window.clearTimeout(timers.current.arm);
 		timers.current.arm = window.setTimeout(() => setHwStopArmed(true), STOP_ARM_MS);
 		await followHandwriting(job);
+	};
+
+	const confirmAiUnsure = async (hw: RunHandwriting) => {
+		const boxes = hw.unsureBoxes ?? 0;
+		const sheets = hw.unsureSheets ?? 0;
+		if (!boxes || !sheets) return;
+		const ok = await confirm({
+			title: `Read ${formatNumber(boxes)} unsure handwriting ${boxes === 1 ? "box" : "boxes"} with AI?`,
+			body: (
+				<div className="col gap-2">
+					<p>This sends {plural(sheets, "AI request")} (one per sheet with unsure boxes), paid by the AI key&apos;s account.</p>
+					<p>Only the unsure and possibly crossed-out boxes are replaced, and only where AI reads them. Values you corrected and confident readings are kept.</p>
+				</div>
+			),
+			confirmLabel: "Read with AI",
+		});
+		if (ok) void readHandwriting(false, "ai-unsure");
+	};
+
+	const offerAiUnsure = (hw: RunHandwriting) => {
+		if (ai.configured) void confirmAiUnsure(hw);
+		else {
+			setAiKey("");
+			setAiKeyError(null);
+			setAiKeyOpen(true);
+		}
+	};
+
+	const saveAiKeyAndContinue = async () => {
+		if (!summary?.handwriting || aiKeyBusy) return;
+		setAiKeyBusy(true);
+		setAiKeyError(null);
+		try {
+			const settings = await saveGeminiApiKey(aiKey.trim());
+			setAiSettings(settings);
+			refreshAi();
+			setAiKeyOpen(false);
+			setAiKey("");
+			toast("success", "AI key saved securely");
+			void confirmAiUnsure(summary.handwriting);
+		} catch (error) {
+			setAiKeyError(errorMessage(error));
+		} finally {
+			setAiKeyBusy(false);
+		}
 	};
 
 	/** Stop reading. The agent keeps what a stopped reading read (a "read again" is put back as it was); the follow then says what is left. */
@@ -1278,6 +1330,9 @@ function ReviewView({
 	const hw = summary.handwriting ?? null;
 	const hwOffer = hw ? handwritingOffer(hw) : null;
 	const hwRunning = hwJob?.state === "running" ? hwJob : null;
+	const hwBusy = hwJob?.state === "running" || hwJob?.state === "queued";
+	const hwUnsureBoxes = hw?.unsureBoxes ?? 0;
+	const hwUnsureSheets = hw?.unsureSheets ?? 0;
 	// Boxes only AI can read, while the batch is read offline (Offline or Off when processed): the AI line says so.
 	const hwAiOnly = hw?.reader === "local" ? (hw.aiOnly ?? []).map((zone) => zone.name) : [];
 	// "Read handwriting again offline" when a box can be read offline, and "Read the boxes set to AI with AI"
@@ -1434,6 +1489,17 @@ function ReviewView({
 				)}
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
+			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && (
+				<div className="hw-strip" role="note">
+					<Info size={15} weight="fill" aria-hidden />
+					<span className="grow">
+						{formatNumber(hwUnsureBoxes)} handwriting {hwUnsureBoxes === 1 ? "box" : "boxes"} on {plural(hwUnsureSheets, "sheet")} {hwUnsureBoxes === 1 ? "is" : "are"} unsure or crossed out.
+					</span>
+					<Button size="sm" icon={<Signature size={14} />} onClick={() => offerAiUnsure(hw)}>
+						Read with AI
+					</Button>
+				</div>
+			)}
 			{hw && hwAiOnly.length > 0 && !hwRunning && !selecting && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
@@ -1456,6 +1522,35 @@ function ReviewView({
 					)}
 				</div>
 			)}
+			<Dialog
+				open={aiKeyOpen}
+				onClose={() => !aiKeyBusy && setAiKeyOpen(false)}
+				title="Set up AI handwriting"
+				description="Enter the Gemini API key to read these unsure boxes with AI."
+				dismissable={!aiKeyBusy}
+				footer={
+					<>
+						<Button onClick={() => setAiKeyOpen(false)} disabled={aiKeyBusy}>Cancel</Button>
+						<Button variant="primary" onClick={() => void saveAiKeyAndContinue()} disabled={!aiKey.trim()} loading={aiKeyBusy}>Save</Button>
+					</>
+				}
+			>
+				<div className="col gap-3">
+					<p className="secondary-text">Requests are paid by this key&apos;s account. The key is stored securely on this computer.</p>
+					<label className="field-label" htmlFor="results-ai-key">Gemini API key</label>
+					<input
+						id="results-ai-key"
+						className="input mono"
+						type="password"
+						autoComplete="off"
+						data-autofocus
+						value={aiKey}
+						onChange={(event) => setAiKey(event.target.value)}
+						aria-invalid={Boolean(aiKeyError)}
+					/>
+					{aiKeyError && <Notice tone="error">{aiKeyError}</Notice>}
+				</div>
+			</Dialog>
 			<div className="review-layout">
 				<section className="review-table-pane">
 					<div className="review-toolbar">
@@ -1755,7 +1850,7 @@ function SheetReasons({ detail, column, lead, onSelectColumn }: { detail: SheetD
 			<h3 className="reasons-title">Needs review because</h3>
 			<ul className="reasons-list">
 				{groupIssues(fieldIssues, lead).map((group) => (
-					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "icr_low" ? "unclear" : ""}`}>
+					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "icr_low" || group.code === "hw_crossed" ? "unclear" : ""}`}>
 						<span className="reason-text">{group.kind.text}</span>
 						<span className="reason-fields">
 							{group.items.map((item, index) => {

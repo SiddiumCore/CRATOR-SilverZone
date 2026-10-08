@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 7 October 2026  
+Last updated: 8 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -317,6 +317,29 @@ Challenges, Generic UI and Output Challenges.
     filled/blank/double/thin marks, integral averages equal to `cv2.mean` bit for bit, 8 threads on one template, the
     corner search choosing the whole-page search's size and positions on all 7 bundled marker sheets). Mac item
     CHG-20261007-04.
+- **Training the handwriting readers on the owner's sheets** (7-8 October 2026; nothing shipped). Data:
+  the owner's `2025_26_Math.xlsx` (Senior Contacts: 9,011 senior sheets with typed parent's name,
+  mobile, e-mail) and the 573x810 sheet images from the Silverzone server, kept in the git-ignored
+  `Training data/` folder (the Excel, a backup, images, crops, labels, Codex's scripts, the trainers,
+  the live dashboard). Codex chose the rows (new tab `Training Selection`), downloaded the images
+  and cut the contact boxes with CRATOR's own crop code; labels were checked by cross-trained
+  readers and by Codex/Gemini (2-of-3 transcriber agreement on 8,600 rejected lines, owner-approved
+  Gemini 3.1 Flash-Lite). Trained: a CRNN line reader, a fine-tuned PP-OCR (exact PyTorch copy of
+  the shipped model, drop-in), fine-tuned digit models. On held-out Silverzone test sheets the new
+  models were clearly better (e-mails 20.7 -> 40.2 % exact, parent's names 49.0 -> 63.7 %, mobile
+  numbers 72.2 -> 80.7 %), but on the owner's EBSR batch (sharper scans; labels by 2 of 3
+  transcribers) PP-OCR v2 read names worse (98.5 -> 95.0 %) and the digit models let more wrong
+  numbers through unflagged (8 vs 4), and on the synthetic digit benchmark the digit models were
+  worse (86.3 -> 80.8 %). Owner's rule "better everywhere or revert": the shipped models stay. The
+  cause is the training images (low-resolution thumbnails of one form); the next step is the original
+  full-resolution scans of the same sheets (labels already prepared) plus other forms.
+- **Read only the unsure handwriting with AI, on request** (8 October 2026; ADR-023 amendment). The
+  offline reader adds a "Possibly crossed out or overwritten" hint (`hw_crossed`); Results offers
+  **Read with AI** for the unsure and possibly crossed-out boxes: a key dialog when AI is not set up,
+  then a paid-request confirmation, then `POST /runs/handwriting` engine `ai-unsure` (only flagged,
+  uncorrected values are replaced, only where AI read text). All AI prompts now ignore struck-through
+  writing. Built by Codex to Claude's spec, reviewed (fix: an empty AI answer keeps the offline value),
+  `tests/test_ai_unsure.py` (4). Mac item CHG-20261008-01.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

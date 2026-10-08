@@ -76,7 +76,7 @@ How many sheets are read at the same time (workers):
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->
 
-CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for the handwriting boxes set to **AI** in the template, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key. A box set to Offline is never sent to AI.
+CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for the handwriting boxes set to **AI** in the template, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key. A box set to Offline is not sent to AI during processing or an ordinary reread. The only exception is the explicit **Read with AI** action for values the offline reader flagged as unsure or crossed out; Results shows the paid-request confirmation first and replaces only those flagged values.
 
 What AI adds:
 
@@ -143,6 +143,8 @@ CRATOR looks for the key in this order and uses the first one it finds:
 | 3 | Windows Credential Manager (a key stored by an older CRATOR version; the panel then offers **Remove stored key**) | - |
 
 The key is used only when handwriting is read with AI (the panel only checks whether one exists). It is handed to the handwriting process and is never shown in the CRATOR window.
+
+The Results screen can ask for the same key in a password dialog when you click **Read with AI** on its unsure-handwriting strip. Saving there uses this setting, then continues to the separate paid-request confirmation; cancelling or closing either dialog sends no request. See [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai).
 
 ### AI requests at once {#settings-gemini-concurrency}
 <!-- keywords: AI requests at once, concurrency, parallel requests, info threads, AI speed -->

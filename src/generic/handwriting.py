@@ -30,6 +30,7 @@ Output (in ``output_dir``)::
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import json
 import multiprocessing
@@ -40,6 +41,7 @@ import threading
 import time
 import unicodedata
 from concurrent.futures import Future, ProcessPoolExecutor, ThreadPoolExecutor, as_completed
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 from urllib.error import HTTPError, URLError
@@ -64,6 +66,7 @@ from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
 GEMINI_MODEL = "gemini-3.1-flash-lite"
 FINAL_FILE = "handwriting.jsonl"
 CHECKPOINT_FILE = "handwriting.checkpoint.jsonl"
+AI_UNSURE_RESULT_FILE = "handwriting.ai-unsure.result.json"
 MAX_ZONE_SIDE = 1400
 LOCAL_MAX_SIDE = 1600  # offline crops: the size the recogniser was validated with
 
@@ -76,6 +79,7 @@ Rules:
 - Return an empty string for a value that is blank or that you cannot read confidently.
 - Preserve digits exactly, including leading zeros and a leading + sign.
 - Ignore printed labels, instructions, box borders and guide lines.
+- If writing is crossed out or overwritten, ignore the struck-through writing and give only the final replacement.
 - List the keys whose values were hard to read in "uncertain_fields".
 """
 # Two or more boxes are sent joined into one picture (see _joined_pictures): an
@@ -191,14 +195,17 @@ class LocalZoneReader:
             future.set_exception(exc)
         return future
 
-    def values(self, results: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], List[str]]:
+    def values(self, results: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, str], List[str], List[str]]:
         values: Dict[str, str] = {}
         uncertain: List[str] = []
+        crossed: List[str] = []
         for (name, _, _), result in zip(self.targets, results):
             values[name] = _clean(result.get("text"))
             if result.get("low"):
                 uncertain.append(name)
-        return values, uncertain
+            if result.get("crossed"):
+                crossed.append(name)
+        return values, uncertain, crossed
 
     def close(self) -> None:
         if self._pool is not None:
@@ -481,7 +488,8 @@ def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
         values = {column: value for column, value in (row.get("values") or {}).items() if column not in planned}
         if values:
             uncertain = [column for column in row.get("uncertain") or [] if column in values]
-            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain}
+            crossed = [column for column in row.get("crossed") or [] if column in values]
+            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {})}
         else:
             carried.pop(_path_key(row["path"]), None)
     return carried
@@ -746,6 +754,135 @@ class _Aligner:
         return image, page_to_original
 
 
+def _run_ai_unsure_extraction(
+    input_dir: Path,
+    output_dir: Path,
+    template_path: Path,
+    document: Dict[str, Any],
+    info_threads: int,
+    resource_config: Optional[Path],
+    extractor: Optional[GeminiZoneExtractor],
+    record_path: Optional[Path],
+) -> Dict[str, Any]:
+    """Explicitly ask AI about only the currently flagged offline values.
+
+    Every selected sheet is one request containing all of that sheet's
+    handwriting boxes.  Only its flagged, uncorrected columns are copied from
+    the answer; all confident readings and reviewer corrections remain layers
+    above or beside this pass.
+    """
+    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.runstore import load_run
+
+    final_path = output_dir / FINAL_FILE
+    rows = read_rows(final_path)
+    zones = ai_unsure_zones(document.get("crator"))
+    columns = planned_columns(zones)
+    _summary, current_sheets = load_run(output_dir.parent)
+    flagged_by_path = {
+        _path_key(sheet.get("path")): {
+            item.get("col")
+            for item in sheet.get("issues") or []
+            if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in columns
+        }
+        for sheet in current_sheets
+    }
+    selected: List[Tuple[Dict[str, Any], List[str]]] = []
+    for row in rows:
+        replace = sorted(flagged_by_path.get(_path_key(row.get("path")), set()))
+        if replace and not str(row.get("error") or "").strip():
+            selected.append((row, replace))
+
+    result_path = output_dir / AI_UNSURE_RESULT_FILE
+    total = len(selected)
+    if not zones or not total:
+        result = {"sheetsRead": 0, "boxesReplaced": 0, "failed": 0, "when": datetime.now(timezone.utc).isoformat()}
+        result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        emit("CRATOR_CONTACT_PROGRESS processed=0 total=0 failed=0 status=complete")
+        return result
+    if extractor is None:
+        extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
+
+    snapshot_dir = output_dir / "handwriting_template"
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    for item in template_path.parent.iterdir():
+        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+            (snapshot_dir / item.name).write_bytes(item.read_bytes())
+    snapshot_path = snapshot_dir / "template.json"
+    snapshot_path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
+    recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
+    workers = clamp_at_once(info_threads)
+    align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
+    lock = threading.Lock()
+    counters = {"processed": 0, "failed": 0, "sheets": 0, "boxes": 0}
+    updates: Dict[str, Dict[str, Any]] = {}
+
+    emit("CRATOR_STAGE status=extracting_contact_info message=Reading unsure handwriting with AI")
+    emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
+
+    def prepare(path: Path) -> List[np.ndarray]:
+        saved = recorded.get(_path_key(path))
+        if saved is not None and saved[0] == scan_fingerprint(path):
+            image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+            if image is None:
+                raise HandwritingError("Image could not be opened")
+            return aligner.zone_crops(image, saved[1], zones)
+        return aligner.crops(path, zones)
+
+    def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int]:
+        base, replace = item
+        row = copy.deepcopy(base)
+        try:
+            crops = align_pool.submit(prepare, Path(str(base["path"]))).result()
+            values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
+            # Only a box AI actually read is replaced; an empty answer keeps the offline
+            # reading and its flag (nothing is lost).
+            replaced = [column for column in replace if str(values.get(column) or "").strip()]
+            for column in replaced:
+                row.setdefault("values", {})[column] = values[column]
+            old_uncertain = [column for column in row.get("uncertain") or [] if column not in replaced]
+            row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
+            row["crossed"] = [column for column in row.get("crossed") or [] if column not in replaced]
+            return row, True, len(replaced)
+        except Exception:
+            return row, False, 0
+
+    try:
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-ai-unsure") as executor:
+            futures = {executor.submit(work, item): item for item in selected}
+            for future in as_completed(futures):
+                row, ok, replaced = future.result()
+                with lock:
+                    updates[_path_key(row["path"])] = row
+                    counters["processed"] += 1
+                    if ok:
+                        counters["sheets"] += 1
+                        counters["boxes"] += replaced
+                    else:
+                        counters["failed"] += 1
+                    emit(
+                        f"CRATOR_CONTACT_PROGRESS processed={counters['processed']} total={total} "
+                        f"failed={counters['failed']} status={'success' if ok else 'error'}"
+                    )
+    finally:
+        align_pool.shutdown(wait=True, cancel_futures=True)
+
+    merged = [updates.get(_path_key(row["path"]), row) for row in rows]
+    temp = final_path.with_suffix(".jsonl.tmp")
+    with temp.open("w", encoding="utf-8", newline="\n") as handle:
+        for row in merged:
+            handle.write(json.dumps(row, ensure_ascii=False) + "\n")
+    os.replace(temp, final_path)
+    result = {
+        "sheetsRead": counters["sheets"], "boxesReplaced": counters["boxes"],
+        "failed": counters["failed"], "when": datetime.now(timezone.utc).isoformat(),
+    }
+    result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+    emit("CRATOR_STAGE status=complete message=Unsure handwriting AI reading finished")
+    return result
+
+
 def run_handwriting_extraction(
     input_dir: Path,
     output_dir: Path,
@@ -779,6 +916,11 @@ def run_handwriting_extraction(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     document = compile_template(load_template_document(template_path))
+    if engine == "ai-unsure":
+        return _run_ai_unsure_extraction(
+            input_dir, output_dir, template_path, document, info_threads,
+            resource_config, extractor, record_path,
+        )
     from src.generic.handwriting_plan import plan_zones
 
     zones, offline, skipped = plan_zones(document.get("crator"), engine)
@@ -875,7 +1017,7 @@ def run_handwriting_extraction(
             relative = str(path.relative_to(input_dir)).replace("\\", "/")
         except ValueError:
             relative = path.name
-        row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "error": ""}
+        row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "crossed": [], "error": ""}
         errors: List[str] = []
         try:
             matrix = staged.take(path) if staged is not None else None
@@ -896,9 +1038,10 @@ def run_handwriting_extraction(
                     errors.append(str(exc))
             if local_future is not None:
                 try:
-                    values, uncertain = local_reader.values(local_future.result())  # type: ignore[union-attr]
+                    values, uncertain, crossed = local_reader.values(local_future.result())  # type: ignore[union-attr]
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
+                    row["crossed"].extend(crossed)
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
         except HandwritingError as exc:
@@ -911,6 +1054,7 @@ def run_handwriting_extraction(
             for column, value in keep["values"].items():
                 row["values"].setdefault(column, value)
             row["uncertain"].extend(column for column in keep["uncertain"] if column not in row["uncertain"])
+            row["crossed"].extend(column for column in keep.get("crossed", []) if column not in row["crossed"])
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]

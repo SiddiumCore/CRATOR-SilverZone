@@ -76,7 +76,7 @@ _OPTIONS = [
     (("--resourceConfig",), dict(dest="resource_config", default=None, help="Reading settings (config.json) used when the template folder has none.")),
     (("--generic",), dict(dest="generic", action="store_true", help="Accepted for compatibility; every template is read by the generic runner.")),
     (("--handwritingOnly",), dict(dest="handwriting_only", action="store_true", help="Read only the template's handwriting boxes (AI and offline).")),
-    (("--hwEngine",), dict(dest="hw_engine", default="template", choices=("template", "local"), help="With --handwritingOnly: template (each box's own reader, default) or local (everything offline, no AI).")),
+    (("--hwEngine",), dict(dest="hw_engine", default="template", choices=("template", "local", "ai-unsure"), help="With --handwritingOnly: template (each box's own reader, default), local (everything offline), or the explicit Results-only ai-unsure pass.")),
     (("--hwStage",), dict(dest="hw_stage", default=None, help="Also leave how each sheet was straightened in this folder for the handwriting reader of the same run (--hwCropsFrom).")),
     (("--hwCropsFrom",), dict(dest="hw_crops_from", default=None, help="With --handwritingOnly: use the straightening the bubble reading of the same run left here (--hwStage).")),
     (("--hwRecord",), dict(dest="hw_record", default=None, help="With --handwritingOnly, reading a processed batch again: its run record (sheets.jsonl), whose straightening is reused for every unchanged scan.")),
