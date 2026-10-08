@@ -126,6 +126,31 @@ def bounded_labeled_log_lines(
 
 def create_app() -> FastAPI:
 	app = FastAPI(title="CRATOR Local Agent", version=APP_VERSION)
+	from src.build_info import licensing_enforced
+	from agent.licence import build_licence_router, licence_error
+	from src.licensing.client import LicenceError
+
+	app.state.licence_manager = None
+	licence_manager_lock = threading.Lock()
+
+	def licence_manager():
+		with licence_manager_lock:
+			if app.state.licence_manager is None:
+				from src.licensing.manager import LicenceManager
+
+				app.state.licence_manager = LicenceManager()
+			return app.state.licence_manager
+
+	if licensing_enforced():
+		licence_manager().start()
+	app.add_exception_handler(LicenceError, licence_error)
+	app.include_router(build_licence_router(licence_manager))
+
+	def close_licence_manager():
+		if app.state.licence_manager is not None:
+			app.state.licence_manager.close()
+
+	app.router.add_event_handler("shutdown", close_licence_manager)
 
 	@app.exception_handler(TemplateLocked)
 	async def protected_template_error(request: Request, exc: TemplateLocked):
@@ -2024,6 +2049,9 @@ public static class ModernFolderPicker
 		handwritingEngine: Optional[str] = Form(default=None),
 		newFolderPerRun: bool = Form(default=False),
 	):
+		from agent.licence import require_scan
+
+		require_scan(request)
 		info = session_store.get(session_id)
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")

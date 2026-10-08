@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowClockwise, FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
 import { getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
+import { LicenceSettings } from "../components/Licence";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
@@ -128,6 +129,8 @@ export function SettingsPage() {
 						<p className="lede">Preferences are stored on this computer.</p>
 					</div>
 				</div>
+
+				<LicenceSettings />
 
 				<Panel title="Appearance" actions={<DefaultsButton onClick={restoreAppearance} isDefault={theme === defaultTheme} what="the appearance settings" />}>
 					<Segmented

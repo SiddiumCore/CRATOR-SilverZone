@@ -1019,6 +1019,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         handwriting.jsonl is only replaced when the job finishes, and a sheet
         whose new reading failed keeps the values it had (``kept`` in the result).
         """
+        from agent.licence import require_scan
+
+        require_scan(request)
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         again = body.get("again", False)

@@ -18,7 +18,7 @@ import {
 	Warning,
 } from "@phosphor-icons/react";
 import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type HandwritingRecord, type Status, type SystemCapabilities } from "../api/agent";
-import { errorMessage } from "../api/http";
+import { errorMessage, isLicenceBlocked } from "../api/http";
 import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
@@ -272,7 +272,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			});
 			setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 		} catch (error) {
-			setStartError(errorMessage(error, "Processing could not start."));
+			if (!isLicenceBlocked(error)) setStartError(errorMessage(error, "Processing could not start."));
 		} finally {
 			setStarting(false);
 		}

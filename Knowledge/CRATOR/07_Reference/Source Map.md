@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-07
+last_verified: 2026-10-09
 tags: [crator, reference/source]
 ---
 
@@ -13,6 +13,7 @@ tags: [crator, reference/source]
 | Version/identity | `agent/version.py` |
 | Agent/API/orchestration | `agent/app.py` (run lifecycle, sessions, updater, Gemini settings, `/system/paths`, `terminate_child`/`terminate_tree`), `agent/run_server.py`, `agent/session_store.py`, `agent/jobs.py` (background jobs, process-tree cancel), `agent/registry.py` (run registry) |
 | Generic API routers | `agent/api.py` (templates, calibration, runs, bulk edits, export selected, handwriting, jobs, folder picker), `agent/api_drawer.py`, `agent/api_eval.py` (+ `agent/eval_worker.py`), `agent/api_design.py` (designer + print) |
+| Licence client and gates | `src/licensing/` (config, public keys, envelope, key format, fingerprint, store, clock, client, manager, messages), `agent/licence.py` (`/api/licence` and scan helper), `main.py` (runner exit 23); `web/src/components/Licence.tsx`, `api/licence.ts`, `lib/licenceKey.ts`, Guide `14-licence.md` |
 | Updater | `agent/updater.py` |
 | CPU budget | `agent/cpu_budget.py` |
 | Generic engine | `src/generic/runner.py` (hybrid runner), `fields.py` (template model), `library.py`, `assemble.py` (values/issues), `runstore.py` (run record), `export.py`, `review.py` (test on samples, overlays), `calibrate.py`, `geometry.py`, `thumbnails.py` |
@@ -26,7 +27,7 @@ tags: [crator, reference/source]
 | Platform/IO helpers | `src/utils/cv_unicode.py` (unicode-safe imread/imwrite), `src/utils/pdfium_lock.py`, `src/utils/macos_metadata.py` |
 | Templates | `templates/library/<id>/` (built-ins), `templates/main/` (legacy) |
 | React UI | `web/src/App.tsx` (shell, sidebar, lazy Guide route, F1), `web/src/pages/*`, `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/components/*` (incl. `ResultsBulk.tsx`, `ZoomableImage.tsx`, `ImageLightbox.tsx`, `defaults.ts`), `web/src/ui/` (kit: `index.tsx`, `TooltipLayer.tsx`, `workspace.tsx`), `web/src/api/*`, `web/src/lib/*` (incl. `saveQueue.ts`, `fieldOptions.ts`, `leaveGuard.ts`), `web/src/styles/*` |
-| In-app Guide | `web/src/guide/GuidePage.tsx` (page, search box, print), `GuideLink.tsx` (main-bundle helpers: `guideHref`, `guideOpensInNewTab`, `guideChapterFor`, "?" link), `content.ts` (bundles chapters and screenshots), `parse.ts` (Markdown subset), `markdown.tsx` (renderer), `search.ts`, `checks.ts` (dev-only content check), `content/NN-<id>.md` (14 chapters), `shots/*.webp` (65 screenshots); styles `web/src/styles/guide.css`. Authoring: [[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]] |
+| In-app Guide | `web/src/guide/GuidePage.tsx` (page, search box, print), `GuideLink.tsx` (main-bundle helpers: `guideHref`, `guideOpensInNewTab`, `guideChapterFor`, "?" link), `content.ts` (bundles chapters and screenshots), `parse.ts` (Markdown subset), `markdown.tsx` (renderer), `search.ts`, `checks.ts` (dev-only content check), `content/NN-<id>.md` (15 chapters), `shots/*.webp` (65 screenshots); styles `web/src/styles/guide.css`. Authoring: [[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]] |
 | Guide tooling | `tools/guide/` (synthetic demo generator, screenshot capture scripts, WebP conversion, offline content check) |
 | Test fixtures | `tests/fixtures/ebsr/` (blurred EBSR sheets for the drawer vision tests) |
 | Built local/Pages UI | `web/dist/`, `docs/` |

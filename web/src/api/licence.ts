@@ -1,0 +1,34 @@
+import { getJson, sendJson, BASE, parseError } from "./http";
+
+export type LicenceStatus = {
+	state: "dev" | "checking" | "unlicensed" | "demo" | "licensed" | "readonly";
+	reason: string | null;
+	enforced: boolean;
+	type: "demo" | "paid" | null;
+	licensee: string | null;
+	keyHint: string | null;
+	seats: number | null;
+	pcsUsed: number | null;
+	movesLeft: number | null;
+	offline: boolean;
+	leaseExpires: number | null;
+	renewDue: number | null;
+	validUntil: number | null;
+	updatesUntil: number | null;
+	demo: { endsAt: number; scansLeft: number; vm: boolean } | null;
+	features: Record<string, boolean>;
+	installId: string | null;
+	checkedAt: number;
+	siteBase: string | null;
+};
+export type OfflineRequest = { available: boolean; url: string | null };
+export const getLicence = () => getJson<LicenceStatus>("/api/licence");
+export const activateLicence = (key: string, move = false) => sendJson<LicenceStatus>("/api/licence/activate", { key, move });
+export const deactivateLicence = () => sendJson<LicenceStatus>("/api/licence/deactivate", {});
+export const refreshLicence = () => sendJson<LicenceStatus>("/api/licence/refresh", {});
+export const offlineRequest = () => getJson<OfflineRequest>("/api/licence/offline-request");
+export async function loadLicenceFile(file: File) {
+	const response = await fetch(`${BASE}/api/licence/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: file });
+	if (!response.ok) throw await parseError(response, "The licence file could not be loaded. Try again.");
+	return response.json() as Promise<LicenceStatus>;
+}

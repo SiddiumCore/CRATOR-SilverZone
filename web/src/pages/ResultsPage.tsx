@@ -24,7 +24,7 @@ import {
 	X,
 	XCircle,
 } from "@phosphor-icons/react";
-import { errorMessage } from "../api/http";
+import { errorMessage, isLicenceBlocked } from "../api/http";
 import { saveGeminiApiKey } from "../api/agent";
 import {
 	bulkEditSheets,
@@ -1124,6 +1124,7 @@ function ReviewView({
 		try {
 			job = await startRunHandwriting(dir, prefs.infoThreads, prefs.formats, again, engine);
 		} catch (error) {
+			if (isLicenceBlocked(error)) return;
 			// Already running (started from another window): follow that reading instead.
 			const running = await runHandwritingJob(dir).then((answer) => answer.job, () => null);
 			if (running && (running.state === "running" || running.state === "queued")) void followHandwriting(running);

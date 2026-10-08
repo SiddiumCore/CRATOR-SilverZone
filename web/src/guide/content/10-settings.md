@@ -209,3 +209,9 @@ Your choices on Settings and on the Process screen (theme, template, scans and r
 | The AI key is not taken, or reading with AI fails | See [When the key does not work](guide:settings-ai-key-problems). |
 | Settings went back to the defaults | You are using another browser, a private window, or the browser's site data was cleared. Set them again. |
 | **Custom** cannot go higher | The maximum depends on the number of logical processors of this computer. |
+
+## Licence {#settings-licence}
+
+The **Licence** section shows activation, dates and PC allowance. Development
+builds show only **Development build**. For activation, moving a key, offline
+files and read-only mode, see [Activate CRATOR](guide:licence).

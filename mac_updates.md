@@ -541,3 +541,27 @@ process handling and verification.
 - Risks and rollback:
 - Completion evidence:
 ```
+
+## CHG-20261009-01 ? Shared licence client and activation screens
+
+- Status: Pending Mac verification
+- Source commits: uncommitted phase-2 work on `launch` (9 October 2026).
+- Windows/shared change: `src/licensing/` native identifiers, signed permissions,
+  clock and store; `agent/licence.py` and three scanning gates; runner exit 23;
+  React activation/settings/offline code and Guide chapter 14. Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]].
+- Mac files likely affected: packaging must include `cryptography` and the shared
+  package; no new Mac dependency or source change is needed for the parsers.
+- Mac commands and tests: `pytest -q tests/test_licence_primitives.py
+  tests/test_licence_manager.py tests/test_licence_runner.py`; verify real `ioreg
+  -rd1 -c IOPlatformExpertDevice` and `diskutil info /` output against the parsers
+  (never log raw identifiers); verify UUID/serial/volume parts stable after restart.
+- Check Keychain save/retrieve, cancellation/locked Keychain, different login user,
+  and atomic storage under `~/Library/Application Support/CRATOR/UserData/licence`;
+  check `CRATOR_USER_DATA` and runner inheritance, app/runner sharing the install id.
+- Expected results: source development mode unchanged; enforced activation and
+  offline file loading work, wrong-PC/expired/clock checks refuse scanning; no
+  online key appears in state JSON or the runner command; self-test works.
+- Risks and rollback: native Mac hardware and Keychain cannot be verified on
+  Windows. The parser tests use captured-output shapes with synthetic identifiers.
+- Completion evidence:

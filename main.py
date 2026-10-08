@@ -115,7 +115,24 @@ def parse_args(argv=None):
     return args
 
 
+LICENCE_REFUSED_EXIT = 23
+
+
 def entry_point_for_args(args):
+    from src.build_info import licensing_enforced
+
+    if licensing_enforced():
+        from src.licensing.manager import LicenceManager
+        from src.licensing.messages import message
+
+        manager = LicenceManager()
+        manager.load_local()  # Local only, before any sheet or template is read.
+        allowed, reason = manager.can_scan()
+        if allowed and args.get("contact_info_only") and manager.status()["type"] != "paid":
+            allowed, reason = False, "not_allowed"
+        if not allowed:
+            print("CRATOR: " + message(reason or "unlicensed"), file=sys.stderr)
+            raise SystemExit(LICENCE_REFUSED_EXIT)
     try:
         _run_for_args(args)
     finally:

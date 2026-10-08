@@ -33,4 +33,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023 — Offline-first handwriting, AI optional]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024 — CRATOR's own sheet engine]]
 
+- [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025 ? Licensing and demo]]
+
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
