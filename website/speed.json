@@ -1,0 +1,64 @@
+{
+  "cpu": {
+    "Name": "Intel(R) Core(TM) i7-14700K",
+    "NumberOfCores": 20,
+    "NumberOfLogicalProcessors": 28
+  },
+  "workers": 18,
+  "rounds": [
+    {
+      "sheets": 300,
+      "workers": {
+        "processes": 9,
+        "threadsPerProcess": 2
+      },
+      "reading": 7108.5,
+      "seconds": 2.532,
+      "whole": 5809.893881393048,
+      "wholeSeconds": 3.0981632999610156,
+      "counts": {
+        "total": 300,
+        "ok": 0,
+        "review": 300,
+        "error": 0
+      }
+    },
+    {
+      "sheets": 300,
+      "workers": {
+        "processes": 9,
+        "threadsPerProcess": 2
+      },
+      "reading": 8059.9,
+      "seconds": 2.233,
+      "whole": 6794.570941480413,
+      "wholeSeconds": 2.6491739000193775,
+      "counts": {
+        "total": 300,
+        "ok": 0,
+        "review": 300,
+        "error": 0
+      }
+    },
+    {
+      "sheets": 300,
+      "workers": {
+        "processes": 9,
+        "threadsPerProcess": 2
+      },
+      "reading": 8003.1,
+      "seconds": 2.249,
+      "whole": 6776.785158945938,
+      "wholeSeconds": 2.65612669987604,
+      "counts": {
+        "total": 300,
+        "ok": 0,
+        "review": 300,
+        "error": 0
+      }
+    }
+  ],
+  "readingMedian": 8003.1,
+  "wholeMedian": 6776.785158945938,
+  "published": 6776
+}
