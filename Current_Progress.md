@@ -333,7 +333,7 @@ Challenges, Generic UI and Output Challenges.
   worse (86.3 -> 80.8 %). Owner's rule "better everywhere or revert": the shipped models stay. The
   cause is the training images (low-resolution thumbnails of one form); the next step is the original
   full-resolution scans of the same sheets (labels already prepared) plus other forms.
-- **Read only the unsure handwriting with AI, on request** (8 October 2026; ADR-023 amendment). The
+- **Read only the unsure handwriting with AI, on request** (8 October 2026, `5c547c3`; UI build `b2346d8`; ADR-023 amendment). The
   offline reader adds a "Possibly crossed out or overwritten" hint (`hw_crossed`); Results offers
   **Read with AI** for the unsure and possibly crossed-out boxes: a key dialog when AI is not set up,
   then a paid-request confirmation, then `POST /runs/handwriting` engine `ai-unsure` (only flagged,

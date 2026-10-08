@@ -504,7 +504,7 @@ process handling and verification.
 ## CHG-20261008-01 — Read only the unsure handwriting with AI; "possibly crossed out" hint
 
 - Status: Pending Mac verification
-- Source commits: see `Current_Progress.md` (8 October 2026).
+- Source commits: `5c547c3` (source), `b2346d8` (UI build), 8 October 2026.
 - Windows/shared change: `src/generic/handwriting_local.py` (crossed-out hint, `crossed` per value),
   `src/generic/handwriting.py` (prompt: ignore struck-through writing; `_run_ai_unsure_extraction`,
   `AI_UNSURE_RESULT_FILE`), `src/generic/handwriting_plan.py` (`ai-unsure` worker engine, `ai_unsure_zones`),
