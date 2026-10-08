@@ -14,11 +14,12 @@ details never ship in template images). Run from the repository root:
 
 from __future__ import annotations
 
-import json
 import shutil
 from pathlib import Path
 
 import cv2
+
+from src.engine.template_documents import write_template
 
 ROOT = Path(__file__).resolve().parents[2]
 TARGET = ROOT / "templates" / "library" / "silverzone-olympiad"
@@ -153,7 +154,7 @@ def main() -> None:
     TARGET.mkdir(parents=True, exist_ok=True)
     document = compile_template(build_document())
     document["crator"]["id"] = TARGET.name
-    (TARGET / "template.json").write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_template(TARGET, document)
     shutil.copyfile(ROOT / "templates" / "main" / "omr_marker.jpg", TARGET / "omr_marker.jpg")
     reference = build_reference(document)
     cv2.imwrite(str(TARGET / "reference.jpg"), reference, [int(cv2.IMWRITE_JPEG_QUALITY), 88])

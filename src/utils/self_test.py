@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import os
 import pkgutil
 import sys
 import tempfile
@@ -26,6 +25,8 @@ import time
 import traceback
 from pathlib import Path
 from typing import Any, Callable, Dict, List
+
+from src.engine.template_documents import template_file, write_template
 
 # Packages whose every module must import in each executable.
 PACKAGES = {
@@ -84,7 +85,7 @@ def _read_drawn_sheet(folder: Path) -> Dict[str, str]:
         "preProcessors": [{"name": "CropOnMarkers", "options": {"relativePath": "omr_marker.jpg", "sheetToMarkerWidthRatio": 17}}],
         "fieldBlocks": {"Q": {"fieldType": "QTYPE_MCQ4", "origin": [100, 100], "bubblesGap": 40, "labelsGap": 40, "fieldLabels": ["q1..3"]}},
     }
-    (folder / "template.json").write_text(json.dumps(document), encoding="utf-8")
+    template_path = write_template(folder, document, indent=None, ensure_ascii=True)
     sheet = np.full((1300, 1000), 255, np.uint8)
     size = 59  # 1000 / 17: the marker's width on this sheet
     for x, y in ((40, 40), (1000 - 40 - size, 40), (40, 1300 - 40 - size), (1000 - 40 - size, 1300 - 40 - size)):
@@ -92,7 +93,7 @@ def _read_drawn_sheet(folder: Path) -> Dict[str, str]:
     # Marker centres (69.5, 69.5) .. (930.5, 1230.5) become the page corners; q1 option B
     # (template centre 150, 110) lands at 69.5 + 150 / 600 * 861, 69.5 + 110 / 800 * 1161.
     cv2.circle(sheet, (285, 229), 12, 0, -1)
-    template = SheetTemplate(folder / "template.json", default_settings())
+    template = SheetTemplate(template_path, default_settings())
     straightened = template.straighten(sheet, "self-test sheet")
     if straightened is None:
         raise RuntimeError("the drawn sheet's markers were not found")
@@ -112,8 +113,12 @@ def check_processors(kind: str) -> str:
         answers = _read_drawn_sheet(Path(folder))
     if answers != {"q1": "B", "q2": "", "q3": ""}:
         raise RuntimeError(f"the drawn sheet was read as {answers}")
-    library = Path(getattr(sys, "_MEIPASS", ROOT)) / "templates" / "library" / "silverzone-olympiad" / "template.json"
-    if library.is_file():
+    library = Path(getattr(sys, "_MEIPASS", ROOT)) / "templates" / "library" / "silverzone-olympiad"
+    try:
+        library = template_file(library)
+    except FileNotFoundError:
+        library = None
+    if library is not None:
         from src.generic.runner import snapshot_template
 
         with tempfile.TemporaryDirectory(prefix="crator_selftest_") as folder:

@@ -17,6 +17,7 @@ files. If the process pool cannot start, the run falls back to threads.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import multiprocessing
@@ -32,6 +33,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import cv2
 import numpy as np
 
+from src.engine.template_documents import (
+    LOCKED_NAME, PLAIN_NAME, TemplateCodec, read_template, register_codec, registered_codec, template_file, write_template,
+)
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, output_columns
@@ -99,8 +103,31 @@ def scan_fingerprint(path: object) -> str:
 
 
 def load_template_document(template_path: Path) -> Dict[str, Any]:
-    with Path(template_path).open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    return read_template(template_path)
+
+
+_HASH_LOCAL = threading.local()
+
+
+def image_sha256(path: Path) -> str:
+    """Hash scan bytes separately from decoding, including readable error sheets."""
+    digest = hashlib.sha256()
+    buffer = getattr(_HASH_LOCAL, "buffer", None)
+    if buffer is None:
+        # Reuse one chunk per sheet-reading thread; allocating a megabyte twice
+        # for every small scan costs more than hashing its content.
+        buffer = memoryview(bytearray(1024 * 1024))
+        _HASH_LOCAL.buffer = buffer
+    try:
+        with path.open("rb", buffering=0) as handle:
+            while True:
+                size = handle.readinto(buffer)
+                if not size:
+                    break
+                digest.update(buffer[:size])
+    except OSError:
+        return ""
+    return digest.hexdigest()
 
 
 def processing_dimensions(document: Dict[str, Any]) -> Optional[List[int]]:
@@ -147,16 +174,14 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
 
 def snapshot_template(template_path: Path, destination: Path) -> Path:
     """Copy the compiled template and its sibling assets into the run record."""
-    template_path = Path(template_path).resolve()
+    template_path = template_file(template_path).resolve()
     source_dir = template_path.parent
     document = compile_template(load_template_document(template_path))
     destination.mkdir(parents=True, exist_ok=True)
     for item in source_dir.iterdir():
-        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
             shutil.copy2(item, destination / item.name)
-    snapshot = destination / "template.json"
-    snapshot.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
-    return snapshot
+    return write_template(destination, document, protect=True if template_path.name == LOCKED_NAME else None)
 
 
 # ---------------------------------------------------------------------------
@@ -302,14 +327,19 @@ class SheetProcessor:
             relative = str(path.relative_to(self.input_dir))
         except ValueError:
             relative = path.name
+        prepared = getattr(self._local, "image_hash", None)
+        scan = scan_fingerprint(path) if prepared is not None else ""
+        digest = prepared[0] if prepared is not None and scan == prepared[1] else image_sha256(path)
+        if prepared is None or scan != prepared[1]:
+            scan = scan_fingerprint(path)
         record = {
             "i": index,
             "file": path.name,
             "rel": relative.replace("\\", "/"),
             "path": str(path),
             "folder": path.parent.name,
+            "sha256": digest,
         }
-        scan = scan_fingerprint(path)
         if scan:  # the scan as it was read: a later reading reuses M only while it is unchanged
             record["scan"] = scan
         record.update(fields)
@@ -330,7 +360,8 @@ class SheetProcessor:
         except Exception:
             pass
 
-    def process(self, index: int, path: Path) -> Dict[str, Any]:
+    def process(self, index: int, path: Path, *, image_hash: Optional[Tuple[str, str]] = None) -> Dict[str, Any]:
+        self._local.image_hash = image_hash
         try:
             return self._process(index, Path(path))
         except Exception as exc:  # one bad file must never stop the batch
@@ -447,10 +478,11 @@ _WORKER_PROCESSOR: Optional[SheetProcessor] = None
 _WORKER_POOL: Optional[ThreadPoolExecutor] = None
 
 
-def _worker_init(processor_args: Tuple[Any, ...], threads: int) -> None:
+def _worker_init(processor_args: Tuple[Any, ...], threads: int, codec: Optional[TemplateCodec] = None) -> None:
     global _WORKER_PROCESSOR, _WORKER_POOL
     from src.utils.power import keep_full_speed
 
+    register_codec(codec)
     keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
         cv2.setNumThreads(1)
@@ -462,7 +494,46 @@ def _worker_init(processor_args: Tuple[Any, ...], threads: int) -> None:
 
 def _worker_chunk(chunk: List[Tuple[int, str]]) -> List[Dict[str, Any]]:
     assert _WORKER_PROCESSOR is not None and _WORKER_POOL is not None
-    return list(_WORKER_POOL.map(lambda item: _WORKER_PROCESSOR.process(item[0], Path(item[1])), chunk))
+    prepared = [(index, Path(path), _prepare_image_hash(Path(path))) for index, path in chunk]
+    return list(_WORKER_POOL.map(lambda item: _WORKER_PROCESSOR.process(item[0], item[1], image_hash=item[2]), prepared))
+
+
+def _prepare_image_hash(path: Path) -> Tuple[str, str]:
+    """Hash before threaded decoding, avoiding GIL contention with the OMR work."""
+    return image_sha256(path), scan_fingerprint(path)
+
+
+class _ImageHashAhead:
+    """Prepare hashes in input order; readers take ready hashes without waiting."""
+
+    def __init__(self, sheets: List[Path]) -> None:
+        self._hashes: Dict[int, Tuple[str, str]] = {}
+        self._lock = threading.Lock()
+        self._stopped = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(sheets,), name="crator-hash", daemon=True)
+        self._thread.start()
+
+    def _run(self, sheets: List[Path]) -> None:
+        for index, path in enumerate(sheets):
+            if self._stopped.is_set():
+                break
+            try:
+                prepared = _prepare_image_hash(path)
+            except Exception:  # prefetch is optional; the reader can hash this file itself
+                continue
+            with self._lock:
+                if self._stopped.is_set():
+                    break
+                self._hashes[index] = prepared
+
+    def take(self, index: int) -> Optional[Tuple[str, str]]:
+        with self._lock:
+            return self._hashes.pop(index, None)
+
+    def stop(self) -> None:
+        self._stopped.set()
+        self._thread.join()
+        self._hashes.clear()
 
 
 def plan_parallelism(workers: int, total: int, override: Optional[str] = None) -> Tuple[int, int]:
@@ -507,7 +578,7 @@ class GenericRun:
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
         self.input_dir = Path(input_dir).resolve()
         self.output_dir = Path(output_dir).resolve()
-        self.template_source = Path(template_path).resolve()
+        self.template_source = template_file(template_path).resolve()
         self.num_threads = max(1, int(num_threads or 1))
         self.resource_config = Path(resource_config) if resource_config else None
         self.read_zones = read_zones
@@ -556,25 +627,36 @@ class GenericRun:
         results: List[Optional[Dict[str, Any]]] = [None] * total
         processed = 0
         last_emit = 0.0
-        if threads <= 1:
-            for index, path in enumerate(sheets):
-                results[index] = processor.process(index, path)
-                processed += 1
-                now = time.perf_counter()
-                if now - last_emit >= 0.2 or processed == total:
-                    last_emit = now
-                    self._emit_progress(processed, total, results[index])
-        else:
-            with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
-                futures = {executor.submit(processor.process, index, path): index for index, path in enumerate(sheets)}
-                for future in as_completed(futures):
-                    index = futures[future]
-                    results[index] = future.result()
+        hashes = _ImageHashAhead(sheets)
+
+        def read(index: int, path: Path) -> Dict[str, Any]:
+            return processor.process(index, path, image_hash=hashes.take(index))
+
+        try:
+            if threads <= 1:
+                for index, path in enumerate(sheets):
+                    results[index] = read(index, path)
                     processed += 1
                     now = time.perf_counter()
                     if now - last_emit >= 0.2 or processed == total:
                         last_emit = now
                         self._emit_progress(processed, total, results[index])
+            else:
+                with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
+                    try:
+                        futures = {executor.submit(read, index, path): index for index, path in enumerate(sheets)}
+                        for future in as_completed(futures):
+                            index = futures[future]
+                            results[index] = future.result()
+                            processed += 1
+                            now = time.perf_counter()
+                            if now - last_emit >= 0.2 or processed == total:
+                                last_emit = now
+                                self._emit_progress(processed, total, results[index])
+                    finally:  # also stop prefetch before the readers drain on cancellation
+                        hashes._stopped.set()
+        finally:
+            hashes.stop()
         return [record for record in results if record is not None]
 
     def _run_processes(self, processor: SheetProcessor, sheets: List[Path], processes: int, threads: int) -> List[Dict[str, Any]]:
@@ -585,7 +667,7 @@ class GenericRun:
         processed = 0
         last_emit = 0.0
         context = multiprocessing.get_context("spawn")
-        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads)) as pool:
+        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads, registered_codec())) as pool:
             for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
                 for record in chunk_result:
                     results[record["i"]] = record

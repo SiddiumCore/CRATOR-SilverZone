@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import issue, sheet_status
 
 RUN_DIR_NAME = ".crator"
@@ -130,8 +131,7 @@ def _write_json_atomic(path: Path, payload: Any) -> None:
 
 
 def load_template_meta(output_dir: Path) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
-    path = run_dir(output_dir) / "template" / "template.json"
-    document = json.loads(path.read_text(encoding="utf-8"))
+    document = read_template(run_dir(output_dir) / "template")
     return document, document.get("crator")
 
 
@@ -143,7 +143,7 @@ def identity_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
     return role_columns(meta, "identity")
 
 
-_BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/template.json")
+_BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/" + PLAIN_NAME, "template/" + LOCKED_NAME)
 _BASE_CACHE: Dict[str, Tuple[Any, ...]] = {}
 _BASE_LOCK = threading.Lock()
 _BASE_CACHE_SIZE = 3

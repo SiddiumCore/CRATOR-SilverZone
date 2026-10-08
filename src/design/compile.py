@@ -26,9 +26,7 @@ Coordinate rules
 from __future__ import annotations
 
 import copy
-import json
 import math
-import os
 import re
 import shutil
 from pathlib import Path
@@ -36,6 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from src.engine.template_documents import write_template
 from src.design.layout import layout_design
 from src.design.model import DesignError, lint, marker_frame, normalize_design, page_size
 
@@ -315,10 +314,7 @@ def write_template_folder(
         document = document_or_design
     else:
         document = compile_design(document_or_design, name=name, description=description)
-    target = folder / "template.json"
-    temp = folder / "template.json.tmp"
-    temp.write_text(json.dumps(document, indent=2, ensure_ascii=True), encoding="utf-8")  # ASCII: engine loader uses the system code page
-    os.replace(temp, target)
+    target = write_template(folder, document, ensure_ascii=True)
     write_marker(folder / MARKER_FILE)
     if asset_dir is not None:
         design = (document.get("crator") or {}).get("design") or {}

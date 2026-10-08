@@ -30,6 +30,7 @@ from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
 from .jobs import JobManager
 from .registry import RunRegistry
 from .session_store import InMemorySessionStore
+from src.engine.template_documents import PLAIN_NAME, TemplateLocked, read_template, read_template_text, template_file, write_template
 from src.generic.fields import TemplateModelError, compile_template
 from src.generic.library import TemplateLibrary
 from src.generic.runstore import has_run as runstore_has_run
@@ -125,6 +126,10 @@ def bounded_labeled_log_lines(
 
 def create_app() -> FastAPI:
 	app = FastAPI(title="CRATOR Local Agent", version=APP_VERSION)
+
+	@app.exception_handler(TemplateLocked)
+	async def protected_template_error(request: Request, exc: TemplateLocked):
+		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 	config = AgentConfig()
 	ensure_directories(config)
@@ -266,8 +271,13 @@ def create_app() -> FastAPI:
 	def resolve_template_path(kind: Optional[str] = None) -> Path:
 		kind_normalized = (kind or "").lower()
 		if kind_normalized in {"default", "no-marker", "nomarker"}:
-			return resource_path("templates", "default", "template.json")
-		return resource_path("templates", "main", "template.json")
+			folder = resource_path("templates", "default")
+		else:
+			folder = resource_path("templates", "main")
+		try:
+			return template_file(folder)
+		except FileNotFoundError:
+			return folder / PLAIN_NAME
 
 	def is_single_template_kind(kind: Optional[str] = None) -> bool:
 		kind_normalized = (kind or "").lower()
@@ -393,12 +403,12 @@ def create_app() -> FastAPI:
 		return "\n".join(lines) + "\n"
 
 	def template_has_field_blocks(template_path: Path) -> bool:
-		data = json.loads(template_path.read_text(encoding="utf-8"))
+		data = read_template(template_path)
 		field_blocks = data.get("fieldBlocks")
 		return isinstance(field_blocks, dict) and len(field_blocks) > 0
 
 	def template_has_contact_region(template_path: Path) -> bool:
-		data = json.loads(template_path.read_text(encoding="utf-8"))
+		data = read_template(template_path)
 		region = (data.get("infoExtraction") or {}).get("region") or {}
 		try:
 			return (
@@ -475,8 +485,7 @@ def create_app() -> FastAPI:
 			tuning_config = config_for_preview()
 			with tempfile.TemporaryDirectory(prefix="crator_template_preview_") as temp_dir_name:
 				temp_dir = Path(temp_dir_name)
-				temp_template = temp_dir / "template.json"
-				temp_template.write_text(content, encoding="utf-8")
+				temp_template = write_template(temp_dir, json.loads(content), serialized=content)
 				copy_if_missing(
 					temp_dir / "omr_marker.jpg",
 					[
@@ -538,7 +547,8 @@ def create_app() -> FastAPI:
 		if tpl.exists() or not is_single_template_kind(kind=kind):
 			return False
 		tpl.parent.mkdir(parents=True, exist_ok=True)
-		tpl.write_text(starter_template_json(kind), encoding="utf-8")
+		content = starter_template_json(kind)
+		write_template(tpl.parent, json.loads(content), serialized=content)
 		if not is_default_template_kind(kind):
 			ensure_marker_for_template(tpl)
 		return True
@@ -1874,6 +1884,8 @@ public static class ModernFolderPicker
 	):
 		tpl = resolve_template_path(kind=kind)
 		created = ensure_editable_template_file(tpl, kind=kind)
+		if created:
+			tpl = resolve_template_path(kind=kind)
 		if not tpl.exists():
 			raise HTTPException(status_code=404, detail=f"Template not found at {tpl}")
 		try:
@@ -1898,7 +1910,7 @@ public static class ModernFolderPicker
 		if not tpl.exists():
 			raise HTTPException(status_code=404, detail=f"Template not found at {tpl}. Create templates/main/template.json and templates/default/template.json for the new single-template workflow.")
 		try:
-			content = tpl.read_text(encoding="utf-8")
+			content = read_template_text(tpl, encoding="utf-8")
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to read template: {e}")
 		return JSONResponse(content={"path": str(tpl), "content": content, "exists": True, "starter": False})
@@ -1921,7 +1933,7 @@ public static class ModernFolderPicker
 					raise HTTPException(status_code=400, detail="Template JSON must be an object.")
 				normalized_content = format_template_json(parsed_content)
 				tpl.parent.mkdir(parents=True, exist_ok=True)
-				tpl.write_text(normalized_content, encoding="utf-8", newline="\n")
+				tpl = write_template(tpl.parent, parsed_content, serialized=normalized_content, newline="\n")
 			except json.JSONDecodeError as e:
 				raise HTTPException(status_code=400, detail=f"Template JSON is invalid: {e}") from None
 			except HTTPException:
@@ -2030,7 +2042,7 @@ public static class ModernFolderPicker
 		try:
 			template_path = template_library.template_path(template_id)
 			template_library.validate_with_engine(template_id)
-			document = compile_template(json.loads(template_path.read_text(encoding="utf-8")))
+			document = compile_template(read_template(template_path))
 		except FileNotFoundError:
 			raise HTTPException(status_code=400, detail=f"Template '{template_id}' was not found. Choose a template first.") from None
 		except TemplateModelError as exc:

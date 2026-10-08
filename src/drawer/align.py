@@ -21,7 +21,6 @@ align_document(image_bgr, mode="markers"|"page"|"none", marker_image=None,
 
 from __future__ import annotations
 
-import json
 import math
 import shutil
 import tempfile
@@ -32,6 +31,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from src.engine.template_documents import write_template
 from src.drawer._imaging import DrawerError, to_bgr, to_gray
 from src.drawer.markers import CORNERS, find_corner_markers, quad_is_plausible
 
@@ -106,7 +106,7 @@ def _run_engine(
             "fieldBlocks": {},
             "preProcessors": pre_processors,
         }
-        (folder / "template.json").write_text(json.dumps(document), encoding="utf-8")
+        template_path = write_template(folder, document, indent=None, ensure_ascii=True)
         if marker_image is not None:
             ok, encoded = cv2.imencode(".jpg", marker_image, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
             if not ok:
@@ -114,7 +114,7 @@ def _run_engine(
             (folder / MARKER_FILE).write_bytes(encoded.tobytes())
         config = _tuning_config(processing)
         with _ENGINE_LOCK:
-            template = SheetTemplate(folder / "template.json", config)
+            template = SheetTemplate(template_path, config)
         straightened = template.straighten(gray, "drawer-upload")
         if straightened is None:
             return None, {}, None

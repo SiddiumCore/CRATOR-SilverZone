@@ -10,6 +10,8 @@ from __future__ import annotations
 import traceback
 from typing import Any, Dict, List, Optional
 
+from src.engine.template_documents import TemplateCodec, register_codec
+
 
 def checked_sheet_workers() -> int:
     """Processes that draw checked sheets: every logical processor but the system's (agent/cpu_budget.py)."""
@@ -19,13 +21,16 @@ def checked_sheet_workers() -> int:
 
 
 def evaluation_worker(output_dir: str, config: Optional[Dict[str, Any]], formats: List[str], report: bool, student_reports: bool, queue, files_dir: Optional[str] = None,
-                      checked_sheets: bool = False, checked_width: Optional[int] = None) -> None:
+                      checked_sheets: bool = False, checked_width: Optional[int] = None,
+                      codec: Optional[TemplateCodec] = None) -> None:
     """Child-process entry: run the evaluation, report progress and the outcome on ``queue``.
 
     ``files_dir`` is the folder for the Excel/CSV/PDF files (None: the run folder).
     ``checked_sheets``: also draw one checked image per student, on all cores.
     """
     try:
+        if codec is not None:
+            register_codec(codec)
         from src.scoring.pipeline import run_evaluation
         from src.utils.power import keep_full_speed
 

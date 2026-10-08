@@ -21,6 +21,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, registered_codec
 from src.generic import runstore
 
 SUMMARY_FILE = "evaluation_summary.json"
@@ -383,7 +384,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                     target=evaluation_worker,
                     args=(str(folder), config, formats, report, student_reports, messages),
                     kwargs={"files_dir": str(files_dir) if files_dir else None,
-                            "checked_sheets": checked_sheets, "checked_width": checked_width},
+                            "checked_sheets": checked_sheets, "checked_width": checked_width,
+                            "codec": registered_codec()},
                     daemon=True,
                     name="crator-grading",
                 )
@@ -686,7 +688,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                 raise _error(400, f"The width must be a whole number between {WIDTH_LIMITS[0]} and {WIDTH_LIMITS[1]} pixels.")
         base = runstore.run_dir(folder)
         stamps = []
-        for path in (base / RESULT_FILE, base / CONFIG_FILE, base / "template" / "template.json", *(base / name for name in run_cache.FILES)):
+        for path in (base / RESULT_FILE, base / CONFIG_FILE, base / "template" / PLAIN_NAME, base / "template" / LOCKED_NAME, *(base / name for name in run_cache.FILES)):
             try:
                 stat = path.stat()
                 stamps.append(f"{stat.st_mtime_ns:x}-{stat.st_size:x}")

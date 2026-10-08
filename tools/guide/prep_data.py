@@ -35,7 +35,7 @@ def make_section_a():
 
     if TEST_A.exists():
         shutil.rmtree(TEST_A)
-    template = USERDATA / "templates" / "class-test-50-questions" / "template.json"
+    template = USERDATA / "templates" / "class-test-50-questions"
     summary = GenericRun(dst, TEST_A, template, num_threads=4, allow_processes=False,
                          resource_config=ROOT / "templates" / "config.json", progress=lambda *_: None).run()
     build_outputs(TEST_A, formats=["csv", "xlsx"])

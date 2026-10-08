@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any, Dict, Optional, Sequence
 
 import cv2
 import numpy as np
 
+from src.engine.template_documents import read_template
 from src.generic.fields import compile_template, field_values
 
 THUMB_WIDTH = 520
@@ -88,7 +88,7 @@ def render_reference_overlay(document: Dict[str, Any], reference: np.ndarray, wi
 
 def render_thumbnail(folder: Path, width: int = THUMB_WIDTH) -> Path:
     folder = Path(folder)
-    document = compile_template(json.loads((folder / "template.json").read_text(encoding="utf-8")))
+    document = compile_template(read_template(folder))
     reference_path = folder / "reference.jpg"
     image = None
     if reference_path.is_file():

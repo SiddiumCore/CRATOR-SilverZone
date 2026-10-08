@@ -169,9 +169,10 @@ def _safe_output_stem(input_dir: Path) -> str:
 
 
 def _load_tuning_config(input_dir: Path, main_template_path: Path):
+    template_folder = main_template_path if main_template_path.is_dir() else main_template_path.parent
     candidates = [
         input_dir / "config.json",
-        main_template_path.parent.parent / "config.json",
+        template_folder.parent / "config.json",
     ]
     for candidate in candidates:
         if candidate.exists():
