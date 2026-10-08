@@ -5,7 +5,7 @@ import sys
 import time
 from pathlib import Path
 
-from licence_helpers import FP_A, VM, lease
+from licence_helpers import FP_A, VM, cache_lease, lease
 from src.licensing.store import LicenceStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +29,7 @@ def test_runner_without_licence_reads_nothing(tmp_path):
 
 def test_contact_only_refuses_demo_before_loading_ai(tmp_path):
     now = int(time.time())
-    LicenceStore(tmp_path).write_lease(lease(now=now, type="demo", demo={"endsAt": now + 86400, "scansLeft": 100, "vm": False}))
+    cache_lease(tmp_path, lease(now=now, type="demo", demo={"endsAt": now + 86400, "scansLeft": 100, "vm": False}))
     result = run(environment(tmp_path), "--contactInfoOnly", "-i", str(tmp_path / "missing"))
     assert result.returncode == 23
     assert "full licence" in result.stderr
@@ -37,7 +37,7 @@ def test_contact_only_refuses_demo_before_loading_ai(tmp_path):
 
 def test_paid_runner_matches_source_on_repository_sample(tmp_path):
     user = tmp_path / "user"
-    LicenceStore(user).write_lease(lease(now=int(time.time())))
+    cache_lease(user, lease(now=int(time.time())))
     env = environment(user)
     records = []
     for enforced, folder in ((False, tmp_path / "dev"), (True, tmp_path / "paid")):

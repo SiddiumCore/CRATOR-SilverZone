@@ -18,7 +18,7 @@ const KEY_BODY = "0101010101010101010";
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const KEY = KEY_BODY + ALPHABET[require("node:crypto").createHash("sha256").update(KEY_BODY).digest()[0] & 31];
 const fp = { uuid: "1".repeat(32), disk: "2".repeat(32), guid: "3".repeat(32), board: "4".repeat(32) };
-const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify({ fp, install: BASE_STATUS.installId, nonce: "TEST-nonce", app: { version: "1.2.0", build: "TEST", platform: "win-x64" } })).toString("base64url");
+const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify({ key: KEY, fp, install: BASE_STATUS.installId, nonce: "TEST-nonce", app: { version: "1.2.0", build: "TEST", platform: "win-x64" } })).toString("base64url");
 
 (async () => {
   await new Promise((resolve) => server.listen(18792, "127.0.0.1", resolve));
@@ -102,10 +102,12 @@ const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify({ 
       }
       await load({});
       await page.getByRole("button", { name: "This PC has no internet", exact: true }).click();
+      await page.getByRole("button", { name: "Create activation link", exact: true }).click();
       await page.getByText("Offline activation is not available yet.", { exact: true }).waitFor();
       await page.getByRole("button", { name: "Close", exact: true }).click(); checks++;
       available = true;
       await page.getByRole("button", { name: "This PC has no internet", exact: true }).click();
+      await page.getByRole("button", { name: "Create activation link", exact: true }).click();
       await page.getByRole("img", { name: "Offline activation link", exact: true }).waitFor();
       assert.equal(await page.getByRole("textbox").filter({ visible: true }).count() >= 1, true);
       assert.equal(await page.locator("textarea[readonly]").inputValue(), offlineURL);

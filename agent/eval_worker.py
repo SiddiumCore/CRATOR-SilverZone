@@ -29,6 +29,17 @@ def evaluation_worker(output_dir: str, config: Optional[Dict[str, Any]], formats
     ``checked_sheets``: also draw one checked image per student, on all cores.
     """
     try:
+        from src.build_info import licensing_enforced
+
+        if licensing_enforced():
+            from src.licensing.client import LicenceError
+            from src.licensing.manager import LicenceManager
+
+            manager = LicenceManager()
+            manager.load_local()
+            allowed, reason = manager.can_scan()
+            if not allowed:
+                raise LicenceError(reason or "unlicensed")
         if codec is not None:
             register_codec(codec)
         from src.scoring.pipeline import run_evaluation

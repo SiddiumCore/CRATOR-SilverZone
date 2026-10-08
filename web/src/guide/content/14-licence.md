@@ -40,8 +40,8 @@ Do not treat this version's scan balance as a live batch counter.
 
 [Settings → Licence](app:settings?section=licence) shows the current state,
 who the licence belongs to, whether it is a demo or full licence, the PC
-allowance, dates, and whether an offline licence file is in use. Some counts
-may say **Not available** until the server supplies them.
+allowance, moves left this year, dates, and whether an offline licence file is in use.
+Older licence files show **—** for counts they do not contain.
 
 Full licences usually need a short internet connection every 30 days.
 CRATOR checks in the background. From day 23, the bar asks you to connect.
@@ -68,7 +68,10 @@ already-downloaded permission may continue until then or until its end date.
 For a full licence, choose **This PC has no internet** in Settings, or
 **No internet on this PC?** on activation.
 
-1. Scan the code with an online phone and enter your full licence key.
+Enter your full licence key on this PC and choose **Create activation link**.
+If a key is already stored, its masked value is filled in for you.
+
+1. Scan this code with a phone that has internet.
 2. Download the licence file and copy it to this PC with a pen drive.
 3. Choose **Load a licence file** and select the downloaded file.
 
@@ -85,5 +88,5 @@ handwriting or start an evaluation. **Open licence settings** shows the fix.
 
 If the date looks wrong, correct your PC's date or connect once. If the demo
 has ended or has no scans left, use a full licence key. For a paused or
-withdrawn licence, contact CRATOR support. If a file belongs to another PC,
+cancelled licence, contact CRATOR support. If a file belongs to another PC,
 activate on this PC or obtain its own offline file.

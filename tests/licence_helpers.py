@@ -33,7 +33,22 @@ def sign(payload, kid="test-2026a"):
 def lease(fp=FP_A, now=NOW, **extra):
     data = {"aud": "crator", "t": "lease", "v": 1, "kid": "test-2026a", "keyId": "k_TEST00000000", "pcId": "p_TEST00000000", "install": "123e4567-e89b-42d3-a456-426614174000", "fp": fp, "type": "paid", "licensee": "Synthetic School", "issued": now, "serverTime": now, "expires": now + 30 * 86400, "validUntil": None, "updatesUntil": now + 365 * 86400, "seats": 1, "offline": False, "status": "active", "features": {"evaluateAny": True, "exportTemplates": True, "watermark": False, "ai": True}, "demo": None, "templateKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "blockedVersions": []}
     data.update(extra)
+    data.setdefault("seatsUsed", 1)
+    data.setdefault("movesLeft", None if data["type"] == "demo" else 2)
     return sign(data)
+
+
+def cache_lease(root, envelope, fp=FP_A):
+    """Seed both files as a successful activation/import would, without networking."""
+    from src.licensing.envelope import unb64url
+    from src.licensing.store import LicenceStore
+
+    payload = json.loads(unb64url(envelope["payload"]))
+    store = LicenceStore(root)
+    state = store.load_state(fp, payload["issued"])
+    state["lastSeen"] = payload["serverTime"]
+    store.write_state(state, fp)
+    store.write_lease(envelope)
 
 
 class FakeServer:
@@ -47,6 +62,8 @@ class FakeServer:
         self.overrides = {}
         self.calls = []
         self.bad = False
+        self.garbage = False
+        self.http_status = None
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -74,11 +91,12 @@ class FakeServer:
                 else:
                     outer.owner = body["fp"]
                     demo = {"endsAt": outer.now + 7 * 86400, "startedAt": outer.now, "scansTotal": 10000, "scansLeft": 10000, "vm": False} if outer.kind == "demo" else None
-                    envelope = lease(body["fp"], outer.now, type=outer.kind, status=outer.status, demo=demo, install=body["install"], **outer.overrides)
+                    envelope = lease(body["fp"], outer.now, type=outer.kind, status=outer.status, demo=demo, install=body["install"], movesLeft=outer.moves if outer.kind == "paid" else None, **outer.overrides)
                     if outer.bad:
                         envelope["sig"] = b64url(b"x" * 64)
                     response, status = {"lease": envelope}, 200
-                raw = json.dumps(response).encode()
+                raw = b"garbage" if outer.garbage else json.dumps(response).encode()
+                status = outer.http_status or status
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(raw)))

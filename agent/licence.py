@@ -64,6 +64,18 @@ def build_licence_router(get_manager) -> APIRouter:
     def offline_request():
         return get_manager().offline_request()
 
+    @router.post("/offline-request")
+    async def offline_request_with_key(request: Request):
+        import json
+
+        try:
+            body = json.loads(await content(request))
+        except (ValueError, UnicodeError):
+            raise LicenceError("bad_request") from None
+        if not isinstance(body, dict) or (body.get("key") is not None and not isinstance(body["key"], str)):
+            raise LicenceError("bad_request")
+        return await run_in_threadpool(get_manager().offline_request, body.get("key"))
+
     @router.post("/file")
     async def load_file(request: Request):
         return await run_in_threadpool(get_manager().load_licence_file, await content(request))

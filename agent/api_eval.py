@@ -434,6 +434,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             return outcome
 
         def work(job):
+            require_scan(request)
             from src.scoring.pipeline import CHECKED_STAGE
 
             steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",

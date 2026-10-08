@@ -3,3 +3,5 @@
 .licence-details dt { color: var(--text-3); }
 .licence-details dd { margin: 0; }
 .licence-qr { width: 280px; max-width: 100%; align-self: center; border-radius: 4px; }
+.licence-link { height: auto; }
+@media (max-height: 760px) { .licence-qr { width: 240px; } }

@@ -40,6 +40,9 @@ def test_fixed_licensing_envelopes_verify_and_tampering_fails() -> None:
         assert decoded["t"] == expected_type
         assert decoded["v"] == 1
         assert isinstance(decoded["serverTime"], int)
+        if expected_type == "lease":
+            assert decoded["seatsUsed"] == 1
+            assert decoded["movesLeft"] == 2
 
         changed = bytearray(payload)
         changed[-1] ^= 1

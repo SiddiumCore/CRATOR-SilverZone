@@ -77,11 +77,15 @@ def test_real_worker_demo_refresh_paid_move_deactivate(real_worker, tmp_path, mo
     demo, a, b = pc("demo", FP_A), pc("a", FP_A), pc("b", FP_B)
     try:
         assert demo.activate(create_key("demo"))["state"] == "demo"
+        assert demo.status()["pcsUsed"] == 1 and demo.status()["movesLeft"] is None
         assert demo.status()["demo"]["scansLeft"] == 10000
         assert demo.refresh()["state"] == "demo"
+        assert demo.status()["pcsUsed"] == 1 and demo.status()["movesLeft"] is None
         paid = create_key("paid")
         assert a.activate(paid)["state"] == "licensed"
+        assert a.status()["pcsUsed"] == 1 and a.status()["movesLeft"] == 2
         assert b.activate(paid, move=True)["state"] == "licensed"
+        assert b.status()["pcsUsed"] == 1 and b.status()["movesLeft"] == 1
         # A's previously signed permission remains valid until renewal/expiry.
         # The real server refuses its next renewal after the move.
         from src.licensing.client import LicenceError
@@ -92,3 +96,20 @@ def test_real_worker_demo_refresh_paid_move_deactivate(real_worker, tmp_path, mo
         assert b.deactivate()["state"] == "unlicensed"
     finally:
         demo.close(); a.close(); b.close()
+
+
+def test_real_worker_demo_activation_and_renewal_counters(real_worker, tmp_path, monkeypatch):
+    monkeypatch.setenv("CRATOR_LICENCE_API", real_worker)
+    monkeypatch.setenv("CRATOR_LICENCE_TEST_KEYS", "1")
+    request = urllib.request.Request(real_worker + "/admin/api/keys", data=json.dumps({"type": "demo", "count": 1, "customer": {"school": "Synthetic Demo Counters"}}).encode(), headers={"Content-Type": "application/json", "Host": "admin.test", "X-Dev-Admin": "owner@test.invalid"}, method="POST")
+    with urllib.request.urlopen(request, timeout=10) as response:
+        demo_key = json.load(response)["keys"][0]["key"]
+    demo = LicenceManager(tmp_path / "demo", enforced=True, collect=lambda: {"fp": FP_A, "vm": VM})
+    demo.load_local()
+    try:
+        for status in (demo.activate(demo_key), demo.refresh()):
+            assert status["state"] == "demo"
+            assert status["pcsUsed"] == 1 and status["movesLeft"] is None
+            assert demo._lease["seatsUsed"] == 1 and demo._lease["movesLeft"] is None
+    finally:
+        demo.close()

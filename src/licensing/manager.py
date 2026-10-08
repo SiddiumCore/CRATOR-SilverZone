@@ -11,7 +11,7 @@ from pathlib import Path
 from src.build_info import licensing_enforced
 
 from .client import LicenceClient, LicenceError, app_info, os_info
-from .clock import DAY, effective_now
+from .clock import DAY, effective_now, observe_signed_time
 from .config import api_base, site_base
 from .envelope import LicenceVerificationError, b64url, verify
 from .fingerprint import PARTS, fingerprint, matches
@@ -27,6 +27,9 @@ def checked_lease(envelope: dict) -> dict:
         if type(data.get(field)) is not int or data[field] < 0:
             raise LicenceVerificationError("bad_payload")
     for field in ("validUntil", "updatesUntil"):
+        if data.get(field) is not None and (type(data[field]) is not int or data[field] < 0):
+            raise LicenceVerificationError("bad_payload")
+    for field in ("seatsUsed", "movesLeft"):
         if data.get(field) is not None and (type(data[field]) is not int or data[field] < 0):
             raise LicenceVerificationError("bad_payload")
     if data.get("type") not in ("demo", "paid") or data.get("status") not in ("active", "paused", "revoked"):
@@ -63,6 +66,7 @@ class LicenceManager:
         self._raw = self._store.read_lease() if self._store else None
         self._lease = None
         self._bad = False
+        self._clock_untrusted = False
         self._state = None
         self._fp = None
         self._key = None
@@ -102,6 +106,9 @@ class LicenceManager:
                         self._bad = True
                 issued = self._lease["issued"] if self._lease else 0
                 self._state = self._store.load_state(self._fp["fp"], issued)
+                self._clock_untrusted = bool(self._lease) and (not self._store.state_authentic or bool(self._state.get("clockUntrusted")))
+                if self._clock_untrusted:
+                    self._state["clockUntrusted"] = True
                 self._key = unprotect_key(self._state.get("licenceKey", {}), self._state["installId"])
                 self._last_attempt = self._state.get("lastRenewAttempt")
                 self._next_attempt = self._state.get("nextRenewAttempt", 0)
@@ -135,14 +142,16 @@ class LicenceManager:
             self._store.write_state(self._state, self._fp["fp"])
             self._saved_at = now
 
-    def _reason(self, lease: dict) -> str | None:
-        now, clock_reason = effective_now(int(self._now()), self._state["lastSeen"], lease["issued"])
+    def _reason(self, lease: dict, last_seen: int | None = None) -> str | None:
+        now, clock_reason = effective_now(int(self._now()), self._state["lastSeen"] if last_seen is None else last_seen, lease["issued"])
         if lease["status"] != "active":
             return lease["status"]
         if not matches(lease["fp"], self._fp["fp"]):
             return "wrong_pc"
         if clock_reason:
             return clock_reason
+        if last_seen is None and self._clock_untrusted:
+            return "bad_lease"
         if lease["type"] == "demo":
             if now >= lease["demo"]["endsAt"]:
                 return "demo_ended"
@@ -169,6 +178,7 @@ class LicenceManager:
             lease = self._lease
             reason = self._reason(lease)
             data.update({k: lease.get(k) for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")})
+            data.update(pcsUsed=lease.get("seatsUsed"), movesLeft=lease.get("movesLeft"))
             data.update(state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"), reason=reason, leaseExpires=lease["expires"], renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY)
             return data
 
@@ -192,7 +202,7 @@ class LicenceManager:
             value.update(vm=self._fp["vm"], app=app_info(), os=os_info())
         return value
 
-    def _accept(self, envelope: dict, key: str | None = None, *, imported=False) -> None:
+    def _accept(self, envelope: dict, key: str | None = None, *, imported=False, renewing=False) -> None:
         try:
             lease = checked_lease(envelope)
         except LicenceVerificationError:
@@ -200,15 +210,21 @@ class LicenceManager:
         with self._lock:
             if not matches(lease["fp"], self._fp["fp"]):
                 raise LicenceError("wrong_pc")
-            reason = self._reason(lease)
+            if renewing and (self._lease is None or lease["keyId"] != self._lease["keyId"]):
+                raise LicenceError("bad_lease")
+            if imported and self._lease and (lease["issued"] < self._lease["issued"] or (self._clock_untrusted and lease["issued"] == self._lease["issued"])):
+                # A replayed older file cannot erase the newer signed clock
+                # anchor, even for another key. Untrusted state also needs a
+                # newer file; fresh server responses can correct signed time.
+                raise LicenceError("expired" if lease["expires"] <= self._lease["issued"] else "bad_lease")
+            state = dict(self._state)
+            observe_signed_time(state, lease)
+            state.pop("clockUntrusted", None)
+            reason = self._reason(lease, state["lastSeen"])
             # Wrong-PC data never replaces a usable file. Signed renewals may
             # pause/revoke rights; imported files must be currently usable.
             if reason == "wrong_pc" or (imported and reason):
                 raise LicenceError(reason)
-            if self._lease and lease["keyId"] == self._lease["keyId"] and lease["serverTime"] < self._lease["serverTime"]:
-                raise LicenceError("bad_lease")
-            state = dict(self._state)
-            state["lastSeen"] = max(state["lastSeen"], lease["serverTime"], int(self._now()))
             if key is not None:
                 try:
                     state["licenceKey"] = protect_key(key, state["installId"])
@@ -224,6 +240,7 @@ class LicenceManager:
             self._state, self._raw, self._lease = state, envelope, lease
             self._key = key if key is not None else unprotect_key(state["licenceKey"], state["installId"])
             self._bad = False
+            self._clock_untrusted = False
             self._network_offline = False
             self._saved_at = int(self._now())
 
@@ -286,7 +303,7 @@ class LicenceManager:
             self._remember_renewal()
             try:
                 response = self._client.post("renew", self._common(self._key))
-                self._accept(response.get("lease"))
+                self._accept(response.get("lease"), renewing=True)
             except LicenceError as error:
                 self._failures += 1
                 self._network_offline = error.code == "offline"
@@ -320,12 +337,16 @@ class LicenceManager:
             self._accept(data.get("lease", data) if isinstance(data, dict) else data, imported=True)
         return self.status()
 
-    def offline_request(self) -> dict:
+    def offline_request(self, key: str | None = None) -> dict:
         if not self.enforced:
-            return {"available": False, "payload": None, "url": None}
+            return {"available": False, "url": None}
         self._ensure_ready()
         site = site_base()
         if not site:
-            return {"available": False, "payload": None, "url": None}
-        payload = {"fp": self._fp["fp"], "install": self._state["installId"], "nonce": secrets.token_urlsafe(24), "app": app_info()}
-        return {"available": True, "payload": payload, "url": site.rstrip("/") + "/activate#" + b64url(canonical(payload))}
+            return {"available": False, "url": None}
+        try:
+            key = normalize_key(key if key is not None else self._key)
+        except ValueError:
+            raise LicenceError("key_format") from None
+        payload = {"key": key, "fp": self._fp["fp"], "install": self._state["installId"], "nonce": secrets.token_urlsafe(24), "app": app_info()}
+        return {"available": True, "url": site.rstrip("/") + "/activate#" + b64url(canonical(payload))}

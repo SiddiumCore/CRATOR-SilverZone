@@ -44,10 +44,16 @@ were recorded, every recorded part must match. Zero recorded parts grant nothing
 VM detection uses system/BIOS text, never the hypervisor flag alone.
 
 Time for expiry is `max(PC clock, lastSeen, issued)`. A PC more than 24 hours
-behind `lastSeen` becomes read-only. Signed server time and the PC clock advance
-the stored time, with PC writes limited to once a minute during checks. State
+behind `lastSeen` becomes read-only. Newly received signed server time replaces
+the stored time, even when lower after a clock correction; the PC clock may only
+raise it, with PC writes limited to once a minute during checks. Cached permissions
+do not reset the persisted guard at startup. Older imported permissions cannot
+erase a newer signed anchor, including when changing keys. State
 has an HMAC derived from hashed parts and the install UUID; a bad HMAC retains
-the UUID and resets time to the verified issue time. The key is protected using
+the UUID and resets time to the verified issue time. A cached permission with
+missing or invalid state stays read-only until a signed renewal or newer file import:
+otherwise removing state could revive an old expired permission with a small
+clock rollback. The key is protected using
 current-user DPAPI on Windows or Keychain on Mac. Writes use atomic replacement.
 
 Agent gates share `require_scan`: batch start, handwriting re-read and evaluation
@@ -55,7 +61,8 @@ start return a stable `licence_<reason>` code and safe message. Template tests,
 calibration, design, saved-result review and export stay available. The runner
 also checks locally before reading sheets or templates, refuses with exit **23**,
 and requires a paid permission for `--contactInfoOnly`. `--self-test` is allowed.
-Nothing secret is passed by the agent to the runner. Both use the existing user-data
+The evaluation child also checks locally, and queued inline evaluations repeat
+the agent gate before starting. Nothing secret is passed by the agent to the runner. Both use the existing user-data
 folder, including `CRATOR_USER_DATA`.
 
 ## Consequences and deferred scope
@@ -63,8 +70,10 @@ folder, including `CRATOR_USER_DATA`.
 Phase 2 permits valid demos to scan like paid licences. Phase 3 adds batch tickets,
 seals, counting, protected templates, watermarks and the sealed-batch evaluation
 rules. Telemetry/privacy, signed updates and tamper checking remain phases 4–6.
-The phase-2 UI deliberately reports unavailable PC-use/move counts rather than
-inventing them: v1 signs the PC allowance only; `no_seats` returns moves remaining.
+The Worker signs active-PC and remaining-move counts from the same database
+snapshot as the rights. Older permissions show an em dash for missing counts.
+Offline activation asks for the key on the original PC; a stored key is masked
+in the dialog and included only in the encoded website activation fragment.
 An old PC can retain a valid signed permission after a remote move until it expires;
 the server refuses renewal, and that unsigned failure cannot revoke signed rights.
 Offline files without a stored online key are moved through support.

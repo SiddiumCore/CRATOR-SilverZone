@@ -105,6 +105,18 @@ A lease contains `t`, `v`, `aud`, `kid`, `keyId`, `type`, `licensee`, `pcId`, `i
 stored `fp`, `issued`, `expires`, nullable `validUntil`, nullable `updatesUntil`, `seats`, `offline`,
 `status`, `features`, nullable `demo`, `templateKey`, `blockedVersions`, and `serverTime`.
 
+New leases also contain `seatsUsed` (active PCs on the key) and `movesLeft` (remaining paid moves
+in the rolling 365-day window; null for demos). These counters and the licence rights are read from
+the same database snapshot. Clients accept older leases without them and display an em dash.
+Every newly accepted signed `serverTime` replaces the client's `lastSeen`, including a lower time
+after clock correction; the PC clock may only raise it. Reading the cached lease again at startup
+does not lower the persisted clock guard.
+A missing or invalid local state file does not grant scanning from a cached lease;
+a fresh signed renewal or a file newer than the cached lease restores it. Imported
+leases older than the cached signed issue time are refused, including another key's
+lease, so changing keys cannot replay an old clock anchor. The signed issue time
+still anchors the clock when state is reset.
+
 Paid features are `{evaluateAny:true,exportTemplates:true,watermark:false,ai:true}`. Demo features use
 false, false, true, true respectively. Demo details are `startedAt`, `endsAt`, `scansTotal`,
 `scansLeft`, and `vm`. Lease expiry never exceeds the licence end; demo expiry also never exceeds the

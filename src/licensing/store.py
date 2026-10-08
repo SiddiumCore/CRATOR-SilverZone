@@ -78,6 +78,7 @@ class LicenceStore:
 
             root = user_data_dir()
         self.folder = Path(root) / "licence"
+        self.state_authentic = False
 
     def read_lease(self) -> dict | None:
         return read_json(self.folder / "lease.json")
@@ -102,6 +103,7 @@ class LicenceStore:
             install = str(uuid.uuid4())
         state["installId"] = install
         authentic = isinstance(state.get("hmac"), str) and hmac.compare_digest(state["hmac"], self._hmac(state, fp))
+        self.state_authentic = authentic and type(state.get("lastSeen")) is int and state["lastSeen"] >= 0
         if not authentic or type(state.get("lastSeen")) is not int or state["lastSeen"] < 0:
             state["lastSeen"] = issued
             state["pendingSeals"] = []

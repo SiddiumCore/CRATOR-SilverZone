@@ -6,7 +6,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from licence_helpers import FP_A, FP_B, NOW, VM, FakeServer, key, lease
+from licence_helpers import FP_A, FP_B, NOW, VM, FakeServer, cache_lease, key, lease
 from src.licensing.client import LicenceError
 from src.licensing.manager import LicenceManager
 from src.licensing.store import LicenceStore
@@ -99,7 +99,7 @@ def test_move_between_pcs(tmp_path, server):
     ({"type": "demo", "demo": {"endsAt": NOW + 86400, "scansLeft": 0, "vm": True}}, NOW, FP_A, "readonly", "demo_used_up"),
 ])
 def test_local_states(tmp_path, server, changes, clock, fp, state, reason):
-    LicenceStore(tmp_path).write_lease(lease(**changes))
+    cache_lease(tmp_path, lease(**changes))
     client = manager(tmp_path, clock, fp)
     assert client.status()["state"] == state
     assert client.status()["reason"] == reason
@@ -184,7 +184,7 @@ def test_corrupt_file_and_envelope_never_grant_rights(tmp_path, server):
     assert caught.value.code == "payload_too_large"
 
 
-def test_offline_files_do_not_renew_and_request_has_no_key(tmp_path, server, monkeypatch):
+def test_offline_files_do_not_renew_and_request_contains_key_in_fragment_only(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
     client.activate(key())
     assert client.load_licence_file(json.dumps(lease(offline=True)).encode())["offline"]
@@ -194,7 +194,11 @@ def test_offline_files_do_not_renew_and_request_has_no_key(tmp_path, server, mon
     monkeypatch.setenv("CRATOR_SITE", "https://site.test")
     request = client.offline_request()
     assert request["url"].startswith("https://site.test/activate#")
-    assert set(request["payload"]) == {"fp", "install", "nonce", "app"}
+    from src.licensing.envelope import unb64url
+
+    payload = json.loads(unb64url(request["url"].split("#", 1)[1]))
+    assert set(payload) == {"key", "fp", "install", "nonce", "app"}
+    assert payload["key"] == key()
     assert key() not in json.dumps(request)
     monkeypatch.delenv("CRATOR_SITE")
     assert not client.offline_request()["available"]
@@ -310,7 +314,7 @@ def test_dev_agent_keeps_existing_routes_unchanged(tmp_path, monkeypatch):
     ("demo_used_up", {"type": "demo", "demo": {"endsAt": NOW + 86400, "scansLeft": 0, "vm": False}}, NOW, FP_A),
 ])
 def test_each_readonly_reason_on_every_gate(agent, server, tmp_path, reason, changes, clock, fp):
-    LicenceStore(tmp_path).write_lease(lease(**changes))
+    cache_lease(tmp_path, lease(**changes))
     agent.app.state.licence_manager.close()
     agent.app.state.licence_manager = manager(tmp_path, clock, fp)
     for path in ("/session/missing/run", "/api/runs/handwriting", "/api/eval/run"):

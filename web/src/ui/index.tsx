@@ -351,7 +351,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 				onCloseRef.current();
 			}
 			if (event.key === "Tab" && node) {
-				const items = Array.from(node.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((item) => !item.hasAttribute("disabled"));
+				const items = Array.from(node.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((item) => !item.hasAttribute("disabled") && item.tabIndex >= 0 && item.getClientRects().length > 0 && getComputedStyle(item).visibility !== "hidden");
 				if (!items.length) return;
 				const first = items[0];
 				const last = items[items.length - 1];

@@ -1,8 +1,20 @@
 import { signPayload, type SignedEnvelope } from "./crypto";
-import { blockedVersions } from "./db";
+import { ApiError } from "./http";
 import type { Env, KeyRow, PcRow } from "./types";
 
 export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, offline: boolean): Promise<SignedEnvelope> {
+  // Rights and their displayed counters come from one database snapshot.
+  const current = await env.DB.prepare(`SELECT k.*,
+    (SELECT COUNT(*) FROM seats WHERE key_id=k.id AND active=1) AS seats_used,
+    CASE WHEN k.type='paid' THEN MAX(0,k.moves_per_year-
+      (SELECT COUNT(*) FROM seat_events WHERE key_id=k.id
+        AND event IN ('move','deactivation') AND at>?2)) ELSE NULL END AS moves_left,
+    (SELECT json_group_array(version) FROM
+      (SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version)) AS blocked_versions
+    FROM keys k WHERE k.id=?1`).bind(key.id, now - 365 * 86400)
+    .first<KeyRow & { seats_used: number; moves_left: number | null; blocked_versions: string }>();
+  if (!current) throw new ApiError("server_error", 500);
+  key = current;
   let expires = now + Number(offline ? env.OFFLINE_DAYS : env.LEASE_DAYS) * 86400;
   if (key.valid_until !== null) expires = Math.min(expires, key.valid_until);
   let demo: Record<string, unknown> | null = null;
@@ -21,7 +33,7 @@ export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: stri
   const paid = key.type === "paid";
   const payload: Record<string, unknown> = {
     aud: "crator",
-    blockedVersions: await blockedVersions(env),
+    blockedVersions: JSON.parse(current.blocked_versions),
     demo,
     expires,
     features: {
@@ -39,6 +51,8 @@ export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: stri
     offline,
     pcId: pc.id,
     seats: key.seats,
+    seatsUsed: current.seats_used,
+    movesLeft: current.moves_left,
     serverTime: now,
     status: key.status,
     t: "lease",

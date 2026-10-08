@@ -26,7 +26,7 @@ export const getLicence = () => getJson<LicenceStatus>("/api/licence");
 export const activateLicence = (key: string, move = false) => sendJson<LicenceStatus>("/api/licence/activate", { key, move });
 export const deactivateLicence = () => sendJson<LicenceStatus>("/api/licence/deactivate", {});
 export const refreshLicence = () => sendJson<LicenceStatus>("/api/licence/refresh", {});
-export const offlineRequest = () => getJson<OfflineRequest>("/api/licence/offline-request");
+export const offlineRequest = (key?: string) => sendJson<OfflineRequest>("/api/licence/offline-request", key === undefined ? {} : { key });
 export async function loadLicenceFile(file: File) {
 	const response = await fetch(`${BASE}/api/licence/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: file });
 	if (!response.ok) throw await parseError(response, "The licence file could not be loaded. Try again.");
