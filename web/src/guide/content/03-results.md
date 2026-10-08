@@ -185,7 +185,7 @@ If the Access file cannot be written (for example because it is open in Access),
 ### Read only unsure handwriting with AI {#results-handwriting-unsure-ai}
 <!-- keywords: unsure handwriting, crossed out, overwritten, read with ai, gemini key dialog, paid confirmation, one request per sheet -->
 
-The offline reader flags handwriting it is unsure of, including writing that may be crossed out or overwritten (a hint: check the image) and ink it found but could not read. When any such values still need review and no handwriting reading is running, a strip under the top bar says, for example, **12 handwriting boxes on 9 sheets are unsure or crossed out.** Click **Read with AI** to ask AI about only those values.
+The offline reader flags handwriting it is unsure of, including writing that may be crossed out or overwritten (a hint: check the image) and ink it found but could not read. This includes mobile numbers, dates, roll numbers, class boxes and other boxed-character fields flagged **Unclear handwriting**, even in a template with no other handwriting boxes. When any such values still need review and no handwriting reading is running, a strip under the top bar says, for example, **12 handwriting boxes on 9 sheets are unsure or crossed out.** Click **Read with AI** to ask AI about only those values.
 
 Nothing is sent when the strip appears. CRATOR sends the images only after you click the button and complete the paid-request confirmation:
 
@@ -193,7 +193,7 @@ Nothing is sent when the strip appears. CRATOR sends the images only after you c
 2. CRATOR then asks **Read N unsure handwriting boxes with AI?** The message gives the exact request count: one paid AI request for each sheet that has an unsure box. It also says that only unsure and crossed-out boxes are replaced; confident readings and values you corrected are kept.
 3. Click **Read with AI** in that confirmation to start. The normal handwriting progress button, progress bar and **Stop reading** controls show while it runs.
 
-Each request contains that sheet's handwriting boxes so AI can read the writing in context, but CRATOR copies back only the values that were flagged and not corrected. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check. If AI returns nothing for a box, its offline reading and flag stay as they were.
+Each request contains that sheet's flagged handwriting and boxed-character fields; values you corrected are left out. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. For boxed fields, CRATOR removes spaces and separators from the answer and uses it only when its length and letters or digits fit the field. A date must also be a real calendar date in the field's order; a class must be from 1 to 12. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check. If AI returns nothing or an answer that does not fit a boxed field, its offline reading and flag stay as they were.
 
 This action is separate from the template's Offline/AI setting. It never starts automatically, never runs as a fallback or retry, and never changes the batch's normal handwriting reader.
 

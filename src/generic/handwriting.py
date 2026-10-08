@@ -489,7 +489,8 @@ def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
         if values:
             uncertain = [column for column in row.get("uncertain") or [] if column in values]
             crossed = [column for column in row.get("crossed") or [] if column in values]
-            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {})}
+            ai_boxed = [column for column in row.get("aiBoxed") or [] if column in values]
+            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}), **({"aiBoxed": ai_boxed} if ai_boxed else {})}
         else:
             carried.pop(_path_key(row["path"]), None)
     return carried
@@ -538,7 +539,14 @@ def keep_earlier_values(run_dir: Path, earlier: Sequence[Dict[str, Any]]) -> int
 
 def ai_zone_crops(image: np.ndarray, page_to_original: np.ndarray, zones: Sequence[Dict[str, Any]], page_dimensions: Sequence[int]) -> List[np.ndarray]:
     """The pictures of the AI zones, cut from the original scan (one cut for every caller)."""
-    return [crop_zone(image, page_to_original, zone, page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE) for zone in zones]
+    from src.generic.icr import crop_comb
+
+    return [
+        crop_comb(image, page_to_original, zone["rect"], zone.get("boxes", 1))[0]
+        if zone.get("kind") == "icr" else
+        crop_zone(image, page_to_original, zone, page_dimensions, pad=0.02, max_side=MAX_ZONE_SIDE)
+        for zone in zones
+    ]
 
 
 def offline_target_crops(image: np.ndarray, page_to_original: np.ndarray, targets: Sequence[Tuple[str, Any, str]]) -> List[np.ndarray]:
@@ -766,31 +774,26 @@ def _run_ai_unsure_extraction(
 ) -> Dict[str, Any]:
     """Explicitly ask AI about only the currently flagged offline values.
 
-    Every selected sheet is one request containing all of that sheet's
-    handwriting boxes.  Only its flagged, uncorrected columns are copied from
-    the answer; all confident readings and reviewer corrections remain layers
-    above or beside this pass.
+    Every selected sheet is one request containing its flagged handwriting and
+    boxed-character fields. Only flagged, uncorrected columns are copied from
+    the answer; boxed answers must also fit the offline field's value rules.
     """
-    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.ai_boxed import BoxedAiField
+    from src.generic.handwriting_plan import ai_unsure_zones, unsure_columns
     from src.generic.runstore import load_run
 
     final_path = output_dir / FINAL_FILE
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
-    columns = planned_columns(zones)
     _summary, current_sheets = load_run(output_dir.parent)
-    flagged_by_path = {
-        _path_key(sheet.get("path")): {
-            item.get("col")
-            for item in sheet.get("issues") or []
-            if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in columns
-        }
-        for sheet in current_sheets
-    }
+    by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str]]] = []
-    for row in rows:
-        replace = sorted(flagged_by_path.get(_path_key(row.get("path")), set()))
-        if replace and not str(row.get("error") or "").strip():
+    for sheet in current_sheets:
+        replace = sorted(unsure_columns(sheet, zones))
+        row = by_path.get(_path_key(sheet.get("path")))
+        if row is None:
+            row = {"path": sheet["path"], "rel": sheet.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
+        if replace:
             selected.append((row, replace))
 
     result_path = output_dir / AI_UNSURE_RESULT_FILE
@@ -800,9 +803,6 @@ def _run_ai_unsure_extraction(
         result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         emit("CRATOR_CONTACT_PROGRESS processed=0 total=0 failed=0 status=complete")
         return result
-    if extractor is None:
-        extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
-
     snapshot_dir = output_dir / "handwriting_template"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     for item in template_path.parent.iterdir():
@@ -821,26 +821,43 @@ def _run_ai_unsure_extraction(
     emit("CRATOR_STAGE status=extracting_contact_info message=Reading unsure handwriting with AI")
     emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
 
-    def prepare(path: Path) -> List[np.ndarray]:
+    def prepare(path: Path, sheet_zones: List[Dict[str, Any]]) -> List[np.ndarray]:
         saved = recorded.get(_path_key(path))
         if saved is not None and saved[0] == scan_fingerprint(path):
             image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
             if image is None:
                 raise HandwritingError("Image could not be opened")
-            return aligner.zone_crops(image, saved[1], zones)
-        return aligner.crops(path, zones)
+            return aligner.zone_crops(image, saved[1], sheet_zones)
+        return aligner.crops(path, sheet_zones)
 
     def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int]:
         base, replace = item
         row = copy.deepcopy(base)
         try:
-            crops = align_pool.submit(prepare, Path(str(base["path"]))).result()
-            values, uncertain = extractor.extract(crops)  # type: ignore[union-attr]
+            sheet_zones = []
+            boxed = {}
+            for zone in zones:
+                target = copy.deepcopy(zone)
+                outputs = zone.get("outputs") or [{"name": zone["name"]}]
+                target["outputs"] = [output for output in outputs if output["name"] in replace]
+                if not target["outputs"]:
+                    continue
+                if zone.get("kind") == "icr":
+                    field = BoxedAiField.from_zone(zone)
+                    boxed[zone["name"]] = field
+                    target["outputs"] = [{"name": zone["name"], "hint": field.hint}]
+                sheet_zones.append(target)
+            reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones)
+            crops = align_pool.submit(prepare, Path(str(base["path"])), sheet_zones).result()
+            values, uncertain = reader.extract(crops)
+            for column, field in boxed.items():
+                values[column] = field.normalize(values.get(column))
             # Only a box AI actually read is replaced; an empty answer keeps the offline
             # reading and its flag (nothing is lost).
             replaced = [column for column in replace if str(values.get(column) or "").strip()]
             for column in replaced:
                 row.setdefault("values", {})[column] = values[column]
+            row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & boxed.keys()))
             old_uncertain = [column for column in row.get("uncertain") or [] if column not in replaced]
             row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
             row["crossed"] = [column for column in row.get("crossed") or [] if column not in replaced]
@@ -869,6 +886,7 @@ def _run_ai_unsure_extraction(
         align_pool.shutdown(wait=True, cancel_futures=True)
 
     merged = [updates.get(_path_key(row["path"]), row) for row in rows]
+    merged.extend(row for key, row in updates.items() if key not in by_path)
     temp = final_path.with_suffix(".jsonl.tmp")
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in merged:
@@ -984,6 +1002,15 @@ def run_handwriting_extraction(
         key = _path_key(path)
         if key in done:
             results[key] = done[key]
+            # The explicit AI pass can be newer than this ordinary-read checkpoint.
+            # Boxed fields are outside this reader's plan: keep their current overlay.
+            keep = carried.get(key) or {}
+            ai_boxed = keep.get("aiBoxed") or []
+            if ai_boxed:
+                results[key]["values"].update({column: keep["values"][column] for column in ai_boxed})
+                results[key]["aiBoxed"] = list(ai_boxed)
+                results[key]["uncertain"] = [column for column in results[key].get("uncertain") or [] if column not in ai_boxed]
+                results[key]["uncertain"].extend(column for column in keep["uncertain"] if column in ai_boxed)
             counters["processed"] += 1
 
     def progress(status: str, file_name: str = "") -> None:
@@ -1055,6 +1082,8 @@ def run_handwriting_extraction(
                 row["values"].setdefault(column, value)
             row["uncertain"].extend(column for column in keep["uncertain"] if column not in row["uncertain"])
             row["crossed"].extend(column for column in keep.get("crossed", []) if column not in row["crossed"])
+            if keep.get("aiBoxed"):
+                row["aiBoxed"] = keep["aiBoxed"]
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]

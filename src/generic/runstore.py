@@ -288,6 +288,13 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         written = handwriting.get(str(sheet.get("path", "")))
         if written:
             _merge_handwriting(sheet["values"], written)
+            # Validated AI boxed readings supersede the offline reader's reasons.
+            # Keep other issues, then add any uncertainty reported by AI below.
+            ai_boxed = set(written.get("aiBoxed") or []) & (written.get("values") or {}).keys()
+            sheet["issues"] = [
+                item for item in sheet["issues"]
+                if not (item.get("col") in ai_boxed and item.get("code") in ("icr_low", "icr_date", "incomplete"))
+            ]
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
             crossed = set(written.get("crossed") or [])

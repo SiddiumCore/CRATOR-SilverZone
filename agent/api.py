@@ -570,7 +570,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         }
 
     def handwriting_state(folder: Path, bundle: Dict[str, Any], summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """What the Results screen needs to offer handwriting reading; None without handwriting zones.
+        """What Results needs for handwriting reading and the boxed-fields AI pass.
 
         Worked out once per loaded run (the summary is asked for often): kept
         with the run until handwriting.jsonl or sheets.jsonl change, or the
@@ -579,17 +579,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         def with_unsure(state: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
             if state is None:
                 return None
-            columns = {
-                str(output.get("name") if isinstance(output, dict) else output)
-                for zone in (bundle.get("meta") or {}).get("zones") or []
-                if zone.get("kind") == "handwriting"
-                for output in (zone.get("outputs") or [{"name": zone.get("name", "")}])
-            }
+            from src.generic.handwriting_plan import ai_unsure_zones, unsure_columns
+
+            zones = ai_unsure_zones(bundle.get("meta"))
             flagged = {
-                (sheet.get("i"), item.get("col"))
+                (sheet.get("i"), column)
                 for sheet in bundle.get("sheets") or []
-                for item in sheet.get("issues") or []
-                if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in columns
+                for column in unsure_columns(sheet, zones)
             }
             if not flagged:
                 return state
@@ -608,12 +604,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             mark = None
         if cached is not None and cached[0] == mark:
             return with_unsure(cached[1])
-        from src.generic.handwriting_plan import ai_boxes, handwriting_zones, plan_zones, readers_summary, recorded_engine, zone_name
+        from src.generic.handwriting_plan import ai_boxes, ai_unsure_zones, plan_zones, readers_summary, recorded_engine, zone_name
 
         meta = bundle["meta"]
         state = None
         summary = summary if isinstance(summary, dict) else {}
-        if handwriting_zones(meta):
+        if ai_unsure_zones(meta):
             # The reader a reading started from Results uses by default (handwriting_plan.
             # recorded_engine): each box as set in the template after a run read that way
             # (and for runs from before the choice), offline after Offline only, Off, or a
@@ -1024,14 +1020,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         template_path = folder / ".crator" / "template" / "template.json"
         from src.generic.fields import compile_template
         from src.generic.handwriting import AI_UNSURE_RESULT_FILE, CHECKPOINT_FILE, FINAL_FILE, keep_earlier_values, read_rows
-        from src.generic.handwriting_plan import handwriting_zones, normalize_engine, plan_zones, record_in_summary, recorded_engine, run_record
+        from src.generic.handwriting_plan import ai_unsure_zones, handwriting_zones, normalize_engine, plan_zones, record_in_summary, recorded_engine, run_record, unsure_columns
 
         try:
             meta = compile_template(json.loads(template_path.read_text(encoding="utf-8-sig"))).get("crator") or {}
         except Exception:
             raise _error(400, "The template saved with this run could not be read.") from None
-        if not handwriting_zones(meta):
-            raise _error(400, "This run's template has no handwriting zones.")
         requested = body.get("engine")
         if requested in (None, ""):
             requested = None
@@ -1044,6 +1038,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             except ValueError:
                 raise _error(400, "engine must be template, local or ai-unsure.") from None
         ai_unsure = engine == "ai-unsure"
+        if not (ai_unsure_zones(meta) if ai_unsure else handwriting_zones(meta)):
+            raise _error(400, "This run's template has no handwriting zones.")
         if ai_unsure and again:
             raise _error(400, "ai-unsure reads only the boxes that are currently flagged; again must be false.")
         # A reader chosen here becomes the run's reader (run.json), so Retry and Continue
@@ -1060,17 +1056,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if not api_key:
                 raise _error(400, "No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.")
         if ai_unsure:
-            handwriting_columns = {
-                str(output.get("name") if isinstance(output, dict) else output)
-                for zone in handwriting_zones(meta)
-                for output in (zone.get("outputs") or [{"name": zone.get("name", "")}])
-            }
             _loaded_summary, loaded_sheets = runstore.load_run(folder)
             flagged = {
-                (sheet.get("i"), item.get("col"))
+                (sheet.get("i"), column)
                 for sheet in loaded_sheets
-                for item in sheet.get("issues") or []
-                if item.get("code") in ("icr_low", "hw_crossed") and item.get("col") in handwriting_columns
+                for column in unsure_columns(sheet, ai_zones)
             }
             if not flagged:
                 raise _error(400, "This batch has no unsure or crossed-out handwriting boxes to read with AI.")

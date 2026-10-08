@@ -23,7 +23,7 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 
 Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above,
 plus ``ai-unsure`` for the explicit paid Results action.  That last mode sends
-every handwriting box only on sheets with unresolved offline review flags and
+flagged handwriting and boxed-character fields on sheets with unresolved review flags and
 copies back only the flagged values; it is never a run choice or fallback.
 """
 
@@ -69,8 +69,23 @@ def ai_boxes(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def ai_unsure_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Every handwriting box, as pictures for an explicit AI unsure-values pass."""
-    return copy.deepcopy(handwriting_zones(meta))
+    """Candidate handwriting and boxed-character zones for an explicit AI pass."""
+    return copy.deepcopy([zone for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr")])
+
+
+def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
+    """Flagged AI-readable columns, excluding review corrections and failed sheets."""
+    if sheet.get("verified") or sheet.get("status") == "error":
+        return set()
+    eligible = {
+        column: {"icr_low", "hw_crossed"} if zone.get("kind") == "handwriting" else {"icr_low"}
+        for zone in zones for column in zone_values(zone)
+    }
+    edited = set(sheet.get("edited") or [])
+    return {
+        item.get("col") for item in sheet.get("issues") or []
+        if item.get("col") not in edited and item.get("code") in eligible.get(item.get("col"), set())
+    }
 
 
 def readable_offline(zone: Dict[str, Any]) -> bool:
@@ -120,7 +135,7 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     with its own engine. ``local``: every box the offline reader can read;
     skipped zones are the template's own (unchanged) zones it cannot read.
     A box set to Offline is never read with AI by the normal run engines.
-    ``ai-unsure`` returns every handwriting zone for its explicit review pass;
+    ``ai-unsure`` returns handwriting and boxed zones for its explicit review pass;
     per-sheet selection and flagged-value-only merging happen in handwriting.py.
     """
     engine = normalize_engine(engine)
