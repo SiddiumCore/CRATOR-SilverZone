@@ -10,8 +10,8 @@ tags: [crator, product/launch, licensing, demo]
 
 This is the working plan for turning CRATOR into a product that can be sold. It answers the owner's
 19 points (8 October 2026) and builds on the research in `future.md` (untracked, repository root).
-**Claude** plans, reviews and reports. **Codex** (GPT-5.6-Sol, extra-high reasoning; GPT-6.1-Sol is
-refused on a ChatGPT login) writes the code, and **separate Codex testers** check it. The **owner**
+**Claude** plans, reviews and reports. **Codex** (GPT-6.1-Sol at extra-high reasoning since the Codex CLI
+update to 0.161.0; phase 1 was started on GPT-5.6-Sol) writes the code, and **separate Codex testers** check it. The **owner**
 makes the account, legal and money decisions in section 9.
 
 Plain words used here:
@@ -40,7 +40,7 @@ Plain words used here:
 | 8 | Say that data stays offline | Stated on the first-run screen, in the policy, on the website, and proven by the "**See exactly what CRATOR sends**" viewer. | Trust. |
 | 9 | Build with free Nuitka 4; speed and accuracy stay great | **Nuitka 4 folder build** for releases (no one-file, no UPX). Release gate: results **bit-identical** to the source run on the sample sets, and sheets per second **no slower** than today. PyInstaller stays for quick development builds. | Nuitka leaves no Python bytecode to decompile. |
 | 10 | Demo: 10,000 scans or 7 days; when is internet needed? | **10,000 scans or 7 days from activation, whichever comes first.** Internet is needed: (a) to activate; (b) at the **start of every demo batch** (ticket) and its end (seal; the seal can be sent later). Results, review, design and evaluation of sealed batches work offline. Paid licences: once at activation, then once every 30 days (silent). Offline licence files: never. | Server-side counting cannot be reset by reinstalling. |
-| 11 | Small DEMO watermark | A small, faint "CRATOR DEMO" mark in a corner of **checked-sheet images** and **PDF reports**, and in Excel files' header/footer and document properties. **CSV and data cells stay clean.** The mark never covers bubbles. | Branding and a deterrent without breaking the data. |
+| 11 | Small DEMO watermark | A small, faint "CRATOR DEMO" mark in a corner of **checked-sheet images** (batch and on-screen) and on every page of the **evaluation PDFs** (in the shared page footer), and in Excel files' header/footer and document properties (normal export and evaluation results). **CSV, Access files, zone crops and data cells stay clean.** Blank sheets printed from the designer are **not** marked, because students fill them in and CRATOR reads them. The mark never covers bubbles. | Branding and a deterrent without breaking the data or the reading. |
 | 12 | VM policy: 1,000 scans | A demo on a virtual machine gets **1,000 scans** (still 7 days). Paid licences work in VMs normally (each VM takes a seat). | VMs are the classic way to farm endless demos. |
 | 13 | Collect as much data as possible, honestly, never student data | A generous but **allow-listed** daily usage report (section 5). The server **rejects** any field not on the list. Paid users can switch statistics off; the demo cannot. Never: images, values, names, paths, template contents, PC or user names, IP addresses. | Honest by construction, not by promise. |
 | 14 | Admin panel on GitHub Pages connected to Sheets | Admin panel on **Cloudflare, behind Cloudflare Access** (your Google login, free). A **Google Sheet** stays in sync through an Apps Script that pulls a read-only export. | GitHub Pages is public and cannot be protected; Access adds Google login and 2-step verification for free. You still get your Sheet. |
@@ -173,7 +173,12 @@ Stored in the user-data folder: `licence/lease.json`. Checking it costs well und
    already cost a scan. Hand-made or Excel-made responses have no seal and are refused.
 7. **Handwriting re-reads** (offline handwriting, Read with AI) of a demo batch use no new scans, but
    only for sheets already covered by the batch's ticket or seal.
-8. Template test reads on the Design screen do not use scans.
+8. Template test reads (at most 12 sheets, shown on screen only), calibration and the drawer's
+   single-box reads do not use scans and work in every state except `tampered`.
+9. The runner counts the sheets it **actually** reads (the folder can change after the agent counted
+   it) and stops at `granted`. The image hash is computed from the file's bytes separately, so the
+   existing decoding path, and therefore every result, stays exactly the same.
+10. The legacy `--contactInfoOnly` mode needs a paid licence in enforced builds.
 
 Paid licences skip tickets and seals. The runner still checks the paid lease and the PC.
 
@@ -189,7 +194,10 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
   a demo key being upgraded or replaced.
 - Plain templates (made with a paid licence, or older) open in every state.
 - Every template read and write goes through **one** loader/saver, so nothing reads `template.json`
-  directly any more.
+  directly any more. Today templates are read in the library, the engine, the runner and its run
+  snapshot, handwriting, the handwriting re-run, review/test reads, calibration and the run store, and
+  written by library save/duplicate/import/export, the designer, the drawer and the runner snapshot
+  (code map, 9 October 2026). Export of a protected template is refused, not exported encrypted.
 
 ### 3.8 Integrity (tamper) check
 
@@ -308,6 +316,11 @@ is no free-text field. The server rejects any unknown field or any string that i
 
 **Switch:** paid users can turn usage statistics off (the licence check stays). The demo cannot.
 
+**The privacy policy must also disclose** the two other network uses that exist today: the update
+check (GitHub, or our own domain later) and the optional AI handwriting, which sends only the selected
+handwriting crops to Google under the customer's own key. Logs and run records stay on the PC and are
+never read for statistics (they can contain paths and student data).
+
 ---
 
 ## 6. Release build, installer and the Windows warning
@@ -316,7 +329,14 @@ is no free-text field. The server rejects any unknown field or any string that i
    licensing `enforce` constant and the real public keys. No one-file, no UPX.
 2. **Leave out** pyzbar (only a fallback; zxing-cpp is the reader) and the OpenCV FFmpeg DLL (no
    video is read), which also fixes the LGPL problem (future.md finding 2).
-3. **Encrypted library templates** and the **signed integrity list** are produced by the build.
+3. **Encrypted library templates**, **encrypted AI models** (decrypted into memory: the ICR models
+   already load from bytes; PP-OCR's onnxruntime session is created from bytes) and the **signed
+   integrity list** are produced by the build.
+3a. **Install location:** per-user by default (`%LOCALAPPDATA%\Programs\CRATOR`, no admin rights, the
+   updater keeps working). A per-PC install for labs is possible and turns on lab mode. `agent_work`
+   and `CRATOR.log`, which today sit beside `CRATOR.exe`, move to the user-data folder when the program
+   folder is not writable. The integrity check ignores files the app itself writes there and the seeded
+   `gemini_config.json`.
 4. **Release gates:** the full test suite; the release smoke test on the built folder; results
    bit-identical to the source run on the sample sets; sheets per second not slower than the
    PyInstaller build and the source run; start-up time not slower; a clean-folder run on a user
@@ -358,7 +378,7 @@ into master only when every gate passes. Nothing is deployed or published withou
 
 | Phase | What | Gate |
 |---|---|---|
-| **0. Groundwork** | Branch and worktree; build-info constant (`enforce`, release date, entitlement); one template loader/saver; image hashes in `sheets.jsonl`; remove pyzbar; leave out the FFmpeg DLL; `cryptography` dependency; test key pairs (labelled TEST) | Full suite green; outputs unchanged on the sample sets |
+| **0. Groundwork** | Branch and worktree; build-info constant (`enforce`, release date, entitlement); one template loader/saver; image hashes in `sheets.jsonl`; remove pyzbar if it is only an import fallback; leave out the FFmpeg DLL; `cryptography` dependency | Full suite green; outputs unchanged on the sample sets |
 | **1. Licence server** | Worker + D1 + migrations; public API; signing; rate limits; admin API; tests in `workerd` with local D1 | Every endpoint tested, including two tickets at the same time and forged requests |
 | **2. Licence client** | Fingerprint, VM detection, lease store/checks, clock guard, activation/renew/move, states, first-run screen, Licence settings, demo banner, offline QR + licence file | Tests against the local Worker; browser tests of every screen and state |
 | **3. Demo gates** | Tickets and seals in agent **and** runner; Evaluate gate; handwriting re-read rule; template protection; export block; DEMO watermark; read-only everywhere | Attack tests (section 8.1) all refused; outputs and speed unchanged for paid/dev |
