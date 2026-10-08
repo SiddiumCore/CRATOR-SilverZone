@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -43,16 +44,18 @@ def template_file(folder_or_file: Path) -> Path:
     direct = not path.is_dir() and (path.is_file() or path.suffix.lower() in (".json", ".locked"))
     folder = path.parent if direct else path
     plain, locked = folder / PLAIN_NAME, folder / LOCKED_NAME
-    if plain.is_file() and locked.is_file():
-        raise TemplateError(f"Both {PLAIN_NAME} and {LOCKED_NAME} exist in '{folder}'. Keep only one template file.")
-    candidates = (path,) if direct else (plain, locked)
+    forms = not direct or path.name in (PLAIN_NAME, LOCKED_NAME)
+    if forms and plain.is_file() and locked.is_file():
+        logging.getLogger(__name__).warning("Both template forms exist; using the more recently modified one (protected on a tie).")
+        return plain if plain.stat().st_mtime_ns > locked.stat().st_mtime_ns else locked
+    candidates = (path, locked if path.name == PLAIN_NAME else plain) if direct and forms else ((path,) if direct else (plain, locked))
     for candidate in candidates:
         if candidate.is_file():
             return candidate
     raise FileNotFoundError(2, os.strerror(2), str(path if direct else plain))
 
 
-def read_template_text(folder_or_file: Path) -> str:
+def read_template_text(folder_or_file: Path, *, encoding: str = "utf-8-sig") -> str:
     """Also serves the legacy text editor, which preserves JSON whitespace."""
     path = template_file(folder_or_file)
     codec = _codec
@@ -61,7 +64,7 @@ def read_template_text(folder_or_file: Path) -> str:
     data = path.read_bytes()
     if path.name == LOCKED_NAME:
         data = codec.decode(data)
-    return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+    return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def read_template(folder_or_file: Path) -> Dict[str, Any]:
@@ -86,7 +89,7 @@ def write_template(
     text = serialized if serialized is not None else json.dumps(document, indent=indent, ensure_ascii=ensure_ascii)
     if newline is None:
         text = text.replace("\n", os.linesep)
-    elif newline != "\n":
+    elif newline not in ("", "\n"):
         text = text.replace("\n", newline)
     data = text.encode("utf-8")
     if protected:

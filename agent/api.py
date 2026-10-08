@@ -54,7 +54,7 @@ def _error(status: int, message: str) -> HTTPException:
 class RunCache:
     """Parsed runs keyed by folder; refreshed when any layer file changes."""
 
-    FILES = ("run.json", "sheets.jsonl", "edits.json", "handwriting.jsonl")
+    FILES = ("run.json", "sheets.jsonl", "edits.json", "handwriting.jsonl", "template/" + PLAIN_NAME, "template/" + LOCKED_NAME)
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -112,7 +112,7 @@ class RunCache:
         with self._lock:
             cached = self._entries.get(key)
         carried: Dict[str, Any] = {}
-        if cached:
+        if cached and self._same_layers(cached[0], signature):
             document, meta = cached[2]["document"], cached[2]["meta"]
             # The handwriting state comes from the engine and handwriting layers
             # (and the checkpoint, checked on use) only: an edit leaves it as it was.

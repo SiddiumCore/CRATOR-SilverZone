@@ -30,7 +30,7 @@ from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
 from .jobs import JobManager
 from .registry import RunRegistry
 from .session_store import InMemorySessionStore
-from src.engine.template_documents import PLAIN_NAME, read_template, read_template_text, template_file, write_template
+from src.engine.template_documents import PLAIN_NAME, TemplateLocked, read_template, read_template_text, template_file, write_template
 from src.generic.fields import TemplateModelError, compile_template
 from src.generic.library import TemplateLibrary
 from src.generic.runstore import has_run as runstore_has_run
@@ -126,6 +126,10 @@ def bounded_labeled_log_lines(
 
 def create_app() -> FastAPI:
 	app = FastAPI(title="CRATOR Local Agent", version=APP_VERSION)
+
+	@app.exception_handler(TemplateLocked)
+	async def protected_template_error(request: Request, exc: TemplateLocked):
+		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 	config = AgentConfig()
 	ensure_directories(config)
@@ -1906,7 +1910,7 @@ public static class ModernFolderPicker
 		if not tpl.exists():
 			raise HTTPException(status_code=404, detail=f"Template not found at {tpl}. Create templates/main/template.json and templates/default/template.json for the new single-template workflow.")
 		try:
-			content = read_template_text(tpl)
+			content = read_template_text(tpl, encoding="utf-8")
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to read template: {e}")
 		return JSONResponse(content={"path": str(tpl), "content": content, "exists": True, "starter": False})

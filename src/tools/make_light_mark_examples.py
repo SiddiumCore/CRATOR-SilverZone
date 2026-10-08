@@ -40,11 +40,11 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
-from src.engine.template_documents import write_template
-
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+from src.engine.template_documents import write_template
 
 OUT_DIR = ROOT / "web" / "src" / "components" / "light-marks"
 LEVELS = ("standard", "sensitive", "very-sensitive")

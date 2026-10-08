@@ -62,12 +62,71 @@ def test_bom_and_legacy_whitespace(tmp_path):
     assert documents.read_template(path) == json.loads(text)
 
 
+@pytest.mark.parametrize("newline", [None, "", "\n", "\r\n", "\r"])
+def test_writer_newline_option_matches_path_write_text(tmp_path, newline):
+    text = '{\n  "name": "परीक्षा"\n}\n'
+    expected = tmp_path / "old.json"
+    expected.write_text(text, encoding="utf-8", newline=newline)
+    path = documents.write_template(tmp_path, json.loads(text), serialized=text, newline=newline)
+    assert path.read_bytes() == expected.read_bytes()
+
+
+@pytest.mark.parametrize("status", ["ok", "review", "error", "missing"])
+def test_all_record_kinds_have_the_original_image_hash(tmp_path, status):
+    source = tmp_path / "template"
+    path = documents.write_template(source, BASE)
+    sheet = tmp_path / "sheet.png"
+    if status in ("ok", "review"):
+        image = np.full((400, 300), 255, np.uint8)
+        cv2.circle(image, (60, 30), 8, 0, -1)
+        if status == "review":
+            cv2.circle(image, (90, 30), 8, 0, -1)
+        cv2.imwrite(str(sheet), image)
+    elif status == "error":
+        sheet.write_bytes(b"invalid image")
+    processor = SheetProcessor(str(path), str(source), None, str(tmp_path), str(tmp_path / "out"))
+    record = processor.process(0, sheet)
+    assert record["status"] == ("error" if status == "missing" else status)
+    assert record["sha256"] == (hashlib.sha256(sheet.read_bytes()).hexdigest() if sheet.exists() else "")
+
+
 @pytest.mark.parametrize("direct", [None, documents.PLAIN_NAME, documents.LOCKED_NAME])
-def test_ambiguous_folder_is_refused_even_with_direct_path(tmp_path, direct):
-    (tmp_path / documents.PLAIN_NAME).write_text("{}")
-    (tmp_path / documents.LOCKED_NAME).write_bytes(b"locked")
-    with pytest.raises(TemplateError, match="Both template.json and template.locked"):
-        documents.read_template(tmp_path / direct if direct else tmp_path)
+@pytest.mark.parametrize("newer", [documents.PLAIN_NAME, documents.LOCKED_NAME, "tie"])
+def test_both_forms_choose_newest_and_writer_removes_other(tmp_path, direct, newer, caplog):
+    documents.register_codec(XorCodec())
+    plain = documents.write_template(tmp_path, {"form": "plain"}, protect=False)
+    locked = tmp_path / documents.LOCKED_NAME
+    locked.write_bytes(XorCodec().encode(b'{"form":"locked"}'))
+    for path in (plain, locked):
+        stamp = 2_000_000_000 if path.name == newer else 1_000_000_000
+        os.utime(path, ns=(stamp, stamp))
+    expected = documents.PLAIN_NAME if newer == documents.PLAIN_NAME else documents.LOCKED_NAME
+    given = tmp_path / direct if direct else tmp_path
+    assert documents.template_file(given).name == expected
+    assert documents.read_template(given)["form"] == ("plain" if expected == documents.PLAIN_NAME else "locked")
+    assert "Both template forms exist" in caplog.text and str(tmp_path) not in caplog.text
+    result = documents.write_template(tmp_path, {"recovered": True}, protect=expected == documents.LOCKED_NAME)
+    assert list(tmp_path.iterdir()) == [result]
+
+
+@pytest.mark.parametrize("original", [documents.PLAIN_NAME, documents.LOCKED_NAME])
+def test_stored_direct_path_survives_conversion(tmp_path, original):
+    documents.register_codec(XorCodec())
+    old = documents.write_template(tmp_path, BASE, protect=original == documents.LOCKED_NAME)
+    new = documents.write_template(tmp_path, BASE, protect=original != documents.LOCKED_NAME)
+    assert not old.exists() and documents.template_file(old) == new
+    assert documents.read_template(old) == BASE
+    assert SheetTemplate(old, default_settings()).path == new
+    with pytest.raises(FileNotFoundError) as error:
+        documents.template_file(tmp_path / "other.json")
+    assert error.value.filename == str(tmp_path / "other.json")
+
+
+@pytest.mark.parametrize("name", [documents.PLAIN_NAME, documents.LOCKED_NAME, "other.json"])
+def test_missing_direct_path_without_other_form_keeps_error(tmp_path, name):
+    with pytest.raises(FileNotFoundError) as error:
+        documents.template_file(tmp_path / name)
+    assert (error.value.errno, error.value.filename) == (2, str(tmp_path / name))
 
 
 def test_locked_codec_policy_and_form_switch(tmp_path):
@@ -234,6 +293,34 @@ def test_hash_reads_multiple_chunks_and_handles_io_failure(tmp_path, monkeypatch
         raise PermissionError("unreadable")
     monkeypatch.setattr(Path, "open", denied)
     assert image_sha256(path) == ""
+
+
+def test_hash_reused_buffers_are_isolated_between_threads(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    paths = []
+    expected = []
+    for index in range(8):
+        path = tmp_path / f"{index}.png"
+        data = bytes([index]) * (1024 * 1024 + 37 + index)
+        path.write_bytes(data)
+        paths.append(path)
+        expected.append(hashlib.sha256(data).hexdigest())
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(image_sha256, paths * 3)) == expected * 3
+
+
+def test_prepared_hash_is_recomputed_when_scan_changes_and_is_not_carried(tmp_path):
+    from src.generic.runner import _prepare_image_hash
+    source = tmp_path / "template"
+    path = documents.write_template(source, BASE)
+    image = tmp_path / "sheet.png"
+    image.write_bytes(b"first version")
+    prepared = _prepare_image_hash(image)
+    image.write_bytes(b"a different version of the scan")
+    processor = SheetProcessor(str(path), str(source), None, str(tmp_path), str(tmp_path / "out"))
+    assert processor.process(0, image, image_hash=prepared)["sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
+    image.write_bytes(b"another scan")
+    assert processor.process(1, image)["sha256"] == hashlib.sha256(image.read_bytes()).hexdigest()
 
 
 def test_locked_batch_works_in_spawned_workers(tmp_path):

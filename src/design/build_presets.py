@@ -18,9 +18,12 @@ import sys
 from pathlib import Path
 from typing import Iterable, List, Optional
 
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 from src.engine.template_documents import write_template
 
-ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LIBRARY = ROOT / "templates" / "library"
 
 

@@ -106,13 +106,25 @@ def load_template_document(template_path: Path) -> Dict[str, Any]:
     return read_template(template_path)
 
 
+_HASH_LOCAL = threading.local()
+
+
 def image_sha256(path: Path) -> str:
     """Hash scan bytes separately from decoding, including readable error sheets."""
     digest = hashlib.sha256()
+    buffer = getattr(_HASH_LOCAL, "buffer", None)
+    if buffer is None:
+        # Reuse one chunk per sheet-reading thread; allocating a megabyte twice
+        # for every small scan costs more than hashing its content.
+        buffer = memoryview(bytearray(1024 * 1024))
+        _HASH_LOCAL.buffer = buffer
     try:
-        with path.open("rb") as handle:
-            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                digest.update(chunk)
+        with path.open("rb", buffering=0) as handle:
+            while True:
+                size = handle.readinto(buffer)
+                if not size:
+                    break
+                digest.update(buffer[:size])
     except OSError:
         return ""
     return digest.hexdigest()
@@ -315,15 +327,19 @@ class SheetProcessor:
             relative = str(path.relative_to(self.input_dir))
         except ValueError:
             relative = path.name
+        prepared = getattr(self._local, "image_hash", None)
+        scan = scan_fingerprint(path) if prepared is not None else ""
+        digest = prepared[0] if prepared is not None and scan == prepared[1] else image_sha256(path)
+        if prepared is None or scan != prepared[1]:
+            scan = scan_fingerprint(path)
         record = {
             "i": index,
             "file": path.name,
             "rel": relative.replace("\\", "/"),
             "path": str(path),
             "folder": path.parent.name,
-            "sha256": image_sha256(path),
+            "sha256": digest,
         }
-        scan = scan_fingerprint(path)
         if scan:  # the scan as it was read: a later reading reuses M only while it is unchanged
             record["scan"] = scan
         record.update(fields)
@@ -344,7 +360,8 @@ class SheetProcessor:
         except Exception:
             pass
 
-    def process(self, index: int, path: Path) -> Dict[str, Any]:
+    def process(self, index: int, path: Path, *, image_hash: Optional[Tuple[str, str]] = None) -> Dict[str, Any]:
+        self._local.image_hash = image_hash
         try:
             return self._process(index, Path(path))
         except Exception as exc:  # one bad file must never stop the batch
@@ -477,7 +494,46 @@ def _worker_init(processor_args: Tuple[Any, ...], threads: int, codec: Optional[
 
 def _worker_chunk(chunk: List[Tuple[int, str]]) -> List[Dict[str, Any]]:
     assert _WORKER_PROCESSOR is not None and _WORKER_POOL is not None
-    return list(_WORKER_POOL.map(lambda item: _WORKER_PROCESSOR.process(item[0], Path(item[1])), chunk))
+    prepared = [(index, Path(path), _prepare_image_hash(Path(path))) for index, path in chunk]
+    return list(_WORKER_POOL.map(lambda item: _WORKER_PROCESSOR.process(item[0], item[1], image_hash=item[2]), prepared))
+
+
+def _prepare_image_hash(path: Path) -> Tuple[str, str]:
+    """Hash before threaded decoding, avoiding GIL contention with the OMR work."""
+    return image_sha256(path), scan_fingerprint(path)
+
+
+class _ImageHashAhead:
+    """Prepare hashes in input order; readers take ready hashes without waiting."""
+
+    def __init__(self, sheets: List[Path]) -> None:
+        self._hashes: Dict[int, Tuple[str, str]] = {}
+        self._lock = threading.Lock()
+        self._stopped = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(sheets,), name="crator-hash", daemon=True)
+        self._thread.start()
+
+    def _run(self, sheets: List[Path]) -> None:
+        for index, path in enumerate(sheets):
+            if self._stopped.is_set():
+                break
+            try:
+                prepared = _prepare_image_hash(path)
+            except Exception:  # prefetch is optional; the reader can hash this file itself
+                continue
+            with self._lock:
+                if self._stopped.is_set():
+                    break
+                self._hashes[index] = prepared
+
+    def take(self, index: int) -> Optional[Tuple[str, str]]:
+        with self._lock:
+            return self._hashes.pop(index, None)
+
+    def stop(self) -> None:
+        self._stopped.set()
+        self._thread.join()
+        self._hashes.clear()
 
 
 def plan_parallelism(workers: int, total: int, override: Optional[str] = None) -> Tuple[int, int]:
@@ -571,25 +627,36 @@ class GenericRun:
         results: List[Optional[Dict[str, Any]]] = [None] * total
         processed = 0
         last_emit = 0.0
-        if threads <= 1:
-            for index, path in enumerate(sheets):
-                results[index] = processor.process(index, path)
-                processed += 1
-                now = time.perf_counter()
-                if now - last_emit >= 0.2 or processed == total:
-                    last_emit = now
-                    self._emit_progress(processed, total, results[index])
-        else:
-            with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
-                futures = {executor.submit(processor.process, index, path): index for index, path in enumerate(sheets)}
-                for future in as_completed(futures):
-                    index = futures[future]
-                    results[index] = future.result()
+        hashes = _ImageHashAhead(sheets)
+
+        def read(index: int, path: Path) -> Dict[str, Any]:
+            return processor.process(index, path, image_hash=hashes.take(index))
+
+        try:
+            if threads <= 1:
+                for index, path in enumerate(sheets):
+                    results[index] = read(index, path)
                     processed += 1
                     now = time.perf_counter()
                     if now - last_emit >= 0.2 or processed == total:
                         last_emit = now
                         self._emit_progress(processed, total, results[index])
+            else:
+                with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
+                    try:
+                        futures = {executor.submit(read, index, path): index for index, path in enumerate(sheets)}
+                        for future in as_completed(futures):
+                            index = futures[future]
+                            results[index] = future.result()
+                            processed += 1
+                            now = time.perf_counter()
+                            if now - last_emit >= 0.2 or processed == total:
+                                last_emit = now
+                                self._emit_progress(processed, total, results[index])
+                    finally:  # also stop prefetch before the readers drain on cancellation
+                        hashes._stopped.set()
+        finally:
+            hashes.stop()
         return [record for record in results if record is not None]
 
     def _run_processes(self, processor: SheetProcessor, sheets: List[Path], processes: int, threads: int) -> List[Dict[str, Any]]:
