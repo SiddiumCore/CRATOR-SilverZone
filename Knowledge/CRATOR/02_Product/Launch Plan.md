@@ -75,7 +75,7 @@ Folders in this repository (all new unless noted):
 
 | Folder | What |
 |---|---|
-| `agent/licensing/` | The licence client: fingerprint, lease store and checks, activation, renewals, tickets, seals, clock guard, VM detection, template protection, telemetry, update entitlement, integrity check. |
+| `src/licensing/` | The licence client (under `src/` because both the agent and `CRATORRunner` use it): fingerprint, lease store and checks, activation, renewals, tickets, seals, clock guard, VM detection, template protection, telemetry, update entitlement, integrity check. |
 | `licensing/worker/` | The Cloudflare Worker (TypeScript), D1 migrations, the admin panel's static files, tests. |
 | `licensing/tools/` | Owner tools: key-pair generator, release signer, integrity-list builder. |
 | `licensing/sheets/` | The Apps Script that mirrors the admin export into a Google Sheet, with setup steps. |
@@ -186,7 +186,7 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 
 - **Library templates** shipped with a release are encrypted at build time (AES-256-GCM, app key) and
   decrypted in memory.
-- **Templates saved without a paid licence** are written as `template.crator` (AES-256-GCM; the key is
+- **Templates saved without a paid licence** are written as `template.locked` (AES-256-GCM; the key is
   derived from the lease's per-PC `templateKey` and the fingerprint). Another PC cannot open them.
 - The template copy in a demo run record is encrypted the same way.
 - On becoming `licensed`, protected templates on that PC are converted to plain `template.json`
