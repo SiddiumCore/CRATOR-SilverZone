@@ -18,7 +18,6 @@ Close other heavy programs first: the result is the machine's spare speed.
 from __future__ import annotations
 
 import argparse
-import json
 import multiprocessing
 import shutil
 import sys
@@ -56,8 +55,9 @@ def build_batch(folder: Path, students: int, dpi: float) -> Path:
     design = PRESETS[PRESET][0]()
     template_dir = folder / "template"
     template_dir.mkdir(parents=True)
-    template = template_dir / "template.json"
-    template.write_text(json.dumps(compile_design(dict(design, name="Quick test"), name="Quick test")), encoding="utf-8")
+    from src.engine.template_documents import write_template
+
+    template = write_template(template_dir, compile_design(dict(design, name="Quick test"), name="Quick test"), indent=None, ensure_ascii=True)
     write_marker(template_dir / "omr_marker.jpg")
     marks_at = bubble_map(design)
     page = rasterize(render_pdf_bytes(design), dpi=dpi, grayscale=True)[0]

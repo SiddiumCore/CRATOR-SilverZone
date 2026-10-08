@@ -6,7 +6,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from paths import DEMO
+from paths import DEMO, REPO
 
 RES = DEMO / "results"
 SRC = RES / "Final Exam 2026 - Class 10"
@@ -16,6 +16,9 @@ CRATOR = DST / ".crator"
 
 
 def make():
+	sys.path.insert(0, str(REPO))
+	from src.engine.template_documents import read_template, template_file, write_template, LOCKED_NAME
+
 	if DST.exists():
 		shutil.rmtree(DST)
 	shutil.copytree(SRC, DST)
@@ -30,14 +33,14 @@ def make():
 		path = CRATOR / name
 		path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8", newline="")
 	# The set field becomes a paper type marked once per column (read joined: AA, BB ...).
-	tpath = CRATOR / "template" / "template.json"
-	template = json.loads(tpath.read_text(encoding="utf-8"))
+	tpath = template_file(CRATOR / "template")
+	template = read_template(tpath)
 	for field in template["crator"]["fields"]:
 		if field.get("id") == "set":
 			field["cols"] = 2
 			field["join"] = {"column": "Set", "trim": True, "blank": "?", "multi": "*", "literals": {}}
 			field.pop("labels", None)
-	tpath.write_text(json.dumps(template, indent=2, ensure_ascii=False), encoding="utf-8")
+	write_template(tpath.parent, template, protect=True if tpath.name == LOCKED_NAME else None)
 	lines = []
 	for line in (CRATOR / "sheets.jsonl").read_text(encoding="utf-8").splitlines():
 		if not line.strip():

@@ -59,6 +59,8 @@ from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Seque
 import cv2
 import numpy as np
 
+from src.engine.template_documents import template_file
+
 CHECKED_SUFFIX = " Checked sheets"
 # Output width of the sheet in pixels: the scan's own detail, kept between these.
 MIN_WIDTH = 1600
@@ -2094,7 +2096,7 @@ def _cached_renderer(output_dir: Path, config: Mapping[str, Any], sheets: Sequen
     questions_meta = question_columns(meta)
     meta_by_column = {str(item["column"]): item for item in questions_meta}
     try:
-        stat = (run_dir(output_dir) / "template" / "template.json").stat()
+        stat = template_file(run_dir(output_dir) / "template").stat()
         template_stamp: Tuple[Any, ...] = (stat.st_mtime_ns, stat.st_size)
     except OSError:
         template_stamp = ()

@@ -50,6 +50,7 @@ from urllib.request import Request, urlopen
 import cv2
 import numpy as np
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, template_file, write_template
 from src.generic import geometry
 from src.generic.fields import compile_template, local_text_targets
 from src.generic.runner import (
@@ -806,10 +807,9 @@ def _run_ai_unsure_extraction(
     snapshot_dir = output_dir / "handwriting_template"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     for item in template_path.parent.iterdir():
-        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
             (snapshot_dir / item.name).write_bytes(item.read_bytes())
-    snapshot_path = snapshot_dir / "template.json"
-    snapshot_path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
     aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
     recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
     workers = clamp_at_once(info_threads)
@@ -910,7 +910,7 @@ def run_handwriting_extraction(
     """
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
-    template_path = Path(template_path).resolve()
+    template_path = template_file(template_path).resolve()
     if not input_dir.is_dir():
         raise FileNotFoundError(f"Input folder does not exist: {input_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -949,10 +949,9 @@ def run_handwriting_extraction(
     snapshot_dir = output_dir / "handwriting_template"
     snapshot_dir.mkdir(parents=True, exist_ok=True)
     for item in template_path.parent.iterdir():
-        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
             (snapshot_dir / item.name).write_bytes(item.read_bytes())
-    snapshot_path = snapshot_dir / "template.json"
-    snapshot_path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
+    snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
     aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
 
     sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])

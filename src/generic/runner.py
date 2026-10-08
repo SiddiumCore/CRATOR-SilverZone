@@ -17,6 +17,7 @@ files. If the process pool cannot start, the run falls back to threads.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import multiprocessing
@@ -32,6 +33,9 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 import cv2
 import numpy as np
 
+from src.engine.template_documents import (
+    LOCKED_NAME, PLAIN_NAME, TemplateCodec, read_template, register_codec, registered_codec, template_file, write_template,
+)
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, output_columns
@@ -99,8 +103,19 @@ def scan_fingerprint(path: object) -> str:
 
 
 def load_template_document(template_path: Path) -> Dict[str, Any]:
-    with Path(template_path).open("r", encoding="utf-8") as handle:
-        return json.load(handle)
+    return read_template(template_path)
+
+
+def image_sha256(path: Path) -> str:
+    """Hash scan bytes separately from decoding, including readable error sheets."""
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError:
+        return ""
+    return digest.hexdigest()
 
 
 def processing_dimensions(document: Dict[str, Any]) -> Optional[List[int]]:
@@ -147,16 +162,14 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
 
 def snapshot_template(template_path: Path, destination: Path) -> Path:
     """Copy the compiled template and its sibling assets into the run record."""
-    template_path = Path(template_path).resolve()
+    template_path = template_file(template_path).resolve()
     source_dir = template_path.parent
     document = compile_template(load_template_document(template_path))
     destination.mkdir(parents=True, exist_ok=True)
     for item in source_dir.iterdir():
-        if item.is_file() and item.name != template_path.name and item.stat().st_size <= 25 * 1024 * 1024:
+        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
             shutil.copy2(item, destination / item.name)
-    snapshot = destination / "template.json"
-    snapshot.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
-    return snapshot
+    return write_template(destination, document, protect=True if template_path.name == LOCKED_NAME else None)
 
 
 # ---------------------------------------------------------------------------
@@ -308,6 +321,7 @@ class SheetProcessor:
             "rel": relative.replace("\\", "/"),
             "path": str(path),
             "folder": path.parent.name,
+            "sha256": image_sha256(path),
         }
         scan = scan_fingerprint(path)
         if scan:  # the scan as it was read: a later reading reuses M only while it is unchanged
@@ -447,10 +461,11 @@ _WORKER_PROCESSOR: Optional[SheetProcessor] = None
 _WORKER_POOL: Optional[ThreadPoolExecutor] = None
 
 
-def _worker_init(processor_args: Tuple[Any, ...], threads: int) -> None:
+def _worker_init(processor_args: Tuple[Any, ...], threads: int, codec: Optional[TemplateCodec] = None) -> None:
     global _WORKER_PROCESSOR, _WORKER_POOL
     from src.utils.power import keep_full_speed
 
+    register_codec(codec)
     keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
         cv2.setNumThreads(1)
@@ -507,7 +522,7 @@ class GenericRun:
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
         self.input_dir = Path(input_dir).resolve()
         self.output_dir = Path(output_dir).resolve()
-        self.template_source = Path(template_path).resolve()
+        self.template_source = template_file(template_path).resolve()
         self.num_threads = max(1, int(num_threads or 1))
         self.resource_config = Path(resource_config) if resource_config else None
         self.read_zones = read_zones
@@ -585,7 +600,7 @@ class GenericRun:
         processed = 0
         last_emit = 0.0
         context = multiprocessing.get_context("spawn")
-        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads)) as pool:
+        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads, registered_codec())) as pool:
             for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
                 for record in chunk_result:
                     results[record["i"]] = record

@@ -22,6 +22,7 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
 - Identifiers remain textual (CSV is UTF-8 with BOM and fully quoted); leading
   zeros and exact values are never coerced away.
 - CSV, XLSX and Access represent the same columns, row order and values.
+- Each `sheets.jsonl` record has `sha256` (64 lowercase hex, or `""` if unreadable): identifies the scanned image's content; used by demo seals. Export columns stay the same.
 - Row order follows the input order even when the run is parallel; nested
   input paths are kept (`Folder`, `File Path`).
 - `Status` is `ok`, `review` or `error`; `Review Notes` explains every issue and

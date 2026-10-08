@@ -14,11 +14,11 @@ Each folder gets:
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import sys
 from pathlib import Path
 from typing import Iterable, List, Optional
+
+from src.engine.template_documents import write_template
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LIBRARY = ROOT / "templates" / "library"
@@ -37,9 +37,7 @@ def build_preset(template_id: str, library_root: Optional[Path] = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     document = compile_design(design, name=name, description=description, template_id=template_id,
                               reference="reference.jpg")
-    temp = folder / "template.json.tmp"
-    temp.write_text(json.dumps(document, indent=2, ensure_ascii=True), encoding="utf-8")  # ASCII: engine loader uses the system code page
-    os.replace(temp, folder / "template.json")
+    write_template(folder, document, ensure_ascii=True)
     write_marker(folder / "omr_marker.jpg")
     # As the sheet prints: no dashed "LOGO" box where an image element has no picture.
     thumbnail = render_page_png(document, width=520, asset_dir=folder, placeholders=False)

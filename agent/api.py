@@ -25,6 +25,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, TemplateLocked, read_template, template_file
 from src.generic import runstore
 from src.generic.fields import (
     BUBBLE_KINDS,
@@ -295,7 +296,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         folder = template_or_404(template_id)
         safe = Path(name).name
         path = folder / safe
-        if safe != name or not path.is_file() or safe == "template.json":
+        if safe != name or not path.is_file() or safe in (PLAIN_NAME, LOCKED_NAME):
             raise _error(404, "Asset not found")
         media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".pdf": "application/pdf"}.get(path.suffix.lower(), "application/octet-stream")
         return file_response(path, media)
@@ -361,7 +362,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     @router.get("/templates/{template_id}/export")
     def export_template(template_id: str):
         template_or_404(template_id)
-        data = library.export_zip(template_id)
+        try:
+            data = library.export_zip(template_id)
+        except TemplateLocked as exc:
+            raise _error(400, str(exc)) from None
         return Response(
             content=data,
             media_type="application/zip",
@@ -1021,13 +1025,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not isinstance(again, bool):
             raise _error(400, "again must be true or false.")
         summary = runstore.read_summary(folder)
-        template_path = folder / ".crator" / "template" / "template.json"
+        template_folder = folder / ".crator" / "template"
         from src.generic.fields import compile_template
         from src.generic.handwriting import AI_UNSURE_RESULT_FILE, CHECKPOINT_FILE, FINAL_FILE, keep_earlier_values, read_rows
         from src.generic.handwriting_plan import handwriting_zones, normalize_engine, plan_zones, record_in_summary, recorded_engine, run_record
 
         try:
-            meta = compile_template(json.loads(template_path.read_text(encoding="utf-8-sig"))).get("crator") or {}
+            template_path = template_file(template_folder)
+            meta = compile_template(read_template(template_path)).get("crator") or {}
         except Exception:
             raise _error(400, "The template saved with this run could not be read.") from None
         if not handwriting_zones(meta):

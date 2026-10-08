@@ -16,13 +16,13 @@ five sheets). Offsets under 2 px or worth less than 3% are reported as
 from __future__ import annotations
 
 import copy
-import json
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
+from src.engine.template_documents import read_template
 from src.generic.fields import LIGHT_MARK_LEVELS
 
 MAX_OFFSET = 40
@@ -101,7 +101,7 @@ def auto_calibrate(
     with tempfile.TemporaryDirectory(prefix="crator_calibrate_") as temp_name:
         temp = Path(temp_name)
         template_path = _write_temp_template(document, asset_dir, temp, marker_bytes)
-        compiled = json.loads(template_path.read_text(encoding="utf-8"))
+        compiled = read_template(template_path)
         config = build_tuning_config(template_path.parent, compiled, resource_config)
         template = SheetTemplate(template_path, config)
         if not template.blocks:

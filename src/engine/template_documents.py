@@ -1,0 +1,107 @@
+"""Template documents on disk, with an optional protection codec."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+from typing import Any, Dict, Optional, Protocol
+
+from src.engine.labels import TemplateError
+
+PLAIN_NAME = "template.json"
+LOCKED_NAME = "template.locked"
+
+
+class TemplateLocked(TemplateError):
+    def __init__(self) -> None:
+        super().__init__("This template is protected and can only be opened by CRATOR on the PC where it was made.")
+
+
+class TemplateCodec(Protocol):
+    def encode(self, data: bytes) -> bytes: ...
+    def decode(self, data: bytes) -> bytes: ...
+    def protect_new(self) -> bool: ...
+
+
+_codec: Optional[TemplateCodec] = None
+
+
+def register_codec(codec: Optional[TemplateCodec]) -> None:
+    global _codec
+    _codec = codec
+
+
+def registered_codec() -> Optional[TemplateCodec]:
+    """The runner passes the same codec to its spawned worker processes."""
+    return _codec
+
+
+def template_file(folder_or_file: Path) -> Path:
+    path = Path(folder_or_file)
+    direct = not path.is_dir() and (path.is_file() or path.suffix.lower() in (".json", ".locked"))
+    folder = path.parent if direct else path
+    plain, locked = folder / PLAIN_NAME, folder / LOCKED_NAME
+    if plain.is_file() and locked.is_file():
+        raise TemplateError(f"Both {PLAIN_NAME} and {LOCKED_NAME} exist in '{folder}'. Keep only one template file.")
+    candidates = (path,) if direct else (plain, locked)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(2, os.strerror(2), str(path if direct else plain))
+
+
+def read_template_text(folder_or_file: Path) -> str:
+    """Also serves the legacy text editor, which preserves JSON whitespace."""
+    path = template_file(folder_or_file)
+    codec = _codec
+    if path.name == LOCKED_NAME and codec is None:
+        raise TemplateLocked()
+    data = path.read_bytes()
+    if path.name == LOCKED_NAME:
+        data = codec.decode(data)
+    return data.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def read_template(folder_or_file: Path) -> Dict[str, Any]:
+    return json.loads(read_template_text(folder_or_file))
+
+
+def write_template(
+    folder: Path,
+    document: Dict[str, Any],
+    protect: Optional[bool] = None,
+    *,
+    indent: Optional[int] = 2,
+    ensure_ascii: bool = False,
+    serialized: Optional[str] = None,
+    newline: Optional[str] = None,
+) -> Path:
+    """Atomically write a document; formatting options retain existing writers' bytes."""
+    codec = _codec
+    protected = bool(codec and codec.protect_new()) if protect is None else protect
+    if protected and codec is None:
+        raise TemplateLocked()
+    text = serialized if serialized is not None else json.dumps(document, indent=indent, ensure_ascii=ensure_ascii)
+    if newline is None:
+        text = text.replace("\n", os.linesep)
+    elif newline != "\n":
+        text = text.replace("\n", newline)
+    data = text.encode("utf-8")
+    if protected:
+        data = codec.encode(data)
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    name, other = (LOCKED_NAME, PLAIN_NAME) if protected else (PLAIN_NAME, LOCKED_NAME)
+    target = folder / name
+    fd, temp_name = tempfile.mkstemp(prefix=name + ".", suffix=".tmp", dir=folder)
+    temp = Path(temp_name)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.replace(temp, target)
+        (folder / other).unlink(missing_ok=True)
+    finally:
+        temp.unlink(missing_ok=True)
+    return target

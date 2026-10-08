@@ -29,6 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, TemplateLocked, read_template, template_file, write_template
 from src.generic.fields import (
     SCHEMA_VERSION,
     TemplateModelError,
@@ -39,7 +40,7 @@ from src.generic.fields import (
 )
 from src.generic.handwriting_plan import readers_summary
 
-TEMPLATE_FILE = "template.json"
+TEMPLATE_FILE = PLAIN_NAME
 THUMBNAIL_FILE = "thumbnail.jpg"
 REFERENCE_FILE = "reference.jpg"
 MARKER_FILE = "omr_marker.jpg"
@@ -80,7 +81,8 @@ class TemplateLibrary:
 
     def folder(self, template_id: str) -> Path:
         for candidate in self._candidates(template_id):
-            if (candidate / TEMPLATE_FILE).is_file():
+            if (candidate / PLAIN_NAME).is_file() or (candidate / LOCKED_NAME).is_file():
+                template_file(candidate)
                 return candidate
         raise FileNotFoundError(f"Template '{template_id}' was not found")
 
@@ -88,14 +90,14 @@ class TemplateLibrary:
         return self.folder(template_id).resolve().parent == self.builtin_root.resolve()
 
     def template_path(self, template_id: str) -> Path:
-        return self.folder(template_id) / TEMPLATE_FILE
+        return template_file(self.folder(template_id))
 
     # -- reading --------------------------------------------------------------
 
     def load(self, template_id: str) -> Dict[str, Any]:
         folder = self.folder(template_id)
         # utf-8-sig: templates edited in Notepad and similar editors may start with a BOM.
-        document = json.loads((folder / TEMPLATE_FILE).read_text(encoding="utf-8-sig"))
+        document = read_template(folder)
         if "crator" not in document:
             document = import_legacy(document, name=template_id.replace("-", " ").title())
         document["crator"]["id"] = template_id
@@ -115,7 +117,7 @@ class TemplateLibrary:
         except TemplateModelError as exc:
             meta_compiled = meta
             questions, columns, problem = 0, [], str(exc)
-        stat = (folder / TEMPLATE_FILE).stat()
+        stat = template_file(folder).stat()
         zones = meta.get("zones") or []
         return {
             "id": template_id,
@@ -151,7 +153,7 @@ class TemplateLibrary:
             if not root.is_dir():
                 continue
             for folder in sorted(root.iterdir()):
-                if not (folder / TEMPLATE_FILE).is_file() or folder.name in seen:
+                if not ((folder / PLAIN_NAME).is_file() or (folder / LOCKED_NAME).is_file()) or folder.name in seen:
                     continue
                 if not ID_PATTERN.match(folder.name):
                     continue
@@ -177,7 +179,7 @@ class TemplateLibrary:
                 continue
             for folder in root.iterdir():
                 try:
-                    meta = json.loads((folder / TEMPLATE_FILE).read_text(encoding="utf-8-sig")).get("crator") or {}
+                    meta = read_template(folder).get("crator") or {}
                 except (OSError, ValueError, AttributeError):
                     continue
                 taken.add(str(meta.get("name") or "").strip().lower())
@@ -242,18 +244,17 @@ class TemplateLibrary:
 
             for name, source in (assets or {}).items():
                 safe = Path(name).name
-                if safe == TEMPLATE_FILE or Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
+                if safe in (PLAIN_NAME, LOCKED_NAME) or Path(safe).suffix.lower() not in ALLOWED_ASSET_SUFFIXES or not Path(source).is_file():
                     continue
                 remember(folder / safe)
                 shutil.copyfile(source, folder / safe)
             remember(folder / MARKER_FILE)
             self._ensure_marker(compiled, folder)
-            remember(folder / TEMPLATE_FILE)
-            temp = folder / (TEMPLATE_FILE + ".tmp")
-            temp.write_text(json.dumps(compiled, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(temp, folder / TEMPLATE_FILE)
+            remember(folder / PLAIN_NAME)
+            remember(folder / LOCKED_NAME)
             # Validate with the real engine loader so a saved template always runs.
             try:
+                write_template(folder, compiled)
                 self.validate_with_engine(template_id)
             except Exception:
                 if created:
@@ -291,6 +292,8 @@ class TemplateLibrary:
 
         try:
             SheetTemplate(self.template_path(template_id), default_settings())
+        except TemplateLocked:
+            raise
         except Exception as exc:
             raise TemplateModelError(f"Template could not be loaded: {exc}") from None
 
@@ -309,7 +312,7 @@ class TemplateLibrary:
             target = self.user_root / new_id
             target.mkdir(parents=True, exist_ok=True)
             for item in source.iterdir():
-                if item.is_file() and item.name != TEMPLATE_FILE:
+                if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME):
                     shutil.copy2(item, target / item.name)
             document["crator"]["name"] = new_name
             document["crator"].pop("builtin", None)
@@ -327,7 +330,7 @@ class TemplateLibrary:
 
     def save_asset(self, template_id: str, name: str, data: bytes) -> Path:
         name = Path(name).name
-        if name == TEMPLATE_FILE:
+        if name in (PLAIN_NAME, LOCKED_NAME):
             raise TemplateModelError("Save the template itself through the editor, not as an asset")
         if Path(name).suffix.lower() not in ALLOWED_ASSET_SUFFIXES:
             raise TemplateModelError("Unsupported template asset type")
@@ -344,6 +347,8 @@ class TemplateLibrary:
 
     def export_zip(self, template_id: str) -> bytes:
         folder = self.folder(template_id)
+        if template_file(folder).name == LOCKED_NAME:
+            raise TemplateLocked()
         buffer = io.BytesIO()
         with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
             for item in sorted(folder.iterdir()):
@@ -363,18 +368,21 @@ class TemplateLibrary:
                         member = Path(info.filename)
                         if info.is_dir() or member.is_absolute() or ".." in member.parts:
                             continue
-                        if member.suffix.lower() not in ALLOWED_ASSET_SUFFIXES or info.file_size > MAX_IMPORT_BYTES:
+                        if (member.suffix.lower() not in ALLOWED_ASSET_SUFFIXES and member.name != LOCKED_NAME) or info.file_size > MAX_IMPORT_BYTES:
                             continue
                         (temp / member.name).write_bytes(archive.read(info))
             elif suffix == ".json":
                 (temp / TEMPLATE_FILE).write_bytes(data)
+            elif suffix == ".locked":
+                (temp / LOCKED_NAME).write_bytes(data)
             else:
                 raise TemplateModelError("Import a CRATOR template .zip or a template.json file")
-            template_file = temp / TEMPLATE_FILE
-            if not template_file.is_file():
+            try:
+                imported_path = template_file(temp)
+            except FileNotFoundError:
                 raise TemplateModelError("The archive has no template.json")
             try:
-                document = json.loads(template_file.read_text(encoding="utf-8-sig"))
+                document = read_template(imported_path)
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
                 raise TemplateModelError(f"template.json is not valid JSON ({exc.__class__.__name__}: line {getattr(exc, 'lineno', '?')}).") from None
             if not isinstance(document, dict):
@@ -394,7 +402,7 @@ class TemplateLibrary:
             folder = self.user_root / new_id
             folder.mkdir(parents=True, exist_ok=True)
             for item in temp.iterdir():
-                if item.name != TEMPLATE_FILE:
+                if item.name not in (PLAIN_NAME, LOCKED_NAME):
                     shutil.copy2(item, folder / item.name)
             try:
                 return self.save(document, new_id)

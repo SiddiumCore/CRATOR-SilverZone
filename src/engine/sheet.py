@@ -9,7 +9,6 @@ The file format is CRATOR's ``template.json`` (``pageDimensions``,
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
@@ -214,7 +213,12 @@ class SheetTemplate:
         self.path = Path(path)
         self.settings = settings
         try:
-            document = json.loads(self.path.read_text(encoding="utf-8-sig"))  # a byte-order mark is allowed
+            from src.engine.template_documents import TemplateLocked, read_template, template_file
+
+            self.path = template_file(self.path)
+            document = read_template(self.path)
+        except TemplateLocked:
+            raise
         except (OSError, ValueError) as exc:
             raise TemplateError(f"The template {self.path} could not be read: {exc}") from None
         if not isinstance(document, dict):

@@ -40,6 +40,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from src.engine.template_documents import write_template
+
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -280,8 +282,8 @@ def read_levels(image: np.ndarray, design: Dict[str, Any]) -> Dict[str, Dict[str
             if level != "standard":
                 document["crator"].setdefault("review", {})["lightMarks"] = level
             write_marker(source / "omr_marker.jpg")
-            (source / "template.json").write_text(json.dumps(document), encoding="utf-8")
-            snapshot = snapshot_template(source / "template.json", temp / f"{level}-run")
+            template_path = write_template(source, document, indent=None, ensure_ascii=True)
+            snapshot = snapshot_template(template_path, temp / f"{level}-run")
             processor = SheetProcessor(
                 str(snapshot), str(source), str(ROOT / "templates" / "config.json"), str(inputs), str(temp / "out"),
                 False, False, False, False,

@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import cv2
 import numpy as np
 
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template, write_template
 from src.generic import geometry
 from src.generic.fields import compile_template, engine_labels, field_values, join_column, light_marks_level, zone_columns
 
@@ -152,13 +153,11 @@ def _write_temp_template(document: Dict[str, Any], asset_dir: Optional[Path], te
     compiled = compile_template(document)
     if asset_dir and Path(asset_dir).is_dir():
         for item in Path(asset_dir).iterdir():
-            if item.is_file() and item.name != "template.json" and item.stat().st_size <= 25 * 1024 * 1024:
+            if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME) and item.stat().st_size <= 25 * 1024 * 1024:
                 shutil.copy2(item, temp_dir / item.name)
     if marker_bytes:
         (temp_dir / "omr_marker.jpg").write_bytes(marker_bytes)
-    path = temp_dir / "template.json"
-    path.write_text(json.dumps(compiled, ensure_ascii=False), encoding="utf-8")
-    return path
+    return write_template(temp_dir, compiled, indent=None)
 
 
 _TEST_READER: Any = None
@@ -364,7 +363,7 @@ def test_template_on_sheets(
         )
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(paths)))) as executor:
             records = list(executor.map(lambda item: processor.process(item[0], item[1]), enumerate(paths)))
-        compiled = json.loads(template_path.read_text(encoding="utf-8"))
+        compiled = read_template(template_path)
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
     handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset)
