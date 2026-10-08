@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://crator.invalid/schema/telemetry.v1.json",
+  "title": "CRATOR daily telemetry v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["day", "app", "computer", "use", "health"],
+  "properties": {
+    "day": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 },
+    "app": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "build", "channel"],
+      "properties": {
+        "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$", "maxLength": 32 },
+        "build": { "type": "string", "pattern": "^[A-Za-z0-9._+-]{1,40}$", "maxLength": 40 },
+        "channel": { "type": "string", "enum": ["stable", "preview", "development"] }
+      }
+    },
+    "computer": {
+      "type": "object", "additionalProperties": false,
+      "required": ["os", "osVersion", "osBuild", "cpu", "cores", "ramGb", "gpu", "screens", "language", "timeZone", "vm", "vmVendor"],
+      "properties": {
+        "os": { "type": "string", "enum": ["windows", "macos"] },
+        "osVersion": { "type": "string", "pattern": "^[A-Za-z0-9._+ -]{1,40}$", "maxLength": 40 },
+        "osBuild": { "type": "string", "pattern": "^[A-Za-z0-9._+-]{1,40}$", "maxLength": 40 },
+        "cpu": { "type": "string", "pattern": "^[A-Za-z0-9._()+ -]{1,100}$", "maxLength": 100 },
+        "cores": { "type": "integer", "minimum": 1, "maximum": 1024 },
+        "ramGb": { "type": "number", "minimum": 0, "maximum": 65536 },
+        "gpu": { "type": "string", "pattern": "^[A-Za-z0-9._()+ -]{1,100}$", "maxLength": 100 },
+        "screens": {
+          "type": "array", "maxItems": 16,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["width", "height"],
+            "properties": {
+              "width": { "type": "integer", "minimum": 1, "maximum": 32768 },
+              "height": { "type": "integer", "minimum": 1, "maximum": 32768 }
+            }
+          }
+        },
+        "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$", "maxLength": 35 },
+        "timeZone": { "type": "string", "pattern": "^(?:UTC|[A-Za-z_]+(?:/[A-Za-z_+-]+){1,2})$", "maxLength": 64 },
+        "vm": { "type": "boolean" },
+        "vmVendor": { "type": "string", "pattern": "^[A-Za-z0-9._()+ -]{0,40}$", "maxLength": 40 }
+      }
+    },
+    "use": {
+      "type": "object", "additionalProperties": false,
+      "required": ["appStarts", "minutesOpen", "batches", "sheetsRead", "sheetsPerMinuteMedian", "reviewCorrections", "evaluations", "templates", "fieldKinds", "handwritingOfflineBoxes", "readWithAiBoxes", "exports", "sheetsDesigned", "sheetsPrinted", "guideChapters"],
+      "properties": {
+        "appStarts": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "minutesOpen": { "type": "integer", "minimum": 0, "maximum": 1440 },
+        "batches": { "$ref": "#/$defs/batchCounts" },
+        "sheetsRead": { "type": "integer", "minimum": 0, "maximum": 10000000 },
+        "sheetsPerMinuteMedian": { "type": "number", "minimum": 0, "maximum": 100000 },
+        "reviewCorrections": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "evaluations": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "templates": { "$ref": "#/$defs/templateCounts" },
+        "fieldKinds": { "$ref": "#/$defs/fieldCounts" },
+        "handwritingOfflineBoxes": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "readWithAiBoxes": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+        "exports": { "$ref": "#/$defs/exportCounts" },
+        "sheetsDesigned": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "sheetsPrinted": { "type": "integer", "minimum": 0, "maximum": 10000000 },
+        "guideChapters": { "type": "array", "maxItems": 100, "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$", "maxLength": 40 } }
+      }
+    },
+    "health": {
+      "type": "object", "additionalProperties": false,
+      "required": ["errors", "crashes", "startupMs", "peakMemoryMb", "updateChecks", "updateInstalls", "daysOffline", "licenceStateChanges"],
+      "properties": {
+        "errors": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/faultCount" } },
+        "crashes": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/faultCount" } },
+        "startupMs": { "type": "integer", "minimum": 0, "maximum": 3600000 },
+        "peakMemoryMb": { "type": "integer", "minimum": 0, "maximum": 1048576 },
+        "updateChecks": { "$ref": "#/$defs/outcomeCounts" },
+        "updateInstalls": { "$ref": "#/$defs/outcomeCounts" },
+        "daysOffline": { "type": "integer", "minimum": 0, "maximum": 36500 },
+        "licenceStateChanges": {
+          "type": "object", "additionalProperties": false,
+          "required": ["unlicensed", "demo", "licensed", "readonly", "tampered"],
+          "properties": {
+            "unlicensed": { "$ref": "#/$defs/count" }, "demo": { "$ref": "#/$defs/count" },
+            "licensed": { "$ref": "#/$defs/count" }, "readonly": { "$ref": "#/$defs/count" },
+            "tampered": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0, "maximum": 100000000 },
+    "batchCounts": {
+      "type": "object", "additionalProperties": false, "required": ["started", "finished", "failed", "cancelled"],
+      "properties": { "started": { "$ref": "#/$defs/count" }, "finished": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" }, "cancelled": { "$ref": "#/$defs/count" } }
+    },
+    "templateCounts": {
+      "type": "object", "additionalProperties": false, "required": ["created", "edited"],
+      "properties": { "created": { "$ref": "#/$defs/count" }, "edited": { "$ref": "#/$defs/count" } }
+    },
+    "fieldCounts": {
+      "type": "object", "additionalProperties": false, "required": ["bubbleGroups", "codes", "boxedDigits", "handwritingBoxes"],
+      "properties": { "bubbleGroups": { "$ref": "#/$defs/count" }, "codes": { "$ref": "#/$defs/count" }, "boxedDigits": { "$ref": "#/$defs/count" }, "handwritingBoxes": { "$ref": "#/$defs/count" } }
+    },
+    "exportCounts": {
+      "type": "object", "additionalProperties": false, "required": ["xlsx", "csv", "pdf", "images"],
+      "properties": { "xlsx": { "$ref": "#/$defs/count" }, "csv": { "$ref": "#/$defs/count" }, "pdf": { "$ref": "#/$defs/count" }, "images": { "$ref": "#/$defs/count" } }
+    },
+    "outcomeCounts": {
+      "type": "object", "additionalProperties": false, "required": ["ok", "failed"],
+      "properties": { "ok": { "$ref": "#/$defs/count" }, "failed": { "$ref": "#/$defs/count" } }
+    },
+    "faultCount": {
+      "type": "object", "additionalProperties": false, "required": ["code", "type", "module", "function", "count"],
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]{0,63}$", "maxLength": 64 },
+        "type": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,79}$", "maxLength": 80 },
+        "module": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.]{0,119}$", "maxLength": 120 },
+        "function": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,79}$", "maxLength": 80 },
+        "count": { "$ref": "#/$defs/count" }
+      }
+    }
+  }
+}

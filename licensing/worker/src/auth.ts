@@ -1,0 +1,95 @@
+import { fromB64 } from "./crypto";
+import { ApiError } from "./http";
+import type { AdminPrincipal, Env } from "./types";
+
+interface AccessJwk extends JsonWebKey { kid?: string }
+interface JwkSet { keys: AccessJwk[] }
+interface JwtPayload {
+  aud?: string | string[];
+  exp?: number;
+  iss?: string;
+  email?: string;
+  common_name?: string;
+}
+
+const jwksCache = new Map<string, { until: number; value: JwkSet }>();
+
+export function clearJwksCache(): void {
+  jwksCache.clear();
+}
+
+async function loadJwks(env: Env, now: number): Promise<JwkSet> {
+  const cached = jwksCache.get(env.ACCESS_TEAM_DOMAIN);
+  if (cached && cached.until > now) return cached.value;
+  const url = `https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`;
+  let response: Response;
+  try {
+    response = env.JWKS_FETCHER ? await env.JWKS_FETCHER.fetch(url) : await fetch(url);
+  } catch {
+    throw new ApiError("unauthorized", 401);
+  }
+  if (!response.ok) throw new ApiError("unauthorized", 401);
+  const value = await response.json<JwkSet>();
+  if (!value || !Array.isArray(value.keys)) throw new ApiError("unauthorized", 401);
+  jwksCache.set(env.ACCESS_TEAM_DOMAIN, { until: now + 3600, value });
+  return value;
+}
+
+function decodeJson(part: string): Record<string, unknown> {
+  try {
+    return JSON.parse(new TextDecoder().decode(fromB64(part))) as Record<string, unknown>;
+  } catch {
+    throw new ApiError("unauthorized", 401);
+  }
+}
+
+export async function authenticateAdmin(request: Request, env: Env, now: number): Promise<AdminPrincipal> {
+  const expectedHost = env.ADMIN_HOST.toLowerCase();
+  if (new URL(request.url).hostname.toLowerCase() !== expectedHost) throw new ApiError("forbidden", 403);
+
+  if (env.ENVIRONMENT === "test" || env.ENVIRONMENT === "dev") {
+    const bypass = request.headers.get("X-Dev-Admin");
+    if (bypass && env.ADMIN_EMAILS.split(",").map((value) => value.trim().toLowerCase()).includes(bypass.toLowerCase())) {
+      return { actor: bypass.toLowerCase(), readOnly: false };
+    }
+  }
+
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token) throw new ApiError("unauthorized", 401);
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new ApiError("unauthorized", 401);
+  const header = decodeJson(parts[0]!);
+  const payload = decodeJson(parts[1]!) as JwtPayload;
+  if (header.alg !== "RS256" || typeof header.kid !== "string") throw new ApiError("unauthorized", 401);
+  const jwks = await loadJwks(env, now);
+  const jwk = jwks.keys.find((item) => item.kid === header.kid && item.kty === "RSA");
+  if (!jwk) throw new ApiError("unauthorized", 401);
+  let verified = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    verified = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, Uint8Array.from(fromB64(parts[2]!)).buffer, new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+  } catch {
+    throw new ApiError("unauthorized", 401);
+  }
+  const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  const expectedIssuer = `https://${env.ACCESS_TEAM_DOMAIN}`;
+  if (!verified || !audience.includes(env.ACCESS_AUD) || typeof payload.exp !== "number" || payload.exp <= now || payload.iss !== expectedIssuer) {
+    throw new ApiError("unauthorized", 401);
+  }
+  const admins = env.ADMIN_EMAILS.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);
+  if (typeof payload.email === "string" && admins.includes(payload.email.toLowerCase())) {
+    return { actor: payload.email.toLowerCase(), readOnly: false };
+  }
+  const clients = env.EXPORT_CLIENT_IDS.split(",").map((value) => value.trim()).filter(Boolean);
+  if (typeof payload.common_name === "string" && clients.includes(payload.common_name)) {
+    return { actor: payload.common_name, readOnly: true };
+  }
+  throw new ApiError("forbidden", 403);
+}
+
+export function enforceAdminRoute(principal: AdminPrincipal, request: Request): void {
+  if (!principal.readOnly) return;
+  const path = new URL(request.url).pathname;
+  if (request.method === "GET" && (path === "/admin/api/overview" || path === "/admin/api/export")) return;
+  throw new ApiError("forbidden", 403);
+}

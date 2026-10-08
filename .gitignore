@@ -40,3 +40,6 @@ CRATOR.log*
 # Owner's real sheets, spreadsheets and training crops: never in the repository
 /Training data/
 /2025_26_Math.xlsx
+licensing/worker/node_modules/
+licensing/worker/.wrangler/
+licensing/worker/.dev.vars*

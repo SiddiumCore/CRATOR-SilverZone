@@ -1,0 +1,283 @@
+import { ensureSigningAvailable, normalizeLicenceKey, randomId, signPayload } from "./crypto";
+import {
+  activeSeat, checkRateLimit, clientIp, findKey, findOrCreatePc, findPc, movesLeft,
+  takeSeat, updatePc, deactivateSeat
+} from "./db";
+import { ApiError, json, readJson } from "./http";
+import { issueLease } from "./lease";
+import { validateTelemetry } from "./telemetry";
+import type { AppInfo, Env, Fingerprint, KeyRow, OsInfo, PcRow, VmInfo } from "./types";
+import { appInfo, bad, boolean, fingerprint, integer, object, osInfo, string, uuid } from "./validation";
+
+interface OnlineCommon {
+  normalized: string;
+  install: string;
+  fp: Fingerprint;
+  vm: VmInfo;
+  app: AppInfo;
+  os: OsInfo;
+}
+
+async function parseOnline(body: unknown): Promise<OnlineCommon> {
+  const source = object(body);
+  return {
+    normalized: await normalizeLicenceKey(source.key),
+    install: uuid(source, "install"),
+    fp: fingerprint(source), vm: vmInfo(source), app: appInfo(source), os: osInfo(source)
+  };
+}
+
+function vmInfo(source: Record<string, unknown>): VmInfo {
+  const vm = object(source.vm, "vm");
+  return { is: boolean(vm, "is"), vendor: string(vm, "vendor", 40) };
+}
+
+function checkKeyUsable(key: KeyRow, now: number): void {
+  if (key.status === "revoked") throw new ApiError("key_revoked", 403);
+  if (key.status === "paused") throw new ApiError("key_paused", 403);
+  if (key.valid_until !== null && now >= key.valid_until) throw new ApiError("key_expired", 403);
+}
+
+function demoEnded(key: KeyRow, now: number): boolean {
+  if (key.type !== "demo" || key.demo_started_at === null) return false;
+  const ends = key.demo_started_at + (key.demo_days ?? 0) * 86400;
+  return now >= ends || (key.demo_scans_total !== null && key.demo_scans_used >= key.demo_scans_total);
+}
+
+async function requireKey(env: Env, normalized: string): Promise<KeyRow> {
+  const key = await findKey(env, normalized);
+  if (!key) throw new ApiError("key_not_found", 404);
+  return key;
+}
+
+async function requireMatchedPc(env: Env, fp: Fingerprint): Promise<PcRow> {
+  const pc = await findPc(env, fp);
+  if (!pc) throw new ApiError("not_activated", 409);
+  return pc;
+}
+
+export async function activate(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const body = object(await readJson(request));
+  const parsed = await parseOnline(body);
+  await checkRateLimit(env, "activate-ip-hour", clientIp(request), 20, 3600, now);
+  await checkRateLimit(env, "activate-key-day", parsed.normalized, 50, 86400, now);
+  let key = await requireKey(env, parsed.normalized);
+  checkKeyUsable(key, now);
+  let pc = await findOrCreatePc(env, parsed.fp, parsed.vm, now, parsed.app, parsed.os);
+
+  if (key.type === "demo") {
+    const usedThisKey = await env.DB.prepare("SELECT 1 AS found FROM seats WHERE key_id=?1 AND pc_id=?2 LIMIT 1").bind(key.id, pc.id).first();
+    if (pc.demo_used === 1 && !usedThisKey && key.allow_repeat_demo !== 1 && pc.allow_demo_again !== 1) {
+      throw new ApiError("demo_used_on_pc", 403);
+    }
+    if (demoEnded(key, now)) throw new ApiError("demo_ended", 403);
+  }
+
+  await takeSeat(env, key, pc, parsed.install, now, body.move === true);
+  if (key.type === "demo" && key.demo_started_at === null) {
+    const total = key.demo_scans_total ?? Number(parsed.vm.is ? env.DEMO_VM_SCANS : env.DEMO_SCANS);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE keys SET demo_started_at=?2,demo_scans_total=?3,demo_days=COALESCE(demo_days,?4),updated_at=?2 WHERE id=?1 AND demo_started_at IS NULL")
+        .bind(key.id, now, total, Number(env.DEMO_DAYS)),
+      env.DB.prepare("UPDATE pcs SET demo_used=1 WHERE id=?1").bind(pc.id)
+    ]);
+    key = (await env.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(key.id).first<KeyRow>())!;
+    pc = { ...pc, demo_used: 1 };
+  }
+  if (key.type === "demo" && pc.demo_used !== 1) {
+    await env.DB.prepare("UPDATE pcs SET demo_used=1 WHERE id=?1").bind(pc.id).run();
+    pc = { ...pc, demo_used: 1 };
+  }
+  pc = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
+  return json({ lease: await issueLease(env, key, pc, parsed.install, now, false) });
+}
+
+export async function renew(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const parsed = await parseOnline(await readJson(request));
+  await checkRateLimit(env, "renew-install-day", parsed.install, 30, 86400, now);
+  const key = await requireKey(env, parsed.normalized);
+  if (key.valid_until !== null && now >= key.valid_until) throw new ApiError("key_expired", 403);
+  const pc = await requireMatchedPc(env, parsed.fp);
+  if (!(await activeSeat(env, key.id, pc.id))) throw new ApiError("not_activated", 409);
+  const updated = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
+  await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id, pc.id, parsed.install, now).run();
+  return json({ lease: await issueLease(env, key, updated, parsed.install, now, false) });
+}
+
+export async function deactivate(request: Request, env: Env, now: number): Promise<Response> {
+  const source = object(await readJson(request));
+  const normalized = await normalizeLicenceKey(source.key);
+  const install = uuid(source, "install");
+  void install;
+  const fp = fingerprint(source);
+  const key = await requireKey(env, normalized);
+  if (key.type !== "paid") throw new ApiError("not_allowed", 403);
+  const pc = await requireMatchedPc(env, fp);
+  const left = await deactivateSeat(env, key, pc.id, now, true);
+  await updatePc(env, pc, fp, now);
+  return json({ ok: true, movesLeft: left });
+}
+
+export async function ticket(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const source = object(await readJson(request));
+  const normalized = await normalizeLicenceKey(source.key);
+  const install = uuid(source, "install");
+  const fp = fingerprint(source);
+  const runId = uuid(source, "runId");
+  const count = integer(source, "count", 1, 1_000_000_000)!;
+  const key = await requireKey(env, normalized);
+  await checkRateLimit(env, "ticket-key-hour", key.id, 600, 3600, now);
+  checkKeyUsable(key, now);
+  if (key.type !== "demo") throw new ApiError("not_allowed", 403);
+  if (count > Number(env.DEMO_MAX_TICKET)) throw new ApiError("count_too_large", 400);
+  if (key.demo_started_at === null || now >= key.demo_started_at + (key.demo_days ?? 0) * 86400) throw new ApiError("demo_ended", 403);
+  const pc = await requireMatchedPc(env, fp);
+  if (!(await activeSeat(env, key.id, pc.id))) throw new ApiError("not_activated", 409);
+
+  const ticketId = randomId("t_");
+  const expires = now + 6 * 3600;
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE keys SET demo_scans_used=demo_scans_used+?1,updated_at=?3
+      WHERE id=?2 AND demo_scans_total IS NOT NULL AND demo_scans_used+?1<=demo_scans_total
+      RETURNING demo_scans_total-demo_scans_used AS scans_left`).bind(count, key.id, now),
+    env.DB.prepare(`INSERT INTO tickets(id,key_id,pc_id,run_id,granted,created_at,expires_at)
+      SELECT ?1,?2,?3,?4,?5,?6,?7 WHERE changes()=1`).bind(ticketId, key.id, pc.id, runId, count, now, expires)
+  ]);
+  const scansLeft = (results[0]?.results?.[0] as { scans_left?: number } | undefined)?.scans_left;
+  if (typeof scansLeft !== "number") {
+    const current = await env.DB.prepare("SELECT demo_scans_total-demo_scans_used AS scans_left FROM keys WHERE id=?1").bind(key.id).first<{ scans_left: number }>();
+    throw new ApiError("no_scans_left", 409, { scansLeft: Math.max(0, current?.scans_left ?? 0) });
+  }
+  const updated = await updatePc(env, pc, fp, now);
+  await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id, pc.id, install, now).run();
+  const envelope = await signPayload({
+    aud: "crator", demoEndsAt: key.demo_started_at + (key.demo_days ?? 0) * 86400,
+    expires, granted: count, keyId: key.id, pcId: updated.id, runId, scansLeft,
+    serverTime: now, t: "ticket", ticketId, v: 1
+  }, env);
+  return json({ ticket: envelope });
+}
+
+interface TicketRow {
+  id: string; key_id: string; pc_id: string; run_id: string; granted: number; expires_at: number;
+  sealed: number; used: number | null; digest: string | null; seal_envelope: string | null;
+}
+
+export async function seal(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const source = object(await readJson(request));
+  const normalized = await normalizeLicenceKey(source.key);
+  const install = uuid(source, "install");
+  const fp = fingerprint(source);
+  const ticketId = string(source, "ticketId", 14, { min: 14, pattern: /^t_[0-9A-HJKMNP-TV-Z]{12}$/ });
+  const runId = uuid(source, "runId");
+  const used = integer(source, "used", 0, 100000)!;
+  const digest = string(source, "digest", 64, { min: 64, pattern: /^[0-9a-f]{64}$/ });
+  const key = await requireKey(env, normalized);
+  await checkRateLimit(env, "seal-key-hour", key.id, 1200, 3600, now);
+  if (key.type !== "demo") throw new ApiError("not_allowed", 403);
+  const pc = await requireMatchedPc(env, fp);
+  const stored = await env.DB.prepare("SELECT * FROM tickets WHERE id=?1").bind(ticketId).first<TicketRow>();
+  if (!stored || now > stored.expires_at + 30 * 86400) throw new ApiError("ticket_not_found", 404);
+  if (stored.key_id !== key.id || stored.pc_id !== pc.id || stored.run_id !== runId) throw new ApiError("ticket_mismatch", 409);
+  if (used > stored.granted) bad("used");
+  if (stored.sealed === 1) {
+    if (stored.used !== used || stored.digest !== digest) throw new ApiError("seal_mismatch", 409);
+    await updatePc(env, pc, fp, now);
+    return json({ seal: JSON.parse(stored.seal_envelope!) });
+  }
+  const envelope = await signPayload({
+    aud: "crator", digest, keyId: key.id, pcId: pc.id, runId, sealedAt: now,
+    serverTime: now, t: "seal", ticketId, used, v: 1
+  }, env);
+  const serialized = JSON.stringify(envelope);
+  const refund = stored.granted - used;
+  const results = await env.DB.batch([
+    env.DB.prepare(`UPDATE tickets SET sealed=1,used=?2,digest=?3,sealed_at=?4,seal_envelope=?5
+      WHERE id=?1 AND sealed=0 RETURNING id`).bind(ticketId, used, digest, now, serialized),
+    env.DB.prepare("UPDATE keys SET demo_scans_used=demo_scans_used-?2,updated_at=?3 WHERE id=?1 AND changes()=1")
+      .bind(key.id, refund, now)
+  ]);
+  if ((results[0]?.meta.changes ?? 0) !== 1) {
+    const raced = await env.DB.prepare("SELECT * FROM tickets WHERE id=?1").bind(ticketId).first<TicketRow>();
+    if (!raced || raced.used !== used || raced.digest !== digest) throw new ApiError("seal_mismatch", 409);
+    return json({ seal: JSON.parse(raced.seal_envelope!) });
+  }
+  await updatePc(env, pc, fp, now);
+  await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id, pc.id, install, now).run();
+  return json({ seal: envelope });
+}
+
+export async function telemetry(request: Request, env: Env, now: number): Promise<Response> {
+  const source = object(await readJson(request, 64 * 1024));
+  const install = uuid(source, "install");
+  if (!Array.isArray(source.reports) || source.reports.length > 31) bad("reports");
+  await checkRateLimit(env, "telemetry-install-day", install, 20, 86400, now);
+  const today = new Date(now * 1000).toISOString().slice(0, 10);
+  const oldest = new Date((now - 40 * 86400) * 1000).toISOString().slice(0, 10);
+  for (let index = 0; index < source.reports.length; index += 1) {
+    const report = source.reports[index];
+    const error = validateTelemetry(report, undefined, undefined, `reports[${index}]`);
+    if (error) throw new ApiError("bad_request", 400, { field: error });
+    const day = (report as { day: string }).day;
+    const parsedDay = Date.parse(`${day}T00:00:00Z`);
+    if (day > today || day < oldest || Number.isNaN(parsedDay) || new Date(parsedDay).toISOString().slice(0, 10) !== day) {
+      throw new ApiError("bad_request", 400, { field: `reports[${index}].day` });
+    }
+  }
+  const seat = await env.DB.prepare("SELECT key_id FROM seats WHERE install=?1 AND active=1 ORDER BY last_seen DESC LIMIT 1").bind(install).first<{ key_id: string }>();
+  const cf = request.cf as IncomingRequestCfProperties | undefined;
+  const country = typeof cf?.country === "string" ? cf.country.slice(0, 8) : "";
+  const regionValue = (cf as unknown as { region?: unknown } | undefined)?.region;
+  const region = typeof regionValue === "string" ? regionValue.slice(0, 80) : "";
+  const statements = source.reports.map((report) => {
+    const day = (report as { day: string }).day;
+    return env.DB.prepare(`INSERT INTO telemetry_daily(install,day,key_id,country,region,report_json,received_at)
+      VALUES(?1,?2,?3,?4,?5,?6,?7)
+      ON CONFLICT(install,day) DO UPDATE SET key_id=excluded.key_id,country=excluded.country,
+      region=excluded.region,report_json=excluded.report_json,received_at=excluded.received_at`)
+      .bind(install, day, seat?.key_id ?? null, country, region, JSON.stringify(report), now);
+  });
+  if (statements.length) await env.DB.batch(statements);
+  return json({ ok: true, accepted: source.reports.length });
+}
+
+export async function offlineActivate(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const source = object(await readJson(request));
+  const normalized = await normalizeLicenceKey(source.key);
+  const install = uuid(source, "install");
+  const fp = fingerprint(source);
+  const nonce = string(source, "nonce", 128, { min: 8, pattern: /^[A-Za-z0-9_-]+$/ });
+  void nonce;
+  const app = appInfo(source);
+  await checkRateLimit(env, "offline-ip-day", clientIp(request), 20, 86400, now);
+  const key = await requireKey(env, normalized);
+  checkKeyUsable(key, now);
+  if (key.type !== "paid" || key.allow_offline !== 1) throw new ApiError("not_allowed", 403);
+  const vm: VmInfo = { is: false, vendor: "" };
+  let pc = await findOrCreatePc(env, fp, vm, now, app);
+  await takeSeat(env, key, pc, install, now, false);
+  pc = await updatePc(env, pc, fp, now, undefined, app);
+  return json({ lease: await issueLease(env, key, pc, install, now, true) });
+}
+
+export async function demoRequest(request: Request, env: Env, now: number): Promise<Response> {
+  const source = object(await readJson(request));
+  await checkRateLimit(env, "demo-request-ip-day", clientIp(request), 5, 86400, now);
+  const website = string(source, "website", 200, { optional: true });
+  if (website !== "") return json({ ok: true });
+  const name = string(source, "name", 80, { min: 1 });
+  const school = string(source, "school", 120, { optional: true });
+  const email = string(source, "email", 254, { optional: true, pattern: /^(?:|[^\s@/:\\]+@[^\s@/:\\]+\.[^\s@/:\\]+)$/ });
+  const phone = string(source, "phone", 40, { optional: true, pattern: /^(?:|[0-9+() -]+)$/ });
+  const students = source.students === undefined || source.students === null ? null : integer(source, "students", 0, 10_000_000);
+  const message = string(source, "message", 1000, { optional: true });
+  const id = randomId("d_");
+  await env.DB.prepare(`INSERT INTO demo_requests(id,name,school,email,phone,students,message,status,created_at,updated_at)
+    VALUES(?1,?2,?3,?4,?5,?6,?7,'new',?8,?8)`).bind(id, name, school, email, phone, students, message, now).run();
+  return json({ ok: true });
+}

@@ -1,0 +1,75 @@
+name = "crator-licence"
+main = "src/index.ts"
+compatibility_date = "2026-08-22"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "crator-licence"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[triggers]
+crons = ["17 2 * * *"]
+
+[vars]
+ENVIRONMENT = "production"
+ACTIVE_KID = "replace-before-deploy"
+LEASE_DAYS = "30"
+OFFLINE_DAYS = "365"
+DEMO_SCANS = "10000"
+DEMO_VM_SCANS = "1000"
+DEMO_DAYS = "7"
+DEMO_MAX_TICKET = "100000"
+DEFAULT_MOVES = "2"
+ADMIN_HOST = "admin.example.invalid"
+SITE_ORIGIN = "https://www.example.invalid"
+ACCESS_TEAM_DOMAIN = "example.cloudflareaccess.com"
+ACCESS_AUD = "replace-before-deploy"
+ADMIN_EMAILS = "owner@example.invalid"
+EXPORT_CLIENT_IDS = "replace-before-deploy"
+
+[env.test.vars]
+ENVIRONMENT = "test"
+ACTIVE_KID = "test-2026a"
+LEASE_DAYS = "30"
+OFFLINE_DAYS = "365"
+DEMO_SCANS = "10000"
+DEMO_VM_SCANS = "1000"
+DEMO_DAYS = "7"
+DEMO_MAX_TICKET = "100000"
+DEFAULT_MOVES = "2"
+ADMIN_HOST = "admin.test"
+SITE_ORIGIN = "https://site.test"
+ACCESS_TEAM_DOMAIN = "access.test"
+ACCESS_AUD = "test-audience"
+ADMIN_EMAILS = "owner@test.invalid"
+EXPORT_CLIENT_IDS = "export-client"
+
+[[env.test.d1_databases]]
+binding = "DB"
+database_name = "crator-licence-test"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[env.dev.vars]
+ENVIRONMENT = "dev"
+ACTIVE_KID = "test-2026a"
+LEASE_DAYS = "30"
+OFFLINE_DAYS = "365"
+DEMO_SCANS = "10000"
+DEMO_VM_SCANS = "1000"
+DEMO_DAYS = "7"
+DEMO_MAX_TICKET = "100000"
+DEFAULT_MOVES = "2"
+ADMIN_HOST = "localhost"
+SITE_ORIGIN = "http://localhost:18788"
+ACCESS_TEAM_DOMAIN = "access.test"
+ACCESS_AUD = "dev-audience"
+ADMIN_EMAILS = "owner@dev.invalid"
+EXPORT_CLIENT_IDS = "dev-export-client"
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "crator-licence-dev"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

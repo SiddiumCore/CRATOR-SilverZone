@@ -1,0 +1,102 @@
+# CRATOR licence API contract v1
+
+All times are integer Unix seconds in UTC. Requests and normal responses use UTF-8 JSON with
+`Content-Type: application/json`; the documented admin CSV responses use `text/csv`. Normal request
+bodies are limited to 16 KiB and telemetry to 64 KiB. Unknown routes return a JSON 404.
+
+Every error has this shape:
+
+```json
+{"error":"bad_request","message":"The request is not valid.","field":"fp"}
+```
+
+Stable public error codes are `bad_request`, `key_format`, `key_not_found`, `key_paused`,
+`key_revoked`, `key_expired`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
+`demo_used_on_pc`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
+`ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, and `server_error`.
+Rate-limit errors use HTTP 429 and include integer `retryAfter` seconds.
+
+## Signed envelope
+
+Anything granting a right is returned as:
+
+```json
+{"payload":"<unpadded base64url UTF-8 JSON>","sig":"<unpadded base64url Ed25519 signature>","kid":"<key id>"}
+```
+
+Verify `sig` over the decoded payload bytes before parsing those bytes as JSON. Payload JSON is
+canonical (object keys sorted recursively, no insignificant whitespace), but verifiers must always use
+the original decoded bytes. Every payload includes `aud:"crator"`, `t` (`lease`, `ticket`, or `seal`),
+`v:1`, and `serverTime`. The envelope `kid` selects the public key. Lease payloads also carry `kid`.
+
+## Licence keys and common input
+
+Displayed keys are `CRTR-AAAAA-AAAAA-AAAAA-AAAAA`, using Crockford base32 without `I`, `L`, `O`, or
+`U`. Input is uppercased; spaces, dashes, and a leading `CRTR` are removed; `O` becomes `0`; and `I`
+or `L` becomes `1`. The final character is
+`ALPHABET[SHA-256(ASCII(first 19 characters))[0] & 31]`.
+
+Public calls identify an installation with UUID `install` and a PC with:
+
+```json
+{"fp":{"uuid":"<32 lowercase hex or empty>","disk":"","guid":"","board":""}}
+```
+
+At least one fingerprint part is required. Activate and renew also send `vm`, `app`, and `os`:
+
+```json
+{
+  "vm":{"is":false,"vendor":""},
+  "app":{"version":"1.2.3","build":"stable-1","platform":"win-x64"},
+  "os":{"name":"windows","version":"11","build":"26100"}
+}
+```
+
+`platform` is `win-x64` or `mac-arm64`; `os.name` is `windows` or `macos`.
+
+## Public routes
+
+- `POST /v1/activate`: common online fields plus optional boolean `move`; returns `{lease}`.
+- `POST /v1/renew`: common online fields; returns `{lease}`. Paused/revoked keys receive an
+  authenticated lease carrying that status.
+- `POST /v1/deactivate`: `key`, `install`, `fp`; paid only; returns `{ok:true,movesLeft}`.
+- `POST /v1/demo/ticket`: `key`, `install`, `fp`, UUID `runId`, and integer `count` 1..100000;
+  returns `{ticket}`. The ticket payload contains `ticketId`, `runId`, `keyId`, `pcId`, `granted`,
+  `expires`, `scansLeft`, and `demoEndsAt`.
+- `POST /v1/demo/seal`: `key`, `install`, `fp`, `ticketId`, UUID `runId`, integer `used`, and a
+  64-lowercase-hex `digest`; returns `{seal}`. The seal payload contains those identities plus `used`,
+  `digest`, and `sealedAt`. An identical repeat returns the identical stored envelope.
+- `POST /v1/telemetry`: `{install,reports}` with at most 31 daily reports. The exact closed schema is
+  [`schema/telemetry.v1.json`](schema/telemetry.v1.json). Days may not be future dates or more than 40
+  days old. The whole request is rejected on the first bad field; success is `{ok:true,accepted:n}`.
+- `POST /v1/offline/activate`: `key`, `fp`, `install`, URL-safe `nonce`, and `app`; paid keys with
+  offline rights only; returns an offline `{lease}`.
+- `POST /v1/demo-request`: `name` (80), `school` (120), `email` (254), `phone` (40), optional integer
+  `students`, `message` (1000), and honeypot `website` (200); returns `{ok:true}`.
+
+Only offline activation and demo request allow browser CORS, and only for the configured
+`SITE_ORIGIN`, including their `OPTIONS` preflight.
+
+## Lease payload
+
+A lease contains `t`, `v`, `aud`, `kid`, `keyId`, `type`, `licensee`, `pcId`, `install`, the server's
+stored `fp`, `issued`, `expires`, nullable `validUntil`, nullable `updatesUntil`, `seats`, `offline`,
+`status`, `features`, nullable `demo`, `templateKey`, `blockedVersions`, and `serverTime`.
+
+Paid features are `{evaluateAny:true,exportTemplates:true,watermark:false,ai:true}`. Demo features use
+false, false, true, true respectively. Demo details are `startedAt`, `endsAt`, `scansTotal`,
+`scansLeft`, and `vm`. Lease expiry never exceeds the licence end; demo expiry also never exceeds the
+demo end.
+
+## Admin JSON API
+
+Admin requests must use `ADMIN_HOST` and a valid RS256 Cloudflare Access JWT. Admin-email principals
+may use every route. Named export service-token principals may use only `GET /admin/api/overview` and
+`GET /admin/api/export`. Production has no bypass.
+
+Routes are: overview; list/create/detail/reveal/patch/convert/replace keys; deactivate a key PC;
+PC detail/allow-demo; list/approve/decline demo requests; usage; release-policy get/put; audit; and
+export. Create accepts `count` up to 10000 and `?format=csv`. Export tables are `keys`, `pcs`, `seats`,
+`usage`, and `demo_requests`, in JSON or CSV, and never include plain licence keys or PC template keys.
+Admin date inputs are Unix seconds or null. Every write and every reveal creates an audit entry without
+the plain key.

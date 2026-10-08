@@ -1,0 +1,62 @@
+import { authenticateAdmin, enforceAdminRoute } from "./auth";
+import { handleAdmin } from "./admin";
+import { cleanup } from "./db";
+import { ApiError, errorResponse, nowSeconds, requireSiteOrigin, sitePreflight, withSiteCors } from "./http";
+import { activate, deactivate, demoRequest, offlineActivate, renew, seal, telemetry, ticket } from "./public";
+import type { Env } from "./types";
+
+function requireJsonContentType(request: Request): void {
+  if (!["POST", "PUT", "PATCH"].includes(request.method)) return;
+  const type = request.headers.get("Content-Type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (type !== "application/json") throw new ApiError("bad_request", 400, { field: "contentType" });
+}
+
+async function route(request: Request, env: Env): Promise<Response> {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const websiteRoute = path === "/v1/offline/activate" || path === "/v1/demo-request";
+  if (request.method === "OPTIONS" && websiteRoute) return sitePreflight(request, env);
+  requireJsonContentType(request);
+  const now = nowSeconds(request, env);
+
+  if (path.startsWith("/admin/api/")) {
+    const principal = await authenticateAdmin(request, env, now);
+    enforceAdminRoute(principal, request);
+    return handleAdmin(request, env, principal, now);
+  }
+  if (request.method === "POST" && path === "/v1/activate") return activate(request, env, now);
+  if (request.method === "POST" && path === "/v1/renew") return renew(request, env, now);
+  if (request.method === "POST" && path === "/v1/deactivate") return deactivate(request, env, now);
+  if (request.method === "POST" && path === "/v1/demo/ticket") return ticket(request, env, now);
+  if (request.method === "POST" && path === "/v1/demo/seal") return seal(request, env, now);
+  if (request.method === "POST" && path === "/v1/telemetry") return telemetry(request, env, now);
+  if (request.method === "POST" && path === "/v1/offline/activate") {
+    requireSiteOrigin(request, env);
+    return withSiteCors(await offlineActivate(request, env, now), request, env);
+  }
+  if (request.method === "POST" && path === "/v1/demo-request") {
+    requireSiteOrigin(request, env);
+    return withSiteCors(await demoRequest(request, env, now), request, env);
+  }
+  throw new ApiError("not_found", 404);
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    try {
+      return await route(request, env);
+    } catch (error) {
+      const response = errorResponse(error);
+      const path = new URL(request.url).pathname;
+      return path === "/v1/offline/activate" || path === "/v1/demo-request"
+        ? withSiteCors(response, request, env)
+        : response;
+    }
+  },
+
+  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    await cleanup(env, Math.floor(Date.now() / 1000));
+  }
+} satisfies ExportedHandler<Env>;
+
+export { route };
