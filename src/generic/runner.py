@@ -327,11 +327,10 @@ class SheetProcessor:
             relative = str(path.relative_to(self.input_dir))
         except ValueError:
             relative = path.name
+        # A hash prepared ahead of the readers is reused only while the file is unchanged.
         prepared = getattr(self._local, "image_hash", None)
-        scan = scan_fingerprint(path) if prepared is not None else ""
-        digest = prepared[0] if prepared is not None and scan == prepared[1] else image_sha256(path)
-        if prepared is None or scan != prepared[1]:
-            scan = scan_fingerprint(path)
+        scan = scan_fingerprint(path)
+        digest = prepared[0] if prepared is not None and prepared[1] == scan else image_sha256(path)
         record = {
             "i": index,
             "file": path.name,

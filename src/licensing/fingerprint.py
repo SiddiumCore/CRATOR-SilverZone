@@ -37,7 +37,9 @@ def matches(recorded: dict, current: dict) -> bool:
 def vm_verdict(manufacturer: str, product: str, bios: str) -> dict:
     text = " ".join((manufacturer, product, bios)).lower()
     for vendor in ("VMware", "VirtualBox", "innotek", "QEMU", "KVM", "Xen", "Parallels", "Bochs", "BHYVE", "Amazon EC2", "Google Compute Engine", "OpenStack"):
-        if vendor.lower() in text:
+        # Short names must be whole words: a real PC's maker or model may merely contain "xen" or "kvm".
+        found = re.search(rf"\b{vendor.lower()}\b", text) if len(vendor) <= 3 else vendor.lower() in text
+        if found:
             return {"is": True, "vendor": vendor}
     if "microsoft corporation" in text and "virtual machine" in text:
         return {"is": True, "vendor": "Microsoft"}

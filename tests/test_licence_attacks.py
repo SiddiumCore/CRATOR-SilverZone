@@ -185,6 +185,21 @@ def test_old_expired_lease_state_attack_and_small_rollback_refuses(tmp_path, ser
     assert restarted.load_licence_file(json.dumps(lease(offline=True)).encode())["state"] == "licensed"
 
 
+def test_damaged_state_renews_at_once_when_online(tmp_path, server):
+    client = manager(tmp_path)
+    client.activate(key())
+    file = tmp_path / "licence/state.json"
+    data = json.loads(file.read_text())
+    data["lastSeen"] = NOW - DAY
+    file.write_text(json.dumps(data))
+    restarted = manager(tmp_path)
+    assert restarted.can_scan() == (False, "bad_lease")
+    # The lease was issued moments ago, but damaged state must not wait a day for renewal.
+    assert restarted.renewal_needed()
+    restarted.refresh(automatic=True)
+    assert restarted.can_scan() == (True, None)
+
+
 @pytest.mark.parametrize("another_key", [False, True])
 def test_clock_rollback_valid_and_expired_lease_then_correct_clock(tmp_path, server, another_key):
     store = LicenceStore(tmp_path)
@@ -304,6 +319,16 @@ def test_every_legacy_batch_mode_is_gated_before_launch(agent, form, monkeypatch
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("runner launched"))
     session = agent.post("/session").json()["sessionId"]
     response = agent.post(f"/session/{session}/run", data=form)
+    assert response.status_code == 403 and response.json()["code"] == "licence_unlicensed"
+
+
+def test_enforced_agent_without_its_manager_refuses_to_scan(agent, monkeypatch):
+    import subprocess
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("runner launched"))
+    agent.app.state.licence_manager = None  # fail closed, never open
+    session = agent.post("/session").json()["sessionId"]
+    response = agent.post(f"/session/{session}/run", data={})
     assert response.status_code == 403 and response.json()["code"] == "licence_unlicensed"
 
 

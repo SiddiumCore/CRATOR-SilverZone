@@ -10,10 +10,15 @@ from src.licensing.messages import message
 
 def require_scan(request: Request) -> None:
     manager = getattr(request.app.state, "licence_manager", None)
-    if manager is not None:
-        allowed, reason = manager.can_scan()
-        if not allowed:
-            raise LicenceError("licence_" + (reason or "unlicensed"))
+    if manager is None:
+        from src.build_info import licensing_enforced
+
+        if licensing_enforced():  # an enforced build whose manager is missing never scans
+            raise LicenceError("licence_unlicensed")
+        return
+    allowed, reason = manager.can_scan()
+    if not allowed:
+        raise LicenceError("licence_" + (reason or "unlicensed"))
 
 
 async def licence_error(request: Request, error: LicenceError):

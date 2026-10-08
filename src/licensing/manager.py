@@ -285,7 +285,9 @@ class LicenceManager:
                 return False
             now = int(self._now())
             effective, _ = effective_now(now, self._state["lastSeen"], self._lease["issued"])
-            return effective >= self._lease["issued"] + DAY and now >= self._next_attempt and (self._last_attempt is None or now >= self._last_attempt + 3600)
+            # Untrusted local state blocks scanning until a fresh signed answer: ask now, not a day later.
+            due = self._clock_untrusted or effective >= self._lease["issued"] + DAY
+            return due and now >= self._next_attempt and (self._last_attempt is None or now >= self._last_attempt + 3600)
 
     def refresh(self, *, automatic=False) -> dict:
         if not self.enforced:

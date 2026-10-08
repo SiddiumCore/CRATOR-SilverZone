@@ -116,7 +116,10 @@ def test_mac_output_parsers():
     assert parse_diskutil("Disk / Partition UUID: TEST-PARTITION\nVolume UUID: TEST-VOLUME\n") == "TEST-VOLUME"
 
 
-@pytest.mark.parametrize("maker,product,bios,vendor", [("VMware", "", "", "VMware"), ("", "VirtualBox", "", "VirtualBox"), ("", "", "QEMU", "QEMU"), ("Microsoft Corporation", "Virtual Machine", "", "Microsoft"), ("Microsoft Corporation", "Surface", "", "")])
+@pytest.mark.parametrize("maker,product,bios,vendor", [("VMware", "", "", "VMware"), ("", "VirtualBox", "", "VirtualBox"), ("", "", "QEMU", "QEMU"), ("Microsoft Corporation", "Virtual Machine", "", "Microsoft"), ("Microsoft Corporation", "Surface", "", ""),
+    ("Xen", "HVM domU", "Xen", "Xen"), ("QEMU", "Standard PC (Q35 + ICH9, 2009)", "SeaBIOS", "QEMU"), ("", "KVM", "", "KVM"),
+    # Real PCs whose names merely contain the letters of a short VM name stay real PCs.
+    ("Xenith Computers", "XenoBook 14", "American Megatrends", ""), ("Lenovo", "ThinkCentre M70q KVMswitch", "LENOVO", "")])
 def test_vm_verdict(maker, product, bios, vendor):
     assert vm_verdict(maker, product, bios) == {"is": bool(vendor), "vendor": vendor}
 

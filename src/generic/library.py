@@ -82,7 +82,6 @@ class TemplateLibrary:
     def folder(self, template_id: str) -> Path:
         for candidate in self._candidates(template_id):
             if (candidate / PLAIN_NAME).is_file() or (candidate / LOCKED_NAME).is_file():
-                template_file(candidate)
                 return candidate
         raise FileNotFoundError(f"Template '{template_id}' was not found")
 
