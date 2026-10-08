@@ -187,6 +187,8 @@ describe("demo tickets and seals", () => {
 
 describe("telemetry and website routes", () => {
   it("accepts a complete allow-listed report and rejects unsafe variants", async () => {
+    const key = await createKey("paid");
+    await request("/v1/activate", onlineBody(key.key));
     expect((await request("/v1/telemetry", { install: INSTALL_A, reports: [VALID_REPORT] })).status).toBe(200);
     expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM telemetry_daily").first<any>()).count).toBe(1);
     const variants = [

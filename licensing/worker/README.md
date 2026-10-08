@@ -31,12 +31,21 @@ Then initialise the local database and start Wrangler (port 5757 must not be use
 
 ```text
 $env:WRANGLER_SEND_METRICS="false"
+$env:WRANGLER_HIDE_BANNER="true"
+$env:WRANGLER_SEND_ERROR_REPORTS="false"
 npx wrangler d1 migrations apply crator-licence-dev --env dev --local
 npx wrangler dev --env dev --port 18787 --local
 ```
 
 In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.invalid`. Production
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
+`WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
+
+Apply both migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+including previous install IDs after a reinstall. Telemetry silently discards unknown installations
+and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
+30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
+independent test results.
 
 ## Configuration
 
@@ -59,7 +68,7 @@ seam for an offline fake JWKS service; production fetches the configured team-do
 1. Generate production Ed25519 signing keys and the two data-protection secrets offline; do not reuse
    the test fixtures.
 2. Create the production D1 database with Wrangler, replace the placeholder `database_id`, and apply
-   `migrations/0001_init.sql`.
+   all files in `migrations/` in order.
 3. Fill the real admin host, site origin, Access team domain/audience, admin emails, and export client
    ids in the production configuration.
 4. Upload `SIGNING_KEYS`, `KEY_PEPPER`, and `KEY_ENC_KEY` with `wrangler secret put`.

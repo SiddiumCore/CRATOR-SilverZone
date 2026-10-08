@@ -28,6 +28,9 @@ describe("admin keys", () => {
     const body = await response.json<any>();
     expect(body.keys).toHaveLength(10_000);
     expect(new Set(body.keys.map((key: any) => key.id)).size).toBe(10_000);
+    expect(new Set(body.keys.map((key: any) => key.key)).size).toBe(10_000);
+    expect((await env.DB.prepare("SELECT COUNT(DISTINCT key_hash) AS count FROM keys").first<any>()).count).toBe(10_000);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM audit WHERE action='key.create'").first<any>()).count).toBe(1);
     expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM keys").first<any>()).count).toBe(10_000);
   }, 60_000);
 

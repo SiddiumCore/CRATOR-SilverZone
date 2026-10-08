@@ -34,7 +34,7 @@ export function randomId(prefix: "k_" | "p_" | "t_" | "d_"): string {
 }
 
 export function randomTemplateKey(): string {
-  return b64url(crypto.getRandomValues(new Uint8Array(32)));
+  return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
 }
 
 export async function sha256(bytes: Uint8Array | string): Promise<Uint8Array> {

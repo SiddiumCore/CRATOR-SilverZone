@@ -12,32 +12,50 @@ interface JwtPayload {
   common_name?: string;
 }
 
-const jwksCache = new Map<string, { until: number; value: JwkSet }>();
+const jwksCache = new Map<string, { until: number; value: JwkSet; refreshAfter: number }>();
+const jwksPending = new Map<string, Promise<JwkSet>>();
 
 export function clearJwksCache(): void {
   jwksCache.clear();
+  jwksPending.clear();
 }
 
-async function loadJwks(env: Env, now: number): Promise<JwkSet> {
+async function loadJwks(env: Env, now: number, refresh = false): Promise<JwkSet> {
   const cached = jwksCache.get(env.ACCESS_TEAM_DOMAIN);
-  if (cached && cached.until > now) return cached.value;
-  const url = `https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`;
-  let response: Response;
+  const pending = jwksPending.get(env.ACCESS_TEAM_DOMAIN);
+  if (pending) return pending;
+  if (cached && ((!refresh && cached.until > now) || cached.refreshAfter > now)) return cached.value;
+  // Charge refresh attempts even if the provider fails, and share in-flight fetches.
+  if (cached) cached.refreshAfter = now + 60;
+  const fetchSet = async (): Promise<JwkSet> => {
+    try {
+      const url = `https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`;
+      const response = env.JWKS_FETCHER ? await env.JWKS_FETCHER.fetch(url) : await fetch(url);
+      if (!response.ok) throw new Error("JWKS unavailable");
+      const value = await response.json<JwkSet>();
+      if (!value || !Array.isArray(value.keys)) throw new Error("Invalid JWKS");
+      value.keys = value.keys.filter(item => item !== null && typeof item === "object");
+      jwksCache.set(env.ACCESS_TEAM_DOMAIN, { until: now + 3600, value, refreshAfter: cached ? now + 60 : now });
+      return value;
+    } catch {
+      if (!cached) jwksCache.set(env.ACCESS_TEAM_DOMAIN, { until: now + 60, value: { keys: [] }, refreshAfter: now + 60 });
+      throw new ApiError("unauthorized", 401);
+    }
+  };
+  const operation = fetchSet();
+  jwksPending.set(env.ACCESS_TEAM_DOMAIN, operation);
   try {
-    response = env.JWKS_FETCHER ? await env.JWKS_FETCHER.fetch(url) : await fetch(url);
-  } catch {
-    throw new ApiError("unauthorized", 401);
+    return await operation;
+  } finally {
+    jwksPending.delete(env.ACCESS_TEAM_DOMAIN);
   }
-  if (!response.ok) throw new ApiError("unauthorized", 401);
-  const value = await response.json<JwkSet>();
-  if (!value || !Array.isArray(value.keys)) throw new ApiError("unauthorized", 401);
-  jwksCache.set(env.ACCESS_TEAM_DOMAIN, { until: now + 3600, value });
-  return value;
 }
 
 function decodeJson(part: string): Record<string, unknown> {
   try {
-    return JSON.parse(new TextDecoder().decode(fromB64(part))) as Record<string, unknown>;
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(fromB64(part)));
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid JWT object");
+    return value as Record<string, unknown>;
   } catch {
     throw new ApiError("unauthorized", 401);
   }
@@ -55,14 +73,18 @@ export async function authenticateAdmin(request: Request, env: Env, now: number)
   }
 
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
-  if (!token) throw new ApiError("unauthorized", 401);
+  if (!token || token.length > 16384) throw new ApiError("unauthorized", 401);
   const parts = token.split(".");
   if (parts.length !== 3) throw new ApiError("unauthorized", 401);
   const header = decodeJson(parts[0]!);
   const payload = decodeJson(parts[1]!) as JwtPayload;
   if (header.alg !== "RS256" || typeof header.kid !== "string") throw new ApiError("unauthorized", 401);
-  const jwks = await loadJwks(env, now);
-  const jwk = jwks.keys.find((item) => item.kid === header.kid && item.kty === "RSA");
+  let jwks = await loadJwks(env, now);
+  let jwk = jwks.keys.find((item) => item.kid === header.kid && item.kty === "RSA");
+  if (!jwk) {
+    jwks = await loadJwks(env, now, true);
+    jwk = jwks.keys.find((item) => item.kid === header.kid && item.kty === "RSA");
+  }
   if (!jwk) throw new ApiError("unauthorized", 401);
   let verified = false;
   try {

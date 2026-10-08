@@ -69,6 +69,10 @@ At least one fingerprint part is required. Activate and renew also send `vm`, `a
 - `POST /v1/telemetry`: `{install,reports}` with at most 31 daily reports. The exact closed schema is
   [`schema/telemetry.v1.json`](schema/telemetry.v1.json). Days may not be future dates or more than 40
   days old. The whole request is rejected on the first bad field; success is `{ok:true,accepted:n}`.
+  Only installations that hold or previously held a seat are eligible. Unknown installations receive
+  `{ok:true,accepted:0}` and create no telemetry or installation-specific rate rows. An IP rate-limit
+  row may still be updated. For an unknown report property, `field` names the containing object's
+  `additionalProperties` rule; arbitrary property names are never echoed.
 - `POST /v1/offline/activate`: `key`, `fp`, `install`, URL-safe `nonce`, and `app`; paid keys with
   offline rights only; returns an offline `{lease}`.
 - `POST /v1/demo-request`: `name` (80), `school` (120), `email` (254), `phone` (40), optional integer
@@ -76,6 +80,24 @@ At least one fingerprint part is required. Activate and renew also send `vm`, `a
 
 Only offline activation and demo request allow browser CORS, and only for the configured
 `SITE_ORIGIN`, including their `OPTIONS` preflight.
+
+Fixed-window rate limits use HMAC identifiers, never the plain key or IP:
+
+| Route | Limit |
+| --- | --- |
+| activate | 20/hour/IP; 50/day/key |
+| renew | 30/day/install |
+| deactivate | 30/day/IP; 10/day/key |
+| demo ticket | 600/hour/key |
+| demo seal | 1200/hour/key |
+| telemetry | 200/day/IP; 20/day/eligible install |
+| offline activate | 20/day/IP |
+| demo request | 5/day/IP |
+
+Seat acquisition, demo initialization and activation events are committed together. Moves and
+deactivations recheck the 365-day budget inside the D1 transaction. Reinstalling preserves historical
+installation eligibility for telemetry. New PC template keys use standard padded base64; existing
+PC template keys are retained unchanged.
 
 ## Lease payload
 
@@ -100,3 +122,8 @@ export. Create accepts `count` up to 10000 and `?format=csv`. Export tables are 
 `usage`, and `demo_requests`, in JSON or CSV, and never include plain licence keys or PC template keys.
 Admin date inputs are Unix seconds or null. Every write and every reveal creates an audit entry without
 the plain key.
+CSV fields that could execute spreadsheet formulas are prefixed with an apostrophe; JSON keeps the
+original text. Demo-request schools retain their full 120-character text in the request, while the
+approved key's school/lease label is capped at 80. Lowering `demoScansTotal` below already-used scans
+returns `bad_request` and preserves the balance. Query pagination uses bounded integers; malformed
+values return `bad_request`.

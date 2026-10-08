@@ -48,20 +48,49 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof ApiError) {
     return json({ error: error.code, message: error.message, ...error.extra }, error.status);
   }
-  console.error("Unhandled licence worker error", error);
+  // Database/fetch exceptions can include request values. Keep logs free of secrets.
+  console.error("Unhandled licence worker error");
   return json({ error: "server_error", message: ERROR_MESSAGES.server_error }, 500);
 }
 
+const jsonBodies = new WeakMap<Request, { value: unknown; length: number }>();
+
 export async function readJson(request: Request, limit = 16 * 1024): Promise<unknown> {
+  const cached = jsonBodies.get(request);
+  if (cached) {
+    if (cached.length > limit) throw new ApiError("payload_too_large", 413);
+    return cached.value;
+  }
   const declared = request.headers.get("Content-Length");
   if (declared !== null && Number(declared) > limit) {
     throw new ApiError("payload_too_large", 413);
   }
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength > limit) throw new ApiError("payload_too_large", 413);
+  const reader = request.body?.getReader();
+  if (!reader) throw new ApiError("bad_request", 400);
+  const chunks: Uint8Array[] = [];
+  let length = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      length += chunk.value.byteLength;
+      if (length > limit) {
+        await reader.cancel();
+        throw new ApiError("payload_too_large", 413);
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   if (bytes.byteLength === 0) throw new ApiError("bad_request", 400);
   try {
-    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    const value: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    jsonBodies.set(request, { value, length });
+    return value;
   } catch {
     throw new ApiError("bad_request", 400, { field: "body" });
   }

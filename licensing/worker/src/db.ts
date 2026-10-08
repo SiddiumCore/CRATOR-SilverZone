@@ -14,7 +14,7 @@ export async function findKeyById(env: Env, id: string): Promise<KeyRow | null> 
 export async function findPc(env: Env, fp: Fingerprint): Promise<PcRow | null> {
   const fields = ["uuid", "disk", "guid", "board"] as const;
   const present = fields.filter((field) => fp[field] !== "");
-  const clauses = present.map((field) => `fp_${field} = ?`).join(" OR ");
+  const clauses = present.map((field) => `(fp_${field} <> '' AND fp_${field} = ?)`).join(" OR ");
   if (!clauses) return null;
   const candidates = await env.DB.prepare(`SELECT * FROM pcs WHERE ${clauses}`).bind(...present.map((field) => fp[field])).all<PcRow>();
   let best: { pc: PcRow; equal: number } | null = null;
@@ -45,10 +45,22 @@ export async function createPc(env: Env, fp: Fingerprint, vm: VmInfo, now: numbe
   await env.DB.prepare(`INSERT INTO pcs
     (id, fp_uuid, fp_disk, fp_guid, fp_board, template_key, is_vm, vm_vendor, first_seen, last_seen,
      last_app_version, last_os_name, last_os_version, last_os_build)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12, ?13)`)
+    SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9, ?10, ?11, ?12, ?13
+    WHERE NOT EXISTS (SELECT 1 FROM pcs WHERE
+      ${pcMatchesSql(["?2", "?3", "?4", "?5"])})`)
     .bind(pc.id, pc.fp_uuid, pc.fp_disk, pc.fp_guid, pc.fp_board, pc.template_key, pc.is_vm, pc.vm_vendor,
       now, pc.last_app_version, pc.last_os_name, pc.last_os_version, pc.last_os_build).run();
-  return pc;
+  const stored = await findPc(env, fp);
+  if (!stored) throw new ApiError("server_error", 500);
+  return stored;
+}
+
+function pcMatchesSql(parameters: string[]): string {
+  const fields = ["uuid", "disk", "guid", "board"];
+  const equal = fields.map((field, index) => `(fp_${field}<>'' AND fp_${field}=${parameters[index]})`).join("+");
+  const present = fields.map(field => `(fp_${field}<>'')`).join("+");
+  const candidates = fields.map((field, index) => `(fp_${field}<>'' AND fp_${field}=${parameters[index]})`).join(" OR ");
+  return `(${candidates}) AND ((${equal})>=2 OR ((${present})=1 AND (${equal})=1))`;
 }
 
 export async function findOrCreatePc(env: Env, fp: Fingerprint, vm: VmInfo, now: number, app?: AppInfo, os?: OsInfo): Promise<PcRow> {
@@ -56,26 +68,17 @@ export async function findOrCreatePc(env: Env, fp: Fingerprint, vm: VmInfo, now:
 }
 
 export async function updatePc(env: Env, pc: PcRow, fp: Fingerprint, now: number, vm?: VmInfo, app?: AppInfo, os?: OsInfo): Promise<PcRow> {
-  const next: PcRow = {
-    ...pc,
-    fp_uuid: fp.uuid || pc.fp_uuid,
-    fp_disk: fp.disk || pc.fp_disk,
-    fp_guid: fp.guid || pc.fp_guid,
-    fp_board: fp.board || pc.fp_board,
-    is_vm: vm ? (vm.is ? 1 : 0) : pc.is_vm,
-    vm_vendor: vm?.vendor ?? pc.vm_vendor,
-    last_seen: now,
-    last_app_version: app?.version ?? pc.last_app_version,
-    last_os_name: os?.name ?? pc.last_os_name,
-    last_os_version: os?.version ?? pc.last_os_version,
-    last_os_build: os?.build ?? pc.last_os_build
-  };
-  await env.DB.prepare(`UPDATE pcs SET fp_uuid=?2, fp_disk=?3, fp_guid=?4, fp_board=?5,
-    is_vm=?6, vm_vendor=?7, last_seen=?8, last_app_version=?9, last_os_name=?10,
-    last_os_version=?11, last_os_build=?12 WHERE id=?1`)
-    .bind(next.id, next.fp_uuid, next.fp_disk, next.fp_guid, next.fp_board, next.is_vm, next.vm_vendor,
-      next.last_seen, next.last_app_version, next.last_os_name, next.last_os_version, next.last_os_build).run();
-  return next;
+  const updated = await env.DB.prepare(`UPDATE pcs SET
+    fp_uuid=COALESCE(NULLIF(?2,''),fp_uuid),fp_disk=COALESCE(NULLIF(?3,''),fp_disk),
+    fp_guid=COALESCE(NULLIF(?4,''),fp_guid),fp_board=COALESCE(NULLIF(?5,''),fp_board),
+    is_vm=COALESCE(?6,is_vm),vm_vendor=COALESCE(?7,vm_vendor),last_seen=MAX(last_seen,?8),
+    last_app_version=COALESCE(?9,last_app_version),last_os_name=COALESCE(?10,last_os_name),
+    last_os_version=COALESCE(?11,last_os_version),last_os_build=COALESCE(?12,last_os_build)
+    WHERE id=?1 RETURNING *`)
+    .bind(pc.id, fp.uuid, fp.disk, fp.guid, fp.board, vm ? (vm.is ? 1 : 0) : null, vm?.vendor ?? null,
+      now, app?.version ?? null, os?.name ?? null, os?.version ?? null, os?.build ?? null).first<PcRow>();
+  if (!updated) throw new ApiError("server_error", 500);
+  return updated;
 }
 
 export async function activeSeat(env: Env, keyId: string, pcId: string): Promise<SeatRow | null> {
@@ -92,47 +95,65 @@ export async function movesLeft(env: Env, key: KeyRow, now: number): Promise<num
   return Math.max(0, key.moves_per_year - await movesUsed(env, key.id, now));
 }
 
-async function recordActivation(env: Env, keyId: string, pcId: string, now: number): Promise<void> {
-  await env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) VALUES(?1,?2,'activation',?3)").bind(keyId, pcId, now).run();
-}
+export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean, demoIsVm = pc.is_vm === 1): Promise<void> {
+  // All eligibility reads are repeated inside the serialized D1 batch. In-memory
+  // locks would not protect requests handled by other Worker isolates.
+  const eligible = `FROM keys k JOIN pcs p ON p.id=?2 WHERE k.id=?1
+    AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?4)
+    AND (k.type='paid' OR (
+      (k.demo_started_at IS NULL OR (?4<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total))
+      AND (p.demo_used=0 OR k.allow_repeat_demo=1 OR p.allow_demo_again=1
+        OR EXISTS(SELECT 1 FROM seats WHERE key_id=k.id AND pc_id=p.id))))`;
+  const available = `(EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)
+    OR (SELECT COUNT(*) FROM seats WHERE key_id=?1 AND active=1)<k.seats)`;
+  const upsert = `ON CONFLICT(key_id,pc_id) DO UPDATE SET install=excluded.install,active=1,
+    activated_at=CASE WHEN seats.active=1 THEN seats.activated_at ELSE excluded.activated_at END,
+    deactivated_at=NULL,last_seen=excluded.last_seen RETURNING id`;
+  const bind = (sql: string): D1PreparedStatement => env.DB.prepare(sql).bind(key.id, pc.id, install, now);
+  const result = await env.DB.batch([
+    bind(`INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,'activation',?4 ${eligible}
+      AND ${available} AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)`),
+    bind(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
+      SELECT ?1,?2,?3,1,?4,?4 ${eligible} AND ${available} ${upsert}`),
+    env.DB.prepare(`UPDATE pcs SET demo_used=1 WHERE id=?2 AND changes()=1
+      AND EXISTS(SELECT 1 FROM keys WHERE id=?1 AND type='demo')`).bind(key.id, pc.id),
+    env.DB.prepare(`UPDATE keys SET demo_started_at=?4,
+      demo_scans_total=COALESCE(demo_scans_total,?5),demo_days=COALESCE(demo_days,?6),updated_at=?4
+      WHERE id=?1 AND type='demo' AND demo_started_at IS NULL
+      AND EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1 AND install=?3 AND last_seen=?4)`)
+      .bind(key.id, pc.id, install, now, Number(demoIsVm ? env.DEMO_VM_SCANS : env.DEMO_SCANS), Number(env.DEMO_DAYS))
+  ]);
+  if (result[1]?.results.length === 1) return;
 
-export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean): Promise<void> {
-  const current = await activeSeat(env, key.id, pc.id);
-  if (current) {
-    await env.DB.prepare("UPDATE seats SET install=?2,last_seen=?3 WHERE id=?1").bind(current.id, install, now).run();
-    return;
+  const currentKey = (await findKeyById(env, key.id))!;
+  if (currentKey.status !== "active") throw new ApiError(`key_${currentKey.status}`, 403);
+  if (currentKey.valid_until !== null && currentKey.valid_until <= now) throw new ApiError("key_expired", 403);
+  if (currentKey.type === "demo") {
+    const currentPc = (await env.DB.prepare("SELECT * FROM pcs WHERE id=?1").bind(pc.id).first<PcRow>())!;
+    const history = await env.DB.prepare("SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2").bind(key.id, pc.id).first();
+    if (currentPc.demo_used && !history && !currentKey.allow_repeat_demo && !currentPc.allow_demo_again) throw new ApiError("demo_used_on_pc", 403);
+    if (currentKey.demo_started_at !== null && (now >= currentKey.demo_started_at + currentKey.demo_days! * 86400 || currentKey.demo_scans_used >= currentKey.demo_scans_total!)) throw new ApiError("demo_ended", 403);
   }
-
-  const existing = await env.DB.prepare("SELECT * FROM seats WHERE key_id=?1 AND pc_id=?2").bind(key.id, pc.id).first<SeatRow>();
-  let result: D1Result;
-  if (existing) {
-    result = await env.DB.prepare(`UPDATE seats SET install=?2,active=1,activated_at=?3,deactivated_at=NULL,last_seen=?3
-      WHERE id=?1 AND active=0 AND (SELECT COUNT(*) FROM seats WHERE key_id=?4 AND active=1) < ?5`)
-      .bind(existing.id, install, now, key.id, key.seats).run();
-  } else {
-    result = await env.DB.prepare(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
-      SELECT ?1,?2,?3,1,?4,?4 WHERE (SELECT COUNT(*) FROM seats WHERE key_id=?1 AND active=1) < ?5`)
-      .bind(key.id, pc.id, install, now, key.seats).run();
-  }
-  if ((result.meta.changes ?? 0) === 1) {
-    await recordActivation(env, key.id, pc.id, now);
-    return;
-  }
-
   const left = await movesLeft(env, key, now);
   if (!allowMove) throw new ApiError("no_seats", 409, { seats: key.seats, movesLeft: left });
   if (left <= 0) throw new ApiError("no_moves_left", 409);
-  const victim = await env.DB.prepare("SELECT * FROM seats WHERE key_id=?1 AND active=1 ORDER BY last_seen ASC,id ASC LIMIT 1").bind(key.id).first<SeatRow>();
-  if (!victim) throw new ApiError("server_error", 500);
-  const activate = existing
-    ? env.DB.prepare("UPDATE seats SET install=?2,active=1,activated_at=?3,deactivated_at=NULL,last_seen=?3 WHERE id=?1").bind(existing.id, install, now)
-    : env.DB.prepare("INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen) VALUES(?1,?2,?3,1,?4,?4)").bind(key.id, pc.id, install, now);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE seats SET active=0,deactivated_at=?2,last_seen=?2 WHERE id=?1").bind(victim.id, now),
-    env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) VALUES(?1,?2,'move',?3)").bind(key.id, victim.pc_id, now),
-    activate,
-    env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) VALUES(?1,?2,'activation',?3)").bind(key.id, pc.id, now)
+  const moved = await env.DB.batch([
+    bind(`INSERT INTO seat_events(key_id,pc_id,event,at)
+      SELECT ?1,(SELECT pc_id FROM seats WHERE key_id=?1 AND active=1 ORDER BY last_seen,id LIMIT 1),'move',?4
+      ${eligible} AND k.type='paid'
+      AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)
+      AND (SELECT COUNT(*) FROM seats WHERE key_id=?1 AND active=1)>=k.seats
+      AND (SELECT COUNT(*) FROM seat_events WHERE key_id=?1 AND event IN ('move','deactivation') AND at>?4-31536000)<k.moves_per_year`),
+    bind(`UPDATE seats SET active=0,deactivated_at=?4,last_seen=?4 WHERE key_id=?1 AND active=1
+      AND pc_id=(SELECT pc_id FROM seat_events WHERE id=last_insert_rowid()) AND changes()=1`),
+    bind(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
+      SELECT ?1,?2,?3,1,?4,?4 WHERE changes()=1 ${upsert}`),
+    bind("INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,'activation',?4 WHERE changes()=1")
   ]);
+  if (moved[2]?.results.length !== 1) {
+    if (await movesLeft(env, currentKey, now) <= 0) throw new ApiError("no_moves_left", 409);
+    throw new ApiError("no_seats", 409, { seats: currentKey.seats, movesLeft: await movesLeft(env, currentKey, now) });
+  }
 }
 
 export async function deactivateSeat(
@@ -144,12 +165,19 @@ export async function deactivateSeat(
     const left = await movesLeft(env, key, now);
     if (left <= 0) throw new ApiError("no_moves_left", 409);
   }
-  await env.DB.batch([
-    env.DB.prepare("UPDATE seats SET active=0,deactivated_at=?2,last_seen=?2 WHERE id=?1").bind(seat.id, now),
-    env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) VALUES(?1,?2,?3,?4)")
+  const result = await env.DB.batch([
+    env.DB.prepare(`UPDATE seats SET active=0,deactivated_at=?2,last_seen=?2 WHERE id=?1 AND active=1
+      AND (?3=0 OR (SELECT moves_per_year FROM keys WHERE id=?4)>
+        (SELECT COUNT(*) FROM seat_events WHERE key_id=?4 AND event IN ('move','deactivation') AND at>?2-31536000)) RETURNING id`)
+      .bind(seat.id, now, countsAsMove ? 1 : 0, key.id),
+    env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,?3,?4 WHERE changes()=1")
       .bind(key.id, pcId, countsAsMove ? "deactivation" : "admin_deactivation", now),
     ...extraStatements
   ]);
+  if (result[0]?.results.length !== 1) {
+    if (countsAsMove && await activeSeat(env, key.id, pcId)) throw new ApiError("no_moves_left", 409);
+    throw new ApiError("not_activated", 409);
+  }
   return movesLeft(env, key, now);
 }
 
@@ -180,7 +208,7 @@ export function clientIp(request: Request): string {
 export async function cleanup(env: Env, now: number): Promise<void> {
   const telemetryDay = new Date((now - 400 * 86400) * 1000).toISOString().slice(0, 10);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM rate_limits WHERE expires_at < ?1").bind(now),
+    env.DB.prepare("DELETE FROM rate_limits WHERE expires_at <= ?1").bind(now),
     env.DB.prepare("DELETE FROM tickets WHERE sealed=0 AND created_at < ?1").bind(now - 37 * 86400),
     env.DB.prepare("DELETE FROM telemetry_daily WHERE day < ?1").bind(telemetryDay)
   ]);

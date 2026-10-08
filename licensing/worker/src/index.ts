@@ -16,14 +16,17 @@ async function route(request: Request, env: Env): Promise<Response> {
   const path = url.pathname;
   const websiteRoute = path === "/v1/offline/activate" || path === "/v1/demo-request";
   if (request.method === "OPTIONS" && websiteRoute) return sitePreflight(request, env);
-  requireJsonContentType(request);
   const now = nowSeconds(request, env);
 
   if (path.startsWith("/admin/api/")) {
     const principal = await authenticateAdmin(request, env, now);
     enforceAdminRoute(principal, request);
+    requireJsonContentType(request);
     return handleAdmin(request, env, principal, now);
   }
+  const publicRoutes = ["/v1/activate", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal", "/v1/telemetry", "/v1/offline/activate", "/v1/demo-request"];
+  if (request.method !== "POST" || !publicRoutes.includes(path)) throw new ApiError("not_found", 404);
+  requireJsonContentType(request);
   if (request.method === "POST" && path === "/v1/activate") return activate(request, env, now);
   if (request.method === "POST" && path === "/v1/renew") return renew(request, env, now);
   if (request.method === "POST" && path === "/v1/deactivate") return deactivate(request, env, now);

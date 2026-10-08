@@ -18,12 +18,13 @@ export function validateTelemetry(value: unknown, schema: Schema = schemaDocumen
     const record = value as Record<string, unknown>;
     const properties = (schema.properties ?? {}) as Record<string, Schema>;
     const required = (schema.required ?? []) as string[];
-    for (const name of required) if (!(name in record)) return `${path}.${name}`;
+    for (const name of required) if (!Object.hasOwn(record, name)) return `${path}.${name}`;
     if (schema.additionalProperties === false) {
-      for (const name of Object.keys(record)) if (!(name in properties)) return `${path}.${name}`;
+      // Unknown names are attacker-controlled and may themselves contain private data.
+      for (const name of Object.keys(record)) if (!Object.hasOwn(properties, name)) return `${path}.additionalProperties`;
     }
     for (const [name, child] of Object.entries(properties)) {
-      if (name in record) {
+      if (Object.hasOwn(record, name)) {
         const error = validateTelemetry(record[name], child, root, `${path}.${name}`);
         if (error) return error;
       }

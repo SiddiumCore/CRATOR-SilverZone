@@ -1,0 +1,370 @@
+# Added security test cases
+
+348 added Worker cases (389 total, baseline 41), plus 3 added Python cases (4 contract cases total). All passed.
+
+Expanded parameterized names from the final Vitest JSON run. Control/bidi characters in case names are escaped for review.
+
+## admin-security.test.ts (41 added cases)
+
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/keys/k_000000000000/reveal has no body fields
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/keys/k_000000000000/replace has no body fields
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate has no body fields
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/pcs/p_000000000000/allow-demo has no body fields
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/demo-requests/d_000000000000/approve has no body fields
+- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/demo-requests/d_000000000000/decline has no body fields
+- admin validation, audit and reporting rolls back an admin write when its audit insert fails
+- admin validation, audit and reporting sets the top-level Wrangler environment to production with the specified defaults and cron
+- admin validation, audit and reporting rejects malformed key-list query limit=1.5 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query limit=Infinity as bad_request
+- admin validation, audit and reporting rejects malformed key-list query limit=1001 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query limit=0 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query offset=-1 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query offset=NaN as bad_request
+- admin validation, audit and reporting rejects malformed key-list query offset=1.5 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query offset=999999999999999999999 as bad_request
+- admin validation, audit and reporting rejects malformed key-list query type=evil as bad_request
+- admin validation, audit and reporting rejects malformed key-list query status=evil as bad_request
+- admin validation, audit and reporting rejects malformed audit query limit=1.5 as bad_request
+- admin validation, audit and reporting rejects malformed audit query offset=Infinity as bad_request
+- admin validation, audit and reporting rejects malformed usage days=NaN
+- admin validation, audit and reporting rejects malformed usage days=Infinity
+- admin validation, audit and reporting rejects malformed usage days=-1
+- admin validation, audit and reporting rejects malformed usage days=0
+- admin validation, audit and reporting rejects malformed usage days=1.5
+- admin validation, audit and reporting rejects malformed usage days=401
+- admin validation, audit and reporting rejects oversized search text without silently truncating it
+- admin validation, audit and reporting validates overridden demo creation options {"seats":"2"}
+- admin validation, audit and reporting validates overridden demo creation options {"movesPerYear":false}
+- admin validation, audit and reporting validates overridden demo creation options {"allowOffline":"false"}
+- admin validation, audit and reporting validates demo patch options {"seats":"2"}
+- admin validation, audit and reporting validates demo patch options {"movesPerYear":false}
+- admin validation, audit and reporting validates demo patch options {"allowOffline":"false"}
+- admin validation, audit and reporting validates demo patch options {"resetMoves":"true"}
+- admin validation, audit and reporting approves a request with the permitted 120-character school without a database error
+- admin validation, audit and reporting creates exactly one key when two approvals race
+- admin validation, audit and reporting approving and declining the same request concurrently makes only one decision
+- admin validation, audit and reporting neutralises spreadsheet formulas in CSV while preserving JSON values
+- admin validation, audit and reporting counts UTC today separately from the rolling day and excludes ended demos
+- admin validation, audit and reporting audits every write and reveal with actor, target, time and changed fields
+- admin validation, audit and reporting keeps key, PC and template identity through conversion and replacement
+
+## auth.test.ts (184 added cases)
+
+- admin route protection: GET /admin/api/overview rejects missing before any database mutation
+- admin route protection: GET /admin/api/overview rejects expired before any database mutation
+- admin route protection: GET /admin/api/overview rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/overview rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/overview rejects none before any database mutation
+- admin route protection: GET /admin/api/overview rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/overview rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/overview rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/overview limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/keys rejects missing before any database mutation
+- admin route protection: GET /admin/api/keys rejects expired before any database mutation
+- admin route protection: GET /admin/api/keys rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/keys rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/keys rejects none before any database mutation
+- admin route protection: GET /admin/api/keys rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/keys rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/keys rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/keys limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/keys rejects missing before any database mutation
+- admin route protection: POST /admin/api/keys rejects expired before any database mutation
+- admin route protection: POST /admin/api/keys rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/keys rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/keys rejects none before any database mutation
+- admin route protection: POST /admin/api/keys rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/keys rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/keys rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/keys limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects missing before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects expired before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects none before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/keys/k_000000000000 limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects missing before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects expired before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects none before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/reveal limits read-only service principals to the two allowed GET routes
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects missing before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects expired before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects wrong aud before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects wrong iss before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects none before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects HS256 before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects non-admin before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 rejects wrong host before any database mutation
+- admin route protection: PATCH /admin/api/keys/k_000000000000 limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects missing before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects expired before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects none before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/convert limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects missing before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects expired before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects none before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/replace limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects missing before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects expired before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects none before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects missing before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects expired before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects none before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/pcs/p_000000000000 limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects missing before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects expired before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects none before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/demo-requests rejects missing before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects expired before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects none before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/demo-requests rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/demo-requests limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects missing before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects expired before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects none before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve limits read-only service principals to the two allowed GET routes
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects missing before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects expired before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong aud before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong iss before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects none before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects HS256 before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects non-admin before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong host before any database mutation
+- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/usage rejects missing before any database mutation
+- admin route protection: GET /admin/api/usage rejects expired before any database mutation
+- admin route protection: GET /admin/api/usage rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/usage rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/usage rejects none before any database mutation
+- admin route protection: GET /admin/api/usage rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/usage rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/usage rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/usage limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/releases rejects missing before any database mutation
+- admin route protection: GET /admin/api/releases rejects expired before any database mutation
+- admin route protection: GET /admin/api/releases rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/releases rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/releases rejects none before any database mutation
+- admin route protection: GET /admin/api/releases rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/releases rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/releases rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/releases limits read-only service principals to the two allowed GET routes
+- admin route protection: PUT /admin/api/releases rejects missing before any database mutation
+- admin route protection: PUT /admin/api/releases rejects expired before any database mutation
+- admin route protection: PUT /admin/api/releases rejects wrong aud before any database mutation
+- admin route protection: PUT /admin/api/releases rejects wrong iss before any database mutation
+- admin route protection: PUT /admin/api/releases rejects none before any database mutation
+- admin route protection: PUT /admin/api/releases rejects HS256 before any database mutation
+- admin route protection: PUT /admin/api/releases rejects non-admin before any database mutation
+- admin route protection: PUT /admin/api/releases rejects wrong host before any database mutation
+- admin route protection: PUT /admin/api/releases limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/audit rejects missing before any database mutation
+- admin route protection: GET /admin/api/audit rejects expired before any database mutation
+- admin route protection: GET /admin/api/audit rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/audit rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/audit rejects none before any database mutation
+- admin route protection: GET /admin/api/audit rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/audit rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/audit rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/audit limits read-only service principals to the two allowed GET routes
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects missing before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects expired before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects wrong aud before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects wrong iss before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects none before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects HS256 before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects non-admin before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json rejects wrong host before any database mutation
+- admin route protection: GET /admin/api/export?table=keys&format=json limits read-only service principals to the two allowed GET routes
+- JWKS rotation and malformed auth inputs refreshes once on an uncached kid and never more than once per minute
+- JWKS rotation and malformed auth inputs coalesces simultaneous unknown-kid refreshes and throttles failed refreshes
+- JWKS rotation and malformed auth inputs throttles cold JWKS failures and failures at the normal cache expiry
+- JWKS rotation and malformed auth inputs rejects malformed JWT header null with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT header undefined with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT header true with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT header "RS256" with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT header {"alg":"RS256","kid":1} with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT claims null with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT claims [] with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT claims true with 401
+- JWKS rotation and malformed auth inputs rejects malformed JWT claims "owner" with 401
+- JWKS rotation and malformed auth inputs rejects an altered RSA signature and malformed JWKS JSON
+
+## security.test.ts (123 added cases)
+
+- atomic rights and credits rejects a changed digest on a sealed ticket without another refund
+- atomic rights and credits refuses invalid ticket count=0 before spending
+- atomic rights and credits refuses invalid ticket count=-1 before spending
+- atomic rights and credits refuses invalid ticket count=1.5 before spending
+- atomic rights and credits refuses invalid ticket count=1 before spending
+- atomic rights and credits refuses invalid ticket count=null before spending
+- atomic rights and credits deduplicates a PC and enforces one-demo history after deliberately concurrent stale PC reads
+- atomic rights and credits enforces the final move allowance after deliberately stale move budget reads
+- atomic rights and credits enforces the final move allowance after deliberately stale deactivation budget reads
+- atomic rights and credits does not grant a ticket when the key or seat becomes paused immediately before spending
+- atomic rights and credits does not grant a ticket when the key or seat becomes revoked immediately before spending
+- atomic rights and credits does not grant a ticket when the key or seat becomes deactivated immediately before spending
+- atomic rights and credits allows exactly one racing first activation of a one-seat paid key
+- atomic rights and credits allows exactly one racing first activation of a one-seat demo key
+- atomic rights and credits prevents concurrent different demo keys from farming the same new PC
+- atomic rights and credits prevents racing moves from oversubscribing seats or exceeding the annual allowance
+- atomic rights and credits counts a concurrent duplicate deactivation only once
+- atomic rights and credits returns identical bytes when a seal races itself and refunds exactly once
+- atomic rights and credits allows only one of racing contradictory seals to refund
+- atomic rights and credits refuses invalid seal used=-1 without refunding
+- atomic rights and credits refuses invalid seal used=61 without refunding
+- atomic rights and credits refuses invalid seal used=1.5 without refunding
+- atomic rights and credits refuses invalid seal used=1 without refunding
+- atomic rights and credits refuses invalid seal used=null without refunding
+- atomic rights and credits refuses another key, another run and unknown ticket identities
+- atomic rights and credits permits late seals through the 30-day boundary but never after it
+- atomic rights and credits updates PC parts and seat freshness on an idempotent seal repeat without changing its bytes
+- atomic rights and credits refuses tickets for paused keys without spending
+- atomic rights and credits refuses tickets for revoked keys without spending
+- atomic rights and credits refuses ticket and activation at the exact demo end and rejects lowering total below used
+- demo identity and lease details uses all four partial fingerprint indexes for candidate lookup
+- demo identity and lease details retains both learned parts when two sparse renewals race from stale PC snapshots
+- demo identity and lease details applies the first-activation VM scan limit even when the PC was previously recorded as physical
+- demo identity and lease details rejects a second demo using exactly two matching parts but accepts a guid-only clone
+- demo identity and lease details rejects all-empty fingerprints and treats valid placeholder-looking hashes as opaque hashes
+- demo identity and lease details keeps explicit admin demoScans on VM first activation and signs all demo fields
+- demo identity and lease details selects the PC with the most equal parts then the most recent match
+- demo identity and lease details bounds expiry, preserves the template key and returns the blocked release list
+- seats, moves and offline rights moves the least recently seen of multiple seats and records the displaced PC
+- seats, moves and offline rights leaves the seat and events unchanged on a deactivation with no moves left
+- seats, moves and offline rights restores moves exactly after 365 days using the test clock
+- seats, moves and offline rights offline activation consumes a seat, respects allow_offline and expires at the earlier bound
+- telemetry flood and allow-list defenses silently drops unknown installs without telemetry or per-install rate rows
+- telemetry flood and allow-list defenses accepts reports from deactivated and previous installs that held a seat
+- telemetry flood and allow-list defenses limits made-up install floods to 200 daily requests per IP
+- telemetry flood and allow-list defenses rejects prototype-name extra field constructor at every object level
+- telemetry flood and allow-list defenses rejects prototype-name extra field __proto__ at every object level
+- telemetry flood and allow-list defenses rejects prototype-name extra field toString at every object level
+- telemetry flood and allow-list defenses rejects prototype-name extra field hasOwnProperty at every object level
+- telemetry flood and allow-list defenses rejects an invalid report atomically and upserts valid daily reports
+- telemetry flood and allow-list defenses rejects disallowed report day 2027-01-16
+- telemetry flood and allow-list defenses rejects disallowed report day 2026-12-05
+- telemetry flood and allow-list defenses rejects disallowed report day 2027-02-30
+- telemetry flood and allow-list defenses checks every schema string, number, object and array against the deployed validator
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/activate
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/renew
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/deactivate
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/demo/ticket
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/demo/seal
+- body and input hardening returns key_not_found for a valid but unissued key on /v1/offline/activate
+- body and input hardening returns 404 for an unknown POST even without Content-Type and requires JSON on known routes
+- body and input hardening stops a streamed body above 16384 bytes without Content-Length before draining it
+- body and input hardening stops a streamed body above 65536 bytes without Content-Length before draining it
+- body and input hardening returns JSON bad_request for malformed or non-object body "{"
+- body and input hardening returns JSON bad_request for malformed or non-object body "null"
+- body and input hardening returns JSON bad_request for malformed or non-object body "[]"
+- body and input hardening returns JSON bad_request for malformed or non-object body ""
+- body and input hardening returns JSON bad_request for malformed or non-object body "true"
+- body and input hardening returns JSON bad_request for malformed or non-object body "\u0000"
+- body and input hardening refuses invalid common input {"install":7}
+- body and input hardening refuses invalid common input {"install":"123e4567-e89b-42d3-a456-426614174000x"}
+- body and input hardening refuses invalid common input {"fp":"wrong"}
+- body and input hardening refuses invalid common input {"fp":{"uuid":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","disk":"22222222222222222222222222222222","guid":"33333333333333333333333333333333","board":"44444444444444444444444444444444"}}
+- body and input hardening refuses invalid common input {"vm":{"is":"false","vendor":""}}
+- body and input hardening refuses invalid common input {"vm":{"is":false,"vendor":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+- body and input hardening refuses invalid common input {"app":{"version":"1.2.3â€‹","build":"test","platform":"win-x64"}}
+- body and input hardening refuses invalid common input {"app":{"version":"1.2.3","build":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","platform":"win-x64"}}
+- body and input hardening refuses invalid common input {"app":{"version":"1.2.3","build":"test","platform":"win-x64â€®"}}
+- body and input hardening refuses invalid common input {"os":{"name":"windows","version":11,"build":""}}
+- body and input hardening refuses invalid common input {"os":{"name":"windows","version":"11","build":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}
+- body and input hardening refuses invalid common input {"move":"true"}
+- body and input hardening rejects Unicode confusables and SQL-looking values in constrained text fields
+- body and input hardening stores SQL-looking permitted text as data and parameterises admin searches
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/activate
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/renew
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/deactivate
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/demo/ticket
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/demo/seal
+- body and input hardening rejects non-website preflight and unsupported methods on /v1/telemetry
+- body and input hardening rejects non-website preflight and unsupported methods on /unknown
+- body and input hardening never logs exception values or echoes licence text through unknown telemetry fields
+- rate limit boundaries and privacy cleans the exact rate expiry boundary while retaining the exact ticket and telemetry age boundaries
+- rate limit boundaries and privacy wires /v1/activate to activate-ip-hour with limit 20/3600s
+- rate limit boundaries and privacy wires /v1/activate to activate-key-day with limit 50/86400s
+- rate limit boundaries and privacy wires /v1/renew to renew-install-day with limit 30/86400s
+- rate limit boundaries and privacy wires /v1/demo/ticket to ticket-key-hour with limit 600/3600s
+- rate limit boundaries and privacy wires /v1/demo/seal to seal-key-hour with limit 1200/3600s
+- rate limit boundaries and privacy wires /v1/telemetry to telemetry-install-day with limit 20/86400s
+- rate limit boundaries and privacy wires /v1/offline/activate to offline-ip-day with limit 20/86400s
+- rate limit boundaries and privacy wires /v1/demo-request to demo-request-ip-day with limit 5/86400s
+- rate limit boundaries and privacy enforces activate-ip-hour fixed window 20/3600s and resets at its boundary
+- rate limit boundaries and privacy enforces activate-key-day fixed window 50/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces renew-install-day fixed window 30/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces ticket-key-hour fixed window 600/3600s and resets at its boundary
+- rate limit boundaries and privacy enforces seal-key-hour fixed window 1200/3600s and resets at its boundary
+- rate limit boundaries and privacy enforces telemetry-install-day fixed window 20/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces telemetry-ip-day fixed window 200/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces offline-ip-day fixed window 20/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces demo-request-ip-day fixed window 5/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces deactivate-key-day fixed window 10/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces deactivate-ip-day fixed window 30/86400s and resets at its boundary
+- rate limit boundaries and privacy wires the deactivate-key-day limit into deactivate
+- rate limit boundaries and privacy wires the deactivate-ip-day limit into deactivate
+- rate limit boundaries and privacy stores no plain licence key or raw IP in any D1 table after a full flow or in either export format
+- rate limit boundaries and privacy keeps scans spent when cron deletes unsealed tickets and preserves sealed tickets
+- signing rotation and production selects test-2026b strictly by kid and refuses payload, signature and kid forgeries
+- signing rotation and production refuses test kids on production signing route /v1/activate before any D1 mutation
+- signing rotation and production refuses test kids on production signing route /v1/renew before any D1 mutation
+- signing rotation and production refuses test kids on production signing route /v1/demo/ticket before any D1 mutation
+- signing rotation and production refuses test kids on production signing route /v1/demo/seal before any D1 mutation
+- signing rotation and production refuses test kids on production signing route /v1/offline/activate before any D1 mutation
+- signing rotation and production ignores production X-Test-Now in an actual signed lease
+- signing rotation and production uses 95 random key bits and checks every generated key
+
+## tests/test_licensing_contract.py (3 added cases)
+
+- test_rotated_key_requires_its_kid_and_rejects_signature_forgery[lease]
+- test_rotated_key_requires_its_kid_and_rejects_signature_forgery[ticket]
+- test_rotated_key_requires_its_kid_and_rejects_signature_forgery[seal]
+
+Strengthened existing cases: admin bulk-key uniqueness/storage/audit; public valid telemetry eligibility; original contract and public cases retained.

@@ -28,7 +28,8 @@ interface NewKeyRecord {
 function csv(rows: Record<string, unknown>[]): Response {
   const columns = rows.length ? Object.keys(rows[0]!) : [];
   const escape = (value: unknown): string => {
-    const text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    let text = value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    if (typeof value === "string" && /^[\s\u0000-\u001f]*[=+@-]/u.test(text)) text = `'${text}`;
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   const body = [columns.map(escape).join(","), ...rows.map((row) => columns.map((column) => escape(row[column])).join(","))].join("\r\n") + "\r\n";
@@ -44,8 +45,8 @@ async function audit(env: Env, principal: AdminPrincipal, action: string, target
   await auditStatement(env, principal, action, target, changes, now).run();
 }
 
-function auditStatement(env: Env, principal: AdminPrincipal, action: string, target: string, changes: unknown, now: number): D1PreparedStatement {
-  return env.DB.prepare("INSERT INTO audit(actor,action,target_id,at,changes_json) VALUES(?1,?2,?3,?4,?5)")
+function auditStatement(env: Env, principal: AdminPrincipal, action: string, target: string, changes: unknown, now: number, conditional = false): D1PreparedStatement {
+  return env.DB.prepare(`INSERT INTO audit(actor,action,target_id,at,changes_json) SELECT ?1,?2,?3,?4,?5${conditional ? " WHERE changes()=1" : ""}`)
     .bind(principal.actor, action, target, now, JSON.stringify(changes));
 }
 
@@ -53,6 +54,15 @@ function nullableTime(source: Record<string, unknown>, field: string, fallback: 
   if (!(field in source)) return fallback;
   if (source[field] === null) return null;
   return integer(source, field, 0, 9_999_999_999)!;
+}
+
+function queryInteger(url: URL, field: string, fallback: number, min: number, max: number): number {
+  const raw = url.searchParams.get(field);
+  if (raw === null) return fallback;
+  if (!/^[0-9]{1,10}$/.test(raw)) bad(field);
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < min || value > max) bad(field);
+  return value;
 }
 
 function customerFrom(value: unknown): NewKeyOptions["customer"] {
@@ -70,6 +80,10 @@ function parseNewKey(source: Record<string, unknown>, env: Env, now: number): { 
   if (type !== "demo" && type !== "paid") bad("type");
   const count = source.count === undefined ? 1 : integer(source, "count", 1, 10_000)!;
   const paid = type === "paid";
+  // Validate supplied options even when demo invariants override their values.
+  if (source.seats !== undefined) integer(source, "seats", 1, 100_000);
+  if (source.movesPerYear !== undefined) integer(source, "movesPerYear", 0, 100_000);
+  if (source.allowOffline !== undefined) boolean(source, "allowOffline");
   const seats = paid ? (source.seats === undefined ? 1 : integer(source, "seats", 1, 100_000)!) : 1;
   const movesPerYear = paid ? (source.movesPerYear === undefined ? Number(env.DEFAULT_MOVES) : integer(source, "movesPerYear", 0, 100_000)!) : 0;
   const updatesUntil = paid ? nullableTime(source, "updatesUntil", now + 365 * 86400) : null;
@@ -96,8 +110,8 @@ function insertKeyStatement(env: Env, record: NewKeyRecord): D1PreparedStatement
       record.customerEmail, record.customerPhone, record.notes, record.demoScans, record.demoDays, record.now);
 }
 
-function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[]): D1PreparedStatement {
-  return env.DB.prepare(`INSERT INTO keys
+function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[], requestId?: string): D1PreparedStatement {
+  const statement = env.DB.prepare(`INSERT INTO keys
     (id,key_hash,key_enc,type,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
      customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at)
     SELECT
@@ -106,7 +120,8 @@ function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[]): D1Prepare
       json_extract(value,'$.allowOffline'),json_extract(value,'$.customerName'),json_extract(value,'$.customerSchool'),
       json_extract(value,'$.customerEmail'),json_extract(value,'$.customerPhone'),json_extract(value,'$.notes'),
       json_extract(value,'$.demoScans'),0,json_extract(value,'$.demoDays'),json_extract(value,'$.now'),json_extract(value,'$.now')
-    FROM json_each(?1)`).bind(JSON.stringify(records));
+    FROM json_each(?1)${requestId ? " WHERE EXISTS(SELECT 1 FROM demo_requests WHERE id=?2 AND status='new')" : ""}`);
+  return requestId ? statement.bind(JSON.stringify(records), requestId) : statement.bind(JSON.stringify(records));
 }
 
 async function makeKey(env: Env, options: NewKeyOptions, now: number): Promise<{ result: NewKeyResult; record: NewKeyRecord; statement: D1PreparedStatement }> {
@@ -148,7 +163,9 @@ async function overview(env: Env, now: number): Promise<Response> {
   const [keys, seats, demos, requests, activations] = await Promise.all([
     env.DB.prepare("SELECT type,status,COUNT(*) AS count FROM keys GROUP BY type,status").all(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM seats WHERE active=1").first<{ count: number }>(),
-    env.DB.prepare("SELECT COUNT(DISTINCT k.id) AS count FROM keys k JOIN seats s ON s.key_id=k.id AND s.active=1 WHERE k.type='demo' AND k.status='active'").first<{ count: number }>(),
+    env.DB.prepare(`SELECT COUNT(DISTINCT k.id) AS count FROM keys k JOIN seats s ON s.key_id=k.id AND s.active=1
+      WHERE k.type='demo' AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?1)
+      AND ?1<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total`).bind(now).first<{ count: number }>(),
     env.DB.prepare("SELECT COUNT(*) AS count FROM demo_requests WHERE status='new'").first<{ count: number }>(),
     env.DB.prepare(`SELECT
       SUM(CASE WHEN at>=?1 THEN 1 ELSE 0 END) AS d7,
@@ -161,18 +178,21 @@ async function overview(env: Env, now: number): Promise<Response> {
   for (const row of keys.results as unknown as Array<{ type: string; status: string; count: number }>) byTypeStatus[`${row.type}.${row.status}`] = row.count;
   return json({
     keys: byTypeStatus, activeSeats: seats?.count ?? 0, activeDemos: demos?.count ?? 0,
-    scans: { today: scans(now - 86400), days7: scans(now - 7 * 86400), days30: scans(now - 30 * 86400) },
+    scans: { today: scans(Math.floor(now / 86400) * 86400), days7: scans(now - 7 * 86400), days30: scans(now - 30 * 86400) },
     activations: { days7: activations?.d7 ?? 0, days30: activations?.d30 ?? 0 }, demoRequestsNew: requests?.count ?? 0
   });
 }
 
 async function listKeys(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const q = (url.searchParams.get("q") ?? "").slice(0, 200);
+  const q = url.searchParams.get("q") ?? "";
+  if (q.length > 200) bad("q");
   const type = url.searchParams.get("type");
   const status = url.searchParams.get("status");
-  const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") ?? 100) || 100));
-  const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
+  if (type !== null && type !== "demo" && type !== "paid") bad("type");
+  if (status !== null && !["active", "paused", "revoked"].includes(status)) bad("status");
+  const limit = queryInteger(url, "limit", 100, 1, 1000);
+  const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
   const conditions: string[] = [];
   const values: unknown[] = [];
   if (q) {
@@ -205,6 +225,10 @@ async function patchKey(request: Request, env: Env, principal: AdminPrincipal, i
   const key = await findKeyById(env, id);
   if (!key) throw new ApiError("not_found", 404);
   const source = object(await readJson(request));
+  if (source.resetMoves !== undefined) boolean(source, "resetMoves");
+  if (source.seats !== undefined) integer(source, "seats", 1, 100_000);
+  if (source.movesPerYear !== undefined) integer(source, "movesPerYear", 0, 100_000);
+  if (source.allowOffline !== undefined) boolean(source, "allowOffline");
   const updates: string[] = [];
   const values: unknown[] = [];
   const changes: Record<string, unknown> = {};
@@ -345,12 +369,13 @@ async function exportTable(request: Request, env: Env, now: number): Promise<Res
 export async function handleAdmin(request: Request, env: Env, principal: AdminPrincipal, now: number): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  if (["POST", "PUT", "PATCH"].includes(request.method)) object(await readJson(request));
   if (request.method === "GET" && path === "/admin/api/overview") return overview(env, now);
   if (request.method === "GET" && path === "/admin/api/keys") return listKeys(request, env);
   if (request.method === "POST" && path === "/admin/api/keys") {
     const parsed = parseNewKey(object(await readJson(request)), env, now);
     const keys = await createKeys(env, parsed.options, parsed.count, now, (created) => [
-      auditStatement(env, principal, "key.create", "bulk", { type: parsed.options.type, count: parsed.count, ids: created.map((key) => key.id) }, now)
+      auditStatement(env, principal, "key.create", "bulk", { ...parsed.options, count: parsed.count, ids: created.map((key) => key.id) }, now)
     ]);
     return url.searchParams.get("format") === "csv" ? csv(keys as unknown as Record<string, unknown>[]) : json({ keys }, 201);
   }
@@ -401,25 +426,29 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
     if (!item) throw new ApiError("not_found", 404);
     if (item.status !== "new") throw new ApiError("not_allowed", 409);
     if (requestAction[2] === "decline") {
-      await env.DB.batch([
-        env.DB.prepare("UPDATE demo_requests SET status='declined',updated_at=?2 WHERE id=?1").bind(item.id, now),
-        auditStatement(env, principal, "demo-request.decline", item.id, { status: "declined" }, now)
+      const results = await env.DB.batch([
+        env.DB.prepare("UPDATE demo_requests SET status='declined',updated_at=?2 WHERE id=?1 AND status='new' RETURNING id").bind(item.id, now),
+        auditStatement(env, principal, "demo-request.decline", item.id, { status: "declined" }, now, true)
       ]);
+      if (results[0]?.results.length !== 1) throw new ApiError("not_allowed", 409);
       return json({ ok: true });
     }
     const options: NewKeyOptions = {
-      type: "demo", customer: { name: item.name, school: item.school, email: item.email, phone: item.phone },
+      type: "demo", customer: { name: item.name, school: item.school.slice(0, 80), email: item.email, phone: item.phone },
       seats: 1, movesPerYear: 0, updatesUntil: null, validUntil: null, demoScans: null,
       demoDays: Number(env.DEMO_DAYS), allowOffline: false, notes: item.message
     };
-    const [created] = await createKeys(env, options, 1, now, (keys) => [
-      env.DB.prepare("UPDATE demo_requests SET status='approved',approved_key_id=?2,updated_at=?3 WHERE id=?1").bind(item.id, keys[0]!.id, now),
-      auditStatement(env, principal, "demo-request.approve", item.id, { status: "approved", keyId: keys[0]!.id }, now)
+    const made = await makeKey(env, options, now);
+    const results = await env.DB.batch([
+      insertKeyRecordsStatement(env, [made.record], item.id),
+      env.DB.prepare("UPDATE demo_requests SET status='approved',approved_key_id=?2,updated_at=?3 WHERE id=?1 AND status='new' AND changes()=1").bind(item.id, made.result.id, now),
+      auditStatement(env, principal, "demo-request.approve", item.id, { status: "approved", keyId: made.result.id }, now, true)
     ]);
-    return json(created, 201);
+    if ((results[0]?.meta.changes ?? 0) !== 1) throw new ApiError("not_allowed", 409);
+    return json(made.result, 201);
   }
   if (request.method === "GET" && path === "/admin/api/usage") {
-    const days = Math.min(400, Math.max(1, Number(url.searchParams.get("days") ?? 30) || 30));
+    const days = queryInteger(url, "days", 30, 1, 400);
     return json({ days, usage: await usage(env, days, now) });
   }
   if (request.method === "GET" && path === "/admin/api/releases") {
@@ -438,8 +467,8 @@ export async function handleAdmin(request: Request, env: Env, principal: AdminPr
     return json({ ok: true });
   }
   if (request.method === "GET" && path === "/admin/api/audit") {
-    const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit") ?? 100) || 100));
-    const offset = Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0);
+    const limit = queryInteger(url, "limit", 100, 1, 1000);
+    const offset = queryInteger(url, "offset", 0, 0, 1_000_000_000);
     const result = await env.DB.prepare("SELECT * FROM audit ORDER BY at DESC,id DESC LIMIT ?1 OFFSET ?2").bind(limit, offset).all();
     return json({ audit: result.results, limit, offset });
   }
