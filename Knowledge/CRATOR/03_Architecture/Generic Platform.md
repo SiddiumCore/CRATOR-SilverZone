@@ -98,3 +98,15 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
 - [[Knowledge/CRATOR/05_Decisions/ADR-017 - Sheet Designer and Printing|ADR-017 — designer and printing]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-018 - Sample Sheet Calibration|ADR-018 — calibration]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-020 - In-app Guide|ADR-020 — in-app Guide]]
+
+## Licence checks (phase 2)
+
+`create_app()` starts one background `LicenceManager` when enforcement is on.
+`agent/licence.py` serves `GET /api/licence`, `POST /api/licence/activate`,
+`/deactivate`, `/refresh`, `/file`, and `GET /api/licence/offline-request`.
+Existing origin checks cover writes. One helper gates `/session/{id}/run`,
+`/api/runs/handwriting` and `/api/eval/run`; denial is a 403 with a stable code
+and a safe message. Other reading/review/design/export routes stay available.
+`main.py` independently verifies local permission before scanning (exit 23),
+without network calls. Both processes find files in `<user data>/licence/`.
+See [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]].

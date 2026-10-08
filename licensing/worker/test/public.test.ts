@@ -34,7 +34,7 @@ describe("activation, PC matching and seats", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
     const payload = await verifyEnvelope((await response.json<any>()).lease);
-    expect(payload).toMatchObject({ aud: "crator", t: "lease", v: 1, type: "paid", licensee: "Example School", status: "active", offline: false });
+    expect(payload).toMatchObject({ aud: "crator", t: "lease", v: 1, type: "paid", licensee: "Example School", status: "active", offline: false, seatsUsed: 1, movesLeft: 2 });
     expect(payload.features).toEqual({ ai: true, evaluateAny: true, exportTemplates: true, watermark: false });
     expect(payload.fp).toEqual(FP_A);
   });
@@ -93,6 +93,31 @@ describe("activation, PC matching and seats", () => {
 });
 
 describe("key states and renewal", () => {
+  it("reports active PCs and counts only paid moves inside the 365-day window", async () => {
+    const key = await createKey("paid", { seats: 2, movesPerYear: 2 });
+    await request("/v1/activate", onlineBody(key.key));
+    const second = decodeEnvelope((await (await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B))).json<any>()).lease);
+    expect(second).toMatchObject({ seats: 2, seatsUsed: 2, movesLeft: 2 });
+    const pc = await env.DB.prepare("SELECT id FROM pcs LIMIT 1").first<{ id: string }>();
+    for (const [event, at] of [["move", NOW - 365 * 86400], ["deactivation", NOW - 1], ["admin_deactivation", NOW]] as const) {
+      await env.DB.prepare("INSERT INTO seat_events(key_id,pc_id,event,at) VALUES(?1,?2,?3,?4)").bind(key.id, pc!.id, event, at).run();
+    }
+    const renewed = decodeEnvelope((await (await request("/v1/renew", onlineBody(key.key))).json<any>()).lease);
+    expect(renewed).toMatchObject({ seatsUsed: 2, movesLeft: 1 });
+    await request("/v1/deactivate", { key: key.key, install: INSTALL_B, fp: FP_B });
+    const after = decodeEnvelope((await (await request("/v1/renew", onlineBody(key.key))).json<any>()).lease);
+    expect(after).toMatchObject({ seatsUsed: 1, movesLeft: 0 });
+  });
+
+  it("reports demo PCs with a null move allowance on activation and renewal", async () => {
+    const key = await createKey("demo");
+    for (const route of ["activate", "renew"]) {
+      const response = await request(`/v1/${route}`, onlineBody(key.key));
+      expect(response.status).toBe(200);
+      expect(decodeEnvelope((await response.json<any>()).lease)).toMatchObject({ seatsUsed: 1, movesLeft: null });
+    }
+  });
+
   it("refuses paused, revoked and expired activation", async () => {
     for (const state of ["paused", "revoked"] as const) {
       const key = await createKey("paid");

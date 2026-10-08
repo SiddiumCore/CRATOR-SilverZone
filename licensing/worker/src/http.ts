@@ -5,7 +5,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   key_format: "Check the licence key and try again.",
   key_not_found: "This licence key was not found.",
   key_paused: "This licence is paused. Please contact CRATOR support.",
-  key_revoked: "This licence has been revoked. Please contact CRATOR support.",
+  key_revoked: "This licence has been cancelled. Please contact CRATOR support.",
   key_expired: "This licence has expired. Please contact CRATOR support.",
   no_seats: "All PCs for this licence are already in use.",
   no_moves_left: "No licence moves are left for this year.",

@@ -76,7 +76,7 @@ How many sheets are read at the same time (workers):
 ## Set up AI (optional) {#settings-gemini}
 <!-- keywords: AI, set up AI, AI key, API key, Google, Gemini, gemini-3.1-flash-lite, handwriting with AI, AI handwriting, optional -->
 
-CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for the handwriting boxes set to **AI** in the template, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key. A box set to Offline is not sent to AI during processing or an ordinary reread. The only exception is the explicit **Read with AI** action for values the offline reader flagged as unsure or crossed out; Results shows the paid-request confirmation first and replaces only those flagged values.
+CRATOR reads handwriting **offline**, on this computer, with no internet and no cost. Setting up AI is optional: it adds a second reader for the handwriting boxes set to **AI** in the template, which uses Google Gemini (model `gemini-3.1-flash-lite`) over the internet with your own Google API key. A box set to Offline is not sent to AI during processing or an ordinary reread. The only exception is the explicit **Read with AI** action for values the offline reader flagged as unsure or crossed out, including unsure mobile numbers, dates and other boxed fields. Results shows the paid-request confirmation first and replaces only those flagged, uncorrected values. A boxed-field answer is used only when it fits the field's length, allowed characters and date or class rules.
 
 What AI adds:
 
@@ -209,3 +209,9 @@ Your choices on Settings and on the Process screen (theme, template, scans and r
 | The AI key is not taken, or reading with AI fails | See [When the key does not work](guide:settings-ai-key-problems). |
 | Settings went back to the defaults | You are using another browser, a private window, or the browser's site data was cleared. Set them again. |
 | **Custom** cannot go higher | The maximum depends on the number of logical processors of this computer. |
+
+## Licence {#settings-licence}
+
+The **Licence** section shows activation, dates and PC allowance. Development
+builds show only **Development build**. For activation, moving a key, offline
+files and read-only mode, see [Activate CRATOR](guide:licence).

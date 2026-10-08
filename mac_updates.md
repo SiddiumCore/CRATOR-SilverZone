@@ -521,6 +521,27 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261009-01 — Read unsure boxed-character fields with AI
+
+- Status: Pending Mac verification
+- Source commits: `335374b` (source), `14210eb` (UI build), 9 October 2026.
+- Windows/shared change: Results' explicit AI pass includes flagged mobile/date/ID combs and single class
+  boxes (`kind: icr`). One request per sheet, only flagged uncorrected fields; strict output validation.
+- Shared files changed: `src/generic/ai_boxed.py`, `src/generic/handwriting_plan.py`,
+  `src/generic/handwriting.py`, `src/generic/runstore.py`, `agent/api.py`, `tests/test_ai_unsure.py`,
+  Guide 03-results and 10-settings, ADR-023 (9 October amendment).
+- Behavioral contract: boxed-only templates work; invalid/empty answers keep offline values and flags;
+  accepted values overlay in `.crator/handwriting.jsonl` (`aiBoxed`), clear stale reader issues, reach
+  Results/exports/Evaluate, survive ordinary handwriting rereads, and remain below review edits.
+  Undo of a later correction restores the AI value. Counts include boxed fields.
+- Mac files likely affected: none; shared Python only, no new dependencies or platform guards.
+- UI/docs/release impact: rebuild `web/`; wording unchanged, Guide explains validation and boxed fields.
+- Mac commands and tests: `pytest -q tests/test_ai_unsure.py tests/test_handwriting_choice.py
+  tests/test_runstore.py`; `cd web && npm ci && npm run build`; in the app, check a synthetic batch with
+  unsure mobile/date/class boxes, key setup through Keychain, confirmation count and cancel.
+- Expected results: same as Windows; CSV/XLSX and the Mac Jackcess Access export contain the AI values.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown
@@ -541,3 +562,27 @@ process handling and verification.
 - Risks and rollback:
 - Completion evidence:
 ```
+
+## CHG-20261009-01 ? Shared licence client and activation screens
+
+- Status: Pending Mac verification
+- Source commits: uncommitted phase-2 work on `launch` (9 October 2026).
+- Windows/shared change: `src/licensing/` native identifiers, signed permissions,
+  clock and store; `agent/licence.py` and three scanning gates; runner exit 23;
+  React activation/settings/offline code and Guide chapter 14. Decision:
+  [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]].
+- Mac files likely affected: packaging must include `cryptography` and the shared
+  package; no new Mac dependency or source change is needed for the parsers.
+- Mac commands and tests: `pytest -q tests/test_licence_primitives.py
+  tests/test_licence_manager.py tests/test_licence_runner.py`; verify real `ioreg
+  -rd1 -c IOPlatformExpertDevice` and `diskutil info /` output against the parsers
+  (never log raw identifiers); verify UUID/serial/volume parts stable after restart.
+- Check Keychain save/retrieve, cancellation/locked Keychain, different login user,
+  and atomic storage under `~/Library/Application Support/CRATOR/UserData/licence`;
+  check `CRATOR_USER_DATA` and runner inheritance, app/runner sharing the install id.
+- Expected results: source development mode unchanged; enforced activation and
+  offline file loading work, wrong-PC/expired/clock checks refuse scanning; no
+  online key appears in state JSON or the runner command; self-test works.
+- Risks and rollback: native Mac hardware and Keychain cannot be verified on
+  Windows. The parser tests use captured-output shapes with synthetic identifiers.
+- Completion evidence:

@@ -17,22 +17,37 @@ export const BASE = agentBase();
 
 export class ApiError extends Error {
 	status: number;
-	constructor(message: string, status: number) {
+	code?: string;
+	details: Record<string, unknown>;
+	constructor(message: string, status: number, code?: string, details: Record<string, unknown> = {}) {
 		super(message);
 		this.status = status;
+		this.code = code;
+		this.details = details;
 	}
 }
 
-async function parseError(response: Response, fallback: string): Promise<ApiError> {
+export async function parseError(response: Response, fallback: string): Promise<ApiError> {
 	let detail = fallback;
+	let code: string | undefined;
+	let details: Record<string, unknown> = {};
 	try {
 		const body = await response.json();
-		if (body && typeof body.detail === "string") detail = body.detail;
+		if (body && typeof body.code === "string" && typeof body.message === "string") {
+			detail = body.message;
+			code = body.code;
+			details = body;
+			if (body.code.startsWith("licence_")) window.dispatchEvent(new CustomEvent("crator-licence-blocked", { detail }));
+		} else if (body && typeof body.detail === "string") detail = body.detail;
 		else if (body && Array.isArray(body.detail) && body.detail[0]?.msg) detail = body.detail[0].msg;
 	} catch {
 		/* non-JSON error body */
 	}
-	return new ApiError(detail, response.status);
+	return new ApiError(detail, response.status, code, details);
+}
+
+export function isLicenceBlocked(error: unknown): boolean {
+	return error instanceof ApiError && !!error.code?.startsWith("licence_");
 }
 
 export async function getJson<T>(path: string, params?: Record<string, string | number | boolean | undefined | null>): Promise<T> {

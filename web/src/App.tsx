@@ -17,6 +17,7 @@ import { shutdownAgent } from "./api/agent";
 import { BASE } from "./api/http";
 import { getMeta } from "./api/platform";
 import { UpdaterControl } from "./components/Updater";
+import { LicenceBanner, LicenceUI } from "./components/Licence";
 import { guideChapterFor, guideHref, guideOpensInNewTab, trackGuideReturn } from "./guide/GuideLink";
 import { navigate, useRoute } from "./lib/router";
 import { AppProvider, formatNumber, useApp } from "./lib/store";
@@ -279,6 +280,7 @@ function Shell() {
 				</div>
 			</aside>
 			<main className="main">
+				<LicenceBanner />
 				<ScreenBoundary key={page}>{content}</ScreenBoundary>
 			</main>
 			{agent === "down" && (
@@ -293,6 +295,7 @@ function Shell() {
 				</div>
 			)}
 			<ToastStack />
+			<LicenceUI />
 			<TooltipLayer />
 		</div>
 	);

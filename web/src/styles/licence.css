@@ -1,0 +1,7 @@
+.licence-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 24px; border-bottom: 1px solid var(--border); font-size: 13px; flex-shrink: 0; }
+.licence-details { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr; gap: 8px 20px; margin: 0; }
+.licence-details dt { color: var(--text-3); }
+.licence-details dd { margin: 0; }
+.licence-qr { width: 280px; max-width: 100%; align-self: center; border-radius: 4px; }
+.licence-link { height: auto; }
+@media (max-height: 760px) { .licence-qr { width: 240px; } }

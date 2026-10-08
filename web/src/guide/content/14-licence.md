@@ -1,0 +1,92 @@
+---
+id: licence
+title: Activate CRATOR
+icon: Gear
+summary: Activate a licence or demo key, move to another PC, use a licence file, and understand read-only mode.
+keywords: [licence, license, activation, demo, key, internet, offline, move, read-only]
+---
+
+## Activate with a key {#licence-activate}
+
+Enter your licence or demo key and choose **Activate**. You can type or paste
+the key; CRATOR adds the dashes and checks for a typing mistake before sending it.
+Connect this PC to the internet for activation. A phone hotspot works.
+
+Choose **Look around first** to open CRATOR without activating. The bar says
+**Not activated · Enter key**. You can open results, review and export saved
+results, design sheets, and test templates. Activate before scanning or starting
+an evaluation. **Enter key** opens activation again.
+
+The **Privacy policy** link currently opens [Settings → Licence](app:settings?section=licence).
+The full privacy page is coming in a later release. The cloud AI handwriting
+option sends the boxes you choose to its AI provider; ordinary scanning stays local.
+
+If CRATOR says this copy is not connected to a licence server yet, contact
+CRATOR support. The activation website and server must be set up before real
+keys can be used.
+
+## Using a demo {#licence-demo}
+
+A demo lasts up to **7 days or 10,000 scans**, whichever comes first. A virtual
+machine gets up to **1,000 scans**. The bar shows the scans and days remaining.
+**Buy CRATOR** opens the CRATOR website when it is available; otherwise it opens
+licence settings. A PC normally gets one demo.
+
+This version checks that the demo is still valid. Counting each new batch,
+the demo mark on results, and the extra demo rules are coming in the next phase.
+Do not treat this version's scan balance as a live batch counter.
+
+## Licence settings and renewal {#licence-settings}
+
+[Settings → Licence](app:settings?section=licence) shows the current state,
+who the licence belongs to, whether it is a demo or full licence, the PC
+allowance, moves left this year, dates, and whether an offline licence file is in use.
+Older licence files show **—** for counts they do not contain.
+
+Full licences usually need a short internet connection every 30 days.
+CRATOR checks in the background. From day 23, the bar asks you to connect.
+Choose **Refresh now** to check again. A connection problem keeps a still-valid
+licence working. A batch already running can finish.
+
+**Use a different key** opens the key box. Your current licence stays in place
+until another valid key is activated.
+
+## Moving to a new PC {#licence-move}
+
+On the old PC, choose **Move this licence to another PC** in Licence settings.
+The confirmation explains that this PC will stop scanning. Then activate the
+same key on the new PC. Moves are limited each year; contact CRATOR support
+when no moves remain or when you use an offline licence file.
+
+You can also activate on the new PC first. If the key is already in use,
+CRATOR offers **Move here** and shows how many moves remain. Confirming moves
+the activation. The old PC learns about the move when it next connects; its
+already-downloaded permission may continue until then or until its end date.
+
+## PCs without internet {#licence-offline}
+
+For a full licence, choose **This PC has no internet** in Settings, or
+**No internet on this PC?** on activation.
+
+Enter your full licence key on this PC and choose **Create activation link**.
+If a key is already stored, its masked value is filled in for you.
+
+1. Scan this code with a phone that has internet.
+2. Download the licence file and copy it to this PC with a pen drive.
+3. Choose **Load a licence file** and select the downloaded file.
+
+**Copy link** copies the same activation link if you cannot use the code.
+If offline activation is not available yet, contact CRATOR support.
+Offline files normally last one year and work only on the intended PC.
+Demos need internet.
+
+## Read-only mode {#licence-readonly}
+
+Read-only means you can open, review and export existing results, design
+sheets, test templates and calibrate. You cannot start new scans, re-read
+handwriting or start an evaluation. **Open licence settings** shows the fix.
+
+If the date looks wrong, correct your PC's date or connect once. If the demo
+has ended or has no scans left, use a full licence key. For a paused or
+cancelled licence, contact CRATOR support. If a file belongs to another PC,
+activate on this PC or obtain its own offline file.

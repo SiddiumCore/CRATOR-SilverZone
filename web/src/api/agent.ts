@@ -1,5 +1,5 @@
 import { clampAtOnce } from "../lib/aiRate";
-import { BASE } from "./http";
+import { BASE, parseError } from "./http";
 export type TemplateKind = "main" | "default";
 
 export async function createSession(): Promise<string> {
@@ -78,8 +78,7 @@ export async function startRun(
 		body: fd,
 	});
 	if (!r.ok) {
-		const j = await r.json().catch(() => null);
-		throw new Error(j?.detail || "Failed to start run");
+		throw await parseError(r, "Failed to start run");
 	}
 	return r.json();
 }
@@ -462,5 +461,4 @@ export async function previewTemplate(kind: TemplateKind, content: string, input
 	}
 	return r.json() as Promise<{ image: string; imagePath: string; width: number; height: number; warning?: string | null }>;
 }
-
 

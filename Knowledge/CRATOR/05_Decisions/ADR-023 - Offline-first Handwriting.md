@@ -183,3 +183,25 @@ default truth and the run choice never overrides it:
 - Tests: `tests/test_ai_unsure.py` (detector, no key, only flagged sheets/values, corrections
   kept, empty answers keep the offline value; AI mocked). Guide: 03-results, 10-settings.
 
+## Amendment (9 October 2026): include unsure boxed-character fields
+
+- The explicit Results AI pass includes `kind: icr` fields with `icr_low`: mobile numbers,
+  dates, IDs, letters/alphanumerics and single `format: class` boxes, including templates
+  with no `kind: handwriting` zones. Counts include those fields. Each sheet still makes
+  one request, containing only flagged fields/outputs; reviewer-corrected columns are excluded.
+- `ai_boxed.BoxedAiField` generates the output hint and validates/normalizes the answer:
+  remove whitespace, dashes, slashes and dots; enforce ASCII charset, exact length for full/date
+  fields or 1 through the box count for ordinary fields; reuse `icr.date_problem` for valid
+  calendar dates and the offline year range. Class answers normalize to 1-12. Date values stay
+  concatenated digits in the configured order, matching `BoxedIcr`; invalid answers keep the
+  offline value and every flag. The existing crossed-out-writing prompt applies to every field.
+- Accepted boxed values live beside handwriting values in `.crator/handwriting.jsonl`, with
+  `aiBoxed` naming validated boxed columns. `runstore.load_run` overlays them on engine values
+  and clears their stale `icr_low`, `icr_date` and `incomplete` reasons before applying AI
+  uncertainty and reviewer edits. This reuses the Results/export/Evaluate path and `_BaseView`
+  audit/undo baseline; undo of a later correction restores the AI value. Base sheet records
+  stay unchanged. Ordinary handwriting rereads carry both boxed values and `aiBoxed` forward.
+- `run.json` still records `handwriting.aiUnsure`; `boxesReplaced` counts boxed replacements.
+  Tests: `tests/test_ai_unsure.py` (all AI calls faked), including hint/normalization rules,
+  crops matching the offline reader, mixed/boxed-only templates, exclusions, API/exports,
+  Access input, Evaluate, audit/undo and later ordinary rereading. Guide: 03-results, 10-settings.

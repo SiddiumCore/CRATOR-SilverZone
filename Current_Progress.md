@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 8 October 2026  
+Last updated: 9 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -340,6 +340,13 @@ Challenges, Generic UI and Output Challenges.
   uncorrected values are replaced, only where AI read text). All AI prompts now ignore struck-through
   writing. Built by Codex to Claude's spec, reviewed (fix: an empty AI answer keeps the offline value),
   `tests/test_ai_unsure.py` (4). Mac item CHG-20261008-01.
+- **Read with AI also covers unsure boxed fields** (9 October 2026, `335374b`; UI build `14210eb`;
+  ADR-023 amendment). Flagged mobile-number, date and ID combs and class boxes join the same one
+  request per sheet; only flagged, uncorrected fields are sent (handwriting included, which also cuts
+  what reaches Google). A boxed answer is used only when it fits the field (length, characters, a real
+  date, class 1-12), else the offline reading and flag stay. Boxed-only templates work. Built by Codex
+  (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
+  991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

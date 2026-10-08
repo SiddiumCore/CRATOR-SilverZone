@@ -337,6 +337,9 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.post("/run")
     async def run(request: Request):
+        from agent.licence import require_scan
+
+        require_scan(request)
         from src.scoring.config import EvaluationConfigError
         from src.scoring.pipeline import OutputFolderError, remove_temp_files, resolve_files_dir, run_evaluation, save_config
 
@@ -431,6 +434,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             return outcome
 
         def work(job):
+            require_scan(request)
             from src.scoring.pipeline import CHECKED_STAGE
 
             steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",

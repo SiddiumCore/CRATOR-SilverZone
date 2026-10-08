@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CaretLeft, ChartBar, CheckCircle, FolderSimplePlus, Key, ListNumbers, Medal, WarningCircle } from "@phosphor-icons/react";
 import { evalContext, evalResult, evalRunningJob, runEvaluation, saveEvalConfig, validateEval, type EvalConfig, type EvalContext, type EvalResult } from "../api/evaluate";
-import { errorMessage } from "../api/http";
+import { errorMessage, isLicenceBlocked } from "../api/http";
 import { cancelJob, listRuns, openRun, waitForJob, type Job, type RunEntry } from "../api/platform";
 import { GradingTab } from "../evaluate/GradingTab";
 import { KeyTab } from "../evaluate/KeyTab";
@@ -344,7 +344,7 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 		try {
 			started = await runEvaluation(dir, config, { formats, report: outputs.report, studentReports: outputs.studentReports, checkedSheets: outputs.checkedSheets, outputDir });
 		} catch (error) {
-			toast("error", "Grading could not start", errorMessage(error));
+			if (!isLicenceBlocked(error)) toast("error", "Grading could not start", errorMessage(error));
 			return;
 		}
 		// Grading saves the settings first.

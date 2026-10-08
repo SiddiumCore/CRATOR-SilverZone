@@ -14,7 +14,7 @@ const samples = {
     fp: { uuid: "11111111111111111111111111111111", disk: "22222222222222222222222222222222", guid: "", board: "" },
     install: "123e4567-e89b-42d3-a456-426614174000", issued: 1700000000,
     keyId: "k_000000000000", kid: "test-2026a", licensee: "Example School", offline: false,
-    pcId: "p_000000000000", seats: 1, serverTime: 1700000000, status: "active", t: "lease",
+    pcId: "p_000000000000", seats: 1, seatsUsed: 1, movesLeft: 2, serverTime: 1700000000, status: "active", t: "lease",
     templateKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", type: "paid", updatesUntil: 1731536000,
     v: 1, validUntil: null
   },

@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { getGeminiSettings, getSystemPaths, type GeminiSettings, type HandwritingChoice } from "../api/agent";
 import { listRuns, type RunEntry } from "../api/platform";
+import { getLicence, type LicenceStatus } from "../api/licence";
 
 export type Theme = "light" | "dark";
 export type ToastKind = "success" | "error" | "info";
@@ -103,6 +104,8 @@ function writeStorage(key: string, value: unknown) {
 }
 
 type AppContextValue = {
+	licence: LicenceStatus | null;
+	refreshLicenceStatus: () => Promise<void>;
 	theme: Theme;
 	setTheme: (theme: Theme) => void;
 	prefs: Preferences;
@@ -153,6 +156,25 @@ function initialTheme(): Theme {
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
+	const [licence, setLicence] = useState<LicenceStatus | null>(null);
+	const licenceRequest = useRef(0);
+	const refreshLicenceStatus = useCallback(async () => {
+		const id = ++licenceRequest.current;
+		try {
+			const status = await getLicence();
+			if (id === licenceRequest.current) setLicence(status);
+		} catch { /* Keep the last status while the agent reconnects. */ }
+	}, []);
+	useEffect(() => {
+		void refreshLicenceStatus();
+		const timer = window.setInterval(() => void refreshLicenceStatus(), 60000);
+		return () => { licenceRequest.current++; window.clearInterval(timer); };
+	}, [refreshLicenceStatus]);
+	useEffect(() => {
+		if (licence?.state !== "checking") return;
+		const timer = window.setTimeout(() => void refreshLicenceStatus(), 1000);
+		return () => window.clearTimeout(timer);
+	}, [licence, refreshLicenceStatus]);
 	const [theme, setThemeState] = useState<Theme>(initialTheme);
 	const [initial] = useState(readPreferences);
 	const [prefs, setPrefsState] = useState<Preferences>(initial.prefs);
@@ -284,8 +306,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 	);
 
 	const value = useMemo(
-		() => ({ theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings }),
-		[theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings],
+		() => ({ licence, refreshLicenceStatus, theme, setTheme: setThemeState, prefs, setPrefs, toasts, toast, dismissToast, platform, setPlatform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings }),
+		[licence, refreshLicenceStatus, theme, prefs, setPrefs, toasts, toast, dismissToast, platform, reviewCount, setReviewCount, refreshReviewCount, syncReviewCount, ai, refreshAi, setAiSettings],
 	);
 	return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
