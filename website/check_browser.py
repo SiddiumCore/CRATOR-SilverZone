@@ -18,13 +18,23 @@ def encode(value):
     return base64.urlsafe_b64encode(json.dumps(value).encode()).decode().rstrip("=")
 
 
+def contrast(first, second):
+    def luminance(rgb):
+        channels = [n / 255 for n in rgb]
+        linear = [n / 12.92 if n <= 0.04045 else ((n + 0.055) / 1.055) ** 2.4 for n in channels]
+        return sum(n * weight for n, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+    high, low = sorted((luminance(first), luminance(second)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    results = {"screenshots": [], "layouts": [], "forms": [], "javascriptErrors": [], "consoleErrors": []}
+    results = {"screenshots": [], "layouts": [], "forms": [], "contrast": [], "security": [],
+               "javascriptErrors": [], "consoleErrors": []}
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for width, height in [(390, 844), (1440, 900)]:
@@ -37,6 +47,11 @@ def main():
                 for route in PAGES:
                     response = page.goto(SITE + "/" + route, wait_until="networkidle")
                     expect(page.locator("h1")).to_have_count(1)
+                    levels = page.locator('h1,h2,h3,h4,h5,h6').evaluate_all('(els) => els.map(el => Number(el.tagName[1]))')
+                    assert levels[0] == 1 and all(b <= a + 1 for a, b in zip(levels, levels[1:])), (route, levels)
+                    assert page.locator('img:not([alt]), input:not([id]), textarea:not([id])').count() == 0
+                    assert page.locator('input:not([type="hidden"]),textarea').evaluate_all(
+                        '(els) => els.every(el => document.querySelector(`label[for="${el.id}"]`))')
                     page.evaluate("""async () => { for (const img of document.images) {
                       img.loading = 'eager'; await img.decode().catch(() => {});
                     }}""")
@@ -56,6 +71,21 @@ def main():
                     assert checks["scrollWidth"] <= width, (name, theme, checks)
                     assert not checks["overlap"] and checks["failedImages"] == 0, (name,checks)
                     assert checks["cookies"] == "" and checks["localStorage"] == checks["sessionStorage"] == 0
+                    if name == 'demo' and width == 390:
+                        pairs = page.evaluate("""() => {
+                          const rgb = color => color.match(/[\d.]+/g).slice(0,3).map(Number);
+                          const vars = getComputedStyle(document.documentElement);
+                          const color = name => {const el=document.createElement('span');el.style.color=vars.getPropertyValue(name);
+                            document.body.append(el); const value=rgb(getComputedStyle(el).color); el.remove(); return value;};
+                          return [['body','--ink','--bg',4.5],['muted','--muted','--bg',4.5],
+                            ['link','--accent-text','--surface',4.5],['button','--on-accent','--accent',4.5],
+                            ['placeholder','--warning','--warning-bg',4.5],['input border','--control-border','--surface',3],
+                            ['focus','--focus','--bg',3]].map(([label,fg,bg,min])=>({label,fg:color(fg),bg:color(bg),min}));
+                        }""")
+                        for pair in pairs:
+                            ratio = contrast(pair['fg'], pair['bg'])
+                            assert ratio >= pair['min'], (theme, pair, ratio)
+                            results['contrast'].append({'theme':theme,**pair,'ratio':round(ratio,3)})
                     page.keyboard.press("Tab")
                     focus = page.evaluate("""() => ({label:document.activeElement.textContent,
                       outline:getComputedStyle(document.activeElement).outlineStyle,
@@ -85,6 +115,7 @@ def main():
             assert page.locator('nav[aria-label="Main"] a').count() == 5
         context.close()
         context = browser.new_context(accept_downloads=True)
+        context.route("**/*", lambda route: route.continue_() if route.request.url.startswith((SITE, API)) else route.abort())
         page = context.new_page()
         def fill_demo(honeypot=""):
             page.goto(SITE + "/demo/")
@@ -99,6 +130,17 @@ def main():
             return response.json()
         before = enquiries()
         fill_demo()
+        assert page.locator('#demo-form').get_attribute('autocomplete') == 'off'
+        assert page.locator('[data-status]').evaluate('(el) => getComputedStyle(el).display') != 'none'
+        assert 'status' in page.locator('[data-status]').aria_snapshot()
+        page.locator('[name="name"]').focus()
+        for expected in ['school','email','phone','students','message']:
+            page.keyboard.press('Tab')
+            assert page.evaluate('document.activeElement.id') == expected
+        page.keyboard.press('Tab')
+        assert page.get_by_role('link',name='Read the privacy policy.').evaluate('(el) => el === document.activeElement')
+        page.keyboard.press('Tab')
+        assert page.get_by_role('button',name='Send demo request').evaluate('(el) => el === document.activeElement')
         with page.expect_response(API+"/v1/demo-request") as response:
             page.get_by_role("button",name="Send demo request").click()
         assert response.value.status == 200
@@ -118,6 +160,7 @@ def main():
                 page.get_by_role("button",name="Send demo request").click()
             assert response.value.status == (200 if i<3 else 429), response.value.text()
         expect(page.locator('[data-status]')).to_contain_text('Too many requests')
+        assert 'Too many requests' in page.locator('[data-status]').aria_snapshot()
         expect(page.locator('[data-status]')).to_contain_text('minutes')
         results["forms"].append("demo: sixth request rate-limited with friendly retry time")
         page.screenshot(path=str(out/"demo-rate-limit.png"),full_page=True)
@@ -129,6 +172,8 @@ def main():
                 "nonce":"TEST_nonce_2026","app":{"version":"1.2.3","build":"test","platform":"win-x64"}}
         page.goto(SITE+"/activate/#"+encode(body),wait_until="networkidle")
         assert page.evaluate("location.hash") == ""
+        assert page.locator('#activation-form').get_attribute('autocomplete') == 'off'
+        assert page.evaluate('history.state') is None
         expect(page.locator('[data-key-ending]')).to_have_text(key[-5:])
         assert key not in page.locator('body').inner_text()
         assert page.locator('[data-status]').inner_text() == ''
@@ -145,6 +190,27 @@ def main():
                                  str(out/'CRATOR_TEST.licence'),body['install']],capture_output=True,text=True)
         assert verify.returncode == 0,verify.stderr
         results["forms"].append(verify.stdout.strip())
+        # Neither page load nor reading a fresh fragment submits the activation.
+        posted = []
+        page.on('request', lambda request: posted.append(request.url) if request.method == 'POST' else None)
+        page.goto(SITE+'/contact/')
+        page.goto(SITE+'/activate/#'+encode(body), wait_until='networkidle')
+        page.goto(SITE+'/pricing/')
+        page.go_back(wait_until='networkidle')
+        assert page.evaluate('location.hash') == '' and page.evaluate('history.state') is None
+        assert not posted
+        page.go_back(wait_until='networkidle')
+        assert page.url.endswith('/contact/')
+        page.go_forward(wait_until='networkidle')
+        assert page.evaluate('location.hash') == ''
+        page.evaluate('(fragment) => location.hash=fragment', encode(body))
+        expect(page.locator('#activation-form')).to_be_visible()
+        assert page.evaluate('location.hash') == ''
+        page.go_back(wait_until='networkidle')
+        assert page.evaluate('location.hash') == ''
+        page.go_forward(wait_until='networkidle')
+        assert page.evaluate('location.hash') == '' and not posted
+        results['forms'].append('offline: initial and same-tab fragments cleared; back/forward entries contain no fragment; no automatic POST')
         # Actual Worker key-format/seat failure, then all other documented error renderings.
         page.goto(SITE+"/activate/#"+encode(body),wait_until="networkidle")
         invalid_body = {**body,"key":"CRTR-AAAAA-AAAAA-AAAAA-AAAAA"}
@@ -160,8 +226,39 @@ def main():
             page.get_by_role("button",name="Create my licence file").click()
             expect(page.locator('[data-status]')).not_to_contain_text('Preparing')
             assert page.locator('[data-status]').inner_text() and not page.get_by_role('button').is_disabled()
+            assert page.locator('[data-status]').get_attribute('aria-live') == 'polite'
+            assert 'status' in page.locator('[data-status]').aria_snapshot()
             page.unroute(API+"/v1/offline/activate")
         results["forms"].append("offline: all 20 contract error codes rendered; unknown/malformed mapping covered in Node tests")
+        # Explicit attacks are local browser checks; no external request is permitted to leave.
+        security_page = context.new_page()
+        security_page.goto(SITE+'/')
+        response = context.request.get(SITE+'/')
+        policy = response.headers['content-security-policy']
+        assert policy.count(API) == 1 and f"connect-src 'self' {API};" in policy
+        violations = security_page.evaluate("""async (api) => {
+          const violations=[];
+          document.addEventListener('securitypolicyviolation',event=>violations.push({directive:event.effectiveDirective,uri:event.blockedURI}));
+          const inline=document.createElement('script'); inline.textContent='window.inlineRan=true';document.head.append(inline);
+          const style=document.createElement('style');style.textContent='body { --inline-style-ran: yes; }';document.head.append(style);
+          const external=document.createElement('script');external.src='https://thirdparty.invalid/a.js';document.head.append(external);
+          const apiScript=document.createElement('script');apiScript.src=api+'/a.js';document.head.append(apiScript);
+          const img=document.createElement('img');img.src=api+'/a.png';document.body.append(img);
+          try {await fetch('https://thirdparty.invalid/collect');} catch {}
+          await new Promise(resolve=>setTimeout(resolve,100));
+          return {violations,inlineRan:!!window.inlineRan,styleRan:getComputedStyle(document.body).getPropertyValue('--inline-style-ran')};
+        }""",API)
+        assert not violations['inlineRan'] and not violations['styleRan']
+        blocked = {(v['directive'],v['uri']) for v in violations['violations']}
+        assert ('script-src-elem','inline') in blocked and ('style-src-elem','inline') in blocked, blocked
+        assert any(d=='connect-src' and 'thirdparty.invalid' in uri for d,uri in blocked), blocked
+        assert any(d=='script-src-elem' and uri.startswith(API) for d,uri in blocked), blocked
+        assert any(d=='script-src-elem' and 'thirdparty.invalid' in uri for d,uri in blocked), blocked
+        assert any(d=='img-src' and uri.startswith(API) for d,uri in blocked), blocked
+        results['security'].append(violations)
+        security_page.close()
+        assert page.evaluate('localStorage.length + sessionStorage.length') == 0 and context.cookies() == []
+        results['forms'].append('both forms: autocomplete disabled, no script storage/cookies; errors exposed in polite live status regions; keyboard order checked')
         context.close()
         browser.close()
     # A 404 is an expected resource-console error. Other console errors fail the check.
@@ -169,7 +266,8 @@ def main():
     (out/'browser-results.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
     assert not results["javascriptErrors"] and not unexpected, unexpected
     print(json.dumps({"screenshots":len(results["screenshots"]),"layoutChecks":len(results["layouts"]),
-                      "at360px":13,"withoutJavaScript":13,"forms":results["forms"],"unexpectedConsoleErrors":unexpected},indent=2))
+                      "at360px":13,"withoutJavaScript":13,"forms":results["forms"],
+                      "contrast":results['contrast'],"cspAttackChecks":len(results['security']),"unexpectedConsoleErrors":unexpected},indent=2))
 
 
 if __name__ == "__main__":

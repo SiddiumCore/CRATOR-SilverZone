@@ -12,6 +12,19 @@ test('production rejects unfilled placeholders before deleting a successful prev
   assert.match(result.stderr,/Production build blocked.*BUSINESS_NAME/);
   assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });
+test('published rates use all three measured runs and the same sheet for the four-worker comparison', async()=>{
+  const speed = JSON.parse(await readFile(new URL('../speed.json',import.meta.url),'utf8'));
+  for (const result of [speed, speed.fourWorkers]) {
+    assert.equal(result.rounds.length,3);
+    const rates = result.rounds.map(run=>run.sheets * 60 / run.wholeSeconds).sort((a,b)=>a-b);
+    assert.equal(result.published,Math.floor(rates[1]));
+    for (const run of result.rounds) assert.deepEqual(run.counts,{total:300,ok:300,review:0,error:0});
+  }
+  assert.equal(speed.fourWorkers.workers,4);
+  assert.equal(speed.sample,speed.fourWorkers.sample);
+  assert.equal(speed.template,speed.fourWorkers.template);
+  assert.deepEqual(speed.cpu,speed.fourWorkers.cpu);
+});
 test('a filled production config builds, escapes identity text, and restricts connections', async()=>{
   const config = JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'));
   for (const name of Object.keys(config.placeholders)) config.placeholders[name] = 'TEST value';

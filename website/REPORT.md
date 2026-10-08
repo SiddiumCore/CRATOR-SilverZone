@@ -1,5 +1,7 @@
 # Phase 7a review report
 
+**Independent review, 9 October 2026:** the current results and every correction are in [REVIEW.md](REVIEW.md). All 54 original behaviour claims were checked against source, with pending app features retained as pending. The earlier speed figures below are historical: the revised clean-sheet medians are **8,942/min default** and **6,002/min with four workers on the same PC**. See [SPEED.md](SPEED.md). The original build handoff below is preserved as a record of commit `47353d4`, not a claim about this review's final validation.
+
 Built in **OMR_launch_web / launch-web**, left uncommitted. Only `legal/`, `website/` and `.gitignore` were intentionally changed. The Launch Plan already had a modification when this session began; it was read and left unchanged. No work in `OMR_launch`, no app/server/docs edits, no deployment, commit, login, real payment or Google API call.
 
 ## Files, one line each

@@ -27,7 +27,7 @@ Ordinary change-of-mind requests after {{REFUND_DAYS}} days may be declined. Def
 
 ## What cancellation does
 
-An approved refund cancels and revokes the paid key. Stop using that paid permission and remove the licence file from PCs where it was loaded. A disconnected offline PC may not receive revocation before the file expires; that delay does not continue the contractual right to use a refunded licence. Your scanned sheets and results remain yours on your PC and are not deleted by the licensing service.
+An approved refund cancels and revokes the paid key. Stop using the cancelled paid licence and remove the licence file from PCs where it was loaded. A disconnected offline PC may not receive revocation before the file expires; that delay does not continue the contractual right to use a refunded licence. Your scanned sheets and results remain yours on your PC and are not deleted by the licensing service.
 
 There are no automatic renewals or recurring charges on this site. A future subscription must show cancellation terms and obtain express consent before billing. Cancel a pending order by contacting support before key delivery; an undelivered cancelled order is refunded in full.
 
@@ -37,4 +37,4 @@ We acknowledge requests within **48 hours**, aim to decide straightforward reque
 
 ## Complaints and contact
 
-Support: {{SUPPORT_EMAIL}} / {{PHONE_WHATSAPP}}, during {{SUPPORT_HOURS}}. Grievance officer: {{GRIEVANCE_OFFICER_NAME}}, {{GRIEVANCE_EMAIL}}, at {{POSTAL_ADDRESS}}. Complaints are acknowledged within 48 hours and resolved within one month. Your statutory complaint and consumer rights are unaffected.
+Support: {{SUPPORT_EMAIL}} / {{PHONE_WHATSAPP}}, during {{SUPPORT_HOURS}}. Grievance officer: {{GRIEVANCE_OFFICER_NAME}}, {{GRIEVANCE_EMAIL}}, at {{POSTAL_ADDRESS}}. Complaints are acknowledged within 48 hours and resolved within one month. Your complaint and consumer rights provided by law are unaffected.

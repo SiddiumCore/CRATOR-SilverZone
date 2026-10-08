@@ -5,7 +5,7 @@ export const ERRORS = Object.freeze({
   key_paused: 'This licence is paused. Contact support to resume it.',
   key_revoked: 'This key has been cancelled. Contact support if this seems wrong.',
   key_expired: 'This licence has ended. Contact support about renewal.',
-  no_seats: 'All PCs on this licence are in use. Release a seat or contact support.',
+  no_seats: 'All PCs on this licence are in use. Deactivate a previous PC or contact support.',
   no_moves_left: 'The self-service move allowance is used up. Contact support for help.',
   not_activated: 'This PC is not activated. Create a fresh activation link in CRATOR.',
   not_allowed: 'This key does not include offline activation. Use a paid key with offline rights or contact support.',
