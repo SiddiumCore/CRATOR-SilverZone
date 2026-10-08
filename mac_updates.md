@@ -521,6 +521,27 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261009-01 — Read unsure boxed-character fields with AI
+
+- Status: Pending Mac verification
+- Source commits: `335374b` (source), `14210eb` (UI build), 9 October 2026.
+- Windows/shared change: Results' explicit AI pass includes flagged mobile/date/ID combs and single class
+  boxes (`kind: icr`). One request per sheet, only flagged uncorrected fields; strict output validation.
+- Shared files changed: `src/generic/ai_boxed.py`, `src/generic/handwriting_plan.py`,
+  `src/generic/handwriting.py`, `src/generic/runstore.py`, `agent/api.py`, `tests/test_ai_unsure.py`,
+  Guide 03-results and 10-settings, ADR-023 (9 October amendment).
+- Behavioral contract: boxed-only templates work; invalid/empty answers keep offline values and flags;
+  accepted values overlay in `.crator/handwriting.jsonl` (`aiBoxed`), clear stale reader issues, reach
+  Results/exports/Evaluate, survive ordinary handwriting rereads, and remain below review edits.
+  Undo of a later correction restores the AI value. Counts include boxed fields.
+- Mac files likely affected: none; shared Python only, no new dependencies or platform guards.
+- UI/docs/release impact: rebuild `web/`; wording unchanged, Guide explains validation and boxed fields.
+- Mac commands and tests: `pytest -q tests/test_ai_unsure.py tests/test_handwriting_choice.py
+  tests/test_runstore.py`; `cd web && npm ci && npm run build`; in the app, check a synthetic batch with
+  unsure mobile/date/class boxes, key setup through Keychain, confirmation count and cancel.
+- Expected results: same as Windows; CSV/XLSX and the Mac Jackcess Access export contain the AI values.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown
