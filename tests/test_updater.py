@@ -46,40 +46,18 @@ def test_release_manifest_matches_crator_contract(tmp_path):
 
 
 def test_release_discovery_selects_the_exact_platform_asset(monkeypatch):
-    major, minor, patch = parse_version(APP_VERSION)
-    next_version = f"{major}.{minor}.{patch + 1}"
-    assets = [
-        {
-            "name": "CRATOR.zip",
-            "digest": "sha256:" + "1" * 64,
-            "size": 10,
-            "browser_download_url": "https://github.com/SiddiumCore/OMR/releases/download/test/CRATOR.zip",
-        },
-        {
-            "name": MAC_ASSET_NAME,
-            "digest": "sha256:" + "2" * 64,
-            "size": 20,
-            "browser_download_url": f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
-        },
-    ]
-    monkeypatch.setattr(
-        "agent.updater._request_json",
-        lambda _url: {
-            "draft": False,
-            "prerelease": False,
-            "tag_name": f"v{next_version}",
-            "html_url": "https://github.com/SiddiumCore/OMR/releases/tag/test",
-            "assets": assets,
-        },
-    )
+    from release_helpers import manifest, signed
 
+    data = manifest()
+    raw, signature = signed(data)
+    monkeypatch.setenv("CRATOR_RELEASE_TEST_KEYS", "1")
+    monkeypatch.setattr("agent.updater._request_bytes", lambda url, limit: signature if url.endswith(".sig") else raw)
     windows = discover_latest_release()
     mac = discover_latest_release(MAC_ASSET_NAME)
-
-    assert windows.asset_url.endswith("/CRATOR.zip")
-    assert windows.asset_size == 10
-    assert mac.asset_url.endswith("/" + MAC_ASSET_NAME)
-    assert mac.asset_size == 20
+    assert windows.asset_url.endswith(f"CRATOR-{data['version']}-win-x64.zip")
+    assert windows.asset_size == data["assets"][0]["size"]
+    assert mac.asset_url.endswith(f"CRATOR-{data['version']}-mac-arm64.zip")
+    assert mac.asset_size == data["assets"][1]["size"]
 
 
 def test_safe_extract_rejects_traversal(tmp_path):
@@ -116,7 +94,7 @@ def test_apply_preserves_gemini_config(tmp_path, monkeypatch):
         "oldPid": 123,
         "targetVersion": APP_VERSION,
         "host": "127.0.0.1",
-        "port": 5757,
+        "port": 18791,
     }))
     monkeypatch.setattr("agent.updater._wait_for_exit", lambda _pid: None)
     monkeypatch.setattr("agent.updater._healthy", lambda *_args, **_kwargs: True)
@@ -144,7 +122,7 @@ def test_unhealthy_update_rolls_back(tmp_path, monkeypatch):
         "oldPid": 123,
         "targetVersion": APP_VERSION,
         "host": "127.0.0.1",
-        "port": 5757,
+        "port": 18791,
     }))
     monkeypatch.setattr("agent.updater._wait_for_exit", lambda _pid: None)
     monkeypatch.setattr("agent.updater._healthy", lambda *_args, **_kwargs: False)
@@ -162,10 +140,10 @@ def test_progress_status_remains_readable_during_download(tmp_path, monkeypatch)
     release = ReleaseInfo(
         version=next_version,
         tag=f"v{next_version}",
-        asset_url="https://github.com/SiddiumCore/OMR/releases/download/test/CRATOR.zip",
+        asset_url="https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/CRATOR.zip",
         asset_size=100,
         sha256="0" * 64,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
     started = threading.Event()
     finish = threading.Event()
@@ -192,10 +170,11 @@ def test_progress_status_remains_readable_during_download(tmp_path, monkeypatch)
         status_path=tmp_path / "updates" / "status.json",
     )
     manager._latest = release
+    monkeypatch.setattr("agent.updater.discover_latest_release", lambda *_args: release)
 
     def prepare():
         try:
-            manager.prepare_and_launch(tmp_path / "installed", "127.0.0.1", 5757)
+            manager.prepare_and_launch(tmp_path / "installed", "127.0.0.1", 18791)
         except Exception as exc:  # pragma: no cover - assertion reports the exact failure
             failures.append(exc)
 
@@ -241,12 +220,12 @@ def test_macos_assisted_update_downloads_verified_zip_without_replacing_app(tmp_
         version=next_version,
         tag=f"v{next_version}",
         asset_url=(
-            "https://github.com/SiddiumCore/OMR/releases/download/test/"
+            "https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/"
             + MAC_ASSET_NAME
         ),
         asset_size=7,
         sha256="0" * 64,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
     opened = []
 
@@ -263,15 +242,16 @@ def test_macos_assisted_update_downloads_verified_zip_without_replacing_app(tmp_
         open_download=opened.append,
     )
     manager._latest = release
+    monkeypatch.setattr("agent.updater.discover_latest_release", lambda *_args: release)
 
     installed_app = tmp_path / "Applications" / "CRATOR.app"
     installed_app.mkdir(parents=True)
     installed_marker = installed_app / "known-good.txt"
     installed_marker.write_text("unchanged", encoding="utf-8")
 
-    result = manager.prepare_and_launch(installed_app, "127.0.0.1", 5757)
+    result = manager.prepare_and_launch(installed_app, "127.0.0.1", 18791)
 
-    expected = tmp_path / "Downloads" / f"CRATOR-macOS-{next_version}-arm64.zip"
+    expected = tmp_path / "Downloads" / f"CRATOR-{next_version}-mac-arm64.zip"
     assert expected.read_bytes() == b"mac-zip"
     assert opened == [expected]
     assert result["state"] == "downloaded"
@@ -291,10 +271,10 @@ def test_macos_assisted_check_uses_the_exact_asset_and_reports_mode(
     release = ReleaseInfo(
         version=next_version,
         tag=f"v{next_version}",
-        asset_url=f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
+        asset_url=f"https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/{MAC_ASSET_NAME}",
         asset_size=7,
         sha256="0" * 64,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
     requested_assets = []
 
@@ -371,10 +351,10 @@ def test_failed_nonterminal_check_reports_check_failed(
         release = ReleaseInfo(
             version=APP_VERSION,
             tag=f"v{APP_VERSION}",
-            asset_url=f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
+            asset_url=f"https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/{MAC_ASSET_NAME}",
             asset_size=7,
             sha256="0" * 64,
-            html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+            html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
         )
         monkeypatch.setattr(
             "agent.updater.discover_latest_release", lambda *_args: release
@@ -416,7 +396,7 @@ def test_macos_assisted_update_rejects_check_and_download_during_active_work(
     with pytest.raises(UpdateError, match="active|Finish or stop"):
         manager.check()
     with pytest.raises(UpdateError, match="active|Finish or stop"):
-        manager.prepare_and_launch(installed_app, "127.0.0.1", 5757)
+        manager.prepare_and_launch(installed_app, "127.0.0.1", 18791)
 
     assert marker.read_text(encoding="utf-8") == "unchanged"
     assert not (tmp_path / "Downloads").exists()
@@ -430,10 +410,10 @@ def test_macos_assisted_update_keeps_verified_download_when_open_fails(
     release = ReleaseInfo(
         version=next_version,
         tag=f"v{next_version}",
-        asset_url=f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
+        asset_url=f"https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/{MAC_ASSET_NAME}",
         asset_size=7,
         sha256="0" * 64,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
 
     def fake_download(_release, destination, progress_callback):
@@ -452,12 +432,13 @@ def test_macos_assisted_update_keeps_verified_download_when_open_fails(
         open_download=fail_to_open,
     )
     manager._latest = release
+    monkeypatch.setattr("agent.updater.discover_latest_release", lambda *_args: release)
 
     result = manager.prepare_and_launch(
-        tmp_path / "Applications" / "CRATOR.app", "127.0.0.1", 5757
+        tmp_path / "Applications" / "CRATOR.app", "127.0.0.1", 18791
     )
 
-    downloaded = tmp_path / "Downloads" / f"CRATOR-macOS-{next_version}-arm64.zip"
+    downloaded = tmp_path / "Downloads" / f"CRATOR-{next_version}-mac-arm64.zip"
     assert downloaded.read_bytes() == b"mac-zip"
     assert result["state"] == "downloaded"
     assert result["archiveOpened"] is False
@@ -473,10 +454,10 @@ def test_macos_assisted_update_status_persistence_is_best_effort(
     release = ReleaseInfo(
         version=next_version,
         tag=f"v{next_version}",
-        asset_url=f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
+        asset_url=f"https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/{MAC_ASSET_NAME}",
         asset_size=7,
         sha256="0" * 64,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
 
     def fake_download(_release, destination, progress_callback):
@@ -492,6 +473,7 @@ def test_macos_assisted_update_status_persistence_is_best_effort(
         open_download=lambda _path: None,
     )
     manager._latest = release
+    monkeypatch.setattr("agent.updater.discover_latest_release", lambda *_args: release)
     monkeypatch.setattr(
         manager,
         "_persist_status",
@@ -499,7 +481,7 @@ def test_macos_assisted_update_status_persistence_is_best_effort(
     )
 
     result = manager.prepare_and_launch(
-        tmp_path / "Applications" / "CRATOR.app", "127.0.0.1", 5757
+        tmp_path / "Applications" / "CRATOR.app", "127.0.0.1", 18791
     )
 
     assert result["state"] == "downloaded"
@@ -520,10 +502,10 @@ def test_verified_download_rejects_bad_size_or_digest_and_cleans_partial_file(
     release = ReleaseInfo(
         version="9.9.9",
         tag="v9.9.9",
-        asset_url=f"https://github.com/SiddiumCore/OMR/releases/download/test/{MAC_ASSET_NAME}",
+        asset_url=f"https://github.com/SiddiumCore/CRATOR-releases/releases/download/test/{MAC_ASSET_NAME}",
         asset_size=declared_size,
         sha256=sha256,
-        html_url="https://github.com/SiddiumCore/OMR/releases/tag/test",
+        html_url="https://github.com/SiddiumCore/CRATOR-releases/releases/tag/test",
     )
 
     class DownloadResponse(io.BytesIO):
@@ -538,7 +520,7 @@ def test_verified_download_rejects_bad_size_or_digest_and_cleans_partial_file(
             return False
 
     monkeypatch.setattr(
-        "agent.updater.urllib.request.urlopen",
+        "agent.updater._open_release_url",
         lambda *_args, **_kwargs: DownloadResponse(payload),
     )
     destination = tmp_path / MAC_ASSET_NAME

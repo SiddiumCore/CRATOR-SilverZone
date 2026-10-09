@@ -139,7 +139,7 @@ def entry_point_for_args(args):
             if manager.status()["type"] == "demo" and reason == "demo_used_up":
                 allowed = True
         if not allowed:
-            print("CRATOR: " + message(reason or "unlicensed"), file=sys.stderr)
+            print("CRATOR: " + message(reason or "unlicensed", manager.status().get("updatesUntil")), file=sys.stderr)
             raise SystemExit(LICENCE_REFUSED_EXIT)
     try:
         _run_for_args(args)

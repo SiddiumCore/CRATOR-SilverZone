@@ -21,8 +21,21 @@ const REASONS: Record<string, string> = {
 	clock_behind: "Your PC's date looks wrong. Correct it, or connect to the internet once.",
 	demo_ended: "This demo has ended. Buy CRATOR or enter a full licence key.",
 	demo_used_up: "This demo has no scans left. Buy CRATOR or enter a full licence key.",
+	update_not_covered: "This version of CRATOR needs an updates renewal. Your licence covers versions released "
+		+ "until {date}. Install a covered version or renew your updates.",
 	bad_lease: "The licence file could not be checked. Load it again or activate your key.",
 };
+
+function reasonText(reason: string | null, updatesUntil: number | null) {
+	if (reason === "update_not_covered" && updatesUntil == null) {
+		return "This version of CRATOR needs an updates plan. Your licence does not include paid updates. "
+			+ "Install a covered version or contact CRATOR.";
+	}
+	const date = updatesUntil == null
+		? ""
+		: new Date(updatesUntil * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+	return REASONS[reason ?? ""]?.replace("{date}", date);
+}
 
 function FileButton() {
 	const input = useRef<HTMLInputElement>(null);
@@ -198,7 +211,9 @@ export function LicenceBanner() {
 	let text = "";
 	let action = <Button size="sm" onClick={openLicenceSettings}>Open licence settings</Button>;
 	if (licence.state === "unlicensed") { text = "Not activated"; action = <Button size="sm" onClick={enterKey}>Enter key</Button>; }
-	else if (licence.state === "readonly") text = REASONS[licence.reason ?? ""] ?? "Open licence settings to start scanning again.";
+	else if (licence.state === "readonly") {
+		text = reasonText(licence.reason, licence.updatesUntil) ?? "Open licence settings to start scanning again.";
+	}
 	else if (licence.renewDue && licence.checkedAt >= licence.renewDue) text = "Connect to the internet for a minute so CRATOR can renew its licence";
 	else if (licence.state === "demo" && licence.demo) {
 		const days = Math.max(0, Math.ceil((licence.demo.endsAt - licence.checkedAt) / 86400));
@@ -246,7 +261,7 @@ export function LicenceSettings() {
 				<dt>Offline licence file</dt><dd>{licence.offline ? "In use" : "Not in use"}</dd>
 				{licence.keyHint && <><dt>Key ending</dt><dd>{licence.keyHint}</dd></>}
 			</dl>
-			{licence.reason && <p>{REASONS[licence.reason] ?? (licence.reason === "not_connected"
+			{licence.reason && <p>{reasonText(licence.reason, licence.updatesUntil) ?? (licence.reason === "not_connected"
 				? "This copy of CRATOR is not connected to a licence server yet."
 				: "Enter your licence or demo key to start scanning.")}</p>}
 			<div className="row wrap gap-3">

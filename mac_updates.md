@@ -608,3 +608,29 @@ process handling and verification.
 - Risks and rollback: native Mac hardware and Keychain cannot be verified on
   Windows. The parser tests use captured-output shapes with synthetic identifiers.
 - Completion evidence:
+
+
+## CHG-20261009-05 - Signed releases, updates coverage and IT management
+
+- Status: Pending real Mac verification; shared logic tested offline on Windows.
+- Shared files: agent/updater.py and update_policy.py; src/licensing/releases.py,
+  update_entitlement.py, keys.py, manager.py and messages.py; Updater/Settings/licence UI;
+  licensing/tools/release_keys.py and sign_release.py. See amended ADR-006/007 and
+  Update Test Rollback and Recovery for the release steps/schema.
+- The Mac path verifies release.json.sig with the release public keys, selects
+  CRATOR-<version>-mac-arm64.zip, verifies its signed size/SHA-256 and atomically publishes
+  that versioned file in Downloads. The user quits CRATOR and replaces the complete app.
+  No Windows managed-file swap runs on Mac. Upload CRATOR-macOS-arm64.zip as an identical
+  alias for stable latest links. A release without a Mac asset offers no Mac download.
+- Same minimum-version, blockedVersions, newest-ever-seen and free/paid coverage gates;
+  demos/development are eligible. An uncovered manually installed paid build is read-only,
+  with the licence still valid. Mac IT management uses the persisted agent setting in
+  UserData/updates/settings.json; Windows registry enforcement is not used on Mac.
+- Commands: pytest -q tests/test_updater.py tests/test_signed_updates.py tests/test_release_tools.py;
+  cd web; npm ci; npm run build. Ship cryptography and provision both production release keys.
+- Owner checks on a clean Mac: real newer signed feed/download, altered signature and hash,
+  uncovered paid/demo cases, lab mode makes no release requests, no modification to the
+  running bundle, complete replacement, Developer-ID/notarization and Keychain survival.
+- Risks/rollback: assisted only. Keep the previous complete app to restore manually;
+  a verified ZIP is retained if automatic archive opening fails. No native Mac validation
+  or production signing/publishing was performed in this Windows phase.

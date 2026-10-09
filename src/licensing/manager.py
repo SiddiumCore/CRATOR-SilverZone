@@ -17,6 +17,7 @@ from .envelope import LicenceVerificationError, b64url, verify
 from .fingerprint import PARTS, fingerprint, matches
 from .key_format import normalize_key
 from .store import LicenceStore, canonical, protect_key, unprotect_key
+from .update_entitlement import installed_update_reason
 
 ALL_FEATURES = {"evaluateAny": True, "exportTemplates": True, "watermark": False, "ai": True}
 
@@ -49,6 +50,12 @@ def checked_lease(envelope: dict) -> dict:
         demo = data.get("demo")
         if not isinstance(demo, dict) or any(type(demo.get(f)) is not int or demo[f] < 0 for f in ("endsAt", "scansLeft")) or type(demo.get("vm")) is not bool:
             raise LicenceVerificationError("bad_payload")
+    blocked = data.get("blockedVersions", [])
+    if not isinstance(blocked, list) or len(blocked) > 256 or any(
+        not isinstance(version, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version)
+        for version in blocked
+    ):
+        raise LicenceVerificationError("bad_payload")
     return data
 
 
@@ -185,9 +192,10 @@ class LicenceManager:
             if self._lease is None:
                 return {**data, "state": "readonly" if self._bad else "unlicensed", "reason": "bad_lease" if self._bad else ("not_connected" if not api_base() else None), "features": {}}
             lease = self._lease
-            reason = self._reason(lease)
+            reason = self._reason(lease) or installed_update_reason(lease)
             data.update({k: lease.get(k) for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")})
             data.update(pcsUsed=lease.get("seatsUsed"), movesLeft=lease.get("movesLeft"))
+            data["blockedVersions"] = list(lease.get("blockedVersions", []))
             data.update(state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"), reason=reason, leaseExpires=lease["expires"], renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY)
             balance = self._state.get("demoBalance") or {}
             if lease["type"] == "demo" and balance.get("keyId") == lease["keyId"] and balance.get("pcId") == lease["pcId"]:

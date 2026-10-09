@@ -26,7 +26,7 @@ class LicenceError(Exception):
         self.code = code
         self.retryAfter = retry_after
         self.details = details or {}
-        super().__init__(message(code.removeprefix("licence_")))
+        super().__init__(message(code.removeprefix("licence_"), self.details.get("updatesUntil")))
 
 
 class OfflineError(LicenceError):

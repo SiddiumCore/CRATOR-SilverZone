@@ -109,4 +109,4 @@ The printout is black on white, without the menus and buttons of the screen, and
 > [!WARNING]
 > The whole guide has many screenshots and runs to many pages. Print one chapter when you only need one screen.
 
-New versions of CRATOR are listed on the [CRATOR releases page](https://github.com/SiddiumCore/OMR/releases).
+New versions of CRATOR are listed on the [CRATOR releases page](https://github.com/SiddiumCore/CRATOR-releases/releases).

@@ -843,12 +843,15 @@ def create_app() -> FastAPI:
 	updater_disabled = os.environ.get("CRATOR_DISABLE_UPDATER") == "1"
 	platform_name = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else sys.platform)
 	if sys.platform == "darwin" and not updater_disabled:
-		update_manager = MacUpdateManager(updater_has_active_work)
+		update_manager = MacUpdateManager(
+			updater_has_active_work, licence_status=lambda: licence_manager().status()
+		)
 	else:
 		update_manager = UpdateManager(
 			updater_has_active_work,
 			supported=os.name == "nt" and not updater_disabled,
 			platform_name=platform_name,
+			licence_status=lambda: licence_manager().status(),
 		)
 
 	progress_pattern = re.compile(
@@ -1589,6 +1592,15 @@ public static class ModernFolderPicker
 	@app.get("/updater/status")
 	def updater_status():
 		return update_manager.status()
+
+	@app.put("/updater/settings")
+	def updater_settings(body: dict):
+		if set(body) != {"disableUpdates"} or type(body["disableUpdates"]) is not bool:
+			raise HTTPException(status_code=400, detail="Choose whether IT staff manage updates.")
+		try:
+			return update_manager.save_settings(body["disableUpdates"])
+		except UpdateError as exc:
+			raise HTTPException(status_code=400, detail=str(exc)) from None
 
 	@app.post("/updater/check")
 	def updater_check():

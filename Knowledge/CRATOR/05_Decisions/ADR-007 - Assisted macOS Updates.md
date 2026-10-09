@@ -2,7 +2,7 @@
 type: decision
 status: accepted-with-future-phase
 platforms: [macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-09
 tags: [crator, decision/adr, updater]
 ---
 
@@ -19,3 +19,12 @@ was published, an end-to-end newer-version download/open/manual replacement was
 not performed and remains required before public release.
 
 Automatic replacement is deferred until a Mac-native solution is Developer-ID signed, notarized, stapled, preserves bundle signatures/symlinks, handles `/Applications` permissions, health-checks the new version, and rolls back. Sparkle is the preferred future design. Production signing and a clean-Mac replacement test are required before changing this status.
+
+## Amendment: shared signed feed (9 October 2026)
+
+The assisted path now selects `CRATOR-<version>-mac-arm64.zip` from the Ed25519-authenticated
+public release manifest, using its size and SHA-256. It shares Windows' replay, minimum-version,
+rollout, coverage and lab-mode gates. `CRATOR-macOS-arm64.zip` remains a byte-identical uploaded
+alias for the website's latest download link. The verified versioned archive is atomically saved
+in Downloads; no installed bundle files are changed. Real Developer-ID/notarization, Keychain
+and clean-Mac replacement testing remain the owner gates described above.

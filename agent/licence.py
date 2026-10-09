@@ -21,13 +21,15 @@ def require_scan(request: Request, *, check_demo_balance=False) -> None:
         # A prepared request gets the count-specific zero-balance explanation.
         return
     if not allowed:
-        raise LicenceError("licence_" + (reason or "unlicensed"))
+        raise LicenceError(
+            "licence_" + (reason or "unlicensed"), details={"updatesUntil": manager.status().get("updatesUntil")}
+        )
 
 
 async def licence_error(request: Request, error: LicenceError):
     code = error.code
     wording = code.removeprefix("licence_")
-    content = {"code": code, "message": message(wording), **error.details}
+    content = {"code": code, "message": message(wording, error.details.get("updatesUntil")), **error.details}
     if code == "demo_not_enough":
         content["message"] = f"This batch has {error.details['count']} sheets, but your demo has {error.details['scansLeft']} scans left. Choose a smaller folder."
     if error.retryAfter is not None:
