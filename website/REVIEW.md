@@ -133,7 +133,7 @@ Ratios use WCAG relative luminance and `(lighter+0.05)/(darker+0.05)` from actua
 | Actual local Worker forms | Demo success persists; honeypot creates no enquiry; sixth request is 429. Paid TEST key downloads CRATOR.licence; Python verifies Ed25519 original bytes, installation/year expiry and tamper rejection. All 20 offline errors are rendered with explicit local stubs. |
 | Browser security/accessibility additions | Six CSP attack cases blocked; history, no automatic POST, labels/headings, skip focus, demo field tab order, empty/live status accessibility and 14 contrast ratios passed. |
 | Lighthouse 12.8.2, mobile, local Playwright Chromium | Performance 100, Accessibility 100, Best Practices 100, SEO 100; LCP 1.3 s, CLS 0. Local preview result, not a deployment guarantee. |
-| First full Python suite | 1 failed, 1,038 passed, 1 skipped, 2 xfailed, 263.54 s. Unchanged `tests/test_drawer_silverzone.py::test_performance_budget`: 609 ms versus 400 ms limit, measured other load 3%. |
+| First full Python suite | 1 failed, 1,038 passed, 1 skipped, 2 xfailed, 263.54 s. Unchanged `tests/test_drawer_olympiad.py::test_performance_budget`: 609 ms versus 400 ms limit, measured other load 3%. |
 | Isolated performance retry | 1 passed, 2.52 s, no app/test change. |
 | Final full Python suite, browser servers stopped | **1,039 passed, 1 skipped, 2 xfailed**, 1,042 total, **214.11 s**. No code/test changes outside this review's allowed folders. |
 | Restored stock preview | 78 page/theme/width checks across all 13 pages at 360/390/1440 px, light/dark; six speed-section screenshots. Both displayed figures and the new eyebrow verified; no internal sample name/default worker count in the speed section. |

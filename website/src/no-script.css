@@ -1,0 +1,12 @@
+/* Without scripting: show the hero's finished reading and keep the mobile navigation open. */
+.overlay .ring, .overlay .box-hit { opacity: 1; }
+.reveal { opacity: 1; transform: none; }
+
+@media (max-width: 860px) {
+  .header-row { height: auto; flex-wrap: wrap; padding-block: 12px; }
+  .menu-toggle { display: none; }
+  .nav {
+    position: static; flex-direction: row; flex-wrap: wrap; width: 100%; padding: 0; border: 0; box-shadow: none;
+    opacity: 1; transform: none; visibility: visible; pointer-events: auto; background: transparent;
+  }
+}

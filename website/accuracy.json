@@ -1,0 +1,27 @@
+{
+ "sheets": 300,
+ "run": {
+  "total": 300,
+  "ok": 296,
+  "review": 4,
+  "error": 0
+ },
+ "answers": 30000,
+ "answersExact": 29996,
+ "answersFlagged": 4,
+ "answersWrongUnflagged": 0,
+ "marked": 28196,
+ "blank": 1804,
+ "doubleMarks": 4,
+ "doubleFlagged": 4,
+ "faintMarks": 3,
+ "faintRead": 3,
+ "rolls": 300,
+ "rollsExact": 300,
+ "sets": 300,
+ "setsExact": 300,
+ "barcodes": 300,
+ "barcodesExact": 300,
+ "wrongUnflagged": [],
+ "method": "300 synthetic scans made by website/make_batch.py: rendered at 150 dpi, rotated up to 1.2 degrees, shifted, blurred and noised, JPEG quality 86; read with the demo template, 4 workers."
+}

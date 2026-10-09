@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = "http://localhost:18788"
 API = "http://localhost:18790"
 PAGES = ["", "features/", "how-it-works/", "download/", "demo/", "activate/",
-         "privacy/", "terms/", "refund/", "contact/", "about/", "pricing/", "missing-page"]
+         "privacy/", "terms/", "refund/", "contact/", "about/", "pricing/", "open-source/", "missing-page"]
 
 
 def encode(value):
@@ -28,16 +28,20 @@ def contrast(first, second):
 
 
 def main():
+    global SITE, API
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--site", default=SITE)
+    parser.add_argument("--api", default=API)
     args = parser.parse_args()
+    SITE, API = args.site, args.api
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     results = {"screenshots": [], "layouts": [], "forms": [], "contrast": [], "security": [],
                "javascriptErrors": [], "consoleErrors": []}
     with sync_playwright() as p:
-        browser = p.chromium.launch()
-        for width, height in [(390, 844), (1440, 900)]:
+        browser = p.chromium.launch(headless=True)
+        for width, height in [(390, 844), (768, 1024), (1440, 900)]:
             for theme in ["light", "dark"]:
                 context = browser.new_context(viewport={"width": width, "height": height}, color_scheme=theme, device_scale_factor=1)
                 context.route("**/*", lambda route: route.continue_() if route.request.url.startswith((SITE, API)) else route.abort())
@@ -80,7 +84,12 @@ def main():
                           return [['body','--ink','--bg',4.5],['muted','--muted','--bg',4.5],
                             ['link','--accent-text','--surface',4.5],['button','--on-accent','--accent',4.5],
                             ['placeholder','--warning','--warning-bg',4.5],['input border','--control-border','--surface',3],
-                            ['focus','--focus','--bg',3]].map(([label,fg,bg,min])=>({label,fg:color(fg),bg:color(bg),min}));
+                            ['focus','--focus','--bg',3],['paper ink','--ink','--bg',4.5],
+                            ['card ink','--ink','--surface',4.5],['soft copy','--muted','--soft',4.5],
+                            ['correct','--correct','--soft',4.5],['wrong','--wrong','--surface',4.5],
+                            ['doubtful','--amber','--warning-bg',4.5],['highlighter','--ink','--yellow',4.5],
+                            ['white-card link','--accent-text','--surface',4.5]]
+                            .map(([label,fg,bg,min])=>({label,fg:color(fg),bg:color(bg),min}));
                         }""")
                         for pair in pairs:
                             ratio = contrast(pair['fg'], pair['bg'])
@@ -107,12 +116,50 @@ def main():
             page.goto(SITE + "/" + route)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), route
         context.close()
+        context = browser.new_context(viewport={"width":390,"height":844})
+        page = context.new_page()
+        page.goto(SITE + '/', wait_until='networkidle')
+        menu = page.get_by_role('button', name='Menu', exact=True)
+        menu.click()
+        expect(menu).to_have_attribute('aria-expanded', 'true')
+        page.keyboard.press('Tab')
+        assert page.evaluate('document.activeElement.textContent.trim()') == 'Features'
+        page.keyboard.press('Escape')
+        expect(menu).to_have_attribute('aria-expanded', 'false')
+        assert menu.evaluate('(el) => el === document.activeElement')
+        menu.click()
+        page.get_by_role('navigation', name='Main', exact=True).get_by_role('link', name='Features').click()
+        expect(page.locator('h1')).to_contain_text('Everything')
+        page.goto(SITE + '/', wait_until='networkidle')
+        faq = page.locator('.faq-item').first
+        faq.locator('summary').focus()
+        page.keyboard.press('Enter')
+        expect(faq.locator('summary')).to_have_attribute('aria-expanded', 'true')
+        expect(faq.locator('p')).to_be_visible()
+        page.keyboard.press('Enter')
+        expect(faq.locator('summary')).to_have_attribute('aria-expanded', 'false')
+        page.goto(SITE + '/open-source/', wait_until='networkidle')
+        licence_requests = []
+        licence_urls = page.locator('[data-licence]').evaluate_all(
+            '(elements) => elements.map(el => new URL(el.dataset.licence, location.href).href)')
+        page.on('request', lambda req: licence_requests.append(req.url) if req.url in licence_urls else None)
+        assert not licence_requests
+        licence = page.locator('[data-licence]').first
+        licence.locator('summary').click()
+        expect(licence.locator('[data-licence-text]')).not_to_be_empty()
+        assert len(licence_requests) == 1
+        licence.locator('summary').click()
+        licence.locator('summary').click()
+        assert len(licence_requests) == 1
+        results['forms'].append('mobile menu keyboard/Escape/link, native FAQ keyboard, one lazy licence fetch with cached reopen')
+        context.close()
         context = browser.new_context(java_script_enabled=False, viewport={"width":390,"height":844})
         page = context.new_page()
         for route in PAGES:
             page.goto(SITE + "/" + route)
             expect(page.locator("h1")).to_be_visible()
             assert page.locator('nav[aria-label="Main"] a').count() == 5
+            expect(page.get_by_role('navigation', name='Main', exact=True).get_by_role('link', name='Features')).to_be_visible()
         context.close()
         context = browser.new_context(accept_downloads=True)
         context.route("**/*", lambda route: route.continue_() if route.request.url.startswith((SITE, API)) else route.abort())
@@ -187,7 +234,8 @@ def main():
         assert context.cookies() == []
         page.screenshot(path=str(out/"activate-success.png"),full_page=True)
         verify = subprocess.run(["C:/Users/Siddh/.conda/envs/omr/python.exe",str(ROOT/'website/verify_test_licence.py'),
-                                 str(out/'CRATOR_TEST.licence'),body['install']],capture_output=True,text=True)
+                                 str(out/'CRATOR_TEST.licence'),body['install']],capture_output=True,text=True,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         assert verify.returncode == 0,verify.stderr
         results["forms"].append(verify.stdout.strip())
         # Neither page load nor reading a fresh fragment submits the activation.
@@ -210,7 +258,8 @@ def main():
         assert page.evaluate('location.hash') == ''
         page.go_forward(wait_until='networkidle')
         assert page.evaluate('location.hash') == '' and not posted
-        results['forms'].append('offline: initial and same-tab fragments cleared; back/forward entries contain no fragment; no automatic POST')
+        results['forms'].append('offline: initial and same-tab fragments cleared; '
+                                'back/forward entries contain no fragment; no automatic POST')
         # Actual Worker key-format/seat failure, then all other documented error renderings.
         page.goto(SITE+"/activate/#"+encode(body),wait_until="networkidle")
         invalid_body = {**body,"key":"CRTR-AAAAA-AAAAA-AAAAA-AAAAA"}
@@ -238,7 +287,8 @@ def main():
         assert policy.count(API) == 1 and f"connect-src 'self' {API};" in policy
         violations = security_page.evaluate("""async (api) => {
           const violations=[];
-          document.addEventListener('securitypolicyviolation',event=>violations.push({directive:event.effectiveDirective,uri:event.blockedURI}));
+          document.addEventListener('securitypolicyviolation',event=>violations.push({
+            directive:event.effectiveDirective,uri:event.blockedURI}));
           const inline=document.createElement('script'); inline.textContent='window.inlineRan=true';document.head.append(inline);
           const style=document.createElement('style');style.textContent='body { --inline-style-ran: yes; }';document.head.append(style);
           const external=document.createElement('script');external.src='https://thirdparty.invalid/a.js';document.head.append(external);
@@ -258,7 +308,8 @@ def main():
         results['security'].append(violations)
         security_page.close()
         assert page.evaluate('localStorage.length + sessionStorage.length') == 0 and context.cookies() == []
-        results['forms'].append('both forms: autocomplete disabled, no script storage/cookies; errors exposed in polite live status regions; keyboard order checked')
+        results['forms'].append('both forms: autocomplete disabled, no script storage/cookies; '
+                               'errors exposed in polite live status regions; keyboard order checked')
         context.close()
         browser.close()
     # A 404 is an expected resource-console error. Other console errors fail the check.
@@ -266,8 +317,9 @@ def main():
     (out/'browser-results.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
     assert not results["javascriptErrors"] and not unexpected, unexpected
     print(json.dumps({"screenshots":len(results["screenshots"]),"layoutChecks":len(results["layouts"]),
-                      "at360px":13,"withoutJavaScript":13,"forms":results["forms"],
-                      "contrast":results['contrast'],"cspAttackChecks":len(results['security']),"unexpectedConsoleErrors":unexpected},indent=2))
+                      "at360px":len(PAGES),"withoutJavaScript":len(PAGES),"forms":results["forms"],
+                      "contrast":results['contrast'],"cspAttackChecks":len(results['security']),
+                      "unexpectedConsoleErrors":unexpected},indent=2))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,10 @@
 # CRATOR static website
 
-Requires **Node 20 or newer** (tested with Node 24.11.0). Only one build dependency: **marked 18.0.14**, published **22 September 2026**, 17 days before this phase. Exact version and integrity are pinned in `package-lock.json`. No framework or browser dependencies; no third-party scripts/fonts/trackers, cookies or browser storage. Only the two forms load `src/forms.mjs`.
+Requires **Node 20 or newer** (tested with Node 24.11.0). The only build dependency is **marked 18.0.14**,
+exactly pinned in `package-lock.json`. No framework, animation library, third-party requests, cookies or browser storage.
+Every page uses `src/motion.mjs` for the menu and progressive motion; only the two forms use the unchanged `src/forms.mjs`.
+The mobile header has a stable first-paint layout. An external `src/no-script.css` restores its full navigation
+when JavaScript is disabled.
 
 From the repository root:
 
@@ -11,7 +15,11 @@ node website/check-links.mjs
 node --test website/test/*.test.mjs
 ```
 
-The build renders all legal pages from `../legal/`, uses one shared semantic layout, fingerprints assets and writes 13 pages, `_headers`, `_redirects`, measurement notes and page-weight JSON to `website/dist/`. Normal builds keep unfilled owner values visibly highlighted. `config.json` holds `API_BASE`, `SITE_NAME` and every placeholder documented in `legal/PLACEHOLDERS.md`. API_BASE is an origin, without `/v1` or a trailing slash. Forms POST JSON to the configured origin; no automatic activation occurs on page load.
+The build renders legal pages from `../legal/`, shares the paper/ink layout, fingerprints assets and writes 14 pages,
+including Open-source licences and the 404, to `website/dist/`. It also writes headers, redirects, speed notes,
+separate licence downloads and `page-weights.json`. Owner placeholders stay visibly highlighted.
+`config.json` holds the 14 required values: `API_BASE` and the 13 business/release fields in `legal/PLACEHOLDERS.md`.
+The API address is an origin without `/v1` or a trailing slash. Forms POST only on user action.
 
 Fill the real values, then:
 
@@ -31,7 +39,32 @@ Open `http://localhost:18788/`. Stop it with Ctrl+C. Use a free 18xxx port; neve
 
 ## Assets and measurements
 
-`assets/` contains optimised, metadata-free responsive WebP screenshots, logo/favicon/social preview, and their manifest. `prepare_assets.py` regenerates them with the existing conda environment's Pillow. Sources are the shots referenced in Guide content; every used source and crop is listed in `IMAGE_AUDIT.md`. `SPEED.md` and `speed.json` contain all three sample runs, hardware, worker setting and exact runner command. All output/logs of the measurement are outside the repository.
+`assets/` holds the responsive WebP screens, the hero sheet and its close-ups, `video/` (MP4 + WebM, full and phone
+sizes, posters, `videos.json`), `class/` (checked sheets and report card pages), the logo, favicon, social image and
+self-hosted Geist. `IMAGE_AUDIT.md` records the source and checks of every one; `LEGAL_CLAIMS.md` (W01 to W17) the
+evidence for every marketing claim. Raw captures, frames and review screenshots stay in the git-ignored `.review/` and
+`.test-runtime/`. The build publishes only what the manifest, `videos.json` and `src/class.json` name.
+
+Everything on Home comes from the real app and engine with synthetic data. Re-make it in this order, every app step
+against the guide dev agent and Vite on test ports 18831 / 18832 (never 5757), headless:
+
+| Step | Script (Python) | Makes |
+| --- | --- | --- |
+| 1 | `capture_demo.py` (CRATOR Python) | the anonymous seeded demo in `.test-runtime/visual-demo` (then start `tools/guide/dev_agent.py` and Vite) |
+| 2 | `make_hero_sheet.py` (CRATOR Python) | the hero sheet, its close-ups, `src/hero-sheet.json` and the full page used below |
+| 3 | `make_class.py` (CRATOR Python) | 32 synthetic students read and graded by CRATOR: `src/class.json`, `assets/class/` |
+| 4 | `make_batch.py` (CRATOR Python) | 300 distinct synthetic scans for the video, their answer key and true marks |
+| 5 | `measure_accuracy.py` (CRATOR Python) | `accuracy.json`: what CRATOR reads on those 300 scans against the truth |
+| 6 | `make_autodetect.py` (CRATOR Python, agent running) | `src/autodetect.json`: the drawer's Auto-detect result on the hero page |
+| 7 | `record_videos.py workflow designer autodetect stills` (Playwright Python, `CRATOR_PYTHON` set) | the videos, `videos.json` and the How it works screens; `--encode <name>` re-encodes from saved frames |
+| 8 | `prepare_assets.py` (CRATOR Python) | the WebP screens for Features and How it works, logo and favicon |
+| 9 | `make_social.py` (Playwright Python, preview running) | `assets/social.webp` from the built hero |
+
+The workflow recording processes into "Final Exam 2026 - Hall B" and grades it; before recording it again, reset the
+demo (stop the dev agent, run `tools/guide/make_copy.py`, start it again). CSS and the Web Animations API animate only
+transforms and opacity; IntersectionObservers pause off-screen motion and video; reduced motion and no JavaScript show
+complete static content. `speed.json` keeps the published measurements; `SPEED.md` adds the packaged TEST release
+comparison from commit `e79c9e7` (`LEGAL_CLAIMS.md` C84).
 
 ## Reproduce the local browser checks
 
@@ -58,9 +91,22 @@ npx --offline --prefix ../../website/.test-runtime/worker-tools wrangler d1 migr
 npx --offline --prefix ../../website/.test-runtime/worker-tools wrangler dev --env dev --local --port 18790 --config ../../website/.test-runtime/wrangler.toml --persist-to ../../website/.test-runtime/state
 ```
 
-In another terminal, from the root, run the preview and then `check_browser.py --out <external-scratchpad>/p7a_check` with the supplied Playwright Python. Use fresh runtime state for a fresh run (the demo endpoint intentionally limits requests to five/day). It captures each page at 390×844 and 1440×900, light/dark; checks 360 px, keyboard skip/focus, images, no storage, JS-disabled content; tests actual demo success/honeypot/rate limits; creates a paid TEST key through the dev-only admin bypass; downloads the offline envelope and invokes `verify_test_licence.py` in conda Python to check its original signed bytes and reject tampering. The remaining stable API errors are rendered using explicit local response stubs, with all mappings also checked against the contract by Node tests. It also exercises same-tab QR changes.
+Run the preview and `check_browser.py --site http://localhost:18838 --api http://localhost:18840 --out website/.review`
+with the supplied Playwright Python, using fresh TEST Worker state and the matching site/API config.
+It captures all 14 pages at 390, 768 and 1440 pixels, light/dark; checks 360 pixels and JavaScript-disabled content;
+checks menu/FAQ keyboard behavior, lazy licence loading, contrast, images, focus and empty storage;
+and exercises the real local demo and offline activation endpoints, signature/tamper checks, all 20 public errors and CSP attacks.
+`review_artifacts.py` exercises Home in light and dark on a desktop and at 360, 390 and 430 px: the hero run (frames
+saved) and its final ranking, a chapter jump, every designer tab, Auto-detect and its clip, all eight Analysis dialogs
+with their three views, Esc and focus return, phone fit and reduced motion (69 checks, `checks.json`).
+`measure_lighthouse.py` runs the existing pinned 12.8.2 setup on Home, Features and How it works. Every browser is headless.
+The preview server compresses text, honours byte ranges and sends the `_headers` cache rule, as Pages does, so these
+numbers match what visitors get.
 
-Stop both servers when finished. Restore the normal preview with `node website/build.mjs`. TEST config, secrets, local D1 and tooling are ignored, never deployment inputs. Screenshots, Python JUnit and Lighthouse JSON live under the requested external scratchpad. The detailed results are in `REPORT.md`.
+Stop only the servers you started. Restore the stock preview with `node website/build.mjs`.
+TEST config, secrets, D1 and tooling are ignored and are never deployment inputs. Review artifacts stay in `.review/`;
+the detailed results and exact counts are in `REPORT.md`. Run the full Python suite with a short fresh TEST temp path:
+long fixture paths can legitimately trip the updater's 130-character installation-root limit.
 
 ## Deploy later, with the owner (phase 8)
 

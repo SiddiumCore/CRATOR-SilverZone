@@ -56,6 +56,8 @@ licensing/worker/secret-names.production.json
 /website/node_modules/
 /website/dist/
 /website/.test-runtime/
+/website/.review/
+/website/.photo-review/
 
 # Built launcher (build/launcher/build_launcher.ps1 output)
 /CRATOR.exe
