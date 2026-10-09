@@ -8,7 +8,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, co
 # sheet designer (reportlab PDF + pypdfium2 rasterising). Lazy imports inside
 # functions are found by PyInstaller's bytecode scan; the collect_* calls below
 # cover packages with data files or native libraries.
-extra_datas = [('web/dist', 'ui'), ('templates', 'templates')]
+extra_datas = [('web/dist', 'ui'), ('templates', 'templates'),
+               ('legal', 'legal'), ('licensing/schema/telemetry.v1.json', 'licensing/schema')]
 if Path('src/generic/models').is_dir():
     extra_datas.append(('src/generic/models', 'src/generic/models'))
 extra_datas += collect_data_files('reportlab')

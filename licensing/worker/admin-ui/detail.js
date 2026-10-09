@@ -63,6 +63,16 @@ export async function detailPage(id, settings) {
     </div>
   </section>
   <section id="revealed" class="card" hidden></section>
+  <section class="card">
+    <h2>Terms acceptances</h2>
+    ${data.acceptances?.length ? table(
+      ["PC", "Installation", "Institution", "Terms", "Privacy", "Accepted", "Received"],
+      data.acceptances.map((row) => [esc(row.pc_id), esc(row.install), esc(row.institution),
+        esc(row.terms_version), esc(row.privacy_version), date(row.accepted_at), date(row.received_at)])
+    ) : "<p>Not recorded</p>"}
+    ${data.acceptancesNext !== null && data.acceptancesNext !== undefined ?
+      '<p class="muted">More acceptances are available in Export.</p>' : ""}
+  </section>
   <div class="grid">
     <section class="card">
       <h2>Customer</h2>
@@ -151,7 +161,8 @@ export async function detailPage(id, settings) {
   </section>
   <section class="card">
     <h2>PCs</h2>
-    ${table(["PC / status", "Last seen", "CRATOR / operating system", "Virtual PC", "Actions"], data.seats.map((seat) => [
+    ${table(["PC / status", "Last seen", "CRATOR / operating system", "Virtual PC", "Terms acceptance", "Actions"],
+      data.seats.map((seat) => [
       `
   ${esc(seat.pc_id)}
   <br>
@@ -164,6 +175,13 @@ export async function detailPage(id, settings) {
   ${esc(seat.last_os_name)} ${esc(seat.last_os_version)} · ${esc(seat.last_os_build)}
 `,
       seat.is_vm ? `Yes · ${esc(seat.vm_vendor)}` : "No",
+      seat.terms_version ? `
+  ${esc(seat.institution)}
+  <br>
+  Terms ${esc(seat.terms_version)} · Privacy ${esc(seat.privacy_version)}
+  <br>
+  ${date(seat.accepted_at)}
+` : "Not recorded",
       `
   <div class="actions">
     ${seat.active ? `

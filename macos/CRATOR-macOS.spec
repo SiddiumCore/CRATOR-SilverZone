@@ -199,6 +199,8 @@ hidden_imports = sorted(
 
 datas = [
     (str(ui_root), "ui"),
+    (str(REPOSITORY_ROOT / "legal"), "legal"),
+    (str(REPOSITORY_ROOT / "licensing/schema/telemetry.v1.json"), "licensing/schema"),
     (str(templates_root), "templates"),
     (str(empty_gemini_config), "."),
     (str(access_jar), "lib"),

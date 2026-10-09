@@ -830,7 +830,7 @@ def _run_ai_unsure_extraction(
     workers = clamp_at_once(info_threads)
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
     lock = threading.Lock()
-    counters = {"processed": 0, "failed": 0, "sheets": 0, "boxes": 0}
+    counters = {"processed": 0, "failed": 0, "sheets": 0, "boxes": 0, "boxesRead": 0}
     updates: Dict[str, Dict[str, Any]] = {}
 
     emit("CRATOR_STAGE status=extracting_contact_info message=Reading unsure handwriting with AI")
@@ -845,12 +845,17 @@ def _run_ai_unsure_extraction(
             return aligner.zone_crops(image, saved[1], sheet_zones)
         return aligner.crops(path, sheet_zones)
 
-    def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int]:
+    from src.build_info import licensing_enforced
+
+    count_reading = licensing_enforced()
+
+    def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int, int]:
         base, replace = item
+        boxes_read = 0
         row = copy.deepcopy(base)
         if demo_hashes is not None and not _demo_image_matches(Path(row["path"]), demo_hashes):
             row.update(error=IMAGE_CHANGED, imageChanged=True)
-            return row, False, 0
+            return row, False, 0, boxes_read
         try:
             sheet_zones = []
             boxed = {}
@@ -867,6 +872,7 @@ def _run_ai_unsure_extraction(
                 sheet_zones.append(target)
             reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones)
             crops = align_pool.submit(prepare, Path(str(base["path"])), sheet_zones).result()
+            boxes_read = len(crops) if count_reading else 0
             values, uncertain = reader.extract(crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
@@ -879,17 +885,18 @@ def _run_ai_unsure_extraction(
             old_uncertain = [column for column in row.get("uncertain") or [] if column not in replaced]
             row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
             row["crossed"] = [column for column in row.get("crossed") or [] if column not in replaced]
-            return row, True, len(replaced)
+            return row, True, len(replaced), boxes_read
         except Exception:
-            return row, False, 0
+            return row, False, 0, boxes_read
 
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-ai-unsure") as executor:
             futures = {executor.submit(work, item): item for item in selected}
             for future in as_completed(futures):
-                row, ok, replaced = future.result()
+                row, ok, replaced, boxes_read = future.result()
                 with lock:
                     updates[_path_key(row["path"])] = row
+                    counters["boxesRead"] += boxes_read
                     counters["processed"] += 1
                     if ok:
                         counters["sheets"] += 1
@@ -914,6 +921,8 @@ def _run_ai_unsure_extraction(
         "sheetsRead": counters["sheets"], "boxesReplaced": counters["boxes"],
         "failed": counters["failed"], "when": datetime.now(timezone.utc).isoformat(),
     }
+    if count_reading:
+        result["boxesRead"] = counters["boxesRead"]
     result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     emit("CRATOR_STAGE status=complete message=Unsure handwriting AI reading finished")
     return result
@@ -982,6 +991,9 @@ def run_handwriting_extraction(
     from src.generic.handwriting_plan import plan_zones
 
     zones, offline, skipped = plan_zones(document.get("crator"), engine)
+    from src.build_info import licensing_enforced
+
+    reading_counts_enabled = licensing_enforced()
     if skipped:
         names = ", ".join(str(zone.get("name") or zone.get("id")) for zone in skipped)
         emit(f"CRATOR_STAGE status=extracting_contact_info message=Left blank (only AI can read them): {names}")
@@ -1103,6 +1115,8 @@ def run_handwriting_extraction(
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
             crops, local_crops = align_pool.submit(prepare, path, matrix).result()
+            if reading_counts_enabled:
+                row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
             if zones:
                 try:
@@ -1166,5 +1180,13 @@ def run_handwriting_extraction(
         for row in ordered:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
     os.replace(temp, final_path)
+    if reading_counts_enabled:
+        from src.licensing.store import atomic_json
+
+        fresh_paths = {_path_key(path) for path in pending}
+        fresh_rows = [row for row in ordered if _path_key(row["path"]) in fresh_paths]
+        atomic_json(output_dir / "reading-counts.json", {
+            name: sum((row.get("reading") or {}).get(name, 0) for row in fresh_rows) for name in ("offline", "ai")
+        })
     emit("CRATOR_STAGE status=complete message=Handwriting extraction finished")
     return {"total": total, "failed": counters["failed"]}

@@ -10,6 +10,14 @@ const encode = value => '#' + Buffer.from(JSON.stringify(value)).toString('base6
 test('the documented fragment round-trips without selecting an API address', ()=>{
   assert.deepEqual(parseActivation(encode(body)),body);
 });
+
+test('optional versioned acceptance survives the offline phone link', ()=>{
+  const terms = {version:'2026-10-2', privacyVersion:'2026-10-2', acceptedAt:1800000000, institution:'TEST School'};
+  assert.deepEqual(parseActivation(encode({...body,terms})),{...body,terms});
+  for (const invalid of [null, {...terms,institution:'x'.repeat(121)}, {...terms,institution:'School\nName'},
+    {...terms,version:'2026-10-2\n'}, {...terms,acceptedAt:true}, {...terms,institution:'School\ud800'},
+    {...terms,extra:'student'}]) assert.throws(()=>parseActivation(encode({...body,terms:invalid})));
+});
 test('the key normalisation in the public contract accepts lower case and spaces', ()=>{
   assert.equal(parseActivation(encode({...body,key:' crtr aaaaa aaaaa aaaaa aaaaa '})).key,body.key);
   assert.equal(parseActivation(encode({...body,key:'00000-00000-00000-0000o'})).key,'CRTR-00000-00000-00000-00000');

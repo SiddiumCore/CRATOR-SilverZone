@@ -112,6 +112,8 @@ class LicenceStore:
         authentic = isinstance(state.get("hmac"), str) and hmac.compare_digest(state["hmac"], self._hmac(state, fp))
         self.state_authentic = authentic and type(state.get("lastSeen")) is int and state["lastSeen"] >= 0
         if not authentic or type(state.get("lastSeen")) is not int or state["lastSeen"] < 0:
+            state.pop("terms", None)
+            state.pop("pendingTerms", None)
             state["lastSeen"] = issued
             state["pendingSeals"] = []
             for field in ("lastRenewAttempt", "nextRenewAttempt", "renewFailures"):

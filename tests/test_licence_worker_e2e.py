@@ -1,5 +1,6 @@
 """Opt in with CRATOR_E2E_WORKER=1; real workerd + isolated local D1."""
 
+from telemetry_helpers import terms as terms_for_test
 import base64
 import json
 import os
@@ -21,6 +22,49 @@ WORKER = ROOT / "licensing/worker"
 BASE = "http://127.0.0.1:18791"
 
 pytestmark = [pytest.mark.worker_e2e, pytest.mark.skipif(os.environ.get("CRATOR_E2E_WORKER") != "1", reason="opt-in local Worker integration")]
+
+
+def test_real_worker_phase4_acceptance_and_telemetry(real_worker, tmp_path, monkeypatch):
+    from telemetry_helpers import maximal_report, terms
+
+    monkeypatch.setenv("CRATOR_LICENCE_API", real_worker)
+    monkeypatch.setenv("CRATOR_LICENCE_TEST_KEYS", "1")
+
+    def admin_request(route, body=None):
+        request = urllib.request.Request(
+            real_worker + "/admin/api/" + route,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "Host": "admin.test", "X-Dev-Admin": "owner@test.invalid"},
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+
+    made = admin_request("keys", {"type": "paid", "count": 1, "customer": {"school": "TEST School"}})["keys"][0]
+    manager = LicenceManager(tmp_path / "phase4", enforced=True, collect=lambda: {"fp": FP_A, "vm": VM})
+    try:
+        manager.load_local()
+        consent = terms()
+        consent["acceptedAt"] = int(time.time())
+        assert manager.activate(made["key"], terms=consent)["state"] == "licensed"
+        rows = admin_request("keys/" + made["id"])["acceptances"]
+        assert len(rows) == 1
+        assert rows[0]["institution"] == consent["institution"]
+        assert rows[0]["terms_version"] == consent["version"]
+        assert rows[0]["privacy_version"] == consent["privacyVersion"]
+        assert rows[0]["accepted_at"] == consent["acceptedAt"]
+        assert type(rows[0]["received_at"]) is int
+        report = maximal_report()
+        report["day"] = time.strftime("%Y-%m-%d", time.gmtime())
+        body = {"install": manager.status()["installId"], "reports": [report]}
+        assert manager._client.post("telemetry", body) == {"ok": True, "accepted": 1}
+        body["install"] = str(uuid.uuid4())
+        assert manager._client.post("telemetry", body) == {"ok": True, "accepted": 0}
+        consent["acceptedAt"] += 1
+        manager.accept_terms(consent)
+        manager.refresh()
+        assert len(admin_request("keys/" + made["id"])["acceptances"]) == 2
+    finally:
+        manager.close()
 
 
 @pytest.fixture
@@ -78,15 +122,15 @@ def test_real_worker_demo_refresh_paid_move_deactivate(real_worker, tmp_path, mo
 
     demo, a, b = pc("demo", FP_A), pc("a", FP_A), pc("b", FP_B)
     try:
-        assert demo.activate(create_key("demo"))["state"] == "demo"
+        assert demo.activate(create_key("demo"), terms=terms_for_test())["state"] == "demo"
         assert demo.status()["pcsUsed"] == 1 and demo.status()["movesLeft"] is None
         assert demo.status()["demo"]["scansLeft"] == 10000
         assert demo.refresh()["state"] == "demo"
         assert demo.status()["pcsUsed"] == 1 and demo.status()["movesLeft"] is None
         paid = create_key("paid")
-        assert a.activate(paid)["state"] == "licensed"
+        assert a.activate(paid, terms=terms_for_test())["state"] == "licensed"
         assert a.status()["pcsUsed"] == 1 and a.status()["movesLeft"] == 2
-        assert b.activate(paid, move=True)["state"] == "licensed"
+        assert b.activate(paid, move=True, terms=terms_for_test())["state"] == "licensed"
         assert b.status()["pcsUsed"] == 1 and b.status()["movesLeft"] == 1
         # A's previously signed permission remains valid until renewal/expiry.
         # The real server refuses its next renewal after the move.
@@ -109,7 +153,7 @@ def test_real_worker_demo_activation_and_renewal_counters(real_worker, tmp_path,
     demo = LicenceManager(tmp_path / "demo", enforced=True, collect=lambda: {"fp": FP_A, "vm": VM})
     demo.load_local()
     try:
-        for status in (demo.activate(demo_key), demo.refresh()):
+        for status in (demo.activate(demo_key, terms=terms_for_test()), demo.refresh()):
             assert status["state"] == "demo"
             assert status["pcsUsed"] == 1 and status["movesLeft"] is None
             assert demo._lease["seatsUsed"] == 1 and demo._lease["movesLeft"] is None
@@ -138,7 +182,7 @@ def test_real_worker_demo_run_seal_refund_and_atomic_tickets(real_worker, tmp_pa
     manager = LicenceManager(enforced=True)
     manager.load_local()
     try:
-        assert manager.activate(demo_key)["demo"]["scansLeft"] == 5
+        assert manager.activate(demo_key, terms=terms_for_test())["demo"]["scansLeft"] == 5
         manager.close()
         manager._thread.join(2)
         envelope = manager.demo_ticket(3, str(uuid.uuid4()))
@@ -201,7 +245,7 @@ def test_real_worker_offline_seal_resolves_after_admin_key_change(real_worker, t
     manager = LicenceManager(enforced=True)
     manager.load_local()
     try:
-        assert manager.activate(created["key"])["state"] == "demo"
+        assert manager.activate(created["key"], terms=terms_for_test())["state"] == "demo"
         manager.close()
         manager._thread.join(2)
         envelope = manager.demo_ticket(2, str(uuid.uuid4()))

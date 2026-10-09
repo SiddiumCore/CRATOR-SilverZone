@@ -36,7 +36,9 @@ export function parseActivation(fragment) {
   if (!source || typeof source !== 'object' || Array.isArray(source)) throw new Error('link');
   const exact = (obj, keys) => obj && typeof obj === 'object' && !Array.isArray(obj) &&
     Object.keys(obj).length === keys.length && keys.every(k => Object.hasOwn(obj, k));
-  if (!exact(source, ['key', 'install', 'fp', 'nonce', 'app'])) throw new Error('link');
+  const fields = ['key', 'install', 'fp', 'nonce', 'app'];
+  if (Object.hasOwn(source, 'terms')) fields.push('terms');
+  if (!exact(source, fields)) throw new Error('link');
   if (typeof source.key !== 'string' || source.key.length > 200) throw new Error('link');
   let key = source.key.toUpperCase().replace(/[\s-]+/g, '');
   if (key.startsWith('CRTR')) key = key.slice(4);
@@ -52,6 +54,18 @@ export function parseActivation(fragment) {
       !/^\d+\.\d+\.\d+$/.test(source.app.version) || source.app.version.length > 40 ||
       typeof source.app.build !== 'string' || !/^[A-Za-z0-9._+-]{1,40}$/.test(source.app.build) ||
       !['win-x64', 'mac-arm64'].includes(source.app.platform)) throw new Error('link');
+  if (Object.hasOwn(source, 'terms')) {
+    const terms = source.terms;
+    const version = value => typeof value === 'string' &&
+      /^[0-9]{4}-(?:0[1-9]|1[0-2])-[1-9][0-9]{0,2}$/.test(value);
+    if (!exact(terms, ['version', 'privacyVersion', 'acceptedAt', 'institution']) ||
+        !version(terms.version) || !version(terms.privacyVersion) ||
+        !Number.isSafeInteger(terms.acceptedAt) || terms.acceptedAt <= 0 || terms.acceptedAt > 253402300799 ||
+        typeof terms.institution !== 'string' || terms.institution.length < 1 || terms.institution.length > 120 ||
+        terms.institution !== terms.institution.trim() || /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(terms.institution)) {
+      throw new Error('link');
+    }
+  }
   return source;
 }
 

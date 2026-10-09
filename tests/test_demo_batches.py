@@ -1,5 +1,6 @@
 """Demo batches, adversarial records and offline confirmation; loopback only."""
 
+from telemetry_helpers import terms as terms_for_test
 import hashlib
 import json
 import os
@@ -46,7 +47,7 @@ def demo(tmp_path, monkeypatch):
     monkeypatch.setattr(AgentConfig, "allowed_origins", [ORIGIN["Origin"]])
     try:
         with TestClient(create_app()) as client:
-            response = client.post("/api/licence/activate", json={"key": key()}, headers=ORIGIN)
+            response = client.post("/api/licence/activate", json={"key": key(), "terms": terms_for_test()}, headers=ORIGIN)
             assert response.status_code == 200, response.text
             yield client, server, client.app.state.licence_manager
     finally:

@@ -22,6 +22,8 @@ import logging
 
 from types import SimpleNamespace
 
+from src.licensing import metrics
+from .usage_events import batch_started, batch_finished, exported, handwriting_counts
 from .api import build_api_router
 from .api_design import build_design_router
 from .api_drawer import build_drawer_router
@@ -125,7 +127,8 @@ def bounded_labeled_log_lines(
 	return result
 
 
-def create_app() -> FastAPI:
+def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
+	startup_started = time.perf_counter()
 	app = FastAPI(title="CRATOR Local Agent", version=APP_VERSION)
 	from src.build_info import licensing_enforced
 	from agent.licence import build_licence_router, licence_error
@@ -139,22 +142,65 @@ def create_app() -> FastAPI:
 			if app.state.licence_manager is None:
 				from src.licensing.manager import LicenceManager
 
-				app.state.licence_manager = LicenceManager()
+				app.state.licence_manager = (licence_factory or LicenceManager)()
+				if app.state.licence_manager.enforced:
+					from src.licensing import metrics
+					from src.licensing.usage import UsageRecorder
+					from src.licensing.computer import computer_facts
+					from src.build_info import BUILD_ID, CHANNEL
+
+					manager = app.state.licence_manager
+					manager._usage_started = startup_started
+					manager.usage = UsageRecorder(
+						manager._store.folder / "usage", enabled=manager.statistics_enabled,
+						app={"version": APP_VERSION, "build": BUILD_ID,
+						     "channel": "development" if CHANNEL == "dev" else CHANNEL},
+						facts=lambda: (usage_facts or computer_facts)((manager._fp or {}).get("vm")),
+						now=manager._now,
+					)
+					metrics.recorder = manager.usage
+					from src.licensing.crashes import install
+
+					manager._restore_crash_hooks = install(manager.usage)
 			return app.state.licence_manager
 
 	if licensing_enforced():
 		licence_manager().start()
 	app.add_exception_handler(LicenceError, licence_error)
+	if licensing_enforced():
+		from fastapi.exception_handlers import http_exception_handler
+		from starlette.exceptions import HTTPException as StarletteHTTPException
+
+		async def record_http_error(request: Request, error: StarletteHTTPException):
+			metrics.fault(error, request.scope.get("endpoint") or record_http_error)
+			return await http_exception_handler(request, error)
+
+		app.add_exception_handler(StarletteHTTPException, record_http_error)
 	app.include_router(build_licence_router(licence_manager))
+	from agent.usage import build_usage_router
+
+	app.include_router(build_usage_router(licence_manager))
 
 	def close_licence_manager():
 		if app.state.licence_manager is not None:
 			app.state.licence_manager.close()
+			if app.state.licence_manager.usage:
+				try:
+					app.state.licence_manager.usage.flush(force=True)
+				except Exception:
+					pass
+				app.state.licence_manager.usage.discard()
+				app.state.licence_manager._restore_crash_hooks()
+				from src.licensing import metrics
+
+				if metrics.recorder is app.state.licence_manager.usage:
+					metrics.recorder = None
 
 	app.router.add_event_handler("shutdown", close_licence_manager)
 
 	@app.exception_handler(TemplateLocked)
 	async def protected_template_error(request: Request, exc: TemplateLocked):
+		metrics.fault(exc, protected_template_error)
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 	config = AgentConfig()
@@ -190,7 +236,11 @@ def create_app() -> FastAPI:
 				status_code=403,
 				content={"detail": "Origin is not allowed for this CRATOR agent."},
 			)
-		return await call_next(request)
+		try:
+			return await call_next(request)
+		except Exception as exc:
+			metrics.fault(exc, request.scope.get("endpoint") or reject_untrusted_state_changing_origins)
+			raise
 
 	def clamp_info_threads(value: Optional[int]) -> int:
 		from src.utils.ai_rate import clamp_at_once
@@ -2394,10 +2444,15 @@ public static class ModernFolderPicker
 				for handle in (log_fh, contact_log_fh):
 					if handle:
 						handle.close()
+				metrics.fault(exc, start_run)
+				metrics.count("use.batches.failed")
 				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
 				if demo_envelope is not None:
 					licence_manager().finish_demo(outputs_dir, demo_envelope)
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
+
+		if metrics.recorder:
+			batch_started(read_template(template_path))
 
 		def log_stage(status: str, message: str) -> None:
 			try:
@@ -2556,6 +2611,7 @@ public static class ModernFolderPicker
 					"runDir": str(outputs_dir),
 				}
 				if not stop_requested:
+					metrics.fault(exc, watcher)
 					final_state["error"] = f"Run finalization failed: {exc}"
 			finally:
 				if demo_envelope is not None:
@@ -2592,6 +2648,15 @@ public static class ModernFolderPicker
 						except Exception:
 							pass
 						processes.pop(session_id, None)
+				if metrics.recorder:
+					counts = read_run_counts(outputs_dir) if final_state["state"] == "done" else {
+						"counts": {"total": (final_state.get("progress") or {}).get("processed", 0)},
+					}
+					batch_finished(final_state["state"], counts)
+					if final_state["state"] == "done":
+						exported(formats)
+					if combined_mode:
+						handwriting_counts(handwriting_stage)
 
 		watcher_thread = threading.Thread(target=watcher, daemon=False)
 		with processes_lock:

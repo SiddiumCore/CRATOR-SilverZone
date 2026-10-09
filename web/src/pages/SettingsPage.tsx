@@ -3,6 +3,7 @@ import { ArrowClockwise, FolderOpen, Key, Moon, Sun } from "@phosphor-icons/reac
 import { getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { UpdateSettings } from "../components/Updater";
+import { PrivacySettings } from "../components/Privacy";
 import { LicenceSettings } from "../components/Licence";
 import { getMeta, openUserTemplatesFolder, type MetaInfo } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
@@ -132,6 +133,7 @@ export function SettingsPage() {
 				</div>
 
 				<LicenceSettings />
+				<PrivacySettings />
 				<UpdateSettings />
 
 				<Panel title="Appearance" actions={<DefaultsButton onClick={restoreAppearance} isDefault={theme === defaultTheme} what="the appearance settings" />}>

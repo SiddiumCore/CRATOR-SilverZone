@@ -95,6 +95,11 @@ class LicenceManager:
         self._next_attempt = 0
         self._failures = 0
         self._network_offline = False
+        self.usage = None
+        self._usage_started = time.perf_counter()
+        self._usage_state = None
+        self._usage_start_recorded = False
+        self._usage_startup_ms = None
         if not self.enforced:
             self._ready.set()
 
@@ -149,6 +154,8 @@ class LicenceManager:
 
     def _background(self) -> None:
         self.load_local()
+        self._usage_startup_ms = (time.perf_counter() - self._usage_started) * 1000
+        self._record_usage_start()
         self.retry_pending_seals(force=True)
         while not self._stop.is_set():
             self.retry_pending_seals()
@@ -157,8 +164,26 @@ class LicenceManager:
                     self.refresh(automatic=True)
                 except LicenceError:
                     pass
+            if self.usage and self.statistics_enabled():
+                try:
+                    from .computer import peak_memory_mb
+
+                    self.usage.measure("health.peakMemoryMb", peak_memory_mb())
+                    if self._network_offline:
+                        last = self._lease["serverTime"]
+                        self.usage.measure("health.daysOffline", max(0, (int(self._now()) - last) // DAY))
+                    else:
+                        self.usage.send(self._client, self._state["installId"])
+                except Exception:
+                    pass  # Optional statistics never stop licence renewal.
             self._wake.wait(60)
             self._wake.clear()
+
+    def _record_usage_start(self):
+        if self.usage and self.statistics_enabled() and not self._usage_start_recorded:
+            self.usage.count("use.appStarts")
+            self.usage.measure("health.startupMs", self._usage_startup_ms or 0)
+            self._usage_start_recorded = True
 
     def _save_clock(self, force=False) -> None:
         if self._state is None or self._fp is None:
@@ -219,6 +244,10 @@ class LicenceManager:
                 for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")
             })
             data.update(pcsUsed=lease.get("seatsUsed"), movesLeft=lease.get("movesLeft"))
+            from .legal import needs_acceptance
+
+            data.update(termsRequired=needs_acceptance(self._state), statistics=self.statistics_enabled(),
+                        institution=(self._state.get("terms") or {}).get("institution", ""))
             data["blockedVersions"] = list(lease.get("blockedVersions", []))
             data.update(
                 state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"),
@@ -232,10 +261,16 @@ class LicenceManager:
                 # process, even when this cached lease still says zero.
                 reason = self._reason({**lease, "demo": data["demo"]})
                 data.update(state="readonly" if reason else "demo", reason=reason)
+            usage_state = "tampered" if data["reason"] == "bad_lease" else data["state"]
+            if self.usage and usage_state != self._usage_state:
+                self.usage.count("health.licenceStateChanges." + usage_state)
+                self._usage_state = usage_state
             return data
 
     def can_scan(self) -> tuple[bool, str | None]:
         status = self.status()
+        if self.enforced and status.get("termsRequired") and status["state"] in ("demo", "licensed"):
+            return False, "terms_required"
         return (
             status["state"] in ("dev", "demo", "licensed"),
             status["reason"] or ("unlicensed" if status["state"] == "unlicensed" else None),
@@ -255,9 +290,11 @@ class LicenceManager:
         value = {"key": key, "install": self._state["installId"], "fp": self._fp["fp"]}
         if online:
             value.update(vm=self._fp["vm"], app=app_info(), os=os_info())
+            if self._state.get("pendingTerms"):
+                value["terms"] = self._state["pendingTerms"]
         return value
 
-    def _accept(self, envelope: dict, key: str | None = None, *, imported=False, renewing=False) -> None:
+    def _accept(self, envelope: dict, key: str | None = None, *, imported=False, renewing=False, terms=None) -> None:
         try:
             lease = checked_lease(envelope)
         except LicenceVerificationError:
@@ -276,6 +313,9 @@ class LicenceManager:
                 # newer file; fresh server responses can correct signed time.
                 raise LicenceError("expired" if lease["expires"] <= self._lease["issued"] else "bad_lease")
             state = dict(self._state)
+            if terms is not None and (not renewing or state.get("pendingTerms") in (None, terms)):
+                state["terms"] = terms
+                state.pop("pendingTerms", None)
             state.pop("demoBalance", None)
             was_licensed = self._lease is not None and self._lease["type"] == "paid" and self._reason(self._lease) is None
             if lease["type"] == "demo" or not was_licensed:
@@ -309,6 +349,7 @@ class LicenceManager:
 
             configure(self)
             self._convert_templates()
+            self._record_usage_start()
 
     def _convert_templates(self):
         if self.status()["state"] != "licensed" or self._state.get("templatesConverted"):
@@ -469,8 +510,9 @@ class LicenceManager:
                         self._store.write_state(self._state, self._fp["fp"])
                     # Get the authoritative balance, including returned unused scans.
                     if self._key == key and self._lease and self._lease["type"] == "demo":
-                        renewal = self._client.post("renew", self._common(key))
-                        self._accept(renewal.get("lease"), renewing=True)
+                        renewal_body = self._common(key)
+                        renewal = self._client.post("renew", renewal_body)
+                        self._accept(renewal.get("lease"), renewing=True, terms=renewal_body.get("terms"))
                 except (LicenceError, LicenceVerificationError, OSError, KeyError, ValueError, TypeError) as error:
                     with self._lock:
                         if pending not in self._state["pendingSeals"]:
@@ -503,7 +545,7 @@ class LicenceManager:
                         except OSError:
                             pass
 
-    def activate(self, key: str, move=False) -> dict:
+    def activate(self, key: str, move=False, terms=None) -> dict:
         if not self.enforced:
             return self.status()
         try:
@@ -512,10 +554,18 @@ class LicenceManager:
             raise LicenceError("key_format") from None
         if not api_base():
             raise LicenceError("not_connected")
+        if terms is not None:
+            from .legal import current_terms
+
+            terms = current_terms(terms)
         self._ensure_ready()
         with self._operation:
-            response = self._client.post("activate", {**self._common(key), "move": move})
-            self._accept(response.get("lease"), key)
+            body = {**self._common(key), "move": move}
+            body.pop("terms", None)
+            if terms is not None:
+                body["terms"] = terms
+            response = self._client.post("activate", body)
+            self._accept(response.get("lease"), key, terms=terms)
             self._last_attempt = int(self._now())
             self._next_attempt = self._failures = 0
             return self.status()
@@ -531,6 +581,8 @@ class LicenceManager:
             if response.get("ok") is not True:
                 raise LicenceError("server_error")
             with self._lock:
+                if self.usage:
+                    self.usage.count("health.licenceStateChanges.unlicensed")
                 self._store.clear_lease()
                 self._state["licenceKey"] = {}
                 self._store.write_state(self._state, self._fp["fp"])
@@ -548,7 +600,7 @@ class LicenceManager:
             now = int(self._now())
             effective, _ = effective_now(now, self._state["lastSeen"], self._lease["issued"])
             # Untrusted local state blocks scanning until a fresh signed answer: ask now, not a day later.
-            due = self._clock_untrusted or effective >= self._lease["issued"] + DAY
+            due = self._clock_untrusted or bool(self._state.get("pendingTerms")) or effective >= self._lease["issued"] + DAY
             return due and now >= self._next_attempt and (self._last_attempt is None or now >= self._last_attempt + 3600)
 
     def refresh(self, *, automatic=False) -> dict:
@@ -566,11 +618,12 @@ class LicenceManager:
             self._next_attempt = self._last_attempt + 3600
             self._remember_renewal()
             try:
-                response = self._client.post("renew", self._common(self._key))
-                self._accept(response.get("lease"), renewing=True)
+                body = self._common(self._key)
+                response = self._client.post("renew", body)
+                self._accept(response.get("lease"), renewing=True, terms=body.get("terms"))
             except LicenceError as error:
                 self._failures += 1
-                self._network_offline = error.code == "offline"
+                self._network_offline = error.code in ("offline", "not_connected")
                 self._next_attempt = self._last_attempt + max(
                     3600, min(DAY, 3600 * 2 ** min(5, self._failures - 1)), error.retryAfter or 0,
                 )
@@ -580,6 +633,44 @@ class LicenceManager:
             self._next_attempt = self._last_attempt + 3600
             self._remember_renewal()
             return self.status()
+
+    def statistics_enabled(self):
+        # Snapshot references keep optional recorder IO out of the rights lock.
+        state, lease = self._state, self._lease
+        return bool(self.enforced and state and lease and (
+            lease["type"] == "demo" or state.get("statistics", True) is True
+        ))
+
+    def set_statistics(self, enabled):
+        if not self.enforced:
+            return {"enabled": False, "required": False}
+        self._ensure_ready()
+        with self._lock:
+            if type(enabled) is not bool or not self._lease or self._lease["type"] != "paid":
+                raise LicenceError("statistics_required" if self._lease and self._lease["type"] == "demo" else "not_allowed")
+            self._state["statistics"] = enabled
+            self._store.write_state(self._state, self._fp["fp"])
+            if not enabled and self.usage:
+                self.usage.discard()
+                from .usage import file_lock
+
+                with file_lock(self.usage.folder):
+                    for file in self.usage.folder.glob("????-??-??.json"):
+                        file.unlink(missing_ok=True)
+        return {"enabled": enabled, "required": False}
+
+    def accept_terms(self, terms):
+        if not self.enforced:
+            return self.status()
+        from .legal import current_terms
+
+        terms = current_terms(terms)
+        self._ensure_ready()
+        with self._lock:
+            self._state.update(terms=terms, pendingTerms=terms)
+            self._store.write_state(self._state, self._fp["fp"])
+        self._wake.set()
+        return self.status()
 
     def _remember_renewal(self) -> None:
         with self._lock:
@@ -603,7 +694,7 @@ class LicenceManager:
             self._accept(data.get("lease", data) if isinstance(data, dict) else data, imported=True)
         return self.status()
 
-    def offline_request(self, key: str | None = None) -> dict:
+    def offline_request(self, key: str | None = None, terms=None) -> dict:
         if not self.enforced:
             return {"available": False, "url": None}
         self._ensure_ready()
@@ -618,4 +709,9 @@ class LicenceManager:
             "key": key, "fp": self._fp["fp"], "install": self._state["installId"],
             "nonce": secrets.token_urlsafe(24), "app": app_info(),
         }
+        if terms is not None:
+            from .legal import current_terms
+
+            payload["terms"] = current_terms(terms)
+            self.accept_terms(payload["terms"])
         return {"available": True, "url": site.rstrip("/") + "/activate#" + b64url(canonical(payload))}

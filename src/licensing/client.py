@@ -52,9 +52,15 @@ class LicenceClient:
         base = api_base()
         if not base:
             raise LicenceError("not_connected")
+        if route == "telemetry":
+            from .usage import wire_bytes
+
+            data = wire_bytes(body)
+        else:
+            data = json.dumps(body, separators=(",", ":")).encode("utf-8")
         request = urllib.request.Request(
             base.rstrip("/") + "/v1/" + route,
-            data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
+            data=data,
             headers={"Content-Type": "application/json", "User-Agent": f"CRATOR/{APP_VERSION}"},
             method="POST",
         )

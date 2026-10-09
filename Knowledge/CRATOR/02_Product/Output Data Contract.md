@@ -63,9 +63,26 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
   the previous valid outputs or run record (`.crator` is staged and swapped in
   only on success).
 
+## Reader totals (enforced builds only)
+
+Handwriting rows may add `reading: {offline: N, ai: N}`: only the number of
+boxes attempted by each reader, including failed reads. A completed extraction
+writes `reading-counts.json` next to `handwriting.jsonl`, containing those two
+numeric totals for fresh attempts in that operation (cached rows are excluded).
+For a combined run this is in the handwriting stage; for a post-run read it is
+in `.crator`. The agent consumes this tiny result rather than inspecting values,
+paths or error messages for statistics. The runner has no telemetry recorder.
+
+An explicitly chosen AI unsure pass may add integer `boxesRead` to its local
+`ai-unsure` result, counting attempted handwriting/boxed-field crops. The agent
+counts that result once at job completion. These additions are absent when
+licensing is off. They change no CSV/XLSX/Access columns, exported values,
+evaluation output, demo digest or signed receipt.
+
 ## Demo batches (enforced builds only)
 
-Paid and development runs keep the existing record and export formats. A demo adds:
+Paid and development exports keep their existing formats. Only demo runs add the
+following identities and receipts:
 
 - `.crator/run.json.demo`: `{ "runId": "<UUID4>", "ticketId": "<server id>", "granted": N }`.
   A combined bubbles/handwriting batch shares these identities and one reservation.

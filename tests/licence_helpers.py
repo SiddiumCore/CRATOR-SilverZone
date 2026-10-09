@@ -48,6 +48,8 @@ def cache_lease(root, envelope, fp=FP_A):
     store = LicenceStore(root)
     state = store.load_state(fp, payload["issued"])
     state["lastSeen"] = payload["serverTime"]
+    state["terms"] = {"version": "2026-10-2", "privacyVersion": "2026-10-2",
+                      "acceptedAt": payload["serverTime"], "institution": "TEST School"}
     store.write_state(state, fp)
     store.write_lease(envelope)
 

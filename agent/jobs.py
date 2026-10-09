@@ -93,6 +93,9 @@ class JobManager:
                 with self._lock:
                     job["state"] = "cancelled"
             except Exception as exc:
+                from src.licensing import metrics
+
+                metrics.fault(exc, function)
                 with self._lock:
                     job["state"] = "error"
                     job["error"] = str(exc)[:600] or exc.__class__.__name__

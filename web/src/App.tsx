@@ -14,6 +14,7 @@ import {
 	Toolbox,
 } from "@phosphor-icons/react";
 import { shutdownAgent } from "./api/agent";
+import { heartbeat, uiCrashed } from "./api/usage";
 import { BASE } from "./api/http";
 import { getMeta } from "./api/platform";
 import { UpdaterControl } from "./components/Updater";
@@ -99,7 +100,7 @@ function useAgentHealth() {
 
 function Shell() {
 	const route = useRoute();
-	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount, refreshReviewCount } = useApp();
+	const { theme, setTheme, prefs, setPrefs, setPlatform, reviewCount, refreshReviewCount, licence } = useApp();
 	const confirm = useConfirm();
 	const [agent, setAgent, everConnected] = useAgentHealth();
 	const [exited, setExited] = useState(false);
@@ -108,6 +109,19 @@ function Shell() {
 	routePath.current = route.path;
 	const routeQuery = useRef(route.query);
 	routeQuery.current = route.query;
+    useEffect(() => {
+        if (!licence?.enforced) return;
+        const beat = () => { if (document.visibilityState === "visible") void heartbeat().catch(() => void 0); };
+        const crash = () => { void uiCrashed().catch(() => void 0); };
+        const timer = window.setInterval(beat, 60000);
+        window.addEventListener("error", crash);
+        window.addEventListener("unhandledrejection", crash);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("error", crash);
+            window.removeEventListener("unhandledrejection", crash);
+        };
+    }, [licence?.enforced]);
 	// Remember the screen the guide was opened from (Esc in the guide returns there).
 	const lastHash = useRef(window.location.hash);
 	useEffect(() => {
@@ -281,7 +295,7 @@ function Shell() {
 			</aside>
 			<main className="main">
 				<LicenceBanner />
-				<ScreenBoundary key={page}>{content}</ScreenBoundary>
+				<ScreenBoundary key={page} telemetry={!!licence?.enforced}>{content}</ScreenBoundary>
 			</main>
 			{agent === "down" && (
 				<div className="reconnect-overlay" role="alertdialog" aria-live="assertive" aria-label="Connection lost">
@@ -302,7 +316,7 @@ function Shell() {
 }
 
 /** Keeps one screen's crash from blanking the whole app (sidebar stays usable). */
-class ScreenBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+class ScreenBoundary extends Component<{ children: ReactNode; telemetry: boolean }, { error: Error | null }> {
 	state: { error: Error | null } = { error: null };
 
 	static getDerivedStateFromError(error: Error) {
@@ -311,6 +325,7 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { error: Error |
 
 	componentDidCatch(error: Error, info: ErrorInfo) {
 		console.error("Screen crashed", error, info.componentStack);
+		if (this.props.telemetry) void uiCrashed().catch(() => void 0);
 	}
 
 	render() {

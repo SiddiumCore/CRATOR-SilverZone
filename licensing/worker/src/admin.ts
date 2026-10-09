@@ -257,10 +257,14 @@ async function keyDetail(env: Env, id: string, now: number, url?: URL): Promise<
   if (!key) throw new ApiError("not_found", 404);
   const limit = url ? queryInteger(url, "seatsLimit", 100, 1, 1000) : 100;
   const offset = url ? queryInteger(url, "seatsOffset", 0, 0, 1_000_000_000) : 0;
-  const [seats, tickets, events, trail, left] = await Promise.all([
+  const [seats, tickets, events, trail, left, acceptances] = await Promise.all([
     env.DB.prepare(`SELECT s.id,s.install,s.active,s.activated_at,s.deactivated_at,s.last_seen,
-      p.id AS pc_id,p.is_vm,p.vm_vendor,p.last_app_version,p.last_os_name,p.last_os_version,p.last_os_build
-      FROM seats s JOIN pcs p ON p.id=s.pc_id WHERE s.key_id=?1 ORDER BY s.active DESC,s.last_seen DESC,
+      p.id AS pc_id,p.is_vm,p.vm_vendor,p.last_app_version,p.last_os_name,p.last_os_version,p.last_os_build,
+      a.terms_version,a.privacy_version,a.accepted_at,a.institution
+      FROM seats s JOIN pcs p ON p.id=s.pc_id
+      LEFT JOIN acceptances a ON a.id=(SELECT id FROM acceptances
+        WHERE key_id=s.key_id AND pc_id=s.pc_id AND install=s.install ORDER BY id DESC LIMIT 1)
+      WHERE s.key_id=?1 ORDER BY s.active DESC,s.last_seen DESC,
         s.id LIMIT ?2 OFFSET ?3`).bind(id, limit + 1, offset).all(),
     env.DB.prepare(`
       SELECT id,pc_id,run_id,granted,created_at,expires_at,sealed,used,digest,sealed_at FROM tickets
@@ -272,11 +276,14 @@ async function keyDetail(env: Env, id: string, now: number, url?: URL): Promise<
       OR (action='key.replace' AND json_extract(changes_json,'$.replacementId')=?1)
       ORDER BY at DESC,id DESC LIMIT 100`)
       .bind(id, `${id}:%`).all(),
-    key.type === "paid" ? movesLeft(env, key, now) : Promise.resolve(null)
+    key.type === "paid" ? movesLeft(env, key, now) : Promise.resolve(null),
+    env.DB.prepare(`SELECT pc_id,install,terms_version,privacy_version,accepted_at,received_at,institution
+      FROM acceptances WHERE key_id=?1 ORDER BY id DESC LIMIT ?2 OFFSET ?3`).bind(id, limit + 1, offset).all()
   ]);
   return json({ key: publicKey(key), movesLeft: left, seats: seats.results.slice(0, limit),
     seatsNext: seats.results.length > limit ? offset + limit : null, tickets: tickets.results,
-      events: events.results, audit: trail.results });
+      events: events.results, audit: trail.results, acceptances: acceptances.results.slice(0, limit),
+      acceptancesNext: acceptances.results.length > limit ? offset + limit : null });
 }
 
 async function patchKey(request: Request, env: Env, principal: AdminPrincipal, id: string, now: number): Promise<Response> {
@@ -413,6 +420,10 @@ async function exportTable(request: Request, env: Env, now: number): Promise<Res
       SELECT key_id,pc_id,install,active,activated_at,deactivated_at,last_seen FROM seats ORDER BY id
       LIMIT ?1 OFFSET ?2
     `).bind(limit + 1, offset).all()).results as Record<string, unknown>[];
+  } else if (table === "acceptances") {
+    rows = (await env.DB.prepare(`SELECT key_id,pc_id,install,terms_version,privacy_version,
+      accepted_at,received_at,institution FROM acceptances ORDER BY id LIMIT ?1 OFFSET ?2`)
+      .bind(limit + 1, offset).all()).results as Record<string, unknown>[];
   } else if (table === "usage") {
     rows = (await usageJson(env, 30, now, limit + 1, offset)).map(row => JSON.parse(row));
   } else if (table === "demo_requests") {

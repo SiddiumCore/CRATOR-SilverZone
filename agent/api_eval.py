@@ -8,6 +8,9 @@ through students without re-reading ``evaluation_result.json``.
 
 from __future__ import annotations
 
+from src.licensing import metrics
+from agent.usage_events import exported
+
 import hashlib
 import json
 import re
@@ -482,6 +485,12 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             temp = path.with_suffix(".json.tmp")
             temp.write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
             temp.replace(path)
+            metrics.count("use.evaluations")
+            exported([kind for kind in ("xlsx", "csv", "pdf") if outcome["paths"].get(kind)])
+            if outcome["paths"].get("studentPdf"):
+                exported(["pdf"])
+            if checked_sheets:
+                exported(["images"])
             return record
 
         try:
@@ -658,6 +667,10 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         except FileNotFoundError as exc:
             raise _error(404, str(exc)) from None
         headers["Content-Disposition"] = _attachment(filename, "checked sheet.jpg", "attachment" if download else "inline")
+        if download:
+            from agent.usage_events import exported
+
+            exported(["images"])
         return Response(content=image, media_type="image/jpeg", headers=headers)
 
     @router.get("/checked-header-preview")

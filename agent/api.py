@@ -7,6 +7,9 @@ UI, exports and evaluation always agree.
 
 from __future__ import annotations
 
+from src.licensing import metrics
+from agent.usage_events import exported, handwriting_counts
+
 import base64
 import json
 import os
@@ -335,6 +338,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             summary = library.save(body.get("document"), body.get("id") or None)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
+        metrics.count("use.templates.edited" if body.get("id") else "use.templates.created")
         return {"ok": True, "template": summary}
 
     @router.post("/templates/{template_id}/duplicate")
@@ -345,6 +349,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             summary = library.duplicate(template_id, body.get("name") or None)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
+        metrics.count("use.templates.created")
         return {"ok": True, "template": summary}
 
     @router.delete("/templates/{template_id}")
@@ -367,6 +372,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(400, str(exc)) from None
         except Exception as exc:
             raise _error(400, f"Template could not be imported: {exc}") from None
+        metrics.count("use.templates.created")
         return {"ok": True, "template": summary}
 
     @router.get("/templates/{template_id}/export")
@@ -496,6 +502,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             summary = library.save(document, target)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
+        metrics.count("use.templates.created" if target != template_id else "use.templates.edited")
         return {"ok": True, "template": summary, "copied": target != template_id}
 
     @router.post("/templates/test")
@@ -848,6 +855,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         sheets = result["sheets"]
         cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
         runstore.write_current_counts(folder, sheets)  # keeps the run list (and the sidebar badge) current
+        corrections = sum(value != sheet.get("values", {}).get(column) for column, value in values.items())
+        metrics.count("use.reviewCorrections", corrections)
         # Counts ride along so the review screen needs no summary reload per edit.
         return {"ok": True, "sheet": sheet_public(result["sheet"]), **status_stats(sheets)}
 
@@ -934,6 +943,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         sheets = result["sheets"]
         cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
         runstore.write_current_counts(folder, sheets)
+        metrics.count("use.reviewCorrections", int(result["changed"]))
         token = remember_undo(folder, action, result["before"], list(values)) if action != "undo" and result["changed"] else None
         return {
             "ok": True,
@@ -968,6 +978,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(409, "The results folder cannot be written to (is a file open in Excel?). Close it and try again.") from None
         except OSError as exc:
             raise _error(500, f"The selected sheets could not be exported: {exc}") from None
+        exported(["csv", "xlsx"])
         return {"ok": True, "count": len(ordered), "files": {"csv": written["csv"], "xlsx": written["xlsx"]}, "name": written["name"]}
 
     def output_notes(written: Dict[str, Any]) -> Dict[str, Any]:
@@ -990,6 +1001,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             written = build_outputs(folder, formats=formats)
         except PermissionError:
             raise _error(409, "A result file is open in another program (Excel?). Close it and try again.") from None
+        exported(written)
         return {"ok": True, "files": written, **output_notes(written)}
 
     @router.post("/runs/open-path")
@@ -1152,6 +1164,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                     reading = json.loads(result_path.read_text(encoding="utf-8"))
                 except (OSError, ValueError):
                     reading = {"sheetsRead": 0, "boxesReplaced": 0, "failed": 0}
+                metrics.count("use.readWithAiBoxes", int(reading.get("boxesRead") or reading.get("boxesReplaced") or 0))
                 updated = dict(previous)
                 updated["aiUnsure"] = {
                     "sheetsRead": int(reading.get("sheetsRead") or 0),
@@ -1165,6 +1178,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 stem = result_stem(folder)
                 present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
                 written = build_outputs(folder, formats=formats + present)
+                exported(written)
                 return {"files": written, "kept": 0, "aiUnsure": reading, **output_notes(written)}
 
             try:
@@ -1279,6 +1293,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             stem = result_stem(folder)
             present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
             written = build_outputs(folder, formats=formats + present)
+            handwriting_counts(record)
+            exported(written)
             return {"files": written, "kept": kept, **output_notes(written)}
 
         try:

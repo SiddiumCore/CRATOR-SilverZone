@@ -44,7 +44,7 @@ In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.inval
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
 `WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
 
-Apply all three migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+Apply all four migrations. `0002_seat_installs.sql` remembers installations that have held seats,
 including previous install IDs after a reinstall. Telemetry silently discards unknown installations
 and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
 30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
@@ -54,6 +54,12 @@ independent test results.
 after the later of that date and 365 days ago, including signed counters and transactional budget
 checks. Customer PATCH merges fields; an empty string clears a field and unchanged values stay out
 of the audit changes.
+
+`0004_acceptances.sql` records explicit versioned institution agreement on
+successful online/offline activation and on renewal when supplied. The wire
+field stays optional for old clients. Detail shows per-PC missing records and
+bounded history; Export offers acceptance JSON/CSV. Python and Worker validate
+the same maximal fixture in `tests/fixtures/licensing/telemetry_full_TEST.json`.
 
 For the panel, open `http://localhost:18792/` with the dev bypass supplied as an extra HTTP header
 (the browser walkthrough does this). It is not a login screen. Production requires Cloudflare Access.
@@ -89,7 +95,7 @@ are design controls; local testing cannot certify Cloudflare CPU usage.
 | `GET /admin/api/settings` | One fixed settings object. |
 | `GET /admin/api/keys` | Default 100, maximum 1,000 rows; `limit`/`offset`. Move-window cutoff is bound. |
 | `POST /admin/api/keys` | Maximum **100** keys; one SHA-256, HMAC and AES operation per key; cached key imports warmed once, 2 D1 batch statements. |
-| `GET /admin/api/keys/:id` | One key; seats default 100, max 1,000 (+1 lookahead); latest 50 tickets, 100 events and 100 audits. |
+| `GET /admin/api/keys/:id` | One key; seats/acceptances default 100, max 1,000 (+1 lookahead); indexed latest consent per seat; latest 50 tickets, 100 events and 100 audits. |
 | `PATCH /admin/api/keys/:id` | Fixed editable fields; same bounded detail response. |
 | `POST /admin/api/keys/:id/convert` | One key update/audit; same bounded detail response. |
 | `POST /admin/api/keys/:id/reveal` | One key read/decrypt and one audit. |
@@ -105,9 +111,9 @@ are design controls; local testing cannot certify Cloudflare CPU usage.
 | `PUT /admin/api/releases` | One policy update/audit; at most 100 blocked versions, enforced atomically in SQL. |
 | `GET /admin/api/audit` | Default 100, max 1,000 rows; `limit`/`offset`; no parsing changes in Worker. |
 | `GET /admin/api/export` | Default 500, max 1,000 (+1 lookahead); usage is at most 30 SQL-aggregated days. No plain keys/template keys. |
-| `POST /v1/activate` | One matched PC selected/ranked in SQL (`LIMIT 1`); SQL seat/move counts; one lease signature with at most 100 blocked versions. |
-| `POST /v1/renew` | One matched PC/seat/key; one lease signature with at most 100 blocked versions. |
-| `POST /v1/offline/activate` | One matched PC selected in SQL; one seat and one lease signature, at most 100 blocked versions. |
+| `POST /v1/activate` | One matched PC selected/ranked in SQL (`LIMIT 1`); SQL seat/move counts; one lease signature with at most 100 blocked versions; fixed consent validation and at most one insert. |
+| `POST /v1/renew` | One matched PC/seat/key; one lease signature with at most 100 blocked versions; fixed consent validation and at most one insert. |
+| `POST /v1/offline/activate` | One matched PC selected in SQL; one seat and one lease signature, at most 100 blocked versions; fixed consent validation and at most one insert. |
 | `POST /v1/deactivate` | One PC/seat/key; move count and eligibility in SQL. |
 | `POST /v1/demo/ticket` | One ticket reservation and signature; scan count 1-100,000, no loop over scans. |
 | `POST /v1/demo/seal` | One ticket receipt/signature (or stored receipt), no loop over scans. |

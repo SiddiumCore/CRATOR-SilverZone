@@ -11,6 +11,9 @@ numbers. PDFs are written in a background job.
 
 from __future__ import annotations
 
+from src.licensing import metrics
+from agent.usage_events import exported
+
 import hashlib
 import json
 import os
@@ -320,6 +323,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
             summary = await run_in_threadpool(build_and_save)
         except (DesignError, TemplateModelError) as exc:
             raise _error(400, str(exc)) from None
+        metrics.count("use.templates.edited" if template_id else "use.templates.created")
+        metrics.count("use.sheetsDesigned")
         return {"ok": True, "template": summary}
 
     @router.post("/design/asset")
@@ -485,6 +490,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
                 raise RuntimeError(status.get("error") or "The PDF could not be written.")
             with produced_lock:
                 produced[str(out_path.resolve())] = time.time()
+            metrics.count("use.sheetsPrinted", status["total"])
+            exported(["pdf"])
             return {"path": str(out_path), "pages": status["total"], "seconds": status["seconds"], "problems": status["problems"]}
 
         try:

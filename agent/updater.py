@@ -332,6 +332,7 @@ class UpdateManager:
             "bytesDownloaded": 0,
             "downloadPercent": 0.0,
         }
+        self._pending_install_usage = None
         self._load_persisted_status()
 
     def _load_persisted_status(self) -> None:
@@ -341,6 +342,29 @@ class UpdateManager:
             return
         if isinstance(persisted, dict) and persisted.get("state") in TERMINAL_UPDATE_STATES:
             self._status.update(persisted)
+            if not persisted.get("usageRecorded"):
+                state = persisted["state"]
+                if state == "downloaded":
+                    # A Mac ZIP is a successful install only once this version
+                    # is running after the user's manual replacement.
+                    target = persisted.get("latestVersion")
+                    state = "updated" if target == APP_VERSION else None
+                self._pending_install_usage = state
+                self._record_install_usage()
+
+    def _record_install_usage(self):
+        from src.licensing import metrics
+
+        if not metrics.enabled() or self._pending_install_usage is None:
+            return
+        with self._status_lock:
+            if self._pending_install_usage is None:
+                return
+            outcome = "ok" if self._pending_install_usage == "updated" else "failed"
+            metrics.count("health.updateInstalls." + outcome)
+            self._pending_install_usage = None
+            self._status["usageRecorded"] = True
+        self._persist_status_best_effort()
 
     def _status_snapshot_locked(self) -> dict[str, Any]:
         snapshot = dict(self._status)
@@ -388,6 +412,7 @@ class UpdateManager:
             pass
 
     def status(self) -> dict[str, Any]:
+        self._record_install_usage()
         with self._status_lock:
             return self._status_snapshot_locked()
 
@@ -457,6 +482,7 @@ class UpdateManager:
         return release
 
     def check(self) -> dict[str, Any]:
+        from src.licensing import metrics
         if self._policy.status()["updatesDisabled"]:
             return self.status()
         if not self._supported:
@@ -480,11 +506,15 @@ class UpdateManager:
                 checkedAt=utc_now(), message=message, error="",
             )
             self._persist_status_best_effort()
+            metrics.count("health.updateChecks.ok")
             return result
         except (UpdateVerificationError, UpdateRejected) as exc:
+            metrics.count("health.updateChecks.failed")
             state = exc.state if isinstance(exc, UpdateRejected) else "verification_failed"
             return self._set_status(state, message=str(exc), error="", updateAvailable=False)
         except Exception as exc:
+            metrics.count("health.updateChecks.failed")
+            metrics.fault(exc, self.check)
             if previous_terminal is not None:
                 with self._status_lock:
                     self._status.clear()
@@ -586,6 +616,10 @@ class UpdateManager:
             )
             return {**result, "started": True, "targetVersion": release.version}
         except Exception as exc:
+            from src.licensing import metrics
+
+            metrics.count("health.updateInstalls.failed")
+            metrics.fault(exc, self.prepare_and_launch)
             if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
             message = str(exc)
@@ -596,6 +630,8 @@ class UpdateManager:
                 message if state != "failed" else "Update could not be installed"
             )
             self._set_status(state, message=wording, error="" if state != "failed" else message, updateAvailable=False)
+            if metrics.recorder and metrics.recorder.enabled():
+                self._status["usageRecorded"] = True
             try:
                 self._persist_status()
             except OSError:
@@ -721,12 +757,18 @@ class MacUpdateManager(UpdateManager):
                 "requiresManualInstall": True,
             }
         except Exception as exc:
+            from src.licensing import metrics
+
+            metrics.count("health.updateInstalls.failed")
+            metrics.fault(exc, self.prepare_and_launch)
             message = str(exc)
             state = exc.state if isinstance(exc, UpdateRejected) else (
                 "verification_failed" if isinstance(exc, UpdateVerificationError) else "failed"
             )
             wording = VERIFICATION_MESSAGE if state == "verification_failed" else message
             self._set_status(state, message=wording, error="" if state != "failed" else message, updateAvailable=False)
+            if metrics.recorder and metrics.recorder.enabled():
+                self._status["usageRecorded"] = True
             self._persist_status_best_effort()
             raise UpdateError(message) from exc
         finally:

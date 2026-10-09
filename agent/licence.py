@@ -27,6 +27,9 @@ def require_scan(request: Request, *, check_demo_balance=False) -> None:
 
 
 async def licence_error(request: Request, error: LicenceError):
+    from src.licensing import metrics
+
+    metrics.fault(error, licence_error)
     code = error.code
     wording = code.removeprefix("licence_")
     content = {"code": code, "message": message(wording, error.details.get("updatesUntil")), **error.details}
@@ -81,7 +84,21 @@ def build_licence_router(get_manager) -> APIRouter:
             raise LicenceError("bad_request") from None
         if not isinstance(body, dict) or not isinstance(body.get("key"), str) or type(body.get("move", False)) is not bool:
             raise LicenceError("bad_request")
-        return await run_in_threadpool(get_manager().activate, body["key"], body.get("move", False))
+        if get_manager().enforced:
+            from src.licensing.legal import current_terms
+
+            current_terms(body.get("terms"))
+        return await run_in_threadpool(get_manager().activate, body["key"], body.get("move", False), body.get("terms"))
+
+    @router.post("/terms")
+    async def accept_terms(request: Request):
+        import json
+
+        try:
+            body = json.loads(await content(request))
+        except (ValueError, UnicodeError):
+            raise LicenceError("bad_request") from None
+        return await run_in_threadpool(get_manager().accept_terms, body)
 
     @router.post("/deactivate")
     def deactivate():
@@ -105,7 +122,11 @@ def build_licence_router(get_manager) -> APIRouter:
             raise LicenceError("bad_request") from None
         if not isinstance(body, dict) or (body.get("key") is not None and not isinstance(body["key"], str)):
             raise LicenceError("bad_request")
-        return await run_in_threadpool(get_manager().offline_request, body.get("key"))
+        if get_manager().enforced:
+            from src.licensing.legal import current_terms
+
+            current_terms(body.get("terms"))
+        return await run_in_threadpool(get_manager().offline_request, body.get("key"), body.get("terms"))
 
     @router.post("/file")
     async def load_file(request: Request):

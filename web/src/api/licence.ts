@@ -20,13 +20,19 @@ export type LicenceStatus = {
 	installId: string | null;
 	checkedAt: number;
 	siteBase: string | null;
+	termsRequired?: boolean;
+	institution?: string;
 };
 export type OfflineRequest = { available: boolean; url: string | null };
 export const getLicence = () => getJson<LicenceStatus>("/api/licence");
-export const activateLicence = (key: string, move = false) => sendJson<LicenceStatus>("/api/licence/activate", { key, move });
+export type TermsAcceptance = { version: string; privacyVersion: string; acceptedAt: number; institution: string };
+export const activateLicence = (key: string, move: boolean, terms: TermsAcceptance) =>
+    sendJson<LicenceStatus>("/api/licence/activate", { key, move, terms });
+export const acceptTerms = (terms: TermsAcceptance) => sendJson<LicenceStatus>("/api/licence/terms", terms);
 export const deactivateLicence = () => sendJson<LicenceStatus>("/api/licence/deactivate", {});
 export const refreshLicence = () => sendJson<LicenceStatus>("/api/licence/refresh", {});
-export const offlineRequest = (key?: string) => sendJson<OfflineRequest>("/api/licence/offline-request", key === undefined ? {} : { key });
+export const offlineRequest = (key: string | undefined, terms: TermsAcceptance) =>
+    sendJson<OfflineRequest>("/api/licence/offline-request", { key, terms });
 export async function loadLicenceFile(file: File) {
 	const response = await fetch(`${BASE}/api/licence/file`, { method: "POST", headers: { "Content-Type": "application/json" }, body: file });
 	if (!response.ok) throw await parseError(response, "The licence file could not be loaded. Try again.");

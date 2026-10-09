@@ -137,10 +137,64 @@ evaluation PDFs mark every page in the shared footer. All Excel sheets have a
 cells are unchanged. CSV, Access, crops, designer/print PDFs and compression
 are unaffected. Paid/development files keep their prior output content.
 
+## Phase 4: statistics, privacy and explicit agreement
+
+The agent owns a schema-derived recorder; the runner never uploads statistics or
+instantiates it. Numeric events are recorded at operation boundaries, never per
+sheet. Handwriting results expose only numeric reader totals for the agent.
+There is no arbitrary-string recorder API. Guide ids are enumerated in the same
+schema; faults contain exception class and module/function metadata, never an
+exception message, traceback path, sheet value or template name.
+
+Collection requires enforcement and a known demo permission, or a paid permission
+with statistics enabled. Switching paid statistics off discards buffered and
+queued reports. Development mode makes no recorder, fact collection or upload.
+Computer specifications are collected once per UTC day by native calls, using
+the phase-2 VM verdict. Windows time-zone names map to IANA names; Mac uses
+CoreGraphics, sysctl, sw_vers, ioreg and the local zoneinfo link. No host or login
+name is collected. Peak memory and time offline are maxima for the day.
+
+`licence/usage/YYYY-MM-DD.json` contains the closed report and local batch-rate
+samples for its median. A process lock, atomic replacement and a 30-second flush
+throttle merge independent processes safely. Counters hold only the memory lock;
+hardware reads and disk writes run on a background thread. Each flush writes at
+most one daily file, including at midnight; remaining days wait for the next
+30-second slot. Failed writes restore only uncommitted events. An exit can lose
+the last buffered window; best-effort shutdown does not bypass the write throttle.
+
+Only completed UTC days are uploaded, once per day, with the same Python-validated
+schema as the Worker. This prevents a partial day's later counts being lost after
+upload/deletion. Requests contain at most 31 days and 64 KiB. Accepted snapshots
+are deleted unless another process merged newer counts while the request was in
+flight. Failures retry the next day; days older than 40 days are dropped. Preview
+uses the exact UTF-8 serialization used by `POST /v1/telemetry`.
+
+`legal/` remains canonical. `tools/sync_legal.mjs` copies the four policies into
+the app; byte-equality tests prevent drift. The Guide renderer handles their
+Markdown, internal legal links and highlighted unfilled placeholders. Settings
+explains every network flow, shows the paid switch or required-demo explanation,
+and opens the exact queued JSON. Guide chapter 15 explains these same choices.
+
+Every current app activation requires an institution and an unticked agreement
+checkbox. Bundled front matter supplies Terms and Privacy versions. An optional
+wire object `{version, privacyVersion, acceptedAt, institution}` preserves old
+clients; migration `0004_acceptances.sql` records successful online/offline
+activation and explicit renewal agreement with client and server times. Strict
+validation rejects extra fields, controls, malformed versions and institutions
+longer than 120 UTF-16 units. Admin detail/export show history and missing records.
+
+The Terms `acceptance` version controls re-acceptance. Missing, unauthenticated or
+older local acceptance blocks new scanning while existing results remain usable.
+An explicit agreement is HMAC-protected in `state.json.terms`, queued as
+`pendingTerms`, and sent with the next renewal (or offline activation link).
+Only a successful verified response clears the online pending acceptance.
+The institution and agreement travel in licence requests, never daily statistics.
+
 ## Consequences and deferred scope
 
-Phase 3 enforces reservations, confirmation, protected templates and demo marks.
-Telemetry/privacy, signed updates and tamper checking remain phases 4–6. A local
+Phases 3 and 4 enforce demo reservations, confirmation, protected templates,
+marks, privacy controls and recorded agreement. Signed updates have their own
+phase-5 ADRs; binary integrity checking remains phase 6. A local
 ticket claim is not a substitute for the later integrity checks; deliberately
 modified source is outside this phase's frozen-build threat boundary.
 The Worker signs active-PC and remaining-move counts from the same database
@@ -166,3 +220,14 @@ The real Worker test also reads samples, confirms/refunds and races two reservat
 compares images, CSV, PDF text/pages and XLSX cells/properties, and times local
 ticket/seal calls, image marking and decryption. Browser checks use only loopback
 and synthetic fixtures, with light/dark evidence at 1440×900.
+
+`tests/test_usage.py` and `test_privacy_acceptance.py` cover schema parity, all
+numeric names, process merges, throttling, nonblocking event recording, bounded
+queues, switches, hooks and agreement gates. The shared maximal Python fixture
+is validated by `licensing/worker/test/phase4.test.ts`. The privacy proof runs a
+repository sample through the real agent with synthetic student/school names,
+edits a response and exports it, then checks disk and wire bytes for leaks.
+Real local Worker e2e verifies consent storage and telemetry eligibility.
+`tools/licensing/browser_phase4_TEST.cjs` checks both themes at 1440×900 and
+1280×720; its HTTP mocks block every external request. Phase-4 measurements use
+the existing five-startup tool and the alternating 300-sheet baseline comparison.

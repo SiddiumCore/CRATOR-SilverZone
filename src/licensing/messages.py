@@ -1,6 +1,8 @@
 """Safe wording shared by local API errors and runner refusals."""
 
 MESSAGES = {
+    "terms_required": "Please agree to the current Terms of use and Privacy policy before scanning. Your results stay usable.",
+    "statistics_required": "Usage statistics are required during the demo. Contact us for a trial without them.",
     "template_activation": "Activate CRATOR or a demo to save templates.",
     "template_export_demo": "Exporting templates needs a full licence.",
     "demo_offline": "The demo needs the internet to start a batch. Connect for a minute (a phone hotspot works) and try again.",

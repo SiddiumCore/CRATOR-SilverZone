@@ -1,6 +1,7 @@
 ---
 title: Terms of use and software licence
 version: 2026-10-2
+acceptance: 2026-10-2
 effective: 2026-10-09
 review: lawyer-pending
 ---

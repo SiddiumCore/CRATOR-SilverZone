@@ -1,0 +1,117 @@
+{
+  "day": "2027-01-15",
+  "app": {
+    "version": "1.2.0",
+    "build": "source",
+    "channel": "development"
+  },
+  "computer": {
+    "os": "windows",
+    "osVersion": "11",
+    "osBuild": "26100",
+    "cpu": "TEST CPU",
+    "cores": 8,
+    "ramGb": 16,
+    "gpu": "TEST GPU",
+    "screens": [
+      {
+        "width": 1920,
+        "height": 1080
+      }
+    ],
+    "language": "en-IN",
+    "timeZone": "Asia/Kolkata",
+    "vm": false,
+    "vmVendor": ""
+  },
+  "use": {
+    "appStarts": 100000,
+    "minutesOpen": 1440,
+    "batches": {
+      "started": 100000000,
+      "finished": 100000000,
+      "failed": 100000000,
+      "cancelled": 100000000
+    },
+    "sheetsRead": 10000000,
+    "sheetsPerMinuteMedian": 100000,
+    "reviewCorrections": 100000000,
+    "evaluations": 100000,
+    "templates": {
+      "created": 100000000,
+      "edited": 100000000
+    },
+    "fieldKinds": {
+      "bubbleGroups": 100000000,
+      "codes": 100000000,
+      "boxedDigits": 100000000,
+      "handwritingBoxes": 100000000
+    },
+    "handwritingOfflineBoxes": 100000000,
+    "readWithAiBoxes": 100000000,
+    "exports": {
+      "xlsx": 100000000,
+      "csv": 100000000,
+      "pdf": 100000000,
+      "images": 100000000
+    },
+    "sheetsDesigned": 100000,
+    "sheetsPrinted": 10000000,
+    "guideChapters": [
+      "designer",
+      "drawer",
+      "evaluate",
+      "getting-started",
+      "licence",
+      "printing",
+      "privacy",
+      "process",
+      "reference",
+      "results",
+      "settings",
+      "shortcuts",
+      "templates",
+      "tools",
+      "troubleshooting",
+      "using-the-guide"
+    ]
+  },
+  "health": {
+    "errors": [
+      {
+        "code": "E_AF77B6DD76769445480B",
+        "type": "ValueError",
+        "module": "telemetry_helpers",
+        "function": "maximal_report",
+        "count": 1
+      }
+    ],
+    "crashes": [
+      {
+        "code": "E_2334CEF6A2660B27CD73",
+        "type": "RuntimeError",
+        "module": "telemetry_helpers",
+        "function": "maximal_report",
+        "count": 1
+      }
+    ],
+    "startupMs": 3600000,
+    "peakMemoryMb": 1048576,
+    "updateChecks": {
+      "ok": 100000000,
+      "failed": 100000000
+    },
+    "updateInstalls": {
+      "ok": 100000000,
+      "failed": 100000000
+    },
+    "daysOffline": 36500,
+    "licenceStateChanges": {
+      "unlicensed": 100000000,
+      "demo": 100000000,
+      "licensed": 100000000,
+      "readonly": 100000000,
+      "tampered": 100000000
+    }
+  }
+}

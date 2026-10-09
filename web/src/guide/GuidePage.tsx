@@ -7,6 +7,7 @@ import { useApp } from "../lib/store";
 import { Button, IconButton, Menu, Notice } from "../ui";
 import { chapterFigures, GUIDE, resolveTarget, shotUrl } from "./content";
 import { guideHref, guideReturn } from "./GuideLink";
+import { guideOpened } from "../api/usage";
 import { ChapterBody, ChapterIcon, Keys, type RenderContext } from "./markdown";
 import type { Chapter, Topic } from "./parse";
 import { highlighter, markParts, search, snippet, suggestions, type Hit, type Part, type SearchResult } from "./search";
@@ -60,7 +61,7 @@ function waitForImages(root: HTMLElement | null, timeout = 4000): Promise<void> 
 }
 
 export function GuidePage({ route }: { route: Route }) {
-	const { toast } = useApp();
+	const { toast, licence } = useApp();
 	const initialQuery = route.query.get("q") ?? "";
 	const [input, setInput] = useState(initialQuery);
 	const [query, setQuery] = useState(initialQuery);
@@ -87,6 +88,9 @@ export function GuidePage({ route }: { route: Route }) {
 
 	const place = useMemo(() => resolveTarget(target.id), [target.id]);
 	const chapter = place?.chapter ?? null;
+    useEffect(() => {
+        if (chapter && licence?.enforced) void guideOpened(chapter.id).catch(() => void 0);
+    }, [chapter?.id, licence?.enforced]);
 	const showResults = query.trim() !== "";
 
 	const scrollRef = useRef<HTMLDivElement>(null);

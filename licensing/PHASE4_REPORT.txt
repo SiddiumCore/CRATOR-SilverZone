@@ -1,0 +1,1157 @@
+CRATOR Phase 4 review report — 9 October 2026
+
+Worktree: D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch
+Branch: launch. Baseline: 1aaa706d84b33352f81493be02e48bff0af87bb5.
+All changes are uncommitted. No commit, push, deployment or login was performed.
+launch-web was already an ancestor of HEAD and its legal texts were present, so
+no merge was needed. The owner's main checkout was not modified.
+
+IMPLEMENTED BEHAVIOUR
+
+Statistics exist only when licensing is enforced and the current signed licence
+is a demo, or a paid licence whose statistics setting is on. The runner has no
+recorder, transport or telemetry identity. The agent reduces operation results to
+schema-defined numeric counts; Guide ids are a fixed bundled enumeration.
+Exception messages, traceback text, filenames and user values never enter the
+recorder. Error identities use exception-class and function metadata only.
+
+Local daily JSON is under <user data>/licence/usage/YYYY-MM-DD.json. A process
+writes at most one daily file per 30 seconds, with atomic replacement and a
+cross-process lock. The day's batch rates remain local so their median can be
+merged correctly. Hardware facts run off the operation thread and are reused for
+the day. Reports are closed-schema validated before preview or upload. Preview
+returns the exact UTF-8 formatted serialization used by the telemetry transport.
+
+Completed UTC days are sent once per UTC day, with no more than 31 reports and a
+64-KiB request body. Accepted unchanged snapshots are deleted; concurrent newer
+counts are retained. Days older than 40 days are removed. Failures wait until the
+next day and do not interrupt licensing, scanning or results. Turning paid
+statistics off discards buffered counters and deletes queued daily reports.
+The demo switch is refused and its UI explains that statistics are required.
+
+Activation now requires an institution and an initially unticked agreement.
+Terms and Privacy versions come from the bundled legal front matter. The app
+always sends explicit agreement; the Worker keeps terms optional for old clients.
+Successful activation and renewals carrying agreement append an acceptance row.
+Re-agreement is protected by the existing state HMAC, blocks scanning while due,
+keeps results usable, and queues the agreement for the next signed renewal.
+Offline phone activation carries the same explicit agreement. Admin detail shows
+both acceptance history and the latest acceptance per PC, including Not recorded
+for an older client; JSON/CSV exports include the acceptance table.
+
+FILE-BY-FILE CHANGE INVENTORY
+
+CRATOR.spec — bundle canonical legal texts and telemetry schema in the Windows agent.
+CRATORRunner.spec — bundle immutable legal/schema resources for the frozen runner's consent gate.
+macos/CRATOR-macOS.spec — bundle the same resources in the Mac distribution.
+src/licensing/telemetry.py — Python port of the Worker validator, schema-derived defaults/numbers and frozen resource lookup.
+src/licensing/usage.py — numeric recorder, metadata faults, locking, throttle, daily medians, exact preview, queue/upload.
+src/licensing/metrics.py — agent-only gated event sink and explicit statistics-enabled check.
+src/licensing/computer.py — native Windows/Mac facts, safe schema normalization, time zones and process peak memory.
+src/licensing/crashes.py — system/thread exception hooks which preserve and forward the prior hooks.
+src/licensing/legal.py — bundled versions, strict acceptance validation and version-comparison gate.
+src/licensing/manager.py — statistics choice, background reporting, state changes, acceptance, renewal and scanning gates.
+src/licensing/client.py — telemetry requests use the exact preview serialization rather than a second JSON serializer.
+src/licensing/store.py — discard acceptance claims when the local state integrity check fails.
+src/licensing/messages.py — friendly agreement-required and demo-statistics-required messages.
+src/generic/handwriting.py — licensing-only numeric offline/AI reading summaries; unlicensed output remains unchanged.
+agent/usage.py — setting, exact preview, visible-minute heartbeat, allowlisted Guide and fixed browser-crash endpoints.
+agent/usage_events.py — reduce templates and batch/reading/export summaries to named numeric counters.
+agent/app.py — attach recorder/hooks, count batch lifecycle and completed output, record safe API/watcher failures.
+agent/api.py — count actual review changes, templates, handwriting/AI boxes and successful exports.
+agent/api_eval.py — count completed evaluations and generated/downloaded exports, excluding checked-sheet previews.
+agent/api_design.py — count saved designs/templates and completed print pages/PDF exports.
+agent/api_drawer.py — count a template created through the drawer.
+agent/jobs.py — record background job failures using exception class and code location.
+agent/licence.py — require explicit current agreement at app activation/offline-link routes and expose re-agreement.
+agent/updater.py — count checks/install outcomes once; defer saved outcomes until statistics are enabled.
+licensing/schema/telemetry.v1.json — fix Guide ids to the bundle and permit numeric IANA time-zone segments.
+licensing/CONTRACT.md — document optional acceptance, exact validation, storage/admin/export and daily telemetry serialization.
+licensing/worker/migrations/0004_acceptances.sql — indexed acceptance history with client/server timestamps and bounded institution.
+licensing/worker/src/acceptance.ts — strict optional terms parser and acceptance insert helper.
+licensing/worker/src/public.ts — validate/store agreement after successful activation, renewal and offline activation.
+licensing/worker/src/admin.ts — bounded indexed acceptance history, latest per-seat join and acceptance exports.
+licensing/worker/admin-ui/detail.js — display agreement history and Not recorded on seats without acceptance.
+licensing/worker/admin-ui/export.js — offer Terms acceptances as a JSON/CSV export table.
+licensing/worker/README.md — add migration order and acceptance/detail/export request bounds.
+licensing/worker/test/helpers.ts — clean acceptance rows between Worker tests.
+licensing/worker/test/phase4.test.ts — shared Python fixture, telemetry eligibility, agreement history/exports and strict inputs.
+legal/terms.md — add acceptance: 2026-10-2 without altering the existing version or legal body.
+legal/README.md — document canonical legal copies, client rendering and remaining business/legal review.
+tools/sync_legal.mjs — copy privacy, terms, refund and contact into the app's bundle.
+website/src/forms.mjs — accept/strictly validate optional agreement in the offline activation fragment.
+website/test/forms.test.mjs — test agreement-bearing phone links and invalid/injected data.
+web/src/legal/content.ts — raw legal imports, shared Guide parsing and bundled-version acceptance builder.
+web/src/legal/privacy.md — byte-identical bundled copy of the canonical Privacy policy.
+web/src/legal/terms.md — byte-identical bundled copy of the canonical Terms, including acceptance front matter.
+web/src/legal/refund.md — byte-identical bundled copy of the canonical Refund policy.
+web/src/legal/contact.md — byte-identical bundled copy of the canonical contact page.
+web/src/components/LegalPage.tsx — in-app legal dialog using the Guide's Markdown renderer and highlighted placeholders.
+web/src/components/Privacy.tsx — Privacy and data settings, paid switch/demo reason, exact JSON viewer and legal links.
+web/src/components/Licence.tsx — activation/offline agreement fields, demo disclosure, re-agreement dialog and reopening action.
+web/src/api/licence.ts — typed activation/offline/re-agreement payload and status fields.
+web/src/api/usage.ts — typed setting/preview/heartbeat/Guide/crash calls.
+web/src/App.tsx — visible-minute heartbeat and fixed no-message crash notifications, only under enforcement.
+web/src/pages/SettingsPage.tsx — insert the gated Privacy and data section.
+web/src/guide/GuidePage.tsx — record only bundled chapter ids when a chapter opens.
+web/src/guide/markdown.tsx — internal legal navigation and highlighted BUSINESS placeholders shared with Guide rendering.
+web/src/guide/content/15-privacy.md — Privacy and your data chapter with local/cloud/consent/choice facts.
+web/src/styles/licence.css — legal links, readable JSON and highlighted legal-placeholder styling.
+web/dist/index.html — reference the rebuilt app assets.
+web/dist/assets/index-C9An16PU.js — rebuilt application JavaScript.
+web/dist/assets/index-BTFdREE1.css — rebuilt application/shared Guide stylesheet.
+web/dist/assets/GuidePage-D9ZZMdKY.js — rebuilt lazy Guide content and renderer.
+web/dist/assets/index-C4WhL11C.js — remove the superseded application asset.
+web/dist/assets/index-mDUu4wwS.css — remove the superseded application stylesheet.
+web/dist/assets/GuidePage-Dno8DGvh.js — remove the superseded Guide asset.
+web/dist/assets/GuidePage-CsR06tiD.css — remove the superseded separate Guide stylesheet.
+tests/telemetry_helpers.py — synthetic computer/acceptance values and the maximal Python report generator.
+tests/fixtures/licensing/telemetry_full_TEST.json — exact shared maximal report validated by both implementations.
+tests/test_usage.py — recorder, validator, privacy boundaries, concurrency/retry/queue/facts/hooks/updater/legal contracts.
+tests/test_privacy_acceptance.py — agent controls/gates/agreements, static-error regression and a complete sample batch privacy proof.
+tests/licence_helpers.py — cached TEST licences explicitly seed synthetic agreement for existing scan-gate tests.
+tests/test_demo_batches.py — explicit synthetic agreement in existing app activation tests.
+tests/test_licence_attacks.py — explicit synthetic agreement in existing attack/gate tests.
+tests/test_licence_manager.py — explicit synthetic agreement in existing activation/damaged-state gate tests.
+tests/test_licence_worker_e2e.py — real local Worker/D1 activation, telemetry, unknown-install and renewal acceptance assertions.
+tools/licensing/browser_phase4_TEST.cjs — offline browser assertions/screenshots against synthetic loopback API data.
+Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo.md — telemetry/acceptance architecture and best-effort buffering limits.
+Knowledge/CRATOR/07_Reference/Source Map.md — new client/agent/Worker/tests and the sixteenth Guide chapter.
+Knowledge/CRATOR/02_Product/Output Data Contract.md — optional licensing-only reading summaries, with unchanged dev outputs.
+mac_updates.md — CHG-20261009-04: native facts, immutable bundle resources, update outcome rules and pending Mac checks.
+licensing/PHASE4_REPORT.txt — this full review artifact and exact evidence appendices.
+
+EVERY SCHEMA COUNTER / MEASUREMENT AND ITS SOURCE
+
+All locations below are operation boundaries, not a per-sheet recording callback.
+Schema maxima cap accumulated counters. A measurement uses a daily maximum,
+except sheetsPerMinuteMedian, which uses the median of recorded batch rates.
+
+use.appStarts — LicenceManager._record_usage_start, once when this agent first has an eligible licence/statistics setting.
+use.minutesOpen — App.tsx visible-page minute interval -> agent/usage.py heartbeat; agent throttles duplicate/minute requests.
+use.batches.started — agent/app.py after successful runner creation -> usage_events.batch_started.
+use.batches.finished — agent/app.py completed watcher -> usage_events.batch_finished('done').
+use.batches.failed — failed runner creation or watcher error -> usage_events.batch_finished('error').
+use.batches.cancelled — stopped watcher -> usage_events.batch_finished('stopped').
+use.sheetsRead — agent batch result total; partial failed/cancelled jobs use current processed progress, not stale run files.
+use.sheetsPerMinuteMedian — rate from completed batch result -> usage_events.batch_finished -> local daily rate median.
+use.reviewCorrections — agent/api.py single/bulk review routes count fields whose values actually changed.
+use.evaluations — agent/api_eval.py after evaluation finishes successfully.
+use.templates.created — template create/copy/import in agent/api.py; drawer save; first designer-template save.
+use.templates.edited — existing template save/calibration in agent/api.py and existing designer-template save.
+use.fieldKinds.bubbleGroups — usage_events.batch_started counts template crator.fields, with legacy fieldBlocks fallback.
+use.fieldKinds.codes — same boundary counts template zones of kind barcode or qr.
+use.fieldKinds.boxedDigits — same boundary counts zones of kind icr.
+use.fieldKinds.handwritingBoxes — same boundary counts zones of kind handwriting.
+use.handwritingOfflineBoxes — numeric reading-counts.json from freshly read offline crops; consumed by agent rerun/combined-stage completion.
+use.readWithAiBoxes — same numeric summary for selected AI crops, plus the agent's selected unsure-box result's boxesRead count.
+use.exports.xlsx — successful batch, normal/selected results, handwriting/AI reread and evaluation XLSX outputs.
+use.exports.csv — successful batch, normal/selected results, handwriting/AI reread and evaluation CSV outputs.
+use.exports.pdf — successful batch/results/evaluation/student PDF output; completed designer print PDF.
+use.exports.images — successful evaluation image output/student image download; no checked-sheet preview count.
+use.sheetsDesigned — agent/api_design.py after saving a designed sheet/template.
+use.sheetsPrinted — agent/api_design.py after print preparation completes, using actual total pages.
+use.guideChapters — GuidePage.tsx -> agent/usage.py guide -> UsageRecorder.guide; only 16 bundled ids accepted, unique per day.
+health.errors — HTTPException and unhandled API middleware; protected-template handler; job failures; runner spawn/watcher failures;
+                licence API errors; update check/preparation failures; failed result uses ChildProcessError metadata.
+health.crashes — installed sys.excepthook/threading.excepthook; fixed agent.ui_crash for browser errors/rejections/ScreenBoundary.
+health.startupMs — create_app start timestamp to background local-licence readiness, recorded by LicenceManager._record_usage_start.
+health.peakMemoryMb — native peak resident memory of the agent process, sampled in LicenceManager._background.
+health.updateChecks.ok — UpdateManager check completes; Mac inherits the same check path.
+health.updateChecks.failed — UpdateManager/Mac check fails, with safe exception-class/function identity.
+health.updateInstalls.ok — saved terminal installed outcome recorded once when eligible; Mac requires running the downloaded target version.
+health.updateInstalls.failed — update preparation/saved failed or rolled-back outcome; usageRecorded prevents double counting after restart.
+health.daysOffline — LicenceManager._background when renewal failed offline: whole elapsed days since signed lease.serverTime.
+health.licenceStateChanges.unlicensed — LicenceManager.deactivate counts the transition before clearing the current licence.
+health.licenceStateChanges.demo — LicenceManager.status observes first/new demo state.
+health.licenceStateChanges.licensed — LicenceManager.status observes first/new paid licensed state.
+health.licenceStateChanges.readonly — LicenceManager.status observes licence validity/rights refusal while keeping results available.
+health.licenceStateChanges.tampered — LicenceManager.status maps a bad_lease reason to tampered.
+
+Error locations use __module__/__qualname__; callable endpoints use their class's
+__call__ metadata. Long/invalid identities become fixed safe values. The code is
+E_ plus 20 uppercase hexadecimal SHA-256 characters over type:module.function.
+No exception message, filename, traceback rendering or browser payload is read.
+
+COMPUTER / APP FACTS
+
+app.version/build/channel — app/version and src/build_info; dev is normalized to development.
+computer.os/osVersion/osBuild — Windows getwindowsversion; Mac sw_vers.
+computer.cpu — Windows ProcessorNameString registry value; Mac sysctl brand/model fallbacks.
+computer.cores — native os.cpu_count logical processor count, bounded by the schema.
+computer.ramGb — Windows GlobalMemoryStatusEx; Mac hw.memsize; rounded to integral GiB.
+computer.gpu — Windows EnumDisplayDevicesW adapter name; Mac ioreg AGXAccelerator model.
+computer.screens — Windows EnumDisplayMonitors/GetMonitorInfoW; Mac CoreGraphics active display pixel dimensions.
+computer.language — native user locale, normalized to the schema language form.
+computer.timeZone — Windows native time-zone key mapped to IANA; Mac /etc/localtime/zoneinfo; safe UTC fallback.
+computer.vm/vmVendor — phase-2 fingerprint VM verdict, not another hardware probe.
+health.peakMemoryMb — Windows PSAPI PeakWorkingSetSize; Mac ru_maxrss converted from bytes.
+Unsafe native strings are replaced with schema-safe Unknown/UTC/en defaults.
+There is no hostname, login name, hardware serial, fingerprint or path in the report.
+Facts are cached per day/reused from the daily file. No WMI or new runtime dependency.
+
+DEVIATIONS, PRACTICAL LIMITS AND OWNER ACTIONS
+
+1. The current day is queued for tomorrow, not sent while still changing. The
+   Worker replaces a daily row; uploading/deleting a partial day would otherwise
+   lose that day's earlier totals. The UI and contract state this explicitly.
+2. Up to 31 days is additionally limited by the existing 64-KiB Worker body
+   limit. A full backlog can therefore need more than one day's request.
+3. The schema's Guide ids now have an enum, and timeZone accepts digits in IANA
+   segments such as Etc/GMT+12. Those keep bundled-only ids and native zones valid.
+4. Offline activation also carries explicit agreement. The existing phone-link
+   parser was extended so institution/consent is not lost on that supported path.
+5. To obey the strict write throttle, recent buffered counters can be lost if the
+   agent exits or deactivates within 30 seconds of its last daily write. No forced
+   shutdown write bypasses the throttle; telemetry is best effort. A Windows/Mac
+   native crash can also prevent its final buffered crash count reaching disk.
+6. Mac native calls and the frozen-resource path have deterministic seam tests,
+   but a native Mac run/package check remains for the owner (mac_updates entry).
+7. Apply 0004_acceptances.sql after the existing 0003 admin migration before
+   deploying this Worker. Deployment was intentionally not performed.
+8. Legal business/contact placeholders remain highlighted, as on launch-web.
+   Owner/legal review and filling those placeholders remain launch prerequisites.
+9. Real Worker e2e used local Wrangler/D1 and TEST keys, not a production service.
+   Worker request bounds are documented; production free-plan CPU was not certified.
+10. Browser screenshots/assertions use the rebuilt app with an offline synthetic
+    API. Agent integration and actual subprocess privacy tests run separately.
+11. The 300-sheet speed check covers the repository bubble-sheet sample; it does
+    not make a speed claim for optional handwriting/AI processing.
+
+PRIVACY PROOF
+
+tests/test_privacy_acceptance.py executes a real agent-spawned batch using only
+repository samples, under Rahul Sharma 10B/Delhi Public School, and a synthetic
+student-named template. It also reviews/exports results. The test inspects queued
+daily JSON, pending preview and the submitted request body, refusing the names or
+their parts, the input paths, drive letters, username and backslashes. Only the
+expected numeric counts and safe fixture computer facts remain. No Google request
+is used. Contract tests reject private extra fields without echoing their names.
+
+COMMANDS, EXACT COUNTS, TIMINGS AND SCREENSHOT MANIFEST
+
+The generated evidence appendix below supplies the final counts and full trial
+arrays. Logs, JUnit XML and the report-building script are in p4_check/logs
+(21 artifacts); speed trials and output comparisons are in p4_check/speed_TEST.
+The inventory covers all 79 changed source/document/generated-asset paths.
+PYTHON denotes C:\Users\Siddh\.conda\envs\omr\python.exe. Commands were
+run in this worktree (or its indicated child directory), using loopback only.
+
+Whole suite: PYTHON -m pytest -q
+  PYTEST_ADDOPTS=--junitxml=phase4_full_TEST.xml adds exact machine-readable counts.
+Focused final checks: PYTHON -m pytest -q tests/test_usage.py tests/test_privacy_acceptance.py -o addopts=--capture=no
+Worker: npm.cmd test; npm.cmd run typecheck (cwd licensing/worker).
+  WRANGLER_SEND_METRICS=false; WRANGLER_SEND_ERROR_REPORTS=false; WRANGLER_HIDE_BANNER=true.
+Real local Worker: CRATOR_E2E_WORKER=1 PYTHON -m pytest -q tests/test_licence_worker_e2e.py -o addopts=--capture=no
+App: npm.cmd ci --offline --no-audit --no-fund; npm.cmd run build (cwd web).
+  All dependencies were the existing locked cached packages. web/package.json has no npm test script.
+Website phone-link compatibility: npm.cmd ci --offline --no-audit --no-fund;
+  npm.cmd run build; npm.cmd test (cwd website).
+Legal copies: node tools/sync_legal.mjs; Python byte-equality assertion in tests/test_usage.py.
+Guide: node tools/guide/check_content.mjs (16 chapters, 630 ids, 71 existing Guide screenshots).
+Startup before/after: PYTHON tools/licensing/measure_phase2.py (5 alternating trials each off/enforced).
+300 sheets: PYTHON tools/licensing/measure_phase3.py --baseline HEAD --trials 5 --out <p4_check>/speed_TEST
+Browser: node tools/licensing/browser_phase4_TEST.cjs <p4_check>
+  CRATOR_PLAYWRIGHT_PACKAGE points at the existing scratchpad Playwright driver package.
+Whitespace: git -c core.whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol diff --check
+  CRLF retained for tracked CRLF files, including agent/app.py; new files are LF.
+
+Maximal means every named report field is present, every numeric usage/health
+counter is at its schema maximum, all Guide ids are included, and both fault
+collections have a safe synthetic entry. It is not a maximum-byte-size request
+or an assertion that any real day has those counts. The exact formatted fixture
+and every new app/admin text (including the full bundled policies/Guide chapter)
+follow in the appendices.
+
+EVIDENCE APPENDICES
+
+STARTUP MEASUREMENTS (milliseconds)
+
+{
+  "before": {
+    "fingerprintMs": [
+      0.482,
+      0.244,
+      0.211,
+      0.223,
+      0.197
+    ],
+    "nonemptyParts": [
+      "uuid",
+      "disk",
+      "guid",
+      "board"
+    ],
+    "startupOffMs": [
+      890.197,
+      898.669,
+      851.796,
+      870.916,
+      914.733
+    ],
+    "startupEnforcedMs": [
+      891.957,
+      893.958,
+      898.708,
+      906.499,
+      911.421
+    ],
+    "medianOffMs": 890.197,
+    "medianEnforcedMs": 898.708,
+    "differenceMs": 8.511
+  },
+  "after": {
+    "fingerprintMs": [
+      0.509,
+      0.258,
+      0.217,
+      0.198,
+      0.208
+    ],
+    "nonemptyParts": [
+      "uuid",
+      "disk",
+      "guid",
+      "board"
+    ],
+    "startupOffMs": [
+      905.323,
+      905.717,
+      882.45,
+      906.624,
+      914.62
+    ],
+    "startupEnforcedMs": [
+      865.336,
+      916.561,
+      885.998,
+      906.847,
+      904.678
+    ],
+    "medianOffMs": 905.717,
+    "medianEnforcedMs": 904.678,
+    "differenceMs": -1.039
+  }
+}
+
+STARTUP INTERPRETATION
+
+Enforced median: 898.708 -> 904.678 ms (+5.970 ms, +0.664%).
+Off median: 890.197 -> 905.717 ms (+15.520 ms, +1.743%).
+Both changes sit within the overlapping trial ranges. The enforced-minus-off
+difference changed from +8.511 ms to -1.039 ms. No licensing-specific startup
+slowdown was resolved by this five-trial process-start-to-health measurement.
+The startup agents had fresh isolated state; this check is not a timing of a
+full backlog upload or a first activated statistics hardware-facts flush.
+
+300-SHEET MEASUREMENTS AND OUTPUT COMPARISON (exact artifact)
+
+{
+  "sample": "samples/community/UPSC-mock/scan-angles/angle-1.jpg",
+  "sheets": 300,
+  "warmups": 1,
+  "measuredTrials": 5,
+  "baselineFonts": [
+    "web/dist/assets/geist-latin-wght-normal-BgDaEnEv.woff2"
+  ],
+  "baseline": "HEAD",
+  "dev": {
+    "trials": {
+      "before": [
+        {
+          "seconds": 4.165679499972612,
+          "readingSeconds": 4.068
+        },
+        {
+          "seconds": 4.145734300138429,
+          "readingSeconds": 4.051
+        },
+        {
+          "seconds": 4.172805400099605,
+          "readingSeconds": 4.078
+        },
+        {
+          "seconds": 4.186440600082278,
+          "readingSeconds": 4.09
+        },
+        {
+          "seconds": 4.136345100123435,
+          "readingSeconds": 4.04
+        }
+      ],
+      "after": [
+        {
+          "seconds": 4.119406499899924,
+          "readingSeconds": 4.033
+        },
+        {
+          "seconds": 4.219013900030404,
+          "readingSeconds": 4.123
+        },
+        {
+          "seconds": 4.137413999997079,
+          "readingSeconds": 4.04
+        },
+        {
+          "seconds": 4.224926900118589,
+          "readingSeconds": 4.136
+        },
+        {
+          "seconds": 4.116225000005215,
+          "readingSeconds": 4.02
+        }
+      ]
+    },
+    "medians": {
+      "before": 4.165679499972612,
+      "after": 4.137413999997079
+    },
+    "changePercent": -0.6785327573981204
+  },
+  "paid": {
+    "trials": {
+      "before": [
+        {
+          "seconds": 4.185696400003508,
+          "readingSeconds": 4.069
+        },
+        {
+          "seconds": 4.130527299828827,
+          "readingSeconds": 4.022
+        },
+        {
+          "seconds": 4.169346099952236,
+          "readingSeconds": 4.059
+        },
+        {
+          "seconds": 4.214096900075674,
+          "readingSeconds": 4.101
+        },
+        {
+          "seconds": 4.165977300144732,
+          "readingSeconds": 4.049
+        }
+      ],
+      "after": [
+        {
+          "seconds": 4.237349900184199,
+          "readingSeconds": 4.127
+        },
+        {
+          "seconds": 4.109913799911737,
+          "readingSeconds": 3.995
+        },
+        {
+          "seconds": 4.172156699933112,
+          "readingSeconds": 4.064
+        },
+        {
+          "seconds": 4.125650700181723,
+          "readingSeconds": 4.016
+        },
+        {
+          "seconds": 4.1414951998740435,
+          "readingSeconds": 4.032
+        }
+      ]
+    },
+    "medians": {
+      "before": 4.169346099952236,
+      "after": 4.1414951998740435
+    },
+    "changePercent": -0.6679920402508976
+  },
+  "outputs": {
+    "dev": {
+      "cellsEqual": true,
+      "propertiesEqual": true,
+      "pdfTextPagesEqual": true,
+      "pdfRasterPagesEqual": true,
+      "imageBytesEqual": true,
+      "xlsxBytesEqual": true,
+      "evaluationBytesEqual": {
+        "xlsx": true,
+        "pdf": true,
+        "studentPdf": true
+      },
+      "csvBytesEqual": true
+    },
+    "paid": {
+      "cellsEqual": true,
+      "propertiesEqual": true,
+      "pdfTextPagesEqual": true,
+      "pdfRasterPagesEqual": true,
+      "imageBytesEqual": true,
+      "xlsxBytesEqual": true,
+      "evaluationBytesEqual": {
+        "xlsx": true,
+        "pdf": true,
+        "studentPdf": true
+      },
+      "csvBytesEqual": true
+    }
+  },
+  "demoOverhead": {
+    "ticketMs": 1.108650118112564,
+    "sealMs": 1.291800057515502,
+    "ticketPlusSealMs": 2.4141500471159816,
+    "batchIncludingQueueStorageAndBalanceRefreshMs": 46.85405001509935,
+    "templateBytes": 15509,
+    "templateDecryptMs": 0.005899928510189056,
+    "markPerCheckedSheetMs": 0.6137499585747719,
+    "markImageDimensions": [
+      1600,
+      2400
+    ]
+  }
+}
+
+300-SHEET INTERPRETATION
+
+Off/dev median: 4.1656795 -> 4.1374140 seconds (-0.679%).
+Paid median: 4.1693461 -> 4.1414952 seconds (-0.668%).
+One warmup and five measured alternating trials per condition; four workers;
+300 copies of samples/community/UPSC-mock/scan-angles/angle-1.jpg. The baseline
+was the unchanged HEAD revision listed above. No measurable regression. CSV,
+XLSX, PDF text/raster and image comparisons all match; the exact flags are in
+the artifact above. Recording occurs at batch boundaries in the agent. The
+recorder concurrency test separately verifies that counting does not wait
+for slow hardware facts/disk work.
+
+TEST RESULTS
+
+Whole-suite final counts: 1556 collected: 1547 passed, 7 skipped, 2 expected failures, 0 failures/errors; 358.062 seconds.
+Six skips are the opt-in Worker e2e cases, all six passed in the separate enabled run.
+The remaining skip requires Windows directory-symlink privilege. The two expected
+failures are existing sample-detection limits (bracket bubbles and a phone photo).
+Focused final Python: 68 passed in 9.51 seconds.
+Worker Vitest: 452 passed across 9 files; Worker deployment/Sheets Node tests: 40 passed.
+Worker TypeScript: npm run typecheck passed.
+CRATOR_E2E_WORKER=1: 6 passed in 34.38 seconds.
+Website Node tests: 10 passed; website build passed.
+App TypeScript/Vite build passed; npm test is not present in web/package.json.
+Browser: 96 assertions, 36 screenshots, zero page errors.
+Guide: 16 chapters, 630 ids, 71 existing Guide screenshots, no problems.
+Expected build warnings: stale Browserslist data and large JavaScript chunks.
+Expected Python warnings: openpyxl drops unknown/conditional-formatting extensions
+in the existing demo output-comparison test. No test failure is waived.
+
+SCREENSHOTS
+
+C:\Users\Siddh\AppData\Local\Temp\claude\d--AI-Models-OMR-CRATOR-GENERIC-MODE-OMR\c5a55591-4a37-4fb2-b911-35d9d12f0e9a\scratchpad\codex\p4_check
+
+dark_1280x720_activation.png
+dark_1280x720_demo-privacy-settings.png
+dark_1280x720_json-viewer.png
+dark_1280x720_legal-contact.png
+dark_1280x720_legal-privacy.png
+dark_1280x720_legal-refund.png
+dark_1280x720_legal-terms.png
+dark_1280x720_privacy-settings.png
+dark_1280x720_reacceptance.png
+dark_1440x900_activation.png
+dark_1440x900_demo-privacy-settings.png
+dark_1440x900_json-viewer.png
+dark_1440x900_legal-contact.png
+dark_1440x900_legal-privacy.png
+dark_1440x900_legal-refund.png
+dark_1440x900_legal-terms.png
+dark_1440x900_privacy-settings.png
+dark_1440x900_reacceptance.png
+light_1280x720_activation.png
+light_1280x720_demo-privacy-settings.png
+light_1280x720_json-viewer.png
+light_1280x720_legal-contact.png
+light_1280x720_legal-privacy.png
+light_1280x720_legal-refund.png
+light_1280x720_legal-terms.png
+light_1280x720_privacy-settings.png
+light_1280x720_reacceptance.png
+light_1440x900_activation.png
+light_1440x900_demo-privacy-settings.png
+light_1440x900_json-viewer.png
+light_1440x900_legal-contact.png
+light_1440x900_legal-privacy.png
+light_1440x900_legal-refund.png
+light_1440x900_legal-terms.png
+light_1440x900_privacy-settings.png
+light_1440x900_reacceptance.png
+
+EXACT MAXIMAL SHARED REPORT
+
+{
+  "day": "2027-01-15",
+  "app": {
+    "version": "1.2.0",
+    "build": "source",
+    "channel": "development"
+  },
+  "computer": {
+    "os": "windows",
+    "osVersion": "11",
+    "osBuild": "26100",
+    "cpu": "TEST CPU",
+    "cores": 8,
+    "ramGb": 16,
+    "gpu": "TEST GPU",
+    "screens": [
+      {
+        "width": 1920,
+        "height": 1080
+      }
+    ],
+    "language": "en-IN",
+    "timeZone": "Asia/Kolkata",
+    "vm": false,
+    "vmVendor": ""
+  },
+  "use": {
+    "appStarts": 100000,
+    "minutesOpen": 1440,
+    "batches": {
+      "started": 100000000,
+      "finished": 100000000,
+      "failed": 100000000,
+      "cancelled": 100000000
+    },
+    "sheetsRead": 10000000,
+    "sheetsPerMinuteMedian": 100000,
+    "reviewCorrections": 100000000,
+    "evaluations": 100000,
+    "templates": {
+      "created": 100000000,
+      "edited": 100000000
+    },
+    "fieldKinds": {
+      "bubbleGroups": 100000000,
+      "codes": 100000000,
+      "boxedDigits": 100000000,
+      "handwritingBoxes": 100000000
+    },
+    "handwritingOfflineBoxes": 100000000,
+    "readWithAiBoxes": 100000000,
+    "exports": {
+      "xlsx": 100000000,
+      "csv": 100000000,
+      "pdf": 100000000,
+      "images": 100000000
+    },
+    "sheetsDesigned": 100000,
+    "sheetsPrinted": 10000000,
+    "guideChapters": [
+      "designer",
+      "drawer",
+      "evaluate",
+      "getting-started",
+      "licence",
+      "printing",
+      "privacy",
+      "process",
+      "reference",
+      "results",
+      "settings",
+      "shortcuts",
+      "templates",
+      "tools",
+      "troubleshooting",
+      "using-the-guide"
+    ]
+  },
+  "health": {
+    "errors": [
+      {
+        "code": "E_AF77B6DD76769445480B",
+        "type": "ValueError",
+        "module": "telemetry_helpers",
+        "function": "maximal_report",
+        "count": 1
+      }
+    ],
+    "crashes": [
+      {
+        "code": "E_2334CEF6A2660B27CD73",
+        "type": "RuntimeError",
+        "module": "telemetry_helpers",
+        "function": "maximal_report",
+        "count": 1
+      }
+    ],
+    "startupMs": 3600000,
+    "peakMemoryMb": 1048576,
+    "updateChecks": {
+      "ok": 100000000,
+      "failed": 100000000
+    },
+    "updateInstalls": {
+      "ok": 100000000,
+      "failed": 100000000
+    },
+    "daysOffline": 36500,
+    "licenceStateChanges": {
+      "unlicensed": 100000000,
+      "demo": 100000000,
+      "licensed": 100000000,
+      "readonly": 100000000,
+      "tampered": 100000000
+    }
+  }
+}
+
+EVERY NEW USER-FACING TEXT (app/API/admin controls; repeated labels listed once)
+
+Activation / offline activation / re-agreement:
+School or institution name
+I have read and agree to the Terms of use and the Privacy policy
+Demo keys send daily usage statistics. They contain no student data.
+Prefer a trial without them? Contact us
+Please agree to the updated Terms
+Please read the current Terms of use and Privacy policy before scanning. Your existing results stay usable.
+Agree and continue
+Use existing results
+Agreement could not be saved
+Please agree to the current Terms before scanning. Your existing results stay usable.
+Read and agree
+Read and agree to the Terms
+Please agree to the current Terms of use and Privacy policy before scanning. Your results stay usable.
+Usage statistics are required during the demo. Contact us for a trial without them.
+
+Privacy and data / pending JSON:
+Privacy and data
+Your sheets, student details, results and templates stay on this PC.
+Licence checks send your key, a random installation ID and computer identifiers to CRATOR. Activation also sends your institution and when you agree to the policies. Demo batches also send scan counts and a confirmation hash. Daily statistics contain counts and computer specifications, with no student data, file paths or template names. Update checks contact the download service. AI sends only the handwriting boxes you choose to Google, using your own key.
+Usage statistics
+Required during the demo
+Why?
+Completed days are sent once a day when online. Today is saved for tomorrow. Turning statistics off deletes pending statistics; licence checks continue.
+See exactly what CRATOR sends
+Privacy policy
+Terms of use
+Refund policy
+Exactly what CRATOR sends
+These are the exact bytes of the next statistics request. An empty list means no completed days are waiting.
+The statistics setting could not be changed. Try again.
+The pending statistics could not be opened. Try again.
+Version {version} · Effective {effective}
+
+Admin acceptance history / latest per-PC / export:
+Terms acceptances
+Terms acceptance
+PC
+Installation
+Institution
+Terms
+Privacy
+Accepted
+Received
+Not recorded
+More acceptances are available in Export.
+Terms {terms_version} · Privacy {privacy_version}
+
+The legal titles/body text and the complete new Guide chapter are reproduced below.
+The legal placeholders are highlighted, rather than replaced with invented facts.
+Existing shared buttons, form errors and Dialog close labels retain their prior wording.
+
+COMPLETE BUNDLED TEXT — web/src/guide/content/15-privacy.md
+
+---
+id: privacy
+title: Privacy and your data
+summary: What stays on your PC, what goes online, and your statistics choice.
+order: 15
+icon: BookOpen
+---
+
+Your sheets, student details, results and templates stay on your PC. Usage statistics never include names, answers,
+marks, images, file paths, template names or your Windows user name.
+
+## What goes online {#privacy-online}
+
+- Licence checks send your key, a random installation ID, computer identifiers, app and OS versions, and whether the PC is a virtual machine.
+- Activation also sends the school or institution name you type, the Terms and Privacy policy versions, and the time you agree.
+- Demo batches send their scan count and a confirmation hash. They do not send sheets or answers.
+- Daily usage statistics contain feature counts, computer specifications and error codes made from code locations. Error messages stay on the PC.
+- Update checks contact the download service to check for available versions.
+- AI sends only the handwriting boxes you choose to Google using your own key. Use a billing-enabled key and follow your school's rules for student data. Offline handwriting stays on the PC.
+
+## Your statistics choice {#privacy-choice}
+
+In [Privacy and data](app:settings?section=privacy), paid users can turn **Usage statistics** off. This stops recording,
+deletes pending statistics and leaves licence checks running. During the demo, statistics are required so we can understand
+how the trial is used and improve CRATOR. Prefer a short trial without them? Open **Contact us** from the activation screen.
+
+Completed days are sent once a day when online, up to 31 days at a time. Today is saved for tomorrow.
+Failed requests retry the next day. Days older than 40 days are deleted.
+
+## See the report and policies {#privacy-report}
+
+Choose **See exactly what CRATOR sends** to view the exact statistics request as formatted JSON. An empty reports list
+means no completed days are waiting. The Privacy policy, Terms of use and Refund policy open inside the app.
+Highlighted placeholders are business details that still need to be filled in before launch.
+
+When the Terms require a new agreement, CRATOR asks again before scanning. Your existing results stay usable.
+
+COMPLETE BUNDLED TEXT — legal/privacy.md
+
+---
+title: Privacy policy
+version: 2026-10-2
+effective: 2026-10-09
+review: lawyer-pending
+---
+
+## Who we are
+
+CRATOR is supplied by {{BUSINESS_NAME}}, owned by {{OWNER_NAME}}, at {{POSTAL_ADDRESS}}. Our website is {{WEBSITE_DOMAIN}}. Contact {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. This draft notice covers the planned licensed CRATOR release, its licensing service and this website. App licensing, daily statistics and acceptance recording must be completed and checked before that release is published. It also explains the separate, optional connection to Google.
+
+## Your sheets and results stay with you
+
+Scanned sheets, student names, answers, marks, results and templates stay on the customer's PC during normal sheet processing. **These features do not upload their contents to CRATOR's servers.** Reading bubbles, offline handwriting, review, evaluation and creating reports take place locally. The current app does not upload local logs or run records. The planned statistics collector will use separate counters rather than read those files.
+
+When you choose Google's AI reader, images cut from the selected handwriting areas go directly from your PC to Google using your own API key, the credential Google uses to authorise requests. The separate contact-reading command also sends the template's contact area to Google. These images may contain student information, including names or phone numbers. They do not pass through CRATOR's servers. Exporting or sharing results yourself is also your decision. A folder you place in a cloud-synchronised location is subject to that provider's rules.
+
+## What leaves the PC, when and why
+
+| Connection | Information sent | When and purpose |
+| --- | --- | --- |
+| Online activation and renewal | Licence or demo key; random installation ID; hashed PC parts; app version, build and platform; operating-system name, version and build; whether it is a virtual machine and its vendor. A move request also includes the move choice. | At activation, and background renewal when online, at most once a day. Identifies the licensed PC, applies allowed-PC and demo limits, and issues fresh signed permission. Ordinary paid permission lasts up to 30 days. |
+| Deactivation / licence move | Key, installation ID and hashed PC parts. | When you release a PC from your licence. Counts self-service moves for planned changes only. Reinstalling Windows or CRATOR on the same PC uses no move. A fault-related support move is free and uses no self-service move. |
+| Demo batch permission | Key, installation ID, hashed PC parts, a random batch ID and requested sheet count. | Before every demo batch. Reserves the scans allowed for that batch. |
+| Demo completion receipt | Key, installation ID, hashed PC parts, batch-permission and batch IDs, sheets actually read, and a combined image hash. | After every demo batch, including stopped or failed ones; queued if disconnected. Unused scans are returned automatically when CRATOR next connects. The planned app checks this signed receipt before demo evaluation. A hash is a code calculated from image files, **not an image or its answers**. Individual image hashes stay in the local run record; the server receives the combined digest. |
+| Usage statistics | Only a random installation ID identifies the report, with the daily groups listed below and no student data. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from renewal; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Compulsory for demos, with notice before activation. Paid customers may turn this off. |
+| Update checks and downloads | Requests for release information and, if you choose to update, covered release files. The host sees your IP address and request headers, including the app version. | When checking for updates. CRATOR never downloads or installs an uncovered paid version by itself and first explains what it needs. Covered versions stay available to download. Currently GitHub and its release-download hosts are used. This is separate from usage statistics. IT staff can disable the current updater through its startup configuration; a school-lab setting is planned. |
+| Optional Google AI reading | Images cut from selected handwriting areas, their field names, reading hints and instructions, and the expected answer format. The contact-reading command sends its configured contact area and instructions. Your own Google API key authorises the request. | When you run the AI reader, including a template test or batch using areas already set to AI, or use Read with AI. Check the saved reader choice before starting. Offline handwriting needs neither Google nor a key. |
+| Website demo request | Your name, school, email, phone, optional approximate student count, message, and the hidden anti-spam field. | When you submit the form. Lets us assess the request and contact you about a demo. No key is issued automatically. |
+| Website offline activation | Paid key, installation ID, hashed PC parts, app version/build/platform and an activation request code. | After you press the activation button. Issues a signed licence file for the original PC, normally for 365 days, never beyond the licence end. |
+
+The licence key itself is sent over an encrypted HTTPS connection. The planned app first converts the computer's built-in identity code, system-disk identifier, Windows installation identifier where available, and motherboard identifier into hashes. Raw serial numbers are not part of its intended requests. An installation ID is a random code for this copy of CRATOR. These codes can be linked to a customer's licence, so they are not anonymous. The app's collection and transmission must be checked before release.
+
+The planned launch app will record the Terms version, acceptance time, installation ID and institution name at activation. This record will show which agreement was accepted. This recording is not available in the current app or licensing API.
+
+## Daily usage statistics
+
+**Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. The statistics contain **no student data**. They use only a **random installation ID**, not a licence key or hardware identifier. The server can link that ID to your licence, so it is not anonymous. If your school does not want these statistics, [contact us](/contact/) at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}} to ask for a short trial without the demo. A lawyer must review whether compulsory demo statistics allow valid consent before launch.
+
+The server accepts only the listed report fields. The planned app will fill them with counts and technical labels, without sheet content. The groups are:
+
+| Group | Fields in plain words |
+| --- | --- |
+| Report day and app | Calendar day; app version, build identifier and release type (stable, preview or development). Only the random installation ID identifies the report. The server records which licence it belongs to. |
+| Computer | Operating-system name, version and build; processor model and core count; rounded memory in GB; graphics processor name; each screen's width and height (screen count follows from this list); language; time zone; whether it is a virtual machine and its vendor. A virtual machine is a software-based computer running inside another computer. |
+| Time and batches | App starts; minutes open; batches started, finished, failed and cancelled; sheets read; median sheets per minute. |
+| Review and evaluation | Number of review corrections and evaluations. No correction values, scores or answers. |
+| Templates and field kinds | Templates created and edited; counts of bubble groups, codes, boxed digits and handwriting boxes used. No template name or contents. |
+| Handwriting | Boxes read offline and boxes read with AI, as counts only. No crop or recognised text appears in the report. |
+| Output and design | Export counts for Excel, CSV, PDF and images; sheets designed and sheets printed. |
+| Guide | IDs of Guide chapters opened. No search terms. |
+| Errors and crashes | Error code, exception type, module, function and count. No exception messages, tracebacks, file names or paths. |
+| Health and updates | Start-up time in milliseconds; peak memory in MB; successful and failed update checks and installs; days offline. |
+| Licence changes | Counts of transitions to unlicensed, demo, licensed, read-only and changed/damaged-copy states. |
+
+The server rejects unknown report fields and checks the length and format of text. These checks cannot recognise all personal information inside an allowed field. The planned app must supply only the stated technical information; that collection is still awaiting implementation and review. The current app does not upload logs or crash reports.
+
+## What we never request through CRATOR
+
+The planned app will exclude scanned images, student names, phone numbers written on sheets, recognised handwriting, answers, marks, result rows, raw hardware serials, file or folder paths, template names or contents, PC names and Windows user names from licensing requests and usage reports. This exclusion must be checked in the app before release. Optional Google reading sends the selected image areas and reading details to Google directly, as described above.
+
+Please do not put student information, keys or API credentials in a demo-request message or support email. Our forms are for adults representing institutions. We do not ask for sample student sheets or remote access under this notice. If you voluntarily send personal data in correspondence, tell the grievance officer so we can restrict access and arrange deletion. That is outside the app's normal data flow; a future support service involving student data would need a separate agreement and notice.
+
+## Website traffic, cookies and browser storage
+
+This website sets no cookies, uses no advertising or analytics trackers, and loads no third-party scripts or fonts. The two forms use JavaScript. Our form code keeps details only in memory while the page is open and does not save them in browser storage. It asks the browser not to save form entries. Your browser or password manager may still retain information under your own settings. The browser may cache public website files and retain ordinary history or downloads.
+
+Cloudflare receives IP addresses and request information to deliver and secure the website and API. Our licensing service uses the connecting IP address briefly to limit abuse, then stores a hash made with a private secret. It does not add the raw IP address to its abuse counters or usage reports. The hash may still identify repeated requests. Cloudflare and GitHub may process network data under their own policies; we cannot promise that hosting providers never see or retain IP addresses.
+
+The offline link carries activation data in the URL fragment, which is not sent in the initial page request. The page removes it from the visible address/history entry after reading, shows only the key's last five characters, and sends the activation data only after your button press. The original link or QR code is sensitive: do not share it publicly. The downloaded CRATOR.licence contains the signed permission and belongs on the intended PC.
+
+## Purposes, legal grounds and our roles in India
+
+The school or institution decides why and how student data is used on its own PC. It is the **Data Fiduciary**, meaning the organisation responsible for those decisions, for that student data under the Digital Personal Data Protection Act, 2023, when the relevant provisions apply. Supplying locally running software does not give us that student data: CRATOR does not process it on its servers. The institution must arrange its lawful basis, parent notices and consent where required, appropriate access, retention and backups.
+
+For customer contacts, licence records, form submissions and linked technical information, {{BUSINESS_NAME}} determines the purposes and is the Data Fiduciary, responsible for deciding how that information is used, when those provisions apply. Cloudflare is the planned provider of our hosting and database services. An administrative copy in Google Sheets, if enabled, will hold licence, customer and usage exports with restricted staff access. The export excludes stored licence keys and template-protection keys. Staff must keep student information and keys out of its notes and enquiry messages. Disclosures to authorities take place only where legally required. We do not sell this information or use it for targeted advertising.
+
+The DPDP Act and Rules 2025 have phased commencement. The principal customer-facing processing duties are scheduled about **May 2027**, following the November 2025 notifications; we will check the applicable commencement notifications before launch and update this notice if needed. Until then, the Information Technology Act, 2000 and the Information Technology (Reasonable Security Practices and Procedures and Sensitive Personal Data or Information) Rules, 2011 apply where relevant. We do not claim that ordinary contact details are automatically sensitive personal data under those Rules.
+
+| Purpose | Ground and choice |
+| --- | --- |
+| Respond to a demo/support request | Information you voluntarily provide for that request; consent where required and, once applicable, a use allowed under DPDP section 7(a) only where its conditions are met. No unrelated marketing. |
+| Activate, renew and administer a licence | Necessary information disclosed before activation; specific informed consent where required, or an applicable statutory permitted use. Having a contract is **not** a standalone DPDP legal basis. Refusal may prevent activation because we cannot allocate a licensed PC. |
+| Daily usage statistics | The demo's activation screen will state that statistics are compulsory before activation. Paid customers have a separate off switch. If your school does not want demo statistics, contact us to ask for a short trial without the demo. A lawyer must check whether requiring these statistics for a demo allows valid consent under DPDP. |
+| Record acceptance, address complaints, prevent abuse | Limited records needed for the stated service/security purposes, using consent or a specific permitted use as applicable. Legal obligations and claims may require some records to be kept. |
+
+We will provide the required separate, clear notice and consent controls as the DPDP duties take effect. This policy does not itself turn browsing, silence or a pre-ticked box into consent. We do not rely on a general European-style “legitimate interests” basis under DPDP.
+
+## Children
+
+Normal sheet processing does not send children's sheet data to CRATOR's servers. The planned statistics collector must preserve that boundary before release. The demo-request form is for school staff and adult representatives. Do not send a child's contact details or work through it. The institution remains responsible for applicable children's-data duties, including verifiable parental consent where required. Before optional AI is used on a child's handwriting, the institution must decide whether that transfer is lawful and permitted by Google's terms. If a child's data is sent to us in correspondence, contact {{GRIEVANCE_EMAIL}} for removal.
+
+## Optional Google AI: a separate decision
+
+We recommend a **billing-enabled paid Google API key** for any handwriting that contains student data. Google's unpaid services may use submitted content to develop products and permit human review; their terms instruct users not to submit personal, confidential or sensitive information to unpaid services. A paid key is not a promise of zero retention: Google still processes data for service security and legal purposes and may process it outside India. Review [Google's Gemini API terms](https://ai.google.dev/gemini-api/terms) and the applicable data-processing terms before choosing the feature.
+
+You control the key and pay Google directly. CRATOR's licensing servers do not receive your Google key or crops. Staff must review AI output before using it. Leave the AI reader unused to keep handwriting reading local.
+
+## Storage, international transfers and retention
+
+The website and licensing service are built for Cloudflare hosting and database services; deployment is still pending. Cloudflare's distributed infrastructure may process data outside India. We do not promise an India-only database location. A restricted administrative copy in Google Sheets, if enabled, is also subject to Google's international processing. Google AI and GitHub update traffic are separate external connections. We will respect applicable Indian transfer restrictions as they take effect and use appropriate provider contracts and access controls.
+
+| Record | Retention and reason |
+| --- | --- |
+| Daily usage reports | About 400 days; daily cleanup removes older reports. Covers year-on-year product reliability comparisons. |
+| Rate-limit records | Expire two days after their latest use and are removed by daily cleanup; actual removal can follow on the next daily run. Limits spam and activation abuse. |
+| Unfinished demo tickets | About 37 days before daily cleanup. Completed seals and relevant licence events follow the licence-record period. |
+| Licence, PC, acceptance and customer records | **Proposed operational period:** the life of the licence plus three years after expiry or closure, for support, moves and ordinary contract disputes. A perpetual licence has no automatic end; request closure when no longer needed. Keep only required records if a dispute or statutory obligation needs longer. |
+| Demo enquiries and support correspondence | **Proposed operational period:** up to 12 months after the last contact if no licence is taken; licence-related correspondence follows the licence period. |
+| Future sales invoices / tax records | Retain for the applicable statutory accounting/tax period once sales begin, which may be longer than three years. This site currently has no checkout and collects no card or UPI credentials. |
+
+The proposed customer/enquiry periods require an owner-operated deletion process before sale; they are not automatic database expiry today. We will explain any lawful retention exception when responding to an erasure request. The hosting provider controls its backup and operating-record deletion schedules; this draft does not promise an unverified backup deletion time. Local files on your PC follow your own retention choices.
+
+When the relevant DPDP duties start, Rules 6 and 8 include one-year retention duties for security/processing records. We must check how those duties apply to the two-day abuse-counter cleanup before they start, and publish any changed period. The two-day period above describes the current rate-limit database, not a promise to override future law.
+
+## Security
+
+Production connections use HTTPS. The server digitally signs licence permissions to let the app detect changes or forgery. Signature checking and hashing of PC identifiers in the launch app are still pending. The server looks up keys using a hash made with a private secret and encrypts recoverable key copies. Abuse counters also use hashes made with that secret. In production, the administrative service requires Cloudflare Access sign-in and checks proof of that sign-in; deployment and access settings must be checked before launch. Reports have a fixed list of fields, size limits and format checks.
+
+We limit disclosures and access to the stated purposes and keep records of administrative actions. No security measure guarantees complete protection. Protect the PC account, USB licence files, backups, keys and exported reports. This is not a claim that all local result files are encrypted. When legally required, we will notify affected people and the relevant authority of a personal-data breach. Once the relevant DPDP duty applies, we must notify the Data Protection Board without delay and submit a detailed report within 72 hours, unless a lawful extension applies.
+
+## Your choices and rights
+
+In the planned launch app, paid users can turn **usage statistics off in Settings → Privacy and data**. This does not turn off activation, renewal, licence moves, demo accounting or update checks. Demo statistics are compulsory, with notice before activation; [ask us for a short trial without the demo](/contact/) if your school does not want them. The planned launch app's “See exactly what CRATOR sends” viewer will show the queued daily report. Do not confuse statistics with optional AI: choose the offline reader separately.
+
+Write to {{GRIEVANCE_EMAIL}} to ask what customer/licensing information we hold, correct it, request deletion, withdraw consent or raise a complaint. Include your institution and a contact address; use only the last five key characters initially. We will verify your authority with proportionate information, not student scans. If withdrawing required licensing consent makes the service impossible, we will explain the consequence and any remaining lawful retention. Local student data must be requested from the school; we cannot retrieve it from your PC.
+
+Once the relevant DPDP provisions apply, sections 11–14 let you ask about the information held about you, correct or delete it, raise a complaint, and nominate someone to exercise your rights if you die or become unable to act. You may complain to the Data Protection Board after using the required grievance route. These are statutory rights when in force; we accept correction and deletion requests now under applicable law and this notice. We will explain any refusal and your available remedy.
+
+## Grievance officer and response times
+
+| Contact | Detail |
+| --- | --- |
+| Officer | {{GRIEVANCE_OFFICER_NAME}} |
+| Email | {{GRIEVANCE_EMAIL}} |
+| Phone / WhatsApp | {{PHONE_WHATSAPP}} |
+| Postal address | {{POSTAL_ADDRESS}} |
+
+The SPDI Rules 2011, rule 5(9), require grievances to be addressed within **one month** of receipt. We acknowledge complaints within **48 hours** and resolve them within **one month**; the acknowledgement and resolution timings also meet the Consumer Protection (E-Commerce) Rules 2020 when applicable. These are calendar periods, not working-day extensions. The DPDP Rules require a published grievance period no longer than 90 days once applicable; our stated one-month period is shorter. Ordinary support replies are targeted within one to two working days during {{SUPPORT_HOURS}}.
+
+## Changes and contact
+
+We publish the version and effective date with this notice. Material new processing will receive a clear notice and fresh consent where required before it begins. We will not silently expand statistics to include sheet content. For questions use {{SUPPORT_EMAIL}}; for rights or complaints use {{GRIEVANCE_EMAIL}}. Our postal address is {{POSTAL_ADDRESS}}.
+
+COMPLETE BUNDLED TEXT — legal/terms.md
+
+---
+title: Terms of use and software licence
+version: 2026-10-2
+acceptance: 2026-10-2
+effective: 2026-10-09
+review: lawyer-pending
+---
+
+## 1. Parties and acceptance
+
+This agreement is between {{BUSINESS_NAME}}, owned by {{OWNER_NAME}} at {{POSTAL_ADDRESS}}, and the institution or individual accepting it. If you act for a school, you confirm you have authority to accept for it. Read the terms before agreeing. The planned launch app will record the Terms version, time, installation ID and institution name at activation, linked to the key. This recording is still awaiting implementation. Material changes require a fresh acceptance. Website browsing alone is not acceptance of this software licence.
+
+## 2. Words used here
+
+“PC” means a physical computer or one virtual machine, a software-based computer running inside another computer. “Key” means your CRATOR activation key. “Signed permission” is the small licence record the app verifies. “Updates-until” is the date shown in your licence that decides eligibility for paid releases. “Read-only” prevents new batch reading while retaining access to local results, review, design and permitted evaluation.
+
+## 3. Licence per PC
+
+We grant a non-exclusive licence to run CRATOR for your institution's internal work on the number of PCs stated in your order and signed permission, normally **one PC**. Each virtual machine counts as one PC. This is permission to use software, not a transfer of its copyright. The order specifies whether the licence is for a term or has no fixed end. An updates expiry is separate from a licence expiry.
+
+## 4. Activation, renewal and moving
+
+Activation sends the key, locally hashed PC parts, random installation ID, app/OS version and whether it is a virtual machine as explained in the [Privacy policy](/privacy/). A paid online licence normally refreshes silently while connected, with up to 30 days of permission between successful renewals. Startup does not wait for the network. A temporary failed renewal does not invalidate permission that is still valid. A running batch finishes.
+
+Reinstalling Windows or CRATOR on the **same PC never uses a move**. CRATOR recognises the same PC. For planned changes, you can deactivate the old PC and activate the replacement. The default allowance is **two self-service moves in a rolling year**, unless your licence states otherwise. A self-service deactivation for a planned change uses that allowance.
+
+If a PC breaks down or is replaced because of a fault, support moves the licence **free of charge within two working days of the school's request**. We need only a simple confirmation, such as the school name and the key's last five characters. This does not use a self-service move. Contact us at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Moving does not copy your results or templates; back them up yourself.
+
+## 5. The demo
+
+**Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. Statistics contain no student data and use only a random installation ID, not a licence key or hardware identifier. If your school does not want these statistics, [contact us](/contact/) to ask for a short trial without the demo.
+
+The demo ends at **10,000 scans or seven days from activation, whichever comes first**. A demo on a virtual machine has **1,000 scans** and the same seven days. Normally one demo is allowed per PC unless we approve another. A demo is for assessing suitability, not a guaranteed production service.
+
+Internet is needed for activation and the beginning of each demo batch, when scans are reserved. CRATOR reports the scans actually used after **every demo batch, including stopped or failed batches**. If disconnected, it queues the report. **Unused scans are returned automatically when CRATOR next connects.** If a server outage or a CRATOR bug costs your school demo scans, support restores them on request at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Review, design and evaluation of demo batches with an accepted completion receipt can work offline. Demo evaluation does not accept invented response files.
+
+The demo adds a small **CRATOR DEMO** mark to checked-sheet images and evaluation PDF pages, and to Excel headers/footers and document properties. It does not mark blank designer sheets, CSV, Access files, zone crops or data cells. Demo templates are protected and bound to that PC; protected template export is unavailable. On paid activation, those local templates are converted to normal files with a backup.
+
+## 6. PCs without internet
+
+Paid keys with offline rights can obtain a signed **CRATOR.licence** through our activation page on another device. Copy it by USB and load it in the intended CRATOR PC. It normally lasts **one year (365 days)**, capped by any earlier licence end, and needs a new file to continue after expiry. That PC needs no network renewal during the file's validity. Demos do not have this option. An offline file cannot be immediately refreshed or revoked on a disconnected PC; contact us about a move or cancellation.
+
+## 7. Restrictions and lawful exceptions
+
+Each restriction below preserves applicable legal permissions, including Copyright Act 1957 section 52(1)(aa)–(ad). Nothing here removes lawful backup, necessary use/adaptation, interoperability, observation/testing/study or qualifying non-commercial personal-use rights.
+
+- except where the law expressly permits, do not copy or distribute CRATOR beyond your licensed installation and authorised backups.
+- except where the law expressly permits, do not modify CRATOR or make derivative versions without a separate written source/modification licence.
+- except where the law expressly permits, do not reverse engineer, decompile or disassemble CRATOR.
+- except where the law expressly permits, do not bypass activation, allowed-PC limits, demo accounting, integrity checks or signed permissions.
+- except where the law expressly permits, do not rent, sublicense, resell or share your key with another institution.
+- except where the law expressly permits, do not remove copyright, licence or demo notices.
+
+## 8. Source access and ownership
+
+Source access or paid modification rights exist only if separately agreed in writing. CRATOR's own code, branding and documentation remain their owners' property. Your scans, templates and results remain yours or their lawful owners'. Feedback may be used to improve CRATOR; sending it does not assign your student records or confidential materials to us.
+
+## 9. Open-source components
+
+CRATOR contains software, models and fonts with their own licences, including MIT, BSD, Apache, PSF and MPL where applicable. See the release's third-party licence notices, supplied in **THIRD_PARTY_NOTICES**. Each component's own licence prevails for that component, including rights this agreement cannot restrict. Such notices do not grant rights in CRATOR's proprietary code. The exact component inventory must match the delivered build.
+
+## 10. Your data and responsibilities
+
+Normal sheet reading, review, evaluation and report creation process sheets, answers, names, marks, results and templates on your PC. These contents are not sent to CRATOR's servers. Optional Google transfers are described in section 11. You control scanning, access, backups, retention and sharing. The institution is the Data Fiduciary, meaning the organisation responsible for deciding how student information is used, when the DPDP provisions apply and must have the lawful permissions, notices and parental consent required by applicable law. Secure your PC and review exported data before sharing. Contact support without student sheets or personal-data attachments.
+
+## 11. Optional AI handwriting
+
+Offline handwriting runs locally. Google's AI reader is optional; choose it only after approving the transfer. It sends images cut from selected handwriting areas, their field names, reading hints and instructions, and the expected answer format directly to Google under **your own key**. A batch or template test can reuse areas already set to AI, so check the saved reader choice before starting. The separate contact-reading command also sends the template's contact area to Google. You are responsible for Google's charges, terms, lawful data transfer and appropriate consent. We recommend a **billing-enabled paid key** for student information. Google's unpaid-service terms prohibit submitting personal, sensitive or confidential information and may allow training use and human review. Even paid services have security/legal retention and international processing. Read [Google's terms](https://ai.google.dev/gemini-api/terms), including adult-use and service restrictions. CRATOR's servers do not receive the key or crops.
+
+## 12. Licensing data and statistics
+
+The [Privacy policy](/privacy/) lists activation data, demo scan counts and combined image hashes and every daily statistics group. Paid users may switch statistics off; required licence checks remain. Demo statistics are compulsory, as explained before activation. They contain no student data and use only a random installation ID, not a licence key or hardware identifier. The server can link that ID to your licence; it is not anonymous. You can [ask for a short trial without the demo](/contact/) instead. Neither reporting nor licensing uploads student records. You may inspect the queued report in the planned launch app's Privacy and data settings. A lawyer must review the compulsory demo-statistics condition before launch.
+
+## 13. Price, delivery, cancellation and refunds
+
+Prices and taxes are those agreed before you pay; no price is set by this draft. This site currently requests enquiries and demos and has no checkout. When sales begin, delivery means your school **actually receives the key** by email, WhatsApp or another agreed channel. Activation is a later step. The **{{REFUND_DAYS}}-calendar-day refund window starts on that receipt date**. A bounced or undelivered key does not start it. See the [Refund and cancellation policy](/refund/) for delivery failure and your statutory rights. There is no physical shipping. No automatic recurring charge exists unless separately and expressly agreed.
+
+## 14. Updates and support
+
+The default paid licence includes one year of update entitlement; your order and displayed **updates-until** date control. Releases marked **free** do not need paid update coverage. A release marked **paid** requires an updates-until date on or after its release date. Demo users are eligible for releases while their demo rights remain valid. Expired update coverage does not end an otherwise valid licence to your covered version.
+
+**CRATOR never downloads or installs a paid version your licence does not cover by itself.** It first explains what the update needs. Versions your licence covers stay available to download. Only if someone installs an uncovered paid version manually does that version stop reading new sheets. It tells you how to return to a covered version. **Your licence itself stays valid.**
+
+The current updater compares the downloaded file with a SHA-256 hash supplied by GitHub, a code used to detect a changed or incomplete file. Signed release information and a school-lab update setting are planned for the launch release and are still awaiting implementation. IT staff can currently disable the updater through its startup configuration. Support is available at {{SUPPORT_EMAIL}} and {{PHONE_WHATSAPP}}, during {{SUPPORT_HOURS}}. Our target first reply is one to two working days, not a guaranteed repair time. We will state any separately purchased support terms before sale.
+
+## 15. Review before publishing results
+
+OMR, offline handwriting and AI reading can be wrong. Scan quality, sheet design, marks, handwriting and answer-key setup affect results. **You must review flags, check the answer key and marking rules, verify important handwriting/IDs, and approve the results before publishing or making decisions about pupils.** A sheet without a flag is not guaranteed correct. Keep originals and an appropriate manual review process. CRATOR supports staff judgement; it does not decide a student's outcome for you.
+
+## 16. Warranty and fair limits of liability
+
+We will use reasonable care in supplying CRATOR and addressing confirmed defects. We do not promise perfect recognition, uninterrupted internet services or compatibility with every sheet or PC. Try the demo with representative lawful samples before purchase. These statements do not exclude statutory quality guarantees or remedies that cannot lawfully be excluded.
+
+To the extent permitted by law, neither party is liable for indirect losses or resulting losses that could not reasonably have been predicted. For ordinary contract claims, our proposed total compensation limit is **the greater of the fees paid for the affected licence in the previous 12 months or its original price**. The original-price minimum protects an older perpetual licence from a zero limit. A failure by the school to review results counts only to the extent it caused the loss. Exam-related losses are not all excluded.
+
+The exclusions and cap do not apply to fraud, deliberate misconduct, gross negligence, death/personal injury caused by negligence, breaches for which the law does not allow a compensation limit, or consumer remedies that the law does not allow us to exclude. A court may decline an unfair standard term. These clauses require a lawyer's review before sale.
+
+## 17. Third-party claims
+
+Each party remains responsible for its own unlawful acts. If your unauthorised use of data or software causes a third-party claim, tell us promptly and cooperate reasonably. You do not automatically owe us unlimited compensation for third-party claims. Any allocation of defence costs must be proportionate to fault, permit participation in the defence and preserve mandatory law.
+
+## 18. Suspension and termination
+
+You may stop using CRATOR at any time. **Immediate suspension is allowed only for a key used on more PCs than it allows, fraud or payment reversal, or attacks on CRATOR's servers.** We tell the school the reason and review the case **within two working days of suspension**. If we were wrong, we restore the key **at once**, including after a mistaken PC or clock diagnosis. For any other material breach, we give notice and **15 days to remedy it before suspension or termination**.
+
+Licence expiry, a paused/revoked key, an incorrect clock, PC mismatch or damaged program files can prevent new reading. A mistaken PC or clock block gets the same two-working-day review and immediate restoration. CRATOR does not delete or lock your student files because a licence check fails. Valid local results remain on your PC. Demo evaluation still requires its valid completed-batch receipt.
+
+After termination, stop using rights that have ended. Refunds, obligations already owed and necessary dispute/privacy clauses survive to the extent appropriate. A refund cancels the paid key; disconnected offline permission can persist until expiry, but the contractual right to use it ends with cancellation.
+
+## 19. Lawful use, changes and exceptional events
+
+Use CRATOR lawfully, including applicable export and sanctions rules. We will give reasonable notice of material Terms changes and obtain fresh acceptance for continued newly affected rights. A change will not remove rights you have already paid for or remedies provided by law. Events beyond either party's reasonable control excuse delay only for as long as they prevent performance; they do not remove refund rights for undelivered service.
+
+## 20. Governing law and courts
+
+Indian law governs. Courts at **{{COURT_CITY}}** hear disputes only where they have lawful jurisdiction. Mandatory jurisdiction rules and your right to use consumer dispute bodies still apply. You may complain to an appropriate regulator or consumer body. No arbitrator is appointed unilaterally by these terms.
+
+## 21. Notices, complaints and the whole agreement
+
+Send notices to {{SUPPORT_EMAIL}} or {{POSTAL_ADDRESS}}. We use your agreed contact address for licence notices. The grievance officer is {{GRIEVANCE_OFFICER_NAME}} at {{GRIEVANCE_EMAIL}} and {{PHONE_WHATSAPP}}. Complaints are acknowledged within 48 hours and addressed within one month. See [Contact](/contact/).
+
+These terms, your agreed order and the linked refund policy form the software agreement; a specifically agreed order term prevails on that subject. The Privacy policy explains processing and does not waive privacy rights. If one term is invalid, the rest applies where it can fairly stand. Neither party may transfer this agreement in a way that harms the other's rights without the other's consent. The exception is a lawful business transfer that preserves the obligations and gives the other party notice. Failure to enforce a term once is not a permanent waiver.
+
+COMPLETE BUNDLED TEXT — legal/refund.md
+
+---
+title: Refund and cancellation policy
+version: 2026-10-2
+effective: 2026-10-09
+review: lawyer-pending
+---
+
+## Before you buy
+
+CRATOR is supplied by {{BUSINESS_NAME}}, owned by {{OWNER_NAME}}, at {{POSTAL_ADDRESS}}. Try the demo and check suitability before ordering. Prices are agreed with us; this website currently has no checkout. This policy applies to direct CRATOR licence sales when they begin, including sales through a payment gateway. It does not promise that Razorpay checkout is already available.
+
+## Electronic delivery
+
+A key counts as **delivered only when your school actually receives it** by email, WhatsApp or another agreed channel. Activation is a later step. A payment acknowledgement without the key is not delivery. **A bounced or undelivered key does not start the refund window.** We retain the delivery record; if the key does not arrive or you cannot retrieve it, contact us to resend it. There is no physical product or shipping charge.
+
+Delivery timing will be stated before payment. We will not call a key “instant delivery” unless the delivery system actually supports it. If we miss the agreed delivery time, you may request delivery or cancellation and a full refund of the undelivered licence.
+
+## The refund window
+
+Request cancellation and a refund within **{{REFUND_DAYS}} calendar days from the date your school actually receives the key** if CRATOR is unsuitable or does not work on your PC. Include the purchase reference, key receipt date, institution name and a short explanation at {{SUPPORT_EMAIL}}. Initially give only the last five key characters. Never send student sheets, card information, passwords or a Google key.
+
+We may offer troubleshooting, but you do not have to accept extended troubleshooting in place of a qualifying timely refund. For a qualifying cancellation we refund the licence amount paid, including tax charged on that sale as applicable. Duplicate charges and undelivered keys are refundable independently of this suitability window.
+
+## After the window
+
+Ordinary change-of-mind requests more than {{REFUND_DAYS}} calendar days after your school actually receives the key may be declined. Defective, materially misdescribed or undelivered products and mandatory consumer remedies are assessed under applicable law even after the window. Receiving the key does not waive these rights. We explain the decision and you may use the grievance route below.
+
+## What cancellation does
+
+An approved refund cancels and revokes the paid key. Stop using the cancelled paid licence and remove the licence file from PCs where it was loaded. A disconnected offline PC may not receive revocation before the file expires; that delay does not continue the contractual right to use a refunded licence. Your scanned sheets and results remain yours on your PC and are not deleted by the licensing service.
+
+There are no automatic renewals or recurring charges on this site. A future subscription must show cancellation terms and obtain express consent before billing. Cancel a pending order by contacting support before key delivery; an undelivered cancelled order is refunded in full.
+
+## Refund timing and method
+
+We acknowledge requests within **48 hours**, aim to decide straightforward requests within **seven calendar days**, and initiate approved refunds within **seven working days** of approval. Refunds go to the original payment method wherever possible. A gateway or bank may need additional processing time; we will provide the reference and an estimated credit time rather than promise an unverified bank deadline. If the original route is unavailable, we agree another lawful route with the payer. We do not impose a cancellation fee or retain gateway charges for a qualifying refund.
+
+## Complaints and contact
+
+Support: {{SUPPORT_EMAIL}} / {{PHONE_WHATSAPP}}, during {{SUPPORT_HOURS}}. Grievance officer: {{GRIEVANCE_OFFICER_NAME}}, {{GRIEVANCE_EMAIL}}, at {{POSTAL_ADDRESS}}. Complaints are acknowledged within 48 hours and resolved within one month. Your complaint and consumer rights provided by law are unaffected.
+
+COMPLETE BUNDLED TEXT — legal/contact.md
+
+---
+title: Contact and support
+version: 2026-10-2
+effective: 2026-10-09
+review: lawyer-pending
+---
+
+## Talk to us
+
+| Detail | Contact |
+| --- | --- |
+| Business / trade name | {{BUSINESS_NAME}} |
+| Owner | {{OWNER_NAME}} |
+| Postal address | {{POSTAL_ADDRESS}} |
+| Support and orders | {{SUPPORT_EMAIL}} |
+| Phone / WhatsApp | {{PHONE_WHATSAPP}} |
+| Website | {{WEBSITE_DOMAIN}} |
+| Support hours, including time zone | {{SUPPORT_HOURS}} |
+
+For a demo, use the [demo request form](/demo/). For prices, email or call us. For licence help, send your institution, app version, the last five key characters and a short description. Do not send student sheets, results, passwords or Google API keys.
+
+Demo usage statistics are compulsory, with notice on the activation screen before activation. They contain no student data and use only a random installation ID. If your school does not want them, email {{SUPPORT_EMAIL}} or call / WhatsApp {{PHONE_WHATSAPP}} to ask for a short trial without the demo.
+
+Our target first support reply is **one to two working days** during the stated hours. This is not a guaranteed repair deadline. Complaints use the deadlines measured in calendar time below and do not wait for a support-hours window to start.
+
+## Licence and demo help
+
+Reinstalling Windows or CRATOR on the **same PC never uses a move**; CRATOR recognises the same PC. The default **two self-service moves in a rolling year** are for planned PC changes, unless your licence states otherwise. If a PC breaks down or is replaced because of a fault, support moves the licence **free within two working days of the school's request**, after a simple confirmation such as the school name and key's last five characters. This does not use a self-service move.
+
+CRATOR reports back after every demo batch, including stopped or failed ones. Unused scans return automatically when CRATOR next connects. If a CRATOR server outage or bug costs your school demo scans, ask support to restore them.
+
+Immediate suspension is allowed only for a key used on more PCs than it allows, fraud or payment reversal, or attacks on CRATOR's servers. We tell the school why and review the case **within two working days of suspension**. If we were wrong, including a mistaken PC or clock diagnosis, we restore the key **at once**. Other material breaches get notice and **15 days to remedy them before suspension or termination**. These move and suspension deadlines apply separately from the ordinary support reply target.
+
+CRATOR never downloads or installs an uncovered paid version by itself; it first explains what the update needs. Covered versions stay available to download. Only a manually installed uncovered version stops reading new sheets and tells you how to return to a covered version. Your licence stays valid.
+
+If your key has not arrived, ask us to resend it. The **{{REFUND_DAYS}}-calendar-day refund window starts when your school actually receives the key** by email, WhatsApp or another agreed channel. A bounced or undelivered key does not start it. See the [Refund policy](/refund/).
+
+## Grievances and privacy rights
+
+| Detail | Contact |
+| --- | --- |
+| Grievance officer | {{GRIEVANCE_OFFICER_NAME}} |
+| Email | {{GRIEVANCE_EMAIL}} |
+| Phone / WhatsApp | {{PHONE_WHATSAPP}} |
+| Post | {{POSTAL_ADDRESS}} |
+
+Tell us what happened, how to reach you and the remedy you seek. We acknowledge complaints within **48 hours** and address them within **one month** of receipt. The one-month period reflects SPDI Rules 2011 rule 5(9); the 48-hour acknowledgement and one-month resolution also apply under the E-Commerce Rules where applicable. These are calendar periods. Future DPDP grievance duties do not extend our stated one-month period.
+
+Use the same grievance contact to request access to your customer information, a correction, deletion or withdrawal of consent. We may verify your authority without requesting student data. See the [Privacy policy](/privacy/) and [Refund policy](/refund/). You may pursue remedies provided by law if our answer does not resolve your complaint.

@@ -2,17 +2,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { ApiError } from "../api/http";
 import {
-	activateLicence, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
+	acceptTerms, activateLicence, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
 } from "../api/licence";
 import { formatLicenceKey, validLicenceKey } from "../lib/licenceKey";
 import { navigate, useRoute } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
 import { Button, Dialog, Field, Panel, useConfirm } from "../ui";
+import { LegalPage } from "./LegalPage";
+import { openLegal, type LegalName } from "./Privacy";
+import { termsAcceptance } from "../legal/content";
 import "../styles/licence.css";
 
 export const openLicenceSettings = () => navigate("settings", { section: "licence" });
 const enterKey = () => window.dispatchEvent(new Event("crator-enter-key"));
 const openOffline = () => window.dispatchEvent(new Event("crator-offline"));
+const openTerms = () => window.dispatchEvent(new Event("crator-read-terms"));
 const licenceMessage = (error: unknown) => error instanceof ApiError && error.code
 	? error.message
 	: "CRATOR could not complete this request. Try again in a minute.";
@@ -96,6 +100,18 @@ function QrCode({ url }: { url: string }) {
 export function LicenceUI() {
 	const { licence, refreshLicenceStatus, toast } = useApp();
 	const [lookAround, setLookAround] = useState(false);
+	const [institution, setInstitution] = useState("");
+	const [agreed, setAgreed] = useState(false);
+	const [legal, setLegal] = useState<LegalName | null>(null);
+	const [termsDismissed, setTermsDismissed] = useState(false);
+	const [reAgreed, setReAgreed] = useState(false);
+	const [reInstitution, setReInstitution] = useState("");
+	useEffect(() => { setReInstitution(licence?.institution ?? ""); }, [licence?.institution]);
+	useEffect(() => {
+		const open = (event: Event) => setLegal((event as CustomEvent<LegalName>).detail);
+		window.addEventListener("crator-legal", open);
+		return () => window.removeEventListener("crator-legal", open);
+	}, []);
 	const [forceKey, setForceKey] = useState(false);
 	const [key, setKey] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -113,27 +129,36 @@ export function LicenceUI() {
 			setError(null);
 			setMoves(null);
 			setKey("");
+			setAgreed(false);
+			setInstitution("");
 		};
 		const noInternet = () => {
 			setOffline(true);
+			setInstitution(licence?.institution || institution);
+			setAgreed(false);
 			setRequest(null);
 			setOfflineKey(key || storedKey);
 			setOfflineError(null);
 		};
 		const block = (event: Event) => {
+			setTermsDismissed(false);
 			setBlocked((event as CustomEvent<string>).detail);
 			void refreshLicenceStatus();
 		};
+		const readTerms = () => { setTermsDismissed(false); setBlocked(null); setReAgreed(false); };
 		window.addEventListener("crator-enter-key", enter);
 		window.addEventListener("crator-offline", noInternet);
 		window.addEventListener("crator-licence-blocked", block);
+		window.addEventListener("crator-read-terms", readTerms);
 		return () => {
 			window.removeEventListener("crator-enter-key", enter);
 			window.removeEventListener("crator-offline", noInternet);
 			window.removeEventListener("crator-licence-blocked", block);
+			window.removeEventListener("crator-read-terms", readTerms);
 		};
-	}, [refreshLicenceStatus, key, storedKey]);
+	}, [refreshLicenceStatus, key, storedKey, institution, licence?.institution]);
 	const prepareOffline = async () => {
+		if (!agreed || !institution.trim()) return;
 		setBusy(true);
 		setOfflineError(null);
 		try {
@@ -142,7 +167,7 @@ export function LicenceUI() {
 				setOfflineError("This key has a typo — please check it.");
 				return;
 			}
-			setRequest(await offlineRequest(useStored ? undefined : offlineKey));
+			setRequest(await offlineRequest(useStored ? undefined : offlineKey, termsAcceptance(institution)));
 		} catch (err) {
 			setOfflineError(licenceMessage(err));
 		} finally {
@@ -150,6 +175,7 @@ export function LicenceUI() {
 		}
 	};
 	const activate = async (move = false) => {
+		if (!agreed || !institution.trim()) return;
 		setBusy(true);
 		setError(null);
 		try {
@@ -157,7 +183,7 @@ export function LicenceUI() {
 				setError("This key has a typo — please check it.");
 				return;
 			}
-			await activateLicence(key, move);
+			await activateLicence(key, move, termsAcceptance(institution));
 			setKey("");
 			setForceKey(false);
 			setLookAround(false);
@@ -176,8 +202,43 @@ export function LicenceUI() {
 	if (!licence?.enforced) return null;
 	const activation = forceKey || (licence.state === "unlicensed" && !lookAround);
 	return <>
+		<LegalPage name={legal} close={() => setLegal(null)} />
 		<Dialog
-			open={activation && !offline && !blocked}
+			open={!!licence.termsRequired && !termsDismissed && !activation && !legal && !offline && !blocked}
+			onClose={() => setTermsDismissed(true)} title="Please agree to the updated Terms">
+			<div className="col gap-4">
+				<p>Please read the current Terms of use and Privacy policy before scanning. Your existing results stay usable.</p>
+				<Field label="School or institution name" htmlFor="re-institution">
+					<input id="re-institution" className="input" maxLength={120} value={reInstitution}
+						onChange={(event) => setReInstitution(event.target.value)} />
+				</Field>
+				<label className="row gap-3">
+					<input type="checkbox" checked={reAgreed} onChange={(event) => setReAgreed(event.target.checked)} />
+					<span>I have read and agree to the{" "}
+						<button className="legal-link" onClick={() => openLegal("terms")}>Terms of use</button>
+						{" "}and the <button className="legal-link" onClick={() => openLegal("privacy")}>Privacy policy</button></span>
+				</label>
+				<div className="row wrap gap-3">
+					<Button variant="primary" loading={busy} disabled={!reAgreed || !reInstitution.trim()} onClick={async () => {
+						setBusy(true);
+						try {
+							await acceptTerms(termsAcceptance(reInstitution));
+							setReAgreed(false);
+							await refreshLicenceStatus();
+						} catch (err) {
+							toast("error", "Agreement could not be saved", licenceMessage(err));
+						} finally {
+							setBusy(false);
+						}
+					}}>Agree and continue</Button>
+					<Button onClick={() => { setBlocked(null); setLookAround(true); setTermsDismissed(true); navigate("results"); }}>
+						Use existing results
+					</Button>
+				</div>
+			</div>
+		</Dialog>
+		<Dialog
+			open={activation && !offline && !blocked && !legal}
 			onClose={() => {
 				setLookAround(true);
 				setForceKey(false);
@@ -201,12 +262,28 @@ export function LicenceUI() {
 						onKeyDown={(event) => { if (event.key === "Enter" && !busy) void activate(); }}
 					/>
 				</Field>
+				<Field label="School or institution name" htmlFor="licence-institution">
+					<input id="licence-institution" className="input" autoComplete="organization" maxLength={120}
+						value={institution} onChange={(event) => setInstitution(event.target.value)} />
+				</Field>
+				<label className="row gap-3">
+					<input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+					<span>I have read and agree to the{" "}
+						<button className="legal-link" onClick={() => openLegal("terms")}>Terms of use</button>
+						{" "}and the <button className="legal-link" onClick={() => openLegal("privacy")}>Privacy policy</button></span>
+				</label>
+				<p className="small muted">Demo keys send daily usage statistics. They contain no student data.{" "}
+					<button className="legal-link" onClick={() => openLegal("contact")}>
+						Prefer a trial without them? Contact us
+					</button>
+				</p>
 				{moves !== null && <>
 					<p>Moving here will stop scanning on the other PC. Moves left this year: {moves}.</p>
-					<Button disabled={moves <= 0} loading={busy} onClick={() => void activate(true)}>Move here</Button>
+					<Button disabled={moves <= 0 || !agreed || !institution.trim()} loading={busy} onClick={() => void activate(true)}>Move here</Button>
 				</>}
 				<div className="row wrap gap-3">
-					<Button variant="primary" loading={busy} disabled={!key} onClick={() => void activate()}>Activate</Button>
+					<Button variant="primary" loading={busy} disabled={!key || !agreed || !institution.trim()}
+						onClick={() => void activate()}>Activate</Button>
 					<Button onClick={openOffline}>No internet on this PC?</Button>
 					<Button onClick={() => {
 						setLookAround(true);
@@ -218,16 +295,12 @@ export function LicenceUI() {
 				</div>
 				{licence.reason === "not_connected" && <p>This copy of CRATOR is not connected to a licence server yet.</p>}
 				<p className="small muted">Your scanned sheets and results never leave this PC.</p>
-				<Button variant="ghost" onClick={() => {
-					setLookAround(true);
-					setForceKey(false);
-					openLicenceSettings();
-				}}>
+				<Button variant="ghost" onClick={() => openLegal("privacy")}>
 					Privacy policy
 				</Button>
 			</div>
 		</Dialog>
-		<Dialog open={offline} onClose={() => setOffline(false)} title="This PC has no internet">
+		<Dialog open={offline && !legal} onClose={() => setOffline(false)} title="This PC has no internet">
 			{!request ? (
 				<div className="col gap-4">
 					<Field label="Licence key" htmlFor="offline-licence-key" error={offlineError}>
@@ -246,7 +319,19 @@ export function LicenceUI() {
 							onKeyDown={(event) => { if (event.key === "Enter" && !busy) void prepareOffline(); }}
 						/>
 					</Field>
-					<Button variant="primary" loading={busy} disabled={!offlineKey} onClick={() => void prepareOffline()}>
+					<Field label="School or institution name" htmlFor="offline-institution">
+						<input id="offline-institution" className="input" maxLength={120} value={institution}
+							onChange={(event) => setInstitution(event.target.value)} />
+					</Field>
+					<label className="row gap-3">
+						<input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+						<span>I have read and agree to the{" "}
+							<button className="legal-link" onClick={() => openLegal("terms")}>Terms of use</button>
+							{" "}and the <button className="legal-link" onClick={() => openLegal("privacy")}>Privacy policy</button>
+						</span>
+					</label>
+					<Button variant="primary" loading={busy} disabled={!offlineKey || !agreed || !institution.trim()}
+						onClick={() => void prepareOffline()}>
 						Create activation link
 					</Button>
 				</div>
@@ -302,6 +387,10 @@ export function LicenceBanner() {
 	}
 	else if (licence.state === "readonly") {
 		text = reasonText(licence.reason, licence.updatesUntil) ?? "Open licence settings to start scanning again.";
+	}
+	else if (licence.termsRequired) {
+		text = "Please agree to the current Terms before scanning. Your existing results stay usable.";
+		action = <Button size="sm" onClick={openTerms}>Read and agree</Button>;
 	}
 	else if (licence.renewDue && licence.checkedAt >= licence.renewDue) {
 		text = "Connect to the internet for a minute so CRATOR can renew its licence";
@@ -373,6 +462,7 @@ export function LicenceSettings() {
 				? "This copy of CRATOR is not connected to a licence server yet."
 				: "Enter your licence or demo key to start scanning.")}</p>}
 			<div className="row wrap gap-3">
+				{licence.termsRequired && <Button onClick={openTerms}>Read and agree to the Terms</Button>}
 				<Button loading={busy} onClick={() => void action()}>Refresh now</Button>
 				<Button disabled={licence.type !== "paid" || licence.offline || !licence.keyHint || busy} onClick={() => void action(true)}>
 					Move this licence to another PC

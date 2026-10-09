@@ -15,7 +15,7 @@ for dll_name in ("libiconv.dll", "libzbar-64.dll"):
 # src/generic/models), local handwriting (onnxruntime, optional), xlsxwriter
 # exports. The hybrid process pool uses multiprocessing spawn; main.py calls
 # multiprocessing.freeze_support() so frozen workers start correctly.
-runner_datas = []
+runner_datas = [('legal', 'legal'), ('licensing/schema/telemetry.v1.json', 'licensing/schema')]
 if Path('src/generic/models').is_dir():
     runner_datas.append(('src/generic/models', 'src/generic/models'))
 runner_binaries = pyzbar_binaries + collect_dynamic_libs('zxingcpp')

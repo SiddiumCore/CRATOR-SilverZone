@@ -1,3 +1,4 @@
+from telemetry_helpers import terms as terms_for_test
 import json
 import sys
 import threading
@@ -31,14 +32,14 @@ def manager(tmp_path, now=NOW, fp=FP_A):
 def test_activation_refresh_deactivate_and_common_fields(tmp_path, server):
     client = manager(tmp_path)
     assert client.status()["state"] == "unlicensed"
-    assert client.activate("CRTR-" + key())["state"] == "licensed"
+    assert client.activate("CRTR-" + key(), terms=terms_for_test())["state"] == "licensed"
     status = client.status()
     assert status["keyHint"] == key()[-5:]
     assert key() not in json.dumps(status)
     assert client.refresh()["state"] == "licensed"
     route, body, user_agent = server.calls[0]
     assert route == "/v1/activate" and user_agent == "CRATOR/1.2.0"
-    assert set(body) == {"key", "install", "fp", "vm", "app", "os", "move"}
+    assert set(body) == {"key", "install", "fp", "vm", "app", "os", "move", "terms"}
     assert client.deactivate()["state"] == "unlicensed"
     client.close()
     assert not (tmp_path / "licence/lease.json").exists()
@@ -49,7 +50,7 @@ def test_activation_errors_safe_text(tmp_path, server, code):
     server.error = code
     client = manager(tmp_path)
     with pytest.raises(LicenceError) as caught:
-        client.activate(key())
+        client.activate(key(), terms=terms_for_test())
     assert caught.value.code == code
     assert key() not in str(caught.value)
     assert caught.value.retryAfter == 12
@@ -60,7 +61,7 @@ def test_activation_errors_safe_text(tmp_path, server, code):
 def test_typo_never_contacts_server(tmp_path, server):
     client = manager(tmp_path)
     with pytest.raises(LicenceError, match="typo"):
-        client.activate("CRTR-00000-00000-00000-00000")
+        client.activate("CRTR-00000-00000-00000-00000", terms=terms_for_test())
     assert not server.calls
 
 
@@ -68,7 +69,7 @@ def test_unknown_server_error_cannot_echo_key_as_code(tmp_path, server):
     client = manager(tmp_path)
     server.error = key()
     with pytest.raises(LicenceError) as caught:
-        client.activate(key())
+        client.activate(key(), terms=terms_for_test())
     assert caught.value.code == "server_error"
     assert key() not in str(caught.value)
     client.close()
@@ -77,11 +78,11 @@ def test_unknown_server_error_cannot_echo_key_as_code(tmp_path, server):
 def test_move_between_pcs(tmp_path, server):
     a = manager(tmp_path / "a")
     b = manager(tmp_path / "b", fp=FP_B)
-    a.activate(key())
+    a.activate(key(), terms=terms_for_test())
     with pytest.raises(LicenceError) as caught:
-        b.activate(key())
+        b.activate(key(), terms=terms_for_test())
     assert caught.value.code == "no_seats" and caught.value.details["movesLeft"] == 2
-    assert b.activate(key(), move=True)["state"] == "licensed"
+    assert b.activate(key(), move=True, terms=terms_for_test())["state"] == "licensed"
     assert server.moves == 1
     a.close(); b.close()
 
@@ -108,7 +109,7 @@ def test_local_states(tmp_path, server, changes, clock, fp, state, reason):
 
 def test_signed_renewal_changes_status_and_failed_renewal_keeps_file(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     original = LicenceStore(tmp_path).read_lease()
     server.error = "key_revoked"
     with pytest.raises(LicenceError):
@@ -134,7 +135,7 @@ def test_signed_renewal_changes_status_and_failed_renewal_keeps_file(tmp_path, s
 
 def test_automatic_renewal_schedule_and_backoff(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     clock = [NOW + 86400]
     client._now = lambda: clock[0]
     server.now = clock[0]
@@ -186,7 +187,7 @@ def test_corrupt_file_and_envelope_never_grant_rights(tmp_path, server):
 
 def test_offline_files_do_not_renew_and_request_contains_key_in_fragment_only(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     assert client.load_licence_file(json.dumps(lease(offline=True)).encode())["offline"]
     calls = len(server.calls)
     client.refresh()
@@ -211,12 +212,12 @@ def test_not_connected_and_dev_never_network(tmp_path, monkeypatch):
     client = manager(tmp_path)
     assert client.status()["reason"] == "not_connected"
     with pytest.raises(LicenceError) as caught:
-        client.activate(key())
+        client.activate(key(), terms=terms_for_test())
     assert caught.value.code == "not_connected"
     dev = LicenceManager(tmp_path / "dev", enforced=False, collect=lambda: pytest.fail("fingerprint in dev"))
     dev._client.post = lambda *args: pytest.fail("network in dev")
     dev.start()
-    assert dev.activate(key())["state"] == "dev"
+    assert dev.activate(key(), terms=terms_for_test())["state"] == "dev"
     assert dev.refresh()["state"] == "dev"
     assert dev.deactivate()["state"] == "dev"
     assert dev.load_licence_file(b"garbage")["state"] == "dev"
@@ -276,14 +277,14 @@ def test_all_scan_gates_and_open_routes(agent, path, body):
 
 
 def test_agent_actions_origin_file_limits_and_signed_pause(agent, server):
-    response = agent.post("/api/licence/activate", json={"key": key()})
+    response = agent.post("/api/licence/activate", json={"key": key(), "terms": terms_for_test()})
     assert response.status_code == 200 and response.json()["state"] == "licensed"
     assert key() not in response.text
     server.status = "paused"
     assert agent.post("/api/licence/refresh").json()["reason"] == "paused"
     assert agent.post("/api/eval/run", json={}).json()["code"] == "licence_paused"
     assert agent.post("/api/licence/file", content=b"x" * 65537).json()["code"] == "payload_too_large"
-    assert agent.post("/api/licence/activate", json={"key": key()}, headers={"Origin": "https://untrusted.test"}).status_code == 403
+    assert agent.post("/api/licence/activate", json={"key": key(), "terms": terms_for_test()}, headers={"Origin": "https://untrusted.test"}).status_code == 403
     assert agent.post("/api/licence/activate", json={"key": key(), "move": "true"}).json()["code"] == "bad_request"
     assert agent.get("/api/licence/offline-request").json()["available"] is False
     assert agent.post("/api/licence/file", content=json.dumps(lease())).json()["state"] == "licensed"
@@ -330,7 +331,7 @@ def test_each_readonly_reason_on_every_gate(agent, server, tmp_path, reason, cha
 
 def test_pc_time_writes_at_most_once_a_minute_and_signed_time_advances(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     clock = [NOW]
     client._now = lambda: clock[0]
     writes = []
@@ -357,7 +358,7 @@ def test_pc_time_writes_at_most_once_a_minute_and_signed_time_advances(tmp_path,
 
 def test_renewal_backoff_survives_restart(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     client._now = lambda: NOW + 86400
     server.error = "server_error"
     with pytest.raises(LicenceError):
@@ -379,7 +380,7 @@ def test_state_deletion_does_not_undo_signed_issue_time(tmp_path, server):
 
 def test_restart_preserves_install_and_protected_key(tmp_path, server):
     first = manager(tmp_path)
-    status = first.activate(key())
+    status = first.activate(key(), terms=terms_for_test())
     first.close()
     restarted = manager(tmp_path)
     assert restarted.status()["installId"] == status["installId"]
@@ -390,7 +391,7 @@ def test_restart_preserves_install_and_protected_key(tmp_path, server):
 
 def test_disk_write_failure_does_not_replace_permission(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     original = LicenceStore(tmp_path).read_lease()
     server.status = "paused"
 

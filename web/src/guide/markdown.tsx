@@ -103,6 +103,13 @@ function linkTarget(href: string): Target | null {
 }
 
 function GuideAnchor({ href, ctx, children }: { href: string; ctx: RenderContext; children: ReactNode }) {
+	const legal = /^\/(privacy|terms|refund|contact)\/?$/.exec(href);
+	if (legal) return (
+		<a className="gd-link" href={href} onClick={(event) => {
+			event.preventDefault();
+			window.dispatchEvent(new CustomEvent("crator-legal", { detail: legal[1] }));
+		}}>{children}</a>
+	);
 	const target = linkTarget(href);
 	if (!target) return <span>{children}</span>;
 	if (target.kind === "guide") {

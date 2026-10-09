@@ -1,5 +1,6 @@
 """Independent Phase 2 attacks, using only TEST signatures and synthetic PCs."""
 
+from telemetry_helpers import terms as terms_for_test
 import base64
 import json
 import re
@@ -53,7 +54,7 @@ def agent(tmp_path, monkeypatch, server):
 @pytest.mark.parametrize("recovery", ["renew", "file"])
 def test_future_clock_corrected_then_signed_time_recovers(tmp_path, server, recovery):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     client._now = lambda: NOW + 90 * DAY
     assert client.status()["reason"] == "expired"
     client.close()
@@ -78,7 +79,7 @@ def test_every_verified_signed_time_can_replace_a_later_time(server, kind):
 def test_signed_time_lower_than_previous_signed_lease_recovers(tmp_path, server):
     client = manager(tmp_path, NOW + 2 * DAY)
     server.now = NOW + 2 * DAY
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     client._now = lambda: NOW
     server.now = NOW
     assert client.status()["reason"] == "clock_behind"
@@ -87,7 +88,7 @@ def test_signed_time_lower_than_previous_signed_lease_recovers(tmp_path, server)
 
 def test_file_can_lower_signed_time_without_replaying_older_rights(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     client._state["lastSeen"] = NOW + 90 * DAY
     assert client.status()["reason"] == "clock_behind"
     file = lease(offline=True, serverTime=NOW - 2 * DAY)
@@ -132,7 +133,7 @@ def test_disk_and_import_attacks_refuse_without_deleting_files(tmp_path, server,
 
 def test_whole_licence_folder_copy_refuses_on_another_pc(tmp_path, server, monkeypatch):
     first = manager(tmp_path / "first")
-    first.activate(key())
+    first.activate(key(), terms=terms_for_test())
     shutil.copytree(tmp_path / "first/licence", tmp_path / "second/licence")
     monkeypatch.setenv("CRATOR_FAKE_FINGERPRINT", json.dumps({"fp": FP_B, "vm": VM}))
     copied = LicenceManager(tmp_path / "second", enforced=True, now=lambda: NOW)
@@ -145,7 +146,7 @@ def test_whole_licence_folder_copy_refuses_on_another_pc(tmp_path, server, monke
 @pytest.mark.parametrize("attack", ["edit_hmac", "missing_state"])
 def test_state_attack_with_rollback_cannot_undo_signed_time(tmp_path, server, attack):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     file = tmp_path / "licence/state.json"
     if attack == "edit_hmac":
         data = json.loads(file.read_text())
@@ -187,7 +188,7 @@ def test_old_expired_lease_state_attack_and_small_rollback_refuses(tmp_path, ser
 
 def test_damaged_state_renews_at_once_when_online(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     file = tmp_path / "licence/state.json"
     data = json.loads(file.read_text())
     data["lastSeen"] = NOW - DAY
@@ -197,6 +198,8 @@ def test_damaged_state_renews_at_once_when_online(tmp_path, server):
     # The lease was issued moments ago, but damaged state must not wait a day for renewal.
     assert restarted.renewal_needed()
     restarted.refresh(automatic=True)
+    assert restarted.can_scan() == (False, "terms_required")
+    restarted.accept_terms(terms_for_test())
     assert restarted.can_scan() == (True, None)
 
 
@@ -223,7 +226,7 @@ def test_clock_rollback_valid_and_expired_lease_then_correct_clock(tmp_path, ser
 @pytest.mark.parametrize("fault", ["offline", "500", "garbage", "another_key"])
 def test_failed_renewal_preserves_lease_key_and_clock(tmp_path, server, monkeypatch, fault):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     before = (tmp_path / "licence/lease.json").read_bytes()
     if fault == "offline":
         monkeypatch.setenv("CRATOR_LICENCE_API", "http://127.0.0.1:1")
@@ -242,7 +245,7 @@ def test_failed_renewal_preserves_lease_key_and_clock(tmp_path, server, monkeypa
 
 def test_simulated_day_no_request_storm_even_with_hourly_restarts(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     server.error = "server_error"
     server.calls.clear()
     attempts = []
@@ -303,7 +306,7 @@ def test_app_offline_link_matches_website_rules(tmp_path, server, monkeypatch, s
     monkeypatch.setenv("CRATOR_SITE", "https://site.test")
     client = manager(tmp_path)
     if stored:
-        client.activate(key())
+        client.activate(key(), terms=terms_for_test())
     request = client.offline_request(None if stored else "crtr-" + key().lower())
     assert parse_website_activation(request["url"].split("#")[1]) == key()
     assert key() not in json.dumps(request) and "payload" not in request
@@ -387,7 +390,7 @@ def test_queued_evaluation_rechecks_rights_before_child_or_inline(agent, server,
 
     monkeypatch.setattr(agent.app.state.jobs, "start", start)
     client = agent.app.state.licence_manager
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     response = agent.post("/api/eval/run", json={"dir": str(folder), "checkedSheets": True})
     assert response.status_code == 200 and len(queued) == 1
     server.status = "paused"
@@ -405,7 +408,7 @@ def test_offline_key_endpoint_rejects_bad_bodies(agent, body):
 
 
 def test_offline_key_endpoint_keeps_origin_and_size_guards(agent):
-    assert agent.post("/api/licence/offline-request", json={"key": key()}, headers={"Origin": "https://untrusted.test"}).status_code == 403
+    assert agent.post("/api/licence/offline-request", json={"key": key(), "terms": terms_for_test()}, headers={"Origin": "https://untrusted.test"}).status_code == 403
     response = agent.post("/api/licence/offline-request", content=b"x" * 65537)
     assert response.status_code == 400 and response.json()["code"] == "payload_too_large"
 
@@ -430,10 +433,10 @@ def test_frozen_enforcement_cannot_be_disabled_by_environment(monkeypatch):
 
 def test_every_licence_api_response_and_logs_redact_full_key(agent, server, caplog, monkeypatch, tmp_path):
     monkeypatch.setenv("CRATOR_SITE", "https://site.test")
-    responses = [agent.post("/api/licence/activate", json={"key": key()})]
-    responses += [agent.get("/api/licence"), agent.post("/api/licence/refresh"), agent.get("/api/licence/offline-request"), agent.post("/api/licence/offline-request", json={"key": key()})]
+    responses = [agent.post("/api/licence/activate", json={"key": key(), "terms": terms_for_test()})]
+    responses += [agent.get("/api/licence"), agent.post("/api/licence/refresh"), agent.get("/api/licence/offline-request"), agent.post("/api/licence/offline-request", json={"key": key(), "terms": terms_for_test()})]
     server.error = key()
-    responses.append(agent.post("/api/licence/activate", json={"key": key()}))
+    responses.append(agent.post("/api/licence/activate", json={"key": key(), "terms": terms_for_test()}))
     server.error = None
     responses += [agent.post("/api/licence/file", content=b"garbage"), agent.post("/api/licence/file", content=json.dumps(lease(offline=True)))]
     responses.append(agent.post("/api/licence/deactivate"))
@@ -448,7 +451,7 @@ def test_every_licence_api_response_and_logs_redact_full_key(agent, server, capl
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI only")
 def test_state_key_is_dpapi_ciphertext_not_plain_or_plain_base64(tmp_path, server):
     client = manager(tmp_path)
-    client.activate(key())
+    client.activate(key(), terms=terms_for_test())
     raw = (tmp_path / "licence/state.json").read_bytes()
     protected = json.loads(raw)["licenceKey"]
     assert protected["method"] == "dpapi" and key().encode() not in raw

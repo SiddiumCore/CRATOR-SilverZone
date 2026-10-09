@@ -54,10 +54,47 @@ At least one fingerprint part is required. Activate and renew also send `vm`, `a
 
 `platform` is `win-x64` or `mac-arm64`; `os.name` is `windows` or `macos`.
 
+### Optional recorded acceptance
+
+Activate, renew and offline activation accept this optional object:
+
+```json
+{
+  "terms": {
+    "version": "2026-10-2",
+    "privacyVersion": "2026-10-2",
+    "acceptedAt": 1791504000,
+    "institution": "TEST School"
+  }
+}
+```
+
+The object has exactly those four fields. Versions use `YYYY-MM-N`, a valid
+month and revision 1..999, with no leading/trailing whitespace. `acceptedAt` is
+an integer 1..253402300799 (client UTC seconds). Institution is trimmed, nonempty,
+at most 120 UTF-16 code units, with no C0/C1 controls or unpaired surrogates.
+Missing `terms` remains valid for old clients; explicit null or malformed values
+are refused before activation/renewal writes. Versions need not match the
+server's current draft, allowing staggered client releases.
+
+Migration `0004_acceptances.sql` records a row for every successful activation
+carrying `terms`, including repeat activation, and every renewal carrying it.
+Columns are `id`, `key_id`, `pc_id`, `install`, `terms_version`, `privacy_version`,
+`accepted_at` (client), `received_at` (server) and `institution`. Failed requests
+do not record consent. Consent is separate from daily telemetry and never added
+to signed rights. Retries after a lost response can produce another history row.
+
+The current app always sends explicit agreement on online/offline activation.
+Bundled front matter supplies `version`/`privacyVersion`; Terms `acceptance`
+identifies the oldest acceptable agreement. HMAC-protected local state retains
+`terms` and queues re-agreement as `pendingTerms` for the next renewal. Missing,
+damaged or older consent blocks new scans; existing results remain available.
+Offline-only clients carry new agreement in the next generated activation link.
+
 ## Public routes
 
-- `POST /v1/activate`: common online fields plus optional boolean `move`; returns `{lease}`.
-- `POST /v1/renew`: common online fields; returns `{lease}`. Paused/revoked keys receive an
+- `POST /v1/activate`: common online fields plus optional boolean `move` and `terms`; returns `{lease}`.
+- `POST /v1/renew`: common online fields plus optional `terms`; returns `{lease}`. Paused/revoked keys receive an
   authenticated lease carrying that status.
 - `POST /v1/deactivate`: `key`, `install`, `fp`; paid only; returns `{ok:true,movesLeft}`.
 - `POST /v1/demo/ticket`: `key`, `install`, `fp`, UUID `runId`, and integer `count` 1..100000;
@@ -73,7 +110,7 @@ At least one fingerprint part is required. Activate and renew also send `vm`, `a
   `{ok:true,accepted:0}` and create no telemetry or installation-specific rate rows. An IP rate-limit
   row may still be updated. For an unknown report property, `field` names the containing object's
   `additionalProperties` rule; arbitrary property names are never echoed.
-- `POST /v1/offline/activate`: `key`, `fp`, `install`, URL-safe `nonce`, and `app`; paid keys with
+- `POST /v1/offline/activate`: `key`, `fp`, `install`, URL-safe `nonce`, `app`, and optional `terms`; paid keys with
   offline rights only; returns an offline `{lease}`.
 - `POST /v1/demo-request`: `name` (80), `school` (120), `email` (254), `phone` (40), optional integer
   `students`, `message` (1000), and honeypot `website` (200); returns `{ok:true}`.
@@ -125,6 +162,28 @@ deactivations recheck the 365-day budget inside the D1 transaction. Reinstalling
 installation eligibility for telemetry. New PC template keys use standard padded base64; existing
 PC template keys are retained unchanged.
 
+### Daily statistics client rules
+
+The client validates each report locally against the same closed JSON schema as
+the Worker. Guide chapter ids are an enum of bundled chapters, including `privacy`;
+IANA time-zone segments may contain digits (for example `Etc/GMT+12`). Faults
+contain code/class/module/function/count only. Neither licence acceptance nor
+institution belongs in a report.
+
+Only completed UTC days are queued for upload. This avoids replacing a partial
+day and then losing later counts after deleting an accepted file. The agent makes
+at most one attempt per UTC day when online, after recording an atomic attempt
+marker; failures retry the next day. It selects the oldest reports, up to 31 days
+and 64 KiB of UTF-8. Accepted days are deleted, except a newer concurrent snapshot
+is retained for the next replacement upload. Reports older than 40 days are
+discarded. Today's report is retained for tomorrow. No batch waits for an upload.
+
+`GET /api/usage/preview` is a local-agent endpoint returning the exact formatted
+UTF-8 bytes (`sort_keys`, two-space indentation, no ASCII escaping) the telemetry
+client would send, with `Cache-Control: no-store`. Disabled collection returns an
+empty `reports` list and sends no request. Paid users may turn collection off;
+demo users cannot. Turning it off deletes buffered and queued daily statistics.
+
 ## Lease payload
 
 A lease contains `t`, `v`, `aud`, `kid`, `keyId`, `type`, `licensee`, `pcId`, `install`, the server's
@@ -157,7 +216,7 @@ may use every route. Named export service-token principals may use only `GET /ad
 Routes are: overview; list/create/detail/reveal/patch/convert/replace keys; deactivate a key PC;
 PC detail/allow-demo; list/approve/decline demo requests; usage; release-policy get/put; audit; and
 export. Create accepts `count` from 1 to **100 per request** and `?format=csv`. Export tables are `keys`, `pcs`, `seats`,
-`usage`, and `demo_requests`, in JSON or CSV, and never include plain licence keys or PC template keys.
+`usage`, `demo_requests`, and `acceptances`, in JSON or CSV, and never include plain licence keys or PC template keys.
 Admin date inputs are Unix seconds or null. Every write and every reveal creates an audit entry without
 the plain key.
 CSV fields that could execute spreadsheet formulas are prefixed with an apostrophe; JSON keeps the
@@ -171,6 +230,10 @@ and audit changes contain only changed values. `resetMoves:true` sets nullable `
 events remain in history. Every move counter uses events strictly after
 `max(serverTime − 365 days, moves_reset_at)` (null means no reset). Key detail returns `movesLeft`,
 seats, recent tickets/events and an audit trail; list/export keys include `moves_left`.
+Key detail also returns bounded `acceptances` and `acceptancesNext`, using the
+same `seatsLimit`/`seatsOffset` bounds. Each seat includes its latest acceptance
+versions, institution and client time, selected by indexed SQL; null versions
+display **Not recorded**. History and exports retain earlier rows.
 
 `GET /admin/api/settings` is owner-only and returns `downloadUrl` (`SITE_ORIGIN + /download/`),
 `demoScans`, `demoVmScans`, `demoDays` and `movesPerYear`. The overview includes `activePaidPcs`

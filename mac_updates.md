@@ -637,3 +637,42 @@ process handling and verification.
 - Risks/rollback: assisted only. Keep the previous complete app to restore manually;
   a verified ZIP is retained if automatic archive opening fails. No native Mac validation
   or production signing/publishing was performed in this Windows phase.
+
+## CHG-20261009-04 - Usage statistics, privacy and recorded agreement
+
+- Status: Pending real Mac verification; shared tests and synthetic browser checks
+  passed on Windows. Source work is uncommitted on `launch`.
+- Shared files: `src/licensing/usage.py`, `telemetry.py`, `computer.py`, `metrics.py`,
+  `crashes.py`, `legal.py`, manager/store/client; agent usage/API/job/update hooks;
+  handwriting numeric operation totals; React privacy/legal/activation dialogs;
+  canonical legal texts and synced copies, Guide chapter 15. See ADR-025.
+- Mac facts: `computer._macos` reads version/build via `sw_vers`, CPU/RAM via
+  `sysctl`, Apple GPU model via `ioreg -r -c AGXAccelerator -d 1`, active screen
+  pixel sizes via CoreGraphics, locale language and IANA zone from `/etc/localtime`.
+  VM comes from the phase-2 verdict; peak RSS uses `resource.getrusage` in bytes.
+  No host name, login name, raw device id, path or student value enters a report.
+  Native failures use schema-safe unknown values. Facts run once per UTC day,
+  off the operation thread, only while collection is enabled.
+- Frozen legal/schema reads use the immutable PyInstaller bundle root, including
+  one-file runners, rather than the Mac launcher's writable UI/template cache.
+- `macos/CRATOR-macOS.spec` bundles canonical `legal/` and
+  `licensing/schema/telemetry.v1.json` for both frozen entry points. There is no
+  new Python runtime dependency. Usage files use `flock` plus atomic replacement;
+  agent and independent runner retain a shared install/state folder.
+- A Mac update ZIP counts as installed only when its recorded target version is
+  subsequently running. Merely downloading/opening the ZIP does not count as an
+  installation. Failed preparations are counted once without exception messages.
+- Commands: run `python -m pytest -q tests/test_usage.py
+  tests/test_privacy_acceptance.py tests/test_licence_manager.py` and the full
+  shared/Mac suite; run `node tools/sync_legal.mjs`, then the web build. Inspect a
+  native `computer_facts` report against the bundled schema without logging
+  identifiers. Compare five agent starts and a synthetic 300-sheet batch.
+- Owner checks: Retina and external displays, Apple GPU result, language/time
+  zone, disabled statistics make no usage files/requests, paid switch/demo refusal,
+  institution/unticked agreement on activation and offline QR, policy placeholders,
+  older/missing consent blocks only new scans, and agreement reaches renewal.
+  Check both themes/sizes and cross-process merge under the real Application
+  Support folder. Windows tests cannot validate native Mac APIs or app signing.
+- Risks/rollback: restore the previous complete app; retain local state and
+  policy versions. Apply Worker migration 0004 before shipping this client.
+- Completion evidence: awaiting a real Mac.

@@ -6,6 +6,7 @@ import {
 import { ApiError, json, readJson } from "./http";
 import { issueLease } from "./lease";
 import { validateTelemetry } from "./telemetry";
+import { parseTerms, recordTerms, type TermsAcceptance } from "./acceptance";
 import type { AppInfo, Env, Fingerprint, KeyRow, OsInfo, PcRow, VmInfo } from "./types";
 import { appInfo, bad, boolean, fingerprint, integer, object, osInfo, string, uuid } from "./validation";
 
@@ -16,6 +17,7 @@ interface OnlineCommon {
   vm: VmInfo;
   app: AppInfo;
   os: OsInfo;
+  terms: TermsAcceptance | null;
 }
 
 async function parseOnline(body: unknown): Promise<OnlineCommon> {
@@ -23,7 +25,7 @@ async function parseOnline(body: unknown): Promise<OnlineCommon> {
   return {
     normalized: await normalizeLicenceKey(source.key),
     install: uuid(source, "install"),
-    fp: fingerprint(source), vm: vmInfo(source), app: appInfo(source), os: osInfo(source)
+    fp: fingerprint(source), vm: vmInfo(source), app: appInfo(source), os: osInfo(source), terms: parseTerms(source.terms)
   };
 }
 
@@ -79,7 +81,9 @@ export async function activate(request: Request, env: Env, now: number): Promise
   await takeSeat(env, key, pc, parsed.install, now, move, parsed.vm.is);
   key = (await env.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(key.id).first<KeyRow>())!;
   pc = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
-  return json({ lease: await issueLease(env, key, pc, parsed.install, now, false) });
+  const lease = await issueLease(env, key, pc, parsed.install, now, false);
+  await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now);
+  return json({ lease });
 }
 
 export async function renew(request: Request, env: Env, now: number): Promise<Response> {
@@ -93,7 +97,9 @@ export async function renew(request: Request, env: Env, now: number): Promise<Re
   const updated = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
   await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id,
     pc.id, parsed.install, now).run();
-  return json({ lease: await issueLease(env, key, updated, parsed.install, now, false) });
+  const lease = await issueLease(env, key, updated, parsed.install, now, false);
+  await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now);
+  return json({ lease });
 }
 
 export async function deactivate(request: Request, env: Env, now: number): Promise<Response> {
@@ -268,6 +274,7 @@ export async function offlineActivate(request: Request, env: Env, now: number): 
   const nonce = string(source, "nonce", 128, { min: 8, pattern: /^[A-Za-z0-9_-]+$/ });
   void nonce;
   const app = appInfo(source);
+  const terms = parseTerms(source.terms);
   await checkRateLimit(env, "offline-ip-day", clientIp(request), 20, 86400, now);
   const key = await requireKey(env, normalized);
   checkKeyUsable(key, now);
@@ -276,7 +283,9 @@ export async function offlineActivate(request: Request, env: Env, now: number): 
   let pc = await findOrCreatePc(env, fp, vm, now, app);
   await takeSeat(env, key, pc, install, now, false);
   pc = await updatePc(env, pc, fp, now, undefined, app);
-  return json({ lease: await issueLease(env, key, pc, install, now, true) });
+  const lease = await issueLease(env, key, pc, install, now, true);
+  await recordTerms(env, key.id, pc.id, install, terms, now);
+  return json({ lease });
 }
 
 export async function demoRequest(request: Request, env: Env, now: number): Promise<Response> {

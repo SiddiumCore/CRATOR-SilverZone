@@ -18,6 +18,8 @@ may lie outside it and are found and snapped on reference_full.jpg.
 
 from __future__ import annotations
 
+from src.licensing import metrics
+
 import json
 import re
 import shutil
@@ -478,6 +480,7 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
         shutil.rmtree(folder, ignore_errors=True)
+        metrics.count("use.templates.created")
         return {"ok": True, "template": summary}
 
     router.draft_dir = draft_dir  # type: ignore[attr-defined]
