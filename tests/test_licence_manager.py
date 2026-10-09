@@ -319,6 +319,11 @@ def test_each_readonly_reason_on_every_gate(agent, server, tmp_path, reason, cha
     agent.app.state.licence_manager = manager(tmp_path, clock, fp)
     for path in ("/session/missing/run", "/api/runs/handwriting", "/api/eval/run"):
         response = agent.post(path, json={})
+        if reason in ("demo_ended", "demo_used_up") and path != "/session/missing/run":
+            # Phase 3 allows existing sealed demo work after the scan limit.
+            # With no results folder supplied, ordinary input validation applies.
+            assert response.status_code == 400
+            continue
         assert response.status_code == 403
         assert response.json()["code"] == "licence_" + reason
 

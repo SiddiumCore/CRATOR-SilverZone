@@ -2,7 +2,7 @@
 type: product
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-09
 tags: [crator, contract/output]
 ---
 
@@ -62,6 +62,34 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
 - Cancellation, a failed re-run or a failed Access replacement never corrupts
   the previous valid outputs or run record (`.crator` is staged and swapped in
   only on success).
+
+## Demo batches (enforced builds only)
+
+Paid and development runs keep the existing record and export formats. A demo adds:
+
+- `.crator/run.json.demo`: `{ "runId": "<UUID4>", "ticketId": "<server id>", "granted": N }`.
+  A combined bubbles/handwriting batch shares these identities and one reservation.
+- `.crator/ticket.json`: the original signed ticket envelope (`payload`, `sig`, `kid`).
+- `.crator/seal.json`: the signed confirmation envelope, binding this PC, run, ticket,
+  actual `used` and `digest`. The digest is SHA-256 over sorted numeric `i` records, each
+  UTF-8 `f"{i}:{sha256}\n"`; empty hashes are permitted and an empty batch hashes empty bytes.
+  Changes to reviewed values never change this digest.
+- `.crator/seal.pending.json`: an optional local pending note. The durable retry request is
+  in the licence manager's `state.json.pendingSeals`; it is removed after confirmation.
+  Results summary reports `sealPending` for demo runs. Results and review remain available;
+  Evaluate waits for confirmation. Existing evaluation results remain viewable.
+- A demo journals completed records into `.crator.new/sheets.jsonl`. On failure/Stop the
+  finishing agent promotes that partial demo record so it can be sealed accurately, keeping
+  the previous record in `.crator.prev`. It trims an interrupted final JSONL line. Existing
+  exported files remain intact. This is the deliberate demo exception to success-only staging.
+- Handwriting re-reads use no scans. Only recorded images are eligible; a changed image is
+  skipped with `imageChanged: true` and a review issue, without changing the sealed hash.
+- Protected snapshots use `template.locked`; their content is decrypted only in memory.
+
+Demo checked sheets and both evaluation PDFs show `CRATOR DEMO`. Every XLSX sheet has a
+`CRATOR demo` page header/footer and document comments `Made with the CRATOR demo`.
+Cell values and columns are unchanged. CSV, Access, crops, designer/print PDFs and JPG
+compression are unchanged. Paid/development outputs have no added marks or properties.
 
 ## Legacy runner (`templates/main`)
 

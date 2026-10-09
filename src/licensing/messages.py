@@ -1,6 +1,16 @@
 """Safe wording shared by local API errors and runner refusals."""
 
 MESSAGES = {
+    "template_activation": "Activate CRATOR or a demo to save templates.",
+    "template_export_demo": "Exporting templates needs a full licence.",
+    "demo_offline": "The demo needs the internet to start a batch. Connect for a minute (a phone hotspot works) and try again.",
+    "demo_ticket_required": "Start this demo batch from CRATOR so it can prepare the scans.",
+    "demo_ticket_invalid": "This batch could not be checked. Start the batch again in CRATOR.",
+    "demo_ticket_reused": "This batch has already been read. Start a new batch in CRATOR.",
+    "demo_folder_changed": "The folder changed after the batch was prepared. Start the batch again.",
+    "demo_seal_pending": "This batch is waiting to be confirmed with the CRATOR server. Connect to the internet and try again.",
+    "demo_batch_invalid": "This batch was not read by CRATOR on this PC, so the demo cannot evaluate it.",
+    "demo_not_enough": "Choose a smaller folder for the scans left in your demo.",
     "unlicensed": "Enter your licence or demo key to start scanning.",
     "checking": "CRATOR is checking your licence. Try again in a moment.",
     "expired": "Connect to the internet and refresh your licence, or load a new licence file.",

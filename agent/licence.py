@@ -8,7 +8,7 @@ from src.licensing.client import LicenceError
 from src.licensing.messages import message
 
 
-def require_scan(request: Request) -> None:
+def require_scan(request: Request, *, check_demo_balance=False) -> None:
     manager = getattr(request.app.state, "licence_manager", None)
     if manager is None:
         from src.build_info import licensing_enforced
@@ -17,6 +17,9 @@ def require_scan(request: Request) -> None:
             raise LicenceError("licence_unlicensed")
         return
     allowed, reason = manager.can_scan()
+    if check_demo_balance and reason == "demo_used_up":
+        # A prepared request gets the count-specific zero-balance explanation.
+        return
     if not allowed:
         raise LicenceError("licence_" + (reason or "unlicensed"))
 
@@ -25,9 +28,27 @@ async def licence_error(request: Request, error: LicenceError):
     code = error.code
     wording = code.removeprefix("licence_")
     content = {"code": code, "message": message(wording), **error.details}
+    if code == "demo_not_enough":
+        content["message"] = f"This batch has {error.details['count']} sheets, but your demo has {error.details['scansLeft']} scans left. Choose a smaller folder."
     if error.retryAfter is not None:
         content["retryAfter"] = error.retryAfter
-    return JSONResponse(content, status_code=403 if code.startswith("licence_") else 400)
+    conflict = {"demo_not_enough", "demo_folder_changed", "demo_ticket_reused", "rate_limited"}
+    blocked = code.startswith(("licence_", "demo_", "template_"))
+    return JSONResponse(content, status_code=409 if code in conflict else (403 if blocked else 400))
+
+
+def require_batch(request: Request, folder=None, *, handwriting=False):
+    manager = getattr(request.app.state, "licence_manager", None)
+    if manager is None:
+        require_scan(request)
+        return
+    from src.licensing.demo import require_batch as check
+
+    if folder is None:
+        if manager.enforced:
+            manager.batch_context()
+        return
+    check(manager, folder, handwriting=handwriting)
 
 
 def build_licence_router(get_manager) -> APIRouter:

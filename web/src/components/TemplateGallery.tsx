@@ -1,5 +1,5 @@
 import { ReactNode, useMemo, useRef, useState } from "react";
-import { Barcode, Check, ListNumbers, MagnifyingGlass, MagnifyingGlassPlus, Password, PenNib, PencilLine, Play, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
+import { Barcode, Check, ListNumbers, LockSimple, MagnifyingGlass, MagnifyingGlassPlus, Password, PenNib, PencilLine, Play, QrCode, SealCheck, Signature, SquaresFour, Warning } from "@phosphor-icons/react";
 import { referenceUrl, thumbnailUrl, type TemplateSummary } from "../api/platform";
 import { plural } from "../lib/handwriting";
 import { navigate } from "../lib/router";
@@ -66,6 +66,9 @@ function TemplateBadges({ template }: { template: TemplateSummary }) {
 	const zones = template.zones ?? ({} as TemplateSummary["zones"]);
 	return (
 		<>
+			{template.locked && <span className="badge" title="Protected: opens only on this PC" aria-label="Protected: opens only on this PC">
+				<LockSimple size={12} />
+			</span>}
 			{template.builtin ? (
 				<span className="badge outline">
 					<SealCheck size={12} /> Built-in

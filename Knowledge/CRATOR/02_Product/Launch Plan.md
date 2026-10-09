@@ -162,7 +162,7 @@ Stored in the user-data folder: `licence/lease.json`. Checking it costs well und
    left; the user picks a smaller folder). It deducts N at once (atomic database update) and signs a
    ticket: `ticketId, runId, machineId, granted, expires (6 h)`.
 3. The agent writes the ticket into the run record. **The runner checks the ticket itself** (signature,
-   PC, run id, expiry) and stops after `granted` sheets. So running `CRATORRunner.exe` or `main.py`
+   PC, run id, expiry) and refuses before reading if the folder exceeds `granted`. So running `CRATORRunner.exe` or `main.py`
    directly in an enforced build reads nothing without a ticket.
 4. While reading, the runner records each image's SHA-256 (the bytes it already read) in `sheets.jsonl`.
 5. At the end the agent sends `ticketId, used, digest` (digest over the sheets' hashes). The server
@@ -175,8 +175,8 @@ Stored in the user-data folder: `licence/lease.json`. Checking it costs well und
    only for sheets already covered by the batch's ticket or seal.
 8. Template test reads (at most 12 sheets, shown on screen only), calibration and the drawer's
    single-box reads do not use scans and work in every state except `tampered`.
-9. The runner counts the sheets it **actually** reads (the folder can change after the agent counted
-   it) and stops at `granted`. The image hash is computed from the file's bytes separately, so the
+9. The runner counts the sheets it discovers (the folder can change after the agent counted
+   it) and refuses an enlarged batch. The image hash is computed from the file's bytes separately, so the
    existing decoding path, and therefore every result, stays exactly the same.
 10. The legacy `--contactInfoOnly` mode needs a paid licence in enforced builds.
 
@@ -186,9 +186,12 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 
 - **Library templates** shipped with a release are encrypted at build time (AES-256-GCM, app key) and
   decrypted in memory.
-- **Templates saved without a paid licence** are written as `template.locked` (AES-256-GCM; the key is
-  derived from the lease's per-PC `templateKey` and the fingerprint). Another PC cannot open them.
-- The template copy in a demo run record is encrypted the same way.
+- **New templates saved without a paid licence** are written as `template.locked` (AES-256-GCM;
+  HKDF-SHA256 of the verified lease's per-PC `templateKey`, info/AAD `crator-template-v1`). The
+  fingerprint is not part of the key: replacing a disk must not lock templates. Another PC's key
+  cannot open them. Without a lease, new saves need activation.
+- Saving an existing template keeps its plain or protected form. Imports in a demo are protected.
+- Run snapshots keep the source template's form; a protected source always has a protected snapshot.
 - On becoming `licensed`, protected templates on that PC are converted to plain `template.json`
   (with a backup first). Because `templateKey` belongs to the **PC**, not the key, templates survive
   a demo key being upgraded or replaced.
@@ -198,6 +201,8 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
   snapshot, handwriting, the handwriting re-run, review/test reads, calibration and the run store, and
   written by library save/duplicate/import/export, the designer, the drawer and the runner snapshot
   (code map, 9 October 2026). Export of a protected template is refused, not exported encrypted.
+- During a demo all template exports need a full licence. Conversion backs up `template.locked`,
+  verifies the plain file before removing the protected file, and leaves run snapshots protected.
 
 ### 3.8 Integrity (tamper) check
 
@@ -263,6 +268,10 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
   rows keep only Cloudflare's country/region.
 - Keys are stored as a **hash** (for lookup) plus an **encrypted copy** (so the admin can show a key
   again to resend it).
+- **The free plan allows 10 ms of CPU per request** (database waits do not count). Every route stays
+  bounded: aggregation happens in SQL, large reads are paged, and bulk work (creating many keys) is
+  split into requests of 100 that the admin panel repeats with a progress line. The Worker README
+  lists each route's bound ("CPU budget"). If the business outgrows this, the paid plan is $5/month.
 
 ### 4.2 Admin panel (`https://admin.<domain>`)
 

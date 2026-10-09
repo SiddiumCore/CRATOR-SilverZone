@@ -71,7 +71,7 @@ function useMinuteClock(active: boolean): Date {
 }
 
 export function ProcessPage({ route: _route }: { route: Route }) {
-	const { prefs, setPrefs, toast, setReviewCount, ai, refreshAi, platform } = useApp();
+	const { prefs, setPrefs, toast, setReviewCount, ai, refreshAi, platform, licence, refreshLicenceStatus } = useApp();
 	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 	const [templatesLoaded, setTemplatesLoaded] = useState(false);
@@ -124,6 +124,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 
 	useEffect(() => {
 		if (status?.state !== "done" && status?.state !== "error" && status?.state !== "stopped") return;
+		if (licence?.enforced) void refreshLicenceStatus();
 		listRuns()
 			.then((response) => setRecent(response.runs.slice(0, 5)))
 			.catch(() => void 0);
@@ -271,6 +272,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				newFolderPerRun: dated,
 			});
 			setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
+			if (licence?.enforced) void refreshLicenceStatus();
 		} catch (error) {
 			if (!isLicenceBlocked(error)) setStartError(errorMessage(error, "Processing could not start."));
 		} finally {

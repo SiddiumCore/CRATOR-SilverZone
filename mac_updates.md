@@ -36,6 +36,28 @@ process handling and verification.
   environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` no longer exists
   (CHG-20261007-04).
 
+## CHG-20261009-02 — Phase 3 demo batches, protected templates and marks
+
+- Status: Pending real Mac verification; shared source implemented in the `launch` worktree, uncommitted for review.
+- Shared files: `src/licensing/{demo,runtime,template_codec,template_conversion,marks,manager}.py`,
+  `src/engine/template_documents.py`, `main.py`, agent batch/evaluation/handwriting routes,
+  generic runner/handwriting/export and scoring renderer/PDF/Excel pipeline; React Templates,
+  Results, Process and Licence UI; Guide chapter 14. See ADR-025 and Source Map for the full mapping.
+- No extra dependency: use the already pinned `cryptography` AESGCM/HKDF and existing image/PDF/XLSX packages.
+- Verify Keychain-protected pending seal credentials survive restart, with offline retry/backoff,
+  and that ioreg/diskutil matching still opens templates after an allowed disk replacement.
+- Verify spawned runner, handwriting pool, checked-sheet pool and evaluation worker register the
+  verified codec/mark state; tickets are file paths only, never secrets on the command line.
+- Check demo sample run → seal → Evaluate, Stop/failure partial records/refunds, simultaneous
+  reservations, unchanged-image handwriting re-reads and polite corrupt/other-PC template imports.
+  Activate a full licence and verify backup/plain/read-back/remove order; run snapshots stay locked.
+- Commands: `python -m pytest -q`; `CRATOR_E2E_WORKER=1 python -m pytest -q tests/test_licence_worker_e2e.py`;
+  `cd web && npm ci && npm run build`; `node tools/guide/check_content.mjs`; run
+  `tools/licensing/measure_phase3.py --out <Mac TEST scratch folder>` and the loopback browser checks.
+- Compare paid/dev reading within 1% of the pre-phase source and unchanged CSV/checked images,
+  PDF text/pages, XLSX cells/properties. Check demo mark placement at Retina scaling and both
+  evaluation PDF footers. Capture light/dark screenshots at 1440×900; packaging/signing remains owner work.
+
 ## CHG-20261003-01 — New runtime dependencies and bundle contents
 
 - Status: Pending Mac replication

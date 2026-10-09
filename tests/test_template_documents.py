@@ -138,7 +138,8 @@ def test_locked_codec_policy_and_form_switch(tmp_path):
     assert b"pageDimensions" not in path.read_bytes()
     assert SheetTemplate(path, default_settings()).page_size == BASE["pageDimensions"]
     codec.protect = False
-    plain = documents.write_template(tmp_path, BASE)
+    assert documents.write_template(tmp_path, BASE).name == documents.LOCKED_NAME
+    plain = documents.write_template(tmp_path, BASE, protect=False)
     assert plain.name == documents.PLAIN_NAME and not path.exists()
     locked = documents.write_template(tmp_path, BASE, protect=True)
     assert locked.name == documents.LOCKED_NAME and not plain.exists()
@@ -356,7 +357,7 @@ def test_self_test_checks_the_protected_shipped_template(tmp_path, monkeypatch):
     documents.register_codec(XorCodec())
     folder = tmp_path / "templates/library/silverzone-olympiad"
     shutil.copytree(ROOT / "templates/library/silverzone-olympiad", folder)
-    documents.write_template(folder, documents.read_template(folder))
+    documents.write_template(folder, documents.read_template(folder), protect=True)
     monkeypatch.setattr(self_test, "ROOT", tmp_path)
     documents.register_codec(None)
     with pytest.raises(documents.TemplateLocked):

@@ -532,6 +532,9 @@ def write_results_xlsx(
         _write_summary_sheet(workbook, fmt, result, run_summary, generated)
         _write_key_sheet(workbook, fmt, result)
         _write_settings_sheet(workbook, fmt, result)
+        from src.licensing.marks import mark_workbook
+
+        mark_workbook(workbook)
         workbook.close()
         os.replace(temp, path)
     except BaseException:

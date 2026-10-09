@@ -15,6 +15,7 @@ from src.generic.fields import (
 )
 
 ISSUE_TEXT = {
+    "image_changed": "The image changed after it was read; read it again in a new batch.",
     "multi": "Multiple marks",
     "blank": "Required but blank",
     "low_conf": "Unclear mark",

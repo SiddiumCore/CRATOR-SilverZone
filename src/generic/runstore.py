@@ -316,6 +316,8 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
             sheet["issues"] = [item for item in sheet["issues"] if item.get("col") not in edited_columns]
         if sheet["verified"]:
             sheet["issues"] = []
+        if written and written.get("imageChanged"):
+            sheet["issues"].append(issue("", "image_changed"))
 
     # Duplicate identity values are a batch-level issue.
     for column in identity:

@@ -60,6 +60,7 @@ class LicenceManager:
         self._initialise_lock = threading.Lock()
         self._ready = threading.Event()
         self._stop = threading.Event()
+        self._wake = threading.Event()
         self._thread = None
         self._now, self._collect = now, collect
         self._store = LicenceStore(root) if self.enforced else None
@@ -89,6 +90,7 @@ class LicenceManager:
 
     def close(self) -> None:
         self._stop.set()
+        self._wake.set()
 
     def load_local(self) -> None:
         """Runner's synchronous local check. This never makes a network call."""
@@ -122,16 +124,23 @@ class LicenceManager:
                 self._lease = None
             finally:
                 self._ready.set()
+            from .runtime import configure
+
+            configure(self)
+            self._convert_templates()
 
     def _background(self) -> None:
         self.load_local()
+        self.retry_pending_seals(force=True)
         while not self._stop.is_set():
+            self.retry_pending_seals()
             if self.renewal_needed():
                 try:
                     self.refresh(automatic=True)
                 except LicenceError:
                     pass
-            self._stop.wait(60)
+            self._wake.wait(60)
+            self._wake.clear()
 
     def _save_clock(self, force=False) -> None:
         if self._state is None or self._fp is None:
@@ -180,6 +189,13 @@ class LicenceManager:
             data.update({k: lease.get(k) for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")})
             data.update(pcsUsed=lease.get("seatsUsed"), movesLeft=lease.get("movesLeft"))
             data.update(state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"), reason=reason, leaseExpires=lease["expires"], renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY)
+            balance = self._state.get("demoBalance") or {}
+            if lease["type"] == "demo" and balance.get("keyId") == lease["keyId"] and balance.get("pcId") == lease["pcId"]:
+                data["demo"] = {**lease["demo"], "scansLeft": balance["scansLeft"]}
+                # A later ticket can reflect a refund received by another
+                # process, even when this cached lease still says zero.
+                reason = self._reason({**lease, "demo": data["demo"]})
+                data.update(state="readonly" if reason else "demo", reason=reason)
             return data
 
     def can_scan(self) -> tuple[bool, str | None]:
@@ -218,6 +234,10 @@ class LicenceManager:
                 # newer file; fresh server responses can correct signed time.
                 raise LicenceError("expired" if lease["expires"] <= self._lease["issued"] else "bad_lease")
             state = dict(self._state)
+            state.pop("demoBalance", None)
+            was_licensed = self._lease is not None and self._lease["type"] == "paid" and self._reason(self._lease) is None
+            if lease["type"] == "demo" or not was_licensed:
+                state.pop("templatesConverted", None)
             observe_signed_time(state, lease)
             state.pop("clockUntrusted", None)
             reason = self._reason(lease, state["lastSeen"])
@@ -243,6 +263,176 @@ class LicenceManager:
             self._clock_untrusted = False
             self._network_offline = False
             self._saved_at = int(self._now())
+            from .runtime import configure
+
+            configure(self)
+            self._convert_templates()
+
+    def _convert_templates(self):
+        if self.status()["state"] != "licensed" or self._state.get("templatesConverted"):
+            return
+        from src.engine.template_documents import registered_codec
+        from .template_conversion import convert_templates
+
+        if convert_templates(self._store.folder.parent / "templates", registered_codec()):
+            self._state["templatesConverted"] = True
+            self._store.write_state(self._state, self._fp["fp"])
+
+    def batch_context(self):
+        """Existing demo work remains usable after its days/scans run out."""
+        self.load_local()
+        with self._lock:
+            lease = self._lease
+            reason = self.status()["reason"]
+            if lease is None or reason not in (None, "demo_ended", "demo_used_up", "expired"):
+                raise LicenceError("licence_" + (reason or "unlicensed"))
+            if lease["type"] == "paid" and reason:
+                raise LicenceError("licence_" + reason)
+            now, _ = effective_now(int(self._now()), self._state["lastSeen"], lease["issued"])
+            return lease, self._fp["fp"], now
+
+    def demo_ticket(self, count: int, run_id: str) -> dict | None:
+        if not self.enforced or self.status()["type"] != "demo":
+            return None
+        self._ensure_ready()
+        with self._operation:
+            lease, fp, now = self.batch_context()
+            if not self._key:
+                raise LicenceError("not_activated")
+            try:
+                response = self._client.post("demo/ticket", {**self._common(self._key, online=False), "runId": run_id, "count": count})
+            except LicenceError as error:
+                if error.code in ("offline", "not_connected"):
+                    raise LicenceError("demo_offline") from None
+                if error.code in ("no_scans_left", "count_too_large"):
+                    remaining = error.details.get("scansLeft", self.status()["demo"]["scansLeft"])
+                    raise LicenceError("demo_not_enough", details={"count": count, "scansLeft": remaining}) from None
+                raise
+            from .demo import checked_ticket
+
+            envelope = response.get("ticket")
+            ticket = checked_ticket(envelope, lease, fp, now, run_id=run_id)
+            if ticket["granted"] != count or type(ticket.get("scansLeft")) is not int or ticket["scansLeft"] < 0:
+                raise LicenceError("demo_ticket_invalid")
+            with self._lock:
+                observe_signed_time(self._state, ticket)
+                self._state["demoBalance"] = {"keyId": lease["keyId"], "pcId": lease["pcId"], "scansLeft": ticket["scansLeft"]}
+                self._state.setdefault("preparedDemo", {})[ticket["ticketId"]] = {
+                    "lease": self._raw, "credential": protect_key(self._key, self._state["installId"]),
+                    "install": self._state["installId"], "fp": fp,
+                }
+                self._store.write_state(self._state, fp)
+            return envelope
+
+    def finish_demo(self, output_dir: Path, envelope: dict):
+        """Persist the request before returning; contacting the server is background work."""
+        from .demo import checked_ticket, sheet_digest, sheet_records
+        from .store import atomic_json, read_json
+
+        from .envelope import verify
+
+        identity = verify(envelope, "ticket")
+        prepared = self._state.get("preparedDemo", {}).get(identity["ticketId"])
+        if prepared is None:
+            raise LicenceError("demo_ticket_invalid")
+        lease, fp = checked_lease(prepared["lease"]), self._fp["fp"]
+        now, _ = effective_now(int(self._now()), self._state["lastSeen"], lease["issued"])
+        ticket = checked_ticket(envelope, lease, fp, now, allow_expired=True)
+        output = Path(output_dir).resolve()
+        record = output / ".crator"
+        staging = output / ".crator.new"
+        summary = read_json(staging / "run.json") or {}
+        if (summary.get("demo") or {}).get("runId") == ticket["runId"]:
+            journal = staging / "sheets.jsonl"
+            if journal.is_file():
+                data = journal.read_bytes()
+                if data and not data.endswith(b"\n"):
+                    # A terminated writer can leave half of its final record.
+                    journal.write_bytes(data[:data.rfind(b"\n") + 1])
+            previous = output / ".crator.prev"
+            if record.exists():
+                import shutil
+
+                if previous.exists():
+                    shutil.rmtree(previous)
+                record.rename(previous)
+            staging.rename(record)
+        summary = read_json(record / "run.json") or {}
+        is_this_run = (summary.get("demo") or {}).get("runId") == ticket["runId"]
+        records = sheet_records(record) if is_this_run else []
+        if is_this_run:
+            counts = {"total": len(records), "ok": 0, "review": 0, "error": 0}
+            for row in records:
+                counts[row.get("status", "error")] = counts.get(row.get("status", "error"), 0) + 1
+            if summary.get("counts") != counts:
+                summary["counts"] = counts
+                atomic_json(record / "run.json", summary)
+        digest = sheet_digest(records)
+        if len(records) > ticket["granted"]:
+            raise LicenceError("demo_batch_invalid")
+        saved = {"install": prepared["install"], "fp": prepared["fp"], "ticketId": ticket["ticketId"], "runId": ticket["runId"], "used": len(records), "digest": digest}
+        saved.update(output=str(output), lease=prepared["lease"], credential=prepared["credential"], nextAttempt=0, failures=0)
+        with self._lock:
+            pending = self._state.setdefault("pendingSeals", [])
+            if not any(item.get("ticketId") == ticket["ticketId"] for item in pending):
+                pending.append(saved)
+                self._store.write_state(self._state, fp)
+            if is_this_run:
+                atomic_json(record / "seal.pending.json", {"runId": ticket["runId"], "ticketId": ticket["ticketId"]})
+        self.start()
+        self._wake.set()
+
+    def retry_pending_seals(self, *, force=False):
+        if not self.enforced or not self._ready.is_set() or self._state is None:
+            return
+        from .store import atomic_json, read_json
+
+        with self._operation:
+            for pending in list(self._state.get("pendingSeals", [])):
+                if not force and int(self._now()) < pending.get("nextAttempt", 0):
+                    continue
+                try:
+                    lease = checked_lease(pending["lease"])
+                    if not matches(lease["fp"], self._fp["fp"]):
+                        raise LicenceError("wrong_pc")
+                    key = unprotect_key(pending["credential"], pending["install"])
+                    if not key:
+                        raise LicenceError("not_activated")
+                    body = {k: pending[k] for k in ("install", "fp", "ticketId", "runId", "used", "digest")}
+                    response = self._client.post("demo/seal", {**body, "key": key})
+                    # Validate the signed answer against the persisted request, even if
+                    # the folder has been moved/edited or a newer run replaced it.
+                    from .envelope import verify
+
+                    seal = verify(response.get("seal"), "seal")
+                    if any(seal.get(k) != v for k, v in {"pcId": lease["pcId"], "keyId": lease["keyId"], **{k: body[k] for k in ("ticketId", "runId", "used", "digest")}}.items()):
+                        raise LicenceError("demo_batch_invalid")
+                    if type(seal.get("serverTime")) is not int:
+                        raise LicenceError("demo_batch_invalid")
+                    record = Path(pending["output"]) / ".crator"
+                    summary = read_json(record / "run.json") or {}
+                    if (summary.get("demo") or {}).get("runId") == pending["runId"]:
+                        atomic_json(record / "seal.json", response["seal"])
+                        (record / "seal.pending.json").unlink(missing_ok=True)
+                    with self._lock:
+                        observe_signed_time(self._state, seal)
+                        self._state["pendingSeals"].remove(pending)
+                        self._state.get("preparedDemo", {}).pop(pending["ticketId"], None)
+                        self._store.write_state(self._state, self._fp["fp"])
+                    # Get the authoritative balance, including returned unused scans.
+                    if self._key == key and self._lease and self._lease["type"] == "demo":
+                        renewal = self._client.post("renew", self._common(key))
+                        self._accept(renewal.get("lease"), renewing=True)
+                except (LicenceError, LicenceVerificationError, OSError, KeyError, ValueError, TypeError):
+                    with self._lock:
+                        if pending not in self._state["pendingSeals"]:
+                            continue  # the seal was saved; only the balance refresh failed
+                        pending["failures"] = pending.get("failures", 0) + 1
+                        pending["nextAttempt"] = int(self._now()) + min(DAY, 60 * 2 ** min(10, pending["failures"] - 1))
+                        try:
+                            self._store.write_state(self._state, self._fp["fp"])
+                        except OSError:
+                            pass
 
     def activate(self, key: str, move=False) -> dict:
         if not self.enforced:
@@ -277,6 +467,9 @@ class LicenceManager:
                 self._store.write_state(self._state, self._fp["fp"])
                 self._raw = self._lease = self._key = None
                 self._bad = False
+            from .runtime import configure
+
+            configure(self)
             return {**self.status(), "movesLeft": response.get("movesLeft")}
 
     def renewal_needed(self) -> bool:

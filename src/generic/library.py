@@ -143,6 +143,7 @@ class TemplateLibrary:
             "usesMarkers": any(p.get("name") == "CropOnMarkers" for p in document.get("preProcessors") or []),
             "hasDesign": bool(meta.get("design")),
             "problem": problem,
+            **({"locked": True} if template_file(folder).name == LOCKED_NAME else {}),
         }
 
     def list(self) -> List[Dict[str, Any]]:
@@ -160,7 +161,8 @@ class TemplateLibrary:
                 try:
                     items.append(self.summary(folder.name))
                 except Exception as exc:  # a broken user file must not hide the rest
-                    items.append({"id": folder.name, "name": folder.name, "problem": str(exc)[:300], "builtin": root == self.builtin_root})
+                    items.append({"id": folder.name, "name": folder.name, "problem": str(exc)[:300], "builtin": root == self.builtin_root,
+                                  **({"locked": True} if isinstance(exc, TemplateLocked) else {})})
         items.sort(key=lambda item: (not item.get("builtin", False), str(item.get("name", "")).lower()))
         return items
 
@@ -345,6 +347,14 @@ class TemplateLibrary:
     # -- import / export ------------------------------------------------------
 
     def export_zip(self, template_id: str) -> bytes:
+        from src.build_info import licensing_enforced
+
+        if licensing_enforced():
+            from src.licensing.client import LicenceError
+            from src.licensing.runtime import process_manager
+
+            if process_manager().status()["type"] == "demo":
+                raise LicenceError("template_export_demo")
         folder = self.folder(template_id)
         if template_file(folder).name == LOCKED_NAME:
             raise TemplateLocked()

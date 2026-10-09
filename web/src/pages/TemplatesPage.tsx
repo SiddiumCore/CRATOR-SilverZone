@@ -39,7 +39,8 @@ export function TemplatesPage({ route }: { route: Route }) {
 }
 
 function TemplateLibrary() {
-	const { toast, prefs, setPrefs } = useApp();
+	const { toast, prefs, setPrefs, licence } = useApp();
+	const demo = Boolean(licence?.enforced && licence.type === "demo");
 	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[] | null>(null);
 	const [query, setQuery] = useState("");
@@ -139,7 +140,7 @@ function TemplateLibrary() {
 						<p className="lede">A template maps every bubble, barcode, QR code and handwriting box on a sheet. Draw one on a scan of an existing sheet, or design a new printable sheet from scratch.</p>
 					</div>
 					<div className="row">
-						<input ref={importRef} type="file" accept=".zip,.json" hidden onChange={(event) => onImport(event.target.files?.[0])} />
+						<input ref={importRef} type="file" accept=".zip,.json,.locked" hidden onChange={(event) => onImport(event.target.files?.[0])} />
 						<Button icon={<FileArrowUp size={15} />} onClick={() => importRef.current?.click()}>
 							Import
 						</Button>
@@ -238,9 +239,15 @@ function TemplateLibrary() {
 												<button type="button" onClick={() => (close(), void duplicate(template))}>
 													<Copy size={15} /> Duplicate
 												</button>
-												<button type="button" onClick={() => (close(), window.open(exportTemplateUrl(template.id), "_blank"))}>
+												<button
+													type="button"
+													disabled={demo || template.locked}
+													title={demo ? "Exporting templates needs a full licence." : template.locked ? "Protected: opens only on this PC" : undefined}
+													onClick={() => (close(), window.open(exportTemplateUrl(template.id), "_blank"))}
+												>
 													<DownloadSimple size={15} /> Export file
 												</button>
+												{demo && <span className="small muted">Exporting templates needs a full licence.</span>}
 												{!template.builtin && (
 													<>
 														<hr />

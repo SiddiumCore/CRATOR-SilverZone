@@ -59,16 +59,25 @@ def read_template_text(folder_or_file: Path, *, encoding: str = "utf-8-sig") -> 
     """Also serves the legacy text editor, which preserves JSON whitespace."""
     path = template_file(folder_or_file)
     codec = _codec
-    if path.name == LOCKED_NAME and codec is None:
+    if path.suffix.lower() == ".locked" and codec is None:
         raise TemplateLocked()
     data = path.read_bytes()
-    if path.name == LOCKED_NAME:
-        data = codec.decode(data)
+    if path.suffix.lower() == ".locked":
+        try:
+            data = codec.decode(data)
+            return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
+        except Exception:
+            raise TemplateLocked() from None
     return data.decode(encoding).replace("\r\n", "\n").replace("\r", "\n")
 
 
 def read_template(folder_or_file: Path) -> Dict[str, Any]:
-    return json.loads(read_template_text(folder_or_file))
+    try:
+        return json.loads(read_template_text(folder_or_file))
+    except (ValueError, UnicodeError):
+        if template_file(folder_or_file).suffix.lower() == ".locked":
+            raise TemplateLocked() from None
+        raise
 
 
 def write_template(
@@ -83,7 +92,21 @@ def write_template(
 ) -> Path:
     """Atomically write a document; formatting options retain existing writers' bytes."""
     codec = _codec
-    protected = bool(codec and codec.protect_new()) if protect is None else protect
+    folder = Path(folder)
+    if protect is None:
+        try:
+            protected = template_file(folder).suffix.lower() == ".locked"
+        except FileNotFoundError:
+            if codec is None:
+                from src.build_info import licensing_enforced
+
+                if licensing_enforced():
+                    from src.licensing.client import LicenceError
+
+                    raise LicenceError("template_activation")
+            protected = bool(codec and codec.protect_new())
+    else:
+        protected = protect
     if protected and codec is None:
         raise TemplateLocked()
     text = serialized if serialized is not None else json.dumps(document, indent=indent, ensure_ascii=ensure_ascii)

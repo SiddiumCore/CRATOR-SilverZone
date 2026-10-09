@@ -337,14 +337,15 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.post("/run")
     async def run(request: Request):
-        from agent.licence import require_scan
+        from agent.licence import require_batch
 
-        require_scan(request)
+        require_batch(request)
         from src.scoring.config import EvaluationConfigError
         from src.scoring.pipeline import OutputFolderError, remove_temp_files, resolve_files_dir, run_evaluation, save_config
 
         body = await json_body(request)
         folder = known_run(body.get("dir"))
+        require_batch(request, folder)
         formats = [str(item).lower() for item in body.get("formats") or ["xlsx"]]
         report = bool(body.get("report", True))
         student_reports = bool(body.get("studentReports", False))
@@ -434,7 +435,7 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             return outcome
 
         def work(job):
-            require_scan(request)
+            require_batch(request, folder)
             from src.scoring.pipeline import CHECKED_STAGE
 
             steps = ["Loading results", "Scoring answer sheets", "Writing Excel results", "Writing analysis report",
@@ -640,6 +641,10 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             except OSError:
                 stamps.append("0")
         signature = f"sheet-{DRAWING_VERSION}|{folder}|{int(index)}|{'|'.join(stamps)}".encode("utf-8")
+        from src.licensing.runtime import demo_mark_active
+
+        if demo_mark_active():
+            signature += b"|demo"
         etag = '"' + hashlib.sha1(signature).hexdigest()[:24] + '"'
         headers = {"ETag": etag, "Cache-Control": "private, no-cache"}
         if request.headers.get("if-none-match") == etag:

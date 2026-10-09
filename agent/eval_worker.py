@@ -37,9 +37,9 @@ def evaluation_worker(output_dir: str, config: Optional[Dict[str, Any]], formats
 
             manager = LicenceManager()
             manager.load_local()
-            allowed, reason = manager.can_scan()
-            if not allowed:
-                raise LicenceError(reason or "unlicensed")
+            from src.licensing.demo import require_batch
+
+            require_batch(manager, output_dir)
         if codec is not None:
             register_codec(codec)
         from src.scoring.pipeline import run_evaluation

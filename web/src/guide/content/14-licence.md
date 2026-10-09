@@ -32,9 +32,26 @@ machine gets up to **1,000 scans**. The bar shows the scans and days remaining.
 **Buy CRATOR** opens the CRATOR website when it is available; otherwise it opens
 licence settings. A PC normally gets one demo.
 
-This version checks that the demo is still valid. Counting each new batch,
-the demo mark on results, and the extra demo rules are coming in the next phase.
-Do not treat this version's scan balance as a live batch counter.
+Connect to the internet to start each batch. CRATOR reserves one scan for each
+sheet in the folder and updates the bar at once. If the folder is too large,
+choose a smaller folder. Stopping a batch returns the scans it did not use once
+CRATOR confirms it with the server. Reading bubbles and handwriting together
+uses one scan per sheet. Re-reading handwriting uses no extra scans.
+
+You can view and correct results while offline. If Results says it is waiting
+to confirm the batch, connect for a minute. **Evaluate** becomes available
+when the batch is confirmed. The demo evaluates batches read by CRATOR on this
+PC; a full licence also evaluates imported or hand-made responses. Correcting
+answers never removes the confirmation. Saved evaluation results stay viewable.
+
+Checked sheets, evaluation PDFs and Excel page headers carry a small demo mark.
+The answers in Excel and CSV stay the same.
+
+New templates saved or imported in a demo show a lock: they open on this PC.
+Older plain templates stay plain when edited. Activate a licence or demo before
+saving a new template. Template export needs a full licence. When a full licence
+is activated, CRATOR backs up and unlocks your saved templates automatically;
+the protected copies inside old batches still open on this PC.
 
 ## Licence settings and renewal {#licence-settings}
 
@@ -44,7 +61,10 @@ allowance, moves left this year, dates, and whether an offline licence file is i
 Older licence files show **—** for counts they do not contain.
 
 Full licences usually need a short internet connection every 30 days.
-CRATOR checks in the background. From day 23, the bar asks you to connect.
+CRATOR renews quietly each day when online. **Works without internet until**
+shows how long the downloaded permission will work without a connection.
+**Demo ends on** shows the demo's end date. **Licence file valid until** shows
+the end date of an offline file. From day 23, the bar asks you to connect.
 Choose **Refresh now** to check again. A connection problem keeps a still-valid
 licence working. A batch already running can finish.
 
@@ -84,7 +104,9 @@ Demos need internet.
 
 Read-only means you can open, review and export existing results, design
 sheets, test templates and calibrate. You cannot start new scans, re-read
-handwriting or start an evaluation. **Open licence settings** shows the fix.
+handwriting or start an evaluation unless only the demo's time/scans have run
+out: confirmed demo batches can still be evaluated and their unchanged images
+can be re-read. **Open licence settings** shows the fix.
 
 If the date looks wrong, correct your PC's date or connect once. If the demo
 has ended or has no scans left, use a full licence key. For a paused or

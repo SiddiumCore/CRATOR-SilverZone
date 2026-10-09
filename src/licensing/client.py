@@ -26,7 +26,7 @@ class LicenceError(Exception):
         self.code = code
         self.retryAfter = retry_after
         self.details = details or {}
-        super().__init__(message(code))
+        super().__init__(message(code.removeprefix("licence_")))
 
 
 class OfflineError(LicenceError):
@@ -69,7 +69,7 @@ class LicenceClient:
                 if not isinstance(code, str) or code not in SERVER_ERRORS:
                     code = "server_error"
                 retry = data.get("retryAfter")
-                details = {k: data[k] for k in ("movesLeft", "seats") if type(data.get(k)) is int}
+                details = {k: data[k] for k in ("movesLeft", "seats", "scansLeft") if type(data.get(k)) is int and data[k] >= 0}
             except (ValueError, AttributeError):
                 code, retry, details = "server_error", None, {}
             raise LicenceError(code, retry if type(retry) is int else None, details) from None

@@ -719,7 +719,12 @@ def build_geometry(meta: Mapping[str, Any], document: Mapping[str, Any], page: S
     for index in bare:
         for column in records[index][1]:
             questions[column].update({"badge": None, "d": 0.0, "label": 0.0, "dir": "right"})
-    return {"page": page, "extent": [round(v, 3) for v in extent], "questions": questions}
+    result = {"page": page, "extent": [round(v, 3) for v in extent], "questions": questions}
+    from src.licensing.runtime import demo_mark_active
+
+    if demo_mark_active():
+        result["demoObstacles"] = _obstacles(meta, print_known=True)
+    return result
 
 
 def _siblings(a: Mapping[str, Any], b: Mapping[str, Any]) -> bool:
@@ -1409,7 +1414,17 @@ class Renderer:
         sheet = self._load(spec)
         self.draw_marks(sheet, spec)
         header = self.header(spec.get("header") or {}, str(spec.get("stamp") or ""))
-        return np.vstack([header, sheet])
+        image = np.vstack([header, sheet])
+        from src.licensing.runtime import demo_mark_active
+
+        if demo_mark_active():
+            from src.licensing.marks import mark_image
+
+            ex, ey = self.extent[:2]
+            obstacles = [((x - ex) * self.scale, (y - ey) * self.scale + header.shape[0], w * self.scale, h * self.scale)
+                         for x, y, w, h in self.geometry.get("demoObstacles", [])]
+            mark_image(image, obstacles)
+        return image
 
 
 class _HeaderPainter:
@@ -1784,6 +1799,12 @@ def _worker_init(geometry_file: str, width: int) -> None:
 
     keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     _watch_parent()
+    from src.build_info import licensing_enforced
+
+    if licensing_enforced():
+        from src.licensing.manager import LicenceManager
+
+        LicenceManager().load_local()
     try:
         cv2.setNumThreads(1)
     except Exception:
@@ -2101,7 +2122,9 @@ def _cached_renderer(output_dir: Path, config: Mapping[str, Any], sheets: Sequen
     except OSError:
         template_stamp = ()
     digest = hashlib.sha1(json.dumps(config, sort_keys=True, default=str).encode("utf-8")).hexdigest()
-    signature = (str(output_dir), template_stamp, digest, width, len(sheets))
+    from src.licensing.runtime import demo_mark_active
+
+    signature = (str(output_dir), template_stamp, digest, width, len(sheets), demo_mark_active())
     cached = renderer_cache.get(str(output_dir)) if renderer_cache is not None else None
     if cached and cached[0] == signature:
         geometry, renderer = cached[1], cached[2]

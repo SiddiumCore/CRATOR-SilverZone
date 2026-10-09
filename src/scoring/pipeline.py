@@ -317,6 +317,9 @@ def run_evaluation(
     Returns ``{"paths": {...}, "summary": result["summary"], "warnings": [...]}``.
     """
     output_dir = Path(output_dir)
+    from src.licensing.runtime import require_evaluation
+
+    require_evaluation(output_dir)
     target_dir = resolve_files_dir(output_dir, files_dir) or output_dir
     _remove_stale_temp_files(output_dir, target_dir)
 

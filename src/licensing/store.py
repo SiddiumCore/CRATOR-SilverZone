@@ -32,9 +32,9 @@ def atomic_json(path: Path, value: dict) -> None:
             os.unlink(temporary)
 
 
-def read_json(path: Path) -> dict | None:
+def read_json(path: Path, limit: int = 65536) -> dict | None:
     try:
-        if path.stat().st_size > 65536:
+        if path.stat().st_size > limit:
             return None
         data = json.loads(path.read_bytes())
         return data if isinstance(data, dict) else None
@@ -96,7 +96,8 @@ class LicenceStore:
         return hmac.new(key, canonical({k: v for k, v in state.items() if k != "hmac"}), hashlib.sha256).hexdigest()
 
     def load_state(self, fp: dict, issued: int = 0) -> dict:
-        state = read_json(self.folder / "state.json") or {}
+        # Pending reservations can cover all 10,000 demo scans as small batches.
+        state = read_json(self.folder / "state.json", limit=128 * 1024 * 1024) or {}
         try:
             install = str(uuid.UUID(state["installId"]))
         except (KeyError, ValueError, TypeError, AttributeError):

@@ -4,6 +4,7 @@ import base64
 import hashlib
 import json
 import threading
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -64,6 +65,10 @@ class FakeServer:
         self.bad = False
         self.garbage = False
         self.http_status = None
+        self.scans_left = 10000
+        self.tickets = {}
+        self.seals = {}
+        self.lock = threading.Lock()
         outer = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -82,16 +87,22 @@ class FakeServer:
                     else:
                         outer.moves -= 1
                 if error:
-                    response = {"error": error, "message": "Do not trust this text: " + body.get("key", ""), "retryAfter": 12, "movesLeft": outer.moves}
+                    response = {"error": error, "message": "Do not trust this text: " + body.get("key", ""), "retryAfter": 12, "movesLeft": outer.moves, "scansLeft": outer.scans_left}
                     status = 409
                 elif self.path == "/v1/deactivate":
                     outer.owner = None
                     outer.moves -= 1
                     response, status = {"ok": True, "movesLeft": outer.moves}, 200
+                elif self.path in ("/v1/demo/ticket", "/v1/demo/seal"):
+                    response, status = outer.demo_response(self.path, body)
                 else:
                     outer.owner = body["fp"]
-                    demo = {"endsAt": outer.now + 7 * 86400, "startedAt": outer.now, "scansTotal": 10000, "scansLeft": 10000, "vm": False} if outer.kind == "demo" else None
+                    demo = {"endsAt": outer.now + 7 * 86400, "startedAt": outer.now, "scansTotal": 10000, "scansLeft": outer.scans_left, "vm": False} if outer.kind == "demo" else None
                     envelope = lease(body["fp"], outer.now, type=outer.kind, status=outer.status, demo=demo, install=body["install"], movesLeft=outer.moves if outer.kind == "paid" else None, **outer.overrides)
+                    if outer.kind == "demo":
+                        payload = json.loads(base64.urlsafe_b64decode(envelope["payload"] + "=" * (-len(envelope["payload"]) % 4)))
+                        payload["features"].update(evaluateAny=False, exportTemplates=False, watermark=True)
+                        envelope = sign(payload)
                     if outer.bad:
                         envelope["sig"] = b64url(b"x" * 64)
                     response, status = {"lease": envelope}, 200
@@ -112,3 +123,23 @@ class FakeServer:
         self.http.shutdown()
         self.http.server_close()
         self.thread.join(timeout=2)
+
+    def demo_response(self, route, body):
+        with self.lock:
+            if route.endswith("ticket"):
+                if body["count"] > self.scans_left:
+                    return {"error": "no_scans_left", "scansLeft": self.scans_left}, 409
+                self.scans_left -= body["count"]
+                ticket = {"aud": "crator", "v": 1, "t": "ticket", "serverTime": self.now, "ticketId": "t_" + uuid.uuid4().hex[:12],
+                          "runId": body["runId"], "keyId": "k_TEST00000000", "pcId": "p_TEST00000000", "granted": body["count"],
+                          "expires": self.now + 21600, "scansLeft": self.scans_left, "demoEndsAt": self.now + 7 * 86400}
+                self.tickets[ticket["ticketId"]] = ticket
+                return {"ticket": sign(ticket)}, 200
+            ticket = self.tickets.get(body["ticketId"])
+            if not ticket or body["runId"] != ticket["runId"] or body["used"] > ticket["granted"]:
+                return {"error": "ticket_mismatch"}, 409
+            if body["ticketId"] not in self.seals:
+                self.scans_left += ticket["granted"] - body["used"]
+                self.seals[body["ticketId"]] = sign({"aud": "crator", "v": 1, "t": "seal", "serverTime": self.now, "sealedAt": self.now,
+                    **{k: ticket[k] for k in ("ticketId", "runId", "keyId", "pcId")}, "used": body["used"], "digest": body["digest"]})
+            return {"seal": self.seals[body["ticketId"]]}, 200

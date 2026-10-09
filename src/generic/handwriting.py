@@ -50,7 +50,7 @@ from urllib.request import Request, urlopen
 import cv2
 import numpy as np
 
-from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, template_file, write_template
+from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, registered_codec, template_file, write_template
 from src.generic import geometry
 from src.generic.fields import compile_template, local_text_targets
 from src.generic.runner import (
@@ -68,6 +68,16 @@ GEMINI_MODEL = "gemini-3.1-flash-lite"
 FINAL_FILE = "handwriting.jsonl"
 CHECKPOINT_FILE = "handwriting.checkpoint.jsonl"
 AI_UNSURE_RESULT_FILE = "handwriting.ai-unsure.result.json"
+IMAGE_CHANGED = "The image changed after it was read; read it again in a new batch."
+
+
+def _demo_image_matches(path, hashes):
+    from src.generic.runner import image_sha256
+
+    expected = hashes.get(_path_key(path))
+    return bool(expected) and image_sha256(Path(path)) == expected
+
+
 MAX_ZONE_SIDE = 1400
 LOCAL_MAX_SIDE = 1600  # offline crops: the size the recogniser was validated with
 
@@ -134,9 +144,12 @@ def default_local_processes() -> int:
 _LOCAL_READER = None
 
 
-def _local_init() -> None:
+def _local_init(codec=None) -> None:
     global _LOCAL_READER
     from src.utils.power import keep_full_speed
+    from src.engine.template_documents import register_codec
+
+    register_codec(codec)
 
     keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
@@ -150,7 +163,7 @@ def _local_init() -> None:
 
 def _local_read(crops: List[np.ndarray], charsets: List[str]) -> List[Dict[str, Any]]:
     if _LOCAL_READER is None:
-        _local_init()
+        _local_init(registered_codec())
     return _LOCAL_READER.read(crops, charsets)  # type: ignore[union-attr]
 
 
@@ -178,9 +191,10 @@ class LocalZoneReader:
                 max_workers=self.processes,
                 mp_context=multiprocessing.get_context("spawn"),
                 initializer=_local_init,
+                initargs=(registered_codec(),),
             )
         else:
-            _local_init()
+            _local_init(registered_codec())
 
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
@@ -772,6 +786,7 @@ def _run_ai_unsure_extraction(
     resource_config: Optional[Path],
     extractor: Optional[GeminiZoneExtractor],
     record_path: Optional[Path],
+    demo_hashes=None,
 ) -> Dict[str, Any]:
     """Explicitly ask AI about only the currently flagged offline values.
 
@@ -833,6 +848,9 @@ def _run_ai_unsure_extraction(
     def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int]:
         base, replace = item
         row = copy.deepcopy(base)
+        if demo_hashes is not None and not _demo_image_matches(Path(row["path"]), demo_hashes):
+            row.update(error=IMAGE_CHANGED, imageChanged=True)
+            return row, False, 0
         try:
             sheet_zones = []
             boxed = {}
@@ -912,6 +930,7 @@ def run_handwriting_extraction(
     engine: str = "template",
     crops_from: Optional[Path] = None,
     record_path: Optional[Path] = None,
+    ticket_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
@@ -926,6 +945,26 @@ def run_handwriting_extraction(
     run record (``sheets.jsonl``) whose saved straightening is reused for every
     scan unchanged since (``recorded_matrices``).
     """
+    from src.build_info import licensing_enforced
+
+    demo_hashes = None
+    if licensing_enforced():
+        from src.licensing.demo import DemoRunError, TICKET_COUNT_EXIT, TICKET_REQUIRED_EXIT, checked_ticket, require_batch, sheet_records
+        from src.licensing.runtime import process_manager
+        from src.licensing.store import read_json
+
+        manager = process_manager()
+        lease, fp, now = manager.batch_context()
+        if lease["type"] == "demo":
+            if record_path is not None:
+                require_batch(manager, Path(record_path).parent.parent, handwriting=True)
+                demo_hashes = {_path_key(row.get("path")): row.get("sha256") for row in sheet_records(Path(record_path).parent)}
+            elif ticket_path is not None and crops_from is not None:
+                permission = checked_ticket(read_json(Path(ticket_path)), lease, fp, now)
+                if len(discover_sheets(Path(input_dir))) > permission["granted"]:
+                    raise DemoRunError("demo_folder_changed", TICKET_COUNT_EXIT)
+            else:
+                raise DemoRunError("demo_ticket_required", TICKET_REQUIRED_EXIT)
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
     template_path = template_file(template_path).resolve()
@@ -938,6 +977,7 @@ def run_handwriting_extraction(
         return _run_ai_unsure_extraction(
             input_dir, output_dir, template_path, document, info_threads,
             resource_config, extractor, record_path,
+            demo_hashes,
         )
     from src.generic.handwriting_plan import plan_zones
 
@@ -973,9 +1013,15 @@ def run_handwriting_extraction(
     aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
 
     sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
+    if demo_hashes is not None:
+        sheets = [path for path in sheets if _path_key(path) in demo_hashes]
     total = len(sheets)
     end_partial_line(checkpoint_path)
     done = load_checkpoint(checkpoint_path)
+    if demo_hashes is not None:
+        for path in sheets:
+            if not _demo_image_matches(path, demo_hashes):
+                done.pop(_path_key(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
@@ -1044,6 +1090,9 @@ def run_handwriting_extraction(
         except ValueError:
             relative = path.name
         row: Dict[str, Any] = {"path": str(path), "rel": relative, "values": {}, "uncertain": [], "crossed": [], "error": ""}
+        if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
+            row.update(error=IMAGE_CHANGED, imageChanged=True)
+            return row
         errors: List[str] = []
         try:
             matrix = staged.take(path) if staged is not None else None

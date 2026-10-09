@@ -18,6 +18,7 @@ import base64
 import tempfile
 import re
 import signal
+import logging
 
 from types import SimpleNamespace
 
@@ -510,7 +511,7 @@ def create_app() -> FastAPI:
 			tuning_config = config_for_preview()
 			with tempfile.TemporaryDirectory(prefix="crator_template_preview_") as temp_dir_name:
 				temp_dir = Path(temp_dir_name)
-				temp_template = write_template(temp_dir, json.loads(content), serialized=content)
+				temp_template = write_template(temp_dir, json.loads(content), protect=False, serialized=content)
 				copy_if_missing(
 					temp_dir / "omr_marker.jpg",
 					[
@@ -2051,7 +2052,7 @@ public static class ModernFolderPicker
 	):
 		from agent.licence import require_scan
 
-		require_scan(request)
+		require_scan(request, check_demo_balance=bool(templateId and (inputDirPath or inputDirName)))
 		info = session_store.get(session_id)
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")
@@ -2073,6 +2074,8 @@ public static class ModernFolderPicker
 			document = compile_template(read_template(template_path))
 		except FileNotFoundError:
 			raise HTTPException(status_code=400, detail=f"Template '{template_id}' was not found. Choose a template first.") from None
+		except TemplateLocked:
+			raise
 		except TemplateModelError as exc:
 			raise HTTPException(status_code=400, detail=str(exc)) from None
 		except Exception as exc:
@@ -2201,6 +2204,12 @@ public static class ModernFolderPicker
 		if overall_omr_total == 0:
 			raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
 
+		demo_envelope = None
+		if licensing_enforced():
+			import uuid
+
+			demo_envelope = licence_manager().demo_ticket(overall_omr_total, str(uuid.uuid4()))
+
 		if dated_base is not None:
 			from src.generic.run_folders import create_dated_run_folder
 
@@ -2222,11 +2231,18 @@ public static class ModernFolderPicker
 		resource_config = resource_path("templates", "config.json")
 		config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
 		base_command = worker_base_command()
+		ticket_args = []
+		if demo_envelope is not None:
+			from src.licensing.store import atomic_json
+
+			ticket_path = info.working_dir / "ticket.json"
+			atomic_json(ticket_path, demo_envelope)
+			ticket_args = ["--ticket", str(ticket_path)]
 		args: List[str] = base_command + [
 			"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
 			"--template", str(template_path), "--generic",
 			"--numThreads", str(num_threads), "--formats", ",".join(formats),
-		] + config_args
+		] + config_args + ticket_args
 
 		# Log files and status are owned by the coordinator. In combined mode the
 		# two child processes have equal OS priority and never wait on each other.
@@ -2307,7 +2323,7 @@ public static class ModernFolderPicker
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 						"--hwCropsFrom", str(handwriting_boxes),
-					] + config_args
+					] + config_args + ticket_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key
 					contact_log_fh = contact_log_file.open("ab", buffering=0)
@@ -2355,6 +2371,8 @@ public static class ModernFolderPicker
 					if handle:
 						handle.close()
 				status_file.write_text(json.dumps({"state": "error", "error": str(exc)}), encoding="utf-8")
+				if demo_envelope is not None:
+					licence_manager().finish_demo(outputs_dir, demo_envelope)
 				raise HTTPException(status_code=500, detail=f"Failed to start process: {exc}")
 
 		def log_stage(status: str, message: str) -> None:
@@ -2516,6 +2534,15 @@ public static class ModernFolderPicker
 				if not stop_requested:
 					final_state["error"] = f"Run finalization failed: {exc}"
 			finally:
+				if demo_envelope is not None:
+					try:
+						licence_manager().finish_demo(outputs_dir, demo_envelope)
+						final_state["sealPending"] = True
+						if runstore_has_run(outputs_dir):
+							run_registry.add(outputs_dir)
+							final_state.update(read_run_counts(outputs_dir))
+					except Exception:
+						logging.getLogger(__name__).exception("Demo batch confirmation could not be queued")
 				for handle in (log_fh, contact_log_fh):
 					try:
 						if handle:

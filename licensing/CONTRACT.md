@@ -81,6 +81,24 @@ At least one fingerprint part is required. Activate and renew also send `vm`, `a
 Only offline activation and demo request allow browser CORS, and only for the configured
 `SITE_ORIGIN`, including their `OPTIONS` preflight.
 
+### Demo record digest and client storage
+
+The seal digest is SHA-256 of UTF-8 text built from all sheet records sorted numerically by
+`i`. Each contributes exactly `f"{i}:{sha256}\n"`. `i` is a distinct non-negative integer;
+`sha256` is 64 lowercase hex characters or the empty string for an unreadable image. An empty
+batch hashes the empty byte string. Values, review corrections, status and handwriting are
+excluded, so correcting a response never invalidates its seal. `used` is the number of records
+written, including error records; it must not exceed the ticket's `granted`.
+
+The agent reserves scans before launching a demo batch. The runner independently checks the
+ticket and refuses an enlarged folder before reading. `run.json.demo` binds `runId`, `ticketId`
+and `granted`; the signed envelopes are `.crator/ticket.json` and `.crator/seal.json`.
+Stopped or failed runs seal their completed records, returning the unused reservation.
+An offline seal request is persisted in HMAC-protected `state.json.pendingSeals`, with its
+original signed permission and OS-protected credential; retries use exponential backoff and
+also run at the next start. No secret is passed on the command line. Evaluation in a demo
+requires a matching PC, run, count and digest. Paid evaluation does not require these files.
+
 Fixed-window rate limits use HMAC identifiers, never the plain key or IP:
 
 | Route | Limit |

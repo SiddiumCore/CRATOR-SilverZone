@@ -85,7 +85,7 @@ def _read_drawn_sheet(folder: Path) -> Dict[str, str]:
         "preProcessors": [{"name": "CropOnMarkers", "options": {"relativePath": "omr_marker.jpg", "sheetToMarkerWidthRatio": 17}}],
         "fieldBlocks": {"Q": {"fieldType": "QTYPE_MCQ4", "origin": [100, 100], "bubblesGap": 40, "labelsGap": 40, "fieldLabels": ["q1..3"]}},
     }
-    template_path = write_template(folder, document, indent=None, ensure_ascii=True)
+    template_path = write_template(folder, document, protect=False, indent=None, ensure_ascii=True)
     sheet = np.full((1300, 1000), 255, np.uint8)
     size = 59  # 1000 / 17: the marker's width on this sheet
     for x, y in ((40, 40), (1000 - 40 - size, 40), (40, 1300 - 40 - size), (1000 - 40 - size, 1300 - 40 - size)):
@@ -122,7 +122,7 @@ def check_processors(kind: str) -> str:
         from src.generic.runner import snapshot_template
 
         with tempfile.TemporaryDirectory(prefix="crator_selftest_") as folder:
-            SheetTemplate(snapshot_template(library, Path(folder)), default_settings())
+            SheetTemplate(snapshot_template(library, Path(folder), protect=False), default_settings())
     return ", ".join(sorted(STEPS)) + "; drawn sheet read"
 
 

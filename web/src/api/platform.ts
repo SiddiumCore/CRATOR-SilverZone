@@ -96,6 +96,7 @@ export type TemplateDocument = {
 };
 
 export type TemplateSummary = {
+	locked?: boolean;
 	id: string;
 	name: string;
 	description: string;
@@ -235,6 +236,7 @@ export type RunEntry = {
 };
 
 export type RunSummary = {
+	sealPending?: boolean;
 	dir: string;
 	summary: {
 		created: string;

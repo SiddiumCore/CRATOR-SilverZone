@@ -472,6 +472,11 @@ class _ReportCanvas(rl_canvas.Canvas):
         self.setFillColor(C["faint"])
         self.drawString(MARGIN_X, 10 * mm, self._footer_left)
         self.drawRightString(PAGE_W - MARGIN_X, 10 * mm, f"Page {self._pageNumber} of {total}")
+        from src.licensing.runtime import demo_mark_active
+
+        if demo_mark_active():
+            self.setFont(_Fonts.regular, 7)
+            self.drawCentredString(PAGE_W / 2, 10 * mm, "CRATOR DEMO")
         self.restoreState()
 
 

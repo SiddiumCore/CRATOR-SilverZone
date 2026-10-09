@@ -91,6 +91,8 @@ class RunCache:
         summary, sheets = runstore.load_run(folder)
         try:
             document, meta = runstore.load_template_meta(folder)
+        except TemplateLocked:
+            raise
         except Exception:
             document, meta = {}, None
         by_index = {sheet["i"]: sheet for sheet in sheets}
@@ -121,6 +123,8 @@ class RunCache:
         else:
             try:
                 document, meta = runstore.load_template_meta(folder)
+            except TemplateLocked:
+                raise
             except Exception:
                 document, meta = {}, None
         bundle = {"sheets": sheets, "byIndex": {sheet["i"]: sheet for sheet in sheets}, "document": document, "meta": meta, **carried}
@@ -253,6 +257,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         template_or_404(template_id)
         try:
             document = library.load(template_id)
+        except TemplateLocked:
+            raise
         except Exception as exc:
             raise _error(400, f"Template cannot be read: {exc}") from None
         return {"document": document, "summary": library.summary(template_id)}
@@ -267,6 +273,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
                 if folder.resolve().parent == library.user_root.resolve():
                     render_thumbnail(folder)
+            except TemplateLocked:
+                raise
             except Exception:
                 pass
         if not path.is_file():
@@ -353,6 +361,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         data = await read_upload(file)
         try:
             summary = library.import_file(file.filename or "template.json", data)
+        except TemplateLocked:
+            raise
         except (TemplateModelError, ValueError) as exc:
             raise _error(400, str(exc)) from None
         except Exception as exc:
@@ -730,6 +740,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "handwriting": handwriting_state(folder, bundle, summary),
             "files": files,
             "evaluation": evaluation,
+            **({"sealPending": not (folder / ".crator/seal.json").is_file()} if summary.get("demo") else {}),
         }
 
     @router.get("/runs/sheets")
@@ -1015,11 +1026,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         handwriting.jsonl is only replaced when the job finishes, and a sheet
         whose new reading failed keeps the values it had (``kept`` in the result).
         """
-        from agent.licence import require_scan
+        from agent.licence import require_batch
 
-        require_scan(request)
+        require_batch(request)
         body = await json_body(request)
         folder = known_run(body.get("dir"))
+        require_batch(request, folder, handwriting=True)
         again = body.get("again", False)
         if not isinstance(again, bool):
             raise _error(400, "again must be true or false.")
@@ -1032,6 +1044,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         try:
             template_path = template_file(template_folder)
             meta = compile_template(read_template(template_path)).get("crator") or {}
+        except TemplateLocked:
+            raise
         except Exception:
             raise _error(400, "The template saved with this run could not be read.") from None
         requested = body.get("engine")

@@ -67,6 +67,7 @@ def normalize_formats(value):
 
 # (flags, settings) for every option, in help order.
 _OPTIONS = [
+    (("--ticket",), dict(dest="ticket_path", help="Signed demo batch permission file.")),
     (("-i", "--inputDir"), dict(dest="input_paths", nargs="*", default=["inputs"], help="Folder(s) of scanned sheets to read.")),
     (("-o", "--outputDir"), dict(dest="output_dir", default="outputs", help="Folder for the results.")),
     (("--template", "--template-main", "--templateMain"), dict(dest="template_path", default=None, help="The template folder, template.json or template.locked to read the sheets with (default: the built-in Silverzone olympiad template; with --contactInfoOnly, templates/main).")),
@@ -130,11 +131,26 @@ def entry_point_for_args(args):
         allowed, reason = manager.can_scan()
         if allowed and args.get("contact_info_only") and manager.status()["type"] != "paid":
             allowed, reason = False, "not_allowed"
+        if not allowed and manager.status()["type"] == "demo" and args.get("handwriting_only") and reason in ("demo_ended", "expired"):
+            allowed = True
+        if not allowed:
+            # A reserved batch may use the final scans; the ticket itself is
+            # checked below. Reading existing handwriting needs no new scans.
+            if manager.status()["type"] == "demo" and reason == "demo_used_up":
+                allowed = True
         if not allowed:
             print("CRATOR: " + message(reason or "unlicensed"), file=sys.stderr)
             raise SystemExit(LICENCE_REFUSED_EXIT)
     try:
         _run_for_args(args)
+    except Exception as error:
+        from src.engine.template_documents import TemplateLocked
+        from src.licensing.demo import DemoRunError
+
+        if isinstance(error, (TemplateLocked, DemoRunError)):
+            print("CRATOR: " + str(error), file=sys.stderr)
+            raise SystemExit(error.exit_code if isinstance(error, DemoRunError) else 28) from None
+        raise
     finally:
         if args.get("hw_stage") and not args.get("handwriting_only"):
             # However the bubble reading ended, the handwriting reader of the
@@ -165,6 +181,7 @@ def _run_for_args(args):
                 engine=args.get("hw_engine") or "template",
                 crops_from=Path(args["hw_crops_from"]) if args.get("hw_crops_from") else None,
                 record_path=Path(args["hw_record"]) if args.get("hw_record") else None,
+                ticket_path=Path(args["ticket_path"]) if args.get("ticket_path") else None,
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction
@@ -192,6 +209,7 @@ def _run_for_args(args):
                 export_formats=formats,
                 skip_export=bool(args.get("skip_export")),
                 hw_stage=Path(args["hw_stage"]) if args.get("hw_stage") else None,
+                ticket_path=Path(args["ticket_path"]) if args.get("ticket_path") else None,
             )
 
 

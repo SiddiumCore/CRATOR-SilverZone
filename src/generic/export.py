@@ -150,6 +150,9 @@ def write_xlsx(
         info.set_column(0, 0, 30)
         info.set_column(1, 1, 70)
     finally:
+        from src.licensing.marks import mark_workbook
+
+        mark_workbook(workbook)
         workbook.close()
     os.replace(temp, path)
     return path

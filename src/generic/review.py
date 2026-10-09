@@ -157,7 +157,9 @@ def _write_temp_template(document: Dict[str, Any], asset_dir: Optional[Path], te
                 shutil.copy2(item, temp_dir / item.name)
     if marker_bytes:
         (temp_dir / "omr_marker.jpg").write_bytes(marker_bytes)
-    return write_template(temp_dir, compiled, indent=None)
+    # A disposable test draft is not a saved user template; tests remain
+    # available while the app is waiting for activation.
+    return write_template(temp_dir, compiled, protect=False, indent=None)
 
 
 _TEST_READER: Any = None

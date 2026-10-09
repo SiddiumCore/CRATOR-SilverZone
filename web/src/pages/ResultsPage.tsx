@@ -520,9 +520,14 @@ function ReviewView({
 	/** Opened from a student in Evaluate: the way back there. */
 	back?: { href: string; label: string } | null;
 }) {
-	const { toast, refreshReviewCount, prefs, ai, refreshAi, setAiSettings } = useApp();
+	const { toast, refreshReviewCount, prefs, ai, refreshAi, setAiSettings, licence } = useApp();
 	const confirm = useConfirm();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
+	useEffect(() => {
+		if (!summary?.sealPending || !licence?.enforced || licence.type !== "demo") return;
+		const timer = window.setInterval(() => void runSummary(dir).then(setSummary).catch(() => void 0), 5000);
+		return () => window.clearInterval(timer);
+	}, [dir, summary?.sealPending, licence?.enforced, licence?.type]);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [filter, setFilter] = useState<FilterKey>(initialFilter);
 	const [query, setQuery] = useState(initialQuery);
@@ -1490,6 +1495,9 @@ function ReviewView({
 				)}
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
+			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
+				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
+			)}
 			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />

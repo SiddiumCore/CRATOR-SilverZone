@@ -106,7 +106,7 @@ def _run_engine(
             "fieldBlocks": {},
             "preProcessors": pre_processors,
         }
-        template_path = write_template(folder, document, indent=None, ensure_ascii=True)
+        template_path = write_template(folder, document, protect=False, indent=None, ensure_ascii=True)
         if marker_image is not None:
             ok, encoded = cv2.imencode(".jpg", marker_image, [int(cv2.IMWRITE_JPEG_QUALITY), 95])
             if not ok:

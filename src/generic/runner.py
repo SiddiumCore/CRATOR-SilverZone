@@ -172,7 +172,7 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     return config
 
 
-def snapshot_template(template_path: Path, destination: Path) -> Path:
+def snapshot_template(template_path: Path, destination: Path, *, protect: Optional[bool] = None) -> Path:
     """Copy the compiled template and its sibling assets into the run record."""
     template_path = template_file(template_path).resolve()
     source_dir = template_path.parent
@@ -181,7 +181,7 @@ def snapshot_template(template_path: Path, destination: Path) -> Path:
     for item in source_dir.iterdir():
         if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
             shutil.copy2(item, destination / item.name)
-    return write_template(destination, document, protect=True if template_path.name == LOCKED_NAME else None)
+    return write_template(destination, document, protect=True if template_path.name == LOCKED_NAME else protect)
 
 
 # ---------------------------------------------------------------------------
@@ -573,8 +573,13 @@ class GenericRun:
         profile: bool = False,
         allow_processes: bool = True,
         hw_stage: Optional[Path] = None,
+        ticket_path: Optional[Path] = None,
     ) -> None:
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
+        self.ticket_path = ticket_path
+        self.demo_ticket = None
+        self.demo_envelope = None
+        self._demo_written = set()
         self.input_dir = Path(input_dir).resolve()
         self.output_dir = Path(output_dir).resolve()
         self.template_source = template_file(template_path).resolve()
@@ -621,6 +626,13 @@ class GenericRun:
             f"status={record['status']} file={record['file']}"
         )
 
+    def _journal_demo(self, record):
+        if self.demo_ticket is not None and record["i"] not in self._demo_written:
+            with (self.run_dir / "sheets.jsonl").open("a", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+                handle.flush()
+            self._demo_written.add(record["i"])
+
     def _run_threads(self, processor: SheetProcessor, sheets: List[Path], threads: int) -> List[Dict[str, Any]]:
         total = len(sheets)
         results: List[Optional[Dict[str, Any]]] = [None] * total
@@ -635,6 +647,8 @@ class GenericRun:
             if threads <= 1:
                 for index, path in enumerate(sheets):
                     results[index] = read(index, path)
+                    if self.demo_ticket is not None:
+                        self._journal_demo(results[index])
                     processed += 1
                     now = time.perf_counter()
                     if now - last_emit >= 0.2 or processed == total:
@@ -647,6 +661,8 @@ class GenericRun:
                         for future in as_completed(futures):
                             index = futures[future]
                             results[index] = future.result()
+                            if self.demo_ticket is not None:
+                                self._journal_demo(results[index])
                             processed += 1
                             now = time.perf_counter()
                             if now - last_emit >= 0.2 or processed == total:
@@ -670,6 +686,8 @@ class GenericRun:
             for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
                 for record in chunk_result:
                     results[record["i"]] = record
+                    if self.demo_ticket is not None:
+                        self._journal_demo(record)
                 processed += len(chunk_result)
                 now = time.perf_counter()
                 if now - last_emit >= 0.2 or processed == total:
@@ -678,6 +696,8 @@ class GenericRun:
         missing = [index for index, record in enumerate(results) if record is None]
         for index in missing:  # defensive: re-read anything a worker dropped
             results[index] = processor.process(index, sheets[index])
+            if self.demo_ticket is not None:
+                self._journal_demo(results[index])
         return [record for record in results if record is not None]
 
     def run(self) -> Dict[str, Any]:
@@ -696,6 +716,24 @@ class GenericRun:
             raise ValueError("Output folder cannot be the input folder or inside the input folder.")
 
         started_at = datetime.now(timezone.utc)
+        from src.build_info import licensing_enforced
+
+        if licensing_enforced():
+            from src.licensing.demo import DemoRunError, TICKET_COUNT_EXIT, TICKET_REQUIRED_EXIT, checked_ticket, claim_ticket
+            from src.licensing.runtime import process_manager
+            from src.licensing.store import read_json
+
+            manager = process_manager()
+            lease, fp, now = manager.batch_context()
+            if lease["type"] == "demo":
+                if self.ticket_path is None:
+                    raise DemoRunError("demo_ticket_required", TICKET_REQUIRED_EXIT)
+                self.demo_envelope = read_json(self.ticket_path)
+                self.demo_ticket = checked_ticket(self.demo_envelope, lease, fp, now)
+                discovered = discover_sheets(self.input_dir)
+                if len(discovered) > self.demo_ticket["granted"]:
+                    raise DemoRunError("demo_folder_changed", TICKET_COUNT_EXIT)
+                claim_ticket(self.demo_ticket, self.output_dir, manager._store.folder)
         self.output_dir.mkdir(parents=True, exist_ok=True)
         self._prepare_run_dir()
         snapshot_path = snapshot_template(self.template_source, self.run_dir / "template")
@@ -713,6 +751,18 @@ class GenericRun:
         )
         sheets = discover_sheets(self.input_dir, [Path(item) for item in processor.exclude])
         total = len(sheets)
+        if self.demo_ticket is not None:
+            if total > self.demo_ticket["granted"]:
+                raise DemoRunError("demo_folder_changed", TICKET_COUNT_EXIT)
+            from src.licensing.store import atomic_json
+
+            demo = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
+            atomic_json(self.run_dir / "ticket.json", self.demo_envelope)
+            atomic_json(self.run_dir / "run.json", {"format": RUN_FORMAT_VERSION, "app": "CRATOR", "created": started_at.isoformat(),
+                        "inputDir": str(self.input_dir), "outputDir": str(self.output_dir), "templateSource": str(self.template_source),
+                        "templateName": processor.meta.get("name") or self.template_source.parent.name,
+                        "columns": processor.columns, "pageDimensions": processor.page_dimensions, "counts": {"total": 0}, "demo": demo})
+            (self.run_dir / "sheets.jsonl").touch()
         emit("CRATOR_STAGE status=processing_images message=Processing OMR images")
         self.progress(f"CRATOR_PROGRESS processed=0 total={total} status=start file=")
         if total == 0:
@@ -768,6 +818,9 @@ class GenericRun:
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        if self.demo_ticket is not None:
+            summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
+            (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
         self._commit_run_dir()
         emit(
             f"CRATOR_SUMMARY total={len(records)} ok={counts['ok']} review={counts['review']} "
@@ -798,9 +851,10 @@ def run_generic(
     export_formats: Sequence[str] = ("csv", "xlsx"),
     skip_export: bool = False,
     hw_stage: Optional[Path] = None,
+    ticket_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config,
-                        hw_stage=hw_stage)
+                        hw_stage=hw_stage, ticket_path=ticket_path)
     summary = runner.run()
     if not skip_export:
         from src.generic.export import build_outputs
