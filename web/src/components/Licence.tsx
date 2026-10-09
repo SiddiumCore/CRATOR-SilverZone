@@ -298,9 +298,6 @@ export function LicenceUI() {
 				</div>
 				{licence.reason === "not_connected" && <p>This copy of CRATOR is not connected to a licence server yet.</p>}
 				<p className="small muted">Your scanned sheets and results never leave this PC.</p>
-				<Button variant="ghost" onClick={() => openLegal("privacy")}>
-					Privacy policy
-				</Button>
 			</div>
 		</Dialog>
 		<Dialog open={offline && !legal} onClose={() => setOffline(false)} title="This PC has no internet">

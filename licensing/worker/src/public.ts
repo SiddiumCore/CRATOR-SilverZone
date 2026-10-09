@@ -98,7 +98,7 @@ export async function renew(request: Request, env: Env, now: number): Promise<Re
   await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id,
     pc.id, parsed.install, now).run();
   const lease = await issueLease(env, key, updated, parsed.install, now, false);
-  await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now);
+  await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now, true);
   return json({ lease });
 }
 

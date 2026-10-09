@@ -78,11 +78,13 @@ are refused before activation/renewal writes. Versions need not match the
 server's current draft, allowing staggered client releases.
 
 Migration `0004_acceptances.sql` records a row for every successful activation
-carrying `terms`, including repeat activation, and every renewal carrying it.
+carrying `terms`, including repeat activation, and every distinct renewal agreement.
 Columns are `id`, `key_id`, `pc_id`, `install`, `terms_version`, `privacy_version`,
 `accepted_at` (client), `received_at` (server) and `institution`. Failed requests
 do not record consent. Consent is separate from daily telemetry and never added
-to signed rights. Retries after a lost response can produce another history row.
+to signed rights. Renewal retries with the same key, PC, install, versions, institution
+and client acceptance time retain one row; an atomic indexed insert handles concurrent retries.
+Repeat activation still records a fresh history row.
 
 The current app always sends explicit agreement on online/offline activation.
 Bundled front matter supplies `version`/`privacyVersion`; Terms `acceptance`
@@ -166,7 +168,8 @@ PC template keys are retained unchanged.
 
 The client validates each report locally against the same closed JSON schema as
 the Worker. Guide chapter ids are an enum of bundled chapters, including `privacy`;
-IANA time-zone segments may contain digits (for example `Etc/GMT+12`). Faults
+Time zones must be one of the bundled known IANA names (including `Etc/GMT+12`);
+relative user paths are refused, and unknown native values become `UTC`. Faults
 contain code/class/module/function/count only. Neither licence acceptance nor
 institution belongs in a report.
 

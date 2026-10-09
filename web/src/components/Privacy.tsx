@@ -34,14 +34,18 @@ export function PrivacySettings() {
   return <div ref={section} id="privacy-settings">
     <Panel title="Privacy and data">
       <div className="col gap-4">
-        <p>Your sheets, student details, results and templates stay on this PC.</p>
-        <p className="small secondary-text">
-          Licence checks send your key, a random installation ID and computer identifiers to CRATOR.
-          Activation also sends your institution and when you agree to the policies.
-          Demo batches also send scan counts and a confirmation hash. Daily statistics contain counts and computer
-          specifications, with no student data, file paths or template names. Update checks contact the download service.
-          AI sends only the handwriting boxes you choose to Google, using your own key.
-        </p>
+        <p><strong>Your sheets, student details, results and templates stay on this PC.</strong></p>
+        <div className="small secondary-text">
+          <p>What CRATOR sends, and when:</p>
+          <ul>
+            <li>Licence checks: your key, a random installation ID and computer details.</li>
+            <li>Activation: your school name and the time you agreed.</li>
+            <li>Demo batches: scan counts and a confirmation code.</li>
+            <li>Daily statistics: counts and computer details; no student data, file paths or template names.</li>
+            <li>Update checks: a request to the download service.</li>
+            <li>AI reading: only the handwriting boxes you choose, sent to Google with your own key.</li>
+          </ul>
+        </div>
         {setting?.required ? <p>
           Usage statistics: <strong>Required during the demo</strong>.{" "}
           <button className="btn ghost sm" onClick={() => openLegal("privacy")}>Why?</button>

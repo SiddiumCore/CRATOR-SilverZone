@@ -196,7 +196,6 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 				if metrics.recorder is app.state.licence_manager.usage:
 					metrics.recorder = None
 
-	app.router.add_event_handler("shutdown", close_licence_manager)
 
 	@app.exception_handler(TemplateLocked)
 	async def protected_template_error(request: Request, exc: TemplateLocked):
@@ -824,7 +823,10 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 				for proc_info in processes_snapshot:
 					join_process_record_watcher(proc_info, watcher_deadline)
 			finally:
-				shutdown_cleanup_complete.set()
+				try:
+					close_licence_manager()
+				finally:
+					shutdown_cleanup_complete.set()
 
 	app.router.add_event_handler("shutdown", stop_all_work_for_shutdown)
 	app.state.stop_all_work_for_shutdown = stop_all_work_for_shutdown

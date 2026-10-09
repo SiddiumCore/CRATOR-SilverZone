@@ -6,17 +6,19 @@ order: 15
 icon: BookOpen
 ---
 
-Your sheets, student details, results and templates stay on your PC. Usage statistics never include names, answers,
+**Your sheets, student details, results and templates stay on this PC.** Usage statistics never include names, answers,
 marks, images, file paths, template names or your Windows user name.
 
-## What goes online {#privacy-online}
+## What CRATOR sends, and when {#privacy-online}
 
-- Licence checks send your key, a random installation ID, computer identifiers, app and OS versions, and whether the PC is a virtual machine.
-- Activation also sends the school or institution name you type, the Terms and Privacy policy versions, and the time you agree.
-- Demo batches send their scan count and a confirmation hash. They do not send sheets or answers.
-- Daily usage statistics contain feature counts, computer specifications and error codes made from code locations. Error messages stay on the PC.
-- Update checks contact the download service to check for available versions.
-- AI sends only the handwriting boxes you choose to Google using your own key. Use a billing-enabled key and follow your school's rules for student data. Offline handwriting stays on the PC.
+- Licence checks: your key, a random installation ID and computer details.
+- Activation: your school name, the policy versions and the time you agreed.
+- Demo batches: scan counts and a confirmation code. Sheets and answers stay on the PC.
+- Daily statistics: counts and computer details; no student data, file paths or template names. Error messages stay on the PC.
+- Update checks: a request to the download service.
+- AI reading: only the handwriting boxes you choose, sent to Google with your own key. Offline handwriting stays on the PC.
+
+Use a billing-enabled Google key and follow your school's rules for student data when choosing AI reading.
 
 ## Your statistics choice {#privacy-choice}
 

@@ -30,11 +30,18 @@ export function parseTerms(value: unknown): TermsAcceptance | null {
 }
 
 export async function recordTerms(
-  env: Env, keyId: string, pcId: string, install: string, terms: TermsAcceptance | null, now: number
+  env: Env, keyId: string, pcId: string, install: string, terms: TermsAcceptance | null, now: number,
+  suppressDuplicate = false
 ): Promise<void> {
   if (!terms) return;
+  // A renewal retry carries the same agreement after a lost response. The
+  // indexed, atomic INSERT keeps that event once without hiding activations.
+  const condition = suppressDuplicate ? `WHERE NOT EXISTS (
+    SELECT 1 FROM acceptances WHERE key_id=?1 AND pc_id=?2 AND install=?3
+      AND terms_version=?4 AND privacy_version=?5 AND accepted_at=?6 AND institution=?8
+  )` : "";
   await env.DB.prepare(`INSERT INTO acceptances
     (key_id,pc_id,install,terms_version,privacy_version,accepted_at,received_at,institution)
-    VALUES(?1,?2,?3,?4,?5,?6,?7,?8)`)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,?8 ${condition}`)
     .bind(keyId, pcId, install, terms.version, terms.privacyVersion, terms.acceptedAt, now, terms.institution).run();
 }

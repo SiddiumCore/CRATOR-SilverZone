@@ -54,6 +54,8 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
         const offlineLinks = [];
         let status = { ...BASE_STATUS, state: "unlicensed", type: null };
         let usage = { enabled: true, required: false };
+        let updater = { state: "idle", currentVersion: "1.0.0", supported: false,
+          updatesDisabled: false, updatePolicyOn: false, busy: false };
         let scene = 0;
         const wire = JSON.stringify({ install: BASE_STATUS.installId, reports: [maximal] }, null, 2);
         page.on("pageerror", (error) => errors.push(error.message));
@@ -73,7 +75,9 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
             data = status;
           } else if (url.pathname === "/api/licence/offline-request") {
             offlineLinks.push(route.request().postDataJSON());
-            data = { available: false, url: null };
+            const payload = { key, install: BASE_STATUS.installId, terms: offlineLinks.at(-1).terms };
+            data = { available: true, url: "http://127.0.0.1:18802/offline#"
+              + Buffer.from(JSON.stringify(payload)).toString("base64url") };
           } else if (url.pathname === "/api/usage/preview") {
             return route.fulfill({ contentType: "application/json", body: wire });
           } else if (url.pathname === "/api/usage") {
@@ -85,7 +89,11 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
           else if (url.pathname === "/api/runs") data = { runs: [] };
           else if (url.pathname === "/health") data = { ok: true };
           else if (url.pathname === "/api/gemini/status") data = { configured: false, source: "none" };
-          else if (url.pathname.startsWith("/update")) data = { state: "disabled", updatesDisabled: true, supported: false };
+          else if (url.pathname === "/updater/settings") {
+            assert.equal(updater.updatePolicyOn, false);
+            updater = { ...updater, updatesDisabled: route.request().postDataJSON().disableUpdates };
+            data = updater;
+          } else if (url.pathname.startsWith("/updater/")) data = updater;
           await route.fulfill({ contentType: "application/json", body: JSON.stringify(data) });
         });
         const load = async (next, screen = "settings?section=privacy") => {
@@ -106,8 +114,15 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
         assert.equal(await page.getByRole("dialog").getByRole("checkbox").isChecked(), false);
         await page.locator("#licence-key").fill(key);
         assert.equal(await activate.isDisabled(), true);
+        await page.locator("#licence-institution").fill("   ");
+        await page.getByRole("dialog").getByRole("checkbox").check();
+        assert.equal(await activate.isDisabled(), true);
+        await page.locator("#licence-institution").fill("x".repeat(121));
+        assert.equal((await page.locator("#licence-institution").inputValue()).length, 120);
+        await page.getByRole("dialog").getByRole("checkbox").uncheck();
         await page.locator("#licence-institution").fill("TEST School");
         assert.equal(await activate.isDisabled(), true);
+        assert.equal(await page.getByRole("dialog").getByRole("button", { name: "Privacy policy", exact: true }).count(), 1);
         await shot("activation");
         await page.getByRole("button", { name: "No internet on this PC?", exact: true }).click();
         const offlineButton = page.getByRole("button", { name: "Create activation link", exact: true });
@@ -115,8 +130,12 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
         assert.equal(await page.getByRole("dialog").getByRole("checkbox").isChecked(), false);
         await page.getByRole("dialog").getByRole("checkbox").check();
         await offlineButton.click();
-        await page.getByText("Offline activation is not available yet.", { exact: true }).waitFor();
+        await page.getByRole("img", { name: "Offline activation link", exact: true }).waitFor();
         assert.equal(offlineLinks[0].terms.institution, "TEST School");
+        const offlineUrl = await page.locator("textarea.licence-link").inputValue();
+        const offlinePayload = JSON.parse(Buffer.from(offlineUrl.split("#")[1], "base64url").toString("utf8"));
+        assert.deepEqual(offlinePayload.terms, offlineLinks[0].terms);
+        await shot("offline-qr");
         await page.getByRole("button", { name: "Close", exact: true }).click();
         checks += 3;
         await page.getByRole("dialog").getByRole("button", { name: "Terms of use", exact: true }).click();
@@ -134,6 +153,9 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
         checks += 10;
         await load({});
         await page.getByRole("heading", { name: "Privacy and data", exact: true }).waitFor();
+        assert.equal(await page.locator("#privacy-settings strong").first().textContent(),
+          "Your sheets, student details, results and templates stay on this PC.");
+        assert.equal(await page.locator("#privacy-settings li").count(), 6);
         const toggle = page.getByRole("switch", { name: "Usage statistics", exact: true });
         await toggle.click();
         await page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Usage statistics"]').checked === false);
@@ -142,6 +164,27 @@ const key = KEY_BODY + alphabet[require("node:crypto").createHash("sha256").upda
         await page.waitForFunction(() => document.querySelector('[role="switch"][aria-label="Usage statistics"]').checked === true);
         assert.equal(usage.enabled, true);
         await shot("privacy-settings");
+        const updates = page.getByRole("switch", { name: "Let IT staff manage updates (turn off update checks)", exact: true });
+        await updates.scrollIntoViewIfNeeded();
+        assert.equal(await updates.isChecked(), false);
+        await updates.click();
+        await page.getByText("Updates are managed by your IT team.", { exact: true }).waitFor();
+        assert.equal(await updates.isChecked(), true);
+        assert.equal(updater.updatesDisabled, true);
+        await updates.click();
+        await page.getByText("Updates are managed by your IT team.", { exact: true }).waitFor({ state: "hidden" });
+        assert.equal(await updates.isChecked(), false);
+        assert.equal(updater.updatesDisabled, false);
+        await shot("updates-switch");
+        updater = { ...updater, updatesDisabled: false, updatePolicyOn: true };
+        await load({});
+        await updates.scrollIntoViewIfNeeded();
+        assert.equal(await updates.isChecked(), true);
+        assert.equal(await updates.isDisabled(), true);
+        await page.getByText("Updates are managed by your IT team.", { exact: true }).waitFor();
+        await shot("updates-it-policy");
+        await page.locator("#privacy-settings").scrollIntoViewIfNeeded();
+        checks += 14;
         await page.getByRole("button", { name: "See exactly what CRATOR sends", exact: true }).click();
         await page.locator(".usage-json").waitFor();
         assert.equal(await page.locator(".usage-json").textContent(), wire);

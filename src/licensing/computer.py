@@ -14,7 +14,8 @@ from .telemetry import SCHEMA
 def _text(name, value, fallback="Unknown"):
     rule = SCHEMA["properties"]["computer"]["properties"][name]
     value = str(value).strip()[:rule["maxLength"]]
-    return value if re.fullmatch(rule["pattern"], value) else fallback
+    valid = re.fullmatch(rule["pattern"], value) and ("enum" not in rule or value in rule["enum"])
+    return value if valid else fallback
 
 
 def _command(*args):

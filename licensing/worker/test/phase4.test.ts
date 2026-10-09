@@ -39,7 +39,7 @@ describe("versioned acceptance", () => {
     const body = { ...onlineBody(key.key), terms };
     expect((await request("/v1/activate", body)).status).toBe(200);
     expect((await request("/v1/activate", body)).status).toBe(200);
-    expect((await request("/v1/renew", body)).status).toBe(200);
+    expect((await request("/v1/renew", { ...body, terms: { ...terms, acceptedAt: terms.acceptedAt + 1 } })).status).toBe(200);
     const rows = (await env.DB.prepare("SELECT * FROM acceptances WHERE key_id=?1 ORDER BY id").bind(key.id).all()).results;
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ install: INSTALL_A, terms_version: terms.version, privacy_version: terms.privacyVersion,
