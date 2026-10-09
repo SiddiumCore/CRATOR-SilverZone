@@ -1,0 +1,2625 @@
+{
+ "exam": "Unit test, Mathematics",
+ "group": "Class 10 B",
+ "students": 32,
+ "maxMarks": 40,
+ "mean": 27.03,
+ "meanPercent": 67.6,
+ "median": 27.5,
+ "highest": 39.0,
+ "reliability": 0.87,
+ "sections": [
+  {
+   "name": "Algebra",
+   "max": 10,
+   "mean": 8.31,
+   "meanPercent": 83.1
+  },
+  {
+   "name": "Geometry",
+   "max": 10,
+   "mean": 6.62,
+   "meanPercent": 66.2
+  },
+  {
+   "name": "Trigonometry",
+   "max": 10,
+   "mean": 7.16,
+   "meanPercent": 71.6
+  },
+  {
+   "name": "Statistics",
+   "max": 10,
+   "mean": 4.94,
+   "meanPercent": 49.4
+  }
+ ],
+ "grades": {
+  "A1": 3,
+  "A2": 6,
+  "B1": 6,
+  "B2": 5,
+  "C1": 5,
+  "C2": 4,
+  "D": 2,
+  "E": 1
+ },
+ "rows": [
+  {
+   "rank": 1,
+   "roll": "24115318",
+   "set": "B",
+   "total": 39,
+   "max": 40,
+   "percent": 97.5,
+   "percentile": 100.0,
+   "grade": "A1",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "D",
+     "C",
+     "wrong"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "D",
+     "D",
+     "correct"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115318.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115318.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 2,
+   "roll": "24115306",
+   "set": "B",
+   "total": 38,
+   "max": 40,
+   "percent": 95.0,
+   "percentile": 96.875,
+   "grade": "A1",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 8,
+     "max": 10,
+     "correct": 8,
+     "wrong": 2,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "C",
+     "B",
+     "wrong"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "C",
+     "D",
+     "wrong"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115306.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115306.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 3,
+   "roll": "24115307",
+   "set": "B",
+   "total": 37,
+   "max": 40,
+   "percent": 92.5,
+   "percentile": 93.75,
+   "grade": "A1",
+   "sections": {
+    "Algebra": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "A",
+     "C",
+     "wrong"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "D",
+     "C",
+     "wrong"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "D",
+     "D",
+     "correct"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115307.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115307.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 4,
+   "roll": "24115305",
+   "set": "B",
+   "total": 36,
+   "max": 40,
+   "percent": 90.0,
+   "percentile": 90.625,
+   "grade": "A2",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 7,
+     "max": 10,
+     "correct": 7,
+     "wrong": 3,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "34",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "B",
+     "A",
+     "wrong"
+    ],
+    [
+     "38",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "A",
+     "D",
+     "wrong"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115305.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115305.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 5,
+   "roll": "24115301",
+   "set": "B",
+   "total": 35,
+   "max": 40,
+   "percent": 87.5,
+   "percentile": 87.5,
+   "grade": "A2",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 9,
+     "max": 10,
+     "correct": 9,
+     "wrong": 1,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 6,
+     "max": 10,
+     "correct": 6,
+     "wrong": 4,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "C",
+     "A",
+     "wrong"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "32",
+     "A",
+     "D",
+     "wrong"
+    ],
+    [
+     "33",
+     "A",
+     "D",
+     "wrong"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "D",
+     "A",
+     "wrong"
+    ],
+    [
+     "37",
+     "D",
+     "A",
+     "wrong"
+    ],
+    [
+     "38",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "D",
+     "D",
+     "correct"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115301.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115301.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 5,
+   "roll": "24115332",
+   "set": "B",
+   "total": 35,
+   "max": 40,
+   "percent": 87.5,
+   "percentile": 87.5,
+   "grade": "A2",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 8,
+     "max": 10,
+     "correct": 8,
+     "wrong": 2,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 7,
+     "max": 10,
+     "correct": 7,
+     "wrong": 3,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "B",
+     "C",
+     "wrong"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "B",
+     "D",
+     "wrong"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "B",
+     "D",
+     "wrong"
+    ],
+    [
+     "34",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "C",
+     "D",
+     "wrong"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115332.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115332.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 7,
+   "roll": "24115310",
+   "set": "B",
+   "total": 34,
+   "max": 40,
+   "percent": 85.0,
+   "percentile": 81.25,
+   "grade": "A2",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 7,
+     "max": 10,
+     "correct": 7,
+     "wrong": 3,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 7,
+     "max": 10,
+     "correct": 7,
+     "wrong": 3,
+     "blank": 0
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "C",
+     "A",
+     "wrong"
+    ],
+    [
+     "16",
+     "B",
+     "D",
+     "wrong"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "A",
+     "C",
+     "wrong"
+    ],
+    [
+     "36",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "A",
+     "C",
+     "wrong"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "D",
+     "D",
+     "correct"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115310.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115310.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 8,
+   "roll": "24115313",
+   "set": "B",
+   "total": 33,
+   "max": 40,
+   "percent": 82.5,
+   "percentile": 78.125,
+   "grade": "A2",
+   "sections": {
+    "Algebra": {
+     "marks": 10,
+     "max": 10,
+     "correct": 10,
+     "wrong": 0,
+     "blank": 0
+    },
+    "Geometry": {
+     "marks": 8,
+     "max": 10,
+     "correct": 8,
+     "wrong": 2,
+     "blank": 0
+    },
+    "Trigonometry": {
+     "marks": 8,
+     "max": 10,
+     "correct": 8,
+     "wrong": 2,
+     "blank": 0
+    },
+    "Statistics": {
+     "marks": 7,
+     "max": 10,
+     "correct": 7,
+     "wrong": 2,
+     "blank": 1
+    }
+   },
+   "answers": [
+    [
+     "1",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "2",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "3",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "4",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "5",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "6",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "7",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "8",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "9",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "10",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "11",
+     "D",
+     "B",
+     "wrong"
+    ],
+    [
+     "12",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "13",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "14",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "15",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "16",
+     "C",
+     "D",
+     "wrong"
+    ],
+    [
+     "17",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "18",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "19",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "20",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "21",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "22",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "23",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "24",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "25",
+     "A",
+     "B",
+     "wrong"
+    ],
+    [
+     "26",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "27",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "28",
+     "A",
+     "C",
+     "wrong"
+    ],
+    [
+     "29",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "30",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "31",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "32",
+     "D",
+     "D",
+     "correct"
+    ],
+    [
+     "33",
+     "B",
+     "D",
+     "wrong"
+    ],
+    [
+     "34",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "35",
+     "C",
+     "C",
+     "correct"
+    ],
+    [
+     "36",
+     "",
+     "A",
+     "blank"
+    ],
+    [
+     "37",
+     "A",
+     "A",
+     "correct"
+    ],
+    [
+     "38",
+     "A",
+     "C",
+     "wrong"
+    ],
+    [
+     "39",
+     "B",
+     "B",
+     "correct"
+    ],
+    [
+     "40",
+     "D",
+     "D",
+     "correct"
+    ]
+   ],
+   "checked": {
+    "file": "class/checked-24115313.webp",
+    "width": 1080,
+    "height": 1077
+   },
+   "report": {
+    "file": "class/report-24115313.webp",
+    "width": 960,
+    "height": 923
+   }
+  },
+  {
+   "rank": 8,
+   "roll": "24115315",
+   "set": "B",
+   "total": 33,
+   "max": 40,
+   "percent": 82.5,
+   "percentile": 78.125,
+   "grade": "A2"
+  },
+  {
+   "rank": 10,
+   "roll": "24115323",
+   "set": "B",
+   "total": 32,
+   "max": 40,
+   "percent": 80.0,
+   "percentile": 71.875,
+   "grade": "B1"
+  },
+  {
+   "rank": 11,
+   "roll": "24115302",
+   "set": "B",
+   "total": 31,
+   "max": 40,
+   "percent": 77.5,
+   "percentile": 68.75,
+   "grade": "B1"
+  },
+  {
+   "rank": 11,
+   "roll": "24115330",
+   "set": "B",
+   "total": 31,
+   "max": 40,
+   "percent": 77.5,
+   "percentile": 68.75,
+   "grade": "B1"
+  },
+  {
+   "rank": 13,
+   "roll": "24115303",
+   "set": "B",
+   "total": 30,
+   "max": 40,
+   "percent": 75.0,
+   "percentile": 62.5,
+   "grade": "B1"
+  },
+  {
+   "rank": 14,
+   "roll": "24115322",
+   "set": "B",
+   "total": 29,
+   "max": 40,
+   "percent": 72.5,
+   "percentile": 59.375,
+   "grade": "B1"
+  },
+  {
+   "rank": 14,
+   "roll": "24115324",
+   "set": "B",
+   "total": 29,
+   "max": 40,
+   "percent": 72.5,
+   "percentile": 59.375,
+   "grade": "B1"
+  },
+  {
+   "rank": 16,
+   "roll": "24115312",
+   "set": "B",
+   "total": 28,
+   "max": 40,
+   "percent": 70.0,
+   "percentile": 53.125,
+   "grade": "B2"
+  },
+  {
+   "rank": 17,
+   "roll": "24115328",
+   "set": "B",
+   "total": 27,
+   "max": 40,
+   "percent": 67.5,
+   "percentile": 50.0,
+   "grade": "B2"
+  },
+  {
+   "rank": 17,
+   "roll": "24115329",
+   "set": "B",
+   "total": 27,
+   "max": 40,
+   "percent": 67.5,
+   "percentile": 50.0,
+   "grade": "B2"
+  },
+  {
+   "rank": 19,
+   "roll": "24115309",
+   "set": "B",
+   "total": 26,
+   "max": 40,
+   "percent": 65.0,
+   "percentile": 43.75,
+   "grade": "B2"
+  },
+  {
+   "rank": 20,
+   "roll": "24115321",
+   "set": "B",
+   "total": 25,
+   "max": 40,
+   "percent": 62.5,
+   "percentile": 40.625,
+   "grade": "B2"
+  },
+  {
+   "rank": 21,
+   "roll": "24115308",
+   "set": "B",
+   "total": 24,
+   "max": 40,
+   "percent": 60.0,
+   "percentile": 37.5,
+   "grade": "C1"
+  },
+  {
+   "rank": 21,
+   "roll": "24115316",
+   "set": "B",
+   "total": 24,
+   "max": 40,
+   "percent": 60.0,
+   "percentile": 37.5,
+   "grade": "C1"
+  },
+  {
+   "rank": 23,
+   "roll": "24115325",
+   "set": "B",
+   "total": 23,
+   "max": 40,
+   "percent": 57.5,
+   "percentile": 31.25,
+   "grade": "C1"
+  },
+  {
+   "rank": 24,
+   "roll": "24115327",
+   "set": "B",
+   "total": 22,
+   "max": 40,
+   "percent": 55.0,
+   "percentile": 28.125,
+   "grade": "C1"
+  },
+  {
+   "rank": 25,
+   "roll": "24115311",
+   "set": "B",
+   "total": 21,
+   "max": 40,
+   "percent": 52.5,
+   "percentile": 25.0,
+   "grade": "C1"
+  },
+  {
+   "rank": 26,
+   "roll": "24115331",
+   "set": "B",
+   "total": 20,
+   "max": 40,
+   "percent": 50.0,
+   "percentile": 21.875,
+   "grade": "C2"
+  },
+  {
+   "rank": 27,
+   "roll": "24115314",
+   "set": "B",
+   "total": 19,
+   "max": 40,
+   "percent": 47.5,
+   "percentile": 18.75,
+   "grade": "C2"
+  },
+  {
+   "rank": 28,
+   "roll": "24115304",
+   "set": "B",
+   "total": 18,
+   "max": 40,
+   "percent": 45.0,
+   "percentile": 15.625,
+   "grade": "C2"
+  },
+  {
+   "rank": 29,
+   "roll": "24115319",
+   "set": "B",
+   "total": 17,
+   "max": 40,
+   "percent": 42.5,
+   "percentile": 12.5,
+   "grade": "C2"
+  },
+  {
+   "rank": 30,
+   "roll": "24115320",
+   "set": "B",
+   "total": 16,
+   "max": 40,
+   "percent": 40.0,
+   "percentile": 9.375,
+   "grade": "D"
+  },
+  {
+   "rank": 31,
+   "roll": "24115326",
+   "set": "B",
+   "total": 14,
+   "max": 40,
+   "percent": 35.0,
+   "percentile": 6.25,
+   "grade": "D"
+  },
+  {
+   "rank": 32,
+   "roll": "24115317",
+   "set": "B",
+   "total": 12,
+   "max": 40,
+   "percent": 30.0,
+   "percentile": 3.125,
+   "grade": "E"
+  }
+ ]
+}

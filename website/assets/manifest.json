@@ -1,69 +1,300 @@
 {
-  "designer": {
-    "source": "designer-editor.webp",
+  "choose": {
+    "source": "headless capture: choose.png",
     "crop": null,
     "variants": [
       {
-        "file": "designer-480.webp",
+        "file": "choose-480.webp",
         "width": 480,
         "height": 300
       },
       {
-        "file": "designer-960.webp",
+        "file": "choose-960.webp",
         "width": 960,
         "height": 600
       },
       {
-        "file": "designer-1440.webp",
+        "file": "choose-1440.webp",
         "width": 1440,
         "height": 900
       }
     ]
   },
-  "review": {
-    "source": "results-review.webp",
-    "crop": [
-      675,
-      120,
-      1440,
-      520
-    ],
+  "folder": {
+    "source": "headless capture: folder.png",
+    "crop": null,
     "variants": [
       {
-        "file": "review-480.webp",
+        "file": "folder-480.webp",
         "width": 480,
-        "height": 251
+        "height": 300
       },
       {
-        "file": "review-765.webp",
-        "width": 765,
-        "height": 400
+        "file": "folder-960.webp",
+        "width": 960,
+        "height": 600
+      },
+      {
+        "file": "folder-1440.webp",
+        "width": 1440,
+        "height": 900
       }
     ]
   },
-  "evaluation": {
-    "source": "evaluate-results-dashboard.webp",
+  "reading": {
+    "source": "headless capture: reading.png",
+    "crop": null,
+    "variants": [
+      {
+        "file": "reading-480.webp",
+        "width": 480,
+        "height": 300
+      },
+      {
+        "file": "reading-960.webp",
+        "width": 960,
+        "height": 600
+      },
+      {
+        "file": "reading-1440.webp",
+        "width": 1440,
+        "height": 900
+      }
+    ]
+  },
+  "review-done": {
+    "source": "headless capture: review-done.png",
+    "crop": null,
+    "variants": [
+      {
+        "file": "review-done-480.webp",
+        "width": 480,
+        "height": 300
+      },
+      {
+        "file": "review-done-960.webp",
+        "width": 960,
+        "height": 600
+      },
+      {
+        "file": "review-done-1440.webp",
+        "width": 1440,
+        "height": 900
+      }
+    ]
+  },
+  "results": {
+    "source": "headless capture: results.png",
+    "crop": null,
+    "variants": [
+      {
+        "file": "results-480.webp",
+        "width": 480,
+        "height": 300
+      },
+      {
+        "file": "results-960.webp",
+        "width": 960,
+        "height": 600
+      },
+      {
+        "file": "results-1440.webp",
+        "width": 1440,
+        "height": 900
+      }
+    ]
+  },
+  "designer": {
+    "source": "headless capture: designer.png",
     "crop": [
-      255,
-      310,
+      490,
+      105,
       1420,
-      810
+      865
     ],
     "variants": [
       {
-        "file": "evaluation-480.webp",
+        "file": "designer-480.webp",
         "width": 480,
-        "height": 206
+        "height": 392
       },
       {
-        "file": "evaluation-960.webp",
-        "width": 960,
-        "height": 412
+        "file": "designer-800.webp",
+        "width": 800,
+        "height": 654
       },
       {
-        "file": "evaluation-1165.webp",
-        "width": 1165,
-        "height": 500
+        "file": "designer-1200.webp",
+        "width": 1200,
+        "height": 981
+      },
+      {
+        "file": "designer-1600.webp",
+        "width": 1600,
+        "height": 1308
+      }
+    ]
+  },
+  "review-crop": {
+    "source": "headless capture: review.png",
+    "crop": [
+      700,
+      110,
+      1430,
+      510
+    ],
+    "variants": [
+      {
+        "file": "review-crop-480.webp",
+        "width": 480,
+        "height": 263
+      },
+      {
+        "file": "review-crop-800.webp",
+        "width": 800,
+        "height": 438
+      },
+      {
+        "file": "review-crop-1200.webp",
+        "width": 1200,
+        "height": 658
+      }
+    ]
+  },
+  "rules": {
+    "source": "headless capture: rules.png",
+    "crop": [
+      250,
+      120,
+      1080,
+      370
+    ],
+    "variants": [
+      {
+        "file": "rules-480.webp",
+        "width": 480,
+        "height": 145
+      },
+      {
+        "file": "rules-800.webp",
+        "width": 800,
+        "height": 241
+      },
+      {
+        "file": "rules-1200.webp",
+        "width": 1200,
+        "height": 361
+      },
+      {
+        "file": "rules-1600.webp",
+        "width": 1600,
+        "height": 482
+      }
+    ]
+  },
+  "codes": {
+    "source": "headless capture: codes.png",
+    "crop": [
+      520,
+      210,
+      1100,
+      580
+    ],
+    "variants": [
+      {
+        "file": "codes-480.webp",
+        "width": 480,
+        "height": 306
+      },
+      {
+        "file": "codes-800.webp",
+        "width": 800,
+        "height": 510
+      }
+    ]
+  },
+  "reports": {
+    "source": "headless capture: results.png",
+    "crop": [
+      255,
+      115,
+      1420,
+      800
+    ],
+    "variants": [
+      {
+        "file": "reports-480.webp",
+        "width": 480,
+        "height": 282
+      },
+      {
+        "file": "reports-800.webp",
+        "width": 800,
+        "height": 470
+      },
+      {
+        "file": "reports-1200.webp",
+        "width": 1200,
+        "height": 706
+      },
+      {
+        "file": "reports-1600.webp",
+        "width": 1600,
+        "height": 941
+      }
+    ]
+  },
+  "hero-sheet": {
+    "source": "website/make_hero_sheet.py (CRATOR sheet designer, synthetic marks)",
+    "crop": null,
+    "variants": [
+      {
+        "file": "hero-sheet-720.webp",
+        "width": 720,
+        "height": 654
+      },
+      {
+        "file": "hero-sheet-1080.webp",
+        "width": 1080,
+        "height": 981
+      },
+      {
+        "file": "hero-sheet-1560.webp",
+        "width": 1560,
+        "height": 1417
+      }
+    ]
+  },
+  "read-barcode": {
+    "source": "website/make_hero_sheet.py (crop of the hero sheet)",
+    "crop": null,
+    "variants": [
+      {
+        "file": "read-barcode.webp",
+        "width": 622,
+        "height": 216
+      }
+    ]
+  },
+  "read-roll": {
+    "source": "website/make_hero_sheet.py (crop of the hero sheet)",
+    "crop": null,
+    "variants": [
+      {
+        "file": "read-roll.webp",
+        "width": 622,
+        "height": 112
+      }
+    ]
+  },
+  "read-marks": {
+    "source": "website/make_hero_sheet.py (crop of the hero sheet)",
+    "crop": null,
+    "variants": [
+      {
+        "file": "read-marks.webp",
+        "width": 439,
+        "height": 438
       }
     ]
   }

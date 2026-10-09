@@ -45,7 +45,8 @@ export function parseActivation(fragment) {
   key = key.replace(/O/g, '0').replace(/[IL]/g, '1');
   if (!/^[0-9A-HJKMNP-TV-Z]{20}$/.test(key)) throw new Error('link');
   source.key = 'CRTR-' + key.match(/.{5}/g).join('-');
-  if (typeof source.install !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(source.install)) throw new Error('link');
+  const installationId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (typeof source.install !== 'string' || !installationId.test(source.install)) throw new Error('link');
   if (typeof source.nonce !== 'string' || !/^[A-Za-z0-9_-]{8,128}$/.test(source.nonce)) throw new Error('link');
   if (!exact(source.fp, ['uuid', 'disk', 'guid', 'board']) ||
       !Object.values(source.fp).every(v => typeof v === 'string' && /^(?:[a-f0-9]{32})?$/.test(v)) ||
@@ -126,7 +127,8 @@ function setup() {
       download.replaceChildren();
       button.disabled = false;
       try {payload = parseActivation(fragment);} catch {
-        show('This activation link is missing or incomplete. On the original PC, open CRATOR → Settings → Licence → This PC has no internet, and scan its new QR code.');
+        show('This activation link is missing or incomplete. On the original PC, open CRATOR → Settings → Licence → ' +
+          'This PC has no internet, and scan its new QR code.');
         return;
       }
       document.querySelector('[data-key-ending]').textContent = payload.key.slice(-5);
@@ -154,7 +156,8 @@ function setup() {
         download.replaceChildren(link); link.click();
         addEventListener('pagehide', () => URL.revokeObjectURL(url), {once: true});
         document.querySelector('[data-load-steps]').hidden = false;
-        show('Your licence file is ready. Copy it to the original PC and load it in CRATOR. CRATOR checks the signature before accepting it.');
+        show('Your licence file is ready. Copy it to the original PC and load it in CRATOR. ' +
+          'CRATOR checks the signature before accepting it.');
       } catch (error) {if (payload === submitted) show(error.message);}
       finally {if (payload === submitted) button.disabled = false;}
     });

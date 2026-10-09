@@ -43,5 +43,7 @@ test('every documented public error has friendly text and rate limits explain wa
 });
 test('a download must be a complete JSON signed envelope', ()=>{
   assert.ok(validEnvelope({payload:'abc',sig:'A'.repeat(86),kid:'test-2026a'}));
-  for (const value of [null,{}, {payload:'abc',sig:'bad',kid:'test'}, {payload:'<img>',sig:'A'.repeat(86),kid:'test'}]) assert.ok(!validEnvelope(value));
+  for (const value of [null, {}, {payload:'abc', sig:'bad', kid:'test'}, {payload:'<img>', sig:'A'.repeat(86), kid:'test'}]) {
+    assert.ok(!validEnvelope(value));
+  }
 });

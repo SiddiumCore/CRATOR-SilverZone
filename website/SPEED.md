@@ -23,7 +23,14 @@ The published number is the **floor of the median whole-command rate**, includin
 | Four workers | 3 | 2.376 | 7,574.6 | 2.969472 | 6,061.6841 |
 | Four workers | Median | 2.395 | 7,516.1 | 2.998993 | **6,002.0151** |
 
-**Published: 8,942 sheets/minute at the default setting; 6,002 sheets/minute with four workers.** Repeated copies and disk cache can be faster than varied exam sheets. Scanning, human review, handwriting, grading and checked-sheet generation are outside the timing. Source/development runner performance is not proof of the later licensing-enforced release's speed; the release still needs its own checks.
+**Published: 8,942 sheets/minute at the default setting; 6,002 sheets/minute with four workers.** Repeated copies and disk cache can be faster than varied exam sheets. Scanning, human review, handwriting, grading and checked-sheet generation are outside the timing.
+
+The installed TEST release has also been checked: on a separate 300-sheet release-gate test,
+the whole-command median was **4.210158 s built / 4.363047 s source**, or **3.5% faster**.
+Source: `Knowledge/CRATOR/04_Runbooks/Test and Release Gates.md` at commit `e79c9e7` on branch `launch`;
+`LEGAL_CLAIMS.md` C84 records the evidence. That test used a different sheet, one warmup and three
+alternating paid TEST trials, `--skipExport`, and 2 processes × 2 threads. It checks the packaged
+runner against source; it does not remeasure the two published rates above.
 
 ## Reproduce
 

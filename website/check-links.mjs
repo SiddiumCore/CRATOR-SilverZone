@@ -18,7 +18,8 @@ export async function checkLinks(dist) {
       if (/^(?:https?:|mailto:|tel:|data:)/.test(ref)) continue;
       checked++;
       const [pathname, fragment] = ref.split('#');
-      let target = pathname ? path.resolve(pathname.startsWith('/') ? dist : path.dirname(page), '.' + (pathname.startsWith('/') ? pathname : '/' + pathname)) : page;
+      const absolute = pathname?.startsWith('/');
+      let target = pathname ? path.resolve(absolute ? dist : path.dirname(page), '.' + (absolute ? pathname : '/' + pathname)) : page;
       if (target !== dist && !target.startsWith(dist + path.sep)) {problems.push(`${page}: escaping link ${ref}`); continue;}
       try {
         if ((await stat(target)).isDirectory()) target = path.join(target,'index.html');
@@ -31,4 +32,6 @@ export async function checkLinks(dist) {
   console.log(`Internal links: ${checked} references across ${pages.length} pages, 0 broken.`);
   return {pages:pages.length, checked};
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await checkLinks(path.resolve(path.dirname(fileURLToPath(import.meta.url)),'dist'));
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await checkLinks(path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dist'));
+}

@@ -1,0 +1,168 @@
+{
+ "image": [
+  2331,
+  2118
+ ],
+ "items": [
+  {
+   "kind": "id",
+   "name": "ID",
+   "rect": [
+    155.6,
+    462.1,
+    565.9,
+    638.2
+   ],
+   "rows": 10,
+   "cols": 8,
+   "values": [
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9"
+   ],
+   "start": 1,
+   "confidence": 0.997
+  },
+  {
+   "kind": "mcq",
+   "name": "Questions 1-10",
+   "rect": [
+    220.0,
+    1266.6,
+    331.6,
+    797.7
+   ],
+   "rows": 10,
+   "cols": 4,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "start": 1,
+   "confidence": 0.998
+  },
+  {
+   "kind": "choice",
+   "name": "Choice",
+   "rect": [
+    857.2,
+    373.3,
+    83.6,
+    337.1
+   ],
+   "rows": 4,
+   "cols": 1,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "start": null,
+   "confidence": 0.998
+  },
+  {
+   "kind": "mcq",
+   "name": "Questions 11-20",
+   "rect": [
+    728.3,
+    1266.6,
+    331.7,
+    797.7
+   ],
+   "rows": 10,
+   "cols": 4,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "start": 11,
+   "confidence": 0.997
+  },
+  {
+   "kind": "mcq",
+   "name": "Questions 21-30",
+   "rect": [
+    1234.9,
+    1266.6,
+    331.7,
+    797.7
+   ],
+   "rows": 10,
+   "cols": 4,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "start": 21,
+   "confidence": 0.998
+  },
+  {
+   "kind": "mcq",
+   "name": "Questions 31-40",
+   "rect": [
+    1741.5,
+    1266.6,
+    331.6,
+    797.7
+   ],
+   "rows": 10,
+   "cols": 4,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
+   "start": 31,
+   "confidence": 0.998
+  },
+  {
+   "kind": "barcode",
+   "name": "barcode_1",
+   "rect": [
+    1616.1,
+    52.9,
+    499.6,
+    130.6
+   ],
+   "value": "40817236",
+   "boxes": null,
+   "symbology": "code128"
+  },
+  {
+   "kind": "icr",
+   "name": "icr_1",
+   "rect": [
+    153.9,
+    371.6,
+    572.7,
+    78.4
+   ],
+   "value": null,
+   "boxes": 8,
+   "symbology": null
+  }
+ ],
+ "stats": {
+  "bubbles": 244,
+  "candidates": 334,
+  "groups": 62,
+  "fields": 6,
+  "zones": 2,
+  "ms": 681.8
+ }
+}
