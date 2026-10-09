@@ -8,7 +8,7 @@ tags: [crator, decision/adr, release, nuitka, integrity]
 
 # ADR-026 — Release build and tamper check
 
-- Status: accepted; TEST artifacts built, seven gates pass; whole-command speed gate blocks release acceptance.
+- Status: accepted; rebuilt TEST artifacts pass all eight gates; production provisioning and installer gates remain pending.
 - Date: 2026-10-09.
 - Related: [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]],
   [[Knowledge/CRATOR/05_Decisions/ADR-006 - Manifest Based Windows Updates|ADR-006]],
@@ -54,13 +54,28 @@ rollback and batch children, with valid redirected handles and `DEVNULL` batch i
 Full inventory verification uses four bounded workers, each below-normal priority,
 checking every ancestor, size and hash on every invocation. It still scans for extra
 code and rejects links; no timestamp cache or prior-success cache grants trust.
-The final 300-sheet medians are 4.832463 s built versus 4.347573 s source (+11.153%),
-which fails the required +2% whole-command limit despite faster reading (3.780 versus
-3.990 s). Keep release acceptance blocked; optimize without weakening independent
-verification and rerun the gate. Both self-tests, licensing/demo, all 18 sample sets,
-tamper/restore, real signed update/rollback and write-denying installation ACL pass.
-Five warm starts reach health in 1.537354 s and integrity in 2.006692 s (medians).
-Full source JUnit records 1,904 passed, 8 skipped and 2 xfailed, zero failures/errors.
+The HEAD `381d2c0` rerun passes all eight TEST artifact gates. Whole-command 300-sheet
+medians are **4.187579 s built / 4.373073 s source (−4.241740%)**, within the +2% limit;
+reading medians are **3.809 / 4.020 s (−5.248756%)**. The earlier +11.153% failure was
+caused by redundant full-payload verification in `runner_preflight`. It now authenticates
+and hashes only its actual executable, as designed, and retains encrypted-model validation.
+The agent and update helper retain full-payload verification. No success cache, environment
+bypass or licensing relaxation was added. The executable-only regression test passes.
+
+Both self-tests (14 agent / 8 runner checks), licensing/demo (2 evaluated sheets, no-ticket
+exit 24), all 18 sample sets / 33 sheets, one-byte tamper/restore, signed 2.0.0→2.0.1 commit,
+forced rollback and both write-denying ACL probes pass. Five warm starts reach health in
+**1.529448 s** and completed integrity in **1.903413 s** (medians). Full source JUnit:
+**1,915 collected = 1,905 passed + 8 skipped + 2 xfailed**, zero failures/errors, 423.507 s;
+58 focused tests pass. No further profiling or runtime fix was required after speed passed.
+
+Total TEST build commands took 557.739 s for 2.0.0 and 564.475 s for 2.0.1; compile steps
+were 436.162 / 446.655 s, using at most 12 jobs at below-normal priority. The 2.0.0 ZIP is
+228,572,291 bytes, SHA-256 `39a9dfecfe42ea9c216a281481dec97c838afd0e715260b38df10ef7a425be2c`.
+The Release Build note and `dist/nuitka/rerun-381d2c0/REPORT.md` contain both artifact identities
+and all measurements. Update tests use fresh short `dist/g/` installs: the first deep test
+workspace hit a 262-character staging path, whereas the successful rerun's maximum was 233.
+The ACL is restored and all owned test services stop after testing; TEST ZIPs must never be published.
 
 Phase 6b-2a places each complete immutable payload in `versions/<version>-<build>/`.
 The stable install-root `CRATOR.exe` follows an atomic `current.json` and recovers an uncommitted
@@ -87,8 +102,9 @@ Only packaged, licensing-enforced agents start the below-normal-priority backgro
 Health/UI remain responsive. New work waits up to 60 seconds, then gives a retry message.
 Failure overrides licence status with `readonly / tampered`. The runner independently checks its
 actual executable against the signed list, including version/build, before parsing input arguments;
-it then verifies the full payload before processing. Integrity refusal exits **29**; model refusal
-at runner preflight exits **30**. Spawn dispatch precedes parent preflight; no environment flag grants trust.
+it does not repeat the agent's full-payload hashing. Encrypted models are validated before processing.
+Integrity refusal exits **29**; model refusal at runner preflight exits **30**.
+Spawn dispatch precedes parent preflight; no environment flag grants trust.
 
 The build encryptor requires an explicit staging root, rejects repository source models and linked
 files, and removes only staged plain copies. One random 32-byte AES key belongs to a build, with

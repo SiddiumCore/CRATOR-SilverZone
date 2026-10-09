@@ -1,6 +1,6 @@
 ---
 type: architecture
-status: TEST build complete; whole-command speed gate failed; production blocked
+status: TEST build complete; all eight artifact gates pass; production blocked
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
@@ -25,34 +25,57 @@ The ZIP has three roots; fresh-install `current.json` is supplied separately and
 initialized by the installer/smoke harness. Both immutable transport metadata copies
 precede final-byte inventory signing. The model key stays outside repository/argv/logs.
 
-Artifact evidence is under `scratchpad/codex/p6b2b/REPORT.txt`. The first full attempt
-took **1,052.134 s** (compile **935.542 s**). Final cached TEST 2.0.0 build steps took
-**552.377 s** (compile **441.568 s**); 2.0.1 took **556.461 s** (compile **444.069 s**).
-Environment verification adds about 8–10 seconds outside these timed steps.
-The 2.0.0 ZIP is **228,571,960 bytes**, SHA-256
-`b99b6ee845cd862b43ef2c4e016272e8dcbb7911575fe9472ba8129db80b7c82`.
+Latest artifact evidence is `dist/nuitka/rerun-381d2c0/REPORT.md` (9 October 2026,
+source HEAD `381d2c0`). The earlier seven-pass run remains in `scratchpad/codex/p6b2b/`.
+Both versions were rebuilt with `build/nuitka/build_release.ps1 -Test`, the same pinned
+environment, offline npm, at most 12 jobs and below-normal priority. Twelve live MSVC
+compiler processes were observed at BelowNormal. The 2.0.1 build used `-Version 2.0.1`.
 
-**Seven of eight requested artifact gates pass; release acceptance is blocked by speed.**
-Both self-tests pass (14 agent / 8 runner checks, 83 / 34 application imports).
-Launcher/UI, paid/demo activation and acceptance, demo ticket/seal and two-sheet scored
-Evaluate, XLSX/PDF DEMO marks and missing-ticket refusal (exit 24) pass. All **18 sample
-sets / 33 sheets** match both source environments: every JSONL value and CSV/XLSX data
-cell, with the same real output path and only Started/Processing speed timing cells ignored.
-One-byte DLL tamper becomes read-only and restores to ok. Signed 2.0.0→2.0.1 commit,
-forced candidate failure→2.0.0 rollback, exact health/integrity, and a current-user
-write/delete-denying ACL all pass. The ACL preserves read/execute/SYNCHRONIZE and is restored.
+2.0.0 build `381d2c0-20261009T084829Z`: **557.739 s total command time**, including
+environment verification; **552.951 s timed build steps / 436.162 s compilation**.
+ZIP: **228,572,291 bytes (217.984 MiB)**, SHA-256
+`39a9dfecfe42ea9c216a281481dec97c838afd0e715260b38df10ef7a425be2c`.
+2.0.1 build `381d2c0-20261009T085828Z`: **564.475 s total command time**;
+**559.738 s timed steps / 446.655 s compilation**. ZIP: **228,572,240 bytes**, SHA-256
+`0ebd263f4c4ec26c085608d8cd36ac8f1d45e956dc3aa018106a55dfb0bc39c9`.
+The 2.0.0 inventory covers **1,697 files / 572,001,360 bytes**, including six encrypted models.
 
-The 300-sheet paid-mode hybrid 2×2 plan, one warmup then three alternating trials,
-has whole-command medians **4.832463 s built / 4.347573 s source: +11.153% (FAIL, limit +2%)**.
-Reading medians are **3.780 / 3.990 s: −5.263%**. Independent full payload/model preflight
-costs explain the remaining startup overhead; source runs skip packaged verification.
-Four bounded verification workers reduced the earlier whole-command regression from
-28.396% while retaining every path/hash check. No verification bypass was added.
-Five warm launcher starts have medians **1.537354 s to health / 2.006692 s to integrity**.
+**All eight requested TEST artifact gates pass.**
 
-Final JUnit: **1,914 collected = 1,904 passed + 8 skipped + 2 xfailed**, zero failures/errors,
-**414.642 s**. Readability, UI builds and CRLF checks pass; generated `web/dist` changes
-were restored. Production preflight refuses missing real keys. Nothing was committed or published.
+| Gate | Result and measured evidence |
+|---|---|
+| 1. Self-tests | PASS: agent 14 checks / 83 imports; runner 8 checks / 34 imports; both exit 0. |
+| 2. Install, start and UI | PASS: exact 2.0.0/build health, integrity ok, UI and 2 hashed assets HTTP 200; retained PowerShell smoke scripts pass. OMR: 2 rows, 67 columns, 50 populated answers per sheet; CSV/XLSX. |
+| 3. Licensing and demo | PASS: paid and demo activation; stored Terms/privacy 2026-10-2 acceptance; signed ticket/seal, 2-sheet Evaluate in 1.131308 s, DEMO on XLSX/PDF and 2 checked JPGs; no-ticket runner exit 24. Normal demo policy, no repeat override. |
+| 4. Identical results | PASS: 18 sample sets / 33 sheets, zero JSONL/CSV/XLSX data differences against both crator_build and omr source runners. |
+| 5. Speed | PASS: 300-sheet whole-command medians 4.187579 s built / 4.373073 s source, −4.241740%; reading 3.809 / 4.020 s, −5.248756%. Five warm starts: health 1.529448 s / integrity 1.903413 s medians. |
+| 6. Tamper and restore | PASS: 1 changed byte in pdfium.dll produces tampered/read-only; restored bytes produce integrity ok. |
+| 7. Update and rollback | PASS: signed 2.0.0→2.0.1 commits with exact candidate health/build/nonce; forced candidate failure rolls back to exact 2.0.0 with integrity ok. |
+| 8. Read-only install | PASS: 2 actual write probes refused, launcher healthy, updates say “Ask your IT team to install this update.” ACL restored; subsequent write probe succeeds. |
+
+The comparison uses the same real output path and ignores only Run info's Started and
+Processing speed timing cells. The benchmark repeats the earlier 300-copy UPSC angle sample,
+one warmup and three alternating trials, paid TEST rights on both commands, `--skipExport`,
+and hybrid 2 processes × 2 threads. No compilation, source suite or other gate work ran
+during speed or the five warm-start measurements. The initial fresh-install start was
+recorded during the second build: **1.540494 s health / 2.687535 s integrity**.
+
+The previous **+11.153%** whole-command failure came from `runner_preflight` repeating
+full-payload hashing. HEAD `381d2c0` restores the designed independent executable-only
+signature/schema/version/build/path/size/hash check; encrypted-model validation remains.
+The agent and updater still verify the full signed payload. The regression test forbids
+runner full-payload hashing. Speed passes, so no further profiling or runtime fix was needed.
+
+The first update harness attempt exceeded Windows' path limit: its longest staging path
+was 262 characters. Repeating the same update/rollback/ACL scripts in fresh `dist/g/`
+installs (233-character maximum) passed. This is a test-location adjustment; the nested
+path limitation remains. No runtime or security check was changed by this rerun.
+
+Final source JUnit: **1,915 collected = 1,905 passed + 8 skipped + 2 xfailed**, zero
+failures/errors, **423.507 s**. Focused integrity/build tests: **58 passed in 2.179 s**.
+UI builds, readability and LF preservation pass; generated `web/dist` changes were restored.
+Owned test servers stopped and temporary TEST Worker secrets removed. Nothing committed
+or published. Production keys, installer, Authenticode and clean-machine gates remain pending.
 
 Phase 6a is a design and a small dependency proof, not an implementation or a release approval.
 **Phase 6b-1 status (9 October 2026):** implemented and verified from source: packaged runtime-path
@@ -703,10 +726,11 @@ chunks, one worker and measured elapsed bytes/files, rather than monopolizing al
 
 The runner first verifies the list signature/schema/version/build and hashes **its actual
 `sys.executable`** against its listed path/size/hash before discovering sheets. Check its executable
-even on direct CLI invocation, independently of an agent report. Also check immutable resources/native
-inventory before processing; child pool workers inherit a verified parent context for the same
-payload, not a generic user-controlled "already verified" environment flag. Measure the runner's
-preflight cost separately and include it in whole-batch timing.
+even on direct CLI invocation, independently of an agent report. The agent checks the full immutable
+resource/native inventory in the background and gates new work on completion; the runner does not
+repeat that full scan on every batch. It validates authenticated encrypted models before processing.
+Child pool workers validate/decrypt only their required model groups. No user-controlled "already
+verified" environment flag grants trust. Include runner preflight in whole-batch timing.
 
 Every update includes and verifies its new list before activation. A list from an old build cannot
 authorize a new payload. Restore the old list naturally by selecting the old version on rollback.

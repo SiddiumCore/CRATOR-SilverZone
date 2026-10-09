@@ -10,10 +10,27 @@ tags: [crator, runbook/testing]
 
 ## Windows v2 TEST artifact gate (phase 6b-2b)
 
-Latest evidence (9 October 2026): seven artifact gates pass; whole-command speed
-fails (+11.153%, required ≤+2%). Source JUnit: 1,904 passed / 8 skipped / 2 xfailed,
-zero failures/errors. Release acceptance remains blocked; see the Release Build note
-and `scratchpad/codex/p6b2b/REPORT.txt` for exact artifacts, commands and measurements.
+Latest evidence (9 October 2026, HEAD `381d2c0`): **all eight TEST artifact gates pass**.
+The rebuilt 300-sheet whole-command medians are **4.187579 s built / 4.373073 s source
+(−4.241740%, required ≤+2%)**; reading medians are **3.809 / 4.020 s (−5.248756%)**.
+Five warm starts: median **1.529448 s health / 1.903413 s completed integrity**. Source JUnit:
+**1,915 collected = 1,905 passed + 8 skipped + 2 xfailed**, zero failures/errors, 423.507 s;
+58 focused tests pass. The old +11.153% speed failure was redundant full-payload runner hashing.
+The runner retains its independent executable signature/version/build/path/size/hash checks and
+model authentication; the agent/updater retain full inventories. No additional runtime fix was made.
+
+Evidence: `dist/nuitka/rerun-381d2c0/REPORT.md`; previous evidence remains in
+`scratchpad/codex/p6b2b/`. Build commands took **557.739 s (2.0.0)** and **564.475 s (2.0.1)**.
+The 2.0.0 ZIP is **228,572,291 bytes**, SHA-256
+`39a9dfecfe42ea9c216a281481dec97c838afd0e715260b38df10ef7a425be2c`.
+The 2.0.1 ZIP is **228,572,240 bytes**, SHA-256
+`0ebd263f4c4ec26c085608d8cd36ac8f1d45e956dc3aa018106a55dfb0bc39c9`.
+Both self-tests (14/8 checks), install/UI (2 assets), licensing/demo (2 scored sheets,
+Evaluate 1.131308 s, missing-ticket exit 24), identical samples (18 sets / 33 sheets),
+one-byte tamper/restore, signed commit/forced rollback and read-only install (2 refused
+write probes, ACL restored) pass. The retained PowerShell smoke produces 2 rows / 67
+columns / 50 populated answers per sheet. TEST approval does not replace production
+provisioning, installer, Authenticode or clean-machine gates.
 
 The v2 release scripts and evidence supersede the legacy packaging instructions below.
 Use `build/nuitka/build_release.ps1 -Test -Entitlement paid`, never change `omr` packages.
@@ -36,11 +53,16 @@ Do not mirror UI assets into `docs/` during this unattended phase.
    timing-only exclusions without claiming whole-file equality. Run each engine at
    the same real output path; ignore only Run info's Started and Processing speed cells.
 6. Reproduce the 300-copy UPSC benchmark with one warmup and **median of three**
-   alternating built/source measurements; compiled whole-command time must be within
-   2% of source. Measure startup to health and completed integrity separately.
+   alternating built/source measurements; compiled whole-command time must not be more than
+   2% slower than source. Report reading and whole-command medians separately, using the same
+   `--skipExport` command and hybrid 2 processes × 2 threads. Stop compilation, source
+   tests and other gate work before timing. Measure startup to health and integrity separately.
 7. Flip one DLL byte, require tampered/read-only, restore it and require integrity ok.
 8. Serve a second signed 2.0.1 TEST feed/ZIP locally, perform an in-app commit, and
-   force a candidate health failure on a separate fresh install to prove rollback.
+   force a candidate health failure on a separate fresh install to prove rollback. Use
+   a short workspace such as `dist/g/`: the nested user-data update staging paths can
+   exceed Windows' path limit even when initial ZIP extraction succeeds. The rerun
+   shortened the maximum staged path from 262 to 233 characters; no product fix is claimed.
 9. Deny current-user writes to a fresh install with an inheritable ACL; launcher
    startup must work and update attempts must direct the user to IT/installer.
 
