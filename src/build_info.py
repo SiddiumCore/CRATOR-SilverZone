@@ -11,6 +11,7 @@ BUILD_ID = "source"
 RELEASE_DATE = None
 ENTITLEMENT = "free"
 MODEL_KEY = None
+TEST_RELEASES_BASE = None
 
 
 def licensing_enforced() -> bool:

@@ -119,7 +119,8 @@ def start_payload(folder, arguments, nonce=None):
     command = [str(folder / "CRATOR.exe"), *arguments]
     if nonce is not None and os.name == "nt":
         return start_candidate(command, folder, environment)
-    return subprocess.Popen(command, cwd=str(folder), env=environment, close_fds=True)
+    return subprocess.Popen(command, cwd=str(folder), env=environment, close_fds=True, stdin=subprocess.DEVNULL,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda phase: None):

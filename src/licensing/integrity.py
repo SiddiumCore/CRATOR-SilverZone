@@ -5,6 +5,7 @@ import os
 import re
 import stat
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -129,9 +130,10 @@ def read_inventory(root: Path, *, version=None, build=None):
 
 def _verify_entry(root, entry):
     path = checked_path(root, entry["path"])
-    if not path.is_file():
+    info = path.stat()
+    if not stat.S_ISREG(info.st_mode):
         return IntegrityResult(False, "missing_file")
-    if path.stat().st_size != entry["size"]:
+    if info.st_size != entry["size"]:
         return IntegrityResult(False, "size_mismatch")
     if hash_file(path) != entry["sha256"]:
         return IntegrityResult(False, "hash_mismatch")
@@ -153,10 +155,13 @@ def verify_payload(root, *, version=None, build=None) -> IntegrityResult:
     try:
         root = Path(root).absolute()
         data = read_inventory(root, version=version, build=build)
-        for entry in data["files"]:
-            result = _verify_entry(root, entry)
-            if not result.ok:
-                return result
+        # Each entry still checks its entire path and hashes its actual bytes on every call.
+        # Bound parallel I/O; do not cache a previous success or trust file timestamps.
+        with ThreadPoolExecutor(max_workers=4, initializer=below_normal_priority) as pool:
+            results = pool.map(lambda entry: _verify_entry(root, entry), data["files"])
+            for result in results:
+                if not result.ok:
+                    return result
         listed = {entry["path"] for entry in data["files"]}
         for path in payload_files(root):
             if path.suffix.lower() in CODE_SUFFIXES and path.relative_to(root).as_posix() not in listed:
@@ -170,11 +175,16 @@ def verify_runner(root, executable, *, version=None, build=None) -> IntegrityRes
     """Authenticate the actual runner before parsing arguments or opening input."""
     try:
         root = Path(root).absolute()
-        relative = Path(executable).absolute().relative_to(root).as_posix()
+        actual = Path(executable).absolute()
+        # Nuitka uses Windows short directory names for sys.executable. Normalize aliases
+        # for inventory lookup, then reject links in the original chain before hashing.
+        relative = actual.resolve().relative_to(root.resolve()).as_posix()
         data = read_inventory(root, version=version, build=build)
         entry = next((item for item in data["files"] if item["path"].casefold() == relative.casefold()), None)
         if entry is None:
             return IntegrityResult(False, "runner_unlisted")
+        if any(is_link(path) for path in (actual, *actual.parents)):
+            raise ValueError("unsafe_path")
         return _verify_entry(root, {**entry, "path": relative})
     except (OSError, ValueError) as error:
         return _failure(error)

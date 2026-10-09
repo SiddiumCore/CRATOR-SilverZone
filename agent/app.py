@@ -677,7 +677,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	compress_jobs_lock = threading.Lock()
 	progress_cache: Dict[str, Dict[str, Any]] = {}
 	progress_cache_lock = threading.Lock()
-	worker_process_group_options = {"start_new_session": True} if sys.platform == "darwin" else {}
+	worker_process_group_options = {}
+	if sys.platform == "darwin":
+		worker_process_group_options["start_new_session"] = True
+	elif os.name == "nt":
+		worker_process_group_options.update(creationflags=subprocess.CREATE_NO_WINDOW, stdin=subprocess.DEVNULL)
 	shutdown_started = threading.Event()
 	shutdown_cleanup_lock = threading.Lock()
 	shutdown_cleanup_complete = threading.Event()

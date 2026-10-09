@@ -1,0 +1,34 @@
+[CmdletBinding(DefaultParameterSetName = 'Test')]
+param(
+    [Parameter(Mandatory, ParameterSetName = 'Test')][switch]$Test,
+    [Parameter(Mandatory, ParameterSetName = 'Production')][switch]$Production,
+    [ValidateSet('free', 'paid')][string]$Entitlement = 'paid',
+    [string]$Version,
+    [string]$WorkDirectory = (Join-Path ([IO.Path]::GetTempPath()) 'CRATOR-nuitka'),
+    [string]$EvidenceDirectory,
+    [string]$ReleaseKeyFile,
+    [string]$ReleaseKeyId
+)
+$ErrorActionPreference = 'Stop'
+$repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
+& (Join-Path $PSScriptRoot 'make_build_env.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Build environment verification failed.' }
+$condaRoot = (& conda info --base | Out-String).Trim()
+. (Join-Path $condaRoot 'shell/condabin/conda-hook.ps1')
+conda activate crator_build
+if ($LASTEXITCODE -ne 0) { throw 'Activating crator_build failed.' }
+try {
+    $arguments = @(
+        (Join-Path $repo 'tools/nuitka/release_build.py'),
+        '--mode', $PSCmdlet.ParameterSetName.ToLowerInvariant(), '--entitlement', $Entitlement,
+        '--work', $WorkDirectory
+    )
+    if ($Version) { $arguments += @('--version', $Version) }
+    if ($EvidenceDirectory) { $arguments += @('--evidence', $EvidenceDirectory) }
+    if ($ReleaseKeyFile) { $arguments += @('--release-key', $ReleaseKeyFile) }
+    if ($ReleaseKeyId) { $arguments += @('--release-kid', $ReleaseKeyId) }
+    & (Join-Path $env:CONDA_PREFIX 'python.exe') @arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Release build failed. See the timed step logs.' }
+} finally {
+    conda deactivate
+}

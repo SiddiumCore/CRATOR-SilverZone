@@ -1,12 +1,58 @@
 ---
 type: architecture
-status: implemented in source; release build pending
+status: TEST build complete; whole-command speed gate failed; production blocked
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
 ---
 
 # Release build
+
+**Phase 6b-2b (9 October 2026):** release tooling now lives in `build/nuitka/` and
+`tools/nuitka/`. The permanent `crator_build` environment locks conda-forge Python
+3.10.22 `hc20f281_0_cpython`, all runtime/transitive package versions and Nuitka 4.2.2.
+It has one OpenCV wheel; `omr` packages are untouched. The earlier NumPy abort is
+resolved by activating the build environment and forcing DLL dependency-cache refresh:
+the missing `_ctypes` dependency was `ffi-8.dll`, not a NumPy ABI incompatibility.
+The p6np evidence supersedes the unresolved-abort descriptions retained below.
+
+The canonical application version is now **2.0.0**, the first v2-layout release.
+TEST builds enforce licensing, embed only TEST public keys and local API/site/feed
+addresses, encrypt the six staged models, and are marked **NEVER PUBLISH**. Production
+preflight currently refuses the unprovisioned real keys. Compilation uses 12 jobs,
+below-normal priority, `--msvc=latest`, standalone multidist, no onefile and no UPX.
+The ZIP has three roots; fresh-install `current.json` is supplied separately and
+initialized by the installer/smoke harness. Both immutable transport metadata copies
+precede final-byte inventory signing. The model key stays outside repository/argv/logs.
+
+Artifact evidence is under `scratchpad/codex/p6b2b/REPORT.txt`. The first full attempt
+took **1,052.134 s** (compile **935.542 s**). Final cached TEST 2.0.0 build steps took
+**552.377 s** (compile **441.568 s**); 2.0.1 took **556.461 s** (compile **444.069 s**).
+Environment verification adds about 8–10 seconds outside these timed steps.
+The 2.0.0 ZIP is **228,571,960 bytes**, SHA-256
+`b99b6ee845cd862b43ef2c4e016272e8dcbb7911575fe9472ba8129db80b7c82`.
+
+**Seven of eight requested artifact gates pass; release acceptance is blocked by speed.**
+Both self-tests pass (14 agent / 8 runner checks, 83 / 34 application imports).
+Launcher/UI, paid/demo activation and acceptance, demo ticket/seal and two-sheet scored
+Evaluate, XLSX/PDF DEMO marks and missing-ticket refusal (exit 24) pass. All **18 sample
+sets / 33 sheets** match both source environments: every JSONL value and CSV/XLSX data
+cell, with the same real output path and only Started/Processing speed timing cells ignored.
+One-byte DLL tamper becomes read-only and restores to ok. Signed 2.0.0→2.0.1 commit,
+forced candidate failure→2.0.0 rollback, exact health/integrity, and a current-user
+write/delete-denying ACL all pass. The ACL preserves read/execute/SYNCHRONIZE and is restored.
+
+The 300-sheet paid-mode hybrid 2×2 plan, one warmup then three alternating trials,
+has whole-command medians **4.832463 s built / 4.347573 s source: +11.153% (FAIL, limit +2%)**.
+Reading medians are **3.780 / 3.990 s: −5.263%**. Independent full payload/model preflight
+costs explain the remaining startup overhead; source runs skip packaged verification.
+Four bounded verification workers reduced the earlier whole-command regression from
+28.396% while retaining every path/hash check. No verification bypass was added.
+Five warm launcher starts have medians **1.537354 s to health / 2.006692 s to integrity**.
+
+Final JUnit: **1,914 collected = 1,904 passed + 8 skipped + 2 xfailed**, zero failures/errors,
+**414.642 s**. Readability, UI builds and CRLF checks pass; generated `web/dist` changes
+were restored. Production preflight refuses missing real keys. Nothing was committed or published.
 
 Phase 6a is a design and a small dependency proof, not an implementation or a release approval.
 **Phase 6b-1 status (9 October 2026):** implemented and verified from source: packaged runtime-path

@@ -97,7 +97,8 @@ def main() -> None:
 
 	if existing_agent_is_running(url):
 		logger.info("CRATOR is already running. Opening browser to %s and exiting this launcher.", url)
-		webbrowser.open(url)
+		if os.environ.get("CRATOR_NO_BROWSER") != "1":
+			webbrowser.open(url)
 		return
 
 	try:
@@ -114,7 +115,7 @@ def main() -> None:
 			ui_dir = project_root / "web" / "dist"
 			ui_available = (ui_dir / "index.html").exists()
 		
-		if ui_available:
+		if ui_available and os.environ.get("CRATOR_NO_BROWSER") != "1":
 			logger.info("UI available. Opening browser to %s", url)
 			# Open browser after a short delay to ensure server is ready
 			def open_browser():
@@ -144,4 +145,3 @@ if __name__ == "__main__":
 
 	multiprocessing.freeze_support()
 	main()
-

@@ -85,7 +85,7 @@ const licence = {
         if (url.hostname === "127.0.0.1" && Number(url.port) === port) return route.continue();
         if (url.hostname !== "127.0.0.1" || url.port !== "18816") return route.abort();
         let data = {};
-        if (url.pathname === "/health") data = { status: "ok", appId: "crator", version: "1.2.0" };
+        if (url.pathname === "/health") data = { status: "ok", appId: "crator", version: "2.0.0" };
         else if (url.pathname === "/api/licence") data = licenceStatus;
         else if (url.pathname === "/api/meta") {
           data = { platform: "windows", userTemplatesDir: "TEST", bubbleKinds: [], kindPresets: {}, symbologies: {} };
@@ -118,7 +118,7 @@ const licence = {
       let loadId = 0;
       const load = async (state, patch = {}) => {
         updater = {
-          appId: "crator", currentVersion: "1.2.0", latestVersion: "9.1.0",
+          appId: "crator", currentVersion: "2.0.0", latestVersion: "9.1.0",
           supported: true, packaged: true, busy: false, platform: "windows", installMode: "automatic",
           updateAvailable: state === "available", state, message: scenes[state], notes: NOTES,
           updatesDisabled: state === "managed", updatePolicyOn: state === "managed", disableUpdates: false,
@@ -127,7 +127,7 @@ const licence = {
         };
         await page.goto(`http://127.0.0.1:${port}/?agent=18816&scene=${state}&case=${++loadId}#\/settings`);
         await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
-        await page.locator(".sidebar-footer").getByText("Version 1.2.0", { exact: true }).waitFor();
+        await page.locator(".sidebar-footer").getByText("Version 2.0.0", { exact: true }).waitFor();
       };
       const shot = async name => {
         await page.waitForTimeout(100);

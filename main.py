@@ -40,14 +40,14 @@ def runner_preflight(*, paths=None, executable=None, enforced=None, verifier=Non
     if not paths.packaged or not enforced:
         return
     from agent.version import APP_VERSION
-    from src.licensing.integrity import verify_payload, verify_runner
+    from src.licensing.integrity import verify_runner
     from src.licensing.messages import message
 
+    # The runner checks only its own executable (milliseconds). The agent already checks the whole
+    # payload in the background at start-up; repeating that here cost ~0.5 s on every batch.
     result = (verifier or verify_runner)(
         paths.payload, executable or sys.executable, version=APP_VERSION, build=BUILD_ID,
     )
-    if result.ok:
-        result = verify_payload(paths.payload, version=APP_VERSION, build=BUILD_ID)
     if not result.ok:
         print("CRATOR: " + message("tampered"), file=sys.stderr)
         raise SystemExit(29)

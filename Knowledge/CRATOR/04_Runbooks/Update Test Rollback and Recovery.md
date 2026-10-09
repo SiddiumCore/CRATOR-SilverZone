@@ -90,12 +90,12 @@ tested on a clean Mac and the production Keychain credential survives. See
    ```powershell
    python licensing/tools/sign_release.py `
      --key E:\CRATOR-release-keys\rel-2026-a.pem --kid rel-2026-a `
-     --version 1.3.0 --date 2026-10-09 --min-version 1.2.0 `
+     --version 2.0.1 --date 2026-10-09 --min-version 2.0.0 `
      --entitlement free --notes release-notes.txt `
-     --win-x64 CRATOR-1.3.0-win-x64.zip --output release.json
+     --win-x64 CRATOR-2.0.1-win-x64.zip --output release.json
    ```
 
-   Add `--mac-arm64 CRATOR-1.3.0-mac-arm64.zip` when ready. Version defaults to `agent/version.py`;
+   Add `--mac-arm64 CRATOR-2.0.1-mac-arm64.zip` when ready. Version defaults to `agent/version.py`;
    `--min-version` is required explicitly (the first Windows v2 version for Windows releases). Choose the date/entitlement deliberately;
    paid coverage is through **23:59:59 UTC of that date**. The tool computes sizes/hashes, signs the
    exact UTF-8 bytes using the encrypted key (passphrase via getpass), and verifies against keys.py.
@@ -129,16 +129,16 @@ Exact fields (missing/extra/duplicate fields are refused):
 {
   "v": 1,
   "kid": "rel-2026-a",
-  "version": "1.3.0",
+  "version": "2.0.1",
   "date": "2026-10-09",
-  "minVersion": "1.2.0",
+  "minVersion": "2.0.0",
   "channel": "stable",
   "entitlement": "free",
   "notes": "Plain-text release notes",
   "assets": [
     {
       "platform": "win-x64",
-      "name": "CRATOR-1.3.0-win-x64.zip",
+      "name": "CRATOR-2.0.1-win-x64.zip",
       "size": 123456,
       "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     }

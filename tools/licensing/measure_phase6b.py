@@ -39,7 +39,7 @@ def measure(folder):
     ui.mkdir(parents=True)
     for index in range(500):
         (ui / f"asset-{index:03}.js").write_bytes(b"/* TEST UI */" * 128)
-    manifest = build_integrity(root, "1.2.0", "TEST-measure", "test-rel-a")
+    manifest = build_integrity(root, "2.0.0", "TEST-measure", "test-rel-a")
     raw, signature = signed(json.loads(manifest.read_bytes()))
     manifest.write_bytes(raw)
     (root / (INTEGRITY_PATH + ".sig")).write_bytes(signature)

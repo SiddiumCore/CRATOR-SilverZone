@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 from src.engine.template_documents import template_file, write_template
+from src.runtime_paths import is_packaged, resource_root
 
 # Packages whose every module must import in each executable.
 PACKAGES = {
@@ -36,12 +37,17 @@ PACKAGES = {
 # Development tools that are deliberately not bundled.
 SKIP_MODULES = {"src.utils.self_test", "agent.self_test"}
 SKIP_PREFIXES = ("src.tools.train_icr",)
+PACKAGED_MODULES = ()  # The build injects the exact compiled application module inventory.
 ROOT = Path(__file__).resolve().parents[2]
 # The straightening steps templates may name (src/engine/steps.py).
 PROCESSORS = {"CropOnMarkers", "CropPage", "FeatureBasedAlignment", "GaussianBlur", "Levels", "MedianBlur"}
 
 
 def _modules(package: str) -> List[str]:
+    if is_packaged():
+        if not PACKAGED_MODULES:
+            raise RuntimeError("The compiled application module inventory is missing")
+        return [name for name in PACKAGED_MODULES if name == package or name.startswith(package + ".")]
     pkg = importlib.import_module(package)
     names = [package]
     for info in pkgutil.walk_packages(getattr(pkg, "__path__", []), prefix=package + "."):
@@ -113,10 +119,12 @@ def check_processors(kind: str) -> str:
         answers = _read_drawn_sheet(Path(folder))
     if answers != {"q1": "B", "q2": "", "q3": ""}:
         raise RuntimeError(f"the drawn sheet was read as {answers}")
-    library = Path(getattr(sys, "_MEIPASS", ROOT)) / "templates" / "library" / "silverzone-olympiad"
+    library = resource_root() / "templates" / "library" / "silverzone-olympiad"
     try:
         library = template_file(library)
     except FileNotFoundError:
+        if is_packaged():
+            raise RuntimeError("The packaged Silverzone library template is missing") from None
         library = None
     if library is not None:
         from src.generic.runner import snapshot_template
@@ -339,11 +347,36 @@ def check_handwriting_plan(kind: str) -> str:
     return "per-box engines, offline only and dated folders"
 
 
+def check_crypto_windows(kind: str) -> str:
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    cipher = AESGCM(b"TEST" * 8)
+    nonce, plain = b"TEST" * 3, b"CRATOR TEST self-test"
+    assert cipher.decrypt(nonce, cipher.encrypt(nonce, plain, b"TEST"), b"TEST") == plain
+    # RFC 8032 test 1: public key/signature only; no private signing material is shipped.
+    public = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
+    signature = bytes.fromhex(
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555f"
+        "b8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+    )
+    Ed25519PublicKey.from_public_bytes(public).verify(signature, b"")
+    if sys.platform == "win32":
+        import win32crypt
+
+        for name in ("win32job", "win32process", "win32event", "win32cred", "pythoncom", "pywintypes"):
+            importlib.import_module(name)
+        encrypted = win32crypt.CryptProtectData(plain, "CRATOR TEST", None, None, None, 1)
+        assert win32crypt.CryptUnprotectData(encrypted, None, None, None, 1)[1] == plain
+    return "AES-GCM, Ed25519; Windows native imports and DPAPI when applicable"
+
+
 CHECKS: Dict[str, List[Callable[[str], str]]] = {
     "agent": [check_imports, check_processors, check_reportlab_barcodes, check_pdf_fonts, check_designs,
               check_report_graphics, check_checked_sheets, check_excel, check_zxing, check_pdfium, check_icr,
-              check_offline_handwriting, check_handwriting_plan],
-    "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr, check_offline_handwriting, check_handwriting_plan],
+              check_offline_handwriting, check_handwriting_plan, check_crypto_windows],
+    "runner": [check_imports, check_processors, check_excel, check_zxing, check_icr,
+               check_offline_handwriting, check_handwriting_plan, check_crypto_windows],
 }
 
 
@@ -361,7 +394,7 @@ def run(kind: str) -> Dict[str, Any]:
             detail += " | " + " / ".join(line.strip() for line in tail)
         results.append({"check": check.__name__.replace("check_", ""), "ok": ok,
                         "ms": round((time.perf_counter() - started) * 1000), "detail": detail[:600]})
-    return {"kind": kind, "frozen": bool(getattr(sys, "frozen", False)), "platform": sys.platform,
+    return {"kind": kind, "frozen": is_packaged(), "platform": sys.platform,
             "ok": all(r["ok"] for r in results), "checks": results}
 
 

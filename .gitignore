@@ -9,6 +9,14 @@ htmlcov/
 
 # Local build and packaged release outputs
 /build/
+!/build/
+/build/*
+!/build/launcher/
+!/build/nuitka/
+/build/nuitka/*
+!/build/nuitka/*.ps1
+!/build/nuitka/*.txt
+!/build/nuitka/README.md
 /dist/
 /agent_work/
 /macos/build/

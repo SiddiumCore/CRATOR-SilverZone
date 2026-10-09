@@ -68,3 +68,35 @@ def test_existing_agent_probe_handles_an_unreachable_port(monkeypatch):
     monkeypatch.setattr(run_server.urllib.request, "urlopen", unavailable)
 
     assert run_server.existing_agent_is_running("http://127.0.0.1:5757") is False
+
+
+def test_smoke_start_does_not_open_a_browser(monkeypatch, tmp_path):
+    monkeypatch.setenv("CRATOR_NO_BROWSER", "1")
+    monkeypatch.setattr(run_server.sys, "argv", ["CRATOR.exe"])
+    monkeypatch.setattr(run_server, "setup_environment", lambda: tmp_path)
+    monkeypatch.setattr(run_server, "existing_agent_is_running", lambda url: True)
+    opened = []
+    monkeypatch.setattr(run_server.webbrowser, "open", lambda url: opened.append(url))
+    run_server.main()
+    assert opened == []
+
+
+@pytest.mark.parametrize("port", [18796, 18797])
+def test_smoke_port_is_loopback_and_added_to_allowed_origins(monkeypatch, port):
+    import runpy
+    from pathlib import Path
+
+    monkeypatch.setenv("CRATOR_AGENT_PORT", str(port))
+    config = runpy.run_path(str(Path(run_server.__file__).with_name("config.py")))["AgentConfig"]
+    assert config.host == "127.0.0.1" and config.port == port
+    assert f"http://127.0.0.1:{port}" in config.allowed_origins
+
+
+@pytest.mark.parametrize("port", [0, 80, 65536])
+def test_smoke_port_rejects_out_of_range_values(monkeypatch, port):
+    import runpy
+    from pathlib import Path
+
+    monkeypatch.setenv("CRATOR_AGENT_PORT", str(port))
+    with pytest.raises(ValueError, match="between 1024 and 65535"):
+        runpy.run_path(str(Path(run_server.__file__).with_name("config.py")))

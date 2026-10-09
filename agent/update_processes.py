@@ -180,7 +180,8 @@ def start_candidate(arguments, folder, environment):
     import win32process
 
     handle, thread, pid, _ = win32process.CreateProcess(
-        arguments[0], subprocess.list2cmdline(arguments), None, None, False, win32con.CREATE_SUSPENDED,
+        arguments[0], subprocess.list2cmdline(arguments), None, None, False,
+        win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW,
         environment, str(folder), win32process.STARTUPINFO(),
     )
     process = WindowsPayloadProcess(handle, pid)

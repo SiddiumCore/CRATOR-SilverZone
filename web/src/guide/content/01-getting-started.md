@@ -125,7 +125,7 @@ The selected screen is highlighted.
 
 The bottom of the sidebar (the footer) holds, from top to bottom:
 
-- **Version** (for example `Version 1.2.0`) and the update button (see [Updates](guide:getting-started-updates));
+- **Version** (for example `Version 2.0.0`) and the update button (see [Updates](guide:getting-started-updates));
 - the connection status: a dot with **Agent connected**, or **Connecting** while the agent is not answering;
 - three small buttons: the theme toggle, **Exit CRATOR** (the power icon) and **Collapse sidebar**.
 

@@ -358,7 +358,7 @@ def test_self_test_checks_the_protected_shipped_template(tmp_path, monkeypatch):
     folder = tmp_path / "templates/library/silverzone-olympiad"
     shutil.copytree(ROOT / "templates/library/silverzone-olympiad", folder)
     documents.write_template(folder, documents.read_template(folder), protect=True)
-    monkeypatch.setattr(self_test, "ROOT", tmp_path)
+    monkeypatch.setattr(self_test, "resource_root", lambda: tmp_path)
     documents.register_codec(None)
     with pytest.raises(documents.TemplateLocked):
         self_test.check_processors("runner")

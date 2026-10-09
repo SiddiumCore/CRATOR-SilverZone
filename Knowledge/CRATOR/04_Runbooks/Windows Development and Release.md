@@ -2,39 +2,102 @@
 type: runbook
 status: current
 platforms: [windows]
-last_verified: 2026-09-17
+last_verified: 2026-10-09
 tags: [crator, runbook/windows]
 ---
 
 # Windows development and release
 
-## Source work
+Source development uses the untouched `omr` environment. Release compilation uses
+`crator_build`, created/verified by `build/nuitka/make_build_env.ps1`. The v2 application
+version is 2.0.0. Never use the legacy PyInstaller batch script for a v2 release.
 
-Use the `omr` Conda environment. Run focused tests for every touched subsystem, compile `agent` and `src`, load the production template, and build the UI when TypeScript/CSS changes. Do not package unless the owner explicitly requests it.
+## Build a TEST release
 
-## Requested release sequence
+```powershell
+.\build\nuitka\make_build_env.ps1
+.\build\nuitka\build_release.ps1 -Test -Entitlement paid -EvidenceDirectory <evidence>
+```
 
-1. Check the public latest stable release and choose a strictly newer `X.Y.Z` in `agent/version.py`.
-2. Run [[Knowledge/CRATOR/04_Runbooks/Safe Cleanup|Safe Cleanup]].
-3. Run [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates|Test and Release Gates]].
-4. Confirm root Gemini config is configured without displaying its value; confirm the example config remains blank.
-5. Build from the repository root:
+Allow about an hour initially; the first full attempt took 17m32s and final cached
+build steps about 9m12s, plus environment verification. The build records per-step times. Nuitka uses
+at most 12 jobs at below-normal priority, activated conda-forge Python 3.10.22
+`hc20f281_0_cpython`, Nuitka 4.2.2 and MSVC latest. Keep R: free for the short build/cache
+paths. The build README documents the activation/libffi and DLL-cache pitfalls.
 
-   ```powershell
-   .\agent\build_with_ui.bat
-   ```
+The TEST build enforces licensing with fixture keys and loopback API 18791/site/feed
+18790, and contains a signed NEVER PUBLISH marker. Keys enter only external staged
+source. No Gemini config is read, copied or shipped. Output is the versioned ZIP and
+SHA-256 in `dist/nuitka/`, plus a fresh-install package folder and separate current
+pointer. ZIP roots are exactly `CRATOR.exe`, `versions/`, `update-manifest.json`;
+initialize `current.json` for a new install after extraction. Updates retain the
+existing pointer and stable launcher. The signature covers final payload bytes.
 
-6. Audit exact ZIP roots, manifest, version, managed/seeded paths, templates, UI, and forbidden content.
-7. Smoke-test the actual archive:
+## Run the gates
 
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_release.ps1 -ZipPath .\dist\CRATOR.zip -ExpectedVersion X.Y.Z
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_omr_release.ps1 -ZipPath .\dist\CRATOR.zip -InputPath .\inputs
-   ```
+Use only repository synthetic/demo samples and TEST credentials. Never use port 5757,
+real student folders, production APIs or live Gemini credentials. Keep all results,
+JUnit XML, command logs and measurements in the requested evidence directory.
 
-8. Record exact bytes, SHA-256, test evidence, and package layout in [[Current_Progress]].
-9. Run bounded cleanup again after validation while preserving the final ZIP.
-10. Follow [[Knowledge/CRATOR/04_Runbooks/GitHub Releases and Pages|GitHub Releases and Pages]].
+```powershell
+python -m pytest -q --junitxml=<evidence>/pytest-full.xml
+python tools/check_readability.py
+.\agent\smoke_release.ps1 -ZipPath .\dist\nuitka\CRATOR-2.0.0-win-x64.zip `
+    -ExpectedVersion 2.0.0 -Port 18796 -EvidenceDirectory <evidence>/smoke
+.\agent\smoke_omr_release.ps1 -ZipPath .\dist\nuitka\CRATOR-2.0.0-win-x64.zip `
+    -InputPath .\inputs -LicenceKey <paid-TEST-key> -Port 18796 -EvidenceDirectory <evidence>/omr
+```
 
-The canonical ZIP contains `CRATOR.exe`, `CRATOR_Files/`, and `update-manifest.json`. Do not distribute loose executables as a substitute.
+Both smoke scripts invoke the shared artifact harness from `crator_build`, isolate
+user data and child PATH, launch through the stable bootstrap, check exact build and
+integrity, and clean only their own processes/folder. OMR requires CSV/XLSX; add
+`-RequireAccess` only on an ACE-provisioned host. It retains the two-sheet, 67-column,
+50-answer, status-OK and blank-contact Silverzone expectations.
 
+Run the TEST Worker with fixture secrets in ignored `.dev.vars.test`, telemetry
+and error reporting disabled, and an isolated local D1 store:
+
+```powershell
+$env:WRANGLER_SEND_METRICS = 'false'
+$env:WRANGLER_SEND_ERROR_REPORTS = 'false'
+$env:WRANGLER_HIDE_BANNER = 'true'
+cd licensing/worker
+npx wrangler d1 migrations apply crator-licence-test --env test --local --persist-to .wrangler/release_TEST
+npx wrangler dev --env test --local --port 18791 --persist-to .wrangler/release_TEST
+```
+
+The acceptance harness `tools/nuitka/release_gates.py --zip <ZIP> --evidence <evidence>`
+runs `--mode initial`, `samples`, `startup`, `speed`, and `updates`. Preserve its
+isolated workspace between modes. It creates paid/demo TEST keys through the Worker,
+checks the acceptance, ticket/seal and Evaluate marks, and compares all repository
+samples with both source environments at the same output path. It ignores only the
+workbook's Started and Processing speed timing cells. On repeated acceptance runs,
+the local TEST admin explicitly permits a repeat for that TEST demo key; production
+demo restrictions are unchanged. Run the median-of-three 300-sheet benchmark in paid
+TEST mode for both commands, with the same four-worker hybrid spawn plan,
+when compilation/tests have finished. For update gates, build `-Test -Version 2.0.1`,
+serve its signed `release.json`, `.sig` and ZIP at `127.0.0.1:18790/releases/`, then run
+`updates` against the first ZIP. The harness forces candidate failure for rollback
+and restores its write-denying ACL after the read-only gate. Stop every test server.
+The standalone `--mode readonly` repeats only that ACL gate in a new install folder.
+Use specific write/delete deny rights (`WD,AD,WEA,WA,DE,DC`) so read/execute and
+SYNCHRONIZE remain available. Current TEST acceptance is blocked by the 300-sheet
+whole-command speed result: +11.153% versus the required +2% maximum.
+
+## Production release
+
+Provision real licence/release public keys and real HTTPS API_BASE/SITE_BASE first.
+The script currently refuses because those values do not exist. No real private key
+is generated or handled during TEST work.
+
+```powershell
+.\build\nuitka\build_release.ps1 -Production -Entitlement paid `
+    -ReleaseKeyId <real-kid> -ReleaseKeyFile <encrypted-release-key.pem> -EvidenceDirectory <evidence>
+```
+
+The signer asks for the passphrase with `getpass`; never put it on the command line.
+If no file is supplied, the build asks for its path after production preflight.
+Any `test-` key id is refused. Before publication, finish the installer/Authenticode,
+real-key/service provisioning, clean non-admin Windows VM and all release gates.
+Record artifact bytes/digest/timing and obtain the owner's release decision. This
+phase does not commit, publish, deploy or create an installer.

@@ -18,7 +18,11 @@ const KEY_BODY = "0101010101010101010";
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const KEY = KEY_BODY + ALPHABET[require("node:crypto").createHash("sha256").update(KEY_BODY).digest()[0] & 31];
 const fp = { uuid: "1".repeat(32), disk: "2".repeat(32), guid: "3".repeat(32), board: "4".repeat(32) };
-const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify({ key: KEY, fp, install: BASE_STATUS.installId, nonce: "TEST-nonce", app: { version: "1.2.0", build: "TEST", platform: "win-x64" } })).toString("base64url");
+const offlinePayload = {
+  key: KEY, fp, install: BASE_STATUS.installId, nonce: "TEST-nonce",
+  app: { version: "2.0.0", build: "TEST", platform: "win-x64" },
+};
+const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify(offlinePayload)).toString("base64url");
 
 (async () => {
   await new Promise((resolve) => server.listen(18792, "127.0.0.1", resolve));

@@ -2,11 +2,56 @@
 type: runbook
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-07
+last_verified: 2026-10-09
 tags: [crator, runbook/testing]
 ---
 
 # Test and release gates
+
+## Windows v2 TEST artifact gate (phase 6b-2b)
+
+Latest evidence (9 October 2026): seven artifact gates pass; whole-command speed
+fails (+11.153%, required ≤+2%). Source JUnit: 1,904 passed / 8 skipped / 2 xfailed,
+zero failures/errors. Release acceptance remains blocked; see the Release Build note
+and `scratchpad/codex/p6b2b/REPORT.txt` for exact artifacts, commands and measurements.
+
+The v2 release scripts and evidence supersede the legacy packaging instructions below.
+Use `build/nuitka/build_release.ps1 -Test -Entitlement paid`, never change `omr` packages.
+Run the full source suite with `--junitxml=<evidence>/pytest-full.xml`; derive exact
+collected/pass/skip/xfail counts from XML, distinguishing xfails from ordinary skips.
+Run `tools/check_readability.py`, preserve tracked CRLF, and run the shipped UI build.
+Do not mirror UI assets into `docs/` during this unattended phase.
+
+1. Audit the actual ZIP and signed payload: v2 three-root layout, no live config,
+   plain ONNX, pyzbar or OpenCV FFmpeg; six encrypted models and `ffi-8.dll` present.
+2. Run both payload executables' `--self-test` with isolated user data and clean PATH.
+3. Extract, initialize `current.json`, launch the stable root EXE at a free `18xxx`
+   loopback port with `CRATOR_NO_BROWSER=1`, and require exact app/version/build and
+   `integrity: ok`. Check UI, hashed JS/CSS, OpenAPI/routes, shutdown and process cleanup.
+4. Run the local TEST Worker on 18791. Activate paid and demo keys with the versioned
+   acceptance. Run a demo batch, ticket/seal, spawned Evaluate, workbook/PDF DEMO marks,
+   and require the direct demo runner without a ticket to exit 24 (invalid ticket: 25).
+5. Run all repository sample families through built, `crator_build` source and `omr`
+   source runners. Compare every JSONL value, CSV cell and XLSX cell; explain any
+   timing-only exclusions without claiming whole-file equality. Run each engine at
+   the same real output path; ignore only Run info's Started and Processing speed cells.
+6. Reproduce the 300-copy UPSC benchmark with one warmup and **median of three**
+   alternating built/source measurements; compiled whole-command time must be within
+   2% of source. Measure startup to health and completed integrity separately.
+7. Flip one DLL byte, require tampered/read-only, restore it and require integrity ok.
+8. Serve a second signed 2.0.1 TEST feed/ZIP locally, perform an in-app commit, and
+   force a candidate health failure on a separate fresh install to prove rollback.
+9. Deny current-user writes to a fresh install with an inheritable ACL; launcher
+   startup must work and update attempts must direct the user to IT/installer.
+
+`agent/smoke_release.ps1` and `agent/smoke_omr_release.ps1` are the retained v2 smoke
+entry points. Access export is an explicit `-RequireAccess` gate when ACE is installed;
+CSV/XLSX are mandatory. `tools/nuitka/release_gates.py` runs the broader acceptance
+set in `initial`, `samples`, `startup`, `speed`, `updates` and standalone `readonly` modes.
+The ACL uses specific `WD,AD,WEA,WA,DE,DC` deny rights; basic W/D also deny synchronization
+needed for reading and cannot model a working read-only install. TEST artifacts must never
+be published. A clean VM/non-admin account and installer/Authenticode gates remain
+required for production release approval.
 
 ## Generic platform source gate (current source)
 

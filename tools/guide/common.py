@@ -83,8 +83,8 @@ COSMETIC_JS = r"""
 LEAK_WORDS = [word for word in (Path.home().name, str(WORK), str(REPO), "AppData\\Local\\Temp") if word and word != "Teacher"]
 
 UPDATER_OK = {
-    "state": "idle", "latestVersion": "1.2.0", "updateAvailable": False, "message": "", "error": "",
-    "assetSize": 0, "bytesDownloaded": 0, "downloadPercent": 0, "currentVersion": "1.2.0", "appId": "crator-omr",
+    "state": "idle", "latestVersion": "2.0.0", "updateAvailable": False, "message": "", "error": "",
+    "assetSize": 0, "bytesDownloaded": 0, "downloadPercent": 0, "currentVersion": "2.0.0", "appId": "crator-omr",
     "busy": False, "packaged": True, "supported": True, "platform": "windows", "installMode": "automatic", "assetName": "CRATOR.zip",
 }
 

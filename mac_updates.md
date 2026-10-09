@@ -15,6 +15,19 @@ Overview of the October work: [[Knowledge/CRATOR/03_Architecture/Generic Platfor
 Almost everything is shared Python/TypeScript; the Mac work is packaging,
 process handling and verification.
 
+# Phase 6b-2b Windows release note (9 October 2026)
+
+Canonical source version is now **2.0.0**, the first Windows v2-layout release. The
+earlier 1.2.0 references below are historical candidate records, not a version pin
+for the next Mac build. Windows release tooling uses its isolated `crator_build`
+environment and Nuitka; it does not change the Mac packaging toolchain or `omr`.
+Mac updates remain assisted replacement (ADR-007), with no Windows version-folder
+inference. Shared TEST feed selection is channel-gated and production still ignores
+endpoint/test-key environment overrides. Smoke-only loopback-port/browser controls
+do not change the Mac licence/user-data paths. No Mac binary was built or tested here.
+The next Mac candidate must match 2.0.0 source and pass real-Mac packaging, signing,
+Keychain, encrypted-model and assisted-update gates before publication.
+
 ## Sync point and how to bring the source to the Mac
 
 - Mac baseline: commit `2511d0a` (CRATOR v1.1.2 source, last Mac verification 17 September 2026). Every file under
@@ -23,8 +36,8 @@ process handling and verification.
   carries the git-ignored root `gemini_config.json`, which holds the Windows key):
   - Windows: `git bundle create crator.bundle master`
   - Mac, first time: `git clone -b master crator.bundle OMR`; later: `git pull <path>/crator.bundle master`
-- Version: `agent/version.py` is `1.2.0` since `b758214`. A Windows v1.2.0 candidate was built and verified on
-  4 October 2026 (`Current_Progress.md`, not published). A Mac package for the same tag must carry 1.2.0 and pass
+- Version: `agent/version.py` is now `2.0.0`, the first Windows v2-layout release. The
+  earlier Windows 1.2.0 candidate was never published. The next Mac candidate must carry 2.0.0 and pass
   the Mac gate before any GitHub release (both fixed-name assets are required).
 - Then on the Mac: `cd web && npm ci && npm run build` (the UI build is also committed in `web/dist` and `docs/`),
   apply the items below in order, run the Mac gate, and record the completion evidence per item.

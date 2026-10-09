@@ -57,6 +57,24 @@ def test_payload_ok_and_sorted(payload):
     assert paths == sorted(paths) and all("\\" not in name for name in paths)
 
 
+def test_parallel_verification_rechecks_every_file_after_a_success(payload, monkeypatch):
+    from src.licensing import integrity
+
+    original = integrity._verify_entry
+    checked = []
+    def verify(root, entry):
+        checked.append(entry["path"])
+        return original(root, entry)
+    monkeypatch.setattr(integrity, "_verify_entry", verify)
+    entries = json.loads((payload / INTEGRITY_PATH).read_bytes())["files"]
+    assert verify_payload(payload).ok
+    assert sorted(checked) == [entry["path"] for entry in entries]
+    checked.clear()
+    (payload / "native.DLL").write_bytes(b"corrupt DLL")
+    assert not verify_payload(payload).ok
+    assert sorted(checked) == [entry["path"] for entry in entries]
+
+
 @pytest.mark.parametrize("attack,reason", [
     ("byte", "hash_mismatch"), ("size", "size_mismatch"), ("missing", "missing_file"),
     ("dll", "extra_code"), ("exe", "extra_code"), ("pyd", "extra_code"),
@@ -164,6 +182,18 @@ def test_runner_checks_actual_executable(payload):
     assert verify_runner(payload, payload / "unlisted.exe").reason == "runner_unlisted"
 
 
+def test_runner_normalizes_nuitka_short_directory_aliases(payload, monkeypatch):
+    from src.licensing import integrity
+
+    alias = payload.parent / "SHORTD~1" / "CRATORRunner.exe"
+    original_resolve = Path.resolve
+    def resolve(path, *args, **kwargs):
+        return payload / "CRATORRunner.exe" if path == alias else original_resolve(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "resolve", resolve)
+    monkeypatch.setattr(integrity, "is_link", lambda path: False)
+    assert verify_runner(payload, alias).ok
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows case-insensitive command paths")
 def test_runner_accepts_command_case_without_skipping_actual_hash(payload):
     executable = payload / "cratorrunner.EXE"
@@ -190,6 +220,16 @@ def test_runner_refuses_before_argument_parsing(payload, monkeypatch, capsys):
         main.runner_preflight(paths=paths, executable=payload / "CRATORRunner.exe", enforced=True)
     assert exit_info.value.code == 29
     assert str(payload) not in capsys.readouterr().err
+
+
+def test_runner_checks_only_its_own_executable_not_the_whole_payload(payload, monkeypatch):
+    # The agent checks the whole payload at start-up; repeating it per batch cost ~0.5 s (speed gate).
+    import main
+    from src.licensing import integrity
+
+    monkeypatch.setattr(integrity, "verify_payload", lambda *a, **k: pytest.fail("runner must not hash the payload"))
+    paths = RuntimePaths(packaged=True, payload=payload, resources=payload / "CRATOR_Files", user_data=payload.parent / "user")
+    main.runner_preflight(paths=paths, executable=payload / "CRATORRunner.exe", enforced=True)
 
 
 def test_source_runner_import_keeps_native_modules_lazy():

@@ -38,7 +38,7 @@ def test_activation_refresh_deactivate_and_common_fields(tmp_path, server):
     assert key() not in json.dumps(status)
     assert client.refresh()["state"] == "licensed"
     route, body, user_agent = server.calls[0]
-    assert route == "/v1/activate" and user_agent == "CRATOR/1.2.0"
+    assert route == "/v1/activate" and user_agent == "CRATOR/2.0.0"
     assert set(body) == {"key", "install", "fp", "vm", "app", "os", "move", "terms"}
     assert client.deactivate()["state"] == "unlicensed"
     client.close()

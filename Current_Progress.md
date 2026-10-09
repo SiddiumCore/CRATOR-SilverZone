@@ -1,8 +1,8 @@
 # CRATOR current handoff
 
 Last updated: 9 October 2026  
-Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
-Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
+Canonical version: `2.0.0` (first Windows v2-layout TEST candidate, never publish); last published release `v1.1.2`
+Source state: generic platform plus licensing, integrity and v2 launcher/updater; Nuitka TEST artifacts built, seven gates passed, whole-command speed gate failed (+11.153%). Release acceptance is blocked. See [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]] for artifact evidence. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
@@ -662,16 +662,20 @@ Historical note: the upstream OMRChecker suite (`src/tests`, with obsolete sampl
 From the project root:
 
 ```powershell
-.\agent\build_with_ui.bat
+.\build\nuitka\build_release.ps1 -Test -Entitlement paid -EvidenceDirectory <evidence>
 ```
 
-The script builds the React UI, both PyInstaller EXEs, templates/config layout, `update-manifest.json`, and `dist/CRATOR.zip`, then removes loose distribution files so only the ZIP remains in `dist/`.
+The v2 script builds the React UI, shared Nuitka payload, encrypted models, signed inventory,
+stable launcher and schema-2 manifest in `dist/nuitka/CRATOR-2.0.0-win-x64.zip`.
+The fresh-install pointer is separate. TEST artifacts must never be published.
 
 ### 5. Audit and smoke-test the actual ZIP
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_release.ps1 -ZipPath .\dist\CRATOR.zip -ExpectedVersion 1.2.0
-powershell -NoProfile -ExecutionPolicy Bypass -File .\agent\smoke_omr_release.ps1 -ZipPath .\dist\CRATOR.zip -InputPath .\inputs
+.\agent\smoke_release.ps1 -ZipPath .\dist\nuitka\CRATOR-2.0.0-win-x64.zip `
+    -ExpectedVersion 2.0.0 -Port 18796 -EvidenceDirectory <evidence>/smoke
+.\agent\smoke_omr_release.ps1 -ZipPath .\dist\nuitka\CRATOR-2.0.0-win-x64.zip `
+    -InputPath .\inputs -LicenceKey <paid-TEST-key> -Port 18796 -EvidenceDirectory <evidence>/omr
 ```
 
 Before publishing, audit that:

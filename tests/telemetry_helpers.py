@@ -2,7 +2,7 @@
 
 import copy
 
-APP = {"version": "1.2.0", "build": "source", "channel": "development"}
+APP = {"version": "2.0.0", "build": "source", "channel": "development"}
 COMPUTER = {
     "os": "windows", "osVersion": "11", "osBuild": "26100", "cpu": "TEST CPU", "cores": 8,
     "ramGb": 16, "gpu": "TEST GPU", "screens": [{"width": 1920, "height": 1080}],

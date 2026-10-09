@@ -5,7 +5,9 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import shutil
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -106,7 +108,14 @@ def test_quick_test_reads_sample_sheets(client, tmp_path):
     assert payload["overlay"]["fields"]
 
 
-def test_full_run_review_edit_export(client, tmp_path):
+def test_full_run_review_edit_export(client, tmp_path, monkeypatch):
+    launches = []
+    real_popen = subprocess.Popen
+    def capture(command, **options):
+        if "--numThreads" in command:
+            launches.append(options)
+        return real_popen(command, **options)
+    monkeypatch.setattr(subprocess, "Popen", capture)
     folder = _inputs(tmp_path)
     output = tmp_path / "results"
     session_id = client.post("/session", headers=ORIGIN).json()["sessionId"]
@@ -125,6 +134,12 @@ def test_full_run_review_edit_export(client, tmp_path):
     status = _wait_done(client, session_id)
     assert status["state"] == "done", status
     assert status["counts"]["total"] == 2
+    assert len(launches) == 1
+    if os.name == "nt":
+        assert launches[0]["creationflags"] == subprocess.CREATE_NO_WINDOW
+        assert launches[0]["stdin"] == subprocess.DEVNULL
+    elif os.name == "posix":
+        assert "creationflags" not in launches[0]
     assert (output / "results.csv").is_file() and (output / "results.xlsx").is_file()
     # Input folder is never modified anymore (no marker/config copies).
     assert sorted(path.name for path in folder.iterdir()) == ["Input_1.jpeg", "Input_2.jpeg"]

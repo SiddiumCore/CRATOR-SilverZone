@@ -19,6 +19,17 @@ def test_runner_self_test_passes_from_source():
     assert report["ok"], [c for c in report["checks"] if not c["ok"]]
 
 
+def test_compiled_import_inventory_cannot_silently_shrink(monkeypatch):
+    monkeypatch.setattr(self_test, "is_packaged", lambda: True)
+    monkeypatch.setattr(self_test, "PACKAGED_MODULES", ("src.engine", "src.engine.template"))
+    assert self_test._modules("src.engine") == ["src.engine", "src.engine.template"]
+    monkeypatch.setattr(self_test, "PACKAGED_MODULES", ())
+    import pytest
+
+    with pytest.raises(RuntimeError, match="inventory is missing"):
+        self_test._modules("src.engine")
+
+
 def test_reportlab_barcode_registry_loads_every_symbology():
     # The registry imports code93, usps, ... from strings: the module behind the client-PC error.
     detail = self_test.check_reportlab_barcodes("agent")

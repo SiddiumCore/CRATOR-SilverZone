@@ -1,0 +1,364 @@
+"""Timed, isolated Windows standalone release builder. Never print model keys."""
+
+import argparse
+import ast
+import base64
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from licensing.tools.build_integrity import build_integrity
+from licensing.tools.encrypt_models import encrypt_models
+from licensing.tools.sign_release import make_release, sign_manifest
+from src.licensing.envelope import b64url
+from src.licensing.integrity import INTEGRITY_PATH, hash_file, payload_files, verify_payload
+from tools.write_build_info import main as write_build_info
+
+TEST_FEED = "http://127.0.0.1:18790/releases"
+DEPENDENCY_WALKER_SHA256 = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
+EXCLUDED = (
+    "pyzbar,barcode_utils,cupy,cupyx,scipy,skimage,sklearn,tensorflow,torch,torchaudio,torchvision,"
+    "transformers,IPython,jupyter,notebook,pytest,src.tools.train_icr,onnxruntime.tools,"
+    "onnxruntime.quantization,onnxruntime.transformers"
+)
+PACKAGES = (
+    "agent", "src.engine", "src.generic", "src.design", "src.scoring", "src.drawer", "src.utils",
+    "src.licensing", "onnxruntime.capi", "reportlab.graphics.barcode", "xlsxwriter", "openpyxl",
+    "fastapi", "starlette", "uvicorn", "win32com.client", "cryptography",
+)
+MODULES = (
+    "main", "zxingcpp", "matplotlib.backends.backend_agg", "pythoncom", "pywintypes", "win32timezone",
+    "win32cred", "win32crypt", "win32job", "win32process", "win32event",
+)
+
+
+def constants(path):
+    result = {}
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        if isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    try:
+                        result[target.id] = ast.literal_eval(node.value)
+                    except (ValueError, TypeError):
+                        pass
+    return result
+
+
+def production_preflight():
+    from urllib.parse import urlparse
+
+    keys = constants(ROOT / "src/licensing/keys.py")
+    for name in ("LICENCE_PUBLIC_KEYS", "RELEASE_PUBLIC_KEYS"):
+        group = keys.get(name)
+        if not isinstance(group, dict) or not group:
+            raise ValueError("Production build refused: real licence and release public keys have not been provisioned.")
+        for kid, public in group.items():
+            if kid.startswith("test-") or len(base64.b64decode(public, validate=True)) != 32:
+                raise ValueError("Production build refused: TEST or invalid public key.")
+    endpoints = constants(ROOT / "src/licensing/config.py")
+    for name in ("API_BASE", "SITE_BASE"):
+        url = urlparse(endpoints.get(name) or "")
+        if url.scheme != "https" or not url.hostname or url.hostname in ("localhost", "127.0.0.1"):
+            raise ValueError("Production build refused: real HTTPS API_BASE and SITE_BASE have not been provisioned.")
+        if url.hostname.endswith((".test", ".invalid", "example.com", "example.invalid")):
+            raise ValueError("Production build refused: placeholder service address.")
+
+
+def json_file(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
+
+
+def replace_constants(path, values):
+    source = path.read_text(encoding="utf-8")
+    for name, value in values.items():
+        source, count = re.subn(rf"^{name}(?:\s*:[^=\n]+)?\s*=.*$", f"{name} = {value!r}", source, flags=re.M)
+        if count != 1:
+            raise ValueError(f"Expected one staged {name} constant")
+    path.write_text(source, encoding="utf-8", newline="\n")
+
+
+def stage(source, assets):
+    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
+    for name in names:
+        path = Path(name)
+        if name == "main.py" or (path.parts and path.parts[0] in ("agent", "src") and path.suffix == ".py"):
+            target = source / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, target)
+    for name, entry in (("crator", "agent.run_server"), ("cratorrunner", "main")):
+        (source / f"{name}.py").write_text(
+            'if __name__ == "__main__":\n    import multiprocessing\n    multiprocessing.freeze_support()\n'
+            f"    from {entry} import main\n    main()\n", encoding="utf-8", newline="\n",
+        )
+    for origin, target in (
+        (ROOT / "web/dist", assets / "ui"), (ROOT / "templates", assets / "templates"),
+        (ROOT / "src/generic/models", assets / "models"), (ROOT / "legal", assets / "legal"),
+    ):
+        shutil.copytree(origin, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "gemini_config.json"))
+    shutil.copyfile(ROOT / "licensing/schema/telemetry.v1.json", assets / "telemetry.v1.json")
+    (source / "web/public").mkdir(parents=True)
+    shutil.copyfile(ROOT / "web/public/icon.ico", source / "web/public/icon.ico")
+
+
+def nuitka_arguments(source, assets, output, report, version, build):
+    args = [
+        sys.executable, "-m", "nuitka", "--mode=standalone", "--msvc=latest", "--jobs=12",
+        f"--main={source / 'crator.py'}", f"--main={source / 'cratorrunner.py'}",
+        f"--output-dir={output}", f"--report={report}", "--force-dll-dependency-cache-update",
+        "--enable-plugin=matplotlib", "--disable-plugin=upx", "--windows-console-mode=force",
+        "--include-windows-runtime-dlls=yes", "--company-name=SiddiumCore", "--product-name=CRATOR",
+        f"--file-version={version}.0", f"--product-version={version}.0",
+        f"--file-description=CRATOR {version} {build}", "--python-flag=isolated", "--python-flag=safe_path",
+        "--noinclude-dlls=*opencv_videoio_ffmpeg*.dll", f"--nofollow-import-to={EXCLUDED}",
+        f"--windows-icon-from-ico={source / 'web/public/icon.ico'}",
+    ]
+    args += [f"--include-package={package}" for package in PACKAGES]
+    args += [f"--include-module={module}" for module in MODULES]
+    args += [f"--include-package-data={package}" for package in ("reportlab", "pypdfium2", "pypdfium2_raw")]
+    for name, destination in (
+        ("ui", "ui"), ("templates", "templates"), ("models", "src/generic/models"), ("legal", "legal"),
+    ):
+        args.append(f"--include-data-dir={assets / name}=CRATOR_Files/{destination}")
+    args.append(f"--include-data-files={assets / 'telemetry.v1.json'}=CRATOR_Files/licensing/schema/telemetry.v1.json")
+    return args
+
+
+def test_sign(path, kid="test-rel-a"):
+    from cryptography.hazmat.primitives.serialization import load_der_private_key
+
+    fixture = json.loads((ROOT / "tests/fixtures/licensing/keys_TEST_release.json").read_text())
+    private = load_der_private_key(base64.b64decode(fixture[kid]["private_pkcs8_b64"]), None)
+    path.with_name(path.name + ".sig").write_text(b64url(private.sign(path.read_bytes())) + "\n", encoding="ascii")
+
+
+def check_payload(payload):
+    for path in payload_files(payload):
+        name = path.name.casefold()
+        if (name == "gemini_config.json" or name.endswith((".onnx", ".py", ".pyc")) or "pyzbar" in name
+                or "zbar" in name or "opencv_videoio_ffmpeg" in name):
+            raise ValueError(f"Forbidden release asset: {path.relative_to(payload)}")
+    models = list((payload / "CRATOR_Files/src/generic/models").rglob("*.onnx.enc"))
+    if len(models) != 6 or not (payload / "ffi-8.dll").is_file():
+        raise ValueError("Six encrypted models and conda's ffi-8.dll are required")
+
+
+def check_dependency_cache(work):
+    folder = work / "cache/downloads/depends/x86_64"
+    archive = folder / "depends22_x64.zip"
+    if not archive.is_file() or hash_file(archive) != DEPENDENCY_WALKER_SHA256:
+        raise ValueError("Seed the pinned Dependency Walker cache from the successful local proof; downloads are disabled.")
+    with zipfile.ZipFile(archive) as package:
+        for name in ("depends.exe", "depends.dll"):
+            helper = folder / name
+            expected = hashlib.sha256(package.read(name)).hexdigest()
+            if not helper.is_file() or hash_file(helper) != expected:
+                raise ValueError("The cached Dependency Walker helper differs from its pinned archive")
+
+
+class Builder:
+    def __init__(self, evidence):
+        self.evidence = evidence
+        evidence.mkdir(parents=True, exist_ok=True)
+        self.steps = []
+
+    @contextmanager
+    def step(self, name):
+        start = time.perf_counter()
+        print(f"{name}: started", flush=True)
+        record = {"step": name, "started": datetime.now(timezone.utc).isoformat(), "ok": False}
+        try:
+            yield
+            record["ok"] = True
+        finally:
+            record["seconds"] = time.perf_counter() - start
+            self.steps.append(record)
+            json_file(self.evidence / "build-timings.json", self.steps)
+            print(f"{name}: {'passed' if record['ok'] else 'FAILED'} in {record['seconds']:.2f} s", flush=True)
+
+    def run(self, name, args, cwd=ROOT, *, compile=False):
+        flags = subprocess.CREATE_NO_WINDOW
+        if compile:
+            flags |= subprocess.BELOW_NORMAL_PRIORITY_CLASS
+        with (self.evidence / f"{name}.log").open("wb") as log:
+            subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                           check=True, creationflags=flags)
+
+
+def build(options):
+    if options.mode == "production":
+        production_preflight()
+        if not options.release_kid or options.release_kid.startswith("test-"):
+            raise ValueError("Production requires a real release key id")
+        if not options.release_key:
+            options.release_key = Path(input("Encrypted release-key file: ").strip())
+    version = options.version or constants(ROOT / "agent/version.py")["APP_VERSION"]
+    if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
+        raise ValueError("Version must be strict major.minor.patch")
+    now = datetime.now(timezone.utc)
+    sha = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True).strip()
+    build_id = sha + "-" + now.strftime("%Y%m%dT%H%M%SZ")
+    work = options.work.resolve()
+    if work.is_relative_to(ROOT) or ROOT.is_relative_to(work) or work.name != "CRATOR-nuitka":
+        raise ValueError("Use an external dedicated folder named CRATOR-nuitka for staged secrets and short paths")
+    work.mkdir(parents=True, exist_ok=True)
+    evidence = options.evidence or ROOT / "dist/nuitka" / (version + "-" + build_id)
+    builder = Builder(evidence)
+    stage_root = work / "stage"
+    source, assets = stage_root / "source", stage_root / "assets"
+    output = work / "compiled"
+    distribution = ROOT / "dist/nuitka"
+    package = distribution / f"package-{version}"
+    mapped = False
+    try:
+        with builder.step("01-clean-staging"):
+            for folder in (stage_root, package):
+                if folder.exists():
+                    if folder.resolve().parent not in (work, distribution.resolve()):
+                        raise ValueError("Unsafe staging cleanup target")
+                    shutil.rmtree(folder)
+            source.mkdir(parents=True)
+            assets.mkdir()
+        with builder.step("02-web-build"):
+            npm = shutil.which("npm.cmd")
+            builder.run("npm-ci", [npm, "ci", "--no-audit", "--no-fund"], ROOT / "web")
+            builder.run("npm-build", [npm, "run", "build"], ROOT / "web")
+        with builder.step("03-stage-sources-resources"):
+            stage(source, assets)
+            modules = set()
+            for package_name in PACKAGES:
+                if not package_name.startswith(("src.", "agent")):
+                    continue
+                for path in (source / package_name.replace(".", "/")).rglob("*.py"):
+                    parts = list(path.relative_to(source).with_suffix("").parts)
+                    if parts[-1] == "__init__":
+                        parts.pop()
+                    module = ".".join(parts)
+                    if module != "src.utils.self_test":
+                        modules.add(module)
+            replace_constants(source / "src/utils/self_test.py", {"PACKAGED_MODULES": tuple(sorted(modules))})
+            replace_constants(source / "agent/version.py", {"APP_VERSION": version})
+            if options.mode == "test":
+                public = {}
+                for kind, constant in (("licence", "LICENCE_PUBLIC_KEYS"), ("release", "RELEASE_PUBLIC_KEYS")):
+                    fixture = json.loads((ROOT / f"tests/fixtures/licensing/keys_TEST_{kind}.json").read_text())
+                    public[constant] = {kid: value["public_raw_b64"] for kid, value in fixture.items()}
+                replace_constants(source / "src/licensing/keys.py", public)
+                replace_constants(source / "src/licensing/config.py", {
+                    "API_BASE": "http://127.0.0.1:18791", "SITE_BASE": "http://127.0.0.1:18790",
+                })
+        with builder.step("04-write-staged-build-info"):
+            metadata_args = [
+                "--licensing", "enforce", "--channel", "test" if options.mode == "test" else "stable",
+                "--build-id", build_id, "--release-date", now.date().isoformat(),
+                "--entitlement", options.entitlement, "--output", str(source / "src/build_info.py"),
+            ]
+            write_build_info(metadata_args)
+            replace_constants(source / "src/build_info.py", {"TEST_RELEASES_BASE": TEST_FEED if options.mode == "test" else None})
+        with builder.step("05-encrypt-staged-models"):
+            model_key = encrypt_models(assets / "models", stage_root, build_id)
+            # In-process injection keeps the key out of argv, console, logs and the checkout.
+            replace_constants(source / "src/build_info.py", {"MODEL_KEY": model_key})
+            del model_key
+        with builder.step("06-nuitka-multidist-below-normal"):
+            check_dependency_cache(work)
+            if Path("R:/").exists():
+                raise ValueError("R: is in use; choose a free short build drive before compiling")
+            subprocess.run(["subst", "R:", str(work)], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+            mapped = True
+            os.environ.update(MPLBACKEND="Agg", NUITKA_CACHE_DIR="R:/cache", PYTHONDONTWRITEBYTECODE="1")
+            args = nuitka_arguments(Path("R:/stage/source"), Path("R:/stage/assets"), Path("R:/compiled"),
+                                    evidence / "compilation-report.xml", version, build_id)
+            json_file(evidence / "compile-command.json", {"argv": args, "priority": "BELOW_NORMAL", "jobs": 12})
+            builder.run("nuitka", args, Path("R:/stage/source"), compile=True)
+        with builder.step("07-assemble-sign-v2"):
+            reference = f"versions/{version}-{build_id}"
+            payload = package / reference
+            shutil.copytree(output / "crator.dist", payload)
+            binary = next(payload.glob("*.exe"))
+            binary.rename(payload / "CRATOR.exe")
+            shutil.copyfile(payload / "CRATOR.exe", payload / "CRATORRunner.exe")
+            builder.run("launcher", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                                      str(ROOT / "build/launcher/build_launcher.ps1"), "-Output", str(package / "CRATOR.exe")])
+            manifest = {
+                "schemaVersion": 2, "appId": "crator-omr", "platform": "win-x64", "version": version,
+                "buildId": build_id, "layout": "versioned-nuitka", "payloadRoot": reference,
+                "managedPaths": [reference], "seededPaths": [],
+                "bootstrap": {"version": 1, "path": "CRATOR.exe", "sha256": hash_file(package / "CRATOR.exe")},
+                "integrityPath": reference + "/" + INTEGRITY_PATH,
+            }
+            json_file(package / "update-manifest.json", manifest)
+            json_file(payload / "update-manifest.json", manifest)
+            check_payload(payload)
+            kid = "test-rel-a" if options.mode == "test" else options.release_kid
+            inventory = build_integrity(payload, version, build_id, kid)
+            if options.mode == "test":
+                test_sign(inventory)
+                os.environ["CRATOR_RELEASE_TEST_KEYS"] = "1"
+                (payload / "CRATOR_Files/TEST_BUILD_NEVER_PUBLISH.txt").write_text("TEST BUILD: NEVER PUBLISH\n")
+                # The TEST marker is part of the signed inventory.
+                inventory = build_integrity(payload, version, build_id, kid)
+                test_sign(inventory)
+            else:
+                sign_manifest(inventory, options.release_key)
+            if not verify_payload(payload, version=version, build=build_id).ok:
+                raise ValueError("Final payload failed integrity verification")
+        with builder.step("08-zip-sha256-fresh-pointer"):
+            archive = distribution / f"CRATOR-{version}-win-x64.zip"
+            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_file:
+                for path in sorted(package.rglob("*")):
+                    if path.is_file() and path.suffix not in (".obj", ".lib", ".exp"):
+                        zip_file.write(path, path.relative_to(package).as_posix())
+            digest = hash_file(archive)
+            archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+            json_file(package / "current.json", {"active": reference, "previous": reference})
+            json_file(distribution / f"current-{version}.json", {"active": reference, "previous": reference})
+            release = make_release(kid, version, now.date().isoformat(), options.entitlement,
+                                   "TEST BUILD: NEVER PUBLISH" if options.mode == "test" else "CRATOR release",
+                                   {"win-x64": archive}, "2.0.0")
+            json_file(evidence / "release.json", release)
+            if options.mode == "test":
+                test_sign(evidence / "release.json")
+            else:
+                sign_manifest(evidence / "release.json", options.release_key)
+            json_file(evidence / "artifact.json", {
+                "mode": options.mode, "version": version, "build": build_id, "zip": str(archive),
+                "size": archive.stat().st_size, "sha256": digest, "payload": str(payload),
+                "neverPublish": options.mode == "test", "pythonBuild": "3.10.22 hc20f281_0_cpython",
+            })
+            print(f"{'TEST: NEVER PUBLISH. ' if options.mode == 'test' else ''}{archive.name}: {archive.stat().st_size} bytes")
+            print(f"SHA-256: {digest}")
+    finally:
+        (source / "src/build_info.py").unlink(missing_ok=True)
+        if mapped:
+            subprocess.run(["subst", "R:", "/D"], check=True, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("test", "production"), required=True)
+    parser.add_argument("--entitlement", choices=("free", "paid"), required=True)
+    parser.add_argument("--version")
+    parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--release-key", type=Path)
+    parser.add_argument("--release-kid")
+    try:
+        build(parser.parse_args())
+    except (ValueError, OSError, subprocess.CalledProcessError) as error:
+        print(f"BUILD FAILED: {error}", file=sys.stderr)
+        raise SystemExit(1)

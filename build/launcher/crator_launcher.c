@@ -254,7 +254,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     }
     command = HeapAlloc(GetProcessHeap(), 0, (wcslen(path) + wcslen(tail) + 3) * sizeof(wchar_t));
     ok = command && swprintf_s(command, wcslen(path) + wcslen(tail) + 3, L"\"%s\"%s", path, tail) > 0
-        && CreateProcessW(path, command, NULL, NULL, FALSE, 0, NULL, folder, &startup, &process);
+        && CreateProcessW(path, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, folder, &startup, &process);
     HeapFree(GetProcessHeap(), 0, command);
     if (lock != INVALID_HANDLE_VALUE)
         CloseHandle(lock);

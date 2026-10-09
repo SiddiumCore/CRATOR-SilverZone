@@ -35,7 +35,7 @@ from src.licensing.releases import (
 from src.licensing.update_entitlement import covered_until_text, paid_release_covered
 from src.licensing.store import atomic_json, read_json
 from src.licensing.integrity import safe_relative
-from src.build_info import BUILD_ID
+from src.build_info import BUILD_ID, CHANNEL, TEST_RELEASES_BASE
 from .update_files import (
     UpdateError, InstallationLock, atomic_metadata, installed_root, read_metadata, read_pointer,
 )
@@ -129,6 +129,8 @@ class UpdateRejected(UpdateError):
 
 
 def releases_base() -> str:
+    if is_packaged() and CHANNEL == "test" and TEST_RELEASES_BASE:
+        return TEST_RELEASES_BASE.rstrip("/")
     if not is_packaged():
         return os.environ.get("CRATOR_RELEASES_BASE", RELEASES_BASE).rstrip("/")
     return RELEASES_BASE
@@ -142,7 +144,10 @@ def _checked_https_url(value: str) -> str:
         raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
     if parsed.username is not None or parsed.password is not None or parsed.fragment:
         raise UpdateVerificationError(VERIFICATION_MESSAGE)
-    if not is_packaged() and os.environ.get("CRATOR_RELEASES_BASE"):
+    local_feed = (not is_packaged() and os.environ.get("CRATOR_RELEASES_BASE")) or (
+        is_packaged() and CHANNEL == "test" and TEST_RELEASES_BASE
+    )
+    if local_feed:
         base = urllib.parse.urlparse(releases_base())
         if parsed.scheme in ("http", "https") and (parsed.scheme, parsed.netloc) == (base.scheme, base.netloc):
             return value
@@ -336,7 +341,7 @@ def build_release_manifest(output_path: Path | str, *, version=APP_VERSION, buil
 
 def windows_layout_available():
     try:
-        installed_root(Path(sys.executable).parent)
+        installed_root(Path(sys.executable).resolve().parent)
         return True
     except (OSError, UpdateError):
         return False
@@ -618,7 +623,10 @@ class UpdateManager:
                 install_root = installed_root(install_root)
             except (OSError, UpdateError) as exc:
                 raise UpdateRejected("website_required", "Download the new version from the website.") from exc
-            lock = InstallationLock(install_root)
+            try:
+                lock = InstallationLock(install_root)
+            except PermissionError as exc:
+                raise UpdateRejected("installer_required", "Ask your IT team to install this update.") from exc
             # Recovery uses the same lock and must precede a new transaction.
             from .update_files import recover_locked
             recover_locked(install_root)
