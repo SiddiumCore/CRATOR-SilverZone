@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "files": {
+    "assets/index-Ceqqbd9p.css": {
+      "sha256": "8f52936586dee0d6e7bf763299a5c27bbfcb9683e583ccf4a68218b50746ede5",
+      "packages": {
+        "node_modules/@fontsource-variable/geist": "5.3.0",
+        "node_modules/@fontsource-variable/geist-mono": "5.3.0"
+      }
+    },
+    "assets/index-BWC7Losi.js": {
+      "sha256": "5ce6814ecc5b78dd7922c8136ca95b49622a94993b8e6eae4dc69d366a3310d6",
+      "packages": {
+        "node_modules/@fontsource-variable/geist": "5.3.0",
+        "node_modules/@fontsource-variable/geist-mono": "5.3.0",
+        "node_modules/@phosphor-icons/react": "2.1.10",
+        "node_modules/qrcode-generator": "1.4.4",
+        "node_modules/react": "18.3.1",
+        "node_modules/react-dom": "18.3.1",
+        "node_modules/scheduler": "0.23.2",
+        "node_modules/vite": "5.4.21"
+      }
+    },
+    "assets/GuidePage-CyA7Mfm0.js": {
+      "sha256": "89135a9873e066fbc65ae3005b4262e39cf5eeb745bf6e7b4af7b5b9f8b1071c",
+      "packages": {
+        "node_modules/@phosphor-icons/react": "2.1.10"
+      }
+    }
+  }
+}
