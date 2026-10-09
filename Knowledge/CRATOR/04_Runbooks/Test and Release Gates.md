@@ -8,6 +8,91 @@ tags: [crator, runbook/testing]
 
 # Test and release gates
 
+## Windows installer gates (phase 6c, Inno Setup 7.1.0)
+
+Build the existing TEST packages with `build/installer/build_installer.ps1 -Package <folder> -Test`.
+Use the per-user compiler at `%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe`, or `-Iscc` /
+`CRATOR_ISCC`. Do not change input packages. The default release builder still produces only
+the ZIP; `-Installer` adds setup after it. Production publisher placeholders are a hard refusal.
+
+Run from `OMR_launch_upd`, using the normal `omr` Python:
+
+```powershell
+python tools/nuitka/release_gates.py --mode installer `
+  --installer-old dist/installer/CRATOR-Setup-2.0.0-TEST-win-x64.exe `
+  --installer-new dist/installer/CRATOR-Setup-2.0.1-TEST-win-x64.exe `
+  --package-old <package-2.0.0-folder> --package-new <package-2.0.1-folder> `
+  --evidence dist/installer/evidence
+python -m pytest -q --junitxml=dist/installer/source-suite.xml
+```
+
+All automatic installs use `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER`,
+private-desktop processes and folders inside `dist/installer-gates/`. Do not run the source
+suite concurrently with installer gates: both test the same disposable TEST identity.
+Every failure path reaches the uninstall `finally` block. The preflight refuses pre-existing
+TEST profile artifacts rather than adopting someone else's installation.
+
+| Gate | Required evidence |
+|---|---|
+| Fresh 2.0.0 | Every package-file SHA-256 matches input, including the atomically authored fresh pointer; active=previous; HKCU uninstall entry; shortcut targets root CRATOR.exe. |
+| Start | Private desktop, isolated CRATOR_USER_DATA/CRATOR_LOCAL_DATA, free port; health version/build exact and integrity ok; process shutdown. |
+| Upgrade 2.0.1 | Active new, previous 2.0.0; hash both complete versions; new health/integrity ok. |
+| Downgrade | Non-zero exit, plain logged reason, complete tree and HKCU entry unchanged. |
+| Running | Non-zero exit while installed payload runs; complete tree/entry unchanged; installer never terminates the app. |
+| Journal | Non-terminal update-state.json gives non-zero exit and unchanged hashes; malformed metadata also refuses. |
+| Long path | A 131 UTF-16-unit /DIR is refused before copying; target never exists. |
+| Uninstall | Extra app-added version removed; entire app folder, metadata, notices, shortcut and HKCU record gone; synthetic user data stays byte-identical. |
+| Lab policy | Unit-check exact HKLM64 entry and IsAdminInstallMode condition; real per-user install writes no TEST lab value. This does not exercise the elevated branch. |
+| Licences | Signed notice bundle present and byte-identical in fresh/upgrade; removed by whole-folder uninstall. |
+
+Additional checks exercise the exclusive updater lock, numeric 10.0.0-versus-2.0.0
+downgrade handling, duplicate JSON keys and same-build repair. A repair sets previous to
+old active, following the same pointer rule. Pruning remains in the app.
+The final JSON proves absence of the actual/redirected desktop shortcut, Start-menu group,
+both HKCU uninstall views, default `%LOCALAPPDATA%\Programs\CRATOR TEST` folder and gate app folder.
+No owner's CRATOR user-data file is inspected.
+
+### Owner-assisted per-PC acceptance (not run automatically)
+
+Use a disposable Windows PC or VM with an administrator account and a second standard
+staff account. The owner deliberately opens an elevated PowerShell; automated tools must
+never request elevation or display UAC. TEST is suitable for checking policy plumbing,
+but uses `Software\CRATOR TEST`, so the real CRATOR application's lab-mode reader must
+finally be proved with a production installer after publisher/key provisioning.
+
+1. In the elevated shell install with:
+   `Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath '<setup.exe>' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS /LOG=C:\CRATOR-install.log'`.
+   Verify exit 0; log says Inno Setup 7.1.0 (64-bit), administrative mode Yes and
+   Program Files destination. TEST's default destination is `C:\Program Files\CRATOR TEST`;
+   production's is `C:\Program Files\CRATOR`.
+2. Run `reg query "HKLM\Software\CRATOR TEST" /v DisableUpdates /reg:64` for TEST, or
+   `reg query "HKLM\Software\CRATOR" /v DisableUpdates /reg:64` for production.
+   Require REG_DWORD 0x1. Check the uninstall record is in HKLM's 64-bit view and
+   shortcuts are available to the standard account.
+3. As the standard staff account, start the installed production CRATOR. Require healthy
+   integrity and Updates explaining that IT installs updates; no download/install occurs.
+   Confirm the Program Files payload is not writable by staff and app work/licence/log/cache
+   data remains in that staff account's Local AppData. Do not inspect any Gemini configuration.
+   TEST establishes registry plumbing only, because its isolated TEST policy key is not the
+   production policy key. Close the app on all accounts before continuing.
+4. In the elevated shell run the newer setup with the same silent `/ALLUSERS` arguments.
+   Verify the new pointer and retained previous folder, both payload hashes and subsequent
+   health. While CRATOR or CRATORRunner is running under the standard account, verify setup
+   refuses without killing it. Close it; attempt the older setup and require downgrade refusal.
+5. Create synthetic user-data sentinels in the standard account's Roaming/Local CRATOR
+   directories. In the elevated shell run:
+   `Start-Process -WindowStyle Hidden -Wait -PassThru -FilePath '<app-folder>\unins000.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=C:\CRATOR-uninstall.log'`.
+   Verify exit 0, whole app folder and common shortcuts/HKLM uninstall record gone, lab value
+   absent in the 64-bit view, and user sentinels untouched. Confirm no reboot is requested.
+6. On another disposable install, the owner may run interactive uninstall and verify the
+   single data-deletion question defaults to No. Choosing No preserves data; choosing Yes
+   deletes only the whole corresponding settings folders. TEST asks about its own TEST folders.
+
+Record actual OS/accounts, installer hashes, exit codes, logs, registry view/type/value,
+ACL results and data sentinel checks. Do not call the per-PC gate passed from script lint
+or a per-user run. Publisher name, real key provisioning, Authenticode and clean-PC
+production acceptance remain owner tasks. Local phase-6c results: `dist/installer/REPORT.md`.
+
 ## Windows v2 TEST artifact gate (phase 6b-2b)
 
 ## Phase 6b-3/6b-4 TEST rebuild verified

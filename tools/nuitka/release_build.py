@@ -375,6 +375,15 @@ def build(options):
             })
             print(f"{'TEST: NEVER PUBLISH. ' if options.mode == 'test' else ''}{archive.name}: {archive.stat().st_size} bytes")
             print(f"SHA-256: {digest}")
+        if getattr(options, "installer", False):
+            with builder.step("09-installer"):
+                arguments = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             str(ROOT / "build/installer/build_installer.ps1"), "-Package", str(package)]
+                if options.mode == "test":
+                    arguments.append("-Test")
+                if os.environ.get("CRATOR_PUBLISHER"):
+                    arguments += ["-Publisher", os.environ["CRATOR_PUBLISHER"]]
+                builder.run("installer", arguments)
     finally:
         (source / "src/build_info.py").unlink(missing_ok=True)
         if mapped:
@@ -390,6 +399,7 @@ if __name__ == "__main__":
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--release-key", type=Path)
     parser.add_argument("--release-kid")
+    parser.add_argument("--installer", action="store_true", help="Build an optional Inno Setup installer after the ZIP")
     try:
         build(parser.parse_args())
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

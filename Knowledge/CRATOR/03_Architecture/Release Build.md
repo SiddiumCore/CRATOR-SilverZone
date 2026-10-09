@@ -1,12 +1,70 @@
 ---
 type: architecture
-status: phases 6b-3 and 6b-4 TEST artifacts pass all gates; production blocked
+status: phases 6b-3 and 6b-4 verified; phase 6c per-user installer verified; production blocked
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
 ---
 
 # Release build
+
+## Windows installer (phase 6c)
+
+`build/installer/crator.iss` uses Inno Setup **7.1.0**, explicitly `SetupArchitecture=x64`,
+Windows 10 minimum, fixed production/TEST AppIds and version/build from the package manifest.
+`build/installer/build_installer.ps1` calls the offline Python builder in
+`tools/installer/build_installer.py`; it finds the per-user compiler, accepts `-Iscc` /
+`CRATOR_ISCC`, generates ISPP defines including `src/release_paths.MAX_INSTALL_ROOT`,
+compiles hidden with `/Q`, and writes the EXE, SHA-256, compiler log and identity JSON.
+`build/nuitka/build_release.ps1 -Installer` optionally invokes it after the ZIP.
+Production needs a real `-Publisher` / `CRATOR_PUBLISHER`; placeholder or TEST payloads are refused.
+
+Per-user is the default (`lowest`, `{autopf}\CRATOR`, no elevation). The `dialog commandline`
+overrides offer per-PC installation in Program Files. Only administrative install mode
+writes 64-bit HKLM `Software\CRATOR\DisableUpdates=1`; uninstall removes that value.
+IT uses `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS` from an elevated shell.
+This deliberately blocks in-app updates for labs, including when IT can write the folder.
+
+TEST has its own fixed GUID, `CRATOR TEST` name/folder/group, visible welcome warning and
+`Software\CRATOR TEST` lab key. A first install requires an empty folder; subsequent
+installs require the same `installer-id.txt`. This also prevents a TEST `/DIR=` from
+repairing or removing an existing production installation. Unowned archive installs
+must move to a fresh installer-managed folder; their user data remains outside it.
+
+Folder checks use UTF-16 length with the builder-generated limit (currently 130), both on
+the interactive folder page and in `PrepareToInstall` for `/DIR=`. Setup enumerates
+process image paths under `{app}`, including versioned `CRATOR.exe` and `CRATORRunner.exe`,
+and refuses running copies without killing them. It takes the updater's exclusive
+`update.lock`, rejects non-terminal/malformed journals and downgrades, copies the complete
+version folder, flushes a temporary pointer and atomically replaces `current.json` using
+`MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`. Active is the incoming reference; previous
+is old active, or incoming on first install. Same-build repair is allowed. The lock remains
+held through pointer replacement, then closes; the application retains responsibility for pruning.
+
+The Start-menu shortcut targets the stable root launcher. Desktop creation is opt-in.
+There is no licence page: activation records the single Terms acceptance in the app.
+The ready page gives a short summary. No app is launched at the end of setup.
+Signing is a commented owner-operated phase-9 hook; Inno's About/copyright/URLs are retained.
+
+Uninstall removes the entire dedicated app folder, including app-added versions and metadata,
+and blocks while CRATOR is open. Silent uninstall keeps all user data. Interactive uninstall
+asks one default-No question before deleting the whole Roaming/Local settings folders;
+TEST scopes that deletion to CRATOR TEST. It never handles an individual Gemini configuration.
+Both notice forms remain inside the signed payload and are removed with it.
+
+`tools/nuitka/release_gates.py --mode installer` accepts two real TEST installers/packages.
+It uses private-desktop children, isolated application data and free loopback ports, hashes
+every installed package file and every refused installation tree, tests fresh/start/upgrade,
+downgrade/running/journal/path refusals, repair/locking and whole-folder silent uninstall,
+then proves no TEST profile artifacts remain. Registry policy acceptance checks the script's
+admin-only decision and observed per-user absence. Elevated writes, ACLs and removal need
+the owner-assisted steps in [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates]].
+Evidence and exact source-suite counts: `dist/installer/REPORT.md`, `source-suite.xml`
+and `evidence/installer-gates.json`. The phase-6b material below is historical.
+On 9 October 2026 all ten automatic installer gates pass; elevated policy behavior remains
+owner-assisted. Source JUnit records 2,023 passed, 8 skipped and 2 xfailed (2,033 collected),
+with zero failures/errors. All 19 focused installer tests pass; cleanup proves no TEST
+installation/profile artifacts or gate application processes remain.
 
 **Phase 6b-3:** updater hardening is proved with offline tests and rebuilt TEST artifact gates.
 `CRATOR_LOCAL_DATA` takes precedence for PC data, falling back to

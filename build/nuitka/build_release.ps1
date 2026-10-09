@@ -7,7 +7,8 @@ param(
     [string]$WorkDirectory = (Join-Path ([IO.Path]::GetTempPath()) 'CRATOR-nuitka'),
     [string]$EvidenceDirectory,
     [string]$ReleaseKeyFile,
-    [string]$ReleaseKeyId
+    [string]$ReleaseKeyId,
+    [switch]$Installer
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -27,6 +28,7 @@ try {
     if ($EvidenceDirectory) { $arguments += @('--evidence', $EvidenceDirectory) }
     if ($ReleaseKeyFile) { $arguments += @('--release-key', $ReleaseKeyFile) }
     if ($ReleaseKeyId) { $arguments += @('--release-kid', $ReleaseKeyId) }
+    if ($Installer) { $arguments += '--installer' }
     & (Join-Path $env:CONDA_PREFIX 'python.exe') @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed. See the timed step logs.' }
 } finally {
