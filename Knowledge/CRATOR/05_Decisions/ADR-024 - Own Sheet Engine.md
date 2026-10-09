@@ -62,7 +62,7 @@ revert… no problem in keeping the license."
   through `run_generic`. The agent always did (`--generic`); only command-line
   calls with an old template took the legacy entry pipeline. Without
   `--template` the command now reads with the app's default, the built-in
-  Silverzone template. On the two sample sheets it writes every value the
+  Olympiad template. On the two sample sheets it writes every value the
   legacy command wrote (63 shared columns, 0 differences, barcode codes
   included). `templates/main` read through the generic runner gives the same
   answers but has no barcode zones, and the legacy pipeline used to add those
@@ -87,7 +87,7 @@ revert… no problem in keeping the license."
   - the marker images were byte-identical to an OMRChecker sample, so they were
     replaced with CRATOR's drawn marker (`src/design/compile.write_marker`).
     This covers `templates/omr_marker.jpg`, `templates/main/`,
-    `templates/library/silverzone-olympiad/` and `inputs/`;
+    `templates/library/olympiad-50/` and `inputs/`;
   - `THIRD_PARTY_NOTICES.md` no longer carries the OMRChecker licence;
   - OMRChecker's sample scans stay in `samples/` as repository-only test data
     with their licence in `samples/NOTICE.md`; they are never bundled.
@@ -139,7 +139,7 @@ revert… no problem in keeping the license."
 
 - **Same results.** Side by side, old against new, 6,886 sheets: every
   OMRChecker sample, the mobile tests, `inputs/` with three templates, 400
-  Silverzone sheets, and the owner's 1,289 scans with three templates and both
+  Olympiad sheets, and the owner's 1,289 scans with three templates and both
   Light marks levels. Zero differences: pixel-identical pages, identical
   matrices, marker centres, answers and statistics. The full runner comparison
   (status, issues, values, raw marks, stats, zones, light flags, `M`, size)
@@ -153,8 +153,8 @@ revert… no problem in keeping the license."
 
 | Batch | Workers | Before | After | Gain |
 |---|---|---|---|---|
-| 400 Silverzone | 8 | 3,831 | 6,342 | 1.66× |
-| 400 Silverzone | 24 | 4,701 | 8,848 | 1.88× |
+| 400 Olympiad | 8 | 3,831 | 6,342 | 1.66× |
+| 400 Olympiad | 24 | 4,701 | 8,848 | 1.88× |
 | 1,289 EBSR | 8 | 4,001 | 6,942 | 1.74× |
 | 1,289 EBSR | 24 | 5,106 | 11,546 | 2.26× |
 

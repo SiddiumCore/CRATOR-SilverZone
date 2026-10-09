@@ -159,7 +159,7 @@ def ui_routes(base, health, manifest):
             "updater": request(base, "/updater/status")}
 
 
-def batch(base, scans, output, *, template="silverzone-olympiad", workers=2, access=False):
+def batch(base, scans, output, *, template="olympiad-50", workers=2, access=False):
     session = request(base, "/session", {})["sessionId"]
     request(base, f"/session/{session}/run", form={
         "templateId": template, "inputDirPath": str(scans), "outputDirPath": str(output),
@@ -203,7 +203,7 @@ def main():
     parser.add_argument("--evidence", type=Path, required=True)
     parser.add_argument("--input", type=Path)
     parser.add_argument("--licence-key")
-    parser.add_argument("--template", default="silverzone-olympiad")
+    parser.add_argument("--template", default="olympiad-50")
     parser.add_argument("--sheets", type=int, default=2)
     parser.add_argument("--columns", type=int, default=67)
     parser.add_argument("--answers", type=int, default=50)

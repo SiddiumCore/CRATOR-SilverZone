@@ -242,7 +242,7 @@ def clean_crop(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) -> 
     Printed box borders / underlines are detected (long straight runs) and
     ignored when locating the ink, so they neither count as writing nor widen
     the crop; borders far from the writing are cropped away. Lines touching the
-    writing are NOT erased: measured on the real Silverzone fields and on 300
+    writing are NOT erased: measured on the real olympiad sheet fields and on 300
     synthetic fields, erasing them cuts strokes that touch the border (the bar
     of a 7, a capital K) and raised CER from 0.4-4 % to 6-10 %.
 

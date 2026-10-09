@@ -12,7 +12,7 @@ afterwards, and prints two rates per worker count:
 The scans are only read. Close other heavy programs first: the result is the
 machine's spare speed, and a second attempt reads the scans from the disk cache.
 
-    python tools/bench_speed.py --input D:\\Scans\\Batch --template templates/library/silverzone-olympiad/template.json
+    python tools/bench_speed.py --input D:\\Scans\\Batch --template templates/library/olympiad-50/template.json
     python tools/bench_speed.py --input D:\\Scans\\Batch --template <user data>/templates/<id>/template.json --workers 8,18,24
 """
 

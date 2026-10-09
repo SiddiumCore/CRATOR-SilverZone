@@ -32,7 +32,7 @@ same sheet.
 - **Runtime marker image**: the drawer hands the engine a **clean synthetic
   marker** of the detected style (designer concentric target / disc / square),
   not a crop of the uploaded scan. A crop carries one scan's blur and scale:
-  a template drawn from Silverzone Input_1 with a crop misread 45/50 answers on
+  a template drawn from Olympiad Input_1 with a crop misread 45/50 answers on
   Input_2; with a clean marker both scans read exactly. The crop is kept only
   when the engine cannot verify the clean marker, or the user picked a marker.
 - **Bubble grids** (`bubbles.py`, `_grid.py`, `_detect.py`): rings must have a

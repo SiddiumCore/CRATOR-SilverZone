@@ -44,11 +44,11 @@ def main():
     manager.close()
     manager._thread.join(2)
     library = TemplateLibrary(ROOT / "templates/library")
-    protected = library.duplicate("silverzone-olympiad", "Demo protected exam TEST")
+    protected = library.duplicate("olympiad-50", "Demo protected exam TEST")
     output = base / "Demo batch TEST"
     envelope = manager.demo_ticket(2, str(uuid.uuid4()))
     atomic_json(base / "ticket_TEST.json", envelope)
-    run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", num_threads=1,
+    run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", num_threads=1,
         ticket_path=base / "ticket_TEST.json")
     manager.finish_demo(output, envelope)
     manager.retry_pending_seals(force=True)

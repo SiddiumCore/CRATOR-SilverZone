@@ -28,6 +28,7 @@ import { TestDialog } from "../components/TestDialog";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
+import { availableTemplateId } from "../lib/templateSelection";
 import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, useConfirm } from "../ui";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
@@ -100,8 +101,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			.then((response) => {
 				setTemplates(response.templates);
 				setTemplatesLoaded(true);
-				if (!response.templates.some((item) => item.id === prefs.templateId) && response.templates.length) {
-					setPrefs({ templateId: response.templates[0].id });
+				const selectedId = availableTemplateId(prefs.templateId, response.templates);
+				if (selectedId !== prefs.templateId) {
+					setPrefs({ templateId: selectedId });
 				}
 			})
 			.catch((error) => toast("error", "Templates could not be loaded", errorMessage(error)));

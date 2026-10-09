@@ -510,7 +510,7 @@ def synthetic_marker(style: str, size_px: int = 160) -> Optional[np.ndarray]:
 
     A crop taken from one scan carries that scan's blur, tint and scale; used as
     the engine's matching template it can lock onto the wrong marks on other
-    scans (the Silverzone Input_2 photo misaligned with a crop from Input_1,
+    scans (the olympiad Input_2 photo misaligned with a crop from Input_1,
     while a clean target read both perfectly). The shape is drawn edge to edge,
     like the printed mark fills its square, so the engine's erode/subtract step
     sees no paper frame.

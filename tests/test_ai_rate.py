@@ -94,7 +94,7 @@ def test_many_requests_at_once_align_few_pages_at_a_time(tmp_path, monkeypatch):
 
     root = Path(__file__).resolve().parents[1]
     folder = tmp_path / "template"
-    shutil.copytree(root / "templates" / "library" / "silverzone-olympiad", folder)
+    shutil.copytree(root / "templates" / "library" / "olympiad-50", folder)
     document = json.loads((folder / "template.json").read_text(encoding="utf-8"))
     document["crator"].pop("builtin", None)
     (folder / "template.json").write_text(json.dumps(document), encoding="utf-8")
@@ -117,7 +117,7 @@ def test_many_requests_at_once_align_few_pages_at_a_time(tmp_path, monkeypatch):
 
 
 def test_contact_only_reading_aligns_few_pages_at_a_time(tmp_path, monkeypatch):
-    """The contact-details-only reading (Silverzone templates) aligns on the same small pool."""
+    """The contact-details-only reading (olympiad templates) aligns on the same small pool."""
     import src.standalone_contact as sc
     from src.contact_info import GeminiContactExtractor, normalize_contact_info
 

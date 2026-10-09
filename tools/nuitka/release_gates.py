@@ -140,7 +140,7 @@ def runner(command, scans, template, output, user, evidence, label, *, config=No
 
 def samples(install, manifest, paid_user, workspace, evidence):
     command = [install / manifest["payloadRoot"] / "CRATORRunner.exe"]
-    found = [("inputs", ROOT / "inputs", ROOT / "templates/library/silverzone-olympiad/template.json",
+    found = [("inputs", ROOT / "inputs", ROOT / "templates/library/olympiad-50/template.json",
               ROOT / "templates/config.json")]
     for template in sorted((ROOT / "samples").rglob("template.json")):
         folder = template.parent

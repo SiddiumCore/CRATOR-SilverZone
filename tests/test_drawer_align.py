@@ -15,11 +15,11 @@ from src.generic import geometry
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = ROOT / "templates" / "main" / "omr_marker.jpg"
-REFERENCE = ROOT / "templates" / "library" / "silverzone-olympiad" / "reference.jpg"
+REFERENCE = ROOT / "templates" / "library" / "olympiad-50" / "reference.jpg"
 SZ_PAGE = [1240, 1760]
 SZ_PROC = (666, 820)
 
-# Printed-structure regions of the Silverzone frame (page px) used to compare
+# Printed-structure regions of the olympiad sheet frame (page px) used to compare
 # frames region by region (contact/handwriting areas excluded).
 REGIONS = {
     "panel_left": (10, 585, 270, 330),
@@ -43,7 +43,7 @@ def _marker() -> np.ndarray:
 
 
 def _engine_page_to_original(name: str) -> np.ndarray:
-    """What the batch runner computes for the built-in Silverzone template."""
+    """What the batch runner computes for the built-in olympiad template."""
     from src.engine import SheetTemplate, load_settings
 
     config = load_settings(ROOT / "templates" / "config.json")

@@ -10,7 +10,7 @@ from src.generic import runstore
 from src.generic.runner import GenericRun
 from tests.test_generic_api import ROOT
 
-TEMPLATE = ROOT / "templates" / "library" / "silverzone-olympiad" / "template.json"
+TEMPLATE = ROOT / "templates" / "library" / "olympiad-50" / "template.json"
 CONFIG = ROOT / "templates" / "config.json"
 
 

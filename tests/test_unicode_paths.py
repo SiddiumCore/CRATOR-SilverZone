@@ -40,12 +40,14 @@ def test_run_and_quick_test_with_unicode_folders(client, tmp_path):
     shutil.copy(ROOT / "inputs" / "Input_1.jpeg", inputs / "छात्र_1.jpeg")
     shutil.copy(ROOT / "inputs" / "Input_2.jpeg", inputs / "Input_2.jpeg")
     output = tmp_path / "тест результаты"
-    tested = client.post("/api/templates/test", json={"templateId": "silverzone-olympiad", "inputDir": str(inputs), "count": 2}, headers=ORIGIN).json()
+    tested = client.post("/api/templates/test", json={"templateId": "olympiad-50", "inputDir": str(inputs),
+        "count": 2}, headers=ORIGIN).json()
     assert all(sheet["status"] != "error" for sheet in tested["sheets"]), tested["sheets"]
     session_id = client.post("/session", headers=ORIGIN).json()["sessionId"]
     started = client.post(
         f"/session/{session_id}/run",
-        data={"templateId": "silverzone-olympiad", "inputDirPath": str(inputs), "outputDirPath": str(output), "numThreads": "2", "outputFormats": "csv,xlsx"},
+        data={"templateId": "olympiad-50", "inputDirPath": str(inputs), "outputDirPath": str(output),
+            "numThreads": "2", "outputFormats": "csv,xlsx"},
         headers=ORIGIN,
     )
     assert started.status_code == 200, started.text

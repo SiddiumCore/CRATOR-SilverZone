@@ -31,7 +31,7 @@ the path for every run.
   `main.py --handwritingOnly --hwEngine template|local|gemini`.
 - **Mapping** in `src/generic/handwriting_plan.py` (standard library only):
   `local` reads offline zones and AI zones that hold one value (as text); AI zones
-  that hold several values in one box (the Silverzone contact band) cannot be
+  that hold several values in one box (the Olympiad contact band) cannot be
   split offline and are skipped, and the screen says so before and after the run;
   `gemini` reads every zone with AI (an offline zone becomes one image covering its
   value boxes, its text kinds become hints); `template` is each zone's own engine
@@ -73,12 +73,12 @@ the path for every run.
   reported, and it needs a template edit to change a run.
 - **Fall back to AI when offline cannot read a zone:** a silent paid call; rejected.
 - **Carry the old "Read handwriting" setting over:** the owner asked for Offline
-  by default; templates that need AI (Silverzone contact band) need AI picked once.
+  by default; templates that need AI (Olympiad contact band) need AI picked once.
 
 ## Consequences and risks
 
 - An Offline run leaves boxes that hold several values blank, and says so.
-- The owner's Silverzone set-up needs AI chosen once on the Process screen.
+- The owner's Olympiad set-up needs AI chosen once on the Process screen.
 - A stored "AI" choice without a key shows and runs as Offline and returns when a
   key is added again (the daily key-file rotation does not wipe it).
 - Test on samples with AI costs up to 12 requests per test (reused afterwards).
@@ -166,7 +166,7 @@ default truth and the run choice never overrides it:
 
 - The offline reader marks values it is unsure of ("Handwriting unclear") and, as a hint,
   writing that is possibly crossed out or overwritten (`hw_crossed`, "Possibly crossed out or
-  overwritten"). Measured on 8,400 real Silverzone lines: 92 % of crossed-out lines were
+  overwritten"). Measured on 8,400 real Olympiad lines: 92 % of crossed-out lines were
   already flagged unclear, so the hint adds no new flags; it only names the likely reason
   (right about half the time), which is why the wording says "possibly".
 - Results shows "N handwriting boxes on M sheets are unsure or crossed out." with **Read with

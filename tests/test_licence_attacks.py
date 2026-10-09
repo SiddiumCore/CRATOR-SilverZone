@@ -469,9 +469,9 @@ def test_allowed_template_calibration_drawer_and_designer_paths(agent):
     from tests.test_generic_api import ROOT
 
     paths = [str(ROOT / "inputs/Input_1.jpeg")]
-    tested = agent.post("/api/templates/test", json={"templateId": "silverzone-olympiad", "paths": paths, "imageWidth": 200})
+    tested = agent.post("/api/templates/test", json={"templateId": "olympiad-50", "paths": paths, "imageWidth": 200})
     assert tested.status_code == 200 and tested.json()["sheets"][0]["values"]["F001"] == "C"
-    auto = agent.post("/api/templates/calibrate/auto", json={"templateId": "silverzone-olympiad", "paths": paths})
+    auto = agent.post("/api/templates/calibrate/auto", json={"templateId": "olympiad-50", "paths": paths})
     assert auto.status_code == 200, auto.text
     upload = agent.post("/api/drawer/document", files={"file": ("Synthetic_TEST.jpeg", Path(paths[0]).read_bytes(), "image/jpeg")})
     assert upload.status_code == 200, upload.text

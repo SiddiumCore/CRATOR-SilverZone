@@ -119,12 +119,12 @@ def check_processors(kind: str) -> str:
         answers = _read_drawn_sheet(Path(folder))
     if answers != {"q1": "B", "q2": "", "q3": ""}:
         raise RuntimeError(f"the drawn sheet was read as {answers}")
-    library = resource_root() / "templates" / "library" / "silverzone-olympiad"
+    library = resource_root() / "templates" / "library" / "olympiad-50"
     try:
         library = template_file(library)
     except FileNotFoundError:
         if is_packaged():
-            raise RuntimeError("The packaged Silverzone library template is missing") from None
+            raise RuntimeError("The packaged olympiad library template is missing") from None
         library = None
     if library is not None:
         from src.generic.runner import snapshot_template

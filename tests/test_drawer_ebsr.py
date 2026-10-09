@@ -1,4 +1,4 @@
-"""Drawer on EBSR Silverzone sheets: drop-out (pink) bubbles and zones outside the marker frame.
+"""Drawer on EBSR olympiad sheets: drop-out (pink) bubbles and zones outside the marker frame.
 
 Fixtures (tests/fixtures/ebsr, personal data blurred): ``ebsr_filled.jpg``
 (EBSR0020001, the owner's reference sheet), ``ebsr_absent.jpg`` (an absent
@@ -130,7 +130,7 @@ def test_reference_full_routes_and_save(client):
     snapped = client.post("/api/drawer/snap", json={"templateId": template_id, "rect": DATE, "kind": "icr"}, headers=ORIGIN).json()
     assert snapped["found"] and snapped["boxes"] == 8
     # Templates without one answer 404 (the editor falls back to reference.jpg).
-    assert client.get("/api/templates/silverzone-olympiad/reference-full").status_code == 404
+    assert client.get("/api/templates/olympiad-50/reference-full").status_code == 404
     assert client.get("/api/templates/no-such-template/reference-full").status_code == 404
 
 

@@ -68,7 +68,7 @@ def wait_for(check, seconds=20):
 
 def run_sample(client, output):
     session = client.post("/session", headers=ORIGIN).json()["sessionId"]
-    response = client.post(f"/session/{session}/run", data={"templateId": "silverzone-olympiad", "inputDirPath": str(ROOT / "inputs"),
+    response = client.post(f"/session/{session}/run", data={"templateId": "olympiad-50", "inputDirPath": str(ROOT / "inputs"),
         "outputDirPath": str(output), "numThreads": 1, "outputFormats": "csv,xlsx"}, headers=ORIGIN)
     assert response.status_code == 200, response.text
     def finished():
@@ -176,7 +176,7 @@ def test_pending_seal_survives_restart_and_returns_unused(demo, tmp_path):
     from src.generic.runner import run_generic
     path = tmp_path / "ticket.json"
     atomic_json(path, ticket)
-    run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", num_threads=1, skip_export=True, ticket_path=path)
+    run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", num_threads=1, skip_export=True, ticket_path=path)
     server.error = "server_error"
     manager.finish_demo(output, ticket)
     manager.retry_pending_seals(force=True)
@@ -211,7 +211,7 @@ def test_failed_or_stopped_run_seals_only_written_records(demo, tmp_path, writte
         from src.generic.runner import run_generic
 
         atomic_json(tmp_path / "ticket.json", ticket)
-        run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", num_threads=1,
+        run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", num_threads=1,
                     skip_export=True, ticket_path=tmp_path / "ticket.json")
         rows = sheet_records(output / ".crator")[:written]
         (output / ".crator").rename(output / ".crator.new")
@@ -242,7 +242,7 @@ def test_seal_offline_backoff_and_worker_gate(demo, tmp_path, monkeypatch):
     from src.generic.runner import run_generic
 
     atomic_json(tmp_path / "ticket.json", ticket)
-    run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", num_threads=1,
+    run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", num_threads=1,
                 skip_export=True, ticket_path=tmp_path / "ticket.json")
     post = manager._client.post
     def offline(*args): raise OfflineError()
@@ -267,7 +267,7 @@ def test_runner_distinct_codes_and_cross_output_reuse(demo, tmp_path):
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     base = [
         sys.executable, str(ROOT / "main.py"), "-i", str(ROOT / "inputs"),
-        "--template", str(ROOT / "templates/library/silverzone-olympiad"), "--skipExport", "-t", "1",
+        "--template", str(ROOT / "templates/library/olympiad-50"), "--skipExport", "-t", "1",
     ]
     def run(output, ticket=None):
         command = base + ["-o", str(output)]
@@ -300,7 +300,7 @@ def test_agent_batch_refusals(demo, tmp_path, error, code, monkeypatch):
     session = client.post("/session", headers=ORIGIN).json()["sessionId"]
     response = client.post(
         f"/session/{session}/run",
-        data={"templateId": "silverzone-olympiad", "inputDirPath": str(ROOT / "inputs"),
+        data={"templateId": "olympiad-50", "inputDirPath": str(ROOT / "inputs"),
               "outputDirPath": str(tmp_path / "refused")},
         headers=ORIGIN,
     )
@@ -318,7 +318,7 @@ def test_zero_balance_gets_count_specific_message(demo, tmp_path):
     server.scans_left = 0
     manager.refresh()
     session = client.post("/session", headers=ORIGIN).json()["sessionId"]
-    response = client.post(f"/session/{session}/run", data={"templateId": "silverzone-olympiad",
+    response = client.post(f"/session/{session}/run", data={"templateId": "olympiad-50",
         "inputDirPath": str(ROOT / "inputs"), "outputDirPath": str(tmp_path / "refused")}, headers=ORIGIN)
     assert response.status_code == 409
     assert response.json()["message"] == "This batch has 2 sheets, but your demo has 0 scans left. Choose a smaller folder."

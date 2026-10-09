@@ -133,7 +133,7 @@ def test_another_pcs_verified_lease_refuses_copied_template(demo, tmp_path, monk
 
     _client, _server, manager = demo
     library = TemplateLibrary(Path(__file__).resolve().parents[1] / "templates/library", tmp_path / "user/templates")
-    saved = library.duplicate("silverzone-olympiad", "PC A TEST")
+    saved = library.duplicate("olympiad-50", "PC A TEST")
     copied = library.template_path(saved["id"]).read_bytes()
     root = tmp_path / "other_pc"
     cache_lease(root, lease(fp=FP_B, now=int(time.time()), pcId="p_OTHERTEST", templateKey=base64.b64encode(b"B" * 32).decode()), fp=FP_B)
@@ -206,16 +206,16 @@ def test_demo_export_conversion_and_locked_snapshot(demo, tmp_path):
 
     client, server, manager = demo
     library = TemplateLibrary(Path(__file__).resolve().parents[1] / "templates/library", tmp_path / "user/templates")
-    saved = library.duplicate("silverzone-olympiad", "Synthetic protected exam")
+    saved = library.duplicate("olympiad-50", "Synthetic protected exam")
     template = library.template_path(saved["id"])
     original = template.read_bytes()
     assert template.name == documents.LOCKED_NAME and saved["locked"]
     snapshot = snapshot_template(template, tmp_path / "run/.crator/template")
     assert snapshot.name == documents.LOCKED_NAME
-    for template_id in (saved["id"], "silverzone-olympiad"):
+    for template_id in (saved["id"], "olympiad-50"):
         response = client.get(f"/api/templates/{template_id}/export")
         assert response.status_code == 403 and response.json()["message"] == "Exporting templates needs a full licence."
-    imported = library.import_file("plain.json", json.dumps(library.load("silverzone-olympiad")).encode())
+    imported = library.import_file("plain.json", json.dumps(library.load("olympiad-50")).encode())
     assert library.template_path(imported["id"]).name == documents.LOCKED_NAME
     server.kind = "paid"
     assert client.post("/api/licence/refresh", headers={"Origin": "http://127.0.0.1:18789"}).json()["state"] == "licensed"

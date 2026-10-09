@@ -61,7 +61,8 @@ def test_template_drawn_from_one_scan_reads_both(client, source):
     template_id = saved.json()["template"]["id"]
 
     paths = [str(path) for path in INPUTS]
-    builtin = client.post("/api/templates/test", json={"templateId": "silverzone-olympiad", "paths": paths, "imageWidth": 200}, headers=ORIGIN).json()
+    builtin = client.post("/api/templates/test", json={"templateId": "olympiad-50", "paths": paths,
+        "imageWidth": 200}, headers=ORIGIN).json()
     drawn = client.post("/api/templates/test", json={"templateId": template_id, "paths": paths, "imageWidth": 200}, headers=ORIGIN).json()
     for reference, sheet in zip(builtin["sheets"], drawn["sheets"]):
         assert sheet["aligned"], sheet["file"]

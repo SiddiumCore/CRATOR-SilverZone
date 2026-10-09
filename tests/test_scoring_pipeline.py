@@ -1,4 +1,4 @@
-"""End-to-end evaluation of a real CRATOR run record (copied to a temp folder)."""
+"""End-to-end evaluation of a synthetic, 400-sheet CRATOR run record."""
 
 from __future__ import annotations
 
@@ -15,20 +15,33 @@ from src.generic.runstore import RunNotFound, load_run
 from src.scoring.config import EvaluationConfigError
 from src.scoring.pipeline import config_path, load_config, run_evaluation, save_config
 
-REAL_RUN = Path(
-    r"C:\Users\Siddh\AppData\Local\Temp\claude\d--AI-Models-OMR-CRATOR-GENERIC-MODE-OMR"
-    r"\c5a55591-4a37-4fb2-b911-35d9d12f0e9a\scratchpad\ab_out_16"
-)
+LIBRARY = Path(__file__).resolve().parents[1] / "templates" / "library" / "olympiad-50"
 
 pytestmark = pytest.mark.filterwarnings("ignore:.*extension is not supported:UserWarning")
 
 
 @pytest.fixture()
 def run_copy(tmp_path):
-    if not (REAL_RUN / ".crator" / "run.json").is_file():
-        pytest.skip("the sample run record is not available on this machine")
     target = tmp_path / "unit_test_run"
-    shutil.copytree(REAL_RUN, target, ignore=shutil.ignore_patterns(".crator.prev"))
+    record = target / ".crator"
+    record.mkdir(parents=True)
+    shutil.copytree(LIBRARY, record / "template")
+    document = json.loads((LIBRARY / "template.json").read_text(encoding="utf-8"))
+    summary = {
+        "format": 1, "app": "CRATOR", "templateId": "olympiad-50",
+        "templateName": document["crator"]["name"], "columns": document["crator"]["columns"],
+        "counts": {"total": 400, "ok": 400, "review": 0, "error": 0},
+    }
+    (record / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    rows = []
+    for index in range(400):
+        values = {f"F{number:03d}": "ABCD"[(number + index) % 4] for number in range(1, 51)}
+        values.update({"Test P1": "ABC"[index % 3], "Stream IOS": "PCB" if index % 2 else "PCM"})
+        rows.append({
+            "i": index, "file": f"TEST_{index:04d}.jpg", "path": str(target / f"TEST_{index:04d}.jpg"),
+            "status": "ok", "issues": [], "values": values,
+        })
+    (record / "sheets.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     return target
 
 
@@ -85,7 +98,7 @@ def test_run_evaluation_end_to_end(run_copy):
 
     result = json.loads(Path(paths["result"]).read_text(encoding="utf-8"))
     assert len(result["students"]) == 400
-    assert result["meta"]["templateName"] == "Silverzone Olympiad"
+    assert result["meta"]["templateName"] == "Olympiad, 50 questions"
     assert {student["set"] for student in result["students"]} <= {"A", "B", "C"}
     assert all(student["questions"]["F050"]["v"] == "bonus" for student in result["students"])
     assert all(student["groupRank"] is not None for student in result["students"])

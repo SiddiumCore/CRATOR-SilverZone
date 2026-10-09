@@ -188,7 +188,8 @@ def test_real_worker_demo_run_seal_refund_and_atomic_tickets(real_worker, tmp_pa
         envelope = manager.demo_ticket(3, str(uuid.uuid4()))
         atomic_json(tmp_path / "ticket.json", envelope)
         output = tmp_path / "sample"
-        run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", num_threads=1, skip_export=True, ticket_path=tmp_path / "ticket.json")
+        run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", num_threads=1,
+            skip_export=True, ticket_path=tmp_path / "ticket.json")
         assert manager.status()["demo"]["scansLeft"] == 2
         manager.finish_demo(output, envelope)
         manager.retry_pending_seals(force=True)
@@ -253,7 +254,7 @@ def test_real_worker_offline_seal_resolves_after_admin_key_change(real_worker, t
         atomic_json(ticket_path, envelope)
         output = tmp_path / "offline_batch"
         run_generic(
-            ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad",
+            ROOT / "inputs", output, ROOT / "templates/library/olympiad-50",
             num_threads=1, skip_export=True, ticket_path=ticket_path,
         )
         manager.finish_demo(output, envelope)

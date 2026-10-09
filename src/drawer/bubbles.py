@@ -20,7 +20,7 @@ Bubble box convention
 is the printed bubble grown symmetrically by a margin of up to 22% of its
 size into blank paper: never reaching a neighbouring bubble (pitch - 1) and
 never covering printed labels that repeat along a row/column. This matches
-production templates (Silverzone: printed rings ~33 px, reading box 47 px)
+production templates (the olympiad sheet: printed rings ~33 px, reading box 47 px)
 and tolerates a few pixels of residual misalignment on phone photos.
 ``box="tight"`` returns the printed size; a number is an explicit scale.
 ``printed`` (measured outline size) is always reported too.

@@ -189,7 +189,7 @@ replacement and clean-machine verification remain pending.
   - Add `onnxruntime>=1.20` to the Mac requirements (arm64 wheels exist); spec: `collect_dynamic_libs('onnxruntime')` + `collect_submodules('onnxruntime.capi')` for BOTH the agent and the runner bundles (the agent reads offline zones in template tests); datas `src/generic/models/**` (incl. `ppocr/`).
   - The handwriting worker spawns child processes: the frozen worker path must call `multiprocessing.freeze_support()` first (same as CHG-02). `killpg` on Stop must also end the reader children.
   - `CRATOR_HW_PROCESSES` overrides the reader count; `--hwProcesses 0` reads in-process (diagnostic).
-- Mac commands and tests: `pytest -q tests/test_icr_boxed.py tests/test_icr_real_sheet.py tests/test_icr_handwriting_local.py tests/test_handwriting_offline.py`; process the Silverzone samples with a template whose contact boxes are offline zones; press "Stop handwriting only" mid-run and check `pgrep -fl CRATOR`.
+- Mac commands and tests: `pytest -q tests/test_icr_boxed.py tests/test_icr_real_sheet.py tests/test_icr_handwriting_local.py tests/test_handwriting_offline.py`; process the Olympiad samples with a template whose contact boxes are offline zones; press "Stop handwriting only" mid-run and check `pgrep -fl CRATOR`.
 - Expected results: tests pass (model SHA-256s match MODELS.md); offline values in results.csv; 0 orphan processes after Stop.
 - Risks and rollback: if onnxruntime is missing the app refuses offline-zone runs with a clear message (Gemini and bubbles unaffected); boxed ICR needs only OpenCV.
 - Completion evidence:
@@ -540,10 +540,10 @@ replacement and clean-machine verification remain pending.
   `src/utils/{image,parsing,validations,interaction,file}.py` are deleted and replaced by `src/engine/`
   (`settings.py`, `labels.py`, `sheet.py`, `steps.py`, `marks.py`, `imaging.py`), `src/log.py`, `src/events.py`
   (`emit_machine_event`) and `src/generic/crop_check.py`. Every caller uses `SheetTemplate` (`straighten`, `read`,
-  `draw_layout`). `main.py` sends every template through the generic runner and defaults to the built-in Silverzone
+  `draw_layout`). `main.py` sends every template through the generic runner and defaults to the built-in Olympiad
   template; `--setLayout` exits 2. The upstream suite `src/tests` is deleted; its current-product tests are in
   `tests/`, and `pytest.ini` collects `tests`. The marker images (`templates/omr_marker.jpg`, `templates/main/`,
-  `templates/library/silverzone-olympiad/`, `inputs/`) are CRATOR's drawn marker. `THIRD_PARTY_NOTICES.md` drops
+  `templates/library/olympiad-50/`, `inputs/`) are CRATOR's drawn marker. `THIRD_PARTY_NOTICES.md` drops
   OMRChecker; `samples/NOTICE.md` covers the repository-only test scans. `requirements.txt` drops deepmerge, dotmap,
   jsonschema and screeninfo; `requirements.dev.txt` drops freezegun, pytest-mock and syrupy. `csv_merge_auto.py` and
   `Delete_all_the_rest_except_result.py` (legacy pipeline helpers) are deleted. The packaged self-test
@@ -565,7 +565,7 @@ replacement and clean-machine verification remain pending.
 - Mac commands and tests: `pytest -q tests/test_sheet_engine.py tests/test_current_omr_samples.py
   tests/test_matplotlib_lazy_import.py tests/test_light_marks.py tests/test_drawer_align.py tests/test_design_compile.py`;
   the whole `pytest -q tests macos/tests`; the packaged self-tests of both apps (`check_processors` loads every step
-  and the Silverzone template); a real run of the two sample sheets in the app.
+  and the Olympiad template); a real run of the two sample sheets in the app.
 - Expected results: same as Windows; `tests` has no `src/tests` part any more.
 - Risks and rollback: a missing `src.engine` module in the bundle shows as an import error in the self-test; roll back
   to the previous bundle.

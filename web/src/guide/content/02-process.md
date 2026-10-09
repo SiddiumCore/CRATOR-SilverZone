@@ -211,7 +211,7 @@ It changes only which marks are flagged, not which bubble is read as marked. To 
 As soon as the offset, the Unclear-mark sensitivity or the Light marks level differs from the template, two buttons appear:
 
 - **Discard**: "Goes back to the calibration saved in the template."
-- **Save calibration**: writes the offset, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Silverzone Olympiad (calibrated)" and says "Saved as "Silverzone Olympiad (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
+- **Save calibration**: writes the offset, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Olympiad, 50 questions (calibrated)" and says "Saved as "Olympiad, 50 questions (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
 **Use defaults** (top right of the bar) sets the offset back to 0, the Unclear-mark sensitivity to 8 and Light marks to Standard, with **Undo**. If the template's saved Unclear-mark sensitivity is not 8 or its Light marks level is not Standard, this is an unsaved change: click **Save calibration** to keep it.
 
@@ -318,7 +318,7 @@ Handwriting that CRATOR is not sure about is flagged "Handwriting unclear" so th
 ### Boxes that hold several values {#process-handwriting-several}
 <!-- keywords: several values, contact band, only ai can read, left blank, set up ai, offline unavailable -->
 
-The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Silverzone Olympiad** template: parent's name, mobile number, e-mail and WhatsApp name in one box) is always set to AI, and only AI can read it. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
+The offline reader reads one value per box. A box that holds several values (for example the contact band of the built-in **Olympiad, 50 questions** template: parent's name, mobile number, e-mail and WhatsApp name in one box) is always set to AI, and only AI can read it. The template is never changed for this; CRATOR only decides, for each run, which boxes a reader can read.
 
 - With **Offline only**, such a box is left blank, and a line under the choice names it: "“Contact details” holds several values, which only AI can read: it stays blank." (two boxes: "“A” and “B” hold …"; more: "3 boxes (“A”, “B”, “C”) hold …"). When AI is set up it adds "Choose As set in the template to read it with AI." The finished panel repeats it: "The handwriting box “Contact details” was left blank: it holds several values, which only AI can read."
 - With **As set in the template** while AI is not set up, it is left blank too (see the line above), and the finished panel says, for example, "AI is not set up on this computer, so “Class” was read offline and “Contact details” was left blank (it holds several values, which only AI can read)."

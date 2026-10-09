@@ -83,7 +83,7 @@ tells `runstore` and the template test which handwriting columns stay quiet.
 
 **Zones outside the marker frame.** Zones are cut from the original scan, so
 they may extend beyond the frame by up to `fields.ZONE_MARGIN` = 0.5 of the page
-width/height on each side (round 2; it was 25% before): Silverzone prints its
+width/height on each side (round 2; it was 25% before): Olympiad prints its
 date and class boxes below the bottom markers, and EBSR sheets print contact
 boxes outside the frame. The drawer shows that area from `reference_full.jpg`
 ([[ADR-015 - Template Drawer Vision]]).
@@ -105,7 +105,7 @@ boxes outside the frame. The drawer shows that area from `reference_full.jpg`
 
 - Boxed ICR: MNIST test 99.59% (writer-disjoint SD-1 half 99.86%), EMNIST
   letters 98.29%; end-to-end synthetic boxed sheets 99.43% (digits); real
-  Silverzone date `12072026` and class box read correctly; empty boxes read
+  Olympiad date `12072026` and class box read correctly; empty boxes read
   blank (`tests/test_icr_boxed.py`, `tests/test_icr_real_sheet.py`).
 - Offline handwriting on the 8 real contact fields of Input_1/Input_2: CER 5.1%;
   both phone numbers exact; every wrong field flagged for review, no correct one

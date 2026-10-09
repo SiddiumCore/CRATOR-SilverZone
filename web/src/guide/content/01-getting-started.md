@@ -46,11 +46,11 @@ Every batch goes through the same four steps. Each step has its own screen in th
 | 4. Evaluate / grade | **Evaluate** | Enter the answer key and the marking, then grade. | An Excel results file with marks, grades and ranks, plus an analysis PDF. |
 
 ### Step 1: Template {#getting-started-step-template}
-<!-- keywords: template, built-in, Silverzone, quick test, standard exam, JEE, survey, draw, design -->
+<!-- keywords: template, built-in, Olympiad, quick test, standard exam, JEE, survey, draw, design -->
 
 A template describes one kind of sheet: the corner markers, the bubble blocks (questions, roll number, name, date, choices) and any zones (barcode, QR code, ICR boxes, handwriting, image crops). CRATOR comes with built-in templates:
 
-- **Silverzone Olympiad** (the default on the Process screen),
+- **Olympiad, 50 questions** (the default on the Process screen),
 - **Quick test - 50 questions**,
 - **Standard exam - 100 questions**,
 - **JEE pattern**,

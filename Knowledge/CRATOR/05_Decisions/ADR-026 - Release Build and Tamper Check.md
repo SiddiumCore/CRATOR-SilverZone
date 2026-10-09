@@ -88,7 +88,7 @@ IT must install the update; the launcher still starts without writing to the pay
 Actual artifact testing found Nuitka's 8.3 `sys.executable` directory alias: normalize
 it before inventory lookup and retain original-path link rejection before hashing.
 Compiled self-tests use a build-injected module inventory instead of filesystem
-package discovery, require the shipped Silverzone template, and exercise AES-GCM,
+package discovery, require the shipped Olympiad template, and exercise AES-GCM,
 Ed25519, pywin32 imports and an in-memory DPAPI round trip.
 The updater's installation probe also resolves the executable's short path before
 checking the active version. The documented console fallback is required: compile

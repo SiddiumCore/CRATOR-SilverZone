@@ -177,9 +177,9 @@ def test_readers_summary_of_the_builtin_templates():
         path = ROOT / "templates" / "library" / template_id / "template.json"
         return compile_template(json.loads(path.read_text(encoding="utf-8")))["crator"]
 
-    silverzone = readers_summary(meta_of("silverzone-olympiad"))
-    assert silverzone["zones"] == 1 and silverzone["offline"] == 0
-    assert silverzone["aiOnly"] == [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No", "Email", "Whatsapp_Username"]}]
+    olympiad = readers_summary(meta_of("olympiad-50"))
+    assert olympiad["zones"] == 1 and olympiad["offline"] == 0
+    assert olympiad["aiOnly"] == [{"name": "Contact details", "values": ["Parent_Name", "Mobile_No", "Email", "Whatsapp_Username"]}]
     quick = readers_summary(meta_of("designer-quick-test-50"))
     assert quick == {"zones": 3, "offline": 3, "aiOnly": []}
 
@@ -327,7 +327,8 @@ def _engine_of(command):
 def _run(client, tmp_path, name, **data):
     (tmp_path / name).mkdir(parents=True, exist_ok=True)
     session_id = client.post("/session", headers=ORIGIN).json()["sessionId"]
-    form = {"templateId": "silverzone-olympiad", "inputDirPath": str(_inputs(tmp_path / name)), "outputDirPath": str(tmp_path / name / "results"), "numThreads": "2", "outputFormats": "csv"}
+    form = {"templateId": "olympiad-50", "inputDirPath": str(_inputs(tmp_path / name)),
+        "outputDirPath": str(tmp_path / name / "results"), "numThreads": "2", "outputFormats": "csv"}
     form.update(data)
     return session_id, client.post(f"/session/{session_id}/run", data=form, headers=ORIGIN)
 
@@ -337,7 +338,7 @@ def _run_json(folder: Path) -> dict:
 
 
 def test_offline_on_a_template_whose_only_box_needs_ai(client, tmp_path, fake_handwriting_worker, no_ai_key):
-    """Silverzone's contact band holds four values in one box: Offline reads nothing and says so."""
+    """the olympiad sheet's contact band holds four values in one box: Offline reads nothing and says so."""
     session_id, started = _run(client, tmp_path, "a", handwritingEngine="local")
     assert started.status_code == 200, started.text
     assert started.json()["mode"] == "omr" and started.json()["handwriting"]["skipped"][0]["name"] == "Contact details"
@@ -351,7 +352,11 @@ def test_offline_on_a_template_whose_only_box_needs_ai(client, tmp_path, fake_ha
 
 @pytest.mark.parametrize("choice", ["template", "ai"])
 def test_as_set_in_the_template_without_a_key_reads_offline_and_never_fails(client, tmp_path, fake_handwriting_worker, no_ai_key, choice):
-    """No AI key: the run still starts. Silverzone's only box is set to AI and holds four values: it stays blank, and the run says why."""
+    """No AI key: the run still starts.
+
+    The olympiad sheet's only box is set to AI and holds four values: it stays
+    blank, and the run says why.
+    """
     session_id, started = _run(client, tmp_path, "b", handwritingEngine=choice)
     assert started.status_code == 200, started.text
     record = started.json()["handwriting"]
@@ -380,8 +385,8 @@ def test_as_set_in_the_template_reads_the_boxes_set_to_ai_with_ai(client, tmp_pa
 
 
 def _mixed_template(client, zones, name="Mixed boxes") -> str:
-    """A copy of Silverzone whose handwriting boxes are ``zones`` (bubbles and barcodes as they are)."""
-    duplicated = client.post("/api/templates/silverzone-olympiad/duplicate", json={"name": name}, headers=ORIGIN)
+    """A copy of the olympiad template whose handwriting boxes are ``zones`` (bubbles and barcodes as they are)."""
+    duplicated = client.post("/api/templates/olympiad-50/duplicate", json={"name": name}, headers=ORIGIN)
     assert duplicated.status_code == 200, duplicated.text
     template_id = duplicated.json()["template"]["id"]
     document = client.get(f"/api/templates/{template_id}").json()["document"]
@@ -633,7 +638,7 @@ def test_reading_again_offline_keeps_values_only_ai_can_read(tmp_path):
 
     from src.generic.handwriting import CHECKPOINT_FILE, run_handwriting_extraction
 
-    builtin = ROOT / "templates" / "library" / "silverzone-olympiad"
+    builtin = ROOT / "templates" / "library" / "olympiad-50"
     folder = tmp_path / "template"
     shutil.copytree(builtin, folder)
     document = json.loads((folder / "template.json").read_text(encoding="utf-8"))
@@ -742,20 +747,21 @@ def fake_ai(monkeypatch):
     review._AI_TEST_CACHE.clear()
 
 
-def _silverzone():
-    document = json.loads((ROOT / "templates" / "library" / "silverzone-olympiad" / "template.json").read_text(encoding="utf-8"))
+def _olympiad():
+    document = json.loads((ROOT / "templates" / "library" / "olympiad-50" / "template.json").read_text(encoding="utf-8"))
     document["crator"].pop("builtin", None)
     return document
 
 
 SAMPLES = [ROOT / "inputs" / "Input_1.jpeg", ROOT / "inputs" / "Input_2.jpeg"]
-SILVERZONE = ROOT / "templates" / "library" / "silverzone-olympiad"
+OLYMPIAD = ROOT / "templates" / "library" / "olympiad-50"
 
 
 def _sample_test(engine, api_key):
     from src.generic.review import test_template_on_sheets
 
-    return test_template_on_sheets(_silverzone(), SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine=engine, api_key=api_key)
+    return test_template_on_sheets(_olympiad(), SAMPLES, asset_dir=OLYMPIAD, include_images=False,
+        handwriting_engine=engine, api_key=api_key)
 
 
 def test_sample_test_reads_offline_by_default_and_never_calls_ai(fake_ai):
@@ -793,20 +799,22 @@ def test_sample_test_reads_a_box_set_offline_offline_with_a_key(fake_ai):
     """The owner's case on samples: the box set to Offline is read offline; only the boxes set to AI go to AI."""
     from src.generic.review import test_template_on_sheets
 
-    document = _silverzone()
+    document = _olympiad()
     document["crator"]["zones"] = [zone for zone in document["crator"]["zones"] if zone["kind"] != "handwriting"] + [json.loads(json.dumps(zone)) for zone in MIXED]
-    result = test_template_on_sheets(document, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="template", api_key="test-not-a-real-key-0000")
+    result = test_template_on_sheets(document, SAMPLES, asset_dir=OLYMPIAD, include_images=False,
+        handwriting_engine="template", api_key="test-not-a-real-key-0000")
     info = result["handwriting"]
     assert info["offline"] == ["Name"] and info["ai"] == ["Class", "Contact details"] and not info["noKey"]
     assert fake_ai == [2, 2]  # one request per sheet with the two boxes set to AI, never the box set to Offline
     assert all(sheet["values"].get("Name") != "AI-Name" for sheet in result["sheets"])
-    local = test_template_on_sheets(document, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="local", api_key="test-not-a-real-key-0000")["handwriting"]
+    local = test_template_on_sheets(document, SAMPLES, asset_dir=OLYMPIAD, include_images=False,
+        handwriting_engine="local", api_key="test-not-a-real-key-0000")["handwriting"]
     assert local["offline"] == ["Name", "Class"] and local["aiReadOffline"] == ["Class"] and local["skipped"] == ["Contact details"]
     assert fake_ai == [2, 2]  # Offline only: no AI
 
 
 def test_sample_test_api_takes_the_choice(client, fake_ai, no_ai_key):
-    body = {"templateId": "silverzone-olympiad", "paths": [str(path) for path in SAMPLES], "imageWidth": 200}
+    body = {"templateId": "olympiad-50", "paths": [str(path) for path in SAMPLES], "imageWidth": 200}
     plain = client.post("/api/templates/test", json=body, headers=ORIGIN).json()
     assert plain["handwriting"]["reader"] == "local" and plain["handwriting"]["skipped"] == ["Contact details"]
     for choice in ("template", "ai"):
@@ -853,13 +861,14 @@ def test_sample_test_keeps_ai_answers_while_calibrating_but_not_for_a_moved_zone
 
     _sample_test("ai", "test-not-a-real-key-0000")
     assert fake_ai == [1, 1]
-    nudged = apply_calibration(_silverzone(), {"dx": 4, "dy": -2})
-    test_template_on_sheets(nudged, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="ai", api_key="k", calibration_offset=(4, -2))
+    nudged = apply_calibration(_olympiad(), {"dx": 4, "dy": -2})
+    test_template_on_sheets(nudged, SAMPLES, asset_dir=OLYMPIAD, include_images=False,
+        handwriting_engine="ai", api_key="k", calibration_offset=(4, -2))
     assert fake_ai == [1, 1]  # moving every box while calibrating: the answers are reused
-    moved = _silverzone()
+    moved = _olympiad()
     zone = next(zone for zone in moved["crator"]["zones"] if zone["kind"] == "handwriting")
     zone["rect"] = [zone["rect"][0] + 30, zone["rect"][1], zone["rect"][2], zone["rect"][3]]
-    test_template_on_sheets(moved, SAMPLES, asset_dir=SILVERZONE, include_images=False, handwriting_engine="ai", api_key="k")
+    test_template_on_sheets(moved, SAMPLES, asset_dir=OLYMPIAD, include_images=False, handwriting_engine="ai", api_key="k")
     assert fake_ai == [1, 1, 1, 1]  # the zone itself moved: read again
 
 
@@ -896,7 +905,8 @@ def test_a_dated_folder_too_long_for_windows_says_what_the_folder_may_have(clien
     # A results folder under 180 characters that the dated folder pushes over it.
     base = base / ("x" * max(1, 170 - len(str(base.resolve())) - 1))
     assert len(str(base.resolve())) < 180
-    form = {"templateId": "silverzone-olympiad", "inputDirPath": str(sheets), "outputDirPath": str(base), "numThreads": "2", "outputFormats": "csv", "newFolderPerRun": "true", "handwritingEngine": "off"}
+    form = {"templateId": "olympiad-50", "inputDirPath": str(sheets), "outputDirPath": str(base),
+        "numThreads": "2", "outputFormats": "csv", "newFolderPerRun": "true", "handwritingEngine": "off"}
     response = client.post(f"/session/{session_id}/run", data=form, headers=ORIGIN)
     assert response.status_code == 400
     detail = response.json()["detail"]

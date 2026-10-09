@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { getGeminiSettings, getSystemPaths, type GeminiSettings, type HandwritingChoice } from "../api/agent";
 import { listRuns, type RunEntry } from "../api/platform";
 import { getLicence, type LicenceStatus } from "../api/licence";
+import { DEFAULT_TEMPLATE_ID } from "./templateSelection";
 
 export type Theme = "light" | "dark";
 export type ToastKind = "success" | "error" | "info";
@@ -35,7 +36,7 @@ export type Preferences = {
 export const HANDWRITING_RULES = 5;
 
 export const DEFAULT_PREFS: Preferences = {
-	templateId: "silverzone-olympiad",
+	templateId: DEFAULT_TEMPLATE_ID,
 	inputDir: null,
 	outputDir: null,
 	formats: ["csv", "xlsx"],

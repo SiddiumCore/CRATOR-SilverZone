@@ -8,7 +8,7 @@ tags: [crator, decision/adr, outputs]
 
 # ADR-014 — Run record and output contract
 
-- Status: accepted (replaces the fixed Silverzone CSV layout for generic runs)
+- Status: accepted (replaces the fixed Olympiad CSV layout for generic runs)
 - Date: 2026-10-03
 - Platforms: shared
 
@@ -85,8 +85,8 @@ processing keeps its rows through `handwriting.keep_partial_results`
 
 ## Consequences and risks
 
-- The Silverzone-specific CSV column names/order of v1.1.x are not produced by
-  generic runs; the Silverzone built-in keeps the same field names (F001…,
+- The Olympiad-specific CSV column names/order of v1.1.x are not produced by
+  generic runs; the Olympiad built-in keeps the same field names (F001…,
   barcode and contact columns) so downstream sheets map easily.
 - `.crator` must stay next to the outputs for review/grading; deleting it leaves
   plain CSV/XLSX only.

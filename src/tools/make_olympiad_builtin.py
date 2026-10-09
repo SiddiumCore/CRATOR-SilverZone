@@ -1,4 +1,4 @@
-"""Regenerate the built-in "Silverzone Olympiad" template folder.
+"""Regenerate the built-in "Olympiad, 50 questions" template folder.
 
 The bubble geometry is copied exactly from the original production template
 (templates/main/template.json), so detection is unchanged. The page-wide,
@@ -9,7 +9,7 @@ The reference image is the marker-aligned page of inputs/Input_2.jpeg with the
 handwritten contact details blurred (the owner asked that student/school
 details never ship in template images). Run from the repository root:
 
-    python -m src.tools.make_silverzone_builtin
+    python -m src.tools.make_olympiad_builtin
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import cv2
 from src.engine.template_documents import write_template
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = ROOT / "templates" / "library" / "silverzone-olympiad"
+TARGET = ROOT / "templates" / "library" / "olympiad-50"
 
 QUESTION_BLOCKS = [(61, 1), (305, 11), (551, 21), (796, 31), (1038, 41)]
 BLUR_RECTS = [  # page px: handwritten contact boxes
@@ -80,8 +80,10 @@ def build_document() -> dict:
         )
     zones = [
         # Optional: sheets printed without barcodes were always valid (blank cells).
-        {"id": "bc_subject", "kind": "barcode", "name": "Subject S Code", "rect": [20, 500, 330, 84], "symbology": "code39", "required": False},
-        {"id": "bc_paper", "kind": "barcode", "name": "Paper Type", "rect": [955, 328, 270, 82], "symbology": "code39", "required": False},
+        {"id": "bc_subject", "kind": "barcode", "name": "Subject S Code", "rect": [20, 500, 330, 84],
+            "symbology": "code39", "required": False},
+        {"id": "bc_paper", "kind": "barcode", "name": "Paper Type", "rect": [955, 328, 270, 82],
+         "symbology": "code39", "required": False},
         {"id": "bc_class", "kind": "barcode", "name": "Class S No", "rect": [885, 500, 335, 84], "symbology": "code39", "required": False},
         {
             "id": "hw_contact",
@@ -116,8 +118,11 @@ def build_document() -> dict:
         "infoExtraction": {"region": {"x": 15, "y": 1540, "width": 1210, "height": 210}},
         "crator": {
             "schema": 2,
-            "name": "Silverzone Olympiad",
-            "description": "Silverzone olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, three Code 39 barcodes and the handwritten contact band.",
+            "name": "Olympiad, 50 questions",
+            "description": (
+                "Olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, "
+                "three Code 39 barcodes and a handwritten contact band."
+            ),
             "source": "drawer",
             "validation": "legacy",
             "processing": {"width": 666, "height": 820},

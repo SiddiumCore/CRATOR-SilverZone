@@ -32,7 +32,7 @@ def _wait_job(client, job: dict, timeout: float = 120.0) -> dict:
     raise AssertionError(f"job did not finish: {job}")
 
 
-def _run(client, folder: Path, output: Path, template_id: str = "silverzone-olympiad") -> None:
+def _run(client, folder: Path, output: Path, template_id: str = "olympiad-50") -> None:
     session_id = client.post("/session", headers=ORIGIN).json()["sessionId"]
     started = client.post(
         f"/session/{session_id}/run",
@@ -165,7 +165,7 @@ def test_designer_save_and_print(client, tmp_path):
 
 
 def test_print_refuses_scanned_template(client):
-    response = client.post("/api/print/plan", json={"templateId": "silverzone-olympiad"}, headers=ORIGIN)
+    response = client.post("/api/print/plan", json={"templateId": "olympiad-50"}, headers=ORIGIN)
     assert response.status_code == 400 and "scanned" in response.json()["detail"]
 
 

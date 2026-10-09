@@ -224,12 +224,12 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
   `sheetsPerMinute`) and the whole-command rate (with start-up and export),
   best of 2 attempts. References on the i7-14700K (28 logical processors),
   4 October 2026, v1.2.0:
-  - the 401-sheet Silverzone set (the two sample scans copied about 200 times
+  - the 401-sheet Olympiad set (the two sample scans copied about 200 times
     each, half of them 1600×1133): 3,750/min with 8 workers, 4,770 with 18,
     4,800 with 20, 4,620 with 24 (the "up to 4,700 sheets a minute" in the
     film; round 3 measured 3,740 and 4,753);
   - CRATOR's own engine (7 October 2026, ADR-024), old and new alternated in
-    one session, mean of 2 rounds: 400 Silverzone sheets 6,342/min with 8
+    one session, mean of 2 rounds: 400 Olympiad sheets 6,342/min with 8
     workers and 8,848 with 24 (old engine 3,831 and 4,701); the owner's 1,289
     EBSR scans with `ebsr0021273` 6,942 with 8 and 11,546 with 24 (old 4,001 and
     5,106). Whole command: 5,506 / 7,280 and 6,607 / 10,650;
@@ -262,7 +262,7 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
 ## Focused packaging gate
 
 The focused list in [[Current_Progress]] ("Validate source before packaging")
-remains the packaging gate for the command line and the Silverzone contact path.
+remains the packaging gate for the command line and the Olympiad contact path.
 The rules below apply to it.
 
 - Run focused tests for every touched subsystem, including failure/cancellation paths.
@@ -274,8 +274,8 @@ The rules below apply to it.
 
 ## Current regression behaviors
 
-- `main.py` without `--template` reads the two baseline sheets with the built-in `silverzone-olympiad` template (the app's default) and writes the same values the former legacy entry point wrote, barcode codes included (`tests/test_current_omr_samples.py`); `templates/main` stays for the Silverzone contact path (`--contactInfoOnly`).
-- In the packaged app the same two sheets run through the generic runner with the built-in `silverzone-olympiad` template: 67 columns (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`, `File Path`), status OK, 50 answers each, Excel and (when requested) Access written, port 5757 released on shutdown (`agent/smoke_omr_release.ps1`).
+- `main.py` without `--template` reads the two baseline sheets with the built-in `olympiad-50` template (the app's default) and writes the same values the former legacy entry point wrote, barcode codes included (`tests/test_current_omr_samples.py`); `templates/main` stays for the Olympiad contact path (`--contactInfoOnly`).
+- In the packaged app the same two sheets run through the generic runner with the built-in `olympiad-50` template: 67 columns (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`, `File Path`), status OK, 50 answers each, Excel and (when requested) Access written, port 5757 released on shutdown (`agent/smoke_omr_release.ps1`).
 - One- and multi-worker OMR values match.
 - OMR-only, standalone contact, combined processing, partial Gemini failure, checkpoint resume, stop/cancellation, and finalizer paths behave as documented.
 - Finder metadata is ignored narrowly; real hidden content is retained.

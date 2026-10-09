@@ -43,7 +43,7 @@ Read this file first when continuing the project. It contains the current design
 
 ## Generic platform update (3 October 2026, source only)
 
-The owner asked to turn CRATOR from a Silverzone-only tool into a generic OMR
+The owner asked to turn CRATOR from a Olympiad-only tool into a generic OMR
 platform without losing speed or accuracy. That work is in source (local git,
 branch `master`), tested on Windows, and **not yet versioned, packaged or
 released**. Map: `Knowledge/CRATOR/03_Architecture/Generic Platform.md`;
@@ -54,7 +54,7 @@ Challenges, Generic UI and Output Challenges.
 
 - **Templates library** (ADR-011): any sheet is a template (`template.json`
   with a `crator` block: bubble fields, zones, review settings). Built-ins
-  (Silverzone olympiad + four designer sheets) are read-only; user templates
+  (Olympiad, 50 questions + four designer sheets) are read-only; user templates
   live in the user data folder. Gallery with thumbnails, import/export,
   duplicate, test on samples.
 - **Template drawer** (ADR-015): upload PDF/image, align by corner markers
@@ -67,7 +67,7 @@ Challenges, Generic UI and Output Challenges.
   CNNs (~0.3 ms/char) in the sheet workers; free handwriting via Gemini or the
   offline PP-OCRv6 reader in its own processes.
 - **Runner** (ADR-012): processes × threads; 3,740 sheets/min with 8 workers and
-  4,753 with 20 on the i7-14700K (401 Silverzone sheets, 4 October 2026),
+  4,753 with 20 on the i7-14700K (401 Olympiad sheets, 4 October 2026),
   identical results for any split. On the owner's 1,289 EBSR scans with his
   template: 5,297/min with 24 workers (reading phase; 4,923 including start-up and
   export). Measure with `tools/bench_speed.py` on an idle machine (Test and Release Gates).
@@ -120,7 +120,7 @@ Challenges, Generic UI and Output Challenges.
   - **Smaller**: dialogs focus the right button and return focus (also after menus); Process elapsed time survives
     leaving the screen; compression Stop is a calm notice; Settings shows where `gemini_config.json` is; plurals.
   - Verification (4 October 2026): `pytest tests` 674 collected: 671 passed, 0 failures, 3 skipped; `src/tests` the same 16 legacy
-    failures; `tsc` clean; speed on 401 Silverzone sheets 3,740 sheets/min (8 workers) and 4,753 (20); browser QA of
+    failures; `tsc` clean; speed on 401 Olympiad sheets 3,740 sheets/min (8 workers) and 4,753 (20); browser QA of
     every screen in light and dark (agents' checks plus a final pass); `web/dist` and `docs/` identical (active assets
     `index-D_mIATVV.js`, `index-CwIJ_hCm.css`, lazy `GuidePage-DNbNb_2u.js`). Mac item CHG-20261004-02.
 - Light marks setting (4 October 2026, owner request: a thin light pen circle in a roll-number grid was read as blank),
@@ -244,7 +244,7 @@ Challenges, Generic UI and Output Challenges.
     independent review of the diff (its one finding, the contact-only reading's alignment, fixed). Mac item
     CHG-20261006-06.
   - Measured after the round (7 October 2026, owner-approved):
-    - **AI reading next to bubble reading** (1,200 copies of `inputs/Input_1.jpeg`, Silverzone template, 24 workers,
+    - **AI reading next to bubble reading** (1,200 copies of `inputs/Input_1.jpeg`, Olympiad template, 24 workers,
       fake AI answering in 2.3 s; `tools`-style script in scratch): bubble reading alone 5,330 sheets/min; with an AI
       reading at 8 at once 5,180 (-3%), at 50 4,320 (-19%), at 268 2,890 (-46%; below-normal priority for the AI
       process only 3,160). Cause: the AI reading straightens every sheet again itself (0.23-0.26 CPU s a sheet, as much
@@ -286,14 +286,14 @@ Challenges, Generic UI and Output Challenges.
   `settings.py`, `labels.py`, `sheet.py` `SheetTemplate`, `steps.py`, `marks.py`, `imaging.py`), plus `src/log.py`,
   `src/events.py` and `src/generic/crop_check.py` (CRATOR's crop acceptance, moved unchanged).
   - **Same results:** old and new side by side on 6,886 sheets (OMRChecker samples, mobile tests, `inputs/` with three
-    templates, 400 Silverzone sheets, the owner's 1,289 scans with three templates and both Light marks levels):
+    templates, 400 Olympiad sheets, the owner's 1,289 scans with three templates and both Light marks levels):
     0 differences in pages (pixel for pixel), matrices, marker centres, answers and statistics. The runner-level
     comparison (status, issues, values, raw marks, stats, zones, light flags, `M`, size) also found 0 differing sheets.
     Exactness needed `cv2.mean`'s sum × (1/n), floating-point gap accumulation with Python rounding, marker outlines
     drawn before the warp, and float32 corner arithmetic.
   - **Faster:** the marker size is searched only in the four corner regions (same size and positions on 6,858 marker
     sheets), bubbles are measured with integral images, and one template serves all threads of a process. Through the
-    real command (`tools/bench_speed.py`, old and new alternated, mean of 2 rounds): 400 Silverzone sheets 6,342/min
+    real command (`tools/bench_speed.py`, old and new alternated, mean of 2 rounds): 400 Olympiad sheets 6,342/min
     with 8 workers and 8,848 with 24 (old 3,831 / 4,701); the owner's 1,289 scans 6,942 and 11,546 (old 4,001 /
     5,106). One thread: 75.4 → 36.9 ms a sheet.
   - **Licence:** no OMRChecker code or files ship. The marker images were byte-identical to an OMRChecker sample and
@@ -303,7 +303,7 @@ Challenges, Generic UI and Output Challenges.
     file against OMRChecker at the fork point and today's master) finds only two 3-line template JSON examples with the
     file format's key names.
   - **Removed:** the legacy entry pipeline (`main.py` sends every template through the generic runner; without
-    `--template` it reads with the built-in Silverzone template and writes every value the legacy command wrote,
+    `--template` it reads with the built-in Olympiad template and writes every value the legacy command wrote,
     codes included), `--setLayout` (exits 2 with a message), `auto_align`, debug image windows, the in-process legacy
     contact extraction, the upstream suite `src/tests` (current-product tests moved to `tests/`), and the libraries only
     the old engine used (deepmerge, dotmap, jsonschema, screeninfo; test-only freezegun, pytest-mock, syrupy), plus the
@@ -319,13 +319,13 @@ Challenges, Generic UI and Output Challenges.
     CHG-20261007-04.
 - **Training the handwriting readers on the owner's sheets** (7-8 October 2026; nothing shipped). Data:
   the owner's `2025_26_Math.xlsx` (Senior Contacts: 9,011 senior sheets with typed parent's name,
-  mobile, e-mail) and the 573x810 sheet images from the Silverzone server, kept in the git-ignored
+  mobile, e-mail) and the 573x810 sheet images from the Olympiad server, kept in the git-ignored
   `Training data/` folder (the Excel, a backup, images, crops, labels, Codex's scripts, the trainers,
   the live dashboard). Codex chose the rows (new tab `Training Selection`), downloaded the images
   and cut the contact boxes with CRATOR's own crop code; labels were checked by cross-trained
   readers and by Codex/Gemini (2-of-3 transcriber agreement on 8,600 rejected lines, owner-approved
   Gemini 3.1 Flash-Lite). Trained: a CRNN line reader, a fine-tuned PP-OCR (exact PyTorch copy of
-  the shipped model, drop-in), fine-tuned digit models. On held-out Silverzone test sheets the new
+  the shipped model, drop-in), fine-tuned digit models. On held-out Olympiad test sheets the new
   models were clearly better (e-mails 20.7 -> 40.2 % exact, parent's names 49.0 -> 63.7 %, mobile
   numbers 72.2 -> 80.7 %), but on the owner's EBSR batch (sharper scans; labels by 2 of 3
   transcribers) PP-OCR v2 read names worse (98.5 -> 95.0 %) and the digit models let more wrong
@@ -356,7 +356,7 @@ Challenges, Generic UI and Output Challenges.
   - `src/tests` (upstream suite): the same 16 legacy failures as before the
     generic work (14 obsolete sample snapshots, bubble-dimension edge case,
     `test_no_template`).
-  - Speed on 401 Silverzone sheets: 3,643 sheets/min with 8 workers, 4,677
+  - Speed on 401 Olympiad sheets: 3,643 sheets/min with 8 workers, 4,677
     with 20.
   - `npx tsc --noEmit` clean. `npm run build` passed, and `web/dist` and `docs/`
     are byte-identical (active assets `index-He-zK9cv.js`, `index-EMvYrYMR.css`;
@@ -426,10 +426,10 @@ The UI (generic platform source) has seven sidebar entries:
 
 ### OMR rules
 
-- The Silverzone production sheet is the built-in generic template
-  `templates/library/silverzone-olympiad/` (default selection on the Process
+- The Olympiad production sheet is the built-in generic template
+  `templates/library/olympiad-50/` (default selection on the Process
   screen and the default of `main.py`); `templates/main/` remains for the
-  Silverzone contact path (`--contactInfoOnly`) and its tests.
+  Olympiad contact path (`--contactInfoOnly`) and its tests.
   Its output has 62 template columns (`F001`–`F050`, codes, the four contact
   columns last) plus run columns (file, status, review notes).
 - The current marker scale is `sheetToMarkerWidthRatio: 18`. This is deliberate calibration for the physical marker size on the current form. It was not the cause of the old `Input_2.jpeg` fallback.
@@ -438,7 +438,7 @@ The UI (generic platform source) has seven sidebar entries:
 - Light/two-stroke marks use the bounded thin-stroke fallback only within the printed bubble-center region for the bubble currently being evaluated. It must not interpret arbitrary light lines elsewhere on the sheet or transfer a line to a different answer.
 - The template's Light marks level (ADR-019) only adds a second look, inside each bubble of a question the Standard reading leaves blank; it never changes an answer Standard reads, and every answer it reads is flagged `light_mark`. Standard must stay identical to the reading before the setting existed.
 - Both bundled sample sheets in `inputs/` must align with the built-in
-  Silverzone template and populate all 50 `F001`–`F050` answer fields.
+  Olympiad template and populate all 50 `F001`–`F050` answer fields.
 - The four final template columns are, in order: `Parent_Name`, `Mobile_No`,
   `Email`, and `Whatsapp_Username` (the outputs of the template's handwriting
   zone).
@@ -452,7 +452,7 @@ The UI (generic platform source) has seven sidebar entries:
   exists) or **Off**, shown only for templates with handwriting boxes; the
   template is never edited (`src/generic/handwriting_plan.py`). Offline reads
   offline zones and AI zones that hold one value; a box that holds several values
-  (the Silverzone contact band) can only be read with AI and stays blank with
+  (the Olympiad contact band) can only be read with AI and stays blank with
   Offline, which the screen says. `run.json` records the reader; Results follows
   it and never falls back to AI on its own. In the editors a zone's engine is
   "Offline (on this computer)" or "AI (most accurate)" (AI available once a key
@@ -461,7 +461,7 @@ The UI (generic platform source) has seven sidebar entries:
   are flagged for review.
 - Only the zone crops are aligned/cropped and sent to Gemini, reducing image usage and request cost.
 - The configured model is `gemini-3.1-flash-lite`.
-- For Silverzone, Gemini extracts `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username` as structured data.
+- For Olympiad, Gemini extracts `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username` as structured data.
 - Extraction works in two modes:
   - combined with a new OMR run (Process → Handwriting: Offline or AI);
   - after a run, from Results → Read handwriting, Read with AI, or ⋯ → Read
@@ -569,7 +569,7 @@ is not ready, do not publish that shared tag as latest.
 - `src/contact_merge.py` — contact-to-OMR result merging.
 - `src/tools/access_export.py` — Access output.
 - `src/tools/jpg_compressor.py` and `src/tools/file_match.py` — optional tools.
-- `templates/library/` — built-in generic templates (Silverzone + designer sheets); `templates/main/` — the Silverzone contact-path template and marker.
+- `templates/library/` — built-in generic templates (Olympiad + designer sheets); `templates/main/` — the Olympiad contact-path template and marker.
 - `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/guide/*` (in-app Guide: chapters `content/*.md`, screenshots `shots/*.webp`, parser, search), `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
 - `tools/guide/` — synthetic demo data and screenshot capture for the Guide (runbook `Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md`); `src/tools/make_light_mark_examples.py` — the Light marks example bubbles and their engine table.
 - `docs/` — GitHub Pages remote UI. It must be synchronized from the same `web/dist/` build whenever the UI changes.
@@ -686,7 +686,7 @@ Before publishing, audit that:
 - the packaged real Gemini config matches the current root config without displaying the key;
 - the packaged template ratio is 18;
 - UI and required updater/shutdown endpoints respond;
-- both sample images, run with the built-in `silverzone-olympiad` template, produce two CSV rows with status OK in the generic output contract (67 columns: `File`, the template's 62 columns, `Status`, `Review Notes`, `Folder`, `File Path`), 50 populated answer fields each and blank contact fields when Gemini is off (`smoke_omr_release.ps1` since v1.2.0; before the generic platform it checked the 65-column legacy `Main` CSV);
+- both sample images, run with the built-in `olympiad-50` template, produce two CSV rows with status OK in the generic output contract (67 columns: `File`, the template's 62 columns, `Status`, `Review Notes`, `Folder`, `File Path`), 50 populated answer fields each and blank contact fields when Gemini is off (`smoke_omr_release.ps1` since v1.2.0; before the generic platform it checked the 65-column legacy `Main` CSV);
 - the Excel file and the Access file (requested explicitly; Access is off by default) are non-empty, and shutdown releases port 5757 (the script stops the one-file app's whole process tree if anything fails).
 
 ### 6. Keep documentation current
@@ -748,7 +748,7 @@ test, and any first-time/manual-update warning.
   back), `checked_sheets` ("font Geist") and `handwriting_plan`.
 - `smoke_release.ps1 -ExpectedVersion 1.2.0`: health ok, `crator-omr` 1.2.0, UI 200, updater packaged, Gemini
   configured (model `gemini-3.1-flash-lite`), required routes present, self-tests passed.
-- `smoke_omr_release.ps1`: `silverzone-olympiad`, 2 rows, 67 columns, both status OK, 50 answers each, contacts
+- `smoke_omr_release.ps1`: `olympiad-50`, 2 rows, 67 columns, both status OK, 50 answers each, contacts
   blank, Excel 7,425 bytes, Access 454,656 bytes.
 - Packaged checked sheets: 48 synthetic students graded through the packaged agent with "Checked sheets (images)":
   48 images, no warnings, the packaged process tree grew from 3 to 11 processes while drawing (the frozen spawn
@@ -785,7 +785,7 @@ test, and any first-time/manual-update warning.
 - `smoke_release.ps1 -ExpectedVersion 1.2.0`: health ok, `crator-omr` 1.2.0,
   UI 200, updater packaged, Gemini configured, required routes present.
 - `smoke_omr_release.ps1` (updated to the generic output contract):
-  `silverzone-olympiad`, 2 rows, 67 columns, both status OK, 50 answers each,
+  `olympiad-50`, 2 rows, 67 columns, both status OK, 50 answers each,
   contacts blank, Excel 7,426 bytes, Access 454,656 bytes, port 5757 released,
   temporary folder removed.
 - Packaged speed (the extracted ZIP's own agent, owner's 1,289 EBSR scans, 27

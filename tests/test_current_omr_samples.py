@@ -101,7 +101,7 @@ def test_contact_progress_parser_accepts_plain_and_rich_wrapped_events():
 
 
 def test_the_command_without_a_template_reads_like_the_app(tmp_path):
-    """main.py without --template uses the app's default (built-in Silverzone)
+    """main.py without --template uses the app's default (built-in olympiad template)
     template: every value the earlier legacy command wrote, barcode codes included."""
     import csv
     import subprocess
