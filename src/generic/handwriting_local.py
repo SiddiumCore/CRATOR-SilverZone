@@ -70,6 +70,11 @@ KNOWN_DOMAINS = (
 
 
 def default_model_dir() -> Path:
+    from src.generic.model_assets import models_root
+    from src.runtime_paths import is_packaged
+
+    if is_packaged():
+        return models_root() / "ppocr"
     override = os.environ.get("CRATOR_HW_MODEL_DIR")
     if override:
         return Path(override)
@@ -87,6 +92,10 @@ def default_model_dir() -> Path:
 def _model_paths(model_dir: Optional[os.PathLike] = None) -> Tuple[Path, Path]:
     folder = Path(model_dir) if model_dir else default_model_dir()
     name = os.environ.get("CRATOR_HW_MODEL", MODEL_NAME)
+    from src.runtime_paths import is_packaged
+
+    if is_packaged():
+        name = MODEL_NAME
     return folder / f"{name}.onnx", folder / f"{name}.dict.txt"
 
 
@@ -97,7 +106,9 @@ def available(model_dir: Optional[os.PathLike] = None) -> bool:
     except Exception:
         return False
     onnx_path, dict_path = _model_paths(model_dir)
-    return onnx_path.is_file() and dict_path.is_file()
+    from src.generic.model_assets import model_present
+
+    return model_present(onnx_path) and dict_path.is_file()
 
 
 # ---------------------------------------------------------------------------
@@ -455,7 +466,12 @@ class LocalTextReader:
         options.inter_op_num_threads = 1
         options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         options.log_severity_level = 3
-        session = ort.InferenceSession(str(onnx_path), options, providers=["CPUExecutionProvider"])
+        from src.generic.model_assets import encrypted_path, load_model_bytes
+
+        source = str(onnx_path)
+        if encrypted_path(onnx_path).is_file():
+            source = load_model_bytes(onnx_path, relative_name="ppocr/" + onnx_path.name)
+        session = ort.InferenceSession(source, options, providers=["CPUExecutionProvider"])
         chars = dict_path.read_text(encoding="utf-8").split("\n")
         if chars and chars[-1] == "":
             chars = chars[:-1]

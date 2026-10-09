@@ -23,6 +23,7 @@ import logging
 from types import SimpleNamespace
 
 from src.licensing import metrics
+from src.runtime_paths import RuntimePaths
 from .usage_events import batch_started, batch_finished, exported, handwriting_counts
 from .api import build_api_router
 from .api_design import build_design_router
@@ -127,13 +128,28 @@ def bounded_labeled_log_lines(
 	return result
 
 
-def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
+def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, integrity_verify=None, integrity_timeout=60) -> FastAPI:
 	startup_started = time.perf_counter()
+	paths = runtime_paths or RuntimePaths()
+	paths.prepare()
+	config = AgentConfig(paths=paths)
+	ensure_directories(config)
+	project_root = paths.resources
+	gemini_config_path = paths.gemini_settings()
 	app = FastAPI(title="CRATOR Local Agent", version=APP_VERSION)
 	from src.build_info import licensing_enforced
 	from agent.licence import build_licence_router, licence_error
 	from src.licensing.client import LicenceError
 
+	from src.build_info import BUILD_ID
+	from src.licensing.integrity import IntegrityCheck, verify_payload
+
+	app.state.runtime_paths = paths
+	app.state.integrity = IntegrityCheck(
+		paths.payload, enabled=paths.packaged and licensing_enforced(),
+		version=APP_VERSION, build=BUILD_ID, verify=integrity_verify or verify_payload, timeout=integrity_timeout,
+	)
+	app.router.add_event_handler("startup", app.state.integrity.start)
 	app.state.licence_manager = None
 	licence_manager_lock = threading.Lock()
 
@@ -143,6 +159,7 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 				from src.licensing.manager import LicenceManager
 
 				app.state.licence_manager = (licence_factory or LicenceManager)()
+				app.state.licence_manager.integrity = app.state.integrity
 				if app.state.licence_manager.enforced:
 					from src.licensing import metrics
 					from src.licensing.usage import UsageRecorder
@@ -197,29 +214,22 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 					metrics.recorder = None
 
 
+	from src.generic.model_assets import ModelFileError
+
+	@app.exception_handler(ModelFileError)
+	async def damaged_model_error(request: Request, exc: ModelFileError):
+		return JSONResponse(status_code=400, content={"detail": str(exc)})
+
 	@app.exception_handler(TemplateLocked)
 	async def protected_template_error(request: Request, exc: TemplateLocked):
 		metrics.fault(exc, protected_template_error)
 		return JSONResponse(status_code=400, content={"detail": str(exc)})
-
-	config = AgentConfig()
-	ensure_directories(config)
-	resource_root_override = os.environ.get("CRATOR_RESOURCE_ROOT", "").strip()
-	if resource_root_override:
-		project_root = Path(resource_root_override).expanduser().resolve()
-	elif getattr(sys, "frozen", False):
-		exe_dir = Path(sys.executable).resolve().parent
-		internal_dir = exe_dir / "CRATOR_Files"
-		project_root = internal_dir if internal_dir.exists() else exe_dir
-	else:
-		project_root = Path(__file__).resolve().parents[1]
 
 	def resource_path(*parts: str) -> Path:
 		return project_root.joinpath(*parts).resolve()
 
 	allowed_origins = set(config.allowed_origins)
 	gemini_credential_target = "CRATOR/GeminiAPIKey"
-	gemini_config_path = resource_path("gemini_config.json")
 
 	def origin_is_allowed(origin: Optional[str]) -> bool:
 		return not origin or origin in allowed_origins
@@ -236,6 +246,19 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 				content={"detail": "Origin is not allowed for this CRATOR agent."},
 			)
 		try:
+			if app.state.integrity.enabled and request.method not in {"GET", "HEAD", "OPTIONS"}:
+				from starlette.concurrency import run_in_threadpool
+
+				path = request.url.path
+				housekeeping = (
+					path == "/session" or path.startswith(("/api/licence", "/api/usage", "/updates", "/gemini/settings"))
+					or path.endswith(("/stop", "/cancel", "/close", "/open"))
+				)
+				if not housekeeping:
+					try:
+						await run_in_threadpool(app.state.integrity.require_ok)
+					except LicenceError as error:
+						return await licence_error(request, error)
 			return await call_next(request)
 		except Exception as exc:
 			metrics.fault(exc, request.scope.get("endpoint") or reject_untrusted_state_changing_origins)
@@ -262,10 +285,9 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 			env_value = os.environ.get(env_name, "").strip()
 			if env_value:
 				return env_value, "environment"
-		# The Mac package intentionally ships a blank JSON seed and manages the key
-		# through Keychain. Windows keeps its established config-file-first rule so
-		# the owner's daily gemini_config.json rotation cannot be shadowed by an old
-		# Credential Manager value.
+		# Mac keeps Keychain-only credentials. Windows looks at the settings file before
+		# Credential Manager, so the owner's daily gemini_config.json rotation cannot be
+		# shadowed by an old Credential Manager value (installed and source alike).
 		if sys.platform == "darwin":
 			try:
 				from macos.platform import read_keychain_secret
@@ -290,6 +312,12 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 				return config_value, "config_file"
 		except (OSError, ValueError, TypeError):
 			pass
+		value = windows_gemini_credential()
+		if value:
+			return value, "windows_credential"
+		return "", "none"
+
+	def windows_gemini_credential() -> str:
 		if os.name == "nt":
 			try:
 				import win32cred
@@ -298,11 +326,10 @@ def create_app(*, licence_factory=None, usage_facts=None) -> FastAPI:
 					gemini_credential_target, win32cred.CRED_TYPE_GENERIC, 0
 				)
 				value = decode_credential_blob(credential.get("CredentialBlob"))
-				if value:
-					return value, "windows_credential"
+				return value
 			except Exception:
 				pass
-		return "", "none"
+		return ""
 
 	def save_gemini_api_key(api_key: str) -> None:
 		if sys.platform == "darwin":
@@ -1114,7 +1141,7 @@ public static class ModernFolderPicker
 
 	def cleanup_old_session_dirs(max_age_seconds: int = 7 * 24 * 60 * 60) -> None:
 		now = time.time()
-		base_dir = AgentConfig.base_work_dir  # type: ignore[attr-defined]
+		base_dir = config.base_work_dir
 		try:
 			for child in base_dir.iterdir():
 				if not child.is_dir():
@@ -1535,7 +1562,7 @@ public static class ModernFolderPicker
 
 	# Serve UI files if they exist (for offline/local use)
 	ui_dir = None
-	if getattr(sys, "frozen", False):
+	if paths.packaged:
 		# When running as EXE, look for ui/ in the package resource root.
 		candidate = project_root / "ui"
 		if candidate.exists() and (candidate / "index.html").exists():
@@ -1588,7 +1615,8 @@ public static class ModernFolderPicker
 
 	@app.get("/health")
 	def health():
-		return {"status": "ok", "appId": APP_ID, "version": APP_VERSION}
+		return {"status": "ok", "appId": APP_ID, "version": APP_VERSION, "build": BUILD_ID,
+		        "integrity": app.state.integrity.state}
 
 	@app.get("/gemini/settings")
 	def get_gemini_settings():
@@ -1769,7 +1797,7 @@ public static class ModernFolderPicker
 
 	@app.post("/session")
 	def create_session():
-		info = session_store.create(AgentConfig.base_work_dir)  # type: ignore[attr-defined]
+		info = session_store.create(config.base_work_dir)
 		return {"sessionId": info.session_id}
 
 	@app.get("/session/{session_id}")
@@ -2074,12 +2102,14 @@ public static class ModernFolderPicker
 
 	def worker_base_command() -> List[str]:
 		"""How to launch a CRATOR worker: packaged runner or source main.py."""
-		if getattr(sys, "frozen", False):
-			if os.environ.get("CRATOR_RUNNER_MODE") == "same-executable":
+		if paths.packaged:
+			if (sys.platform == "darwin" or not licensing_enforced()) and os.environ.get("CRATOR_RUNNER_MODE") == "same-executable":
 				return [str(Path(sys.executable).resolve()), "--crator-worker"]
-			for candidate in (project_root / "CRATORRunner.exe", project_root / "CRATORRunner"):
+			for candidate in (paths.payload / "CRATORRunner.exe", paths.payload / "CRATORRunner",
+			                  project_root / "CRATORRunner.exe", project_root / "CRATORRunner"):
 				if candidate.exists():
 					return [str(candidate)]
+			raise HTTPException(status_code=500, detail="The CRATOR reader is missing. Download CRATOR again.")
 		main_py = resource_path("main.py")
 		if not main_py.exists():
 			raise HTTPException(status_code=500, detail=f"main.py not found at {main_py}")
@@ -2129,6 +2159,10 @@ public static class ModernFolderPicker
 		from agent.licence import require_scan
 
 		require_scan(request, check_demo_balance=bool(templateId and (inputDirPath or inputDirName)))
+		if paths.packaged:
+			from src.generic.model_assets import validate_encrypted_models
+
+			validate_encrypted_models()
 		info = session_store.get(session_id)
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")

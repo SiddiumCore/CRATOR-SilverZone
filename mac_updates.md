@@ -36,6 +36,27 @@ process handling and verification.
   environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` no longer exists
   (CHG-20261007-04).
 
+## CHG-20261009-06 — Phase 6b-1 runtime paths, integrity and encrypted models
+
+- Shared source changes are described by ADR-026 and Release Build's phase-6b-1 status. No Mac spec,
+  launcher, native environment, release payload or installer was built or changed here.
+- Keep the established `~/Library/Application Support/CRATOR/UserData` licence/template data,
+  launcher-owned Application Support work/resource cache, `~/Library/Logs/CRATOR`, existing writable
+  Matplotlib cache and environment → login Keychain Gemini policy. Shared helpers preserve the Mac
+  resource/log/cache overrides; Mac does not migrate/read a Windows Gemini settings file.
+- Real Mac checks: fresh/old user profiles, read-only `.app`, two login users, existing work/templates,
+  Keychain add/replace/remove/locked behavior, null settings `configPath`, and cache creation before
+  config/logging/Matplotlib import. No Windows live config may enter the bundle.
+- When a Mac enforced release is enabled, generate a signed inventory for its actual bundle payload
+  and verify agent/worker roots. The combined `--crator-worker` launcher path currently calls
+  `entry_point_for_args` rather than Windows `main.main`; it must invoke independent self-check
+  before parsing/reading and preserve early `freeze_support()`. Do this with native bundle tests.
+- Check CPU ONNX Runtime sessions from encrypted bytes, identical fixture outputs for all six models,
+  wrong/missing key and corrupt tags before processing, process-local decrypt caches, no plain ONNX
+  files/config seed in the release and notices/dictionary still shipped. Preserve model licences.
+- The native Windows launcher/version-folder updater is a separate phase 6b-2 deliverable; existing
+  Mac assisted updates, Developer-ID/notarization and Keychain survival still require their own gate.
+
 ## CHG-20261009-02 — Phase 3 demo batches, protected templates and marks
 
 - Status: Pending real Mac verification; shared source implemented in the `launch` worktree, uncommitted for review.

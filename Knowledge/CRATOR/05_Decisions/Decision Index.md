@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-03
+last_verified: 2026-10-09
 tags: [crator, map/decisions]
 ---
 
@@ -34,5 +34,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024 — CRATOR's own sheet engine]]
 
 - [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025 ? Licensing and demo]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-026 - Release Build and Tamper Check|ADR-026 — Release build and tamper check]]
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

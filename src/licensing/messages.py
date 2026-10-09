@@ -1,6 +1,8 @@
 """Safe wording shared by local API errors and runner refusals."""
 
 MESSAGES = {
+    "tampered": "This copy of CRATOR has been changed or damaged. Download it again.",
+    "integrity_checking": "CRATOR is still checking this copy. Try starting the batch again in a moment.",
     "terms_required": "Please agree to the current Terms of use and Privacy policy before scanning. Your results stay usable.",
     "statistics_required": "Usage statistics are required during the demo. Contact us for a trial without them.",
     "template_activation": "Activate CRATOR or a demo to save templates.",
@@ -53,6 +55,12 @@ MESSAGES = {
 
 def message(code: str, updates_until: int | None = None) -> str:
     text = MESSAGES.get(code, MESSAGES["server_error"])
+    if code == "tampered":
+        from .config import site_base
+
+        site = site_base()
+        if site:
+            return "This copy of CRATOR has been changed or damaged. Download it again from " + site + "."
     if code == "update_not_covered":
         from .update_entitlement import covered_until_text
 

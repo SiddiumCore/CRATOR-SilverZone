@@ -116,6 +116,11 @@ BLANK_EXTENT = 0.22
 
 
 def default_model_dir() -> Path:
+    from src.generic.model_assets import models_root
+    from src.runtime_paths import is_packaged
+
+    if is_packaged():
+        return models_root()
     override = os.environ.get("CRATOR_ICR_MODEL_DIR")
     if override:
         return Path(override)
@@ -137,7 +142,9 @@ def _model_buffer(path: Path) -> np.ndarray:
     key = str(path)
     data = _MODEL_BYTES.get(key)
     if data is None:
-        data = np.fromfile(str(path), dtype=np.uint8)
+        from src.generic.model_assets import load_model_bytes
+
+        data = np.frombuffer(load_model_bytes(path, relative_name=path.name), dtype=np.uint8)
         _MODEL_BYTES[key] = data  # benign race: at worst two threads read the file once each
     return data
 
@@ -1237,12 +1244,20 @@ class BoxedIcr:
 
     @classmethod
     def load(cls, model_dir: Optional[os.PathLike] = None) -> "BoxedIcr":
-        return cls(model_dir)
+        reader = cls(model_dir)
+        from src.generic.model_assets import encrypted_path
+
+        if any(encrypted_path(reader.model_dir / name).is_file() for name in MODEL_FILES.values()):
+            for name in MODEL_FILES.values():
+                _model_buffer(reader.model_dir / name)
+        return reader
 
     @staticmethod
     def available(model_dir: Optional[os.PathLike] = None) -> bool:
         folder = Path(model_dir) if model_dir else default_model_dir()
-        return all((folder / name).is_file() for name in MODEL_FILES.values())
+        from src.generic.model_assets import model_present
+
+        return all(model_present(folder / name) for name in MODEL_FILES.values())
 
     def _net(self, charset: str):
         net = self._nets.get(charset)

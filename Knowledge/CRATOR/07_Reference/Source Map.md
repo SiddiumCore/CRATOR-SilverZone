@@ -11,6 +11,10 @@ tags: [crator, reference/source]
 | Area | Canonical files |
 | --- | --- |
 | Version/identity | `agent/version.py` |
+| Runtime packaging paths | `src/runtime_paths.py` (PyInstaller/Nuitka detection; payload/resource roots; frozen Windows work/log/cache/settings; copy-once settings migration); `agent/config.py`, `agent/run_server.py` |
+| Release integrity | `licensing/tools/build_integrity.py` (payload-relative final-byte inventory), existing `sign_release.py --manifest`; `src/licensing/integrity.py` (release signature, strict schema, hashes, extra code, background gate); `main.py` (independent runner preflight, exits 29/30); `tests/test_integrity.py` |
+| Encrypted models | `licensing/tools/encrypt_models.py` (staging-only AES-GCM), `tools/write_build_info.py --model-key --output` and source `MODEL_KEY = None`; `src/generic/model_assets.py` (memory cache, authenticated bytes, preflight), ICR/PP-OCR loaders; `tests/test_model_assets.py` |
+| Phase-6b validation | `tests/test_runtime_paths.py`, `tests/conftest.py` (deny live settings access), `tools/licensing/measure_phase6b.py` (synthetic 400 MiB verification and six-model decryption), `tools/check_readability.py` (changed-code readability) |
 | Agent/API/orchestration | `agent/app.py` (run lifecycle, sessions, updater, Gemini settings, `/system/paths`, `terminate_child`/`terminate_tree`), `agent/run_server.py`, `agent/session_store.py`, `agent/jobs.py` (background jobs, process-tree cancel), `agent/registry.py` (run registry) |
 | Generic API routers | `agent/api.py` (templates, calibration, runs, bulk edits, export selected, handwriting, jobs, folder picker), `agent/api_drawer.py`, `agent/api_eval.py` (+ `agent/eval_worker.py`), `agent/api_design.py` (designer + print) |
 | Licence client and gates | `src/licensing/` (config, public keys, envelope, key format, fingerprint, store, clock, client, manager, messages), `agent/licence.py` (`/api/licence`, scan and batch gates), `main.py` (runner exits 23–28); `web/src/components/Licence.tsx`, `api/licence.ts`, `lib/licenceKey.ts`, Guide `14-licence.md` |

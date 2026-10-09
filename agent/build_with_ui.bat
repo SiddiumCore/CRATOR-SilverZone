@@ -89,11 +89,7 @@ if exist "templates" (
     if exist "dist\CRATOR_Files\templates" rmdir /s /q "dist\CRATOR_Files\templates"
     xcopy /E /I /Y "templates" "dist\CRATOR_Files\templates\"
 )
-if exist "gemini_config.json" (
-    copy /Y "gemini_config.json" "dist\CRATOR_Files\gemini_config.json" >nul
-) else if exist "gemini_config.example.json" (
-    copy /Y "gemini_config.example.json" "dist\CRATOR_Files\gemini_config.json" >nul
-)
+rem Gemini settings are created in user data at runtime; never ship a key file.
 
 echo Creating updater release manifest...
 call conda run -n omr python -c "from agent.updater import build_release_manifest; build_release_manifest(r'dist\update-manifest.json')"
@@ -133,4 +129,3 @@ echo   4. Works completely offline - no internet needed!
 echo.
 
 popd
-

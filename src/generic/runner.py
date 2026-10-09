@@ -279,6 +279,10 @@ class SheetProcessor:
         zones = (self.meta or {}).get("zones", [])
         self.code_zones = [zone for zone in zones if zone["kind"] in ("barcode", "qr")]
         self.icr_zones = [zone for zone in zones if zone["kind"] == "icr"] if local_icr else []
+        if self.icr_zones:
+            from src.generic.model_assets import validate_encrypted_models
+
+            validate_encrypted_models(group="icr")
         self.image_zones = [zone for zone in zones if zone["kind"] == "image"]
         # A run with handwriting: leave how each sheet was straightened for the
         # handwriting reader, which then does not straighten it again

@@ -28,6 +28,7 @@ from typing import Any, Callable
 from .version import APP_ID, APP_VERSION
 from .update_policy import LAB_MESSAGE, UpdatePolicy
 from src.licensing.config import site_base
+from src.runtime_paths import is_packaged
 from src.licensing.releases import (
     MAX_MANIFEST_BYTES, MAX_SIGNATURE_BYTES, ReleaseVerificationError, verify_release,
 )
@@ -50,7 +51,7 @@ MANAGED_PATHS = (
     "CRATOR_Files/templates",
     "update-manifest.json",
 )
-SEEDED_PATHS = ("CRATOR_Files/gemini_config.json",)
+SEEDED_PATHS = ()
 EXPECTED_ROOTS = {"CRATOR.exe", "CRATOR_Files", "update-manifest.json"}
 SEMVER = re.compile(r"^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 MAX_ARCHIVE_ENTRIES = 25_000
@@ -133,7 +134,7 @@ class UpdateRejected(UpdateError):
 
 
 def releases_base() -> str:
-    if not getattr(sys, "frozen", False):
+    if not is_packaged():
         return os.environ.get("CRATOR_RELEASES_BASE", RELEASES_BASE).rstrip("/")
     return RELEASES_BASE
 
@@ -146,7 +147,7 @@ def _checked_https_url(value: str) -> str:
         raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
     if parsed.username is not None or parsed.password is not None or parsed.fragment:
         raise UpdateVerificationError(VERIFICATION_MESSAGE)
-    if not getattr(sys, "frozen", False) and os.environ.get("CRATOR_RELEASES_BASE"):
+    if not is_packaged() and os.environ.get("CRATOR_RELEASES_BASE"):
         base = urllib.parse.urlparse(releases_base())
         if parsed.scheme in ("http", "https") and (parsed.scheme, parsed.netloc) == (base.scheme, base.netloc):
             return value
@@ -316,8 +317,6 @@ def validate_manifest(package_root: Path, expected_version: str) -> dict[str, An
     for relative in MANAGED_PATHS:
         if not (package_root / Path(relative)).exists():
             raise UpdateError(f"Release is missing managed path: {relative}")
-    if not (package_root / "CRATOR_Files" / "gemini_config.json").is_file():
-        raise UpdateError("Release is missing the fresh-install Gemini config seed")
     return manifest
 
 
@@ -347,7 +346,7 @@ class UpdateManager:
         registry_reader: Callable[[], bool] | None = None,
     ) -> None:
         self._active_work = active_work
-        self._packaged = bool(getattr(__import__("sys"), "frozen", False)) if packaged is None else packaged
+        self._packaged = is_packaged() if packaged is None else packaged
         self._supported = bool(supported)
         self._platform_name = str(platform_name)
         self._install_mode = str(install_mode)

@@ -9,6 +9,30 @@ tags: [crator, architecture/release, nuitka, updater, licensing]
 # Release build
 
 Phase 6a is a design and a small dependency proof, not an implementation or a release approval.
+**Phase 6b-1 status (9 October 2026):** implemented and verified from source: packaged runtime-path
+seams and Windows user-data work/log/cache/settings migration; no Gemini config seeding/shipping;
+strict signed payload inventories, background agent gating/read-only tamper state and independent
+runner preflight; staged AES-GCM model encryption/key injection and memory-only ICR/PP-OCR loading.
+All six models are tested for identical plain/encrypted inference. No Nuitka build, conda environment
+change, native launcher, version-folder updater or installer was performed. Those remain phase 6b-2.
+See [[Knowledge/CRATOR/05_Decisions/ADR-026 - Release Build and Tamper Check|ADR-026]] for the implemented
+contract: paths are relative to the **active payload root**, with `build` rather than the body's
+installation-relative `buildId`/`payloadRoot` schema; the launcher has no crypto and library templates
+are plain. Health now supplies `build` and `integrity` for the next updater's candidate gate.
+
+Source measurements on this PC: **601 files / 424,456,704 bytes (404.8 MiB)**, first verification
+**570.03 ms**, five warm trials **564.28–669.66 ms**, median **590.46 ms**; independent 4 MiB runner
+self-check **10.60 ms**. The first pass follows inventory creation, so it is cache-populated, not
+a cold-cache claim. Cold storage/Defender/actual Nuitka payloads still need the release gate.
+Seven-trial median AES-GCM decryption (cached ciphertext): alnum **0.386 ms**, class **0.236 ms**,
+digits **0.374 ms**, digits_b **0.383 ms**, letters **0.378 ms**, PP-OCR **6.008 ms**. Median full
+warm read/decrypt: **1.041 / 0.774 / 1.021 / 1.048 / 1.010 / 15.420 ms**, in the same order.
+Reproduce with `tools/licensing/measure_phase6b.py --output <report.json>`; no model keys enter the report.
+Final source gate: `python -m pytest -q --junitxml=agent_work/phase6b-final.xml` — **1,753 collected,
+1,743 passed, 8 skipped, 2 xfailed; no failures/errors** (381.70 s). The 90 new focused tests pass.
+Readability passes for 31 changed code files; `agent/app.py` and `src/generic/icr.py` retain CRLF.
+`web/` passed `npm ci --offline` and `npm run build`; it has no `npm test` script. `docs/` was not updated.
+
 Use **Nuitka Standard 4.2.2**, Python 3.10 x64, MSVC 2022, standalone folder mode and no UPX.
 Use Nuitka's supported **multidist** facility for the agent and runner, with lowercase entry wrappers,
 then deploy their executable copies beside one shared dependency tree. Put that entire tree in an

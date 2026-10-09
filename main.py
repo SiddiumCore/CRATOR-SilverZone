@@ -24,6 +24,42 @@ DEFAULT_TEMPLATE = Path("templates") / "library" / "silverzone-olympiad"
 CONTACT_TEMPLATE = Path("templates") / "main"
 
 
+def runtime_template(relative):
+    from src.runtime_paths import is_packaged, resource_root
+
+    return resource_root() / relative if is_packaged() else relative
+
+
+def runner_preflight(*, paths=None, executable=None, enforced=None, verifier=None):
+    from src.build_info import BUILD_ID, licensing_enforced
+    from src.runtime_paths import RuntimePaths
+
+    paths = paths or RuntimePaths()
+    paths.prepare()
+    enforced = licensing_enforced() if enforced is None else enforced
+    if not paths.packaged or not enforced:
+        return
+    from agent.version import APP_VERSION
+    from src.licensing.integrity import verify_payload, verify_runner
+    from src.licensing.messages import message
+
+    result = (verifier or verify_runner)(
+        paths.payload, executable or sys.executable, version=APP_VERSION, build=BUILD_ID,
+    )
+    if result.ok:
+        result = verify_payload(paths.payload, version=APP_VERSION, build=BUILD_ID)
+    if not result.ok:
+        print("CRATOR: " + message("tampered"), file=sys.stderr)
+        raise SystemExit(29)
+    from src.generic.model_assets import ModelFileError, validate_encrypted_models
+
+    try:
+        validate_encrypted_models()
+    except ModelFileError as error:
+        print("CRATOR: " + str(error), file=sys.stderr)
+        raise SystemExit(30) from None
+
+
 def _logger():
     from src.log import logger
 
@@ -98,6 +134,8 @@ _OPTIONS = [
 def build_argument_parser():
     parser = argparse.ArgumentParser(prog="CRATOR", description="Read scanned answer sheets with a CRATOR template.")
     for flags, settings in _OPTIONS:
+        if settings.get("dest") == "template_path_default":
+            settings = {**settings, "default": str(runtime_template(Path("templates/default")))}
         parser.add_argument(*flags, required=False, **settings)
     return parser
 
@@ -174,7 +212,7 @@ def _run_for_args(args):
             run_handwriting_extraction(
                 input_dir=Path(root),
                 output_dir=Path(args["output_dir"]),
-                template_path=template or DEFAULT_TEMPLATE,
+                template_path=template or runtime_template(DEFAULT_TEMPLATE),
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 local_processes=max(0, min(16, int(args["hw_processes"]))) if args.get("hw_processes") is not None else None,
@@ -189,7 +227,7 @@ def _run_for_args(args):
             run_standalone_contact_extraction(
                 input_dir=Path(root),
                 output_dir=Path(args["output_dir"]),
-                main_template_path=template or CONTACT_TEMPLATE,
+                main_template_path=template or runtime_template(CONTACT_TEMPLATE),
                 default_template_path=Path(args["template_path_default"]),
                 info_threads=normalize_info_threads(args.get("info_threads", 8)),
                 skip_access_export=bool(args.get("skip_access_export")),
@@ -203,7 +241,7 @@ def _run_for_args(args):
             run_generic(
                 Path(root),
                 Path(args["output_dir"]),
-                template or DEFAULT_TEMPLATE,
+                template or runtime_template(DEFAULT_TEMPLATE),
                 num_threads=normalize_num_threads(args.get("num_threads", 4)),
                 resource_config=Path(args["resource_config"]) if args.get("resource_config") else None,
                 export_formats=formats,
@@ -213,12 +251,8 @@ def _run_for_args(args):
             )
 
 
-if __name__ == "__main__":
-    # Must run before anything else so packaged (frozen) worker processes
-    # started by the runner's process pool dispatch correctly.
-    import multiprocessing
-
-    multiprocessing.freeze_support()
+def main():
+    runner_preflight()
     from src.utils.power import keep_full_speed
 
     keep_full_speed()  # a batch the user waits for is not background work (src/utils/power.py)
@@ -228,3 +262,11 @@ if __name__ == "__main__":
 
         sys.exit(self_test("runner", sys.argv[2:]))
     entry_point_for_args(parse_args())
+
+
+if __name__ == "__main__":
+    # Dispatch spawned children before parent preflight or command-line parsing.
+    import multiprocessing
+
+    multiprocessing.freeze_support()
+    main()

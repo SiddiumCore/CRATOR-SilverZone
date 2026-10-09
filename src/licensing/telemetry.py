@@ -6,6 +6,7 @@ import re
 import sys
 import json
 from pathlib import Path
+from src.runtime_paths import resource_root as runtime_resource_root
 
 
 def resource_root() -> Path:
@@ -13,12 +14,7 @@ def resource_root() -> Path:
         # Mac's writable UI/template cache is not the canonical legal/schema
         # source; one-file Windows runners also extract into this bundle root.
         return Path(sys._MEIPASS)
-    if os.environ.get("CRATOR_RESOURCE_ROOT"):
-        return Path(os.environ["CRATOR_RESOURCE_ROOT"])
-    if getattr(sys, "frozen", False):
-        folder = Path(sys.executable).parent
-        return folder / "CRATOR_Files" if (folder / "CRATOR_Files").exists() else folder
-    return Path(__file__).resolve().parents[2]
+    return runtime_resource_root()
 
 
 SCHEMA = json.loads((resource_root() / "licensing/schema/telemetry.v1.json").read_text(encoding="utf-8"))

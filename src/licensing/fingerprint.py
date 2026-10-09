@@ -11,6 +11,8 @@ import sys
 import time
 import uuid
 
+from src.runtime_paths import is_packaged
+
 PARTS = ("uuid", "disk", "guid", "board")
 PLACEHOLDERS = {"to be filled by o.e.m.", "default string", "system serial number", "none", "0", ""}
 
@@ -213,7 +215,7 @@ def parse_diskutil(text: str) -> str:
 
 def fingerprint() -> dict:
     started = time.perf_counter()
-    fake = os.environ.get("CRATOR_FAKE_FINGERPRINT") if not getattr(sys, "frozen", False) else None
+    fake = os.environ.get("CRATOR_FAKE_FINGERPRINT") if not is_packaged() else None
     if fake:
         data = json.loads(fake)
         fp = data.get("fp", data)

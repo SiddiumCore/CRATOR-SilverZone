@@ -12,6 +12,8 @@ from pathlib import Path
 
 import uvicorn
 
+from src.runtime_paths import RuntimePaths, is_packaged, resource_root as runtime_resource_root
+
 try:
 	# When running as a package
 	from .app import create_app  # type: ignore
@@ -44,15 +46,16 @@ def existing_agent_is_running(url: str) -> bool:
 	except (OSError, urllib.error.URLError, json.JSONDecodeError):
 		return False
 
-def setup_environment() -> Path:
+def setup_environment(*, paths=None) -> Path:
 	"""Ensure working directory and logging are configured."""
-	if getattr(sys, "frozen", False):
-		exe_dir = Path(sys.executable).resolve().parent
+	paths = paths or RuntimePaths()
+	paths.prepare()
+	if paths.packaged:
+		exe_dir = paths.payload
 		os.chdir(exe_dir)
 	else:
 		exe_dir = Path(__file__).resolve().parent
-	log_dir_override = os.environ.get("CRATOR_LOG_DIR", "").strip()
-	log_dir = Path(log_dir_override).expanduser().resolve() if log_dir_override else exe_dir
+	log_dir = paths.log_dir
 	log_dir.mkdir(parents=True, exist_ok=True)
 	log_path = log_dir / LOG_FILE_NAME
 
@@ -88,16 +91,7 @@ def main() -> None:
 
 		raise SystemExit(self_test("agent", sys.argv[2:]))
 	exe_dir = setup_environment()
-	resource_override = os.environ.get("CRATOR_RESOURCE_ROOT", "").strip()
-	resource_root = (
-		Path(resource_override).expanduser().resolve()
-		if resource_override
-		else (
-			exe_dir / "CRATOR_Files"
-			if getattr(sys, "frozen", False) and (exe_dir / "CRATOR_Files").exists()
-			else (exe_dir if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1])
-		)
-	)
+	resource_root = runtime_resource_root()
 	logger = logging.getLogger(__name__)
 	url = f"http://{AgentConfig.host}:{AgentConfig.port}"  # type: ignore[attr-defined]
 
@@ -112,7 +106,7 @@ def main() -> None:
 		
 		# Check if UI is available
 		ui_available = False
-		if getattr(sys, "frozen", False):
+		if is_packaged():
 			ui_dir = resource_root / "ui"
 			ui_available = (ui_dir / "index.html").exists()
 		else:
@@ -150,5 +144,4 @@ if __name__ == "__main__":
 
 	multiprocessing.freeze_support()
 	main()
-
 

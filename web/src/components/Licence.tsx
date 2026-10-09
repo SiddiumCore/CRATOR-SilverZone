@@ -22,6 +22,7 @@ const licenceMessage = (error: unknown) => error instanceof ApiError && error.co
 	: "CRATOR could not complete this request. Try again in a minute.";
 
 const REASONS: Record<string, string> = {
+	tampered: "This copy of CRATOR has been changed or damaged. Download it again.",
 	expired: "Connect to the internet and refresh your licence, or load a new licence file.",
 	paused: "This licence is paused. Contact CRATOR support to start scanning again.",
 	revoked: "This licence has been cancelled. Contact CRATOR support or use a different key.",
@@ -387,6 +388,9 @@ export function LicenceBanner() {
 	}
 	else if (licence.state === "readonly") {
 		text = reasonText(licence.reason, licence.updatesUntil) ?? "Open licence settings to start scanning again.";
+		if (licence.reason === "tampered" && licence.siteBase) {
+			action = <a className="btn sm" href={licence.siteBase} target="_blank" rel="noreferrer">Download CRATOR</a>;
+		}
 	}
 	else if (licence.termsRequired) {
 		text = "Please agree to the current Terms before scanning. Your existing results stay usable.";

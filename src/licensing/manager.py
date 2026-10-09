@@ -96,6 +96,7 @@ class LicenceManager:
         self._failures = 0
         self._network_offline = False
         self.usage = None
+        self.integrity = None
         self._usage_started = time.perf_counter()
         self._usage_state = None
         self._usage_start_recorded = False
@@ -224,6 +225,10 @@ class LicenceManager:
             }
             if not self.enforced:
                 return data
+            if self.integrity is not None:
+                data["integrity"] = self.integrity.state
+                if self.integrity.state == "tampered":
+                    return {**data, "state": "readonly", "reason": "tampered", "features": {}}
             if not self._ready.is_set():
                 return {**data, "state": "checking", "reason": "checking", "features": {}}
             try:
@@ -268,6 +273,8 @@ class LicenceManager:
             return data
 
     def can_scan(self) -> tuple[bool, str | None]:
+        if self.integrity is not None:
+            self.integrity.require_ok()
         status = self.status()
         if self.enforced and status.get("termsRequired") and status["state"] in ("demo", "licensed"):
             return False, "terms_required"

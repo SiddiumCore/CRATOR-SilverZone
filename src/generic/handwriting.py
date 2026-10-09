@@ -176,6 +176,9 @@ class LocalZoneReader:
 
     def __init__(self, zones: Sequence[Dict[str, Any]], processes: int) -> None:
         from src.generic.handwriting_local import available
+        from src.generic.model_assets import validate_encrypted_models
+
+        validate_encrypted_models(group="ppocr")
 
         if not available():
             raise HandwritingError(

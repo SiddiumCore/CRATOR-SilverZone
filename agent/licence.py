@@ -9,6 +9,9 @@ from src.licensing.messages import message
 
 
 def require_scan(request: Request, *, check_demo_balance=False) -> None:
+    integrity = getattr(request.app.state, "integrity", None)
+    if integrity is not None:
+        integrity.require_ok()
     manager = getattr(request.app.state, "licence_manager", None)
     if manager is None:
         from src.build_info import licensing_enforced
@@ -46,6 +49,9 @@ async def licence_error(request: Request, error: LicenceError):
 
 
 def require_batch(request: Request, folder=None, *, handwriting=False):
+    integrity = getattr(request.app.state, "integrity", None)
+    if integrity is not None:
+        integrity.require_ok()
     manager = getattr(request.app.state, "licence_manager", None)
     if manager is None:
         require_scan(request)
