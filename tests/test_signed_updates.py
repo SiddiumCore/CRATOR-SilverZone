@@ -355,7 +355,7 @@ def test_manually_installed_paid_build_keeps_valid_lease(tmp_path, monkeypatch, 
         assert value.status()["reason"] == "update_not_covered"
         assert not value.can_scan()[0]
         assert value._store.read_lease() == envelope
-        assert "until 9 October 2026." in message("update_not_covered", end - 1)
+        assert "until 8 October 2026." in message("update_not_covered", end - 1)
         assert "does not include paid updates" in message("update_not_covered", None)
         # A renewed/imported covered lease fixes the build without reinstalling.
         value._accept(lease(updatesUntil=end), imported=True)

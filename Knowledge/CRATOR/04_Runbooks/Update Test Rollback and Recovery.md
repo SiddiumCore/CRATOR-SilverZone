@@ -65,7 +65,7 @@ tested on a clean Mac and the production Keychain credential survives. See
    ```
 
    Add `--mac-arm64 CRATOR-1.3.0-mac-arm64.zip` when ready. Version defaults to `agent/version.py`;
-   minimum version defaults to that installed source version. Choose the date/entitlement deliberately;
+   `--min-version` is required explicitly (normally the first signed-updater version). Choose the date/entitlement deliberately;
    paid coverage is through **23:59:59 UTC of that date**. The tool computes sizes/hashes, signs the
    exact UTF-8 bytes using the encrypted key (passphrase via getpass), and verifies against keys.py.
    TEST kids require `--allow-test-keys` plus source TEST-key loading; never use that option for a release.
@@ -120,7 +120,9 @@ optional surrounding whitespace/newline). `v` is integer 1, never boolean; `kid`
 letters/digits/underscores/hyphens. Versions are strict X.Y.Z without prefixes/leading zeroes,
 at most 32 characters, and minVersion cannot exceed version. Date is a real YYYY-MM-DD.
 Channel is exactly stable; entitlement is exactly free or paid. Notes are a string of at most
-16,384 characters, rendered as escaped plain text. Assets contain exactly platform/name/size/sha256:
+16,384 characters, rendered as escaped plain text. Bidirectional formatting controls, invalid
+Unicode surrogates and control characters other than tab/newline/carriage return are refused.
+Ordinary multilingual text is supported. Assets contain exactly platform/name/size/sha256:
 one or two unique platforms (win-x64/mac-arm64); name must be the versioned name above; size is
 an integer from 1 to 2 GiB; SHA-256 is exactly 64 lower-case hexadecimal characters.
 
@@ -129,7 +131,18 @@ notes or whitespace after signing. Metadata/asset redirects are checked **before
 is contacted; only HTTPS github.com, objects.githubusercontent.com and
 release-assets.githubusercontent.com are allowed. Source-only CRATOR_RELEASES_BASE permits a
 local test feed; frozen builds ignore it and CRATOR_RELEASE_TEST_KEYS. `updates/newest.json` and
-`updates/settings.json` live in the user-data folder. Corrupt newest metadata fails closed.
+`updates/settings.json` live in the user-data folder. Update history retains the exact signed
+manifest and signature in `newest.json` and `newest.backup.json`, plus an in-memory floor.
+Either intact signed copy recovers a deleted, edited, corrupt or replayed other copy automatically,
+without lowering the greatest verified version. Versions typed into these records are not trusted;
+the version comes from the verified manifest. Writes publish the backup first, using atomic replacement.
+Old version-only records migrate on the next eligible signed check. If no authenticated copy survives
+and a remaining record is corrupt, checks fail closed. IT must restore an intact receipt from backup
+or a trusted signed manifest for the highest observed version, rather than deleting all history.
+Erasing/replaying every local copy cannot be detected without an external trusted monotonic store;
+the running application version still prevents an installed-version downgrade in every case.
+Manifest and signature reads have a 20-second budget each. Assets have a 60-second idle/open timeout
+and a 15-minute body-download budget; reads never consume more than the declared size plus one byte.
 There is no wall-clock expiry in v1; replay protection rejects releases older than the newest seen.
 
 ## Plain update messages
@@ -145,7 +158,9 @@ There is no wall-clock expiry in v1; replay protection rejects releases older th
 - Uncovered installed build: "This version of CRATOR needs an updates renewal. Your licence covers versions
   released until {date}. Install a covered version or renew your updates."
 
-Dates are UTC YYYY-MM-DD; a licence without updatesUntil shows "no paid releases".
+Manifest dates are UTC YYYY-MM-DD. User-facing coverage dates use friendly English
+(for example, "8 October 2026") and name the last fully covered UTC release day.
+A licence without updatesUntil says "Your licence does not include paid updates."
 Renewal/minimum-version messages link to SITE_BASE when configured; otherwise there is no link.
 Settings adds "Updates" and "Let IT staff manage updates (turn off update checks)". Release notes
 are opened with "Release notes" in "CRATOR updates"; links say "Visit the website". Saving errors

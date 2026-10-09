@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import http.client
 import json
 import os
 import re
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -54,6 +56,9 @@ SEMVER = re.compile(r"^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 MAX_ARCHIVE_ENTRIES = 25_000
 MAX_EXPANDED_BYTES = 3 * 1024 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 250
+METADATA_TIMEOUT = 20
+DOWNLOAD_TIMEOUT = 60
+DOWNLOAD_DEADLINE = 15 * 60
 TERMINAL_UPDATE_STATES = {"updated", "downloaded", "failed", "rolled_back"}
 
 
@@ -99,6 +104,8 @@ class ReleaseInfo:
     entitlement: str = "free"
     notes: str = ""
     asset_name: str = ""
+    manifest_bytes: bytes = b""
+    signature_bytes: bytes = b""
 
 
 def parse_version(value: str) -> tuple[int, int, int]:
@@ -132,38 +139,139 @@ def releases_base() -> str:
 
 
 def _checked_https_url(value: str) -> str:
-    parsed = urllib.parse.urlparse(value)
-    if parsed.username or parsed.password or parsed.fragment:
+    try:
+        parsed = urllib.parse.urlparse(value)
+        port = parsed.port
+    except ValueError as exc:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
+    if parsed.username is not None or parsed.password is not None or parsed.fragment:
         raise UpdateVerificationError(VERIFICATION_MESSAGE)
     if not getattr(sys, "frozen", False) and os.environ.get("CRATOR_RELEASES_BASE"):
         base = urllib.parse.urlparse(releases_base())
         if parsed.scheme in ("http", "https") and (parsed.scheme, parsed.netloc) == (base.scheme, base.netloc):
             return value
-    if parsed.scheme != "https" or parsed.port not in (None, 443) or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
+    if parsed.scheme != "https" or port not in (None, 443) or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
         raise UpdateVerificationError(VERIFICATION_MESSAGE)
     return value
 
 
 class _SafeReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, deadline: float):
+        super().__init__()
+        self.deadline = deadline
+
     def redirect_request(self, request, fp, code, msg, headers, newurl):
         # Reject before contacting the destination, not after following it.
         _checked_https_url(newurl)
+        remaining = self.deadline - time.monotonic()
+        if remaining <= 0:
+            raise UpdateError("The update download took too long. Try again later.")
+        request.timeout = min(request.timeout, remaining)
         return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+
+class _ResponseDeadline:
+    """Bound header parsing too: socket idle timeouts alone allow endlessly trickled headers."""
+
+    def __init__(self, *args, deadline: float, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.deadline = deadline
+
+    def getresponse(self):
+        expired = threading.Event()
+        connection = self.sock
+
+        def stop_reading():
+            expired.set()
+            try:
+                connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+        timer = threading.Timer(max(0, self.deadline - time.monotonic()), stop_reading)
+        timer.daemon = True
+        timer.start()
+        try:
+            response = super().getresponse()
+            if expired.is_set():
+                response.close()
+                raise UpdateError("The update download took too long. Try again later.")
+            return response
+        except (OSError, http.client.HTTPException) as exc:
+            if expired.is_set():
+                raise UpdateError("The update download took too long. Try again later.") from exc
+            raise
+        finally:
+            timer.cancel()
+
+
+class _ReleaseHTTPConnection(_ResponseDeadline, http.client.HTTPConnection):
+    pass
+
+
+class _ReleaseHTTPSConnection(_ResponseDeadline, http.client.HTTPSConnection):
+    pass
+
+
+class _ReleaseHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, deadline: float):
+        super().__init__()
+        self.deadline = deadline
+
+    def http_open(self, request):
+        return self.do_open(lambda host, **kwargs: _ReleaseHTTPConnection(host, deadline=self.deadline, **kwargs), request)
+
+
+class _ReleaseHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, deadline: float):
+        super().__init__()
+        self.deadline = deadline
+
+    def https_open(self, request):
+        return self.do_open(lambda host, **kwargs: _ReleaseHTTPSConnection(host, deadline=self.deadline, **kwargs), request)
 
 
 def _open_release_url(request, timeout):
     _checked_https_url(request.full_url)
-    return urllib.request.build_opener(_SafeReleaseRedirect()).open(request, timeout=timeout)
+    deadline = time.monotonic() + timeout
+    opener = urllib.request.build_opener(
+        _SafeReleaseRedirect(deadline), _ReleaseHTTPHandler(deadline), _ReleaseHTTPSHandler(deadline),
+    )
+    return opener.open(request, timeout=timeout)
 
 
 def _request_bytes(url: str, limit: int) -> bytes:
     request = urllib.request.Request(_checked_https_url(url), headers={"User-Agent": f"CRATOR/{APP_VERSION}"})
-    with _open_release_url(request, timeout=20) as response:
+    deadline = time.monotonic() + METADATA_TIMEOUT
+    with _open_release_url(request, timeout=METADATA_TIMEOUT) as response:
         _checked_https_url(response.geturl())
-        data = response.read(limit + 1)
+        data = bytearray()
+        while len(data) <= limit:
+            chunk = _read_release_chunk(response, limit + 1 - len(data), deadline, METADATA_TIMEOUT)
+            if not chunk:
+                break
+            data.extend(chunk)
     if not data or len(data) > limit:
         raise UpdateVerificationError(VERIFICATION_MESSAGE)
-    return data
+    return bytes(data)
+
+
+def _read_release_chunk(response, size: int, deadline: float, idle_timeout: float) -> bytes:
+    """One socket read, bounded by both idle time and the whole operation's deadline."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise UpdateError("The update download took too long. Try again later.")
+    # HTTPResponse.read(size) can wait indefinitely when a peer keeps dripping bytes.
+    # read1 performs at most one buffered socket read, allowing deadline checks.
+    stream = getattr(response, "fp", None)
+    raw = getattr(stream, "raw", None)
+    connection = getattr(raw, "_sock", None)
+    if connection is not None:
+        connection.settimeout(min(idle_timeout, remaining))
+    chunk = response.read1(size)
+    if time.monotonic() > deadline:
+        raise UpdateError("The update download took too long. Try again later.")
+    return chunk
 
 
 def discover_latest_release(asset_name: str = ASSET_NAME) -> ReleaseInfo:
@@ -188,6 +296,8 @@ def discover_latest_release(asset_name: str = ASSET_NAME) -> ReleaseInfo:
         entitlement=payload["entitlement"],
         notes=payload["notes"],
         asset_name=asset["name"] if asset else "",
+        manifest_bytes=raw,
+        signature_bytes=signature,
     )
 
 
@@ -202,20 +312,21 @@ def download_verified(
     )
     digest = hashlib.sha256()
     size = 0
+    deadline = time.monotonic() + DOWNLOAD_DEADLINE
     temporary = destination.with_suffix(".part")
     temporary.unlink(missing_ok=True)
     try:
-        with _open_release_url(request, timeout=60) as response, temporary.open("wb") as output:
+        with _open_release_url(request, timeout=DOWNLOAD_TIMEOUT) as response, temporary.open("wb") as output:
             _checked_https_url(response.geturl())
             while True:
-                chunk = response.read(1024 * 1024)
+                chunk = _read_release_chunk(response, min(1024 * 1024, release.asset_size + 1 - size), deadline, DOWNLOAD_TIMEOUT)
                 if not chunk:
                     break
-                output.write(chunk)
-                digest.update(chunk)
                 size += len(chunk)
                 if size > release.asset_size:
                     raise UpdateVerificationError(VERIFICATION_MESSAGE + " Downloaded release is larger than declared.")
+                output.write(chunk)
+                digest.update(chunk)
                 if progress_callback is not None:
                     progress_callback(size, release.asset_size)
         if size != release.asset_size:
@@ -317,6 +428,8 @@ class UpdateManager:
         self._licence_status = licence_status or self._local_licence_status
         self._policy = UpdatePolicy(self._status_path.parent / "settings.json", registry_reader)
         self._seen_path = self._status_path.parent / "newest.json"
+        self._seen_backup = self._status_path.parent / "newest.backup.json"
+        self._newest_record: dict | None = None
         # Long downloads and frequent browser status reads intentionally use
         # different locks so progress polling stays responsive.
         self._operation_lock = threading.Lock()
@@ -415,14 +528,55 @@ class UpdateManager:
         if self._policy.status()["updatesDisabled"]:
             raise UpdateRejected("managed", LAB_MESSAGE)
 
+    def _remember_release(self, release: ReleaseInfo) -> bool:
+        """Keep two authenticated receipts and an in-memory floor; repair one damaged copy."""
+        records = [self._newest_record] if self._newest_record else []
+        for path in (self._seen_path, self._seen_backup):
+            record = read_json(path, limit=2 * MAX_MANIFEST_BYTES)
+            if record is None:
+                continue
+            try:
+                raw = base64.b64decode(record["manifest"], validate=True)
+                signature = record["signature"].encode("ascii")
+                payload = verify_release(raw, signature)
+                records.append({**record, "version": payload["version"]})
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+        if records:
+            newest = max(records, key=lambda item: parse_version(item["version"]))
+        else:
+            # Upgrade the old version-only format, but never let it override signed history.
+            newest = read_json(self._seen_path)
+            if self._seen_path.exists() or self._seen_backup.exists():
+                try:
+                    if not newest or set(newest) != {"version"}:
+                        raise ValueError("No intact update history")
+                    parse_version(newest["version"])
+                except (ValueError, UpdateError, TypeError):
+                    raise UpdateVerificationError(VERIFICATION_MESSAGE) from None
+        if newest and parse_version(release.version) < parse_version(newest["version"]):
+            self._newest_record = newest
+            if "manifest" in newest:
+                atomic_json(self._seen_backup, newest)
+                atomic_json(self._seen_path, newest)
+            return False
+        if release.manifest_bytes:
+            newest = {
+                "version": release.version,
+                "manifest": base64.b64encode(release.manifest_bytes).decode("ascii"),
+                "signature": release.signature_bytes.decode("ascii"),
+            }
+            # Publish the redundant receipt first so a crash cannot lose a newly observed floor.
+            atomic_json(self._seen_backup, newest)
+        else:
+            newest = {"version": release.version}
+        self._newest_record = newest
+        atomic_json(self._seen_path, newest)
+        return True
+
     def _eligibility(self, release: ReleaseInfo) -> tuple[str, str]:
-        seen = read_json(self._seen_path)
-        if self._seen_path.exists() and (not seen or not isinstance(seen.get("version"), str)):
-            raise UpdateVerificationError(VERIFICATION_MESSAGE)
-        if seen and parse_version(release.version) < parse_version(seen["version"]):
+        if not self._remember_release(release):
             return "stale", "This update is older than one CRATOR has already checked. Try again later."
-        if not seen or parse_version(release.version) > parse_version(seen["version"]):
-            atomic_json(self._seen_path, {"version": release.version})
         licence = self._licence_status()
         if release.version in licence.get("blockedVersions", []):
             return "blocked", "This version is paused by CRATOR."

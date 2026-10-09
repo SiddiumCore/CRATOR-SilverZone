@@ -31,9 +31,12 @@ function reasonText(reason: string | null, updatesUntil: number | null) {
 		return "This version of CRATOR needs an updates plan. Your licence does not include paid updates. "
 			+ "Install a covered version or contact CRATOR.";
 	}
-	const date = updatesUntil == null
+	const lastCoveredDay = updatesUntil == null ? null : (Math.floor((updatesUntil + 1) / 86400) - 1) * 86400;
+	const date = lastCoveredDay == null
 		? ""
-		: new Date(updatesUntil * 1000).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+		: new Date(lastCoveredDay * 1000).toLocaleDateString("en-IN", {
+			day: "numeric", month: "long", year: "numeric", timeZone: "UTC",
+		});
 	return REASONS[reason ?? ""]?.replace("{date}", date);
 }
 

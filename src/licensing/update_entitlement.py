@@ -10,7 +10,9 @@ def covered_until_text(updates_until: int | None) -> str | None:
     """The last covered release day as people write it ("8 October 2027"); None without paid updates."""
     if type(updates_until) is not int:
         return None
-    day = datetime.fromtimestamp(updates_until, timezone.utc)
+    # A partial UTC day does not cover that day's release (coverage requires 23:59:59).
+    last_day = ((updates_until + 1) // 86400 - 1) * 86400
+    day = datetime.fromtimestamp(last_day, timezone.utc)
     return f"{day.day} {day:%B %Y}"
 
 
