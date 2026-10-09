@@ -13,6 +13,7 @@ htmlcov/
 /build/*
 !/build/launcher/
 !/build/nuitka/
+!/build/installer/
 /build/nuitka/*
 !/build/nuitka/*.ps1
 !/build/nuitka/*.txt

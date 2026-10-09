@@ -8,11 +8,33 @@ tags: [crator, decision/adr, release, nuitka, integrity]
 
 # ADR-026 — Release build and tamper check
 
-- Status: accepted; phases 6b-3/6b-4 TEST artifacts pass all nine gates including static; production provisioning and installer gates remain pending.
+- Status: accepted; phases 6b-3/6b-4 and phase 6c per-user installer gates verified; per-PC and production provisioning remain pending.
 - Date: 2026-10-09.
 - Related: [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]],
   [[Knowledge/CRATOR/05_Decisions/ADR-006 - Manifest Based Windows Updates|ADR-006]],
   [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]].
+
+## Phase 6c: Windows installer
+
+Use Inno Setup **7.1.0**, explicitly `SetupArchitecture=x64`, per-user by default, with
+`dialog commandline` overrides for per-PC deployment. Administrative installation writes
+HKLM64 `Software\CRATOR\DisableUpdates=1` and removes it on uninstall; IT installs lab updates.
+The permanent production AppId is `{BE8FCB47-765B-460C-8D4E-F44D8B2ED02E}`;
+TEST uses `{F2BE751D-E90F-4E06-8F9B-9B031630D19B}`, CRATOR TEST folders/shortcuts and an isolated policy key.
+Production cannot build with the business-name placeholder or a TEST package.
+
+The installer shares the updater's exclusive lock and journal gate, refuses running copies,
+long roots and downgrades, installs a complete version and durably replaces the pointer.
+The limit is generated from `src/release_paths.py`. Uninstall removes the whole app and notices;
+silent mode preserves data, while interactive deletion needs one default-No answer.
+Terms acceptance stays in the app; Inno notices/About remain intact; signing stays phase 9.
+The builder is optional after the release ZIP. Real TEST acceptance and source JUnit evidence
+are in `dist/installer/REPORT.md`. Per-PC registry/ACL behavior requires the owner-assisted
+runbook and has not been tested with elevation. Earlier pending-installer statements below
+describe prior phases.
+Phase-6c acceptance: all ten automatic gates pass, including the limited lab decision check;
+source suite 2,023 passed / 8 skipped / 2 xfailed; installer tests 19 passed. No TEST profile
+artifacts remain. Elevated writes/removal, publisher identity and signing are still owner tasks.
 
 
 ## Phase 6b-4: notices, fonts and compiled-code checks
