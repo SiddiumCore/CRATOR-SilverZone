@@ -81,6 +81,8 @@ def validate_release(data: dict) -> dict:
         raise ReleaseVerificationError("Invalid release channel or entitlement")
     if not isinstance(data["notes"], str) or len(data["notes"]) > 16 * 1024:
         raise ReleaseVerificationError("Invalid release notes")
+    if re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", data["notes"]):
+        raise ReleaseVerificationError("Unsafe release notes characters")
     assets = data["assets"]
     if not isinstance(assets, list) or not 1 <= len(assets) <= len(PLATFORMS):
         raise ReleaseVerificationError("Invalid release assets")

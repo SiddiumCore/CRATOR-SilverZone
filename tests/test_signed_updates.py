@@ -116,12 +116,44 @@ def test_duplicate_fields_platforms_and_limits(feed, tmp_path):
 
 
 def test_newest_persists_and_rejects_older_signed_metadata(feed, tmp_path):
+    raw, signature = signed(feed.data, raw=json.dumps(feed.data, indent=1).encode() + b"\n")
+    feed.raw_override, feed.signature_override = raw, signature
     assert manager(tmp_path).check()["state"] == "available"
+    receipt = json.loads((tmp_path / "updates/newest.json").read_bytes())
+    assert set(receipt) == {"manifest", "signature"}
+    assert base64.b64decode(receipt["manifest"]) == raw
+    assert receipt["signature"].encode("ascii") == signature
+    assert verify_release(base64.b64decode(receipt["manifest"]), signature)["version"] == VERSION
+    assert not (tmp_path / "updates/newest.backup.json").exists()
+    feed.raw_override = feed.signature_override = None
     feed.data = manifest(version="9.0.0")
     status = manager(tmp_path).check()
     assert status["state"] == "stale"
     assert not status["updateAvailable"]
-    assert json.loads((tmp_path / "updates/newest.json").read_text())["version"] == VERSION
+    assert json.loads((tmp_path / "updates/newest.json").read_bytes()) == receipt
+
+
+def test_newest_receipt_is_written_only_for_newer_release(feed, tmp_path, monkeypatch):
+    from agent import updater
+
+    original = updater.atomic_json
+    writes = []
+
+    def observe_write(path, receipt):
+        writes.append(receipt)
+        original(path, receipt)
+
+    monkeypatch.setattr(updater, "atomic_json", observe_write)
+    value = manager(tmp_path)
+    assert value.check()["state"] == "available"
+    assert value.check()["state"] == "available"
+    feed.data = manifest(version="9.0.0")
+    assert value.check()["state"] == "stale"
+    feed.data = manifest(version="9.2.0")
+    assert value.check()["state"] == "available"
+    assert len(writes) == 2
+    receipt = json.loads(value._seen_path.read_bytes())
+    assert verify_release(base64.b64decode(receipt["manifest"]), receipt["signature"].encode())["version"] == "9.2.0"
 
 
 @pytest.mark.parametrize("condition,state", [
@@ -300,12 +332,18 @@ def test_update_state_uses_user_data_folder(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "updates/settings.json").read_text()) == {"disableUpdates": True}
 
 
-def test_corrupt_newest_is_not_silently_reset(feed, tmp_path):
+def test_corrupt_newest_does_not_block_newer_update(feed, tmp_path, caplog):
     folder = tmp_path / "updates"
     folder.mkdir()
     (folder / "newest.json").write_text("{bad json}")
-    assert manager(tmp_path).check()["state"] == "verification_failed"
-    assert (folder / "newest.json").read_text() == "{bad json}"
+    value = manager(tmp_path, mac=True)
+    assert value.check()["state"] == "available"
+    assert "Ignoring invalid update history" in caplog.text
+    result = value.prepare_and_launch(tmp_path / "app", "127.0.0.1", 18791)
+    assert result["state"] == "downloaded"
+    assert Path(result["downloadPath"]).read_bytes() == feed.content
+    receipt = json.loads((folder / "newest.json").read_bytes())
+    assert verify_release(base64.b64decode(receipt["manifest"]), receipt["signature"].encode())["version"] == VERSION
 
 
 def test_uncovered_build_api_refusal_has_correct_date(tmp_path, monkeypatch):
@@ -355,7 +393,7 @@ def test_manually_installed_paid_build_keeps_valid_lease(tmp_path, monkeypatch, 
         assert value.status()["reason"] == "update_not_covered"
         assert not value.can_scan()[0]
         assert value._store.read_lease() == envelope
-        assert "until 9 October 2026." in message("update_not_covered", end - 1)
+        assert "until 8 October 2026." in message("update_not_covered", end - 1)
         assert "does not include paid updates" in message("update_not_covered", None)
         # A renewed/imported covered lease fixes the build without reinstalling.
         value._accept(lease(updatesUntil=end), imported=True)

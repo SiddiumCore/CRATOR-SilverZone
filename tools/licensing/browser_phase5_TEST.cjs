@@ -44,7 +44,8 @@ const scenes = {
   updated: "Updated successfully",
   failed: "Update could not be installed",
   rolled_back: "The previous working CRATOR version was restored.",
-  renewal_required: "CRATOR 9.1.0 is available with an updates renewal. Your licence includes updates released until 2026-10-08.",
+  renewal_required: "CRATOR 9.1.0 is available with an updates renewal. Your licence includes updates released until 8 October 2026.",
+  plan_missing: "CRATOR 9.1.0 is available with an updates plan. Your licence does not include paid updates.",
   blocked: "This version is paused by CRATOR.",
   verification_failed: "The update could not be verified, so it was not installed.",
   website_required: "Download the new version from the website.",
@@ -114,6 +115,7 @@ const licence = {
       });
       const page = await context.newPage();
       page.on("pageerror", error => pageErrors.push(error.message));
+      let loadId = 0;
       const load = async (state, patch = {}) => {
         updater = {
           appId: "crator", currentVersion: "1.2.0", latestVersion: "9.1.0",
@@ -123,7 +125,7 @@ const licence = {
           assetSize: 1024 * 1024, bytesDownloaded: 512 * 1024, downloadPercent: 50,
           archiveOpened: true, siteUrl: null, ...patch,
         };
-        await page.goto(`http://127.0.0.1:${port}/?agent=18816&scene=${state}#\/settings`);
+        await page.goto(`http://127.0.0.1:${port}/?agent=18816&scene=${state}&case=${++loadId}#\/settings`);
         await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
         await page.locator(".sidebar-footer").getByText("Version 1.2.0", { exact: true }).waitFor();
       };
@@ -135,8 +137,10 @@ const licence = {
       };
       for (const state of Object.keys(scenes)) {
         const before = checksRequested;
-        await load(state, state === "downloaded" ? { platform: "macos", installMode: "assisted" } : {});
-        if (["renewal_required", "website_required"].includes(state)) {
+        const patch = state === "downloaded" ? { platform: "macos", installMode: "assisted" }
+          : state === "plan_missing" ? { state: "renewal_required" } : {};
+        await load(state, patch);
+        if (["renewal_required", "plan_missing", "website_required"].includes(state)) {
           assert.equal(await page.getByRole("link", { name: "Visit the website" }).count(), 0);
         }
         if (state === "managed") {
@@ -153,7 +157,7 @@ const licence = {
           assert.equal(await page.evaluate(() => window.TEST_attack), undefined);
           assert.equal(await dialog.getByText(NOTES, { exact: true }).count(), 1);
           const information = [
-            "available", "renewal_required", "blocked", "verification_failed", "website_required", "stale", "no_asset",
+            "available", "renewal_required", "plan_missing", "blocked", "verification_failed", "website_required", "stale", "no_asset",
           ];
           if (information.includes(state)) {
             assert.equal(await dialog.getByText(scenes[state], { exact: true }).count(), 1);
@@ -185,6 +189,22 @@ const licence = {
       await page.locator(".licence-banner").getByText(/This version of CRATOR needs an updates renewal/).waitFor();
       assert.equal(await page.getByText(/until \{date\}/).count(), 0, "Both licence views must substitute the coverage date");
       await shot("manually_installed_uncovered_paid");
+      checks++;
+      licenceStatus = {
+        ...licence, state: "readonly", reason: "update_not_covered",
+        updatesUntil: Date.UTC(2026, 9, 9, 23, 59, 58) / 1000,
+      };
+      await load("current");
+      const boundaryBanner = page.locator(".licence-banner");
+      await boundaryBanner.getByText(/until 8 October 2026\./).waitFor();
+      assert.equal(await boundaryBanner.getByText(/until 9 October 2026/).count(), 0);
+      await shot("partial_day_coverage");
+      checks++;
+      licenceStatus = { ...licence, updatesUntil: Date.UTC(2026, 9, 9, 23, 59, 59) / 1000 };
+      await load("current");
+      await page.locator(".licence-banner").getByText(/needs an updates renewal/).waitFor({ state: "hidden" });
+      assert.equal(await page.locator(".licence-banner").getByText(/needs an updates renewal/).count(), 0);
+      await shot("covered_renewal_resolved");
       checks++;
       assert.equal(installsRequested, 0, "Restricted or review-only scenes must never request installation");
       await context.close();
