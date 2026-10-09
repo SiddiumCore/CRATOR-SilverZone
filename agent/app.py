@@ -197,6 +197,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	from agent.usage import build_usage_router
 
 	app.include_router(build_usage_router(licence_manager))
+	from agent.notices import build_notices_router
+
+	app.include_router(build_notices_router())
 
 	def close_licence_manager():
 		if app.state.licence_manager is not None:

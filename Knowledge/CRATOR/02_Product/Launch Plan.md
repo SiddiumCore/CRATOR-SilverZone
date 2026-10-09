@@ -38,12 +38,12 @@ Plain words used here:
 | 6 | Free Cloudflare page, own domain? | **Yes:** a free Cloudflare Pages project can use your own domain (up to 100 per project). Cloudflare does not seem to sell `.in` names, so buy the domain elsewhere and point it to Cloudflare (free). We build the site on **Cloudflare Pages**, not Shopify (section 7). | Free, fast, commercial use allowed, and it sits next to the licence server. |
 | 7 | A highly detailed privacy policy, in the app and on the site | One policy text, shown in the app (Settings → Privacy and data, the first-run screen, the Guide) and on the website. Business details are placeholders until the owner fills them. A lawyer should review it before sale. | Required from day one (future.md finding 13). |
 | 8 | Say that data stays offline | Stated on the first-run screen, in the policy, on the website, and proven by the "**See exactly what CRATOR sends**" viewer. | Trust. |
-| 9 | Build with free Nuitka 4; speed and accuracy stay great | **Nuitka 4 folder build** for releases (no one-file, no UPX). Release gate: results **bit-identical** to the source run on the sample sets, and sheets per second **no slower** than today. PyInstaller stays for quick development builds. | Nuitka leaves no Python bytecode to decompile. |
+| 9 | Build with free Nuitka 4; speed and accuracy stay great | **Nuitka 4 folder build** for releases (no one-file, no UPX). Release gate: results **bit-identical** to the source run on the sample sets, and sheets per second **no slower** than today. PyInstaller stays for quick development builds. | Our own code is compiled to machine code and checked at every build. Nuitka does not promise that no Python bytecode exists anywhere in the program. [Nuitka manual](https://nuitka.net/user-documentation/user-manual.html). |
 | 10 | Demo: 10,000 scans or 7 days; when is internet needed? | **10,000 scans or 7 days from activation, whichever comes first.** Internet is needed: (a) to activate; (b) at the **start of every demo batch** (ticket) and its end (seal; the seal can be sent later). Results, review, design and evaluation of sealed batches work offline. Paid licences: once at activation, then once every 30 days (silent). Offline licence files: never. | Server-side counting cannot be reset by reinstalling. |
 | 11 | Small DEMO watermark | A small, faint "CRATOR DEMO" mark in a corner of **checked-sheet images** (batch and on-screen) and on every page of the **evaluation PDFs** (in the shared page footer), and in Excel files' header/footer and document properties (normal export and evaluation results). **CSV, Access files, zone crops and data cells stay clean.** Blank sheets printed from the designer are **not** marked, because students fill them in and CRATOR reads them. The mark never covers bubbles. | Branding and a deterrent without breaking the data or the reading. |
 | 12 | VM policy: 1,000 scans | A demo on a virtual machine gets **1,000 scans** (still 7 days). Paid licences work in VMs normally (each VM takes a seat). | VMs are the classic way to farm endless demos. |
 | 13 | Collect as much data as possible, honestly, never student data | A generous but **allow-listed** daily usage report (section 5). The server **rejects** any field not on the list. Paid users can switch statistics off; the demo cannot. Never: images, values, names, paths, template contents, PC or user names, IP addresses. | Honest by construction, not by promise. |
-| 14 | Admin panel on GitHub Pages connected to Sheets | Admin panel on **Cloudflare, behind Cloudflare Access** (your Google login, free). A **Google Sheet** stays in sync through an Apps Script that pulls a read-only export. | GitHub Pages is public and cannot be protected; Access adds Google login and 2-step verification for free. You still get your Sheet. |
+| 14 | Admin panel on GitHub Pages connected to Sheets | Admin panel on **Cloudflare, behind Cloudflare Access** (your Google login, free). A **Google Sheet** stays in sync through an Apps Script that pulls a read-only export. | Access requires the Google login. **2-Step Verification must be switched on in that Google account and checked at deployment**; Access does not add it by itself. [Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) / [Google setup](https://support.google.com/accounts/answer/185839). You still get your Sheet. |
 | 15 | Unlimited licence key generator, admin only | Keys are random (100 bits) and valid **only if they exist in the server's database**. There is no algorithm a cracker could copy. The admin panel creates any number, one by one or in bulk, with a CSV download. | The power stays with the admin. |
 | 16 | Shopify login? | **Not needed.** | Cloudflare Pages plus the licence server cover everything; Shopify can link to the download page later if you like. |
 | 17 | Offline PCs: hotspot only, or also QR + licence file? | **Both, for paid keys.** First choice: a phone hotspot for 2 minutes. If impossible: CRATOR shows a **QR code**, the phone opens the activation page, and it downloads a **signed licence file** valid for **1 year**, copied with a pen drive. Demos always need internet. | Exam centres are paying customers, not demo users. |
@@ -271,7 +271,7 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 - **The free plan allows 10 ms of CPU per request** (database waits do not count). Every route stays
   bounded: aggregation happens in SQL, large reads are paged, and bulk work (creating many keys) is
   split into requests of 100 that the admin panel repeats with a progress line. The Worker README
-  lists each route's bound ("CPU budget"). If the business outgrows this, the paid plan is $5/month.
+  lists each route's bound ("CPU budget"). If the business outgrows this, the paid plan is USD 5 a month minimum plus usage ([pricing](https://developers.cloudflare.com/workers/platform/pricing/)).
 
 ### 4.2 Admin panel (`https://admin.<domain>`)
 
@@ -337,7 +337,7 @@ never read for statistics (they can contain paths and student data).
 1. **Nuitka 4** standalone folder build of `CRATOR.exe` and `CRATORRunner.exe`, built with the
    licensing `enforce` constant and the real public keys. No one-file, no UPX.
 2. **Leave out** pyzbar (only a fallback; zxing-cpp is the reader) and the OpenCV FFmpeg DLL (no
-   video is read), which also fixes the LGPL problem (future.md finding 2).
+   video is read), which avoids redistributing unused native dependencies. LGPL permits proprietary applications subject to its conditions; exclusion is a scope choice. [GNU LGPL section 4](https://www.gnu.org/licenses/lgpl-3.0.html).
 3. **Encrypted library templates**, **encrypted AI models** (decrypted into memory: the ICR models
    already load from bytes; PP-OCR's onnxruntime session is created from bytes) and the **signed
    integrity list** are produced by the build.
@@ -350,12 +350,20 @@ never read for statistics (they can contain paths and student data).
    bit-identical to the source run on the sample sets; sheets per second not slower than the
    PyInstaller build and the source run; start-up time not slower; a clean-folder run on a user
    account without admin rights.
-5. **Installer:** Inno Setup (per-user or per-PC, Start menu, uninstaller, silent `/VERYSILENT` for
-   labs). Its licence asks commercial users to buy one above USD 5,000 revenue; buy it then.
-6. **Code signing** when the owner buys the certificate (Certum, ~€209 a year). Until then the
+5. **Installer:** Inno Setup (per-user or per-PC, Start menu, uninstaller). It is free for commercial
+   use; the author only requests a purchase from commercial users above USD 5,000 annual revenue.
+   Purchase is optional. [Licence](https://jrsoftware.org/files/is/license.txt) /
+   [author's request](https://jrsoftware.org/isorder.php). Phase 6c silent lab installation:
+   `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, with
+   `PrivilegesRequiredOverridesAllowed=commandline`. UAC/elevation can still require administrator action.
+   [Command-line parameters](https://jrsoftware.org/ishelp/topic_setupcmdline.htm).
+6. **Code signing** when the owner buys the certificate (Certum price and eligibility to be checked at purchase). Until then the
    Download page shows, with screenshots: the browser's "not commonly downloaded" warning → Keep;
    SmartScreen "Windows protected your PC" → More info → Run anyway; and an honest note that
-   Windows 11 Smart App Control can block unsigned apps outright, which signing fixes.
+   Windows 11 Smart App Control can block unsigned apps outright. Signing makes Smart App Control and
+   SmartScreen far more likely to let CRATOR run, but **does not guarantee it**; Smart App Control
+   can still block signed apps. [Microsoft FAQ](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)
+   / [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 7. **Releases** are uploaded to `SiddiumCore/CRATOR-releases` with the signed `release.json`.
 
 ---
@@ -396,7 +404,34 @@ into master only when every gate passes. Nothing is deployed or published withou
 | **6. Tamper check and Nuitka** | Integrity list + check; Nuitka build; encrypted library templates; installer; release checks | The release gates in section 6 |
 | **7. Admin panel, Sheet, website** | Admin UI; Apps Script mirror; Cloudflare Pages site with all pages; server follow-ups from the security review: editing customer details changes only the fields given, and "reset moves" keeps the history (a cut-off date instead of deleting events) | Browser tests on phone and desktop sizes; Lighthouse; no real data anywhere |
 | **8. Go live (with the owner)** | Domain, Cloudflare account, keys generated offline, a pre-deploy check (real public keys and settings, D1 id, no `test-` key ids, numeric settings in range), deploy Worker/D1/Pages, Access, releases repo, first signed release, demo keys for the handpicked schools | A real activation, demo batch, seal and update on a clean Windows PC |
-| **9. Later** | Razorpay checkout and key e-mails (together); code signing; Mac build per `mac_updates`; retrained models shipped as a signed update | — |
+| **9. Later** | Razorpay hosted checkout and key e-mails (together); code signing; Mac build per `mac_updates`; retrained models shipped as a signed update | — |
+
+Phase 8 also requires these checks before issuing real keys:
+
+- Verify the exact D1 `RETURNING` / `changes()` batch steps against a **real D1 database**;
+  local SQLite/workerd tests do not settle the production connection-state assumptions.
+  [D1 SQL](https://developers.cloudflare.com/d1/sql-api/sql-statements/) /
+  [SQLite RETURNING](https://sqlite.org/lang_returning.html) /
+  [changes()](https://sqlite.org/lang_corefunc.html).
+- Inspect the real CRATOR asset's **full GitHub HTTPS download redirect chain** against the updater's
+  allow-list. GitHub's docs do not guarantee an exhaustive redirect-host list.
+  [Release links](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases).
+- Keep every release asset **under 2 GiB** (strictly less).
+  [GitHub limit](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+- D1 free-plan daily limits have been enforced since **1 September 2026**. Exhaustion causes query
+  errors until **00:00 UTC (05:30 IST)**; stored data is unaffected. Watch D1 reads and writes
+  separately from Worker requests/CPU.
+  [D1 enforcement](https://developers.cloudflare.com/changelog/post/2026-09-01-d1-free-tier-limit-enforcement/).
+
+Phase 9 card entry must stay on **Razorpay's hosted checkout**. Cloudflare's terms forbid collecting
+or processing card data on properties using free services. [Cloudflare terms](https://www.cloudflare.com/terms/).
+Budget Razorpay's standard domestic **2% + GST**, with method-specific fees, offers and agreed terms
+checked for the enabled methods; this is not a universal rate. Default domestic settlement is
+**T+2 working days**, subject to the approved account's actual cycle.
+[Pricing](https://razorpay.com/pricing/) / [settlements](https://razorpay.com/docs/payments/settlements/).
+The website review checklist includes About, Contact, **pricing**, Terms, Privacy and Refund/Cancellation;
+explain electronic delivery and follow account-specific requests.
+[Website checklist](https://razorpay.com/docs/payments/dashboard/account-settings/business-website-details/).
 
 ### 8.1 Attack tests the tester must run (all must be refused, nothing deleted)
 

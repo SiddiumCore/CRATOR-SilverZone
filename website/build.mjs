@@ -66,7 +66,7 @@ function shot(name, alt, eager = false) {
 const routes = [
   ['', 'Home'], ['features','Features'], ['how-it-works','How it works'], ['download','Download'],
   ['demo','Request a demo'], ['activate','Activate offline'], ['privacy','Privacy policy'],
-  ['terms','Terms'], ['refund','Refund policy'], ['contact','Contact'], ['about','About'], ['pricing','Pricing'], ['404','Page not found']
+  ['open-source','Open-source licences'], ['terms','Terms'], ['refund','Refund policy'], ['contact','Contact'], ['about','About'], ['pricing','Pricing'], ['404','Page not found']
 ];
 const href = route => route ? `/${route}/` : '/';
 function layout(route, title, body, script = false, description = 'Read OMR sheets on your own PC. Design, scan, review and evaluate with CRATOR.') {
@@ -78,7 +78,7 @@ function layout(route, title, body, script = false, description = 'Read OMR shee
 <body><a class="skip" href="#main">Skip to content</a>${!production ? `<div class="draft">Launch preview · highlighted details await the owner · legal review pending${unfilled.includes('API_BASE') ? ` · Service address: ${ph('API_BASE')}` : ''}</div>` : ''}
 <header class="site-header"><div class="wrap header-row"><a class="brand" href="/" aria-label="CRATOR home"><img src="${assets['logo.webp']}" width="34" height="34" alt="">${escape(config.SITE_NAME)}</a><nav class="nav" aria-label="Main">${nav.map(([r,t]) => `<a ${r === 'demo' ? 'class="button"' : ''} href="${href(r)}" ${r === route ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div></header>
 <main id="main" class="wrap" tabindex="-1">${body}</main>
-<footer class="footer"><div class="wrap footer-row"><div><strong>${escape(config.SITE_NAME)} · OMR on your PC</strong><p>School staff stay in control of the results.</p><p>${ph('BUSINESS_NAME')}</p></div><div><nav class="footer-links" aria-label="Footer">${[['about','About'],['contact','Contact'],['privacy','Privacy'],['terms','Terms'],['refund','Refund policy'],['activate','Activate offline']].map(([r,t])=>`<a href="${href(r)}">${t}</a>`).join('')}</nav><p>No cookies. No trackers. <a href="/privacy/">Read our privacy policy.</a></p></div></div></footer></body></html>`;
+<footer class="footer"><div class="wrap footer-row"><div><strong>${escape(config.SITE_NAME)} · OMR on your PC</strong><p>School staff stay in control of the results.</p><p>${ph('BUSINESS_NAME')}</p></div><div><nav class="footer-links" aria-label="Footer">${[['about','About'],['contact','Contact'],['privacy','Privacy'],['terms','Terms'],['refund','Refund policy'],['open-source','Open-source licences'],['activate','Activate offline']].map(([r,t])=>`<a href="${href(r)}">${t}</a>`).join('')}</nav><p>No cookies. No trackers. <a href="/privacy/">Read our privacy policy.</a></p></div></div></footer></body></html>`;
 }
 const head = (eyebrow, title, lead = '') => `<div class="page-head"><p class="eyebrow">${eyebrow}</p><h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div>`;
 const journey = `<ol class="journey">${[
@@ -111,7 +111,7 @@ const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${p
 bodies.download = `${head('Windows release','Download CRATOR','Install on the PC that will read the sheets.')}
 <div class="prose">${downloadLink}<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span></p><p>Compare the downloaded file’s SHA-256 with the value above before opening it.</p><h2>System requirements</h2><table><thead><tr><th>Item</th><th>Requirement / current scope</th></tr></thead><tbody><tr><td>Platform</td><td>Windows PC, x64 release. Windows is the first planned release; Mac testing is pending.</td></tr><tr><td>Memory and disk</td><td>Minimum memory and free-disk requirements have not yet been verified. Keep space for your scans, results and backups; test the demo on the intended PC before buying.</td></tr><tr><td>Input</td><td>Clear scanned sheet images and a matching template. Test print scale and alignment on a small batch.</td></tr><tr><td>Internet</td><td>Demo: activation and every batch. Paid: activation and renewal within 30 days, or a one-year offline file. Google AI and update downloads also need internet.</td></tr></tbody></table><h2>Updates your licence covers</h2><p>CRATOR never downloads or installs an uncovered paid version by itself; it first explains what the update needs. Covered versions stay available to download. Only a manually installed uncovered version stops reading new sheets and tells you how to return to a covered version. Your licence stays valid.</p><h2>Browser download warning</h2><p>A new unsigned program may be “not commonly downloaded”. Only continue for the CRATOR file you requested from the official download link. Dialog wording varies with browser and Windows version. These are simplified illustrations.</p></div>
 <ol class="windows-steps"><li class="card"><div class="dialog" aria-label="Illustration: browser download warning"><p class="dialog-label">Downloads</p><p>CRATOR installer is not commonly downloaded.</p><span class="dialog-choice">⋯</span></div><p>Open the browser’s Downloads panel and choose the file’s <strong>three-dot menu</strong>.</p></li><li class="card"><div class="dialog" aria-label="Illustration: browser file menu"><p class="dialog-label">CRATOR installer</p><span class="dialog-choice">Keep</span><span class="dialog-choice">Delete</span></div><p>Select <strong>Keep</strong>. Some browsers ask you to expand <strong>Show more</strong>.</p></li><li class="card"><div class="dialog" aria-label="Illustration: keep confirmation"><p class="dialog-label">Keep this file?</p><p>Only keep it if you trust its source.</p><span class="dialog-choice">Keep anyway</span></div><p>If a confirmation appears, check the source and choose <strong>Keep anyway</strong>.</p></li></ol>
-<h2>Windows SmartScreen</h2><ol class="windows-steps"><li class="card"><div class="dialog blue" aria-label="Illustration: SmartScreen warning"><p class="dialog-label">Windows protected your PC</p><p>Microsoft Defender SmartScreen prevented an unrecognised app from starting.</p><span class="dialog-more">More info</span></div><p>On this warning, choose <strong>More info</strong>.</p></li><li class="card"><div class="dialog blue" aria-label="Illustration: expanded SmartScreen"><p class="dialog-label">Windows protected your PC</p><p>App: CRATOR installer<br>Publisher: Unknown publisher</p><span class="dialog-choice">Run anyway</span></div><p>Check the filename matches your download, then choose <strong>Run anyway</strong>.</p></li><li class="card"><div class="dialog" aria-label="Illustration: installer"><p class="dialog-label">CRATOR setup</p><p>Choose where to install CRATOR.</p><span class="dialog-choice">Install</span></div><p>Follow the installer, open CRATOR and enter your demo or paid key.</p></li></ol><section class="section"><div class="notice"><h2>Smart App Control is different</h2><p>Until CRATOR is code-signed, Windows 11 <strong>Smart App Control</strong> may block it with no “Run anyway” option. The fix is on our side: signing and testing the program and its components. Keep your security settings on and contact us for a signed release. Signing does not guarantee that every SmartScreen reputation warning disappears immediately.</p></div></section>`;
+<h2>Windows SmartScreen</h2><ol class="windows-steps"><li class="card"><div class="dialog blue" aria-label="Illustration: SmartScreen warning"><p class="dialog-label">Windows protected your PC</p><p>Microsoft Defender SmartScreen prevented an unrecognised app from starting.</p><span class="dialog-more">More info</span></div><p>On this warning, choose <strong>More info</strong>.</p></li><li class="card"><div class="dialog blue" aria-label="Illustration: expanded SmartScreen"><p class="dialog-label">Windows protected your PC</p><p>App: CRATOR installer<br>Publisher: Unknown publisher</p><span class="dialog-choice">Run anyway</span></div><p>Check the filename matches your download, then choose <strong>Run anyway</strong>.</p></li><li class="card"><div class="dialog" aria-label="Illustration: installer"><p class="dialog-label">CRATOR setup</p><p>Choose where to install CRATOR.</p><span class="dialog-choice">Install</span></div><p>Follow the installer, open CRATOR and enter your demo or paid key.</p></li></ol><section class="section"><div class="notice"><h2>Smart App Control is different</h2><p>Until CRATOR is code-signed, Windows 11 <strong>Smart App Control</strong> may block it with no “Run anyway” option. The fix is on our side: signing and testing the program and its components. Keep your security settings on and contact us for a signed release. Signing makes Smart App Control and SmartScreen far more likely to let CRATOR run, but does not guarantee it. Smart App Control can still block signed apps, and SmartScreen reputation warnings may remain.</p></div></section>`;
 bodies.demo = `${head('A trial for your school','Request a demo','Tell us who to contact. We review requests and send approved demo keys ourselves.')}
 ${demoStatistics}
 <div class="form-shell"><form id="demo-form" autocomplete="off"><div class="form-grid"><div><label for="name">Your name</label><input id="name" name="name" autocomplete="off" maxlength="80" required></div><div><label for="school">School / institution</label><input id="school" name="school" autocomplete="off" maxlength="120" required></div><div><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="off" maxlength="254" required></div><div><label for="phone">Phone</label><input id="phone" name="phone" type="tel" autocomplete="off" maxlength="40" required></div><div class="full"><label for="students">Number of students (optional)</label><input id="students" name="students" type="number" min="0" max="10000000" step="1" inputmode="numeric"></div><div class="full"><label for="message">Message (optional)</label><textarea id="message" name="message" maxlength="1000" aria-describedby="message-hint"></textarea><p id="message-hint" class="hint">Tell us about your sheet layout. Do not include student details or licence keys.</p></div><div class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" name="website" tabindex="-1" autocomplete="off"></div></div><p>We use these details to answer this request. <a href="/privacy/">Read the privacy policy.</a></p><button type="submit">Send demo request</button></form><div class="status" data-status role="status" aria-live="polite" aria-atomic="true"></div><noscript><p>This form needs JavaScript. Use <a href="/contact/">our contact details</a> to request a demo.</p></noscript></div>`;
@@ -129,6 +129,41 @@ for (const [route, filename] of [['privacy','privacy'],['terms','terms'],['refun
   for (const key of ['title','version','effective','review']) if (!metadata[key]) throw new Error(`Missing ${key}: ${filename}`);
   bodies[route] = `${head('Your agreement and information',escape(metadata.title))}<article class="prose"><p class="metadata">Version ${escape(metadata.version)} · Effective ${escape(metadata.effective)}${!production ? ' · Draft: lawyer review pending' : ''}</p>${substitute(markdown.parse(match[2]))}</article>`;
 }
+// Signing is not unconditional approval: primary Microsoft sources read 2026-10-09.
+// https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions
+// https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation
+const noticeRoot = path.join(root, '../legal/third_party');
+const noticeIndex = JSON.parse(await readFile(path.join(noticeRoot, 'index.json'), 'utf8'));
+const noticeSections = [];
+for (const component of noticeIndex.components) {
+  const files = [];
+  for (const filename of component.files) {
+    const source = path.resolve(noticeRoot, component.id, filename);
+    if (!source.startsWith(path.resolve(noticeRoot) + path.sep)) throw new Error('Unsafe notice path');
+    const bytes = await readFile(source);
+    if (/\.(docx|rtf)$/i.test(filename)) {
+      const relative = `open-source/files/${component.id}/${filename}`;
+      const target = path.join(dist, relative);
+      await mkdir(path.dirname(target), {recursive: true});
+      await writeFile(target, bytes);
+      files.push(`<p><a href="/${escape(relative)}" download>Download ${escape(filename)}</a></p>`);
+    } else {
+      let text;
+      try {
+        text = new TextDecoder('utf-8', {fatal: true}).decode(bytes);
+      } catch {
+        text = new TextDecoder('windows-1252').decode(bytes);
+      }
+      files.push(`<details><summary>${escape(filename)}</summary><pre class="notice-text">${escape(text)}</pre></details>`);
+    }
+  }
+  noticeSections.push(`<section id="${escape(component.id)}"><h2>${escape(component.name)} ${escape(component.version)}</h2>
+    <p>${escape(component.licence)}</p>${files.join('\n')}</section>`);
+}
+bodies['open-source'] = `${head('The components we distribute', 'Open-source licences')}
+  <p>These terms apply to the named components. CRATOR's own code has separate terms.</p>
+  <ul>${noticeIndex.components.map(component => `<li><a href="#${escape(component.id)}">${escape(component.name)} ${escape(component.version)}</a></li>`).join('')}</ul>
+  ${noticeSections.join('\n')}`;
 for (const [route, title] of routes) {
   const target = route === '404' ? path.join(dist, '404.html') : path.join(dist, route, 'index.html');
   await mkdir(path.dirname(target), {recursive:true});

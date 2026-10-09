@@ -1,0 +1,3 @@
+# Upstream notice files must survive commits/checkouts byte for byte.
+legal/third_party/** -text
+legal/third_party/index.json text eol=lf

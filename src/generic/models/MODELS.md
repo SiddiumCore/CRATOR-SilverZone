@@ -29,7 +29,7 @@ Total size about 27.6 MB.
 
 * **Provenance:** trained for CRATOR by `src/tools/train_icr.py` (reproducible:
   `python -m src.tools.train_icr --model digits|letters|alnum`). Weights are
-  original to this project and ship under the CRATOR licence.
+  original to this project. Their sale remains subject to the training-term review below.
 * **Architecture ("Slim-PF", 339,410 params, 1.36 MB):** 28x28 gray input
   (white ink on black, MNIST-style) -> conv3x3(24)+BN+ReLU -> maxpool -> conv(24)
   -> conv(48) -> maxpool -> conv(48) -> FC 128 -> dropout -> FC (10 / 26 / 36).
@@ -40,11 +40,11 @@ Total size about 27.6 MB.
 * **Classes:** digits `0-9`; letters `A-Z` (upper case); alnum `0-9A-Z` (in that order).
 * **Training data:**
   * MNIST (LeCun, Cortes & Burges; torchvision S3 mirror
-    `ossci-datasets.s3.amazonaws.com/mnist`; distributed under CC BY-SA 3.0) -
+    `ossci-datasets.s3.amazonaws.com/mnist`) -
     train split, digits and alnum models.
   * EMNIST ByClass (Cohen, Afshar, Tapson & van Schaik 2017, derived from NIST
     SD-19; byte-identical IDX mirror `huggingface.co/datasets/Heliosoph/EMNIST`,
-    CC-BY-4.0) - train split: digits (labels 0-9) and upper case (10-35).
+    terms not confirmed from that mirror) - train split: digits (labels 0-9) and upper case (10-35).
   * Digits 405,035 glyphs (24 epochs), letters 188,958 (30 epochs),
     alnum 593,993 (24 epochs); EMNIST class frequencies mildly re-balanced
     (sampling weight count^-0.65).
@@ -60,8 +60,15 @@ Total size about 27.6 MB.
   q30-95 and template-rect misregistration (+-8 % of a box). The **production** segmenter
   (`icr.extract_glyphs`) then cuts and normalises the cells, so the network is
   trained on exactly what it sees at run time (border remnants, clipped strokes).
-* **Licence of the data:** MNIST CC BY-SA 3.0, EMNIST CC-BY-4.0 (attribution
-  above). The CNN weights are a trained model, not a copy of the data.
+* **Training terms unresolved:** MNIST was created by **Yann LeCun, Corinna Cortes and
+  Christopher J. C. Burges**; [creator page](https://yann.lecun.com/exdb/mnist/) could not be
+  reached on 2026-10-09. EMNIST is by **Gregory Cohen, Saeed Afshar, Jonathan Tapson and
+  André van Schaik** (2017), derived from NIST SD-19;
+  [NIST's creator citation](https://www.nist.gov/itl/products-and-services/emnist-dataset).
+  **Their terms for trained models are unconfirmed. A lawyer must review before sale.**
+  A mirror's licence label does not establish the creators' terms or a trained-weight exemption.
+  Provenance here is from `train_icr.py`, `train_icr_ensemble.py`, `train_icr_styles.py`
+  and the existing model documentation; no `Training data/` or student data was opened.
 
 ### Accuracy
 
@@ -134,8 +141,8 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
   (same "Slim-PF" architecture and production comb renderer/segmenter as
   `icr_digits.onnx`, label smoothing 0.02, 16 epochs x 420k glyphs). Data: the
   EMNIST/MNIST train splits as above, plus 58 % of each epoch drawn equally from
-  (a) digits of 76 handwriting fonts from Google Fonts (SIL Open Font Licence;
-  rendered, distorted and re-stroked with a ballpoint pen at train time, never
+  (a) digits of 76 handwriting fonts listed in `train_icr_ensemble.py::FONT_FAMILIES` (reported as Google Fonts by the
+  script; the exact per-font licence/version manifest and trained-model rights remain unconfirmed; rendered, distorted and re-stroked with a ballpoint pen at train time, never
   shipped) and (b) procedurally drawn stroke digits in the styles the MNIST
   models miss on Indian sheets (open "4", flagged/based "1", barred "7",
   straight-stem "9", flat-topped "3", looped "2"). No real student sheet was
@@ -195,8 +202,17 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
   The dictionary `PP-OCRv6_small_rec.dict.txt` is the `PostProcess.character_dict`
   list of that repository's `inference.yml` (18,708 entries, one per line;
   CTC blank = index 0 and space = last index are added by the loader).
-* **Licence:** Apache-2.0 (model card and PaddleOCR repository). Redistribution
-  allowed with the licence notice; no changes to the weights.
+* **Licence and modifications:** Apache-2.0; the exact upstream text and official model card
+  are in `legal/third_party/pp-ocrv6-small-rec-onnx-b8f84f0b80c529de40b4fbb3544b84fa7233a513/`.
+  The pinned publisher repository lists no upstream NOTICE file (API inventory read 2026-10-09).
+  CRATOR did **not** convert this model to ONNX: the official file was already `inference.onnx`.
+  The local ONNX SHA-256 matches the pinned official LFS SHA-256:
+  `5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634`.
+  [Publisher blob metadata](https://huggingface.co/api/models/PaddlePaddle/PP-OCRv6_small_rec_onnx/revision/b8f84f0b80c529de40b4fbb3544b84fa7233a513?blobs=true).
+  CRATOR renamed it to `PP-OCRv6_small_rec.onnx`, extracted the dictionary from `inference.yml`
+  as described above, and encrypts the file at build time; the weights are unchanged.
+  [Pinned publisher file inventory](https://huggingface.co/api/models/PaddlePaddle/PP-OCRv6_small_rec_onnx/revision/b8f84f0b80c529de40b4fbb3544b84fa7233a513)
+  / [model card](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/raw/b8f84f0b80c529de40b4fbb3544b84fa7233a513/README.md).
 * **Training data:** PaddlePaddle's (see the PP-OCRv6 technical report,
   arXiv:2606.13108). Their benchmark: handwritten English 61.1 % line accuracy vs
   50.9 % for PP-OCRv5_mobile.

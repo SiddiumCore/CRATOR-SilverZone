@@ -1,6 +1,6 @@
 ---
 type: architecture
-status: TEST build complete; all eight artifact gates pass; production blocked
+status: TEST build passed earlier gates; phase 6b-4 rebuild pending; production blocked
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
@@ -37,6 +37,48 @@ Five synthetic cleanup trials (one tiny file for each of the existing ZIP's 1,70
 folders and one abandoned incoming folder) measured a **154.3 ms** median background sweep and a
 **0.223 ms** median thread-start return. The real Windows thread priority was below normal (-1).
 These are cleanup measurements; rebuilt-release startup and artifact gates remain pending.
+
+## Phase 6b-4: notices, fonts and compiled-code checks
+
+Release staging copies `legal/third_party/` into `CRATOR_Files/legal/third_party/` and generates
+`CRATOR_Files/legal/THIRD_PARTY_NOTICES.txt` with component headings and full upstream texts.
+The original upstream bytes, versions, licence names, homepages, hashes, source URLs and shipped paths
+are recorded in `index.json`. Both forms enter the signed integrity inventory like other payload files.
+The app serves these read-only on demand; the website generates its Open-source licences page from
+this same committed bundle. A notice refresh is explicit and reviewed, never automatic in the builder.
+
+Before signing, `tools/notices/build_notices.py` maps every payload file using the compilation report,
+pip RECORD/top_level metadata, conda file lists, and the delivered frontend chunk/font provenance.
+Unknown origins, missing committed/delivered notice folders, version/build drift, changed upstream
+notice bytes or missing notice files fail the build. Future builds use Rollup module lists and hashes;
+the historical 2.0.1 UI has a separate exact-hash inventory. Only production npm dependencies are
+listed, plus Vite's actually delivered preload/polyfill helpers (not its development dependency tree).
+
+All `reportlab/fonts/*` package data are excluded. Source inspection found PDF-only `renderPDF`,
+vector QR/barcodes, built-in PDF fonts and PC font fallback in `src/design/fonts.py::_FONT_DIRS`;
+no CRATOR `renderPM`/`drawToPIL`/raster barcode path needs ReportLab's font files. The fresh-process
+source test hides that folder and checks report, student-report, design-print and graphics PDFs.
+The font gate permits only Matplotlib `mpl-data/fonts`, exact Geist/Geist Mono UI paths whose bytes
+match the locked npm fonts, and an empty explicit ReportLab keep-list. It rejects training fonts.
+
+The compiled-code gate reads the real Nuitka report's **`module/@kind`** attribute. Every reported
+`agent`, `src`, `main` and `__main__` module must be a `CompiledPythonModule`, `CompiledPythonPackage`,
+`CompiledPythonNamespacePackage` or `PythonMainModule`; all four roots must be present and the
+report must be complete. Own `.py`/`.pyc` files anywhere in the payload fail the build.
+**Our own code is compiled to machine code and checked at every build; Nuitka does not promise
+that no Python bytecode exists anywhere in the program.**
+Source: https://nuitka.net/user-documentation/user-manual.html (read 2026-10-09).
+
+Read-only inspection of the existing 2.0.1 ZIP/report: **123 own modules pass**; no own source/bytecode
+files are present; all **1,701 files map**. That old ZIP has no new notice bundle and contains the
+**25 ReportLab font files** rejected by the new gate. Its 32 ReportLab font-folder assets will be
+excluded at the next build. No Nuitka release build or release gate rerun was performed in this phase.
+See [[Knowledge/CRATOR/04_Runbooks/Phase 6b-4 Notice Review|Phase 6b-4 Notice Review]] for evidence and tests.
+
+Phase 6c installer requirement: install the payload including both notice forms; the uninstaller
+must remove every installed payload version and its notices, leaving **no copy of the notices behind**.
+Do not create a second notice copy outside the payload. Installer/uninstaller delivery needs the
+phase 6c test before publication.
 
 **Phase 6b-2b (9 October 2026):** release tooling now lives in `build/nuitka/` and
 `tools/nuitka/`. The permanent `crator_build` environment locks conda-forge Python

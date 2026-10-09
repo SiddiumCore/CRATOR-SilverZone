@@ -4,7 +4,7 @@ import { useRoute } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, Dialog, Panel } from "../ui";
 
-export type LegalName = "privacy" | "terms" | "refund" | "contact";
+export type LegalName = "privacy" | "terms" | "refund" | "contact" | "open-source";
 export const openLegal = (name: LegalName) => window.dispatchEvent(new CustomEvent("crator-legal", { detail: name }));
 
 export function PrivacySettings() {
@@ -20,7 +20,9 @@ export function PrivacySettings() {
   useEffect(() => {
     if (route.query.get("section") === "privacy") section.current?.scrollIntoView();
   }, [route, licence?.enforced]);
-  if (!licence?.enforced) return null;
+  if (!licence?.enforced) return <Panel title="Legal information">
+    <Button variant="ghost" onClick={() => openLegal("open-source")}>Open-source licences</Button>
+  </Panel>;
   const change = async (enabled: boolean) => {
     setBusy(true);
     try {
@@ -69,6 +71,7 @@ export function PrivacySettings() {
           <Button variant="ghost" onClick={() => openLegal("privacy")}>Privacy policy</Button>
           <Button variant="ghost" onClick={() => openLegal("terms")}>Terms of use</Button>
           <Button variant="ghost" onClick={() => openLegal("refund")}>Refund policy</Button>
+          <Button variant="ghost" onClick={() => openLegal("open-source")}>Open-source licences</Button>
         </div>
       </div>
     </Panel>

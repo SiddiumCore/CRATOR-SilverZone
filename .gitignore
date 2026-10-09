@@ -58,3 +58,6 @@ licensing/worker/secret-names.production.json
 
 # Built launcher (build/launcher/build_launcher.ps1 output)
 /CRATOR.exe
+
+# Local offline test evidence and notice discovery scratch files
+/.test-runtime/
