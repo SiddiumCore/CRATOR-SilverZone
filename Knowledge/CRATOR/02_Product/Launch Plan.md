@@ -350,12 +350,16 @@ never read for statistics (they can contain paths and student data).
    bit-identical to the source run on the sample sets; sheets per second not slower than the
    PyInstaller build and the source run; start-up time not slower; a clean-folder run on a user
    account without admin rights.
-5. **Installer:** Inno Setup (per-user or per-PC, Start menu, uninstaller). It is free for commercial
-   use; the author only requests a purchase from commercial users above USD 5,000 annual revenue.
-   Purchase is optional. [Licence](https://jrsoftware.org/files/is/license.txt) /
-   [author's request](https://jrsoftware.org/isorder.php). Phase 6c silent lab installation:
+5. **Installer:** **Inno Setup 7.1.0** (per-user or per-PC, Start menu, uninstaller), chosen as the current
+   release and backward compatible with Inno 6 scripts. Set `SetupArchitecture=x64`: version 7 builds
+   32-bit installers by default. It is free for commercial use; purchase is optional. Redistributed
+   Inno binaries retain the copyright notices and web addresses (including About).
+   [Licence](https://jrsoftware.org/files/is/license.txt) /
+   [64-bit setup](https://jrsoftware.org/ishelp/topic_setup_setuparchitecture.htm). Phase 6c silent lab installation:
    `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS`, with
-   `PrivilegesRequiredOverridesAllowed=commandline`. UAC/elevation can still require administrator action.
+   `PrivilegesRequiredOverridesAllowed=dialog commandline`. Per-user is the default; administrative mode
+   writes HKLM 64-bit `Software\CRATOR\DisableUpdates=1`, removed on uninstall. UAC/elevation can still
+   require administrator action. Automated TEST gates never request elevation and use a separate identity.
    [Command-line parameters](https://jrsoftware.org/ishelp/topic_setupcmdline.htm).
 6. **Code signing** when the owner buys the certificate (Certum price and eligibility to be checked at purchase). Until then the
    Download page shows, with screenshots: the browser's "not commonly downloaded" warning → Keep;

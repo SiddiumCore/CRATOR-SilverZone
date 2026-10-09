@@ -6,7 +6,7 @@ param(
     [int]$ExpectedSheets = 2,
     [int]$ExpectedAnswerFields = 50,
     [int]$ExpectedColumns = 67,
-    [string]$TemplateId = 'silverzone-olympiad',
+    [string]$TemplateId = 'olympiad-50',
     [switch]$RequireAccess,
     [int]$Port = 18796,
     [Parameter(Mandatory)][string]$EvidenceDirectory

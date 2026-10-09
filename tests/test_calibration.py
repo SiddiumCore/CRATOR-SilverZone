@@ -27,7 +27,7 @@ def _library(tmp_path: Path) -> TemplateLibrary:
 
 
 def test_apply_calibration_moves_fields_zones_and_legacy_blocks(tmp_path):
-    document = _library(tmp_path).load("silverzone-olympiad")
+    document = _library(tmp_path).load("olympiad-50")
     moved = apply_calibration(document, {"dx": 5, "dy": -3, "lowConfidenceMargin": 12})
     first, shifted = document["crator"]["fields"][0], moved["crator"]["fields"][0]
     assert shifted["origin"] == [first["origin"][0] + 5, first["origin"][1] - 3]
@@ -44,8 +44,8 @@ def test_apply_calibration_moves_fields_zones_and_legacy_blocks(tmp_path):
 
 def test_auto_calibrate_recovers_a_known_shift(tmp_path):
     library = _library(tmp_path)
-    document = library.load("silverzone-olympiad")
-    folder = library.folder("silverzone-olympiad")
+    document = library.load("olympiad-50")
+    folder = library.folder("olympiad-50")
     sheets = sorted(_inputs(tmp_path).iterdir())
     config = ROOT / "templates" / "config.json"
     aligned = auto_calibrate(document, sheets, asset_dir=folder, resource_config=config)
@@ -59,17 +59,19 @@ def test_auto_calibrate_recovers_a_known_shift(tmp_path):
 
 def test_calibration_api_saves_a_copy_of_builtins(client, tmp_path):
     folder = _inputs(tmp_path)
-    auto = client.post("/api/templates/calibrate/auto", json={"templateId": "silverzone-olympiad", "inputDir": str(folder), "calibration": {"dx": 7, "dy": 0}}, headers=ORIGIN)
+    auto = client.post("/api/templates/calibrate/auto", json={"templateId": "olympiad-50",
+        "inputDir": str(folder), "calibration": {"dx": 7, "dy": 0}}, headers=ORIGIN)
     assert auto.status_code == 200, auto.text
     assert -11 <= auto.json()["dx"] <= -3
-    tested = client.post("/api/templates/test", json={"templateId": "silverzone-olympiad", "inputDir": str(folder), "count": 2, "calibration": {"dx": 2, "dy": 1}}, headers=ORIGIN)
+    tested = client.post("/api/templates/test", json={"templateId": "olympiad-50", "inputDir": str(folder),
+        "count": 2, "calibration": {"dx": 2, "dy": 1}}, headers=ORIGIN)
     assert tested.status_code == 200 and tested.json()["sheets"][0]["values"]["F001"] == "C"
-    saved = client.post("/api/templates/silverzone-olympiad/calibrate", json={"dx": 2, "dy": 1, "lowConfidenceMargin": 10}, headers=ORIGIN)
+    saved = client.post("/api/templates/olympiad-50/calibrate", json={"dx": 2, "dy": 1, "lowConfidenceMargin": 10}, headers=ORIGIN)
     assert saved.status_code == 200, saved.text
     payload = saved.json()
     assert payload["copied"] is True and payload["template"]["builtin"] is False
     copy = client.get(f"/api/templates/{payload['template']['id']}").json()["document"]
-    original = client.get("/api/templates/silverzone-olympiad").json()["document"]
+    original = client.get("/api/templates/olympiad-50").json()["document"]
     assert copy["crator"]["fields"][0]["origin"][0] == original["crator"]["fields"][0]["origin"][0] + 2
     assert copy["crator"]["review"]["lowConfidenceMargin"] == 10
     # Saving again on the user copy updates it in place.

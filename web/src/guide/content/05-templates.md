@@ -86,7 +86,7 @@ Built-in templates are listed first, then your own, each group sorted by name. T
 ## Built-in templates and your templates {#templates-builtin}
 <!-- keywords: built-in, read-only, starter, preset, my templates, own templates, copy -->
 
-CRATOR comes with ready-made built-in templates. They currently are: **JEE pattern**, **Quick test - 50 questions**, **Standard exam - 100 questions** and **Survey - 20 statements** (designer starters you can print and use), and **Silverzone Olympiad** (drawn from a scan of an existing sheet).
+CRATOR comes with ready-made built-in templates. They currently are: **JEE pattern**, **Quick test - 50 questions**, **Standard exam - 100 questions** and **Survey - 20 statements** (designer starters you can print and use), and **Olympiad, 50 questions** (drawn from a scan of an existing sheet).
 
 Built-in templates are read-only, so an update of CRATOR can never break a sheet you rely on, and you can never break a built-in by accident. To change one, use **Copy and edit** in its menu: CRATOR makes your own copy and opens it. Calibrating a built-in also saves your own copy, named for example "Quick test - 50 questions (calibrated)".
 

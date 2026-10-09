@@ -295,8 +295,8 @@
   },
   "crator": {
     "schema": 2,
-    "name": "Silverzone Olympiad",
-    "description": "Silverzone olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, three Code 39 barcodes and the handwritten contact band.",
+    "name": "Olympiad, 50 questions",
+    "description": "Olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, three Code 39 barcodes and a handwritten contact band.",
     "source": "drawer",
     "validation": "legacy",
     "processing": {
@@ -772,7 +772,7 @@
     "review": {
       "lowConfidenceMargin": 8.0
     },
-    "id": "silverzone-olympiad"
+    "id": "olympiad-50"
   },
   "customLabels": {},
   "outputColumns": [

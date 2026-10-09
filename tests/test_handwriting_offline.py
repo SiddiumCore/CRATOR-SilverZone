@@ -1,6 +1,6 @@
 """Offline handwriting zones (engine "local"): template model, handwriting process, full run.
 
-The Silverzone sheets' four contact boxes are drawn as four offline zones (one
+The olympiad sheets' four contact boxes are drawn as four offline zones (one
 value per box, with a text kind each), exactly as a template author would in
 the drawer, then read by the same code paths the batch run uses.
 """
@@ -19,7 +19,7 @@ from src.generic.fields import TemplateModelError, compile_template, local_text_
 from tests.test_generic_api import ORIGIN, ROOT, _inputs, _wait_done
 from tests.test_icr_real_sheet import CONTACT, TRUTH
 
-BUILTIN = ROOT / "templates" / "library" / "silverzone-olympiad"
+BUILTIN = ROOT / "templates" / "library" / "olympiad-50"
 COLUMNS = {"name": "Parent_Name", "mobile": "Mobile_No", "email": "Email", "whatsapp": "Whatsapp_Username"}
 
 hw = pytest.importorskip("src.generic.handwriting_local")
@@ -30,7 +30,7 @@ def _offline_document() -> dict:
     document = json.loads((BUILTIN / "template.json").read_text(encoding="utf-8"))
     meta = document["crator"]
     meta.pop("builtin", None)
-    meta["name"] = "Silverzone offline"
+    meta["name"] = "Olympiad offline"
     zones = [zone for zone in meta["zones"] if zone["kind"] != "handwriting"]
     for key, (rect, charset) in CONTACT.items():
         zones.append({"id": f"hw_{key}", "kind": "handwriting", "name": COLUMNS[key], "rect": list(rect), "engine": "local", "charset": charset})
@@ -143,7 +143,7 @@ def client(tmp_path, monkeypatch):
 
 
 def _save_offline_template(client) -> str:
-    duplicated = client.post("/api/templates/silverzone-olympiad/duplicate", json={"name": "Offline contact"}, headers=ORIGIN)
+    duplicated = client.post("/api/templates/olympiad-50/duplicate", json={"name": "Offline contact"}, headers=ORIGIN)
     assert duplicated.status_code == 200, duplicated.text
     template_id = duplicated.json()["template"]["id"]
     document = client.get(f"/api/templates/{template_id}").json()["document"]

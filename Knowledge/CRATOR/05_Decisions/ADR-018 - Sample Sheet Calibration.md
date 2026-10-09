@@ -47,7 +47,7 @@ on every sheet even though the template is correct.
 
 ## Validation
 
-- Silverzone built-in shifted by (0,0), (6,−4), (−9,7), (3,3), (−12,0), (5,0),
+- Olympiad built-in shifted by (0,0), (6,−4), (−9,7), (3,3), (−12,0), (5,0),
   (0,8): every case converges to the same point within 3 px of the original
   (0.6–1 s for five sheets); the unshifted template is reported aligned.
 - Reading all 60 sample sheets at the calibrated position: 0 changed cells,

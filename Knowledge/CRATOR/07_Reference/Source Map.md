@@ -29,7 +29,7 @@ tags: [crator, reference/source]
 | Sheet designer | `src/design/` (model, layout, render, compile, presets, `build_presets`, `print_jobs`, `fonts` (non-Latin fallback), `symbols`) |
 | Evaluation | `src/scoring/` (config, engine, keys (import, `stated`), pipeline (output folder, temp clean-up), excel_results, `report_pdf`) |
 | Sheet engine (CRATOR's own, ADR-024) | `src/engine/` (`settings.py`, `labels.py`, `sheet.py` `SheetTemplate`, `steps.py` straightening steps, `marks.py` bubble reading, `imaging.py`), `src/log.py`, `src/events.py`, `src/generic/crop_check.py` |
-| Silverzone contact path | `barcode_utils.py`, `src/contact_info.py`, `src/standalone_contact.py`, `src/contact_merge.py` |
+| Olympiad contact path | `barcode_utils.py`, `src/contact_info.py`, `src/standalone_contact.py`, `src/contact_merge.py` |
 | Access/JPG/file match | `src/tools/access_export.py`, `src/tools/jpg_compressor.py`, `src/tools/file_match.py` |
 | Platform/IO helpers | `src/utils/cv_unicode.py` (unicode-safe imread/imwrite), `src/utils/pdfium_lock.py`, `src/utils/macos_metadata.py` |
 | Templates | `templates/library/<id>/` (built-ins), `templates/main/` (legacy) |

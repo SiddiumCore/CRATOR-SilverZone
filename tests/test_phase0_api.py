@@ -82,7 +82,7 @@ def _path(tmp_path, template_id):
 
 def test_locked_library_test_calibration_designer_and_drawer(client, tmp_path, monkeypatch):
     documents.register_codec(XorCodec())
-    first = _post(client, "/api/templates/silverzone-olympiad/duplicate", json={"name": "Protected exam"})["template"]
+    first = _post(client, "/api/templates/olympiad-50/duplicate", json={"name": "Protected exam"})["template"]
     ident = first["id"]
     assert _path(tmp_path, ident).name == documents.LOCKED_NAME
     assert ident in [item["id"] for item in client.get("/api/templates").json()["templates"]]
@@ -114,7 +114,7 @@ def test_locked_library_test_calibration_designer_and_drawer(client, tmp_path, m
         assert client.get(f"/api/templates/{ident}/asset/{name}").status_code == 404
     inputs = _inputs(tmp_path)
     tested = _post(client, "/api/templates/test", json={"templateId": ident, "inputDir": str(inputs), "count": 2})
-    plain = _post(client, "/api/templates/test", json={"templateId": "silverzone-olympiad", "inputDir": str(inputs), "count": 2})
+    plain = _post(client, "/api/templates/test", json={"templateId": "olympiad-50", "inputDir": str(inputs), "count": 2})
     assert [s["values"] for s in tested["sheets"]] == [s["values"] for s in plain["sheets"]]
     auto = _post(client, "/api/templates/calibrate/auto", json={"templateId": ident, "inputDir": str(inputs)})
     assert auto["aligned"] and (auto["dx"], auto["dy"]) == (0, 0)
@@ -140,7 +140,7 @@ def test_locked_library_test_calibration_designer_and_drawer(client, tmp_path, m
 
 def test_protected_api_actions_without_codec_return_friendly_refusal(client, tmp_path):
     documents.register_codec(XorCodec())
-    ident = _post(client, "/api/templates/silverzone-olympiad/duplicate", json={"name": "Unavailable protection"})["template"]["id"]
+    ident = _post(client, "/api/templates/olympiad-50/duplicate", json={"name": "Unavailable protection"})["template"]["id"]
     documents.register_codec(None)
     requests = [
         ("get", f"/api/templates/{ident}", {}),
@@ -160,7 +160,7 @@ def test_protected_api_actions_without_codec_return_friendly_refusal(client, tmp
 def test_locked_api_run_spawn_evaluate_hash_and_edit_layers(client, tmp_path, monkeypatch, processes):
     monkeypatch.setenv("CRATOR_RUNNER_PROCESSES", str(processes))
     inputs = _inputs(tmp_path)
-    template = _post(client, "/api/templates/silverzone-olympiad/duplicate", json={"name": "Compare"})["template"]["id"]
+    template = _post(client, "/api/templates/olympiad-50/duplicate", json={"name": "Compare"})["template"]["id"]
     plain, locked = tmp_path / "plain/run", tmp_path / "locked/run"
     before = _run(client, inputs, plain, template)
     document = documents.read_template(_path(tmp_path, template))
@@ -252,7 +252,7 @@ def test_handwriting_only_rerun_reads_locked_snapshot_and_keeps_hashes(client, t
     inputs = _inputs(tmp_path)
     output = tmp_path / "run"
     documents.register_codec(XorCodec())
-    template = _post(client, "/api/templates/silverzone-olympiad/duplicate", json={"name": "Handwriting"})["template"]["id"]
+    template = _post(client, "/api/templates/olympiad-50/duplicate", json={"name": "Handwriting"})["template"]["id"]
     document = client.get(f"/api/templates/{template}").json()["document"]
     # One real offline box from the repository's demo sheet; no AI request.
     from tests.test_icr_real_sheet import CONTACT

@@ -2184,7 +2184,7 @@ public static class ModernFolderPicker
 				detail="To read handwriting for sheets that were already processed, open the run in Results and choose Read handwriting.",
 			)
 
-		template_id = (templateId or "silverzone-olympiad").strip()
+		template_id = (templateId or "olympiad-50").strip()
 		try:
 			template_path = template_library.template_path(template_id)
 			template_library.validate_with_engine(template_id)

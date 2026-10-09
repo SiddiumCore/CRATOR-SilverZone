@@ -11,8 +11,8 @@ from src.generic.fields import compile_template, normalize_zone, quiet_columns
 from src.generic.review import test_template_on_sheets as run_test, view_extent
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILTIN = ROOT / "templates" / "library" / "silverzone-olympiad"
-# The Silverzone 'Date of examination' comb lies below the bottom markers (page height 1760).
+BUILTIN = ROOT / "templates" / "library" / "olympiad-50"
+# The olympiad sheet's 'Date of examination' comb lies below the bottom markers (page height 1760).
 DATE_ZONE = {"id": "z_date", "kind": "icr", "name": "Exam date", "rect": [713, 1845, 301, 36], "boxes": 8, "charset": "digits"}
 
 

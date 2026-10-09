@@ -9,7 +9,9 @@ import zipfile
 
 import pytest
 
-from tools.notices.build_notices import Mapper, Payload, check_complete, refresh, upstream_files, write_json
+from tools.notices.build_notices import (
+    Mapper, Payload, check_complete, compact_bundle, notice_file, readable_bundle, refresh, upstream_files, write_json,
+)
 from tools.notices.gates import check_compiled, check_fonts
 
 
@@ -59,6 +61,58 @@ def test_mapper_known_file_and_notice_pass(mapped):
         (folder / name).write_text("Exact upstream " + name)
     files = upstream_files(mapper, {"id": mapper.nuitka, "kind": "pip", "name": "Nuitka"})
     assert {path.name for path in files.values()} == {"LICENSE.txt", "LICENSE-RUNTIME.txt", "NOTICE.txt"}
+
+
+def test_compact_notices_preserve_upstream_names_bytes_and_fail_on_damage(mapped):
+    mapper, notices, payload = mapped
+    destination = payload / "CRATOR_Files/legal/third_party"
+    prefix = "versions/2.0.0-0000000-20261009T000000Z/CRATOR_Files/legal/third_party"
+    compact_bundle(notices, destination, prefix)
+    component = json.loads((destination / "index.json").read_text())["components"][0]
+    assert component["files"] == ["dist-info/LICENSE"]
+    assert notice_file(destination, component, component["files"][0]).read_bytes() == (
+        notices / "widget-1.0/dist-info/LICENSE"
+    ).read_bytes()
+    mapper.map(Payload(payload))
+    assert not mapper.unmapped
+    check_complete(mapper, destination)
+    notice_file(destination, component, component["files"][0]).unlink()
+    with pytest.raises(ValueError, match="Missing/changed upstream notice"):
+        check_complete(mapper, destination)
+
+
+def test_reviewed_bundle_fits_zip_budgets_without_changing_notices(tmp_path):
+    from src.release_paths import audit_zip_paths
+
+    source = Path(__file__).resolve().parents[1] / "legal/third_party"
+    prefix = "versions/2.0.0-0000000-20261009T000000Z/CRATOR_Files/legal/third_party"
+    destination = tmp_path / "bundle"
+    compact_bundle(source, destination, prefix)
+    original = json.loads((source / "index.json").read_text())
+    compact = json.loads((destination / "index.json").read_text())
+    for before, after in zip(original["components"], compact["components"]):
+        assert before["id"] == after["id"] and before["files"] == after["files"]
+        for name in before["files"]:
+            assert notice_file(source, before, name).read_bytes() == notice_file(destination, after, name).read_bytes()
+            assert before["sources"][name]["sha256"] == after["sources"][name]["sha256"]
+            assert {key: value for key, value in after["sources"][name].items() if key != "bundleFile"} == before["sources"][name]
+    archive = tmp_path / "notices.zip"
+    with zipfile.ZipFile(archive, "w") as package:
+        for file in destination.rglob("*"):
+            if file.is_file():
+                package.write(file, prefix + "/" + file.relative_to(destination).as_posix())
+    audit_zip_paths(archive)
+    assert "original document supplied in third_party/" in readable_bundle(destination)
+
+
+def test_unlisted_file_in_compact_notice_folder_is_unmapped(mapped):
+    mapper, notices, payload = mapped
+    destination = payload / "CRATOR_Files/legal/third_party"
+    compact_bundle(notices, destination, "CRATOR_Files/legal/third_party")
+    (destination / "widget-1.0/unlisted.txt").write_text("Unknown origin")
+    mapper.map(Payload(payload))
+    with pytest.raises(ValueError, match="Unmapped shipped files.*unlisted"):
+        check_complete(mapper, destination)
 
 
 def test_mapper_unmapped_file_fails(mapped):

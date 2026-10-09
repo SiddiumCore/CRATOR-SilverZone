@@ -29,21 +29,21 @@ def client(tmp_path, monkeypatch):
 
 
 def test_duplicates_get_unique_names(library):
-    first = library.duplicate("silverzone-olympiad")
-    second = library.duplicate("silverzone-olympiad")
-    assert first["name"] == "Silverzone Olympiad (copy)"
-    assert second["name"] == "Silverzone Olympiad (copy 2)"
+    first = library.duplicate("olympiad-50")
+    second = library.duplicate("olympiad-50")
+    assert first["name"] == "Olympiad, 50 questions (copy)"
+    assert second["name"] == "Olympiad, 50 questions (copy 2)"
     assert first["id"] != second["id"]
     # A copy of a copy counts on from the original name, not "(copy) (copy)".
     third = library.duplicate(second["id"])
-    assert third["name"] == "Silverzone Olympiad (copy 3)"
+    assert third["name"] == "Olympiad, 50 questions (copy 3)"
     names = [item["name"] for item in library.list()]
     assert len(names) == len(set(names))
 
 
 def test_duplicate_with_a_given_name_stays_unique(library):
-    assert library.duplicate("silverzone-olympiad", "Exam")["name"] == "Exam"
-    assert library.duplicate("silverzone-olympiad", "Exam")["name"] == "Exam (2)"
+    assert library.duplicate("olympiad-50", "Exam")["name"] == "Exam"
+    assert library.duplicate("olympiad-50", "Exam")["name"] == "Exam (2)"
     # New templates keep the "(2)" scheme.
     assert library.unique_name("Exam") == "Exam (3)"
 
@@ -51,10 +51,10 @@ def test_duplicate_with_a_given_name_stays_unique(library):
 def test_duplicate_api_twice(client):
     names = []
     for _ in range(2):
-        response = client.post("/api/templates/silverzone-olympiad/duplicate", json={"name": None}, headers=ORIGIN)
+        response = client.post("/api/templates/olympiad-50/duplicate", json={"name": None}, headers=ORIGIN)
         assert response.status_code == 200, response.text
         names.append(response.json()["template"]["name"])
-    assert names == ["Silverzone Olympiad (copy)", "Silverzone Olympiad (copy 2)"]
+    assert names == ["Olympiad, 50 questions (copy)", "Olympiad, 50 questions (copy 2)"]
 
 
 def test_capabilities_report_the_offline_reader(client):

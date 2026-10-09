@@ -12,7 +12,7 @@ Baseline inputs are `inputs/Input_1.jpeg` (flat scan) and `inputs/Input_2.jpeg`
 (phone photo, outlined pen marks). Sheets with student details are personal
 data: blur school and student details in anything shared (owner decision).
 
-## Generic runs (built-in `silverzone-olympiad`)
+## Generic runs (built-in `olympiad-50`)
 
 - two rows in deterministic input order; columns per the
   [[Knowledge/CRATOR/02_Product/Output Data Contract|Output Data Contract]];
@@ -32,7 +32,7 @@ data: blur school and student details in anything shared (owner decision).
 
 ## Command line without a template (`main.py -i inputs`)
 
-- Reads with the built-in Silverzone template (the app's default; the legacy
+- Reads with the built-in Olympiad template (the app's default; the legacy
   `templates/main` runner was removed with the old engine, ADR-024): 67 columns
   (`File`, 62 template columns, `Status`, `Review Notes`, `Folder`,
   `File Path`), both sheets `OK`, all `F001`–`F050` populated, Input_1 codes

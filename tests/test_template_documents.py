@@ -182,7 +182,7 @@ def _library(tmp_path):
 def test_locked_library_crud_import_and_export_refusal(tmp_path, archive):
     documents.register_codec(XorCodec())
     library = _library(tmp_path)
-    first = library.duplicate("silverzone-olympiad", "Protected exam")
+    first = library.duplicate("olympiad-50", "Protected exam")
     first_id = first["id"]
     path = library.template_path(first_id)
     assert path.name == documents.LOCKED_NAME
@@ -213,7 +213,7 @@ def test_locked_library_crud_import_and_export_refusal(tmp_path, archive):
 def test_library_failed_save_restores_protected_file(tmp_path):
     documents.register_codec(XorCodec())
     library = _library(tmp_path)
-    summary = library.duplicate("silverzone-olympiad")
+    summary = library.duplicate("olympiad-50")
     path = library.template_path(summary["id"])
     original = path.read_bytes()
     document = library.load(summary["id"])
@@ -233,7 +233,7 @@ def _records(output):
 @pytest.mark.parametrize("direct", [False, True])
 def test_full_cli_batch_with_locked_snapshot_has_plain_results(tmp_path, policy, direct):
     from main import entry_point_for_args, parse_args
-    builtin = ROOT / "templates/library/silverzone-olympiad"
+    builtin = ROOT / "templates/library/olympiad-50"
     source = tmp_path / "source"
     shutil.copytree(builtin, source)
     document = documents.read_template(source)
@@ -355,8 +355,8 @@ def test_legacy_contact_config_accepts_template_folder(tmp_path):
 def test_self_test_checks_the_protected_shipped_template(tmp_path, monkeypatch):
     from src.utils import self_test
     documents.register_codec(XorCodec())
-    folder = tmp_path / "templates/library/silverzone-olympiad"
-    shutil.copytree(ROOT / "templates/library/silverzone-olympiad", folder)
+    folder = tmp_path / "templates/library/olympiad-50"
+    shutil.copytree(ROOT / "templates/library/olympiad-50", folder)
     documents.write_template(folder, documents.read_template(folder), protect=True)
     monkeypatch.setattr(self_test, "resource_root", lambda: tmp_path)
     documents.register_codec(None)

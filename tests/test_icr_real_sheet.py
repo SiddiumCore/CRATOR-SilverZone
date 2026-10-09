@@ -1,4 +1,4 @@
-"""Real-sheet validation: inputs/Input_{1,2}.jpeg aligned with the built-in Silverzone template.
+"""Real-sheet validation: inputs/Input_{1,2}.jpeg aligned with the built-in olympiad template.
 
 Boxed ICR: the 'Date of examination' comb (DD-MM-YYYY, 8 boxes in three groups
 separated by printed dashes) and the 'Class of the participant' box lie BELOW
@@ -24,7 +24,7 @@ if str(REPO) not in sys.path:
 
 from src.generic import geometry, icr  # noqa: E402
 
-TEMPLATE = REPO / "templates" / "library" / "silverzone-olympiad" / "template.json"
+TEMPLATE = REPO / "templates" / "library" / "olympiad-50" / "template.json"
 INPUTS = REPO / "inputs"
 DATE_ZONE = {"id": "z_date", "kind": "icr", "name": "Exam date", "rect": [713, 1845, 301, 36], "boxes": 8, "charset": "digits", "required": False}
 CLASS_ZONE = {"id": "z_class", "kind": "icr", "name": "Class", "rect": [282, 1808, 60, 54], "boxes": 1, "charset": "digits", "required": False}

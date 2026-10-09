@@ -65,7 +65,7 @@ def engine_marker_crop(gray: np.ndarray, box: Sequence[float], match_scale: floa
     bullets) better than the mark itself. The ratio is therefore chosen so
     the real mark is matched at ``match_scale`` (~0.5): blobs below ~0.8x the
     mark cannot be matched, perspective changes of +/-20% still are. This is
-    how the production Silverzone marker behaves (ratio 18 -> template ~2.3x
+    how the production olympiad sheet marker behaves (ratio 18 -> template ~2.3x
     the printed target). Padding the crop with paper instead does NOT work:
     the engine's erode-subtract turns a wide margin into a dark frame.
     """
@@ -184,7 +184,7 @@ def align_document(
     """Align ``image_bgr`` (see module docstring for the return schema).
 
     ``processing`` defaults to (666, round(666 * scan_h / scan_w)); pass the
-    exact size of an existing template (e.g. Silverzone's (666, 820)) to
+    exact size of an existing template (e.g. the olympiad sheet's (666, 820)) to
     reproduce its frame. ``page_height`` defaults to the aligned frame's
     aspect at ``page_width``.
     """

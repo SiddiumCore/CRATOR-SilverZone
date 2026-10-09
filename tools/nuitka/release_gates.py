@@ -140,7 +140,7 @@ def runner(command, scans, template, output, user, evidence, label, *, config=No
 
 def samples(install, manifest, paid_user, workspace, evidence):
     command = [install / manifest["payloadRoot"] / "CRATORRunner.exe"]
-    found = [("inputs", ROOT / "inputs", ROOT / "templates/library/silverzone-olympiad/template.json",
+    found = [("inputs", ROOT / "inputs", ROOT / "templates/library/olympiad-50/template.json",
               ROOT / "templates/config.json")]
     for template in sorted((ROOT / "samples").rglob("template.json")):
         folder = template.parent
@@ -380,13 +380,30 @@ def readonly(archive, install, user, key, evidence):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--zip", type=Path, required=True)
+    parser.add_argument("--zip", type=Path)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--mode", choices=("static", "initial", "samples", "speed", "startup", "updates", "readonly"),
+    parser.add_argument("--mode", choices=("static", "initial", "samples", "speed", "startup", "updates", "readonly", "installer"),
                         default="initial")
     parser.add_argument("--workspace", type=Path, default=ROOT / "dist/release-gates")
+    parser.add_argument("--installer-old", type=Path)
+    parser.add_argument("--installer-new", type=Path)
+    parser.add_argument("--package-old", type=Path)
+    parser.add_argument("--package-new", type=Path)
     options = parser.parse_args()
     options.evidence.mkdir(parents=True, exist_ok=True)
+    if options.mode == "installer":
+        from tools.installer.installer_gates import installer_gates
+        if not all((options.installer_old, options.installer_new, options.package_old, options.package_new)):
+            parser.error("installer mode requires --installer-old/new and --package-old/new")
+        workspace = options.workspace
+        if workspace == ROOT / "dist/release-gates":
+            workspace = ROOT / "dist/installer-gates"
+        installer_gates(options.installer_old, options.installer_new, options.package_old, options.package_new,
+                        workspace, options.evidence)
+        print("installer: passed", flush=True)
+        return
+    if options.zip is None:
+        parser.error("--zip is required for archive gates")
     static = static_gate(options.zip)
     json_file(options.evidence / "static-gates.json", static)
     if options.mode == "static":

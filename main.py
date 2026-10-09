@@ -19,8 +19,8 @@ MIN_THREADS = 1
 MAX_THREADS = max(1, os.cpu_count() or 1)
 EXPORT_FORMATS = ("csv", "xlsx", "accdb")
 # Templates used when --template is not given: the app's default sheet, and the
-# Silverzone template with the contact band crop for --contactInfoOnly.
-DEFAULT_TEMPLATE = Path("templates") / "library" / "silverzone-olympiad"
+# The olympiad template with the contact band crop for --contactInfoOnly.
+DEFAULT_TEMPLATE = Path("templates") / "library" / "olympiad-50"
 CONTACT_TEMPLATE = Path("templates") / "main"
 
 
@@ -106,7 +106,10 @@ _OPTIONS = [
     (("--ticket",), dict(dest="ticket_path", help="Signed demo batch permission file.")),
     (("-i", "--inputDir"), dict(dest="input_paths", nargs="*", default=["inputs"], help="Folder(s) of scanned sheets to read.")),
     (("-o", "--outputDir"), dict(dest="output_dir", default="outputs", help="Folder for the results.")),
-    (("--template", "--template-main", "--templateMain"), dict(dest="template_path", default=None, help="The template folder, template.json or template.locked to read the sheets with (default: the built-in Silverzone olympiad template; with --contactInfoOnly, templates/main).")),
+    (("--template", "--template-main", "--templateMain"), dict(
+        dest="template_path", default=None,
+        help="The template folder, template.json or template.locked to read the sheets with "
+             "(default: the built-in Olympiad, 50 questions template; with --contactInfoOnly, templates/main).")),
     (("-t", "--numThreads"), dict(dest="num_threads", type=int, default=4, help=f"Sheet-reading workers (default 4, 1 to {MAX_THREADS}).")),
     (("--formats",), dict(dest="formats", default="csv,xlsx", help="Result files: a comma list of csv, xlsx, accdb.")),
     (("--skipExport",), dict(dest="skip_export", action="store_true", help="Write the run record only; the agent builds the result files later.")),
@@ -119,8 +122,12 @@ _OPTIONS = [
     (("--hwRecord",), dict(dest="hw_record", default=None, help="With --handwritingOnly, reading a processed batch again: its run record (sheets.jsonl), whose straightening is reused for every unchanged scan.")),
     (("--infoThreads",), dict(dest="info_threads", type=int, default=8, help="AI requests at once (default 8, 1 to 268: about 7,000 requests a minute at the top; src/utils/ai_rate.py).")),
     (("--hwProcesses",), dict(dest="hw_processes", type=int, default=None, help="Offline handwriting reader processes (default: CPU count - 2, at most 12; 0 = in this process).")),
-    (("--contactInfoOnly",), dict(dest="contact_info_only", action="store_true", help="(Silverzone) Read only the contact band of each sheet with AI, without bubbles.")),
-    (("--template-default", "--templateDefault"), dict(dest="template_path_default", default=str(Path("templates") / "default"), help="(Silverzone, with --contactInfoOnly) the no-marker fallback template.")),
+    (("--contactInfoOnly",), dict(
+        dest="contact_info_only", action="store_true",
+        help="(olympiad template) Read only the contact band of each sheet with AI, without bubbles.")),
+    (("--template-default", "--templateDefault"), dict(
+        dest="template_path_default", default=str(Path("templates") / "default"),
+        help="(olympiad template, with --contactInfoOnly) the no-marker fallback template.")),
     (("--skipAccessExport",), dict(dest="skip_access_export", action="store_true", help="Leave the Access database to the agent.")),
     (("-d", "--debug"), dict(dest="debug", action="store_false", help="Show full error tracebacks.")),
     # Older command lines: accepted, no longer used.

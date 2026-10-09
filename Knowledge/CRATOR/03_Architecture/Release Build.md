@@ -1,6 +1,6 @@
 ---
 type: architecture
-status: TEST build passed earlier gates; phase 6b-4 rebuild pending; production blocked
+status: phases 6b-3 and 6b-4 verified; phase 6c per-user installer verified; production blocked
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
@@ -8,8 +8,66 @@ tags: [crator, architecture/release, nuitka, updater, licensing]
 
 # Release build
 
-**Phase 6b-3:** updater hardening is proved with offline tests; the release rebuild and artifact gates
-remain Claude's merge-time work. `CRATOR_LOCAL_DATA` takes precedence for PC data, falling back to
+## Windows installer (phase 6c)
+
+`build/installer/crator.iss` uses Inno Setup **7.1.0**, explicitly `SetupArchitecture=x64`,
+Windows 10 minimum, fixed production/TEST AppIds and version/build from the package manifest.
+`build/installer/build_installer.ps1` calls the offline Python builder in
+`tools/installer/build_installer.py`; it finds the per-user compiler, accepts `-Iscc` /
+`CRATOR_ISCC`, generates ISPP defines including `src/release_paths.MAX_INSTALL_ROOT`,
+compiles hidden with `/Q`, and writes the EXE, SHA-256, compiler log and identity JSON.
+`build/nuitka/build_release.ps1 -Installer` optionally invokes it after the ZIP.
+Production needs a real `-Publisher` / `CRATOR_PUBLISHER`; placeholder or TEST payloads are refused.
+
+Per-user is the default (`lowest`, `{autopf}\CRATOR`, no elevation). The `dialog commandline`
+overrides offer per-PC installation in Program Files. Only administrative install mode
+writes 64-bit HKLM `Software\CRATOR\DisableUpdates=1`; uninstall removes that value.
+IT uses `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS` from an elevated shell.
+This deliberately blocks in-app updates for labs, including when IT can write the folder.
+
+TEST has its own fixed GUID, `CRATOR TEST` name/folder/group, visible welcome warning and
+`Software\CRATOR TEST` lab key. A first install requires an empty folder; subsequent
+installs require the same `installer-id.txt`. This also prevents a TEST `/DIR=` from
+repairing or removing an existing production installation. Unowned archive installs
+must move to a fresh installer-managed folder; their user data remains outside it.
+
+Folder checks use UTF-16 length with the builder-generated limit (currently 130), both on
+the interactive folder page and in `PrepareToInstall` for `/DIR=`. Setup enumerates
+process image paths under `{app}`, including versioned `CRATOR.exe` and `CRATORRunner.exe`,
+and refuses running copies without killing them. It takes the updater's exclusive
+`update.lock`, rejects non-terminal/malformed journals and downgrades, copies the complete
+version folder, flushes a temporary pointer and atomically replaces `current.json` using
+`MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`. Active is the incoming reference; previous
+is old active, or incoming on first install. Same-build repair is allowed. The lock remains
+held through pointer replacement, then closes; the application retains responsibility for pruning.
+
+The Start-menu shortcut targets the stable root launcher. Desktop creation is opt-in.
+There is no licence page: activation records the single Terms acceptance in the app.
+The ready page gives a short summary. No app is launched at the end of setup.
+Signing is a commented owner-operated phase-9 hook; Inno's About/copyright/URLs are retained.
+
+Uninstall removes the entire dedicated app folder, including app-added versions and metadata,
+and blocks while CRATOR is open. Silent uninstall keeps all user data. Interactive uninstall
+asks one default-No question before deleting the whole Roaming/Local settings folders;
+TEST scopes that deletion to CRATOR TEST. It never handles an individual Gemini configuration.
+Both notice forms remain inside the signed payload and are removed with it.
+
+`tools/nuitka/release_gates.py --mode installer` accepts two real TEST installers/packages.
+It uses private-desktop children, isolated application data and free loopback ports, hashes
+every installed package file and every refused installation tree, tests fresh/start/upgrade,
+downgrade/running/journal/path refusals, repair/locking and whole-folder silent uninstall,
+then proves no TEST profile artifacts remain. Registry policy acceptance checks the script's
+admin-only decision and observed per-user absence. Elevated writes, ACLs and removal need
+the owner-assisted steps in [[Knowledge/CRATOR/04_Runbooks/Test and Release Gates]].
+Evidence and exact source-suite counts: `dist/installer/REPORT.md`, `source-suite.xml`
+and `evidence/installer-gates.json`. The phase-6b material below is historical.
+On 9 October 2026 all ten automatic installer gates pass; elevated policy behavior remains
+owner-assisted. Source JUnit records 2,023 passed, 8 skipped and 2 xfailed (2,033 collected),
+with zero failures/errors. All 19 focused installer tests pass; cleanup proves no TEST
+installation/profile artifacts or gate application processes remain.
+
+**Phase 6b-3:** updater hardening is proved with offline tests and rebuilt TEST artifact gates.
+`CRATOR_LOCAL_DATA` takes precedence for PC data, falling back to
 `CRATOR_USER_DATA` for isolated tests/development. Windows defaults to Local AppData; macOS/Linux
 keep the same user-data directory. Only `recent_runs.json` is copied once from Roaming when missing
 locally, preserving absolute paths and the old file. Licence/update data has not shipped; logs and
@@ -36,7 +94,7 @@ and concurrent small writes. The verified ZIP is deleted before the helper start
 Five synthetic cleanup trials (one tiny file for each of the existing ZIP's 1,701 entries, two legacy
 folders and one abandoned incoming folder) measured a **154.3 ms** median background sweep and a
 **0.223 ms** median thread-start return. The real Windows thread priority was below normal (-1).
-These are cleanup measurements; rebuilt-release startup and artifact gates remain pending.
+These historical cleanup measurements are separate from the rebuilt artifact gates below.
 
 ## Phase 6b-4: notices, fonts and compiled-code checks
 
@@ -72,7 +130,7 @@ Source: https://nuitka.net/user-documentation/user-manual.html (read 2026-10-09)
 Read-only inspection of the existing 2.0.1 ZIP/report: **123 own modules pass**; no own source/bytecode
 files are present; all **1,701 files map**. That old ZIP has no new notice bundle and contains the
 **25 ReportLab font files** rejected by the new gate. Its 32 ReportLab font-folder assets will be
-excluded at the next build. No Nuitka release build or release gate rerun was performed in this phase.
+excluded in the rebuilt TEST ZIPs. That inspection preceded the rebuilt TEST validation recorded below.
 See [[Knowledge/CRATOR/04_Runbooks/Phase 6b-4 Notice Review|Phase 6b-4 Notice Review]] for evidence and tests.
 
 Phase 6c installer requirement: install the payload including both notice forms; the uninstaller
@@ -97,57 +155,126 @@ The ZIP has three roots; fresh-install `current.json` is supplied separately and
 initialized by the installer/smoke harness. Both immutable transport metadata copies
 precede final-byte inventory signing. The model key stays outside repository/argv/logs.
 
-Latest artifact evidence is `dist/nuitka/rerun-381d2c0/REPORT.md` (9 October 2026,
-source HEAD `381d2c0`). The earlier seven-pass run remains in `scratchpad/codex/p6b2b/`.
-Both versions were rebuilt with `build/nuitka/build_release.ps1 -Test`, the same pinned
-environment, offline npm, at most 12 jobs and below-normal priority. Twelve live MSVC
-compiler processes were observed at BelowNormal. The 2.0.1 build used `-Version 2.0.1`.
+## Phase 6b-3/6b-4 TEST rebuild verified
 
-2.0.0 build `381d2c0-20261009T084829Z`: **557.739 s total command time**, including
-environment verification; **552.951 s timed build steps / 436.162 s compilation**.
-ZIP: **228,572,291 bytes (217.984 MiB)**, SHA-256
-`39a9dfecfe42ea9c216a281481dec97c838afd0e715260b38df10ef7a425be2c`.
-2.0.1 build `381d2c0-20261009T085828Z`: **564.475 s total command time**;
-**559.738 s timed steps / 446.655 s compilation**. ZIP: **228,572,240 bytes**, SHA-256
-`0ebd263f4c4ec26c085608d8cd36ac8f1d45e956dc3aa018106a55dfb0bc39c9`.
-The 2.0.0 inventory covers **1,697 files / 572,001,360 bytes**, including six encrypted models.
-
-**All eight requested TEST artifact gates pass.**
+Latest evidence: **9 October 2026, HEAD `a1f14c8` plus the uncommitted fixes below**.
+Both 2.0.0 and 2.0.1 TEST releases and **all nine artifact gates including static pass**.
+Evidence: `dist/nuitka/rerun-a1f14c8/REPORT.md`, `summary.json`, and per-gate JSON/logs.
 
 | Gate | Result and measured evidence |
 |---|---|
-| 1. Self-tests | PASS: agent 14 checks / 83 imports; runner 8 checks / 34 imports; both exit 0. |
-| 2. Install, start and UI | PASS: exact 2.0.0/build health, integrity ok, UI and 2 hashed assets HTTP 200; retained PowerShell smoke scripts pass. OMR: 2 rows, 67 columns, 50 populated answers per sheet; CSV/XLSX. |
-| 3. Licensing and demo | PASS: paid and demo activation; stored Terms/privacy 2026-10-2 acceptance; signed ticket/seal, 2-sheet Evaluate in 1.131308 s, DEMO on XLSX/PDF and 2 checked JPGs; no-ticket runner exit 24. Normal demo policy, no repeat override. |
-| 4. Identical results | PASS: 18 sample sets / 33 sheets, zero JSONL/CSV/XLSX data differences against both crator_build and omr source runners. |
-| 5. Speed | PASS: 300-sheet whole-command medians 4.187579 s built / 4.373073 s source, −4.241740%; reading 3.809 / 4.020 s, −5.248756%. Five warm starts: health 1.529448 s / integrity 1.903413 s medians. |
-| 6. Tamper and restore | PASS: 1 changed byte in pdfium.dll produces tampered/read-only; restored bytes produce integrity ok. |
-| 7. Update and rollback | PASS: signed 2.0.0→2.0.1 commits with exact candidate health/build/nonce; forced candidate failure rolls back to exact 2.0.0 with integrity ok. |
-| 8. Read-only install | PASS: 2 actual write probes refused, launcher healthy, updates say “Ask your IT team to install this update.” ACL restored; subsequent write probe succeeds. |
+| Static | PASS for both ZIPs: file/directory maximum **128/116** characters; exact three roots, six encrypted models, TEST marker, ffi-8.dll. No live config, plain ONNX, pyzbar, OpenCV FFmpeg or ReportLab font files. |
+| Self-tests | PASS: agent **14 checks / 85 modules**; runner **8 / 34 modules**; both exit 0. Checked-sheet header uses Geist. |
+| Install/start/UI | PASS: exact version/build, integrity ok; UI, **2 assets** and 3 GET routes HTTP 200. Both retained PowerShell smokes pass: **2 rows / 67 columns / 50 answers per sheet**, CSV/XLSX. Five warm starts: **1.541783 s health / 2.022779 s integrity** medians. |
+| Licensing/demo | PASS: paid/demo activation, stored Terms/privacy 2026-10-2 acceptance; ticket/seal; **2 evaluated sheets in 1.255344 s**; workbook/report/student-report DEMO marks; missing-ticket runner exit **24**. Repeat-demo TEST override: False. |
+| Identical results | PASS: **18 sets / 33 sheets**, zero JSONL/CSV/XLSX data differences against both crator_build and omr source. |
+| 300-sheet speed | PASS: whole-command medians **4.210158 s built / 4.363047 s source (-3.504186%)**; reading **3.831 / 4.005 s (-4.344569%)**. |
+| Tamper/restore | PASS: **1 changed byte** in pdfium.dll produces tampered/read-only; exact-byte restoration gives integrity ok. |
+| Update/rollback | PASS: signed **2.0.0 → 2.0.1 committed**, exact candidate build/nonce/integrity; forced candidate failure **rolled_back** to 2.0.0 with integrity ok. Default workspace, no short-path workaround. |
+| Read-only install | PASS in updates and standalone readonly modes: **4 actual writes refused** across two installs; launcher healthy; update says “Ask your IT team to install this update.” ACLs restored; **4 subsequent writes succeed**. |
 
-The comparison uses the same real output path and ignores only Run info's Started and
-Processing speed timing cells. The benchmark repeats the earlier 300-copy UPSC angle sample,
-one warmup and three alternating trials, paid TEST rights on both commands, `--skipExport`,
-and hybrid 2 processes × 2 threads. No compilation, source suite or other gate work ran
-during speed or the five warm-start measurements. The initial fresh-install start was
-recorded during the second build: **1.540494 s health / 2.687535 s integrity**.
+| Version and build | Command / timed steps / compilation | ZIP bytes | SHA-256 |
+|---|---|---:|---|
+| 2.0.0 TEST, `a1f14c8-20261009T115809Z` | 979.060203 / 972.602609 / 761.344317 s | 229,518,974 | `9607b6f5060cc2a5066cc751e7fd80c9b02995abd0ee849cbe2803db1777e802` |
+| 2.0.1 TEST, `a1f14c8-20261009T121431Z` | 864.076530 / 855.584872 / 684.968998 s | 229,518,978 | `bfebcd3848724e46730e9fd4c049ed6f09d9f864aae696c366af05c963d462ed` |
 
-The previous **+11.153%** whole-command failure came from `runner_preflight` repeating
-full-payload hashing. HEAD `381d2c0` restores the designed independent executable-only
-signature/schema/version/build/path/size/hash check; encrypted-model validation remains.
-The agent and updater still verify the full signed payload. The regression test forbids
-runner full-payload hashing. Speed passes, so no further profiling or runtime fix was needed.
+Both builds pass the in-build notice, font and compiled-code gates: **62 components,
+zero unmapped files, 126 own compiled modules**. The 2.0.0 signed inventory has
+**1,901 files / 578,713,382 bytes**. Both
+`CRATOR_Files/legal/THIRD_PARTY_NOTICES.txt` and `CRATOR_Files/legal/third_party/index.json`
+are signed and pass independent verification. No `reportlab/fonts/` entry is in either ZIP.
 
-The first update harness attempt exceeded Windows' path limit: its longest staging path
-was 262 characters. Repeating the same update/rollback/ACL scripts in fresh `dist/g/`
-installs (233-character maximum) passed. This is a test-location adjustment; the nested
-path limitation remains. No runtime or security check was changed by this rerun.
+The running built app lists **62 components** at `GET /api/notices`. The text download is
+**1,086 bytes**, and the `.docx` is **39,553 bytes**; both are HTTP 200,
+byte-identical to the signed payload, with nosniff/no-store headers. The DOCX contains
+`word/document.xml`; traversal returns **404**. The headless built UI lists 62 components,
+filters to one, displays the actual notice text and has zero page errors/external requests.
+PDFium opens the built report (**7 pages**), student report
+(**2 pages**) and design-print PDF
+(**1 page**); every page contains text. No viewer window is opened.
 
-Final source JUnit: **1,915 collected = 1,905 passed + 8 skipped + 2 xfailed**, zero
-failures/errors, **423.507 s**. Focused integrity/build tests: **58 passed in 2.179 s**.
-UI builds, readability and LF preservation pass; generated `web/dist` changes were restored.
-Owned test servers stopped and temporary TEST Worker secrets removed. Nothing committed
-or published. Production keys, installer, Authenticode and clean-machine gates remain pending.
+After both transactions: no PC licence/update/work/log/cache data in Roaming, no staging
+folders and no `in-*`/`incoming-*` folders; version folders exactly equal the pointer's
+active/previous set. The fresh rollback install has the same active and previous reference,
+so it retains one folder.
+
+| Final state | Roaming bytes | Local bytes | Retained version folders |
+|---|---:|---:|---|
+| Committed update | 23 | 23,993 | `2.0.0-a1f14c8-20261009T115809Z`, `2.0.1-a1f14c8-20261009T121431Z` |
+| Forced rollback | 23 | 28,194 | `2.0.0-a1f14c8-20261009T115809Z` |
+
+Sizes of each retained payload folder:
+
+| State | Version folder | Bytes |
+|---|---|---:|
+| update | `2.0.0-a1f14c8-20261009T115809Z` | 579,039,230 |
+| update | `2.0.1-a1f14c8-20261009T121431Z` | 579,039,230 |
+| rollback | `2.0.0-a1f14c8-20261009T115809Z` | 579,039,230 |
+
+Worst actual update/copy path: **234 characters**:
+`D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\dist\release-gates\paid-user-local\updates\s-596816c5\pkg\versions\2.0.1-a1f14c8-20261009T121431Z\CRATOR_Files\legal\third_party\cryptography-50.0.2\native\rust\base64-0.23.0\LICENSE-MIT`.
+
+| Version | Longest ZIP file (128 characters) | Longest ZIP directory (116 characters) |
+|---|---|---|
+| 2.0.0 | `versions/2.0.0-a1f14c8-20261009T115809Z/CRATOR_Files/legal/third_party/cryptography-50.0.2/native/rust/base64-0.23.0/LICENSE-MIT` | `versions/2.0.0-a1f14c8-20261009T115809Z/CRATOR_Files/legal/third_party/cryptography-50.0.2/native/rust/base64-0.23.0` |
+| 2.0.1 | `versions/2.0.1-a1f14c8-20261009T121431Z/CRATOR_Files/legal/third_party/cryptography-50.0.2/native/rust/base64-0.23.0/LICENSE-MIT` | `versions/2.0.1-a1f14c8-20261009T121431Z/CRATOR_Files/legal/third_party/cryptography-50.0.2/native/rust/base64-0.23.0` |
+
+The complete negative install has a **131-character root**
+and a **260-character longest copied path**.
+Started with an ordinary path on the launch tests' private desktop, it refuses with the exact
+long-path message and **exit 1**, with the file set unchanged. Extended paths are used only to construct
+this deliberately unsupported test copy; no positive gate or product path uses them.
+
+Launcher message: "CRATOR is installed in a folder with a very long path, so Windows cannot open all of its files. Please reinstall CRATOR and keep the folder the installer suggests."
+
+The new gate initially rejected 19 omitted notice files; a preflight also found 57 notice
+file paths over budget (up to 160 characters). The builder now copies the reviewed staged
+legal bundle explicitly before signing and shortens physical notice paths only when needed.
+Public component IDs, displayed filenames, versions, source URLs/origins and upstream bytes/hashes
+are preserved. Staged index metadata uses optional `bundleDirectory` and per-source `bundleFile`
+fields; the API resolves them with the same traversal checks. Mapping now rejects unlisted
+notice files too. The committed notice bundle is unchanged; no refresh or network fetch occurs.
+
+Removing ReportLab fonts exposed a pre-existing checked-sheet font discovery bug: it checked
+only `sys.frozen`, so Nuitka missed the delivered Geist and expected Vera. It now uses the shared
+`is_packaged()` / `resource_root()` helpers. Regression tests cover Nuitka and PyInstaller;
+the built self-test requires and renders Geist. No font gate was relaxed or ReportLab font restored.
+
+One source test raced a locked usage file while snapshotting data for a template-preservation
+assertion. It now snapshots the template folder, retaining the same refusal and exact-byte
+preservation assertions. All other gate scripts and sample/benchmark methods are unchanged.
+
+Final source JUnit: **2,014 collected = 2,004 passed + 8 skipped + 2 xfailed; zero failures/errors; 434.086 s** (`dist/nuitka/rerun-a1f14c8/pytest-release-final.xml`).
+Focused notices/build: **53 passed**; checked sheets: **21 passed**; UI `npm test`: **5 passed**.
+Both offline `npm ci` / `npm run build` steps pass. Readability and `git diff --check` pass;
+all edited files retain LF. No `docs/` UI mirror or website-worktree edit was made.
+
+The build commands use `build/nuitka/build_release.ps1 -Test -Entitlement paid`, with
+`-Version 2.0.1` for the second and absolute evidence directories. At most 12 jobs and
+BelowNormal priority are retained. The pinned build environment is verified without modification;
+`omr` is untouched. The live compiler monitor observed at most
+**12** compilers, all at BelowNormal;
+see `compiler-priority.json`. Completed build times above exclude the stopped relative-evidence-path
+attempt, the notice-gate failure and the stopped pre-font-fix attempt; their logs remain.
+Build tooling retains its required external temporary staging and R: mapping as in the last run.
+The extra-check harness initially selected crator_build, which has no pytest for importing the
+private-desktop test helper. It resumed with the existing omr environment; neither environment,
+payload nor gate changed. Both original and resumed pipeline logs are retained.
+
+Every launched command runs under `tests/test_launcher.py::start_hidden` on a private desktop;
+app children use `CREATE_NO_WINDOW`, `CRATOR_NO_BROWSER=1`, and the browser is headless.
+Performance gates run after compilation and the source suite finish. The benchmark remains
+one warmup and three alternating paid TEST trials, 300 copies of the same UPSC angle sample,
+`--skipExport`, hybrid 2 processes × 2 threads. Sample comparison uses the same real output path,
+ignoring only Run info Started and Processing speed cells. All gates use `dist/release-gates`.
+
+Owned Worker/feed/app services are stopped, test ports are clear, and temporary Worker TEST
+variables are removed; see `closure.json`. Nothing is committed or published. Both TEST ZIPs
+are **NEVER PUBLISH**. Production keys, installer/uninstaller, Authenticode and clean-machine
+approval remain outside this TEST run.
+
+
+Earlier HEAD `381d2c0` measurements remain in its retained REPORT.md.
 
 Phase 6a is a design and a small dependency proof, not an implementation or a release approval.
 **Phase 6b-1 status (9 October 2026):** implemented and verified from source: packaged runtime-path
@@ -979,7 +1106,7 @@ All are required for a real release. A compile exit code is not a release gate p
 | Static payload | Verify signed inventory, all expected native/data assets, version/build/licensing metadata and real public keys; no test kids, source app `.py/.pyc`, pyzbar/zbar, FFmpeg, plaintext ONNX or live config. Standard-library bytecode/third-party dynamic code may remain: Nuitka Standard is not a blanket "no bytecode anywhere" guarantee. Inspect the compilation report to confirm proprietary modules are C compiled. |
 | Packaged self-tests | Both payload names `--self-test <external report>` must exit zero with all required checks, including real library-template/model loading. Add pywin32/crypto, integrity/encryption and compiled import-discovery coverage. Exercise spawn from both runner and evaluator. |
 | Agent smoke | Adapt `agent/smoke_release.ps1` to unpack v2, resolve pointer/payload, run through stable launcher, isolate user data/logs, use configurable free port such as 18796, suppress browser for tests, validate health/build/readiness, hashed UI JS/CSS/OpenAPI/routes and shutdown/process-tree cleanup. Remove onefile assumptions; do not sweep other sessions' smoke folders. |
-| OMR smoke | Adapt `agent/smoke_omr_release.ps1` similarly. Keep two-sheet Silverzone expectations: 2 rows, 67 columns, 50 populated answer fields, status OK and blank contact values with Gemini off. CSV/XLSX mandatory; test Access separately where ACE is installed and report the dependency explicitly. |
+| OMR smoke | Adapt `agent/smoke_omr_release.ps1` similarly. Keep two-sheet Olympiad expectations: 2 rows, 67 columns, 50 populated answer fields, status OK and blank contact values with Gemini off. CSV/XLSX mandatory; test Access separately where ACE is installed and report the dependency explicitly. |
 | Accuracy | Run source and built runner with same source revision, samples/settings/workers/CPU provider and same absolute sample paths. Cover `inputs`, all repository sample families, marker/feature alignment, barcode/QR, synthetic ICR/PP-OCR, calibration/review and evaluation. Use isolated paid rights for enforced scanning. Source TEST key environment switches must not work in production artifacts. |
 | Bit identity | Compare answer/score structures, canonical CSV and deterministic checked-sheet/crop image bytes exactly. Preserve byte comparison for deterministic artifacts. PDF/XLSX/ACCDB timestamps, IDs, path fields and archive metadata can differ inherently: fix clocks/metadata and rerender at the same output path where possible; compare PDF text/raster and XLSX cells/formula/styles/properties for remaining containers, reporting exceptions explicitly. Do not call semantic equality of containers a whole-file bit-identical pass. Demo outputs may have the specified watermark differences; paid results must match. |
 | 300-sheet throughput | Extend the existing `tools/licensing/measure_phase3.py` method with an explicit source/EXE command option. Reproduce its 300 copies of `samples/community/UPSC-mock/scan-angles/angle-1.jpg` and matching template in scratch space. One warmup then **7 alternating measured source/built trials**, identical worker/thread plans, paid mode, Gemini off and fresh output directories. Run without other builds/test load. Record reading and whole-command sheets/s; medians must be **no slower than source and the development PyInstaller baseline**. If noise obscures comparison, investigate/repeat; do not silently relax the no-regression gate. Also test the app's hybrid spawn plan, not only the old harness's threads-only setting. |

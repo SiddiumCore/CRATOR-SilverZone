@@ -98,7 +98,87 @@ using four bounded workers with below-normal priority; it does not trust timesta
 or cache an earlier successful verification. Report both the reading timer and the
 whole invocation in throughput evidence so preflight cost remains visible.
 
-Current acceptance: seven artifact gates pass. The 300-sheet whole-command median
+Historical phase-6b-2b acceptance: seven artifact gates pass. The 300-sheet whole-command median
 is 4.832463s built versus 4.347573s source (+11.153%), failing the +2% limit. Reading
 is faster (3.780s versus 3.990s). TEST artifacts remain unsuitable for publication;
 the speed gate and real-key/installer/Authenticode/clean-VM gates remain unresolved.
+
+## Phase 6c Windows installer (9 October 2026)
+
+Use **Inno Setup 7.1.0**. It is the current release chosen for this phase and accepts
+Inno 6 scripts. `SetupArchitecture=x64` is explicit: Inno 7 otherwise creates a
+32-bit installer. The compiler is found at `%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe`,
+or supplied with `-Iscc` / `CRATOR_ISCC`. It is run with `/Q` and `CREATE_NO_WINDOW`.
+Inno's copyright notices, web addresses and About box remain intact.
+
+```powershell
+.\build\installer\build_installer.ps1 -Package <package-2.0.0-folder> -Test
+.\build\nuitka\build_release.ps1 -Test -Entitlement paid -Installer
+```
+
+`-Installer` is optional and defaults off; existing ZIP gates are unchanged. It runs
+after ZIP creation using that build's package. Production publisher is supplied with
+`-Publisher` on the installer builder, or `CRATOR_PUBLISHER` for the release wrapper.
+Production refuses an empty or placeholder `{{BUSINESS_NAME}}` publisher and refuses
+TEST packages. TEST requires the payload's `TEST_BUILD_NEVER_PUBLISH.txt` marker.
+The builder also requires the complete v2 folder, notice bundle and shared path budgets.
+`-DefinesOnly` supports offline preflight without compiling. No input package is modified.
+
+Outputs are in `dist/installer/`: `CRATOR-Setup-<version>-TEST-win-x64.exe` (TEST) or
+`CRATOR-Setup-<version>-win-x64.exe`, an `.exe.sha256` sidecar, the exact ISPP defines,
+compiler log and artifact JSON. Version/build come from `update-manifest.json`; the
+130 UTF-16-unit install-root limit comes directly from `src/release_paths.py`.
+Production and TEST have different fixed GUIDs in `build/installer/crator.iss`.
+TEST displays **TEST BUILD – NEVER PUBLISH**, uses `CRATOR TEST` for its app name,
+default folder and shortcut group, and never writes the real CRATOR lab policy.
+
+The default per-user installation needs no admin rights and uses
+`%LOCALAPPDATA%\Programs\CRATOR`. Interactive installation offers all users;
+IT can deploy from an already elevated administrative shell with:
+
+```powershell
+CRATOR-Setup-<version>-win-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /ALLUSERS /LOG=<log-path>
+```
+
+Both `dialog` and `commandline` privilege overrides are enabled. Only administrative
+mode writes HKLM's 64-bit `Software\CRATOR\DisableUpdates=1`, removed on uninstall.
+TEST administrative mode uses `Software\CRATOR TEST`; do not use TEST for a real lab.
+Automated gates use `/CURRENTUSER`, a private desktop and no elevation.
+
+Before copying, setup refuses long roots, running CRATOR/CRATORRunner processes,
+non-terminal or malformed journals, unsafe links, other installer identities and
+downgrades. The install directory must be empty on first installation; installer
+ownership is recorded in `installer-id.txt`. Hold `update.lock` without sharing,
+copy a complete version, flush the pointer temporary file, then replace `current.json`
+using `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`. Previous is the old active
+reference; on first install it equals active. Same-version/build repair is allowed.
+Pruning remains the app's job. Setup never kills CRATOR.
+
+Silent uninstall removes the complete installation, including versions added by
+the app, and keeps user data. Interactive uninstall asks whether to delete the whole
+Roaming/Local CRATOR folders, default No. TEST deletion is restricted to CRATOR TEST
+folders. No individual settings file is inspected or modified. Terms remain accepted
+once in the app; setup has no licence page or automatic application launch.
+
+Run the actual installer gate mode with the two installer/package inputs:
+
+```powershell
+python tools/nuitka/release_gates.py --mode installer `
+  --installer-old dist/installer/CRATOR-Setup-2.0.0-TEST-win-x64.exe `
+  --installer-new dist/installer/CRATOR-Setup-2.0.1-TEST-win-x64.exe `
+  --package-old <package-2.0.0-folder> --package-new <package-2.0.1-folder> `
+  --evidence dist/installer/evidence
+```
+
+Gate installs stay below this checkout's `dist/installer-gates/`. A `finally` block
+uninstalls even on failure, then checks the install directory, default TEST folder,
+Start-menu group, desktop shortcut and both HKCU uninstall views are absent.
+See the release runbook for the required owner-assisted per-PC check. Local lab
+acceptance proves the script's admin-only condition and actual per-user policy
+absence; it does not prove elevated registry writes, ACLs or policy removal.
+The final phase-6c report is `dist/installer/REPORT.md`; earlier acceptance numbers
+above are historical. Production provisioning, signing and clean-PC gates remain open.
+All ten requested automatic installer gates pass, with the lab gate limited as above.
+Final source JUnit: 2,033 collected = 2,023 passed + 8 skipped + 2 xfailed; zero failures/errors.
+Installer-focused JUnit: 19 passed. No TEST shortcut, uninstall entry, install folder or
+gate application process remains after acceptance.

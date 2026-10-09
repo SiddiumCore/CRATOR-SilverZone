@@ -107,7 +107,7 @@ alnum O->0 x2794, I->1 x1420, 0->O x435, 5->S x319, 2->Z x210, S->5 x185 (O/0, I
 36-class field - use `digits` or `letters` combs whenever the field allows).
 
 Real sheet (`inputs/Input_1.jpeg`, phone photo, aligned with the built-in
-Silverzone template): 'Date of examination' 8 boxes read `12072026` (correct)
+olympiad template): 'Date of examination' 8 boxes read `12072026` (correct)
 as one 8-box zone and as DD / MM / YYYY zones; the first "1" is a short,
 pen-skipped stroke and gets p = 0.76, so that zone is (rightly) flagged `low`
 for review; the other seven digits have p >= 0.93. 'Class' box `1` correct
@@ -249,7 +249,7 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
 ### Speed (separate process, onnxruntime 1.23.2, `intra_op_num_threads=1`)
 
 * one text line: ~17-23 ms on one core (lines are batched by width);
-* Silverzone contact band (4 fields per sheet): 86 ms CPU per sheet ->
+* The olympiad contact band (4 fields per sheet): 86 ms CPU per sheet ->
   11.6 sheets/s for one process; 4 processes 43 sheets/s, 8 processes 70
   sheets/s, 12 processes 80 sheets/s (~4,800 sheets/min, 321 lines/s) on the
   i7-14700K (8 P + 12 E cores).

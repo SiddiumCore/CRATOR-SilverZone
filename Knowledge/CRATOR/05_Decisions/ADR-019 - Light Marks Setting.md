@@ -119,14 +119,14 @@ changed: 0 everywhere; every added answer flagged):
 | Corpus | Sensitive | Very sensitive |
 |---|---|---|
 | Owner's EBSR batch, 1,289 real sheets (local only, counts only) | 44 on 32 sheets: 14 in Q1–30, 29 in Q31–50 (not on the paper, so stray strokes; the added marks are 26–71 grey levels below the paper, real ink), 1 choice | 117 on 71 sheets |
-| `tests/fixtures/ebsr` (3), Silverzone `bench_in` (400), demo Class Test (40), designer references (4) | 0 | 0 |
+| `tests/fixtures/ebsr` (3), Olympiad `bench_in` (400), demo Class Test (40), designer references (4) | 0 | 0 |
 | Demo Final Exam (64) | 1: the deliberately half-hearted mark of EXAM_019 | 2 (also EXAM_045) |
 
 - Standard unchanged: 1,964 of 1,964 sheets/files identical before and after
   (generic runner over the fixtures, bench, stress, demo and reference sets and
   the 1,289 real sheets as hashes, plus 19 legacy entry-point CSV outputs).
 - Speed, one thread, CPU per sheet (3 interleaved rounds): Standard 92.8 ms vs
-  93.3 ms before (Silverzone), 136.4 vs 137.9 (designer exam); Sensitive and
+  93.3 ms before (Olympiad), 136.4 vs 137.9 (designer exam); Sensitive and
   Very sensitive +1–5% (blank questions get the second look).
 - `tests/test_light_marks.py`, `tests/test_calibration.py`.
 - Follow-ups after an independent review (no defects found): choosing the active

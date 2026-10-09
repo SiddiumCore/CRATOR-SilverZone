@@ -184,7 +184,7 @@ def test_assemble_flags_light_marks_and_keeps_old_stats_working():
 
 
 def test_calibration_sets_and_clears_the_level():
-    document = json.loads((ROOT / "templates" / "library" / "silverzone-olympiad" / "template.json").read_text(encoding="utf-8"))
+    document = json.loads((ROOT / "templates" / "library" / "olympiad-50" / "template.json").read_text(encoding="utf-8"))
     sensitive = apply_calibration(document, {"lightMarks": "very-sensitive"})
     assert sensitive["crator"]["review"]["lightMarks"] == "very-sensitive"
     assert "lightMarks" not in apply_calibration(sensitive, {"lightMarks": "standard"})["crator"]["review"]
@@ -195,10 +195,10 @@ def test_calibration_sets_and_clears_the_level():
 
 def test_calibration_api_saves_the_level_and_rejects_bad_ones(client):
     before = len(client.get("/api/templates").json()["templates"])
-    rejected = client.post("/api/templates/silverzone-olympiad/calibrate", json={"lightMarks": "maximum"}, headers=ORIGIN)
+    rejected = client.post("/api/templates/olympiad-50/calibrate", json={"lightMarks": "maximum"}, headers=ORIGIN)
     assert rejected.status_code == 400
     assert len(client.get("/api/templates").json()["templates"]) == before  # no calibrated copy left behind
-    saved = client.post("/api/templates/silverzone-olympiad/calibrate", json={"lightMarks": "sensitive"}, headers=ORIGIN)
+    saved = client.post("/api/templates/olympiad-50/calibrate", json={"lightMarks": "sensitive"}, headers=ORIGIN)
     assert saved.status_code == 200, saved.text
     copy_id = saved.json()["template"]["id"]
     assert client.get(f"/api/templates/{copy_id}").json()["document"]["crator"]["review"]["lightMarks"] == "sensitive"
@@ -244,11 +244,11 @@ def test_test_window_reports_defaults_for_odd_saved_values(client, tmp_path):
     """The posted (unsaved) document is not validated: odd reading values report the defaults, not a 500."""
     from tests.test_generic_api import _inputs
 
-    document = client.get("/api/templates/silverzone-olympiad").json()["document"]
+    document = client.get("/api/templates/olympiad-50").json()["document"]
     document["crator"]["review"] = {"lowConfidenceMargin": None, "lightMarks": ["sensitive"]}
     tested = client.post(
         "/api/templates/test",
-        json={"templateId": "silverzone-olympiad", "document": document, "inputDir": str(_inputs(tmp_path)), "count": 1,
+        json={"templateId": "olympiad-50", "document": document, "inputDir": str(_inputs(tmp_path)), "count": 1,
               "calibration": {"dx": 0, "dy": 0, "lowConfidenceMargin": 9}},
         headers=ORIGIN,
     )

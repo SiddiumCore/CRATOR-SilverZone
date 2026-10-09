@@ -121,7 +121,7 @@ def demo_overhead(base):
             manager.retry_pending_seals(force=True)
             complete.append((time.perf_counter() - start) * 1000)
         codec = registered_codec()
-        plain = (ROOT / "templates/library/silverzone-olympiad/template.json").read_bytes()
+        plain = (ROOT / "templates/library/olympiad-50/template.json").read_bytes()
         ciphertext = codec.encode(plain)
         decrypt = []
         for _ in range(500):

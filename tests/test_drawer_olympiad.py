@@ -1,6 +1,6 @@
-"""Drawer accuracy on the real Silverzone scans (inputs/Input_1, Input_2).
+"""Drawer accuracy on the real olympiad scans (inputs/Input_1, Input_2).
 
-Ground truth: templates/library/silverzone-olympiad/template.json. That
+Ground truth: templates/library/olympiad-50/template.json. That
 production template is hand-tuned with 47x47 reading boxes; for some fields
 it sits a few pixels off the PRINTED rings (blocks 31-50 by 5-7 px in x, the
 choice row by 3-6 px in y; see test_gt_offsets_are_measured). Origins are
@@ -26,13 +26,32 @@ import pytest
 from src.drawer import align_document, autodetect_page, propose_field, snap_zone
 
 ROOT = Path(__file__).resolve().parents[1]
-LIBRARY = ROOT / "templates" / "library" / "silverzone-olympiad"
+LIBRARY = ROOT / "templates" / "library" / "olympiad-50"
 MARKER = ROOT / "templates" / "main" / "omr_marker.jpg"
 DOC = json.loads((LIBRARY / "template.json").read_text(encoding="utf-8"))
 FIELDS = DOC["crator"]["fields"]
 ZONES = {z["id"]: z for z in DOC["crator"]["zones"]}
 MCQ_IDS = ["q1_10", "q11_20", "q21_30", "q31_40", "q41_50"]
 NAMES = ["Input_1.jpeg", "Input_2.jpeg"]
+
+
+def test_builtin_identity_and_generator_geometry():
+    from src.generic.fields import compile_template
+    from src.tools.make_olympiad_builtin import ROOT as generator_root, build_document
+
+    assert generator_root == ROOT
+    generated = compile_template(build_document())
+    expected = (
+        "Olympiad answer sheet: 50 questions (A-D), test paper type, streams, absent flag, "
+        "three Code 39 barcodes and a handwritten contact band."
+    )
+    assert DOC["crator"]["id"] == "olympiad-50"
+    assert DOC["crator"]["name"] == generated["crator"]["name"] == "Olympiad, 50 questions"
+    assert DOC["crator"]["description"] == generated["crator"]["description"] == expected
+    for key in ("fields", "zones", "columns"):
+        assert DOC["crator"][key] == generated["crator"][key]
+    for key in ("pageDimensions", "bubbleDimensions", "preProcessors", "fieldBlocks"):
+        assert DOC[key] == generated[key]
 
 
 @functools.lru_cache(maxsize=None)
@@ -262,7 +281,7 @@ def _read_with_engine(document: dict, image_name: str, folder: Path):
 @pytest.mark.parametrize("name", NAMES)
 def test_engine_reads_autodetected_template_like_builtin(name, tmp_path):
     """End to end: a template built purely from autodetect_page proposals
-    reads the same answers as the production Silverzone template."""
+    reads the same answers as the production olympiad template."""
     fields = autodetected(name)["fields"]
     clean = [{k: v for k, v in f.items() if k not in ("confidence", "detected", "printed", "residual_px", "missing")}
              for f in fields]

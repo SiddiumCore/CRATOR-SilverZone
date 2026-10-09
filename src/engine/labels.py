@@ -17,7 +17,7 @@ FIELD_TYPES: Dict[str, Dict[str, object]] = {
     "QTYPE_INT_FROM_1": {"bubbleValues": [str(digit) for digit in range(1, 10)] + ["0"], "direction": "vertical"},
     "QTYPE_MCQ4": {"bubbleValues": ["A", "B", "C", "D"], "direction": "horizontal"},
     "QTYPE_MCQ5": {"bubbleValues": ["A", "B", "C", "D", "E"], "direction": "horizontal"},
-    # CRATOR's Silverzone sheets
+    # The olympiad sheets
     "QTYPE_PAPER_TYPE_1": {"bubbleValues": ["A", "B", "C"], "direction": "vertical"},
     "QTYPE_PAPER_TYPE_2": {"bubbleValues": ["A", "B", "C"], "direction": "vertical"},
     "QTYPE_Stream_IOS": {"bubbleValues": ["PCB", "PCM"], "direction": "vertical"},

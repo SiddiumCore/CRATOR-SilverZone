@@ -55,7 +55,7 @@ const server = http.createServer((req, res) => {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       await context.addInitScript(({theme, info}) => {
         localStorage.setItem("crator-theme", theme);
-        localStorage.setItem("crator-prefs-v2", JSON.stringify({ templateId: "silverzone-olympiad", inputDir: info.input,
+        localStorage.setItem("crator-prefs-v2", JSON.stringify({ templateId: "olympiad-50", inputDir: info.input,
           outputDir: info.processOutput, formats: ["csv", "xlsx"], handwriting: "off", workersMode: "custom", workers: 1,
           outputMode: "replace", infoThreads: 1, sidebarCollapsed: false, handwritingRules: 5 }));
       }, {theme, info});

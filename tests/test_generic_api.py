@@ -51,16 +51,16 @@ def _wait_done(client, session_id: str, timeout: float = 120.0) -> dict:
 
 def test_library_lists_builtin_with_thumbnail(client):
     templates = client.get("/api/templates").json()["templates"]
-    silverzone = next(item for item in templates if item["id"] == "silverzone-olympiad")
-    assert silverzone["builtin"] is True
-    assert silverzone["questions"] == 50
-    assert silverzone["zones"]["barcode"] == 3
-    image = client.get("/api/templates/silverzone-olympiad/thumbnail")
+    olympiad = next(item for item in templates if item["id"] == "olympiad-50")
+    assert olympiad["builtin"] is True
+    assert olympiad["questions"] == 50
+    assert olympiad["zones"]["barcode"] == 3
+    image = client.get("/api/templates/olympiad-50/thumbnail")
     assert image.status_code == 200 and image.content[:2] == b"\xff\xd8"
 
 
 def test_template_crud_duplicate_import_export(client):
-    duplicated = client.post("/api/templates/silverzone-olympiad/duplicate", json={"name": "My copy"}, headers=ORIGIN)
+    duplicated = client.post("/api/templates/olympiad-50/duplicate", json={"name": "My copy"}, headers=ORIGIN)
     assert duplicated.status_code == 200, duplicated.text
     template_id = duplicated.json()["template"]["id"]
     assert template_id == "my-copy"
@@ -69,8 +69,8 @@ def test_template_crud_duplicate_import_export(client):
     saved = client.post("/api/templates", json={"document": document, "id": template_id}, headers=ORIGIN)
     assert saved.status_code == 200, saved.text
     # Built-ins stay read-only.
-    builtin = client.get("/api/templates/silverzone-olympiad").json()["document"]
-    refused = client.post("/api/templates", json={"document": builtin, "id": "silverzone-olympiad"}, headers=ORIGIN)
+    builtin = client.get("/api/templates/olympiad-50").json()["document"]
+    refused = client.post("/api/templates", json={"document": builtin, "id": "olympiad-50"}, headers=ORIGIN)
     assert refused.status_code == 400
     exported = client.get(f"/api/templates/{template_id}/export")
     assert exported.status_code == 200
@@ -80,11 +80,11 @@ def test_template_crud_duplicate_import_export(client):
     assert imported.status_code == 200, imported.text
     assert imported.json()["template"]["id"] != template_id
     assert client.delete(f"/api/templates/{template_id}", headers=ORIGIN).status_code == 200
-    assert client.delete("/api/templates/silverzone-olympiad", headers=ORIGIN).status_code == 400
+    assert client.delete("/api/templates/olympiad-50", headers=ORIGIN).status_code == 400
 
 
 def test_validate_reports_friendly_errors(client):
-    document = client.get("/api/templates/silverzone-olympiad").json()["document"]
+    document = client.get("/api/templates/olympiad-50").json()["document"]
     document["crator"]["fields"][0]["origin"] = [5000, 10]
     result = client.post("/api/templates/validate", json={"document": document}, headers=ORIGIN).json()
     assert result["ok"] is False and "outside the page" in result["error"]
@@ -94,7 +94,7 @@ def test_quick_test_reads_sample_sheets(client, tmp_path):
     folder = _inputs(tmp_path)
     result = client.post(
         "/api/templates/test",
-        json={"templateId": "silverzone-olympiad", "inputDir": str(folder), "count": 2},
+        json={"templateId": "olympiad-50", "inputDir": str(folder), "count": 2},
         headers=ORIGIN,
     )
     assert result.status_code == 200, result.text
@@ -122,7 +122,7 @@ def test_full_run_review_edit_export(client, tmp_path, monkeypatch):
     started = client.post(
         f"/session/{session_id}/run",
         data={
-            "templateId": "silverzone-olympiad",
+            "templateId": "olympiad-50",
             "inputDirPath": str(folder),
             "outputDirPath": str(output),
             "numThreads": "2",

@@ -16,7 +16,7 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
   an optional `<folder>.accdb` (Access is off by default).
 - Columns: `File`, then the template's output columns in template order, then
   `Status`, `Review Notes`, `Folder`, `File Path`.
-- For the built-in Silverzone template the template columns are `F001`–`F050`,
+- For the built-in Olympiad template the template columns are `F001`–`F050`,
   the barcode columns, then `Parent_Name`, `Mobile_No`, `Email`,
   `Whatsapp_Username` (62 template columns).
 - Identifiers remain textual (CSV is UTF-8 with BOM and fully quoted); leading

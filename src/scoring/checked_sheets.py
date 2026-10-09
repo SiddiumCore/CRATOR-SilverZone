@@ -60,6 +60,7 @@ import cv2
 import numpy as np
 
 from src.engine.template_documents import template_file
+from src.runtime_paths import is_packaged, resource_root
 
 CHECKED_SUFFIX = " Checked sheets"
 # Output width of the sheet in pixels: the scan's own detail, kept between these.
@@ -949,13 +950,11 @@ def build_spec(student: Mapping[str, Any], sheet: Mapping[str, Any], result: Map
 def _ui_font_files() -> List[Path]:
     """Geist (the app's UI font) where the UI is installed or built, if anywhere."""
     folders: List[Path] = []
-    if getattr(sys, "frozen", False):
-        executable = Path(sys.executable).resolve().parent
-        for base in (getattr(sys, "_MEIPASS", None), executable / "CRATOR_Files", executable, executable.parent / "Resources"):
-            if base:
-                folders.append(Path(base) / "ui" / "assets")
-    repo = Path(__file__).resolve().parents[2]
-    folders += [repo / "web" / "dist" / "assets", repo / "web" / "node_modules" / "@fontsource-variable" / "geist" / "files"]
+    if is_packaged():
+        folders.append(resource_root() / "ui" / "assets")
+    else:
+        repo = Path(__file__).resolve().parents[2]
+        folders += [repo / "web" / "dist" / "assets", repo / "web" / "node_modules" / "@fontsource-variable" / "geist" / "files"]
     found = []
     for folder in folders:
         try:

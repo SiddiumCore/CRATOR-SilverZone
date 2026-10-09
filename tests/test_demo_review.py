@@ -41,7 +41,7 @@ def prepared_batch(demo, tmp_path, *, count=2, name="batch", seal=True):
     atomic_json(ticket_path, envelope)
     output = tmp_path / name
     run_generic(
-        ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad",
+        ROOT / "inputs", output, ROOT / "templates/library/olympiad-50",
         num_threads=1, skip_export=True, ticket_path=ticket_path,
     )
     manager.finish_demo(output, envelope)
@@ -129,7 +129,7 @@ def test_demo_final_summary_written_once_with_demo(demo, tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "write_text", observe)
     summary = run_generic(
-        ROOT / "inputs", tmp_path / "once", ROOT / "templates/library/silverzone-olympiad",
+        ROOT / "inputs", tmp_path / "once", ROOT / "templates/library/olympiad-50",
         num_threads=1, skip_export=True, ticket_path=path,
     )
     assert len(writes) == 1 and writes[0] == summary and "demo" in writes[0]
@@ -273,7 +273,7 @@ def test_direct_runner_refuses_bad_tickets_without_touching_outputs(demo, tmp_pa
     (output / "results.csv").write_bytes(b"synthetic saved results\n")
     before = file_bytes(output)
     with pytest.raises(DemoRunError) as caught:
-        run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", ticket_path=path)
+        run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", ticket_path=path)
     assert caught.value.exit_code == 25
     assert file_bytes(output) == before
 
@@ -297,7 +297,7 @@ def test_ten_sheet_ticket_refuses_eleven_after_counting(demo, tmp_path):
     atomic_json(output / ".crator.new/run.json", {"staging": True})
     before = file_bytes(output)
     with pytest.raises(DemoRunError) as caught:
-        run_generic(scans, output, ROOT / "templates/library/silverzone-olympiad", ticket_path=path)
+        run_generic(scans, output, ROOT / "templates/library/olympiad-50", ticket_path=path)
     assert caught.value.exit_code == 27
     assert file_bytes(output) == before
 
@@ -323,7 +323,7 @@ def test_killed_runner_seals_exact_journal_and_refunds(demo, tmp_path):
         "        Path(sys.argv[4]).touch()\n"
         "        threading.Event().wait()\n"
         "root = Path(sys.argv[1])\n"
-        "GenericRun(root / 'inputs', Path(sys.argv[2]), root / 'templates/library/silverzone-olympiad',\n"
+        "GenericRun(root / 'inputs', Path(sys.argv[2]), root / 'templates/library/olympiad-50',\n"
         "           num_threads=1, ticket_path=Path(sys.argv[3]), progress=progress).run()\n",
         encoding="utf-8",
     )
@@ -368,12 +368,12 @@ def test_seven_days_and_rollback_refuse_direct_scans(demo, tmp_path):
     atomic_json(output / ".crator/run.json", {"old": True})
     before = file_bytes(output)
     with pytest.raises(LicenceError):
-        run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", ticket_path=path)
+        run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", ticket_path=path)
     assert manager.status()["reason"] == "demo_ended"
     manager._now = lambda: server.now - 7 * DAY
     assert manager.status()["reason"] == "clock_behind"
     with pytest.raises(LicenceError):
-        run_generic(ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad", ticket_path=path)
+        run_generic(ROOT / "inputs", output, ROOT / "templates/library/olympiad-50", ticket_path=path)
     assert file_bytes(output) == before
     manager._now = original_now
 
@@ -399,7 +399,7 @@ def test_editing_state_balance_never_grants_scans(demo, tmp_path, signed_hmac):
         with pytest.raises(LicenceError):
             fresh.demo_ticket(1, str(uuid.uuid4()))
         with pytest.raises(LicenceError):
-            run_generic(ROOT / "inputs", tmp_path / "no_ticket", ROOT / "templates/library/silverzone-olympiad")
+            run_generic(ROOT / "inputs", tmp_path / "no_ticket", ROOT / "templates/library/olympiad-50")
         assert not (tmp_path / "no_ticket").exists()
         assert server.scans_left == 0
     finally:
@@ -444,16 +444,14 @@ def test_corrupt_template_imports_preserve_library(demo, tmp_path, damage, archi
 def test_legacy_template_exports_refused_in_demo(demo, tmp_path, endpoint):
     client, _server, manager = demo
     stop_background(manager)
-    before = file_bytes(tmp_path / "user")
+    before = file_bytes(tmp_path / "user/templates")
     if endpoint.startswith("/templates?"):
         response = client.get(endpoint)
     else:
         response = client.post(endpoint, data={"kind": "main"}, headers=ORIGIN)
     assert response.status_code == 403 and response.json()["code"] == "template_export_demo", response.text
     # The read/export refusal does not change saved templates.
-    assert file_bytes(tmp_path / "user/templates") == {
-        name.removeprefix("templates/"): data for name, data in before.items() if name.startswith("templates/")
-    }
+    assert file_bytes(tmp_path / "user/templates") == before
 
 
 def test_licensing_code_lines_are_readable():
@@ -475,12 +473,12 @@ def test_marks_leave_csv_access_input_and_zone_crops_unchanged(demo, tmp_path, m
 
     _client, server, manager = demo
     stop_background(manager)
-    document = read_template(ROOT / "templates/library/silverzone-olympiad")
+    document = read_template(ROOT / "templates/library/olympiad-50")
     document["crator"]["zones"].append({
         "id": "crop_TEST", "kind": "image", "name": "Crop TEST", "rect": [100, 100, 150, 150],
     })
     source = tmp_path / "source"
-    shutil.copytree(ROOT / "templates/library/silverzone-olympiad", source)
+    shutil.copytree(ROOT / "templates/library/olympiad-50", source)
     write_template(source, document)
     envelope = manager.demo_ticket(2, str(uuid.uuid4()))
     ticket_path = tmp_path / "ticket.json"
@@ -524,7 +522,7 @@ def test_agent_new_template_save_without_lease_is_friendly(demo, tmp_path, monke
 
     _client, _server, manager = demo
     stop_background(manager)
-    document = read_template(ROOT / "templates/library/silverzone-olympiad")
+    document = read_template(ROOT / "templates/library/olympiad-50")
     monkeypatch.setenv("CRATOR_USER_DATA", str(tmp_path / "unlicensed"))
     monkeypatch.setenv("CRATOR_RESOURCE_ROOT", str(tmp_path / "resources"))
     with TestClient(create_app()) as client:

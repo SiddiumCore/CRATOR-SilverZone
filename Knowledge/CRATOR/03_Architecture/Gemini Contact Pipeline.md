@@ -54,7 +54,7 @@ Generic files and states (`.crator/`):
   (`build_outputs` with the requested formats plus any existing CSV/XLSX/Access),
   and an Access file that cannot be replaced is reported as a warning.
 
-For Silverzone the four fields are `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username`. Only the contact band is sent, reducing image use. The configured model is recorded in runtime configuration, not hard-coded into documentation as a secret-bearing object.
+For Olympiad the four fields are `Parent_Name`, `Mobile_No`, `Email`, and `Whatsapp_Username`. Only the contact band is sent, reducing image use. The configured model is recorded in runtime configuration, not hard-coded into documentation as a secret-bearing object.
 
 Combined mode is governed by [[Knowledge/CRATOR/03_Architecture/Process and Concurrency Model|Process and Concurrency Model]]. Standalone mode reuses durable successful checkpoints and retries only work that is not trustworthy. Cancellation is honored during request work, merge, and Access finalization; cancelling a post-run reading stops the worker's whole process tree. Solved problems: [[Knowledge/CRATOR/06_Challenges/Handwriting Reading Challenges|Handwriting Reading Challenges]].
 

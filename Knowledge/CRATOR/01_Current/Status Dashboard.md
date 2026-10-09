@@ -43,7 +43,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - **CRATOR's own sheet engine** (`9d48479`, 7 October 2026, source only,
   [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024]]): the
   OMRChecker-derived engine is replaced by `src/engine` with identical results on
-  6,886 sheets and 1.7–2.3× the reading speed (400 Silverzone sheets 8,848/min
+  6,886 sheets and 1.7–2.3× the reading speed (400 Olympiad sheets 8,848/min
   and the owner's 1,289 scans 11,546/min with 24 workers). No OMRChecker code or
   files ship, so the MIT notice is gone from the product; `src/tests` and the
   legacy command-line pipeline were removed. Mac checks: [[mac_updates]]

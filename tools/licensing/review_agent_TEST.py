@@ -42,7 +42,8 @@ def main():
         # The two repository images used by the Guide and generic API fixtures.
         for name in ("Input_1.jpeg", "Input_2.jpeg"):
             shutil.copy2(ROOT / "inputs" / name, scans / name)
-        run_generic(scans, batch, ROOT / "templates/library/silverzone-olympiad", num_threads=1, resource_config=ROOT / "templates/config.json", skip_export=True)
+        run_generic(scans, batch, ROOT / "templates/library/olympiad-50", num_threads=1,
+            resource_config=ROOT / "templates/config.json", skip_export=True)
     # The browser can grade immediately; the licence gate prevents execution.
     from src.scoring.pipeline import _template
     from src.scoring.config import default_config

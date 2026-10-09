@@ -26,7 +26,7 @@ from src.licensing.envelope import b64url
 from src.licensing.integrity import INTEGRITY_PATH, hash_file, payload_files, verify_payload
 from src.release_paths import audit_zip_paths
 from tools.write_build_info import main as write_build_info
-from tools.notices.build_notices import Mapper, Payload, check_complete, readable_bundle, write_json
+from tools.notices.build_notices import Mapper, Payload, check_complete, compact_bundle, readable_bundle, write_json
 from tools.notices.gates import check_compiled, check_fonts
 
 TEST_FEED = "http://127.0.0.1:18790/releases"
@@ -95,7 +95,7 @@ def replace_constants(path, values):
     path.write_text(source, encoding="utf-8", newline="\n")
 
 
-def stage(source, assets):
+def stage(source, assets, *, notice_prefix="CRATOR_Files/legal/third_party"):
     names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
     for name in names:
         path = Path(name)
@@ -114,8 +114,10 @@ def stage(source, assets):
     ):
         shutil.copytree(origin, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "gemini_config.json"))
     shutil.copyfile(ROOT / "licensing/schema/telemetry.v1.json", assets / "telemetry.v1.json")
+    shutil.rmtree(assets / "legal/third_party")
+    compact_bundle(ROOT / "legal/third_party", assets / "legal/third_party", notice_prefix)
     (assets / "legal/THIRD_PARTY_NOTICES.txt").write_text(
-        readable_bundle(ROOT / "legal/third_party"), encoding="utf-8", newline="\n",
+        readable_bundle(assets / "legal/third_party"), encoding="utf-8", newline="\n",
     )
     (source / "web/public").mkdir(parents=True)
     shutil.copyfile(ROOT / "web/public/icon.ico", source / "web/public/icon.ico")
@@ -262,7 +264,7 @@ def build(options):
             builder.run("npm-ci", [npm, "ci", "--no-audit", "--no-fund"], ROOT / "web")
             builder.run("npm-build", [npm, "run", "build"], ROOT / "web")
         with builder.step("03-stage-sources-resources"):
-            stage(source, assets)
+            stage(source, assets, notice_prefix=f"versions/{version}-{build_id}/CRATOR_Files/legal/third_party")
             modules = set()
             for package_name in PACKAGES:
                 if not package_name.startswith(("src.", "agent")):
@@ -316,6 +318,8 @@ def build(options):
             binary = next(payload.glob("*.exe"))
             binary.rename(payload / "CRATOR.exe")
             shutil.copyfile(payload / "CRATOR.exe", payload / "CRATORRunner.exe")
+            # Nuitka's data selection omits some upstream notices; deliver the exact reviewed bundle before checking/signing.
+            shutil.copytree(assets / "legal", payload / "CRATOR_Files/legal", dirs_exist_ok=True)
             builder.run("launcher", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                       str(ROOT / "build/launcher/build_launcher.ps1"), "-Output", str(package / "CRATOR.exe")])
             manifest = {
@@ -371,6 +375,15 @@ def build(options):
             })
             print(f"{'TEST: NEVER PUBLISH. ' if options.mode == 'test' else ''}{archive.name}: {archive.stat().st_size} bytes")
             print(f"SHA-256: {digest}")
+        if getattr(options, "installer", False):
+            with builder.step("09-installer"):
+                arguments = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             str(ROOT / "build/installer/build_installer.ps1"), "-Package", str(package)]
+                if options.mode == "test":
+                    arguments.append("-Test")
+                if os.environ.get("CRATOR_PUBLISHER"):
+                    arguments += ["-Publisher", os.environ["CRATOR_PUBLISHER"]]
+                builder.run("installer", arguments)
     finally:
         (source / "src/build_info.py").unlink(missing_ok=True)
         if mapped:
@@ -386,6 +399,7 @@ if __name__ == "__main__":
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--release-key", type=Path)
     parser.add_argument("--release-kid")
+    parser.add_argument("--installer", action="store_true", help="Build an optional Inno Setup installer after the ZIP")
     try:
         build(parser.parse_args())
     except (ValueError, OSError, subprocess.CalledProcessError) as error:

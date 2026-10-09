@@ -29,7 +29,7 @@ OFFLINE = hw_local.available()
 
 def _template(tmp_path: Path, offline_box: bool = True, handwriting: bool = True) -> Path:
     folder = tmp_path / "template"
-    shutil.copytree(ROOT / "templates" / "library" / "silverzone-olympiad", folder)
+    shutil.copytree(ROOT / "templates" / "library" / "olympiad-50", folder)
     document = json.loads((folder / "template.json").read_text(encoding="utf-8"))
     document["crator"].pop("builtin", None)
     if not handwriting:

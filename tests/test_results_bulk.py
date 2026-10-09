@@ -415,7 +415,8 @@ def test_bulk_actions_on_a_real_run(client, tmp_path):
     session_id = client.post("/session", headers=ORIGIN).json()["sessionId"]
     started = client.post(
         f"/session/{session_id}/run",
-        data={"templateId": "silverzone-olympiad", "inputDirPath": str(folder), "outputDirPath": str(output), "numThreads": "2", "outputFormats": "csv"},
+        data={"templateId": "olympiad-50", "inputDirPath": str(folder), "outputDirPath": str(output),
+            "numThreads": "2", "outputFormats": "csv"},
         headers=ORIGIN,
     )
     assert started.status_code == 200, started.text

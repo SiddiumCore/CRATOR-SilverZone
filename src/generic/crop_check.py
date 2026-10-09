@@ -1,4 +1,4 @@
-"""Sanity check of a sheet straightened with a Silverzone-era ("legacy" validation) template.
+"""Sanity check of a sheet straightened with a "legacy" validation template.
 
 CropOnMarkers can latch onto false markers; this rejects crops that are blank,
 too small, the wrong shape, rotated or lopsided before they are read.

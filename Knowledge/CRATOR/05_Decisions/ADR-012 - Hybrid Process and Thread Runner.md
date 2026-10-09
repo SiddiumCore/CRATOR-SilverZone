@@ -71,7 +71,7 @@ A/B against the legacy output: 0 mismatches over 24,800 cells.
 ## Validation
 
 `tests/test_generic_api.py::test_full_run_review_edit_export`; A/B script in the
-session scratchpad (`ab_runner.py`); benchmark set of 400/1,200 Silverzone scans.
+session scratchpad (`ab_runner.py`); benchmark set of 400/1,200 Olympiad scans.
 
 ## Related code and notes
 

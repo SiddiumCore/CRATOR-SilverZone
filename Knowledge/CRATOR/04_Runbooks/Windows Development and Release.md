@@ -52,7 +52,7 @@ Both smoke scripts invoke the shared artifact harness from `crator_build`, isola
 user data and child PATH, launch through the stable bootstrap, check exact build and
 integrity, and clean only their own processes/folder. OMR requires CSV/XLSX; add
 `-RequireAccess` only on an ACE-provisioned host. It retains the two-sheet, 67-column,
-50-answer, status-OK and blank-contact Silverzone expectations.
+50-answer, status-OK and blank-contact Olympiad expectations.
 
 Run the TEST Worker with fixture secrets in ignored `.dev.vars.test`, telemetry
 and error reporting disabled, and an isolated local D1 store:
