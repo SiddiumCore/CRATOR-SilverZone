@@ -35,11 +35,14 @@ def runner_path() -> Path:
 class RuntimePaths:
     """Explicit seams let tests use a fake payload without changing sys.frozen."""
 
-    def __init__(self, *, packaged=None, payload=None, resources=None, user_data=None):
+    def __init__(self, *, packaged=None, payload=None, resources=None, user_data=None, local_data=None):
         self.packaged = is_packaged() if packaged is None else packaged
         self.payload = Path(payload) if payload is not None else payload_root()
         self.resources = Path(resources) if resources is not None else resource_root()
         self._user_data = Path(user_data) if user_data is not None else None
+        if local_data is None:
+            local_data = user_data  # Like CRATOR_USER_DATA, a user-data seam covers both folders.
+        self._local_data = Path(local_data) if local_data is not None else None
 
     @property
     def user_data(self) -> Path:
@@ -50,8 +53,16 @@ class RuntimePaths:
         return self._user_data
 
     @property
+    def local_data(self) -> Path:
+        if self._local_data is None:
+            from src.generic.library import local_data_dir
+
+            self._local_data = local_data_dir()
+        return self._local_data
+
+    @property
     def work_dir(self) -> Path:
-        return self.user_data / "agent_work" if self.packaged else Path("./agent_work").resolve()
+        return self.local_data / "agent_work" if self.packaged else Path("./agent_work").resolve()
 
     @property
     def log_dir(self) -> Path:
@@ -59,13 +70,13 @@ class RuntimePaths:
             override = os.environ.get("CRATOR_LOG_DIR", "").strip()
             return Path(override) if override else Path.home() / "Library/Logs/CRATOR"
         if self.packaged:
-            return self.user_data / "logs"
+            return self.local_data / "logs"
         override = os.environ.get("CRATOR_LOG_DIR", "").strip()
         return Path(override).expanduser().resolve() if override else self.payload / "agent"
 
     def prepare(self) -> None:
         if self.packaged and sys.platform != "darwin":
-            cache = self.user_data / "cache" / "matplotlib"
+            cache = self.local_data / "cache" / "matplotlib"
             cache.mkdir(parents=True, exist_ok=True)
             os.environ["MPLCONFIGDIR"] = str(cache)
 

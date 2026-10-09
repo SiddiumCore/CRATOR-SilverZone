@@ -8,6 +8,7 @@
 #include <wchar.h>
 
 #define CAP 32768
+#define MAX_INSTALL_ROOT 130
 static wchar_t root[CAP], path[CAP];
 static const char *pointer_keys[] = {"active", "previous"};
 static const char *journal_keys[] = {
@@ -215,6 +216,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     if (!length || length >= CAP || !(slash = wcsrchr(root, L'\\')))
         goto failed;
     *slash = 0;
+    if (wcslen(root) > MAX_INSTALL_ROOT) {
+        MessageBoxW(NULL,
+            L"CRATOR is installed in a folder with a very long path, so Windows cannot open all of its files. "
+            L"Please reinstall CRATOR and keep the folder the installer suggests.",
+            L"CRATOR", MB_OK | MB_ICONERROR);
+        return 1;
+    }
     if (!plain(root, 1) || !join(L"update.lock"))
         goto failed;
     if (GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES && !plain(path, 0))

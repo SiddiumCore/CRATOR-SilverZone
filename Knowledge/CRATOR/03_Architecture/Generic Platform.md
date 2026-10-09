@@ -84,7 +84,8 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
 | Built-in templates | `<resource>/templates/library/<id>/` (read-only) |
 | User templates | `%APPDATA%\CRATOR\templates` · `~/Library/Application Support/CRATOR/UserData/templates` · `CRATOR_USER_DATA` |
 | Drawer drafts, design assets, print data lists | `<user data>/drafts`, `/design_assets`, `/print_data` (old drafts and lists are cleaned up) |
-| Run registry | `<user data>/recent_runs.json` |
+| Run registry | `<local data>/recent_runs.json`; copy once from the old user-data file if missing |
+| PC data on Windows | `%LOCALAPPDATA%\CRATOR`: `agent_work/`, `logs/`, `cache/`, `licence/`, `updates/`; `CRATOR_LOCAL_DATA`, then `CRATOR_USER_DATA`, override this root |
 | Run record | `<output>/.crator/` (see ADR-014) |
 
 ## Decisions
@@ -108,5 +109,5 @@ Existing origin checks cover writes. One helper gates `/session/{id}/run`,
 `/api/runs/handwriting` and `/api/eval/run`; denial is a 403 with a stable code
 and a safe message. Other reading/review/design/export routes stay available.
 `main.py` independently verifies local permission before scanning (exit 23),
-without network calls. Both processes find files in `<user data>/licence/`.
+without network calls. Both processes find files in `<local data>/licence/` (Local AppData on Windows).
 See [[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]].

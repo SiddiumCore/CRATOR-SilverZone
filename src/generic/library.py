@@ -9,6 +9,13 @@ in-app updates never touch them:
     other    ~/.local/share/CRATOR/templates/<id>/
     override CRATOR_USER_DATA=<dir>  (tests, portable installs)
 
+PC-bound and bulky data uses ``local_data_dir()``: on Windows,
+``%LOCALAPPDATA%\\CRATOR`` holds licences, update work, agent work, logs, cache
+and recent runs. Templates, drafts, design assets, print data and settings
+stay in the user folder above. ``CRATOR_LOCAL_DATA`` overrides the local
+folder; otherwise ``CRATOR_USER_DATA`` overrides both. Other platforms use
+the same folder for both kinds of data.
+
 Each template folder holds ``template.json`` (engine keys + ``crator`` block),
 ``omr_marker.jpg`` (when markers are used), optional ``reference.jpg`` (the
 aligned sheet image shown in the drawer/review) and ``thumbnail.jpg``.
@@ -60,6 +67,16 @@ def user_data_dir() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "CRATOR" / "UserData"
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "CRATOR"
+
+
+def local_data_dir() -> Path:
+    override = os.environ.get("CRATOR_LOCAL_DATA", "").strip() or os.environ.get("CRATOR_USER_DATA", "").strip()
+    if override:
+        return Path(override).expanduser().resolve()
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return Path(base) / "CRATOR"
+    return user_data_dir()
 
 
 def slugify(text: str) -> str:

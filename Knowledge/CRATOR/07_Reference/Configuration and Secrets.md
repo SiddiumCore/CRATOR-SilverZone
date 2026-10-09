@@ -25,6 +25,11 @@ tags: [crator, reference/config, security]
 - The user templates folder is `%APPDATA%\CRATOR\templates` (`CRATOR_USER_DATA`
   overrides the user-data root); **Open folder** opens it through
   `POST /api/templates/open-user-folder`.
+- PC-bound and bulky Windows data uses `%LOCALAPPDATA%\CRATOR`: licence state and usage,
+  update staging/status/preferences/receipts, work folders, logs, cache and recent runs.
+  `CRATOR_LOCAL_DATA` overrides that root, followed by `CRATOR_USER_DATA`. Templates,
+  drafts, design assets, print data and settings stay in Roaming. Recent runs are copied
+  once from the old Roaming file if missing locally; the old file and absolute paths stay.
 
 ## macOS
 

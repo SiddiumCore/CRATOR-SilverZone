@@ -41,6 +41,8 @@ Do not mirror UI assets into `docs/` during this unattended phase.
 
 1. Audit the actual ZIP and signed payload: v2 three-root layout, no live config,
    plain ONNX, pyzbar or OpenCV FFmpeg; six encrypted models and `ffi-8.dll` present.
+   The static gate also rejects ZIP file paths over 128 characters and directory paths
+   over 116, including implicit directories; report the longest of each.
 2. Run both payload executables' `--self-test` with isolated user data and clean PATH.
 3. Extract, initialize `current.json`, launch the stable root EXE at a free `18xxx`
    loopback port with `CRATOR_NO_BROWSER=1`, and require exact app/version/build and
@@ -60,16 +62,18 @@ Do not mirror UI assets into `docs/` during this unattended phase.
 7. Flip one DLL byte, require tampered/read-only, restore it and require integrity ok.
 8. Serve a second signed 2.0.1 TEST feed/ZIP locally, perform an in-app commit, and
    force a candidate health failure on a separate fresh install to prove rollback. Use
-   a short workspace such as `dist/g/`: the nested user-data update staging paths can
-   exceed Windows' path limit even when initial ZIP extraction succeeds. The rerun
-   shortened the maximum staged path from 262 to 233 characters; no product fix is claimed.
+   the normal `dist/release-gates/` workspace. Set `CRATOR_USER_DATA` and `CRATOR_LOCAL_DATA`
+   to distinct folders. Require no PC data in Roaming, no staging in Local `updates/`,
+   no incoming copy in `versions/`, and only active/previous retained. Report both folder
+   sizes and the worst observed path. Phase 6b-3 replaces the old short-path workaround
+   with bounded staging/incoming names and checks before download, extraction and copy.
 9. Deny current-user writes to a fresh install with an inheritable ACL; launcher
    startup must work and update attempts must direct the user to IT/installer.
 
 `agent/smoke_release.ps1` and `agent/smoke_omr_release.ps1` are the retained v2 smoke
 entry points. Access export is an explicit `-RequireAccess` gate when ACE is installed;
 CSV/XLSX are mandatory. `tools/nuitka/release_gates.py` runs the broader acceptance
-set in `initial`, `samples`, `startup`, `speed`, `updates` and standalone `readonly` modes.
+set in `static`, `initial`, `samples`, `startup`, `speed`, `updates` and standalone `readonly` modes.
 The ACL uses specific `WD,AD,WEA,WA,DE,DC` deny rights; basic W/D also deny synchronization
 needed for reading and cannot model a working read-only install. TEST artifacts must never
 be published. A clean VM/non-admin account and installer/Authenticode gates remain

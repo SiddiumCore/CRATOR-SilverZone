@@ -123,7 +123,7 @@ error. No plaintext temporary model is written. Plain source models keep their e
 **Built-in library templates are not encrypted.** Existing PC-bound demo-template protection remains
 the responsibility of ADR-025 and does not gain a separate build/template key.
 
-Frozen Windows uses existing `user_data_dir()` for `agent_work/`, `logs/CRATOR.log` and
+Frozen Windows uses `local_data_dir()` (`%LOCALAPPDATA%/CRATOR`) for `agent_work/`, `logs/CRATOR.log` and
 `cache/matplotlib/`. Select paths before config/handlers and before lazy Matplotlib import.
 Gemini settings live in `settings/gemini_config.json`: copy an old installed file once without
 deleting it, or generate a blank default in code. Ship no Gemini config. Installed precedence is

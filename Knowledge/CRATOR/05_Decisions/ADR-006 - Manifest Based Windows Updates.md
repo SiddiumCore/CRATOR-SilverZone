@@ -25,7 +25,7 @@ exact-version health check and complete-set rollback run. The replacement contra
 Both discovery and installation retain the activity guard. Installation refetches signed metadata
 and current licence rights, so a later pause or coverage change cannot use an earlier check.
 
-The per-user `updates/newest.json` remembers the greatest authenticated version checked, including
+The PC-local `updates/newest.json` in Local AppData remembers the greatest authenticated version checked, including
 blocked or uncovered releases. Older metadata is refused across restarts. Equal/older installed
 versions offer no installation; `blockedVersions`, `minVersion` and missing platform assets also
 prevent downloads. This schema has no expiry field: replay prevention is relative to the newest

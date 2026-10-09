@@ -54,13 +54,14 @@ def wait_for(check, timeout=120):
     raise RuntimeError("Release check timed out")
 
 
-def child_environment(user, port):
+def child_environment(user, port, *, local=None):
+    local = local or user.with_name(user.name + "-local")
     env = os.environ.copy()
     for name in list(env):
         if name.startswith(("CONDA", "PYTHON")) or name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "SSL_CERT_FILE"):
             env.pop(name, None)
     env.update(CRATOR_USER_DATA=str(user), CRATOR_AGENT_PORT=str(port), CRATOR_NO_BROWSER="1",
-               MPLCONFIGDIR=str(user / "cache/matplotlib"),
+               CRATOR_LOCAL_DATA=str(local), MPLCONFIGDIR=str(local / "cache/matplotlib"),
                PATH=os.environ["SystemRoot"] + "/System32;" + os.environ["SystemRoot"])
     return env
 

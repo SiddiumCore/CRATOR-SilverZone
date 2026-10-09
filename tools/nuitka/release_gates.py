@@ -9,7 +9,6 @@ import shutil
 import statistics
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -18,12 +17,46 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from tools.nuitka.release_build import json_file
+from src.release_paths import audit_zip_paths, path_length
+from agent.update_resources import STAGING_PATTERN, INCOMING_PATTERN
 from tools.nuitka.smoke_release import (
     batch, child_environment, install_archive, request, running, self_tests, ui_routes, wait_for,
 )
 
 BUILD_PYTHON = Path.home() / ".conda/envs/crator_build/python.exe"
 OMR_PYTHON = Path.home() / ".conda/envs/omr/python.exe"
+
+
+def static_gate(archive):
+    return {"zipPaths": audit_zip_paths(archive)}
+
+
+def folder_bytes(folder):
+    return sum(path.stat().st_size for path in folder.rglob("*") if path.is_file()) if folder.exists() else 0
+
+
+def update_storage_report(install, roaming, local):
+    """Wait for the helper's final cleanup, then prove bounded disk retention."""
+    pointer = json.loads((install / "current.json").read_text())
+    keep = {reference.split("/")[1] for reference in pointer.values()}
+    for name in ("licence", "updates", "agent_work", "logs", "cache"):
+        assert not (roaming / name).exists(), f"PC data leaked into Roaming: {name}"
+    updates = local / "updates"
+    staging = [path.name for path in updates.iterdir() if STAGING_PATTERN.fullmatch(path.name)] if updates.exists() else []
+    versions = {path.name for path in (install / "versions").iterdir() if path.is_dir()}
+    if staging or any(INCOMING_PATTERN.fullmatch(name) for name in versions) or versions != keep:
+        return None
+    return {"roamingBytes": folder_bytes(roaming), "localBytes": folder_bytes(local),
+            "retainedVersions": sorted(versions), "stagingFolders": staging}
+
+
+def observed_update_path(local, install):
+    targets = []
+    for base in (local / "updates", install / "versions"):
+        if base.exists():
+            targets.extend(path for path in base.rglob("*") if path.is_file())
+    worst = max(targets, key=path_length, default=None)
+    return {"worstObservedPath": str(worst) if worst else "", "worstObservedCharacters": path_length(worst) if worst else 0}
 
 
 def admin(path, body=None, *, method=None):
@@ -288,6 +321,8 @@ def update(archive, install, user, key, evidence, *, fail_health=False):
         if thread:
             thread.start()
         request(base, "/updater/install", {})
+        local = user.with_name(user.name + "-local")
+        paths_seen = observed_update_path(local, install)
         def finalized():
             path = install / "update-state.json"
             if path.exists():
@@ -305,7 +340,9 @@ def update(archive, install, user, key, evidence, *, fail_health=False):
             return result if result["version"] == expected_version and result["integrity"] == "ok" else None
         result = wait_for(ready)
         pointer = json.loads((install / "current.json").read_text())
-        return {"phase": journal["phase"], "pointer": pointer, "health": result, "forcedHealthFailure": fail_health}
+        storage = wait_for(lambda: update_storage_report(install, user, local))
+        return {"phase": journal["phase"], "pointer": pointer, "health": result, "forcedHealthFailure": fail_health,
+                "storage": storage, **paths_seen}
 
 
 def readonly(archive, install, user, key, evidence):
@@ -345,11 +382,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zip", type=Path, required=True)
     parser.add_argument("--evidence", type=Path, required=True)
-    parser.add_argument("--mode", choices=("initial", "samples", "speed", "startup", "updates", "readonly"),
+    parser.add_argument("--mode", choices=("static", "initial", "samples", "speed", "startup", "updates", "readonly"),
                         default="initial")
-    parser.add_argument("--workspace", type=Path, default=Path(tempfile.gettempdir()) / "CRATOR-gates")
+    parser.add_argument("--workspace", type=Path, default=ROOT / "dist/release-gates")
     options = parser.parse_args()
     options.evidence.mkdir(parents=True, exist_ok=True)
+    static = static_gate(options.zip)
+    json_file(options.evidence / "static-gates.json", static)
+    if options.mode == "static":
+        print(json.dumps(static, indent=2))
+        return
     workspace = options.workspace.resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     install = workspace / "install"

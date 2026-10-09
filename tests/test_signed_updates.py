@@ -259,7 +259,7 @@ def test_signed_feed_real_stage_switch_and_rollback(feed, tmp_path, monkeypatch,
     assert apply_staged_update(payload_path) == (0 if healthy else 1)
     assert (install / "CRATOR.exe").read_bytes() == b"TEST fixed bootstrap"
     pointer = json.loads((install / "current.json").read_bytes())
-    assert pointer["active"] == (f"versions/{VERSION}-new" if healthy else f"versions/{APP_VERSION}-old")
+    assert pointer["active"] == (f"versions/{VERSION}-new_TEST" if healthy else f"versions/{APP_VERSION}-old")
     assert manager(tmp_path).status()["state"] == ("updated" if healthy else "rolled_back")
 
 

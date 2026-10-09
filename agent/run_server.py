@@ -102,6 +102,14 @@ def main() -> None:
 		return
 
 	try:
+		if is_packaged() and sys.platform != "darwin":
+			from agent.update_files import UpdateError, installed_root
+			from agent.update_resources import start_cleanup
+
+			try:
+				start_cleanup(installed_root(exe_dir))
+			except (OSError, UpdateError):
+				pass  # Legacy or unusual layouts have no versioned update work to clean.
 		app = create_app()
 		logger.info("Agent configured. Serving templates from %s", resource_root / "templates")
 		

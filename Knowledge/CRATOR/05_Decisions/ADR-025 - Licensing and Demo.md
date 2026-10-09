@@ -61,7 +61,10 @@ Stable codes and safe messages cover refusals. Template tests, calibration, desi
 saved-result review and result export stay available. The runner checks locally
 before reading sheets or templates (licence refusal exit **23**) and requires a
 paid permission for `--contactInfoOnly`. `--self-test` is allowed. Both use the
-existing user-data folder, including `CRATOR_USER_DATA`.
+Local AppData folder (`local_data_dir()`), including `CRATOR_LOCAL_DATA` and the fallback `CRATOR_USER_DATA`.
+Templates remain in the user-data (Roaming) folder. Acceptance and pending seals live inside
+`licence/state.json`; demo claims use `licence/tickets/`; statistics, metrics and crash queues
+use `licence/usage/`. No licence migration is needed before the first shipped release.
 
 ## Phase 3: demo reservations and confirmation
 

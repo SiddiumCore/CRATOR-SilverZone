@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from src.generic.library import user_data_dir
+from src.generic.library import local_data_dir, user_data_dir
 from src.generic.runstore import current_counts, has_run, read_summary
 
 MAX_ENTRIES = 60
@@ -27,7 +28,16 @@ def _key(path: Path | str) -> str:
 
 class RunRegistry:
     def __init__(self, path: Optional[Path] = None) -> None:
-        self.path = Path(path) if path else user_data_dir() / "recent_runs.json"
+        self.path = Path(path) if path else local_data_dir() / "recent_runs.json"
+        if path is None and not self.path.exists():
+            old = user_data_dir() / "recent_runs.json"
+            if old != self.path and old.is_file():
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                try:
+                    with old.open("rb") as source, self.path.open("xb") as target:
+                        shutil.copyfileobj(source, target)
+                except FileExistsError:
+                    pass  # Another agent copied it first; keep the local record.
         self._lock = threading.RLock()
 
     def _load(self) -> List[Dict[str, Any]]:

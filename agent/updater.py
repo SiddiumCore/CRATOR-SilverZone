@@ -9,7 +9,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import stat
 import subprocess
 import sys
@@ -41,6 +40,11 @@ from .update_files import (
 )
 from .update_processes import installation_pids
 from .versioned_update import InstallerRequired, apply_transaction, check_bootstrap, validate_manifest, verify_candidate
+from .update_resources import (
+    STAGING_PATTERN, cleanup_locked, create_staging, plain_path, preflight_resources, remove_work_directory,
+    require_space,
+)
+from src.release_paths import check_target
 
 
 RELEASES_BASE = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download"
@@ -82,9 +86,9 @@ def _write_update_status_best_effort(path: Path, payload: dict[str, Any]) -> Non
 
 
 def _default_update_root() -> Path:
-    from src.generic.library import user_data_dir
+    from src.generic.library import local_data_dir
 
-    return user_data_dir() / "updates"
+    return local_data_dir() / "updates"
 
 
 @dataclass(frozen=True)
@@ -286,6 +290,10 @@ def safe_extract(archive: Path, destination: Path) -> None:
             name = raw[:-1] if entry.is_dir() else raw
             if not safe_relative(name):
                 raise UpdateError(f"Unsafe ZIP path: {raw}")
+            try:
+                check_target(destination / name, directory=entry.is_dir())
+            except ValueError as exc:
+                raise UpdateError(str(exc)) from exc
             parts = name.split("/")
             key = name.casefold()
             if key in seen:
@@ -318,6 +326,7 @@ def safe_extract(archive: Path, destination: Path) -> None:
                 raise UpdateError(f"Suspicious compression ratio for {raw}")
         if roots != EXPECTED_ROOTS:
             raise UpdateError(f"Release roots must be exactly {sorted(EXPECTED_ROOTS)}")
+        require_space(destination.parent, expanded)
         destination.mkdir(parents=True, exist_ok=False)
         package.extractall(destination)
 
@@ -630,11 +639,14 @@ class UpdateManager:
             # Recovery uses the same lock and must precede a new transaction.
             from .update_files import recover_locked
             recover_locked(install_root)
+            cleanup_locked(install_root, self._status_path.parent)
             old = read_pointer(install_root)
             update_base = self._status_path.parent
-            staging = update_base / f"{release.version}-{uuid.uuid4().hex}"
-            package_root = staging / "package"
-            staging.mkdir(parents=True, exist_ok=False)
+            preflight_resources(update_base / "s-00000000" / "pkg", install_root, release.asset_size)
+            if not plain_path(update_base):
+                raise UpdateError("Updater staging path is unsafe")
+            staging = create_staging(update_base)
+            package_root = staging / "pkg"
             archive = staging / ASSET_NAME
             self._set_status(
                 "downloading",
@@ -671,6 +683,10 @@ class UpdateManager:
                 verify_candidate(package_root / manifest["payloadRoot"], manifest)
             except (OSError, ValueError, UpdateError) as exc:
                 raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
+            try:
+                archive.unlink()
+            except OSError:
+                pass  # Antivirus may still hold the new file; the staging cleanup removes it later.
             check_bootstrap(install_root, manifest)
             self._set_status(
                 "ready",
@@ -723,7 +739,7 @@ class UpdateManager:
             metrics.count("health.updateInstalls.failed")
             metrics.fault(exc, self.prepare_and_launch)
             if staging is not None:
-                shutil.rmtree(staging, ignore_errors=True)
+                remove_work_directory(staging, staging.parent)
             message = str(exc)
             state = exc.state if isinstance(exc, UpdateRejected) else (
                 "verification_failed" if isinstance(exc, UpdateVerificationError) else (
@@ -936,6 +952,10 @@ def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: No
     status_path = Path(payload["statusPath"]).absolute()
     if package_root.parent != staging_root or install_root == staging_root or install_root in staging_root.parents:
         raise UpdateError("Updater staging/install path relationship is unsafe")
+    if staging_root in install_root.parents or not plain_path(staging_root) or not plain_path(package_root):
+        raise UpdateError("Updater staging/install path relationship is unsafe")
+    if not STAGING_PATTERN.fullmatch(staging_root.name):
+        raise UpdateError("Updater staging folder name is invalid")  # It is deleted after the update.
     if status_path.parent != staging_root.parent:
         raise UpdateError("Updater status path is outside the update state directory")
     if payload["host"] not in {"127.0.0.1", "localhost", "::1"}:
@@ -964,3 +984,5 @@ def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: No
     except Exception as exc:
         report("failed", str(exc))
         return 1
+    finally:
+        remove_work_directory(staging_root, status_path.parent)

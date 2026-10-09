@@ -16,6 +16,10 @@ from agent.update_files import atomic_metadata, installation_lock
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="Win32 launcher")
 REPO = Path(__file__).resolve().parents[1]
 ERROR_MESSAGE = "CRATOR could not start. Please reinstall CRATOR from the website."
+PATH_ERROR_MESSAGE = (
+    "CRATOR is installed in a folder with a very long path, so Windows cannot open all of its files. "
+    "Please reinstall CRATOR and keep the folder the installer suggests."
+)
 
 
 @pytest.fixture(scope="session")
@@ -64,7 +68,7 @@ def installation(tmp_path, native_binaries):
     return root
 
 
-def dismiss_error(pid):
+def dismiss_error(pid, expected_message=ERROR_MESSAGE):
     user = ctypes.WinDLL("user32", use_last_error=True)
     callback_type = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_ssize_t)
     messages = []
@@ -87,7 +91,7 @@ def dismiss_error(pid):
         user.GetWindowThreadProcessId(window, ctypes.byref(owner))
         if owner.value == pid:
             user.EnumChildWindows(window, child, 0)
-            if ERROR_MESSAGE in messages:
+            if expected_message in messages:
                 user.PostMessageW(window, 0x10, 0, 0)  # Wait until the dialog has finished initializing.
         return 1
 
@@ -95,7 +99,7 @@ def dismiss_error(pid):
     return messages
 
 
-def launch(root, tmp_path, arguments=(), expect_error=False):
+def launch(root, tmp_path, arguments=(), expect_error=False, expected_message=ERROR_MESSAGE):
     record = tmp_path / "record_TEST.json"
     env = {**os.environ, "CRATOR_TEST_RECORD": str(record)}
     process = subprocess.Popen([str(root / "CRATOR.exe"), *arguments], env=env, cwd=str(tmp_path),
@@ -105,11 +109,11 @@ def launch(root, tmp_path, arguments=(), expect_error=False):
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline and process.poll() is None:
             if expect_error:
-                messages.extend(dismiss_error(process.pid))
+                messages.extend(dismiss_error(process.pid, expected_message))
             time.sleep(0.02)
         assert process.wait(timeout=1) == (1 if expect_error else 0)
         if expect_error:
-            assert ERROR_MESSAGE in messages and not record.exists()
+            assert expected_message in messages and not record.exists()
             return None
         while not record.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -202,6 +206,18 @@ def test_native_read_only_install_still_starts(installation, tmp_path):
         assert Path(result["cwd"]) == installation / "versions/1.0.0-old"
     finally:
         os.chmod(lock, stat.S_IREAD | stat.S_IWRITE)
+
+
+def test_native_long_install_path_returns_error_without_touching_install(tmp_path, native_binaries):
+    from src.release_paths import MAX_INSTALL_ROOT
+
+    root = tmp_path / ("deep-" + "x" * (MAX_INSTALL_ROOT - len(str(tmp_path))))
+    root.mkdir()
+    assert MAX_INSTALL_ROOT < len(str(root)) < 247
+    shutil.copy2(native_binaries[0], root / "CRATOR.exe")
+    before = set(root.iterdir())
+    launch(root, tmp_path, expect_error=True, expected_message=PATH_ERROR_MESSAGE)
+    assert set(root.iterdir()) == before  # Even update.lock must not be created.
 
 
 def test_native_recovery_uses_journal_when_pointer_is_damaged(installation, tmp_path):

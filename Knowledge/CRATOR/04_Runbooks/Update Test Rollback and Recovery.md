@@ -162,7 +162,7 @@ notes or whitespace after signing. Metadata/asset redirects are checked **before
 is contacted; only HTTPS github.com, objects.githubusercontent.com and
 release-assets.githubusercontent.com are allowed. Source-only CRATOR_RELEASES_BASE permits a
 local test feed; frozen builds ignore it and CRATOR_RELEASE_TEST_KEYS. `updates/newest.json` and
-`updates/settings.json` live in the user-data folder. Update history retains the exact signed
+`updates/settings.json` live in Local AppData (`local_data_dir()`). Update history retains the exact signed
 manifest and signature in `newest.json`, plus an in-memory greatest-seen floor. A damaged receipt is
 ignored with a diagnostic; the running version remains a floor, and the process's greatest verified
 version never decreases. There is no backup receipt in this implementation. Restore trusted signed

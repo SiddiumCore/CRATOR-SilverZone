@@ -6,6 +6,12 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
+def isolate_app_data(tmp_path, monkeypatch):
+    monkeypatch.setenv("CRATOR_USER_DATA", str(tmp_path / "user-data_TEST"))
+    monkeypatch.delenv("CRATOR_LOCAL_DATA", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def protect_live_gemini_settings(monkeypatch):
     live = Path(__file__).resolve().parents[1] / "gemini_config.json"
     original = Path.open

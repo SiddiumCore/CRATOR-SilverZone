@@ -364,7 +364,7 @@ class LicenceManager:
         from src.engine.template_documents import registered_codec
         from .template_conversion import convert_templates
 
-        if convert_templates(self._store.folder.parent / "templates", registered_codec()):
+        if convert_templates(self._store.templates, registered_codec()):
             self._state["templatesConverted"] = True
             self._store.write_state(self._state, self._fp["fp"])
 

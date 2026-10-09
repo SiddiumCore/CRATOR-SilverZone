@@ -8,6 +8,36 @@ tags: [crator, architecture/release, nuitka, updater, licensing]
 
 # Release build
 
+**Phase 6b-3:** updater hardening is proved with offline tests; the release rebuild and artifact gates
+remain Claude's merge-time work. `CRATOR_LOCAL_DATA` takes precedence for PC data, falling back to
+`CRATOR_USER_DATA` for isolated tests/development. Windows defaults to Local AppData; macOS/Linux
+keep the same user-data directory. Only `recent_runs.json` is copied once from Roaming when missing
+locally, preserving absolute paths and the old file. Licence/update data has not shipped; logs and
+cache are not migrated.
+
+The shared Windows budgets in `src/release_paths.py` are **128** characters per ZIP file path,
+**116** per directory path and **130** for the install root (UTF-16 units, matching Win32).
+The build and static gate audit explicit and implicit ZIP directories and list every violation.
+The updater checks staging/install roots before download, all extraction targets before writing,
+and all incoming-copy targets before copying. Incoming names are `in-<8 hex>`; a target release
+folder must be at least that long. The native launcher refuses longer roots before creating a lock.
+No extended-length paths, registry changes or long-path manifest assumptions are used.
+
+**Installer phase 6c:** Inno Setup must keep the chosen install folder at or under
+`MAX_INSTALL_ROOT` (**130**) characters, including custom and per-PC paths. Validate before copying
+and retain the suggested default folder in the message.
+
+Before download, reserve the larger of ZIP + estimated extraction and extraction + copy when they
+share a volume; on different volumes reserve ZIP + extraction on staging and copy on installation.
+Estimate extraction at twice the signed asset size. Recheck exact ZIP totals before extraction and
+exact payload bytes before copying. Every check leaves **64 MiB** for allocation overhead, metadata
+and concurrent small writes. The verified ZIP is deleted before the helper starts copying.
+
+Five synthetic cleanup trials (one tiny file for each of the existing ZIP's 1,701 entries, two legacy
+folders and one abandoned incoming folder) measured a **154.3 ms** median background sweep and a
+**0.223 ms** median thread-start return. The real Windows thread priority was below normal (-1).
+These are cleanup measurements; rebuilt-release startup and artifact gates remain pending.
+
 **Phase 6b-2b (9 October 2026):** release tooling now lives in `build/nuitka/` and
 `tools/nuitka/`. The permanent `crator_build` environment locks conda-forge Python
 3.10.22 `hc20f281_0_cpython`, all runtime/transitive package versions and Nuitka 4.2.2.
@@ -520,9 +550,11 @@ Legal/schema/models are currently embedded in onefile EXEs rather than independe
         integrity.json, integrity.json.sig
     <previous-known-good>/                # retained until rollback no longer needs it
 
-%APPDATA%/CRATOR/                          # existing user_data_dir(), not a new licence location
-  agent_work/, logs/CRATOR.log, cache/matplotlib/
-  templates/, licence/, usage/, updates/, settings/gemini_config.json
+%APPDATA%/CRATOR/                          # user_data_dir(): follows the user
+  templates/, drafts/, design_assets/, print_data/, settings/gemini_config.json
+%LOCALAPPDATA%/CRATOR/                     # local_data_dir(): this PC only
+  agent_work/, logs/CRATOR.log, cache/matplotlib/, recent_runs.json
+  licence/ (state, lease, ticket claims, usage/crash queues), updates/
 ```
 
 The stable launcher and payload agent share the visible filename but have different jobs. Shortcuts
@@ -575,11 +607,12 @@ contain its hash; integrity does contain the version's manifest hash.
 
 1. Preserve existing signed-feed verification, greatest-seen version, paid/free coverage, lab policy,
    install-time re-fetch and activity guards from ADR-006. Acquire a cross-process installation lock.
-2. Stream/verify the ZIP in user-data staging. Extract with existing limits plus duplicate/case-alias,
+2. Stream/verify the ZIP in Local AppData staging (`updates/s-<8 hex>/pkg`). Extract with existing limits
+   plus duplicate/case-alias,
    Windows device/ADS/trailing-dot checks. Reject symlinks/reparse points and unexpected code/assets.
    Validate v2 layout and the signed integrity list **before executing new code**.
 3. Copy the **complete** payload to a uniquely named incoming directory on the installation volume;
-   verify it again against the signed list. The user-data staging volume may differ from the install
+   verify it again against the signed list. The Local AppData staging volume may differ from the install
    volume, so do not call a cross-volume move the atomic step. Finalize the directory under `versions`
    only after copy/verification completes. Leave the old payload untouched.
 4. Flush a bounded transaction journal containing old/new pointers, target version/build, health nonce
@@ -599,8 +632,11 @@ contain its hash; integrity does contain the version's manifest hash.
    helper is alive waits/reuses its candidate; it must not independently roll back a live transaction.
    Recover from prepared, pointer-switched and commit-recorded phases idempotently. A damaged pointer
    uses the durable previous reference, never "the newest folder I can find".
-9. Remove abandoned incoming/staging files later, and prune versions only after commit, keeping at
-   least the current and previous known-good payload. Locked old versions can be cleaned next launch.
+9. Delete the ZIP after extraction and verification. Remove staging after commit, rollback or failure,
+   and remove a failed incoming copy immediately. Prune after commit or rollback, retaining active and
+   previous. Under the installation lock, sweep old/new staging names in Local and legacy Roaming,
+   and unreferenced `versions/in-*` and `versions/incoming-*`. A below-normal background thread tries
+   the lock once at agent start and skips if busy; locked files can be retried next launch.
 
 Flush ordering and recovery make the power-loss design defensible; a rename alone is not a guarantee
 against faulty storage. Windows replacement has documented sharing/error cases and requires same-volume
@@ -620,8 +656,9 @@ additional deployment/rollback test and is not the first recommendation.
 
 ### Read-only-safe runtime and labs
 
-For installed releases, use existing `user_data_dir()` (`%APPDATA%/CRATOR`) for **all** work/log/cache
-state, even when the per-user program directory is writable. This satisfies §6.3a's required fallback
+For installed Windows releases, use `local_data_dir()` (`%LOCALAPPDATA%/CRATOR`) for work/log/cache
+state, licence files, update work and recent runs, even when the program directory is writable.
+This satisfies §6.3a's required fallback
 and prevents state from being stranded in an old version. Source runs can keep their established
 developer behavior. Select these paths before `AgentConfig.base_work_dir` is evaluated and before
 the rotating log handler opens its file; changing CWD afterwards cannot repair the current class-level
@@ -630,8 +667,8 @@ the rotating log handler opens its file; changing CWD afterwards cannot repair t
 Gemini settings move to user-data settings and preserve existing values through an explicit, tested
 installer/runtime migration. Generate a blank seed from build-owned defaults; **never package or read
 the developer's live config as a build input**. Existing credentials retain their Credential Manager
-target. Licensing/user templates/usage stay in their established locations. User results stay where
-the user chose; do not relocate them with the application.
+target. User templates stay in Roaming; licence state and usage stay on this PC in Local AppData.
+User results stay where the user chose; do not relocate them with the application.
 
 Per-PC installation uses Program Files ACLs, enables **HKLM `Software\CRATOR\DisableUpdates=1` DWORD**,
 and lets IT run the same installer silently for updates. Each Windows user keeps separate work/logs;

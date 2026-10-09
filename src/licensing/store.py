@@ -79,10 +79,11 @@ def unprotect_key(value: dict, install: str) -> str | None:
 
 class LicenceStore:
     def __init__(self, root: Path | None = None):
-        if root is None:
-            from src.generic.library import user_data_dir
+        from src.generic.library import local_data_dir, user_data_dir
 
-            root = user_data_dir()
+        self.templates = Path(root) / "templates" if root is not None else user_data_dir() / "templates"
+        if root is None:
+            root = local_data_dir()
         self.folder = Path(root) / "licence"
         self.state_authentic = False
 

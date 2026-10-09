@@ -81,7 +81,7 @@ def test_apply_preserves_user_settings(tmp_path, monkeypatch):
     fake_processes(monkeypatch)
     assert apply_staged_update(payload) == 0
     assert settings.read_bytes() == before
-    assert json.loads((install / "current.json").read_bytes())["active"] == "versions/9.1.0-new"
+    assert json.loads((install / "current.json").read_bytes())["active"] == "versions/9.1.0-new_TEST"
 
 
 def test_unhealthy_update_rolls_back(tmp_path, monkeypatch):

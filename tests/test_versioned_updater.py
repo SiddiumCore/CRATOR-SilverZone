@@ -31,9 +31,9 @@ def test_successful_transaction_keeps_previous_and_launcher(tmp_path, monkeypatc
     launches = fake_processes(monkeypatch)
     phases = []
     assert updater.apply_staged_update(payload, checkpoint=phases.append) == 0
-    assert read_pointer(root) == {"active": "versions/9.1.0-new", "previous": f"versions/{updater.APP_VERSION}-old"}
+    assert read_pointer(root) == {"active": "versions/9.1.0-new_TEST", "previous": f"versions/{updater.APP_VERSION}-old"}
     assert (root / "CRATOR.exe").read_bytes() == b"TEST fixed bootstrap"
-    assert launches[0][0] == root / "versions/9.1.0-new"
+    assert launches[0][0] == root / "versions/9.1.0-new_TEST"
     journal = json.loads((root / "update-state.json").read_bytes())
     assert journal["phase"] == "committed" and launches[0][2] == journal["nonce"]
     assert phases == ["finalized", "prepared", "waiting", "pointer_replaced", "switched", "process_started",
@@ -60,7 +60,7 @@ def test_power_loss_recovery_at_each_transaction_boundary(tmp_path, monkeypatch,
         updater.apply_staged_update(payload, checkpoint=checkpoint)
     recovered = recover_installation(root)
     if crash == "committed":
-        assert not recovered and read_pointer(root)["active"] == "versions/9.1.0-new"
+        assert not recovered and read_pointer(root)["active"] == "versions/9.1.0-new_TEST"
     else:
         assert read_pointer(root) == before
         assert recovered == (crash != "finalized")
@@ -130,7 +130,7 @@ def test_verification_failure_never_switches_or_launches(tmp_path, monkeypatch, 
         monkeypatch.setattr(versioned_update.shutil, "copytree", damaged_copy)
     else:
         name = "CRATOR.exe" if damage == "staged" else "CRATOR_Files/integrity.json.sig"
-        (package / "versions/9.1.0-new" / name).write_bytes(b"TEST forged")
+        (package / "versions/9.1.0-new_TEST" / name).write_bytes(b"TEST forged")
     assert updater.apply_staged_update(payload) == 1
     assert launches == [] and read_pointer(root) == before
     assert not (root / "update-state.json").exists()
@@ -139,7 +139,7 @@ def test_verification_failure_never_switches_or_launches(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("field,value", [
     ("schemaVersion", True), ("schemaVersion", 1), ("appId", "other"), ("platform", "mac-arm64"),
     ("version", "v9.1.0"), ("version", None), ("buildId", "../bad"), ("buildId", "A" * 81),
-    ("layout", "flat"), ("payloadRoot", "versions/9.1.0-new/../old"),
+    ("layout", "flat"), ("payloadRoot", "versions/9.1.0-new_TEST/../old"),
     ("managedPaths", ["CRATOR.exe"]), ("seededPaths", ["settings.json"]),
     ("integrityPath", "arbitrary"), ("bootstrap", {}), ("extra", 1),
 ])
@@ -165,7 +165,7 @@ def test_transport_manifest_requires_all_fields(tmp_path, field):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("version", True), ("version", 2), ("path", "versions/9.1.0-new/CRATOR.exe"),
+    ("version", True), ("version", 2), ("path", "versions/9.1.0-new_TEST/CRATOR.exe"),
     ("sha256", "A" * 64), ("sha256", None), ("extra", 1),
 ])
 def test_bootstrap_manifest_fields_are_strict(tmp_path, field, value):
@@ -227,9 +227,9 @@ def test_bad_release_layout_never_runs_code(tmp_path, layout):
     elif layout == "two-versions":
         create_payload(package / "versions/9.2.0-other", "9.2.0", "other")
     elif layout == "missing-runner":
-        (package / "versions/9.1.0-new/CRATORRunner.exe").unlink()
+        (package / "versions/9.1.0-new_TEST/CRATORRunner.exe").unlink()
     else:
-        (package / "versions/9.1.0-new" / ("extra.txt" if layout == "extra-asset" else "extra.dll")).write_bytes(b"TEST")
+        (package / "versions/9.1.0-new_TEST" / ("extra.txt" if layout == "extra-asset" else "extra.dll")).write_bytes(b"TEST")
     with pytest.raises((UpdateError, OSError, ValueError)):
         data = updater.validate_manifest(package, "9.1.0")
         versioned_update.verify_candidate(package / data["payloadRoot"], data)
@@ -277,7 +277,7 @@ def test_pruning_keeps_current_previous_and_ignores_locked_folders(tmp_path, mon
 
     monkeypatch.setattr(versioned_update.shutil, "rmtree", remove)
     assert updater.apply_staged_update(payload) == 0
-    assert {path.name for path in (root / "versions").iterdir()} == {updater.APP_VERSION + "-old", "9.1.0-new", "1.1.0-locked"}
+    assert {path.name for path in (root / "versions").iterdir()} == {updater.APP_VERSION + "-old", "9.1.0-new_TEST", "1.1.0-locked"}
     assert outside.exists()
 
 
@@ -522,6 +522,7 @@ def test_prepare_shows_installer_message_for_bootstrap_change(tmp_path, monkeypa
 
 def test_finalized_interrupted_release_can_be_retried_without_overwrite(tmp_path, monkeypatch):
     root, package, payload = staged_transaction(tmp_path)
+    metadata = json.loads(payload.read_bytes())
     fake_processes(monkeypatch)
 
     def crash(phase):
@@ -530,8 +531,12 @@ def test_finalized_interrupted_release_can_be_retried_without_overwrite(tmp_path
 
     with pytest.raises(PowerLoss):
         updater.apply_staged_update(payload, checkpoint=crash)
-    executable = root / "versions/9.1.0-new/CRATOR.exe"
+    executable = root / "versions/9.1.0-new_TEST/CRATOR.exe"
     timestamp = executable.stat().st_mtime_ns
+    assert not payload.parent.exists()
+    # Retry downloads a fresh package after the prior helper cleaned its staging.
+    create_package(package, "9.1.0")
+    atomic_metadata(payload, metadata)
     assert updater.apply_staged_update(payload) == 0
     assert executable.stat().st_mtime_ns == timestamp
-    assert read_pointer(root)["active"] == "versions/9.1.0-new"
+    assert read_pointer(root)["active"] == "versions/9.1.0-new_TEST"

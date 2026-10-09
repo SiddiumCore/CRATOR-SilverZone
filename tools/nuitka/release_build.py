@@ -24,6 +24,7 @@ from licensing.tools.encrypt_models import encrypt_models
 from licensing.tools.sign_release import make_release, sign_manifest
 from src.licensing.envelope import b64url
 from src.licensing.integrity import INTEGRITY_PATH, hash_file, payload_files, verify_payload
+from src.release_paths import audit_zip_paths
 from tools.write_build_info import main as write_build_info
 
 TEST_FEED = "http://127.0.0.1:18790/releases"
@@ -323,6 +324,10 @@ def build(options):
                 for path in sorted(package.rglob("*")):
                     if path.is_file() and path.suffix not in (".obj", ".lib", ".exp"):
                         zip_file.write(path, path.relative_to(package).as_posix())
+            paths = audit_zip_paths(archive)
+            json_file(evidence / "zip-paths.json", paths)
+            print(f"Longest ZIP file ({paths['longestFileCharacters']}): {paths['longestFile']}")
+            print(f"Longest ZIP directory ({paths['longestDirectoryCharacters']}): {paths['longestDirectory']}")
             digest = hash_file(archive)
             archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
             json_file(package / "current.json", {"active": reference, "previous": reference})

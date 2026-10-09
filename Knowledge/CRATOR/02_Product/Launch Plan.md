@@ -136,7 +136,7 @@ signature and the signing key's id (`kid`), so keys can be rotated. Fields:
 (active|paused|revoked), features {evaluateAny, exportTemplates, watermark, ai}, demo {endsAt,
 scansLeft, vm}, templateKey (32 random bytes per PC, base64), serverTime`.
 
-Stored in the user-data folder: `licence/lease.json`. Checking it costs well under 1 ms.
+Stored in Local AppData (`local_data_dir()`): `licence/lease.json`. Checking it costs well under 1 ms.
 
 ### 3.4 Clock guard
 
@@ -343,8 +343,8 @@ never read for statistics (they can contain paths and student data).
    integrity list** are produced by the build.
 3a. **Install location:** per-user by default (`%LOCALAPPDATA%\Programs\CRATOR`, no admin rights, the
    updater keeps working). A per-PC install for labs is possible and turns on lab mode. `agent_work`
-   and `CRATOR.log`, which today sit beside `CRATOR.exe`, move to the user-data folder when the program
-   folder is not writable. The integrity check ignores files the app itself writes there and the seeded
+   and `CRATOR.log` use Local AppData even when the program folder is writable. Licence state,
+   update work, cache and recent runs also stay on this PC; templates and other user documents stay in Roaming. The integrity check ignores files the app itself writes there and the seeded
    `gemini_config.json`.
 4. **Release gates:** the full test suite; the release smoke test on the built folder; results
    bit-identical to the source run on the sample sets; sheets per second not slower than the

@@ -25,7 +25,7 @@ def create_payload(folder, version=APP_VERSION, build="old", executable=b"TEST a
     return folder
 
 
-def create_package(root, version=APP_VERSION, build="new"):
+def create_package(root, version=APP_VERSION, build="new_TEST"):
     root.mkdir(parents=True, exist_ok=True)
     (root / "CRATOR.exe").write_bytes(b"TEST fixed bootstrap")
     create_payload(root / f"versions/{version}-{build}", version, build)
@@ -52,8 +52,8 @@ def archive_package(root, destination):
 
 def staged_transaction(tmp_path, version="9.1.0"):
     install = create_install(tmp_path / "installed")
-    staging = tmp_path / "updates/transaction"
-    package = create_package(staging / "package", version)
+    staging = tmp_path / "updates/s-0123abcd"
+    package = create_package(staging / "pkg", version)
     payload = {
         "installRoot": str(install), "stagingRoot": str(staging), "packageRoot": str(package),
         "statusPath": str(staging.parent / "status.json"), "oldPid": 111111,

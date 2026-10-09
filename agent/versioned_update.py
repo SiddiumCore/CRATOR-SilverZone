@@ -2,6 +2,7 @@
 
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import uuid
@@ -16,6 +17,7 @@ from .update_files import (
 from .update_policy import LAB_MESSAGE, UpdatePolicy
 from .update_processes import commit_candidate, start_candidate, stop_candidate, wait_installation_exit
 from .version import APP_ID
+from .update_resources import check_copy_resources, remove_work_directory
 
 
 WEBSITE_MESSAGE = "Install the new version from the website."
@@ -145,22 +147,35 @@ def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda
             if read_inventory(final) != read_inventory(candidate):
                 raise UpdateError("This release folder already exists. Install the new version from the website.")
         else:
-            incoming = root / "versions" / ("incoming-" + uuid.uuid4().hex)
-            shutil.copytree(candidate, incoming)
-            verify_candidate(incoming, manifest)
-            for copied in payload_files(incoming):
-                with copied.open("r+b") as handle:
-                    os.fsync(handle.fileno())
-            # Copy and all verification occur before any pointer or journal mutation.
-            if os.name == "nt":
-                import ctypes
+            if len(final.name) < len("in-00000000"):
+                raise UpdateError("The release folder name is too short. Install the new version from the website.")
+            while True:
+                incoming = root / "versions" / ("in-" + secrets.token_hex(4))
+                check_copy_resources(candidate, incoming)
+                try:
+                    incoming.mkdir(exist_ok=False)
+                    break
+                except FileExistsError:
+                    continue
+            try:
+                shutil.copytree(candidate, incoming, dirs_exist_ok=True)
+                verify_candidate(incoming, manifest)
+                for copied in payload_files(incoming):
+                    with copied.open("r+b") as handle:
+                        os.fsync(handle.fileno())
+                # Copy and all verification occur before any pointer or journal mutation.
+                if os.name == "nt":
+                    import ctypes
 
-                kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-                kernel.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
-                if not kernel.MoveFileExW(str(incoming), str(final), 0x8):
-                    raise ctypes.WinError(ctypes.get_last_error())
-            else:
-                os.rename(incoming, final)
+                    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+                    kernel.MoveFileExW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
+                    if not kernel.MoveFileExW(str(incoming), str(final), 0x8):
+                        raise ctypes.WinError(ctypes.get_last_error())
+                else:
+                    os.rename(incoming, final)
+            except BaseException:
+                remove_work_directory(incoming, root / "versions")
+                raise
         checkpoint("finalized")
         journal = {
             "phase": "prepared", "oldActive": old["active"], "oldPrevious": old["previous"],
@@ -203,6 +218,7 @@ def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda
             checkpoint("old_process_started")
             phase("rolled_back")
             report("rolled_back", str(exc))
+            prune_versions(root, old)
             return 1
         commit_candidate(new_process)
         report("updated", "")
