@@ -2,6 +2,13 @@ name = "crator-licence"
 main = "src/index.ts"
 compatibility_date = "2026-08-22"
 
+[assets]
+directory = "./admin-ui"
+binding = "ASSETS"
+run_worker_first = true
+html_handling = "none"
+not_found_handling = "none"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "crator-licence"
@@ -27,6 +34,32 @@ ACCESS_TEAM_DOMAIN = "example.cloudflareaccess.com"
 ACCESS_AUD = "replace-before-deploy"
 ADMIN_EMAILS = "owner@example.invalid"
 EXPORT_CLIENT_IDS = "replace-before-deploy"
+
+[env.production]
+name = "crator-licence"
+
+[env.production.vars]
+ENVIRONMENT = "production"
+ACTIVE_KID = "replace-before-deploy"
+LEASE_DAYS = "30"
+OFFLINE_DAYS = "365"
+DEMO_SCANS = "10000"
+DEMO_VM_SCANS = "1000"
+DEMO_DAYS = "7"
+DEMO_MAX_TICKET = "100000"
+DEFAULT_MOVES = "2"
+ADMIN_HOST = "admin.example.invalid"
+SITE_ORIGIN = "https://www.example.invalid"
+ACCESS_TEAM_DOMAIN = "example.cloudflareaccess.com"
+ACCESS_AUD = "replace-before-deploy"
+ADMIN_EMAILS = "owner@example.invalid"
+EXPORT_CLIENT_IDS = "replace-before-deploy"
+
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "crator-licence"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
 
 [env.test.vars]
 ENVIRONMENT = "test"

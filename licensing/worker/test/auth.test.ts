@@ -43,7 +43,8 @@ function fakeEnv(): Env {
   };
 }
 
-async function call(path: string, token?: string, options: { host?: string; method?: string; environment?: "production" | "test" } = {}): Promise<Response> {
+async function call(path: string, token?: string,
+  options: { host?: string; method?: string; environment?: "production" | "test" } = {}): Promise<Response> {
   const headers: Record<string, string> = { "Content-Type": "application/json", "X-Test-Now": String(NOW) };
   if (token) headers["Cf-Access-Jwt-Assertion"] = token;
   const method = options.method ?? "GET";
@@ -66,7 +67,8 @@ describe("Cloudflare Access authentication", () => {
   it("rejects the wrong host, audience, expiry and admin email", async () => {
     const valid = await jwt({ ...baseClaims(), email: "owner@test.invalid" });
     expect((await call("/admin/api/overview", valid, { host: "api.test" })).status).toBe(403);
-    expect((await call("/admin/api/overview", await jwt({ ...baseClaims(), aud: ["wrong"], email: "owner@test.invalid" }))).status).toBe(401);
+    expect((await call("/admin/api/overview",
+      await jwt({ ...baseClaims(), aud: ["wrong"], email: "owner@test.invalid" }))).status).toBe(401);
     expect((await call("/admin/api/overview", await jwt({ ...baseClaims(), exp: NOW, email: "owner@test.invalid" }))).status).toBe(401);
     expect((await call("/admin/api/overview", await jwt({ ...baseClaims(), email: "other@test.invalid" }))).status).toBe(403);
   });
@@ -82,6 +84,19 @@ describe("Cloudflare Access authentication", () => {
     expect((await call("/admin/api/export?table=keys&format=json", token)).status).toBe(200);
     expect((await call("/admin/api/keys", token, { method: "POST" })).status).toBe(403);
     expect((await call("/admin/api/keys", token)).status).toBe(403);
+    expect((await call("/", token)).status).toBe(403);
+    expect((await call("/app.js", token)).status).toBe(403);
+    expect((await call("/admin/api/settings", token)).status).toBe(403);
+  });
+
+  it("serves panel files only after a valid Access owner JWT", async () => {
+    const token = await jwt({ ...baseClaims(), email: "owner@test.invalid" });
+    const response = await call("/", token);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Licence desk");
+    const bad = await call("/app.js", await jwt({ ...baseClaims(), aud: ["wrong"], email: "owner@test.invalid" }));
+    expect(bad.status).toBe(401);
+    expect(await bad.text()).not.toContain("import");
   });
 
   it("does not honour the development bypass in production", async () => {
@@ -104,7 +119,9 @@ const ADMIN_ROUTES = [
 ] as const;
 
 describe.each(ADMIN_ROUTES)("admin route protection: %s %s", (method, path) => {
-  it.each(["missing", "expired", "wrong aud", "wrong iss", "none", "HS256", "non-admin", "wrong host"])("rejects %s before any database mutation", async attack => {
+  it.each(["missing", "expired", "wrong aud", "wrong iss", "none", "HS256", "non-admin",
+    "wrong host"])("rejects %s before any database mutation",
+    async attack => {
     const claims = { ...baseClaims(), email: "owner@test.invalid" };
     let token: string | undefined;
     if (attack === "expired") token = await jwt({ ...claims, exp: NOW - 1 });
@@ -135,12 +152,16 @@ describe.each(ADMIN_ROUTES)("admin route protection: %s %s", (method, path) => {
 
 describe("JWKS rotation and malformed auth inputs", () => {
   async function cachedCall(workerEnv: Env, token: string, now = NOW): Promise<Response> {
-    return worker.fetch!(new Request("https://admin.test/admin/api/overview", { headers: { "Cf-Access-Jwt-Assertion": token, "X-Test-Now": String(now) } }), workerEnv);
+    return worker.fetch!(new Request("https://admin.test/admin/api/overview",
+      { headers: { "Cf-Access-Jwt-Assertion": token, "X-Test-Now": String(now) } }),
+      workerEnv);
   }
 
   it("refreshes once on an uncached kid and never more than once per minute", async () => {
     let fetches = 0;
-    const workerEnv = { ...(env as Env), JWKS_FETCHER: { fetch: async () => { fetches++; return new Response(JSON.stringify({ keys: fetches === 1 ? [jwk] : [jwk, { ...jwk, kid: "rotated-test" }] })); } } as unknown as Fetcher };
+    const workerEnv = { ...(env as Env),
+      JWKS_FETCHER: { fetch: async () => { fetches++; return new Response(JSON.stringify({ keys: fetches === 1
+        ? [jwk] : [jwk, { ...jwk, kid: "rotated-test" }] })); } } as unknown as Fetcher };
     const valid = await jwt({ ...baseClaims(), email: "owner@test.invalid" });
     const rotated = await jwt({ ...baseClaims(), email: "owner@test.invalid" }, { alg: "RS256", kid: "rotated-test" });
     expect((await cachedCall(workerEnv, valid)).status).toBe(200);
@@ -157,7 +178,9 @@ describe("JWKS rotation and malformed auth inputs", () => {
 
   it("coalesces simultaneous unknown-kid refreshes and throttles failed refreshes", async () => {
     let fetches = 0;
-    const workerEnv = { ...(env as Env), JWKS_FETCHER: { fetch: async () => { fetches++; if (fetches > 1) return new Response("unavailable", { status: 503 }); return new Response(JSON.stringify({ keys: [jwk] })); } } as unknown as Fetcher };
+    const workerEnv = { ...(env as Env),
+      JWKS_FETCHER: { fetch: async () => { fetches++; if (fetches > 1) return new Response("unavailable",
+        { status: 503 }); return new Response(JSON.stringify({ keys: [jwk] })); } } as unknown as Fetcher };
     const valid = await jwt({ ...baseClaims(), email: "owner@test.invalid" });
     const unknown = await jwt({ ...baseClaims(), email: "owner@test.invalid" }, { alg: "RS256", kid: "made-up" });
     expect((await cachedCall(workerEnv, valid)).status).toBe(200);
@@ -208,4 +231,19 @@ describe("JWKS rotation and malformed auth inputs", () => {
     const workerEnv = { ...(env as Env), JWKS_FETCHER: { fetch: async () => new Response("{") } as unknown as Fetcher };
     expect((await cachedCall(workerEnv, token)).status).toBe(401);
   });
+});
+
+describe("bounded Access certificate responses", () => {
+  it.each([JSON.stringify({ keys: Array.from({ length: 101 }, () => ({})) }), " ".repeat(65537)])(
+    "rejects a certificate response above the key/body cap", async body => {
+      const token = await jwt({ ...baseClaims(), email: "owner@test.invalid" });
+      const workerEnv = {
+        ...fakeEnv(), JWKS_FETCHER: { fetch: async () => new Response(body) } as unknown as Fetcher
+      };
+      const response = await worker.fetch!(new Request("https://admin.test/admin/api/overview", {
+        headers: { "Cf-Access-Jwt-Assertion": token, "X-Test-Now": String(NOW) }
+      }), workerEnv);
+      expect(response.status).toBe(401);
+    }
+  );
 });

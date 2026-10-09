@@ -1,0 +1,70 @@
+{
+  "designer": {
+    "source": "designer-editor.webp",
+    "crop": null,
+    "variants": [
+      {
+        "file": "designer-480.webp",
+        "width": 480,
+        "height": 300
+      },
+      {
+        "file": "designer-960.webp",
+        "width": 960,
+        "height": 600
+      },
+      {
+        "file": "designer-1440.webp",
+        "width": 1440,
+        "height": 900
+      }
+    ]
+  },
+  "review": {
+    "source": "results-review.webp",
+    "crop": [
+      675,
+      120,
+      1440,
+      520
+    ],
+    "variants": [
+      {
+        "file": "review-480.webp",
+        "width": 480,
+        "height": 251
+      },
+      {
+        "file": "review-765.webp",
+        "width": 765,
+        "height": 400
+      }
+    ]
+  },
+  "evaluation": {
+    "source": "evaluate-results-dashboard.webp",
+    "crop": [
+      255,
+      310,
+      1420,
+      810
+    ],
+    "variants": [
+      {
+        "file": "evaluation-480.webp",
+        "width": 480,
+        "height": 206
+      },
+      {
+        "file": "evaluation-960.webp",
+        "width": 960,
+        "height": 412
+      },
+      {
+        "file": "evaluation-1165.webp",
+        "width": 1165,
+        "height": 500
+      }
+    ]
+  }
+}

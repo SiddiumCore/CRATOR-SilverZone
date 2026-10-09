@@ -1,5 +1,5 @@
 import { fromB64 } from "./crypto";
-import { ApiError } from "./http";
+import { ApiError, readJson } from "./http";
 import type { AdminPrincipal, Env } from "./types";
 
 interface AccessJwk extends JsonWebKey { kid?: string }
@@ -32,8 +32,9 @@ async function loadJwks(env: Env, now: number, refresh = false): Promise<JwkSet>
       const url = `https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`;
       const response = env.JWKS_FETCHER ? await env.JWKS_FETCHER.fetch(url) : await fetch(url);
       if (!response.ok) throw new Error("JWKS unavailable");
-      const value = await response.json<JwkSet>();
-      if (!value || !Array.isArray(value.keys)) throw new Error("Invalid JWKS");
+      const body = new Request(url, { method: "POST", body: response.body });
+      const value = await readJson(body, 64 * 1024) as JwkSet;
+      if (!value || !Array.isArray(value.keys) || value.keys.length > 100) throw new Error("Invalid JWKS");
       value.keys = value.keys.filter(item => item !== null && typeof item === "object");
       jwksCache.set(env.ACCESS_TEAM_DOMAIN, { until: now + 3600, value, refreshAfter: cached ? now + 60 : now });
       return value;
@@ -89,13 +90,17 @@ export async function authenticateAdmin(request: Request, env: Env, now: number)
   let verified = false;
   try {
     const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    verified = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, Uint8Array.from(fromB64(parts[2]!)).buffer, new TextEncoder().encode(`${parts[0]}.${parts[1]}`));
+    verified = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5", key, Uint8Array.from(fromB64(parts[2]!)).buffer,
+      new TextEncoder().encode(`${parts[0]}.${parts[1]}`)
+    );
   } catch {
     throw new ApiError("unauthorized", 401);
   }
   const audience = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   const expectedIssuer = `https://${env.ACCESS_TEAM_DOMAIN}`;
-  if (!verified || !audience.includes(env.ACCESS_AUD) || typeof payload.exp !== "number" || payload.exp <= now || payload.iss !== expectedIssuer) {
+  if (!verified || !audience.includes(env.ACCESS_AUD) || typeof payload.exp !== "number"
+    || payload.exp <= now || payload.iss !== expectedIssuer) {
     throw new ApiError("unauthorized", 401);
   }
   const admins = env.ADMIN_EMAILS.split(",").map((value) => value.trim().toLowerCase()).filter(Boolean);

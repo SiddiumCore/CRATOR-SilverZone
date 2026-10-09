@@ -1,0 +1,50 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { checkConfig, namesFromList, ranges, run } from "../check_deploy.mjs";
+const config = { vars: { ENVIRONMENT: "production", ACTIVE_KID: "live-2026a", LEASE_DAYS: "30",
+  OFFLINE_DAYS: "365", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_MAX_TICKET: "100000",
+    DEFAULT_MOVES: "2", ADMIN_HOST: "admin.crator.in", SITE_ORIGIN: "https://crator.in",
+      ACCESS_TEAM_DOMAIN: "crator.cloudflareaccess.com", ACCESS_AUD: "abc123", ADMIN_EMAILS: "owner@crator.in",
+        EXPORT_CLIENT_IDS: "abc123.access" },
+  d1_databases: [{ binding: "DB", database_id: "e7bd3b82-805c-4b62-b2cc-cc1e63d07df2" }] };
+const secrets = ["SIGNING_KEYS", "KEY_PEPPER", "KEY_ENC_KEY"];
+const changed = (name, value) => ({ ...config, vars: { ...config.vars, [name]: value } });
+test("reads a production TOML sample and secret names offline",
+  () => assert.deepEqual(run(fileURLToPath(new URL("production.toml", import.meta.url)),
+    fileURLToPath(new URL("secret-names.json", import.meta.url))),
+    []));
+test("refuses the repository placeholder config",
+  () => assert.ok(run(fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url)),
+    fileURLToPath(new URL("secret-names.json", import.meta.url))).length >= 7));
+test("refuses placeholder and missing production D1", () => {
+  for (const db of [undefined, "00000000-0000-0000-0000-000000000000",
+    "placeholder"]) assert.ok(checkConfig({ ...config, d1_databases: db ? [{ binding: "DB", database_id: db }] : [] }, secrets).length);
+});
+for (const kid of ["test-2026a", "TEST-2026a", "replace-before-deploy", ""]) test(`refuses ACTIVE_KID ${kid || "empty"}`,
+  () => assert.ok(checkConfig(changed("ACTIVE_KID", kid), secrets).length));
+for (const [name, [min, max]] of Object.entries(ranges)) {
+  test(`${name} range and numeric syntax`, () => {
+    for (const value of [min - 1, max + 1, "NaN", "1.5", "Infinity", "",
+      null]) assert.ok(checkConfig(changed(name, value), secrets).some((error) => error.startsWith(name)));
+  });
+}
+for (const name of ["ADMIN_HOST", "SITE_ORIGIN", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ADMIN_EMAILS", "EXPORT_CLIENT_IDS"]) {
+  test(`${name} refuses empty and development values`, () => {
+    for (const value of ["", "dev-token", "test-token", "owner@example.invalid", "localhost",
+      "replace-before-deploy"]) assert.ok(checkConfig(changed(name, value), secrets).length);
+  });
+}
+test("requires every secret name and rejects files containing values", () => {
+  for (const name of secrets) assert.ok(checkConfig(config, secrets.filter((item) => item !== name)).some((error) => error.includes(name)));
+  assert.deepEqual(namesFromList('[{"name":"KEY_PEPPER","type":"secret_text"}]'), ["KEY_PEPPER"]);
+  assert.deepEqual(namesFromList('\uFEFF[{"name":"KEY_PEPPER"}]'), ["KEY_PEPPER"]);
+  assert.throws(() => namesFromList('[{"name":"KEY_PEPPER","value":"do-not-read"}]'));
+  assert.throws(() => namesFromList("{}"));
+});
+test("requires a production environment, HTTPS origin and valid host/email syntax", () => {
+  for (const [name, value] of [["ENVIRONMENT", "dev"], ["SITE_ORIGIN", "http://crator.in"],
+    ["SITE_ORIGIN", "https://crator.in/"], ["SITE_ORIGIN", "https://crator.in/path"],
+      ["ADMIN_HOST", "https://admin.crator.in"], ["ACCESS_TEAM_DOMAIN", "crator.in"], ["ADMIN_EMAILS", "broken"],
+        ["EXPORT_CLIENT_IDS", "abc,,def"], ["DEMO_VM_SCANS", "10001"]]) assert.ok(checkConfig(changed(name, value), secrets).length);
+});

@@ -4,6 +4,7 @@ import { cleanup } from "./db";
 import { ApiError, errorResponse, nowSeconds, requireSiteOrigin, sitePreflight, withSiteCors } from "./http";
 import { activate, deactivate, demoRequest, offlineActivate, renew, seal, telemetry, ticket } from "./public";
 import type { Env } from "./types";
+import { panelHeaders, servePanel } from "./panel";
 
 function requireJsonContentType(request: Request): void {
   if (!["POST", "PUT", "PATCH"].includes(request.method)) return;
@@ -24,7 +25,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     requireJsonContentType(request);
     return handleAdmin(request, env, principal, now);
   }
-  const publicRoutes = ["/v1/activate", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal", "/v1/telemetry", "/v1/offline/activate", "/v1/demo-request"];
+  if (url.hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase() && !path.startsWith("/v1/")) {
+    return servePanel(request, env, now);
+  }
+  const publicRoutes = ["/v1/activate", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal",
+    "/v1/telemetry", "/v1/offline/activate", "/v1/demo-request"];
   if (request.method !== "POST" || !publicRoutes.includes(path)) throw new ApiError("not_found", 404);
   requireJsonContentType(request);
   if (request.method === "POST" && path === "/v1/activate") return activate(request, env, now);
@@ -47,9 +52,11 @@ async function route(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
-      return await route(request, env);
+      const response = await route(request, env);
+      return new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase() ? panelHeaders(response) : response;
     } catch (error) {
-      const response = errorResponse(error);
+      let response = errorResponse(error);
+      if (new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase()) response = panelHeaders(response);
       const path = new URL(request.url).pathname;
       return path === "/v1/offline/activate" || path === "/v1/demo-request"
         ? withSiteCors(response, request, env)

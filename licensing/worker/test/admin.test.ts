@@ -8,7 +8,8 @@ beforeEach(clearDatabase);
 
 describe("admin keys", () => {
   it("creates, lists, searches, details and reveals a key with an audit entry", async () => {
-    const created = await createKey("paid", { customer: { name: "Asha", school: "Central School", email: "asha@example.in", phone: "+91 12345" }, notes: "Pilot" });
+    const created = await createKey("paid",
+      { customer: { name: "Asha", school: "Central School", email: "asha@example.in", phone: "+91 12345" }, notes: "Pilot" });
     const list = await (await admin("/admin/api/keys?q=Central", undefined, "GET")).json<any>();
     expect(list.keys).toHaveLength(1);
     expect(list.keys[0]).not.toHaveProperty("key_hash");
@@ -22,16 +23,16 @@ describe("admin keys", () => {
     expect(audit.changes_json).not.toContain(created.key);
   });
 
-  it("creates 10,000 keys in one call", async () => {
-    const response = await admin("/admin/api/keys", { type: "paid", count: 10_000, customer: {}, seats: 1 });
+  it("creates the maximum 100 keys in one call", async () => {
+    const response = await admin("/admin/api/keys", { type: "paid", count: 100, customer: {}, seats: 1 });
     expect(response.status).toBe(201);
     const body = await response.json<any>();
-    expect(body.keys).toHaveLength(10_000);
-    expect(new Set(body.keys.map((key: any) => key.id)).size).toBe(10_000);
-    expect(new Set(body.keys.map((key: any) => key.key)).size).toBe(10_000);
-    expect((await env.DB.prepare("SELECT COUNT(DISTINCT key_hash) AS count FROM keys").first<any>()).count).toBe(10_000);
+    expect(body.keys).toHaveLength(100);
+    expect(new Set(body.keys.map((key: any) => key.id)).size).toBe(100);
+    expect(new Set(body.keys.map((key: any) => key.key)).size).toBe(100);
+    expect((await env.DB.prepare("SELECT COUNT(DISTINCT key_hash) AS count FROM keys").first<any>()).count).toBe(100);
     expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM audit WHERE action='key.create'").first<any>()).count).toBe(1);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM keys").first<any>()).count).toBe(10_000);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM keys").first<any>()).count).toBe(100);
   }, 60_000);
 
   it("supports CSV creation without putting keys into audit", async () => {
@@ -54,7 +55,8 @@ describe("admin keys", () => {
     expect(response.status).toBe(200);
     const key = (await response.json<any>()).key;
     expect(key).toMatchObject({ status: "paused", seats: 3, moves_per_year: 4, allow_offline: 0, customer_name: "New" });
-    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM seat_events WHERE event='deactivation'").first<any>()).count).toBe(0);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM seat_events WHERE event='deactivation'").first<any>()).count).toBe(1);
+    expect(key.moves_reset_at).toBe(NOW);
   });
 
   it("converts a demo in place and keeps its PC seat", async () => {
@@ -64,7 +66,9 @@ describe("admin keys", () => {
     expect(response.status).toBe(200);
     const row = await env.DB.prepare("SELECT type,seats,allow_offline FROM keys WHERE id=?1").bind(created.id).first<any>();
     expect(row).toEqual({ type: "paid", seats: 5, allow_offline: 1 });
-    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM seats WHERE key_id=?1 AND active=1").bind(created.id).first<any>()).count).toBe(1);
+    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM seats WHERE key_id=?1 AND active=1")
+    .bind(created.id)
+    .first<any>()).count).toBe(1);
   });
 
   it("replaces a key, revokes the old one, and moves seats", async () => {

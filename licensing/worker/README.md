@@ -1,8 +1,8 @@
 # CRATOR licence Worker
 
-This directory contains the phase-1 API-only Cloudflare Worker. It signs CRATOR leases and demo
+This directory contains the Cloudflare Worker and the owner's licence desk. It signs CRATOR leases and demo
 tickets, stores licence state in D1, accepts allow-listed daily telemetry, and exposes a Cloudflare
-Access-protected admin JSON API. There is no admin web page and nothing here deploys automatically.
+Access-protected admin panel and JSON API. Nothing here deploys automatically.
 
 ## Test
 
@@ -13,6 +13,9 @@ npm ci
 npm test
 npm run typecheck
 ```
+
+`npm test` runs the Worker cases plus the Node deployment-check and Sheet-sync cases. The tests
+use only synthetic data and stub Google services; they never call Google or Cloudflare's API.
 
 The test Ed25519 keys are public fixtures under `../../tests/fixtures/licensing/`. Never use them in
 production.
@@ -34,18 +37,127 @@ $env:WRANGLER_SEND_METRICS="false"
 $env:WRANGLER_HIDE_BANNER="true"
 $env:WRANGLER_SEND_ERROR_REPORTS="false"
 npx wrangler d1 migrations apply crator-licence-dev --env dev --local
-npx wrangler dev --env dev --port 18787 --local
+npx wrangler dev --env dev --port 18792 --local
 ```
 
 In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.invalid`. Production
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
 `WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
 
-Apply both migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+Apply all three migrations. `0002_seat_installs.sql` remembers installations that have held seats,
 including previous install IDs after a reinstall. Telemetry silently discards unknown installations
 and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
 30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
 independent test results.
+
+`0003_moves_reset.sql` adds a reset date instead of deleting PC history. A move counts only strictly
+after the later of that date and 365 days ago, including signed counters and transactional budget
+checks. Customer PATCH merges fields; an empty string clears a field and unchanged values stay out
+of the audit changes.
+
+For the panel, open `http://localhost:18792/` with the dev bypass supplied as an extra HTTP header
+(the browser walkthrough does this). It is not a login screen. Production requires Cloudflare Access.
+The public host serves no panel files. `[assets]` points to `admin-ui/`, with `run_worker_first=true`,
+so every asset is authenticated before delivery. All panel responses, including errors, carry the
+strict CSP, no-store, nosniff and no-referrer headers. The UI has no build step or runtime dependency.
+Full keys stay in memory and are cleared after ten minutes or navigation; downloads and copied text
+are deliberately controlled by the owner. The new `/admin/api/settings` route supplies the download
+link and demo defaults and is restricted to owner principals.
+
+Browser walkthrough (start the local server first, then stop it afterwards):
+
+```text
+<Playwright Python> test/browser_check.py --output <scratchpad/codex/p7b_check/fix>
+```
+
+To isolate synthetic test state, add `--persist-to .wrangler/p7b_TEST` to both the migration and dev
+commands. The walkthrough creates demo/full keys in batches of 1 and 500 plus a 1,000-key batch, exercises the actions,
+checks the first-error stop with 300 successful keys,
+checks every export, and saves screenshots in both themes at desktop and phone sizes.
+See [the Sheet setup](../sheets/README.md) for the owner's mirror.
+
+## CPU budget
+
+Workers Free allows 10 ms of CPU per HTTP request and cron run. D1 waits do not count toward that
+budget. Bounds below limit Worker work, independently of the number of stored schools or reports.
+Database scans, joins, counts, grouping, fingerprint ranking and cleanup stay in SQL. These bounds
+are design controls; local testing cannot certify Cloudflare CPU usage.
+
+| Route | Bound on Worker work per request |
+| --- | --- |
+| `GET /admin/api/overview` | SQL aggregates only: at most 6 key groups, 4 scalar rows and 3 scan windows. SQL takes the max of tickets/reports per key/day. |
+| `GET /admin/api/settings` | One fixed settings object. |
+| `GET /admin/api/keys` | Default 100, maximum 1,000 rows; `limit`/`offset`. Move-window cutoff is bound. |
+| `POST /admin/api/keys` | Maximum **100** keys; one SHA-256, HMAC and AES operation per key; cached key imports warmed once, 2 D1 batch statements. |
+| `GET /admin/api/keys/:id` | One key; seats default 100, max 1,000 (+1 lookahead); latest 50 tickets, 100 events and 100 audits. |
+| `PATCH /admin/api/keys/:id` | Fixed editable fields; same bounded detail response. |
+| `POST /admin/api/keys/:id/convert` | One key update/audit; same bounded detail response. |
+| `POST /admin/api/keys/:id/reveal` | One key read/decrypt and one audit. |
+| `POST /admin/api/keys/:id/replace` | One new key; seat transfer happens in SQL, no per-seat Worker loop. |
+| `POST /admin/api/keys/:id/seats/:pc/deactivate` | One seat; move counts and updates in SQL. |
+| `GET /admin/api/pcs/:id` | One PC; seat history default 100, max 1,000 (+1 lookahead), `limit`/`offset`. |
+| `POST /admin/api/pcs/:id/allow-demo` | One PC lookup/update and audit. |
+| `GET /admin/api/demo-requests` | Default 100, max 1,000 (+1 lookahead), `limit`/`offset`, optional status. |
+| `POST /admin/api/demo-requests/:id/approve` | One request and one new key, atomically. |
+| `POST /admin/api/demo-requests/:id/decline` | One request update/audit, atomically. |
+| `GET /admin/api/usage` | 1-400 UTC days; all counters/JSON arrays grouped in D1. At most 400 daily JSON strings, passed through without parsing reports. |
+| `GET /admin/api/releases` | Default 100, max 1,000 (+1 lookahead), `limit`/`offset`. |
+| `PUT /admin/api/releases` | One policy update/audit; at most 100 blocked versions, enforced atomically in SQL. |
+| `GET /admin/api/audit` | Default 100, max 1,000 rows; `limit`/`offset`; no parsing changes in Worker. |
+| `GET /admin/api/export` | Default 500, max 1,000 (+1 lookahead); usage is at most 30 SQL-aggregated days. No plain keys/template keys. |
+| `POST /v1/activate` | One matched PC selected/ranked in SQL (`LIMIT 1`); SQL seat/move counts; one lease signature with at most 100 blocked versions. |
+| `POST /v1/renew` | One matched PC/seat/key; one lease signature with at most 100 blocked versions. |
+| `POST /v1/offline/activate` | One matched PC selected in SQL; one seat and one lease signature, at most 100 blocked versions. |
+| `POST /v1/deactivate` | One PC/seat/key; move count and eligibility in SQL. |
+| `POST /v1/demo/ticket` | One ticket reservation and signature; scan count 1-100,000, no loop over scans. |
+| `POST /v1/demo/seal` | One ticket receipt/signature (or stored receipt), no loop over scans. |
+| `POST /v1/demo-request` | One request insert; fixed-size fields. |
+| `POST /v1/telemetry` | At most 31 reports and **64 KiB total body**; schema field lists/regexes compiled once; one SQL `json_each` upsert. |
+| Admin assets / public `OPTIONS` | One authenticated ASSETS fetch or fixed CORS response; no database row iteration. |
+| Scheduled cleanup | Exactly 3 SQL DELETE statements; no rows loaded or parsed in Worker, regardless of cleanup backlog. |
+
+Other JSON request bodies are capped at 16 KiB. Admin authentication caps JWTs at 16 KiB and performs
+one RSA verification using cached Cloudflare Access certificates (64 KiB response, at most 100 keys). Telemetry schema bounds also cap
+nested arrays (100 errors, 100 crashes, 100 guide chapters, 16 screens), subject to the total body cap.
+An older database containing more than 100 blocked releases fails closed when issuing a lease;
+allow old versions to bring the blocked set within the cap.
+
+The panel permits **1-10,000** keys per form submission and sends sequential requests of at most 100.
+It shows `Created 300 of 1,000...`, stops on the first error, and displays/downloads every successful
+key from the batch together. Requests are not automatically retried, so a lost response can leave
+created keys in the database; use the audit/list before issuing another batch.
+
+Key detail seat pagination uses `seatsLimit`/`seatsOffset` and returns `seatsNext` (integer or null).
+PC history, demo requests and release lists return `next` alongside their existing arrays and
+`limit`/`offset`. The panel pages PC history, requests and policies instead of hiding later rows.
+
+### Paged exports
+
+`GET /admin/api/export?table=keys&format=json&limit=500&offset=0` returns
+`{table, rows, limit, offset, next}`. `limit` defaults to 500 and must be 1-1,000; `offset` defaults to
+0 and must be a nonnegative integer. `next` is the next offset or null when complete. Ordering is
+stable with a unique tie-breaker. Each page reads one extra row to determine whether another exists.
+
+CSV pages each contain one header row. The **`X-Next-Offset` response header** supplies the next
+offset only when more rows exist; its absence ends the export. A page beyond the end is empty
+(`CRLF` only). Callers must keep the first header and strip subsequent headers. The panel joins all
+CSV or JSON pages into one download. The Sheet fetches all pages of all five tables, then writes one
+atomic batch, with one `updateCells` operation per tab. Offsets are not a database snapshot: avoid
+concurrent edits during a long export/sync if a consistent point-in-time copy is needed.
+
+### Local measurements
+
+Measured against `wrangler dev --env dev --local --port 18792` with isolated TEST data and a fixed
+clock, using a direct loopback HTTP connection with the admin Host header. Five sequential samples:
+
+| Request | Wall time samples (ms) | Median (ms) | Body |
+| --- | --- | ---: | --- |
+| `POST /admin/api/keys`, 100 paid keys | 60.660, 13.188, 13.300, 13.177, 13.514 | 13.300 | 103 bytes |
+| `POST /v1/telemetry`, 31 synthetic reports | 15.849, 15.750, 15.726, 16.393, 15.841 | 15.841 | 35,092 bytes |
+
+**Local wall time is only an upper-bound hint, not Cloudflare CPU time.** It includes transport,
+Wrangler and D1 waits; the dev bypass also omits Access JWT verification. No deployment or
+production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_check/fix/measurements.json`.
 
 ## Configuration
 
@@ -68,11 +180,38 @@ seam for an offline fake JWKS service; production fetches the configured team-do
 1. Generate production Ed25519 signing keys and the two data-protection secrets offline; do not reuse
    the test fixtures.
 2. Create the production D1 database with Wrangler, replace the placeholder `database_id`, and apply
-   all files in `migrations/` in order.
+   all files in `migrations/` in order with `--env production`.
 3. Fill the real admin host, site origin, Access team domain/audience, admin emails, and export client
-   ids in the production configuration.
-4. Upload `SIGNING_KEYS`, `KEY_PEPPER`, and `KEY_ENC_KEY` with `wrangler secret put`.
+   ids in **[env.production.vars]** and the real D1 id in **[[env.production.d1_databases]]**.
+   Production deployment uses this named environment; top-level placeholders are not its settings.
+4. Upload `SIGNING_KEYS`, `KEY_PEPPER`, and `KEY_ENC_KEY` with `wrangler secret put <NAME> --env production`.
 5. Configure Cloudflare Access for the admin host and its read-only service token.
-6. Deploy with `npx wrangler deploy`, attach the API/admin routes, and confirm the daily cron.
-7. Perform the phase-8 clean-PC activation, demo ticket/seal, offline activation, and signed-update
+6. Save **only secret names**, never their values, and run the offline check. From this directory:
+
+   ```powershell
+   npx wrangler secret list --env production > secret-names.production.json
+   node ../tools/check_deploy.mjs wrangler.toml secret-names.production.json
+   ```
+
+   The check refuses placeholder D1 ids, test/dev key ids and settings, invalid origins/hosts/emails,
+   empty allow-lists, and missing secret names. It uses the pinned Wrangler TOML parser installed by
+   `npm ci`. It does not read `.dev.vars`, signing material, or secret values, and makes no network
+   request. PowerShell 5 redirection creates UTF-16: use
+   `npx wrangler secret list --env production | Out-File -Encoding utf8 secret-names.production.json`
+   instead. Keep this local file untracked. Numeric ranges are:
+
+   | Setting | Allowed range |
+   | --- | --- |
+   | LEASE_DAYS | 1–365 |
+   | OFFLINE_DAYS / DEMO_DAYS | 1–3650 |
+   | DEMO_SCANS / DEMO_VM_SCANS | 1–1,000,000,000; VM limit cannot exceed normal limit |
+   | DEMO_MAX_TICKET | 1–100,000 |
+   | DEFAULT_MOVES | 0–100,000 |
+
+   This checks configuration and secret presence, not secret strength or the identity of signing
+   keys. The owner must verify that production signing/public keys match and are not TEST fixtures.
+7. Deploy with `npx wrangler deploy --env production`, attach both API/admin routes to this same
+   Worker, and confirm the daily cron. Disable the public workers.dev URL if unused. Verify that
+   anonymous panel access is refused and the Sheet token cannot access keys, assets or any write.
+8. Perform the phase-8 clean-PC activation, demo ticket/seal, offline activation, and signed-update
    checks before issuing real keys.

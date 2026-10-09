@@ -148,7 +148,7 @@ may use every route. Named export service-token principals may use only `GET /ad
 
 Routes are: overview; list/create/detail/reveal/patch/convert/replace keys; deactivate a key PC;
 PC detail/allow-demo; list/approve/decline demo requests; usage; release-policy get/put; audit; and
-export. Create accepts `count` up to 10000 and `?format=csv`. Export tables are `keys`, `pcs`, `seats`,
+export. Create accepts `count` from 1 to **100 per request** and `?format=csv`. Export tables are `keys`, `pcs`, `seats`,
 `usage`, and `demo_requests`, in JSON or CSV, and never include plain licence keys or PC template keys.
 Admin date inputs are Unix seconds or null. Every write and every reveal creates an audit entry without
 the plain key.
@@ -157,3 +157,43 @@ original text. Demo-request schools retain their full 120-character text in the 
 approved key's school/lease label is capped at 80. Lowering `demoScansTotal` below already-used scans
 returns `bad_request` and preserves the balance. Query pagination uses bounded integers; malformed
 values return `bad_request`.
+
+Customer PATCH is sparse: omitted customer fields are retained, an empty string clears a field,
+and audit changes contain only changed values. `resetMoves:true` sets nullable `moves_reset_at`;
+events remain in history. Every move counter uses events strictly after
+`max(serverTime − 365 days, moves_reset_at)` (null means no reset). Key detail returns `movesLeft`,
+seats, recent tickets/events and an audit trail; list/export keys include `moves_left`.
+
+`GET /admin/api/settings` is owner-only and returns `downloadUrl` (`SITE_ORIGIN + /download/`),
+`demoScans`, `demoVmScans`, `demoDays` and `movesPerYear`. The overview includes `activePaidPcs`
+(also named `activeSeats` for compatibility), excluding paused, cancelled and expired paid keys.
+Scans merge daily report totals and completed/reserved demo ticket totals per key/day, retaining
+the larger value so reported demo scans do not count twice after conversion. Usage includes
+daily named feature counters and its response includes `serverTime` for the chart's UTC days.
+Version and OS counts are daily report counts, not a census of currently connected PCs.
+
+The static owner panel is served only on `ADMIN_HOST`, after the same authentication as the admin
+API; service-token principals cannot read it. All panel responses have no-store, nosniff,
+no-referrer and a CSP that forbids inline scripts/styles and framing. The public host returns a
+JSON 404 for all panel paths. Root, `/admin/` and `/index.html` open the panel; pages use URL hashes
+containing only page names and key ids, never full keys.
+
+
+The owner panel accepts up to 10,000 keys and creates them in sequential requests of 100. It stops
+on the first error and keeps all successfully returned keys together for copying/download.
+
+Exports are paged: `limit` defaults to 500 (maximum 1,000), `offset` defaults to 0. JSON returns
+`{table, rows, limit, offset, next}`, with `next:null` at the end. CSV repeats the column header on
+each nonempty page; `X-Next-Offset` is present only when another page exists. Keep the first header
+when joining CSV pages. An offset beyond the end returns an empty page. Stable ordering uses a
+unique tie-breaker, but pages do not constitute a database snapshot across concurrent writes.
+
+Demo-request lists, release-policy lists and PC seat history accept `limit` (default 100, maximum
+1,000) and `offset`, and return `next`. Key detail uses `seatsLimit` (default 100, maximum 1,000),
+`seatsOffset`, and `seatsNext`. Recent ticket/event/audit bounds remain 50/100/100. There may be at
+most 100 blocked release versions; attempts to add another return `count_too_large`. An oversized
+legacy blocked set also prevents a lease being issued, rather than dropping a blocked policy.
+
+Usage returns at most 400 daily SQL aggregates; raw report JSON is never decoded by the Worker.
+Overview ticket/report scan merging also happens in SQL. See the Worker's **CPU budget** table for
+all route bounds and the limits of local wall-time measurements.

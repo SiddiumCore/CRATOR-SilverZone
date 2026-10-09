@@ -2,15 +2,16 @@ import { signPayload, type SignedEnvelope } from "./crypto";
 import { ApiError } from "./http";
 import type { Env, KeyRow, PcRow } from "./types";
 
-export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, offline: boolean): Promise<SignedEnvelope> {
+export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: string, now: number,
+  offline: boolean): Promise<SignedEnvelope> {
   // Rights and their displayed counters come from one database snapshot.
   const current = await env.DB.prepare(`SELECT k.*,
     (SELECT COUNT(*) FROM seats WHERE key_id=k.id AND active=1) AS seats_used,
     CASE WHEN k.type='paid' THEN MAX(0,k.moves_per_year-
       (SELECT COUNT(*) FROM seat_events WHERE key_id=k.id
-        AND event IN ('move','deactivation') AND at>?2)) ELSE NULL END AS moves_left,
+        AND event IN ('move','deactivation') AND at>MAX(?2,COALESCE(k.moves_reset_at,?2)))) ELSE NULL END AS moves_left,
     (SELECT json_group_array(version) FROM
-      (SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version)) AS blocked_versions
+      (SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version LIMIT 101)) AS blocked_versions
     FROM keys k WHERE k.id=?1`).bind(key.id, now - 365 * 86400)
     .first<KeyRow & { seats_used: number; moves_left: number | null; blocked_versions: string }>();
   if (!current) throw new ApiError("server_error", 500);
@@ -30,10 +31,13 @@ export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: stri
       vm: pc.is_vm === 1
     };
   }
+  const blockedVersions = JSON.parse(current.blocked_versions) as string[];
+  // Fail closed for an older database with more blocked versions than the new cap.
+  if (blockedVersions.length > 100) throw new ApiError("count_too_large", 409);
   const paid = key.type === "paid";
   const payload: Record<string, unknown> = {
     aud: "crator",
-    blockedVersions: JSON.parse(current.blocked_versions),
+    blockedVersions,
     demo,
     expires,
     features: {
