@@ -7,3 +7,5 @@
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 
 .card h2{font-size:1.18rem;margin:.3rem 0 .65rem}
+
+.notice-text { white-space: pre-wrap; overflow-wrap: anywhere; }

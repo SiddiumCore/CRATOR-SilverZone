@@ -1,6 +1,7 @@
 """Offline release configuration gates; no compilation or environment mutation."""
 
 from pathlib import Path
+import json
 import pytest
 
 from tools.nuitka import release_build as build
@@ -23,6 +24,7 @@ def test_compile_resource_and_dependency_contract():
     assert "--disable-plugin=upx" in args
     assert all(f"--include-module={name}" in args for name in ("win32job", "win32event", "win32process"))
     assert "--noinclude-dlls=*opencv_videoio_ffmpeg*.dll" in args
+    assert "--noinclude-data-files=reportlab/fonts/*" in args
     assert any(item.startswith("--nofollow-import-to=pyzbar,") for item in args)
     assert "--include-data-dir=R:\\assets\\models=CRATOR_Files/src/generic/models" in args
 
@@ -32,6 +34,33 @@ def test_staged_constants_replace_annotations(tmp_path):
     path.write_text('KEYS: dict[str, str] = {} # staged only\n')
     build.replace_constants(path, {"KEYS": {"test-key": "public"}})
     assert build.constants(path)["KEYS"] == {"test-key": "public"}
+
+
+def test_staged_notices_are_part_of_signed_inventory(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    licence = repo / "legal/third_party/widget-1.0/LICENSE"
+    licence.parent.mkdir(parents=True)
+    licence.write_bytes(b"Exact upstream terms\r\n")
+    (repo / "legal/third_party/index.json").write_text(json.dumps({"components": [
+        {"id": "widget-1.0", "name": "widget", "version": "1.0", "homepage": "", "files": ["LICENSE"]},
+    ]}))
+    for folder in ["web/dist", "templates", "src/generic/models", "web/public", "licensing/schema"]:
+        (repo / folder).mkdir(parents=True, exist_ok=True)
+    (repo / "web/public/icon.ico").write_bytes(b"TEST icon")
+    (repo / "licensing/schema/telemetry.v1.json").write_text("{}")
+    monkeypatch.setattr(build, "ROOT", repo)
+    monkeypatch.setattr(build.subprocess, "check_output", lambda *args, **kwargs: b"")
+    source = tmp_path / "source"
+    source.mkdir()
+    assets = tmp_path / "payload/CRATOR_Files"
+    build.stage(source, assets)
+    assert (assets / "legal/third_party/widget-1.0/LICENSE").read_bytes() == licence.read_bytes()
+    assert "Exact upstream terms" in (assets / "legal/THIRD_PARTY_NOTICES.txt").read_text()
+    inventory = json.loads(build.build_integrity(assets.parent, "2.0.1", "TEST-notices", "test-rel-a").read_text())
+    paths = {item["path"] for item in inventory["files"]}
+    assert "CRATOR_Files/legal/third_party/index.json" in paths
+    assert "CRATOR_Files/legal/third_party/widget-1.0/LICENSE" in paths
+    assert "CRATOR_Files/legal/THIRD_PARTY_NOTICES.txt" in paths
 
 
 def test_frozen_test_feed_ignores_environment(monkeypatch):

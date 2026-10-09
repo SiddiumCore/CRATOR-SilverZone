@@ -1,0 +1,3815 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "name": "annotated-doc",
+      "version": "0.0.4",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/fastapi/annotated-doc",
+      "id": "annotated-doc-0.0.4",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/annotated_doc-0.0.4.dist-info/licenses/LICENSE",
+          "sha256": "fff170779a6acbf65abdb405c087f1cee1786691e4a96a4034517e4a504a0cdf"
+        }
+      }
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.7.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/annotated-types/annotated-types",
+      "id": "annotated-types-0.7.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/annotated_types-0.7.0.dist-info/licenses/LICENSE",
+          "sha256": "fe1049884b1a0d9342901e88e07f32925d24b3121d9972b6a6805fb9824b095d"
+        }
+      }
+    },
+    {
+      "name": "anyio",
+      "version": "4.12.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://anyio.readthedocs.io/en/latest/",
+      "id": "anyio-4.12.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/anyio-4.12.0.dist-info/licenses/LICENSE",
+          "sha256": "5361ac9dc58f2ef5fd2e9b09c68297c17f04950909bbc8023bdb82eacf22c2b0"
+        }
+      }
+    },
+    {
+      "name": "bzip2",
+      "version": "1.0.8",
+      "kind": "conda",
+      "licence": "bzip2-1.0.6",
+      "homepage": "https://gitlab.com/bzip2/bzip2",
+      "build": "h0ad9c76_10",
+      "id": "bzip2-1.0.8",
+      "shippedPaths": [
+        "libbz2.dll"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/bzip2-1.0.8-h0ad9c76_10/info/licenses/LICENSE",
+          "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3"
+        }
+      }
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "kind": "pip",
+      "licence": "MIT-0",
+      "homepage": "https://cffi.readthedocs.io/",
+      "id": "cffi-2.1.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "_cffi_backend.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/cffi-2.1.1.dist-info/licenses/LICENSE",
+          "sha256": "5ba24ddc57067f9249add644c3afc41a5d6dc37e23433ef759d95df370b0af63"
+        }
+      }
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.4.4",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md",
+      "id": "charset-normalizer-3.4.4",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "charset_normalizer/md.pyd",
+        "charset_normalizer/md__mypyc.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/charset_normalizer-3.4.4.dist-info/licenses/LICENSE",
+          "sha256": "18577485d3704f1a479ded8e573c0976cfed315fd2fd17983fa988da4c2f70d1"
+        }
+      }
+    },
+    {
+      "name": "click",
+      "version": "8.3.1",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://click.palletsprojects.com/page/changes/",
+      "id": "click-8.3.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "Lib/site-packages/click-8.3.1.dist-info/licenses/LICENSE.txt",
+          "sha256": "9a8ad106a394e853bfe21f42f4e72d592819a22805d991b5f3275029292b658d"
+        }
+      }
+    },
+    {
+      "name": "colorama",
+      "version": "0.4.6",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/tartley/colorama",
+      "id": "colorama-0.4.6",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "Lib/site-packages/colorama-0.4.6.dist-info/licenses/LICENSE.txt",
+          "sha256": "cac35c02686e5d04a5a7140bfb3b36e73aed496656e891102e428886d7930318"
+        }
+      }
+    },
+    {
+      "name": "contourpy",
+      "version": "1.3.2",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/contourpy/contourpy",
+      "id": "contourpy-1.3.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "contourpy/_contourpy.pyd"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/contourpy-1.3.2.dist-info/LICENSE",
+          "sha256": "8553102e03001dd966278098cc027d0683c412b34ea141351b060be4330f39a9"
+        }
+      }
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.2",
+      "kind": "pip",
+      "licence": "Apache-2.0 OR BSD-3-Clause; OpenSSL and Rust dependency licences",
+      "homepage": "https://cryptography.io/en/latest/changelog/",
+      "id": "cryptography-50.0.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "cryptography/hazmat/bindings/_rust.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE",
+        "dist-info/licenses/LICENSE.APACHE",
+        "dist-info/licenses/LICENSE.BSD",
+        "native/openssl-4.0.3/LICENSE.txt",
+        "native/rust/asn1-0.24.1/LICENSE",
+        "native/rust/base64-0.23.0/LICENSE-APACHE",
+        "native/rust/base64-0.23.0/LICENSE-MIT",
+        "native/rust/bitflags-2.13.1/LICENSE-APACHE",
+        "native/rust/bitflags-2.13.1/LICENSE-MIT",
+        "native/rust/cfg-if-1.0.4/LICENSE-APACHE",
+        "native/rust/cfg-if-1.0.4/LICENSE-MIT",
+        "native/rust/foreign-types-0.3.2/LICENSE-APACHE",
+        "native/rust/foreign-types-0.3.2/LICENSE-MIT",
+        "native/rust/itoa-1.0.18/LICENSE-APACHE",
+        "native/rust/itoa-1.0.18/LICENSE-MIT",
+        "native/rust/libc-0.2.189/LICENSE-APACHE",
+        "native/rust/libc-0.2.189/LICENSE-MIT",
+        "native/rust/once_cell-1.21.4/LICENSE-APACHE",
+        "native/rust/once_cell-1.21.4/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-APACHE",
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-APACHE",
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-sys/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl/LICENSE",
+        "native/rust/openssl-0.10.81/openssl/LICENSE-APACHE",
+        "native/rust/pem-4.0.0/LICENSE.md",
+        "native/rust/portable-atomic-1.14.0/LICENSE-APACHE",
+        "native/rust/portable-atomic-1.14.0/LICENSE-MIT",
+        "native/rust/pyo3-0.29.2/LICENSE-APACHE",
+        "native/rust/pyo3-0.29.2/LICENSE-MIT",
+        "native/rust/self_cell-1.3.0/LICENSE-APACHE",
+        "native/rust/self_cell-1.3.0/LICENSE-GPLv2",
+        "native/rust/rust-stdlib/COPYRIGHT",
+        "native/rust/rust-stdlib/LICENSE-APACHE",
+        "native/rust/rust-stdlib/LICENSE-MIT",
+        "native/rust/rust-stdlib/license-metadata.json",
+        "native/rust/Cargo.lock",
+        "native/OpenSSL-AUTHORS.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE",
+          "sha256": "3e0c7c091a948b82533ba98fd7cbb40432d6f1a9acbf85f5922d2f99a93ae6bb"
+        },
+        "dist-info/licenses/LICENSE.APACHE": {
+          "origin": "Lib/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE",
+          "sha256": "aac73b3148f6d1d7111dbca32099f68d26c644c6813ae1e4f05f6579aa2663fe"
+        },
+        "dist-info/licenses/LICENSE.BSD": {
+          "origin": "Lib/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE.BSD",
+          "sha256": "602c4c7482de6479dd2e9793cda275e5e63d773dacd1eca689232ab7008fb4fb"
+        },
+        "native/openssl-4.0.3/LICENSE.txt": {
+          "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt",
+          "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+          "outsideEnvironment": true
+        },
+        "native/rust/asn1-0.24.1/LICENSE": {
+          "url": "https://raw.githubusercontent.com/alex/rust-asn1/0.24.1/LICENSE",
+          "sha256": "c6deb2d156619439e147f8b62e1b3928598c8e3652ec8b56cc039490696b3985",
+          "outsideEnvironment": true
+        },
+        "native/rust/base64-0.23.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/base64-0.23.0/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-MIT",
+          "sha256": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c",
+          "outsideEnvironment": true
+        },
+        "native/rust/bitflags-2.13.1/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/bitflags-2.13.1/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "outsideEnvironment": true
+        },
+        "native/rust/cfg-if-1.0.4/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/cfg-if-1.0.4/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "outsideEnvironment": true
+        },
+        "native/rust/foreign-types-0.3.2/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/foreign-types-0.3.2/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-MIT",
+          "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734",
+          "outsideEnvironment": true
+        },
+        "native/rust/itoa-1.0.18/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/itoa-1.0.18/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/libc-0.2.189/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/libc-0.2.189/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+          "outsideEnvironment": true
+        },
+        "native/rust/once_cell-1.21.4/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/once_cell-1.21.4/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-MIT",
+          "sha256": "6b58c74f2a44423ff23050f886133a74238ec161398a3539394746e6c303adab",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-MIT",
+          "sha256": "ea5ab440900ab271811d5c2dc02a9de6e03a6956ac5727e85c11d76df5883d30",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-sys/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-sys/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl/LICENSE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE",
+          "sha256": "f3d4287b4a21c5176fea2f9bd4ae800696004e2fb8e05cbc818be513f188a941",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/pem-4.0.0/LICENSE.md": {
+          "url": "https://raw.githubusercontent.com/jcreekmore/pem-rs/v4.0.0/LICENSE.md",
+          "sha256": "b7c76ff4466a3aeb6a7d903e81b651335e97d64ecb857e2ee9812a36c6fd1acf",
+          "outsideEnvironment": true
+        },
+        "native/rust/portable-atomic-1.14.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "outsideEnvironment": true
+        },
+        "native/rust/portable-atomic-1.14.0/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/pyo3-0.29.2/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+          "outsideEnvironment": true
+        },
+        "native/rust/pyo3-0.29.2/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+          "outsideEnvironment": true
+        },
+        "native/rust/self_cell-1.3.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "outsideEnvironment": true
+        },
+        "native/rust/self_cell-1.3.0/LICENSE-GPLv2": {
+          "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-GPLv2",
+          "sha256": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/COPYRIGHT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/COPYRIGHT",
+          "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-MIT",
+          "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/license-metadata.json": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/license-metadata.json",
+          "sha256": "7bed295fb8d5ddc54ef9e7c795b18207d8da747513ae83fce9748e840200b40c",
+          "outsideEnvironment": true
+        },
+        "native/rust/Cargo.lock": {
+          "url": "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock",
+          "sha256": "98778208027ce05bfff0db88c290f28355eb20e685f0c728775359fb91a1a4c4",
+          "outsideEnvironment": true
+        },
+        "native/OpenSSL-AUTHORS.md": {
+          "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/AUTHORS.md",
+          "sha256": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "cycler",
+      "version": "0.12.1",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://matplotlib.org/cycler/",
+      "id": "cycler-0.12.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/cycler-0.12.1.dist-info/LICENSE",
+          "sha256": "f1218143d766da3fea66f13396b7f15df46a83303f29bf96ba6e98eb4d42f408"
+        }
+      }
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://foss.heptapod.net/openpyxl/et_xmlfile",
+      "id": "et-xmlfile-2.0.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/AUTHORS.txt",
+        "dist-info/LICENCE.python",
+        "dist-info/LICENCE.rst"
+      ],
+      "sources": {
+        "dist-info/AUTHORS.txt": {
+          "origin": "Lib/site-packages/et_xmlfile-2.0.0.dist-info/AUTHORS.txt",
+          "sha256": "7f038029ea5463605dd2278d300099a381bce9e90dda83ccab2042346b6c8107"
+        },
+        "dist-info/LICENCE.python": {
+          "origin": "Lib/site-packages/et_xmlfile-2.0.0.dist-info/LICENCE.python",
+          "sha256": "4ccdaaebc0f44b83720ec0399bb7ab329adce067dd62f73c5535a2dc05628ab2"
+        },
+        "dist-info/LICENCE.rst": {
+          "origin": "Lib/site-packages/et_xmlfile-2.0.0.dist-info/LICENCE.rst",
+          "sha256": "0c84bb42f5d367e5ebf9fc2dde35b16141df5ee0fdc189250858bc6c5560f69e"
+        }
+      }
+    },
+    {
+      "name": "exceptiongroup",
+      "version": "1.3.1",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/agronholm/exceptiongroup/blob/main/CHANGES.rst",
+      "id": "exceptiongroup-1.3.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/exceptiongroup-1.3.1.dist-info/licenses/LICENSE",
+          "sha256": "6e5070d765031e0ad403a1cbf90ae6d19a0228f802e320b7acff460aa72ed47c"
+        }
+      }
+    },
+    {
+      "name": "fastapi",
+      "version": "0.123.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/fastapi/fastapi",
+      "id": "fastapi-0.123.5",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/fastapi-0.123.5.dist-info/licenses/LICENSE",
+          "sha256": "4ec89ffc81485b97fec584b2d4a961032eeffe834453894fd9c1274906cc744e"
+        }
+      }
+    },
+    {
+      "name": "@fontsource-variable/geist",
+      "version": "5.3.0",
+      "kind": "npm",
+      "licence": "OFL-1.1",
+      "homepage": "https://fontsource.org/fonts/geist",
+      "location": "node_modules/@fontsource-variable/geist",
+      "id": "fontsource-variable-geist-5.3.0",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+        "CRATOR_Files/ui/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+        "CRATOR_Files/ui/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+        "CRATOR_Files/ui/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+        "CRATOR_Files/ui/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+        "CRATOR_Files/ui/assets/index-BTFdREE1.css"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/@fontsource-variable/geist/LICENSE",
+          "sha256": "71609cbb5c78b5870d712eab73a31d76622635c6ed034ab5cee3b9ecbda8685f"
+        }
+      }
+    },
+    {
+      "name": "@fontsource-variable/geist-mono",
+      "version": "5.3.0",
+      "kind": "npm",
+      "licence": "OFL-1.1",
+      "homepage": "https://fontsource.org/fonts/geist-mono",
+      "location": "node_modules/@fontsource-variable/geist-mono",
+      "id": "fontsource-variable-geist-mono-5.3.0",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/geist-mono-cyrillic-ext-wght-normal-X_5orZeX.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-cyrillic-wght-normal-DiZS0aHC.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-latin-ext-wght-normal-Bwz-egvJ.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-latin-wght-normal-XN7g48iV.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2",
+        "CRATOR_Files/ui/assets/index-BTFdREE1.css"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/@fontsource-variable/geist-mono/LICENSE",
+          "sha256": "cc815ed4fc045f0e991abb10395b7932bd028c6a067deb13316d6002105074e6"
+        }
+      }
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/python-hyper/h11",
+      "id": "h11-0.16.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "Lib/site-packages/h11-0.16.0.dist-info/licenses/LICENSE.txt",
+          "sha256": "37db5bb85926db28a427a25867f10b1232003aea1be69ccb851138adb8e6f361"
+        }
+      }
+    },
+    {
+      "name": "idna",
+      "version": "3.11",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/kjd/idna/blob/master/HISTORY.rst",
+      "id": "idna-3.11",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "Lib/site-packages/idna-3.11.dist-info/licenses/LICENSE.md",
+          "sha256": "b7a336abf3b04e180ec065cdd16e705d079e1cc7a14f910aa6e9187f36b9cd87"
+        }
+      }
+    },
+    {
+      "name": "kiwisolver",
+      "version": "1.4.9",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/nucleic/kiwi",
+      "id": "kiwisolver-1.4.9",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "kiwisolver/_cext.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/kiwisolver-1.4.9.dist-info/licenses/LICENSE",
+          "sha256": "ec817f05f420b00835020fb5c7067433ade3424d256dd3a78a1a8f8a5d9d87f3"
+        }
+      }
+    },
+    {
+      "name": "libexpat",
+      "version": "2.8.5",
+      "kind": "conda",
+      "licence": "MIT",
+      "homepage": "https://libexpat.github.io",
+      "build": "hac47afa_0",
+      "id": "libexpat-2.8.5",
+      "shippedPaths": [
+        "libexpat.dll"
+      ],
+      "files": [
+        "info/licenses/COPYING"
+      ],
+      "sources": {
+        "info/licenses/COPYING": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/libexpat-2.8.5-hac47afa_0/info/licenses/COPYING",
+          "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        }
+      }
+    },
+    {
+      "name": "libffi",
+      "version": "3.7.0",
+      "kind": "conda",
+      "licence": "MIT",
+      "homepage": "https://sourceware.org/libffi/",
+      "build": "h3d046cb_1",
+      "id": "libffi-3.7.0",
+      "shippedPaths": [
+        "ffi-8.dll"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/libffi-3.7.0-h3d046cb_1/info/licenses/LICENSE",
+          "sha256": "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c"
+        }
+      }
+    },
+    {
+      "name": "liblzma",
+      "version": "5.8.3",
+      "kind": "conda",
+      "licence": "0BSD",
+      "homepage": "http://tukaani.org/xz/",
+      "build": "hfd05255_1",
+      "id": "liblzma-5.8.3",
+      "shippedPaths": [
+        "liblzma.dll"
+      ],
+      "files": [
+        "info/licenses/COPYING",
+        "info/licenses/COPYING.0BSD"
+      ],
+      "sources": {
+        "info/licenses/COPYING": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/liblzma-5.8.3-hfd05255_1/info/licenses/COPYING",
+          "sha256": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8"
+        },
+        "info/licenses/COPYING.0BSD": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/liblzma-5.8.3-hfd05255_1/info/licenses/COPYING.0BSD",
+          "sha256": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1"
+        }
+      }
+    },
+    {
+      "name": "libsqlite",
+      "version": "3.53.4",
+      "kind": "conda",
+      "licence": "blessing",
+      "homepage": "http://www.sqlite.org/",
+      "build": "hf5d6505_103",
+      "id": "libsqlite-3.53.4",
+      "shippedPaths": [
+        "sqlite3.dll"
+      ],
+      "files": [
+        "upstream/LICENSE.md"
+      ],
+      "sources": {
+        "upstream/LICENSE.md": {
+          "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.53.4/LICENSE.md",
+          "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "libzlib",
+      "version": "1.3.2",
+      "kind": "conda",
+      "licence": "Zlib",
+      "homepage": "http://zlib.net/",
+      "build": "hfd05255_3",
+      "id": "libzlib-1.3.2",
+      "shippedPaths": [
+        "zlib.dll"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/libzlib-1.3.2-hfd05255_3/info/licenses/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        }
+      }
+    },
+    {
+      "name": "matplotlib",
+      "version": "3.10.7",
+      "kind": "pip",
+      "licence": "Matplotlib licence; bundled font and native licences",
+      "homepage": "https://matplotlib.org",
+      "id": "matplotlib-3.10.7",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "matplotlib/_c_internal_utils.pyd",
+        "matplotlib/_image.pyd",
+        "matplotlib/_path.pyd",
+        "matplotlib/_qhull.pyd",
+        "matplotlib/_tri.pyd",
+        "matplotlib/backends/_backend_agg.pyd",
+        "matplotlib/ft2font.pyd",
+        "matplotlib/mpl-data/fonts/afm/cmex10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmmi10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmr10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmsy10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmtt10.afm",
+        "matplotlib/mpl-data/fonts/afm/pagd8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagdo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagk8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagko8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkd8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkdi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkl8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkli8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrbo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrro8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvb8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvbo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvbo8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvl8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvlo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvr8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvro8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvro8an.afm",
+        "matplotlib/mpl-data/fonts/afm/pncb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/psyr.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pzcmi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pzdr.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-BoldOblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-Oblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-BoldOblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-Oblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Symbol.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-BoldItalic.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Italic.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Roman.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/ZapfDingbats.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/readme.txt",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-BoldOblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-Oblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansDisplay.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-BoldOblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-Oblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-BoldItalic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-Italic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerifDisplay.ttf",
+        "matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU",
+        "matplotlib/mpl-data/fonts/ttf/LICENSE_STIX",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneral.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralBolIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralItalic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUni.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniBolIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFiveSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFourSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFourSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizOneSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizOneSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizThreeSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizThreeSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizTwoSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizTwoSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmb10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmex10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmmi10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmr10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmss10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmsy10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmtt10.ttf",
+        "matplotlib/mpl-data/images/back-symbolic.svg",
+        "matplotlib/mpl-data/images/back.pdf",
+        "matplotlib/mpl-data/images/back.png",
+        "matplotlib/mpl-data/images/back.svg",
+        "matplotlib/mpl-data/images/back_large.png",
+        "matplotlib/mpl-data/images/filesave-symbolic.svg",
+        "matplotlib/mpl-data/images/filesave.pdf",
+        "matplotlib/mpl-data/images/filesave.png",
+        "matplotlib/mpl-data/images/filesave.svg",
+        "matplotlib/mpl-data/images/filesave_large.png",
+        "matplotlib/mpl-data/images/forward-symbolic.svg",
+        "matplotlib/mpl-data/images/forward.pdf",
+        "matplotlib/mpl-data/images/forward.png",
+        "matplotlib/mpl-data/images/forward.svg",
+        "matplotlib/mpl-data/images/forward_large.png",
+        "matplotlib/mpl-data/images/hand.pdf",
+        "matplotlib/mpl-data/images/hand.png",
+        "matplotlib/mpl-data/images/hand.svg",
+        "matplotlib/mpl-data/images/help-symbolic.svg",
+        "matplotlib/mpl-data/images/help.pdf",
+        "matplotlib/mpl-data/images/help.png",
+        "matplotlib/mpl-data/images/help.svg",
+        "matplotlib/mpl-data/images/help_large.png",
+        "matplotlib/mpl-data/images/home-symbolic.svg",
+        "matplotlib/mpl-data/images/home.pdf",
+        "matplotlib/mpl-data/images/home.png",
+        "matplotlib/mpl-data/images/home.svg",
+        "matplotlib/mpl-data/images/home_large.png",
+        "matplotlib/mpl-data/images/matplotlib.pdf",
+        "matplotlib/mpl-data/images/matplotlib.png",
+        "matplotlib/mpl-data/images/matplotlib.svg",
+        "matplotlib/mpl-data/images/matplotlib_large.png",
+        "matplotlib/mpl-data/images/move-symbolic.svg",
+        "matplotlib/mpl-data/images/move.pdf",
+        "matplotlib/mpl-data/images/move.png",
+        "matplotlib/mpl-data/images/move.svg",
+        "matplotlib/mpl-data/images/move_large.png",
+        "matplotlib/mpl-data/images/qt4_editor_options.pdf",
+        "matplotlib/mpl-data/images/qt4_editor_options.png",
+        "matplotlib/mpl-data/images/qt4_editor_options.svg",
+        "matplotlib/mpl-data/images/qt4_editor_options_large.png",
+        "matplotlib/mpl-data/images/subplots-symbolic.svg",
+        "matplotlib/mpl-data/images/subplots.pdf",
+        "matplotlib/mpl-data/images/subplots.png",
+        "matplotlib/mpl-data/images/subplots.svg",
+        "matplotlib/mpl-data/images/subplots_large.png",
+        "matplotlib/mpl-data/images/zoom_to_rect-symbolic.svg",
+        "matplotlib/mpl-data/images/zoom_to_rect.pdf",
+        "matplotlib/mpl-data/images/zoom_to_rect.png",
+        "matplotlib/mpl-data/images/zoom_to_rect.svg",
+        "matplotlib/mpl-data/images/zoom_to_rect_large.png",
+        "matplotlib/mpl-data/kpsewhich.lua",
+        "matplotlib/mpl-data/matplotlibrc",
+        "matplotlib/mpl-data/plot_directive/plot_directive.css",
+        "matplotlib/mpl-data/stylelib/Solarize_Light2.mplstyle",
+        "matplotlib/mpl-data/stylelib/_classic_test_patch.mplstyle",
+        "matplotlib/mpl-data/stylelib/_mpl-gallery-nogrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/_mpl-gallery.mplstyle",
+        "matplotlib/mpl-data/stylelib/bmh.mplstyle",
+        "matplotlib/mpl-data/stylelib/classic.mplstyle",
+        "matplotlib/mpl-data/stylelib/dark_background.mplstyle",
+        "matplotlib/mpl-data/stylelib/fast.mplstyle",
+        "matplotlib/mpl-data/stylelib/fivethirtyeight.mplstyle",
+        "matplotlib/mpl-data/stylelib/ggplot.mplstyle",
+        "matplotlib/mpl-data/stylelib/grayscale.mplstyle",
+        "matplotlib/mpl-data/stylelib/petroff10.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-bright.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-colorblind.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-dark-palette.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-dark.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-darkgrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-deep.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-muted.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-notebook.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-paper.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-pastel.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-poster.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-talk.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-ticks.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-white.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-whitegrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8.mplstyle",
+        "matplotlib/mpl-data/stylelib/tableau-colorblind10.mplstyle"
+      ],
+      "files": [
+        "dist-info/LICENSE",
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu",
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_stix",
+        "upstream/LICENSE_AMSFONTS",
+        "upstream/LICENSE_BAKOMA",
+        "upstream/LICENSE_CARLOGO",
+        "upstream/LICENSE_COLORBREWER",
+        "upstream/LICENSE_COURIERTEN",
+        "upstream/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+        "upstream/LICENSE_QT4_EDITOR",
+        "upstream/LICENSE_SOLARIZED",
+        "upstream/LICENSE_STIX",
+        "upstream/LICENSE_YORICK",
+        "native/agg24/copying",
+        "native/qhull-8.0.2/COPYING.txt",
+        "native/freetype-2.6.1/LICENSE.TXT",
+        "native/freetype-2.6.1/FTL.TXT",
+        "native/freetype-2.6.1/GPLv2.TXT"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/matplotlib-3.10.7.dist-info/LICENSE",
+          "sha256": "5a1a81ea301728c8bba2933da832c0cd62229daf20893a024ab3d53244468dbc"
+        },
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu": {
+          "origin": "lib/site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu",
+          "sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e"
+        },
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_stix": {
+          "origin": "lib/site-packages/matplotlib/mpl-data/fonts/ttf/license_stix",
+          "sha256": "bab3d31dfef07f483624f2f65f2711e76065b8e7273278b1c071ede1041c9959"
+        },
+        "upstream/LICENSE_AMSFONTS": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_AMSFONTS",
+          "sha256": "155141d59877f338f6e1c0805de9b79964dce71fe5d2a56c44e38b2c0f7e35ee",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_BAKOMA": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_BAKOMA",
+          "sha256": "93adb2b53c02b7ce06b26bff41358c21248f42fed287b633ec4c31038377cdbb",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_CARLOGO": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_CARLOGO",
+          "sha256": "61902d5eef34dd24870b7287a96260d3328233b96f7202bf70ad6e2a0da2de3f",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_COLORBREWER": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COLORBREWER",
+          "sha256": "01173653fe745ce2124ec156d78b460582d2a719d2d9212804267e95fd2c97e7",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_COURIERTEN": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COURIERTEN",
+          "sha256": "ac81f717aaff9456b88010fc55382a8dff199e4c4bcc5d61e040c3f7063beb43",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_JSXTOOLS_RESIZE_OBSERVER": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+          "sha256": "597756adcb51f243ef4fb386920377f61d012ace0904364e1a8ee9aaec6afc84",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_QT4_EDITOR": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_QT4_EDITOR",
+          "sha256": "b2b50ca8b6172aca23095adf15db89d3727e9ef2d6ef0178e427234011bed3cd",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_SOLARIZED": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_SOLARIZED",
+          "sha256": "12d5327fbc4df845a86883de99ed5fdf4198445d56dbacdf5fad8f0efdc97513",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_STIX": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_STIX",
+          "sha256": "bab3d31dfef07f483624f2f65f2711e76065b8e7273278b1c071ede1041c9959",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_YORICK": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_YORICK",
+          "sha256": "cab753d38c093651e8deb5abb684e3ed68020e0e418034f94d79e890dc7ae84d",
+          "outsideEnvironment": true
+        },
+        "native/agg24/copying": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/extern/agg24-svn/src/copying",
+          "sha256": "8142eedcb45844b6d082766cb02caef344ae444b806607d50d0f2bb8b5e8719c",
+          "outsideEnvironment": true
+        },
+        "native/qhull-8.0.2/COPYING.txt": {
+          "url": "https://raw.githubusercontent.com/qhull/qhull/v8.0.2/COPYING.txt",
+          "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/LICENSE.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/LICENSE.TXT",
+          "sha256": "f6333b3a9106f10190e96d9f994f934deb7a5632851a1aaf846b94651a80f4da",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/FTL.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/FTL.TXT",
+          "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/GPLv2.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/GPLv2.TXT",
+          "sha256": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "Nuitka",
+      "version": "4.2.2",
+      "kind": "pip",
+      "licence": "AGPL-3.0 with Nuitka Runtime Library Exception v1; NOTICE",
+      "homepage": "https://nuitka.net",
+      "id": "nuitka-4.2.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE-RUNTIME.txt",
+        "dist-info/licenses/LICENSE.txt",
+        "dist-info/licenses/NOTICE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE-RUNTIME.txt": {
+          "origin": "Lib/site-packages/nuitka-4.2.2.dist-info/licenses/LICENSE-RUNTIME.txt",
+          "sha256": "20ff0ae581adf436a7b06e50e67a6c8913aec1ea4e60dba138d0a0bee7ee520c"
+        },
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "Lib/site-packages/nuitka-4.2.2.dist-info/licenses/LICENSE.txt",
+          "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+        },
+        "dist-info/licenses/NOTICE.txt": {
+          "origin": "Lib/site-packages/nuitka-4.2.2.dist-info/licenses/NOTICE.txt",
+          "sha256": "b6ba5212864ec9f98842220e01b2485a2ebeb8eafa192b016b36032355c8a98d"
+        }
+      }
+    },
+    {
+      "name": "numpy",
+      "version": "2.2.6",
+      "kind": "pip",
+      "licence": "BSD-3-Clause; bundled OpenBLAS/LAPACK and runtime licences",
+      "homepage": "https://numpy.org",
+      "id": "numpy-2.2.6",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "numpy.libs/libscipy_openblas64_-13e2df515630b4a41f92893938845698.dll",
+        "numpy.libs/msvcp140-263139962577ecda4cd9469ca360a746.dll",
+        "numpy/_core/_multiarray_tests.pyd",
+        "numpy/_core/_multiarray_umath.pyd",
+        "numpy/fft/_pocketfft_umath.pyd",
+        "numpy/linalg/_umath_linalg.pyd",
+        "numpy/random/_bounded_integers.pyd",
+        "numpy/random/_common.pyd",
+        "numpy/random/_generator.pyd",
+        "numpy/random/_mt19937.pyd",
+        "numpy/random/_pcg64.pyd",
+        "numpy/random/_philox.pyd",
+        "numpy/random/_sfc64.pyd",
+        "numpy/random/bit_generator.pyd",
+        "numpy/random/mtrand.pyd"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt",
+        "site-packages/numpy/_core/include/numpy/random/license.txt",
+        "site-packages/numpy/ma/license",
+        "site-packages/numpy/random/license.md"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "Lib/site-packages/numpy-2.2.6.dist-info/LICENSE.txt",
+          "sha256": "14256cc3a2c9d32ac284da96b937feb44f72dd90bee2317ac3020166846ad99d"
+        },
+        "site-packages/numpy/_core/include/numpy/random/license.txt": {
+          "origin": "lib/site-packages/numpy/_core/include/numpy/random/license.txt",
+          "sha256": "d544761558b510866c21f7e8a2d5716fca76e0b98117e3b6b86314db7244d150"
+        },
+        "site-packages/numpy/ma/license": {
+          "origin": "lib/site-packages/numpy/ma/license",
+          "sha256": "d78dbb208b80d92b4d333e41a4baae50d12444f46e53199fa7726a91de6e2da7"
+        },
+        "site-packages/numpy/random/license.md": {
+          "origin": "lib/site-packages/numpy/random/license.md",
+          "sha256": "b4bc2f4fa1c95778f1ed3dd8f14706bece399475b978f9f34b5d3cd72521b48a"
+        }
+      }
+    },
+    {
+      "name": "onnxruntime",
+      "version": "1.23.2",
+      "kind": "pip",
+      "licence": "MIT License",
+      "homepage": "https://onnxruntime.ai",
+      "id": "onnxruntime-1.23.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "onnxruntime/capi/onnxruntime.dll",
+        "onnxruntime/capi/onnxruntime_providers_shared.dll",
+        "onnxruntime/capi/onnxruntime_pybind11_state.pyd"
+      ],
+      "files": [
+        "site-packages/onnxruntime/license",
+        "site-packages/onnxruntime/thirdpartynotices.txt"
+      ],
+      "sources": {
+        "site-packages/onnxruntime/license": {
+          "origin": "lib/site-packages/onnxruntime/license",
+          "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+        },
+        "site-packages/onnxruntime/thirdpartynotices.txt": {
+          "origin": "lib/site-packages/onnxruntime/thirdpartynotices.txt",
+          "sha256": "e00f828e0a33de591a355ae6606d2625f5758da7d2c844db7821c9dd3e3647b6"
+        }
+      }
+    },
+    {
+      "name": "opencv-python",
+      "version": "4.12.0.88",
+      "kind": "pip",
+      "licence": "Apache 2.0",
+      "homepage": "https://github.com/opencv/opencv-python",
+      "id": "opencv-python-4.12.0.88",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "cv2/cv2.pyd"
+      ],
+      "files": [
+        "dist-info/LICENSE-3RD-PARTY.txt",
+        "dist-info/LICENSE.txt",
+        "site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml",
+        "site-packages/cv2/license-3rd-party.txt",
+        "site-packages/cv2/license.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE-3RD-PARTY.txt": {
+          "origin": "Lib/site-packages/opencv_python-4.12.0.88.dist-info/LICENSE-3RD-PARTY.txt",
+          "sha256": "d8ec888320fcb9d99317a77af4a4a3a91208676067ec1fa9bc1967a522411730"
+        },
+        "dist-info/LICENSE.txt": {
+          "origin": "Lib/site-packages/opencv_python-4.12.0.88.dist-info/LICENSE.txt",
+          "sha256": "edef0fac1eb08d29d34563f724742e078da2513e196133a12c6ad9ff01e26107"
+        },
+        "site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml": {
+          "origin": "lib/site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml",
+          "sha256": "4d1c44bf7a1bc4e204fa25b046ed0acffd7f713cc13fe2958b6977125c60ddea"
+        },
+        "site-packages/cv2/license-3rd-party.txt": {
+          "origin": "lib/site-packages/cv2/license-3rd-party.txt",
+          "sha256": "d8ec888320fcb9d99317a77af4a4a3a91208676067ec1fa9bc1967a522411730"
+        },
+        "site-packages/cv2/license.txt": {
+          "origin": "lib/site-packages/cv2/license.txt",
+          "sha256": "edef0fac1eb08d29d34563f724742e078da2513e196133a12c6ad9ff01e26107"
+        }
+      }
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://openpyxl.readthedocs.io",
+      "id": "openpyxl-3.1.5",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENCE.rst"
+      ],
+      "sources": {
+        "dist-info/LICENCE.rst": {
+          "origin": "Lib/site-packages/openpyxl-3.1.5.dist-info/LICENCE.rst",
+          "sha256": "0c84bb42f5d367e5ebf9fc2dde35b16141df5ee0fdc189250858bc6c5560f69e"
+        }
+      }
+    },
+    {
+      "name": "openssl",
+      "version": "3.6.5",
+      "kind": "conda",
+      "licence": "Apache-2.0",
+      "homepage": "https://www.openssl.org/",
+      "build": "hf411b9b_0",
+      "id": "openssl-3.6.5",
+      "shippedPaths": [
+        "libcrypto-3-x64.dll",
+        "libssl-3-x64.dll"
+      ],
+      "files": [
+        "info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "info/licenses/LICENSE.txt": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/openssl-3.6.5-hf411b9b_0/info/licenses/LICENSE.txt",
+          "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+        }
+      }
+    },
+    {
+      "name": "packaging",
+      "version": "25.0",
+      "kind": "pip",
+      "licence": "Apache-2.0 OR BSD-2-Clause",
+      "homepage": "https://packaging.pypa.io/",
+      "id": "packaging-25.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE",
+        "dist-info/licenses/LICENSE.APACHE",
+        "dist-info/licenses/LICENSE.BSD"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/packaging-25.0.dist-info/licenses/LICENSE",
+          "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
+        },
+        "dist-info/licenses/LICENSE.APACHE": {
+          "origin": "Lib/site-packages/packaging-25.0.dist-info/licenses/LICENSE.APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        "dist-info/licenses/LICENSE.BSD": {
+          "origin": "Lib/site-packages/packaging-25.0.dist-info/licenses/LICENSE.BSD",
+          "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+        }
+      }
+    },
+    {
+      "name": "pandas",
+      "version": "2.3.3",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://pandas.pydata.org",
+      "id": "pandas-2.3.3",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "pandas.libs/msvcp140-a4c2229bdc2a2a630acdc095b4d86008.dll",
+        "pandas/_libs/algos.pyd",
+        "pandas/_libs/arrays.pyd",
+        "pandas/_libs/byteswap.pyd",
+        "pandas/_libs/groupby.pyd",
+        "pandas/_libs/hashing.pyd",
+        "pandas/_libs/hashtable.pyd",
+        "pandas/_libs/index.pyd",
+        "pandas/_libs/indexing.pyd",
+        "pandas/_libs/internals.pyd",
+        "pandas/_libs/interval.pyd",
+        "pandas/_libs/join.pyd",
+        "pandas/_libs/json.pyd",
+        "pandas/_libs/lib.pyd",
+        "pandas/_libs/missing.pyd",
+        "pandas/_libs/ops.pyd",
+        "pandas/_libs/ops_dispatch.pyd",
+        "pandas/_libs/pandas_datetime.pyd",
+        "pandas/_libs/pandas_parser.pyd",
+        "pandas/_libs/parsers.pyd",
+        "pandas/_libs/properties.pyd",
+        "pandas/_libs/reshape.pyd",
+        "pandas/_libs/sas.pyd",
+        "pandas/_libs/sparse.pyd",
+        "pandas/_libs/tslib.pyd",
+        "pandas/_libs/tslibs/base.pyd",
+        "pandas/_libs/tslibs/ccalendar.pyd",
+        "pandas/_libs/tslibs/conversion.pyd",
+        "pandas/_libs/tslibs/dtypes.pyd",
+        "pandas/_libs/tslibs/fields.pyd",
+        "pandas/_libs/tslibs/nattype.pyd",
+        "pandas/_libs/tslibs/np_datetime.pyd",
+        "pandas/_libs/tslibs/offsets.pyd",
+        "pandas/_libs/tslibs/parsing.pyd",
+        "pandas/_libs/tslibs/period.pyd",
+        "pandas/_libs/tslibs/strptime.pyd",
+        "pandas/_libs/tslibs/timedeltas.pyd",
+        "pandas/_libs/tslibs/timestamps.pyd",
+        "pandas/_libs/tslibs/timezones.pyd",
+        "pandas/_libs/tslibs/tzconversion.pyd",
+        "pandas/_libs/tslibs/vectorized.pyd",
+        "pandas/_libs/window/aggregations.pyd",
+        "pandas/_libs/window/indexers.pyd",
+        "pandas/_libs/writers.pyd",
+        "pandas/io/formats/templates/html.tpl",
+        "pandas/io/formats/templates/html_style.tpl",
+        "pandas/io/formats/templates/html_table.tpl",
+        "pandas/io/formats/templates/latex.tpl",
+        "pandas/io/formats/templates/latex_longtable.tpl",
+        "pandas/io/formats/templates/latex_table.tpl",
+        "pandas/io/formats/templates/string.tpl"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/pandas-2.3.3.dist-info/LICENSE",
+          "sha256": "533eb6d0b98e5be3ddd12dce97be35dd11282f5c47cdf8d08c81756fd5d70a26"
+        }
+      }
+    },
+    {
+      "name": "@phosphor-icons/react",
+      "version": "2.1.10",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://phosphoricons.com",
+      "location": "node_modules/@phosphor-icons/react",
+      "id": "phosphor-icons-react-2.1.10",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/@phosphor-icons/react/LICENSE",
+          "sha256": "6918b72504641180600cbbd4a86b0dfa9dfccf788775694325b71b9a029f6eb4"
+        }
+      }
+    },
+    {
+      "name": "pillow",
+      "version": "12.0.0",
+      "kind": "pip",
+      "licence": "MIT-CMU",
+      "homepage": "https://github.com/python-pillow/Pillow/releases",
+      "id": "pillow-12.0.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "PIL/_avif.pyd",
+        "PIL/_imaging.pyd",
+        "PIL/_imagingcms.pyd",
+        "PIL/_imagingft.pyd",
+        "PIL/_imagingmath.pyd",
+        "PIL/_webp.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/pillow-12.0.0.dist-info/licenses/LICENSE",
+          "sha256": "9a083a15f1026b3d7096629be74f79cc80544ebf443e652d434c19f2594574d7"
+        }
+      }
+    },
+    {
+      "name": "PP-OCRv6-small-rec-onnx",
+      "version": "b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+      "kind": "model",
+      "licence": "Apache-2.0",
+      "homepage": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx",
+      "id": "pp-ocrv6-small-rec-onnx-b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+      "shippedPaths": [
+        "CRATOR_Files/src/generic/models/ppocr/PP-OCRv6_small_rec.dict.txt",
+        "CRATOR_Files/src/generic/models/ppocr/PP-OCRv6_small_rec.onnx.enc"
+      ],
+      "files": [
+        "upstream/LICENSE",
+        "upstream/README.md"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.3.2/LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "outsideEnvironment": true
+        },
+        "upstream/README.md": {
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/raw/b8f84f0b80c529de40b4fbb3544b84fa7233a513/README.md",
+          "sha256": "7d46dbd183ac09bd5a2e6b4577dcb29240751b1c00eb6813eca308d529f86806",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "pydantic",
+      "version": "2.12.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/pydantic",
+      "id": "pydantic-2.12.5",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/pydantic-2.12.5.dist-info/licenses/LICENSE",
+          "sha256": "a9e186f3ca16b5eef84318e7a701721351a00cb7b8ae3a4394b67b49e3529ef3"
+        }
+      }
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.41.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/pydantic-core",
+      "id": "pydantic-core-2.41.5",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "pydantic_core/_pydantic_core.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/pydantic_core-2.41.5.dist-info/licenses/LICENSE",
+          "sha256": "fbe7f615f18d135c07000e5a86325db27f42c7729699ef166ac1f7a3f4586bf4"
+        }
+      }
+    },
+    {
+      "name": "Pygments",
+      "version": "2.19.2",
+      "kind": "pip",
+      "licence": "BSD-2-Clause",
+      "homepage": "https://pygments.org",
+      "id": "pygments-2.19.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/AUTHORS",
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/AUTHORS": {
+          "origin": "Lib/site-packages/pygments-2.19.2.dist-info/licenses/AUTHORS",
+          "sha256": "0660e318a6f215802adc8731ab85d0c65ff27cfcca3f5d28597f306476195bd9"
+        },
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/pygments-2.19.2.dist-info/licenses/LICENSE",
+          "sha256": "a9d66f1d526df02e29dce73436d34e56e8632f46c275bbdffc70569e882f9f17"
+        }
+      }
+    },
+    {
+      "name": "pyparsing",
+      "version": "3.2.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pyparsing/pyparsing/",
+      "id": "pyparsing-3.2.5",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/pyparsing-3.2.5.dist-info/licenses/LICENSE",
+          "sha256": "10d5120a16805804ffda8b688c220bfb4e8f39741b57320604d455a309e01972"
+        }
+      }
+    },
+    {
+      "name": "pypdfium2",
+      "version": "5.1.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause, Apache-2.0, dependency licenses",
+      "homepage": "https://github.com/pypdfium2-team/pypdfium2",
+      "id": "pypdfium2-5.1.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "pypdfium2/version.json",
+        "pypdfium2_raw/pdfium.dll",
+        "pypdfium2_raw/version.json"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSES/Apache-2.0.txt",
+        "dist-info/licenses/LICENSES/BSD-3-Clause.txt",
+        "dist-info/licenses/LICENSES/CC-BY-4.0.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/abseil.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/agg23.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/fast_float.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/freetype.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/icu.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/lcms.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.ijg",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.md",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libopenjpeg.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libpng.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libtiff.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/llvm-libc.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium-binaries.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium.txt",
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/zlib.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSES/Apache-2.0.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/Apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "dist-info/licenses/LICENSES/BSD-3-Clause.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/BSD-3-Clause.txt",
+          "sha256": "a6d11f0694c0137e9b02924b9d33a159f6c72f220fa4655bb2e1ea3654377d39"
+        },
+        "dist-info/licenses/LICENSES/CC-BY-4.0.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/CC-BY-4.0.txt",
+          "sha256": "419896aea50c15d6e40c5b4baf4bd346f78223b9a354c7357ad00262afdc08ec"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/abseil.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/abseil.txt",
+          "sha256": "f54fff0b905df5b3464527c652a30e903b172d6dcab4d89b5e6f105d5e4a4603"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/agg23.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/agg23.txt",
+          "sha256": "c110d3ea2ad77467ce0dcff7d3337e6c8be8049a5103f4b9bd5fd911a77972e5"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/fast_float.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/fast_float.txt",
+          "sha256": "bf1b57355feca8fce77ee95f48002f8d4789fb71b30ec7599c06cda4901fbb2b"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/freetype.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/freetype.txt",
+          "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/icu.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/icu.txt",
+          "sha256": "de8a5576714c2308536eb4f1cc7908acf189bc46095ebc6df134341a6ff21e24"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/lcms.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/lcms.txt",
+          "sha256": "5132b7530ae5acab7058634da86470d3d38bb01d70c2b67ba10c96bc62ced1af"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.ijg": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.ijg",
+          "sha256": "db16a04128171879c60708d171b88d97345a2dd20f9bfc173680a4497c73f704"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.md": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/libjpeg_turbo.md",
+          "sha256": "be2b2b5ab168bce87bc3e31f2a5c5adba4b7f6e9e51d618e958d1d46972ebd95"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libopenjpeg.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/libopenjpeg.txt",
+          "sha256": "c5ab0890a737c2dfa7ba675036554f6d17741d98629b0c2a145354d00617e6b2"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libpng.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/libpng.txt",
+          "sha256": "0ad3bfee8be10e5519949e7af492e36bc349376b75fbeb412229a5967e3e9434"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/libtiff.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/libtiff.txt",
+          "sha256": "92b72ba97e6c2749c2a94bc0ef646b47080217f1e772a482b33cf5a5f98a6506"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/llvm-libc.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/llvm-libc.txt",
+          "sha256": "3b6226c32e168c83b891d8d6f0d3c29c2116dc3ef93dc93c307b54f279ecf383"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium-binaries.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium-binaries.txt",
+          "sha256": "8854f4388f1ca13b3ad9baa42e95f5546b4c0b17109c159256d3eca7be39b09b"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/pdfium.txt",
+          "sha256": "961eacd9633fff6d051db7208b755e9210e30efac7adec3e6a6d52798f0ccf0e"
+        },
+        "dist-info/licenses/data/windows_x64/BUILD_LICENSES/zlib.txt": {
+          "origin": "Lib/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/windows_x64/BUILD_LICENSES/zlib.txt",
+          "sha256": "02421fcfbfb1d656ef0b6ff4cd3c39f2946f08c3219fa42db482add7ce1f53ea"
+        }
+      }
+    },
+    {
+      "name": "python",
+      "version": "3.10.22",
+      "kind": "conda",
+      "licence": "Python-2.0",
+      "homepage": "https://www.python.org/",
+      "build": "hc20f281_0_cpython",
+      "id": "python-3.10.22",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "_asyncio.pyd",
+        "_bz2.pyd",
+        "_ctypes.pyd",
+        "_decimal.pyd",
+        "_elementtree.pyd",
+        "_hashlib.pyd",
+        "_lzma.pyd",
+        "_multiprocessing.pyd",
+        "_overlapped.pyd",
+        "_queue.pyd",
+        "_socket.pyd",
+        "_sqlite3.pyd",
+        "_ssl.pyd",
+        "_uuid.pyd",
+        "_zoneinfo.pyd",
+        "pyexpat.pyd",
+        "python3.dll",
+        "python310.dll",
+        "select.pyd",
+        "unicodedata.pyd"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/python-3.10.22-hc20f281_0_cpython/info/licenses/LICENSE",
+          "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
+        }
+      }
+    },
+    {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "kind": "pip",
+      "licence": "Dual License",
+      "homepage": "https://github.com/dateutil/dateutil",
+      "id": "python-dateutil-2.9.0.post0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/python_dateutil-2.9.0.post0.dist-info/LICENSE",
+          "sha256": "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e"
+        }
+      }
+    },
+    {
+      "name": "python-multipart",
+      "version": "0.0.20",
+      "kind": "pip",
+      "licence": "Apache-2.0",
+      "homepage": "https://github.com/Kludex/python-multipart",
+      "id": "python-multipart-0.0.20",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "Lib/site-packages/python_multipart-0.0.20.dist-info/licenses/LICENSE.txt",
+          "sha256": "a8e833176cd617daf00b9d6d39fa15ca8edebc6d1643079cd2f4893c0c289be2"
+        }
+      }
+    },
+    {
+      "name": "pytz",
+      "version": "2025.2",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "http://pythonhosted.org/pytz",
+      "id": "pytz-2025.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "pytz/zoneinfo/Africa/Abidjan",
+        "pytz/zoneinfo/Africa/Accra",
+        "pytz/zoneinfo/Africa/Addis_Ababa",
+        "pytz/zoneinfo/Africa/Algiers",
+        "pytz/zoneinfo/Africa/Asmara",
+        "pytz/zoneinfo/Africa/Asmera",
+        "pytz/zoneinfo/Africa/Bamako",
+        "pytz/zoneinfo/Africa/Bangui",
+        "pytz/zoneinfo/Africa/Banjul",
+        "pytz/zoneinfo/Africa/Bissau",
+        "pytz/zoneinfo/Africa/Blantyre",
+        "pytz/zoneinfo/Africa/Brazzaville",
+        "pytz/zoneinfo/Africa/Bujumbura",
+        "pytz/zoneinfo/Africa/Cairo",
+        "pytz/zoneinfo/Africa/Casablanca",
+        "pytz/zoneinfo/Africa/Ceuta",
+        "pytz/zoneinfo/Africa/Conakry",
+        "pytz/zoneinfo/Africa/Dakar",
+        "pytz/zoneinfo/Africa/Dar_es_Salaam",
+        "pytz/zoneinfo/Africa/Djibouti",
+        "pytz/zoneinfo/Africa/Douala",
+        "pytz/zoneinfo/Africa/El_Aaiun",
+        "pytz/zoneinfo/Africa/Freetown",
+        "pytz/zoneinfo/Africa/Gaborone",
+        "pytz/zoneinfo/Africa/Harare",
+        "pytz/zoneinfo/Africa/Johannesburg",
+        "pytz/zoneinfo/Africa/Juba",
+        "pytz/zoneinfo/Africa/Kampala",
+        "pytz/zoneinfo/Africa/Khartoum",
+        "pytz/zoneinfo/Africa/Kigali",
+        "pytz/zoneinfo/Africa/Kinshasa",
+        "pytz/zoneinfo/Africa/Lagos",
+        "pytz/zoneinfo/Africa/Libreville",
+        "pytz/zoneinfo/Africa/Lome",
+        "pytz/zoneinfo/Africa/Luanda",
+        "pytz/zoneinfo/Africa/Lubumbashi",
+        "pytz/zoneinfo/Africa/Lusaka",
+        "pytz/zoneinfo/Africa/Malabo",
+        "pytz/zoneinfo/Africa/Maputo",
+        "pytz/zoneinfo/Africa/Maseru",
+        "pytz/zoneinfo/Africa/Mbabane",
+        "pytz/zoneinfo/Africa/Mogadishu",
+        "pytz/zoneinfo/Africa/Monrovia",
+        "pytz/zoneinfo/Africa/Nairobi",
+        "pytz/zoneinfo/Africa/Ndjamena",
+        "pytz/zoneinfo/Africa/Niamey",
+        "pytz/zoneinfo/Africa/Nouakchott",
+        "pytz/zoneinfo/Africa/Ouagadougou",
+        "pytz/zoneinfo/Africa/Porto-Novo",
+        "pytz/zoneinfo/Africa/Sao_Tome",
+        "pytz/zoneinfo/Africa/Timbuktu",
+        "pytz/zoneinfo/Africa/Tripoli",
+        "pytz/zoneinfo/Africa/Tunis",
+        "pytz/zoneinfo/Africa/Windhoek",
+        "pytz/zoneinfo/America/Adak",
+        "pytz/zoneinfo/America/Anchorage",
+        "pytz/zoneinfo/America/Anguilla",
+        "pytz/zoneinfo/America/Antigua",
+        "pytz/zoneinfo/America/Araguaina",
+        "pytz/zoneinfo/America/Argentina/Buenos_Aires",
+        "pytz/zoneinfo/America/Argentina/Catamarca",
+        "pytz/zoneinfo/America/Argentina/ComodRivadavia",
+        "pytz/zoneinfo/America/Argentina/Cordoba",
+        "pytz/zoneinfo/America/Argentina/Jujuy",
+        "pytz/zoneinfo/America/Argentina/La_Rioja",
+        "pytz/zoneinfo/America/Argentina/Mendoza",
+        "pytz/zoneinfo/America/Argentina/Rio_Gallegos",
+        "pytz/zoneinfo/America/Argentina/Salta",
+        "pytz/zoneinfo/America/Argentina/San_Juan",
+        "pytz/zoneinfo/America/Argentina/San_Luis",
+        "pytz/zoneinfo/America/Argentina/Tucuman",
+        "pytz/zoneinfo/America/Argentina/Ushuaia",
+        "pytz/zoneinfo/America/Aruba",
+        "pytz/zoneinfo/America/Asuncion",
+        "pytz/zoneinfo/America/Atikokan",
+        "pytz/zoneinfo/America/Atka",
+        "pytz/zoneinfo/America/Bahia",
+        "pytz/zoneinfo/America/Bahia_Banderas",
+        "pytz/zoneinfo/America/Barbados",
+        "pytz/zoneinfo/America/Belem",
+        "pytz/zoneinfo/America/Belize",
+        "pytz/zoneinfo/America/Blanc-Sablon",
+        "pytz/zoneinfo/America/Boa_Vista",
+        "pytz/zoneinfo/America/Bogota",
+        "pytz/zoneinfo/America/Boise",
+        "pytz/zoneinfo/America/Buenos_Aires",
+        "pytz/zoneinfo/America/Cambridge_Bay",
+        "pytz/zoneinfo/America/Campo_Grande",
+        "pytz/zoneinfo/America/Cancun",
+        "pytz/zoneinfo/America/Caracas",
+        "pytz/zoneinfo/America/Catamarca",
+        "pytz/zoneinfo/America/Cayenne",
+        "pytz/zoneinfo/America/Cayman",
+        "pytz/zoneinfo/America/Chicago",
+        "pytz/zoneinfo/America/Chihuahua",
+        "pytz/zoneinfo/America/Ciudad_Juarez",
+        "pytz/zoneinfo/America/Coral_Harbour",
+        "pytz/zoneinfo/America/Cordoba",
+        "pytz/zoneinfo/America/Costa_Rica",
+        "pytz/zoneinfo/America/Coyhaique",
+        "pytz/zoneinfo/America/Creston",
+        "pytz/zoneinfo/America/Cuiaba",
+        "pytz/zoneinfo/America/Curacao",
+        "pytz/zoneinfo/America/Danmarkshavn",
+        "pytz/zoneinfo/America/Dawson",
+        "pytz/zoneinfo/America/Dawson_Creek",
+        "pytz/zoneinfo/America/Denver",
+        "pytz/zoneinfo/America/Detroit",
+        "pytz/zoneinfo/America/Dominica",
+        "pytz/zoneinfo/America/Edmonton",
+        "pytz/zoneinfo/America/Eirunepe",
+        "pytz/zoneinfo/America/El_Salvador",
+        "pytz/zoneinfo/America/Ensenada",
+        "pytz/zoneinfo/America/Fort_Nelson",
+        "pytz/zoneinfo/America/Fort_Wayne",
+        "pytz/zoneinfo/America/Fortaleza",
+        "pytz/zoneinfo/America/Glace_Bay",
+        "pytz/zoneinfo/America/Godthab",
+        "pytz/zoneinfo/America/Goose_Bay",
+        "pytz/zoneinfo/America/Grand_Turk",
+        "pytz/zoneinfo/America/Grenada",
+        "pytz/zoneinfo/America/Guadeloupe",
+        "pytz/zoneinfo/America/Guatemala",
+        "pytz/zoneinfo/America/Guayaquil",
+        "pytz/zoneinfo/America/Guyana",
+        "pytz/zoneinfo/America/Halifax",
+        "pytz/zoneinfo/America/Havana",
+        "pytz/zoneinfo/America/Hermosillo",
+        "pytz/zoneinfo/America/Indiana/Indianapolis",
+        "pytz/zoneinfo/America/Indiana/Knox",
+        "pytz/zoneinfo/America/Indiana/Marengo",
+        "pytz/zoneinfo/America/Indiana/Petersburg",
+        "pytz/zoneinfo/America/Indiana/Tell_City",
+        "pytz/zoneinfo/America/Indiana/Vevay",
+        "pytz/zoneinfo/America/Indiana/Vincennes",
+        "pytz/zoneinfo/America/Indiana/Winamac",
+        "pytz/zoneinfo/America/Indianapolis",
+        "pytz/zoneinfo/America/Inuvik",
+        "pytz/zoneinfo/America/Iqaluit",
+        "pytz/zoneinfo/America/Jamaica",
+        "pytz/zoneinfo/America/Jujuy",
+        "pytz/zoneinfo/America/Juneau",
+        "pytz/zoneinfo/America/Kentucky/Louisville",
+        "pytz/zoneinfo/America/Kentucky/Monticello",
+        "pytz/zoneinfo/America/Knox_IN",
+        "pytz/zoneinfo/America/Kralendijk",
+        "pytz/zoneinfo/America/La_Paz",
+        "pytz/zoneinfo/America/Lima",
+        "pytz/zoneinfo/America/Los_Angeles",
+        "pytz/zoneinfo/America/Louisville",
+        "pytz/zoneinfo/America/Lower_Princes",
+        "pytz/zoneinfo/America/Maceio",
+        "pytz/zoneinfo/America/Managua",
+        "pytz/zoneinfo/America/Manaus",
+        "pytz/zoneinfo/America/Marigot",
+        "pytz/zoneinfo/America/Martinique",
+        "pytz/zoneinfo/America/Matamoros",
+        "pytz/zoneinfo/America/Mazatlan",
+        "pytz/zoneinfo/America/Mendoza",
+        "pytz/zoneinfo/America/Menominee",
+        "pytz/zoneinfo/America/Merida",
+        "pytz/zoneinfo/America/Metlakatla",
+        "pytz/zoneinfo/America/Mexico_City",
+        "pytz/zoneinfo/America/Miquelon",
+        "pytz/zoneinfo/America/Moncton",
+        "pytz/zoneinfo/America/Monterrey",
+        "pytz/zoneinfo/America/Montevideo",
+        "pytz/zoneinfo/America/Montreal",
+        "pytz/zoneinfo/America/Montserrat",
+        "pytz/zoneinfo/America/Nassau",
+        "pytz/zoneinfo/America/New_York",
+        "pytz/zoneinfo/America/Nipigon",
+        "pytz/zoneinfo/America/Nome",
+        "pytz/zoneinfo/America/Noronha",
+        "pytz/zoneinfo/America/North_Dakota/Beulah",
+        "pytz/zoneinfo/America/North_Dakota/Center",
+        "pytz/zoneinfo/America/North_Dakota/New_Salem",
+        "pytz/zoneinfo/America/Nuuk",
+        "pytz/zoneinfo/America/Ojinaga",
+        "pytz/zoneinfo/America/Panama",
+        "pytz/zoneinfo/America/Pangnirtung",
+        "pytz/zoneinfo/America/Paramaribo",
+        "pytz/zoneinfo/America/Phoenix",
+        "pytz/zoneinfo/America/Port-au-Prince",
+        "pytz/zoneinfo/America/Port_of_Spain",
+        "pytz/zoneinfo/America/Porto_Acre",
+        "pytz/zoneinfo/America/Porto_Velho",
+        "pytz/zoneinfo/America/Puerto_Rico",
+        "pytz/zoneinfo/America/Punta_Arenas",
+        "pytz/zoneinfo/America/Rainy_River",
+        "pytz/zoneinfo/America/Rankin_Inlet",
+        "pytz/zoneinfo/America/Recife",
+        "pytz/zoneinfo/America/Regina",
+        "pytz/zoneinfo/America/Resolute",
+        "pytz/zoneinfo/America/Rio_Branco",
+        "pytz/zoneinfo/America/Rosario",
+        "pytz/zoneinfo/America/Santa_Isabel",
+        "pytz/zoneinfo/America/Santarem",
+        "pytz/zoneinfo/America/Santiago",
+        "pytz/zoneinfo/America/Santo_Domingo",
+        "pytz/zoneinfo/America/Sao_Paulo",
+        "pytz/zoneinfo/America/Scoresbysund",
+        "pytz/zoneinfo/America/Shiprock",
+        "pytz/zoneinfo/America/Sitka",
+        "pytz/zoneinfo/America/St_Barthelemy",
+        "pytz/zoneinfo/America/St_Johns",
+        "pytz/zoneinfo/America/St_Kitts",
+        "pytz/zoneinfo/America/St_Lucia",
+        "pytz/zoneinfo/America/St_Thomas",
+        "pytz/zoneinfo/America/St_Vincent",
+        "pytz/zoneinfo/America/Swift_Current",
+        "pytz/zoneinfo/America/Tegucigalpa",
+        "pytz/zoneinfo/America/Thule",
+        "pytz/zoneinfo/America/Thunder_Bay",
+        "pytz/zoneinfo/America/Tijuana",
+        "pytz/zoneinfo/America/Toronto",
+        "pytz/zoneinfo/America/Tortola",
+        "pytz/zoneinfo/America/Vancouver",
+        "pytz/zoneinfo/America/Virgin",
+        "pytz/zoneinfo/America/Whitehorse",
+        "pytz/zoneinfo/America/Winnipeg",
+        "pytz/zoneinfo/America/Yakutat",
+        "pytz/zoneinfo/America/Yellowknife",
+        "pytz/zoneinfo/Antarctica/Casey",
+        "pytz/zoneinfo/Antarctica/Davis",
+        "pytz/zoneinfo/Antarctica/DumontDUrville",
+        "pytz/zoneinfo/Antarctica/Macquarie",
+        "pytz/zoneinfo/Antarctica/Mawson",
+        "pytz/zoneinfo/Antarctica/McMurdo",
+        "pytz/zoneinfo/Antarctica/Palmer",
+        "pytz/zoneinfo/Antarctica/Rothera",
+        "pytz/zoneinfo/Antarctica/South_Pole",
+        "pytz/zoneinfo/Antarctica/Syowa",
+        "pytz/zoneinfo/Antarctica/Troll",
+        "pytz/zoneinfo/Antarctica/Vostok",
+        "pytz/zoneinfo/Arctic/Longyearbyen",
+        "pytz/zoneinfo/Asia/Aden",
+        "pytz/zoneinfo/Asia/Almaty",
+        "pytz/zoneinfo/Asia/Amman",
+        "pytz/zoneinfo/Asia/Anadyr",
+        "pytz/zoneinfo/Asia/Aqtau",
+        "pytz/zoneinfo/Asia/Aqtobe",
+        "pytz/zoneinfo/Asia/Ashgabat",
+        "pytz/zoneinfo/Asia/Ashkhabad",
+        "pytz/zoneinfo/Asia/Atyrau",
+        "pytz/zoneinfo/Asia/Baghdad",
+        "pytz/zoneinfo/Asia/Bahrain",
+        "pytz/zoneinfo/Asia/Baku",
+        "pytz/zoneinfo/Asia/Bangkok",
+        "pytz/zoneinfo/Asia/Barnaul",
+        "pytz/zoneinfo/Asia/Beirut",
+        "pytz/zoneinfo/Asia/Bishkek",
+        "pytz/zoneinfo/Asia/Brunei",
+        "pytz/zoneinfo/Asia/Calcutta",
+        "pytz/zoneinfo/Asia/Chita",
+        "pytz/zoneinfo/Asia/Choibalsan",
+        "pytz/zoneinfo/Asia/Chongqing",
+        "pytz/zoneinfo/Asia/Chungking",
+        "pytz/zoneinfo/Asia/Colombo",
+        "pytz/zoneinfo/Asia/Dacca",
+        "pytz/zoneinfo/Asia/Damascus",
+        "pytz/zoneinfo/Asia/Dhaka",
+        "pytz/zoneinfo/Asia/Dili",
+        "pytz/zoneinfo/Asia/Dubai",
+        "pytz/zoneinfo/Asia/Dushanbe",
+        "pytz/zoneinfo/Asia/Famagusta",
+        "pytz/zoneinfo/Asia/Gaza",
+        "pytz/zoneinfo/Asia/Harbin",
+        "pytz/zoneinfo/Asia/Hebron",
+        "pytz/zoneinfo/Asia/Ho_Chi_Minh",
+        "pytz/zoneinfo/Asia/Hong_Kong",
+        "pytz/zoneinfo/Asia/Hovd",
+        "pytz/zoneinfo/Asia/Irkutsk",
+        "pytz/zoneinfo/Asia/Istanbul",
+        "pytz/zoneinfo/Asia/Jakarta",
+        "pytz/zoneinfo/Asia/Jayapura",
+        "pytz/zoneinfo/Asia/Jerusalem",
+        "pytz/zoneinfo/Asia/Kabul",
+        "pytz/zoneinfo/Asia/Kamchatka",
+        "pytz/zoneinfo/Asia/Karachi",
+        "pytz/zoneinfo/Asia/Kashgar",
+        "pytz/zoneinfo/Asia/Kathmandu",
+        "pytz/zoneinfo/Asia/Katmandu",
+        "pytz/zoneinfo/Asia/Khandyga",
+        "pytz/zoneinfo/Asia/Kolkata",
+        "pytz/zoneinfo/Asia/Krasnoyarsk",
+        "pytz/zoneinfo/Asia/Kuala_Lumpur",
+        "pytz/zoneinfo/Asia/Kuching",
+        "pytz/zoneinfo/Asia/Kuwait",
+        "pytz/zoneinfo/Asia/Macao",
+        "pytz/zoneinfo/Asia/Macau",
+        "pytz/zoneinfo/Asia/Magadan",
+        "pytz/zoneinfo/Asia/Makassar",
+        "pytz/zoneinfo/Asia/Manila",
+        "pytz/zoneinfo/Asia/Muscat",
+        "pytz/zoneinfo/Asia/Nicosia",
+        "pytz/zoneinfo/Asia/Novokuznetsk",
+        "pytz/zoneinfo/Asia/Novosibirsk",
+        "pytz/zoneinfo/Asia/Omsk",
+        "pytz/zoneinfo/Asia/Oral",
+        "pytz/zoneinfo/Asia/Phnom_Penh",
+        "pytz/zoneinfo/Asia/Pontianak",
+        "pytz/zoneinfo/Asia/Pyongyang",
+        "pytz/zoneinfo/Asia/Qatar",
+        "pytz/zoneinfo/Asia/Qostanay",
+        "pytz/zoneinfo/Asia/Qyzylorda",
+        "pytz/zoneinfo/Asia/Rangoon",
+        "pytz/zoneinfo/Asia/Riyadh",
+        "pytz/zoneinfo/Asia/Saigon",
+        "pytz/zoneinfo/Asia/Sakhalin",
+        "pytz/zoneinfo/Asia/Samarkand",
+        "pytz/zoneinfo/Asia/Seoul",
+        "pytz/zoneinfo/Asia/Shanghai",
+        "pytz/zoneinfo/Asia/Singapore",
+        "pytz/zoneinfo/Asia/Srednekolymsk",
+        "pytz/zoneinfo/Asia/Taipei",
+        "pytz/zoneinfo/Asia/Tashkent",
+        "pytz/zoneinfo/Asia/Tbilisi",
+        "pytz/zoneinfo/Asia/Tehran",
+        "pytz/zoneinfo/Asia/Tel_Aviv",
+        "pytz/zoneinfo/Asia/Thimbu",
+        "pytz/zoneinfo/Asia/Thimphu",
+        "pytz/zoneinfo/Asia/Tokyo",
+        "pytz/zoneinfo/Asia/Tomsk",
+        "pytz/zoneinfo/Asia/Ujung_Pandang",
+        "pytz/zoneinfo/Asia/Ulaanbaatar",
+        "pytz/zoneinfo/Asia/Ulan_Bator",
+        "pytz/zoneinfo/Asia/Urumqi",
+        "pytz/zoneinfo/Asia/Ust-Nera",
+        "pytz/zoneinfo/Asia/Vientiane",
+        "pytz/zoneinfo/Asia/Vladivostok",
+        "pytz/zoneinfo/Asia/Yakutsk",
+        "pytz/zoneinfo/Asia/Yangon",
+        "pytz/zoneinfo/Asia/Yekaterinburg",
+        "pytz/zoneinfo/Asia/Yerevan",
+        "pytz/zoneinfo/Atlantic/Azores",
+        "pytz/zoneinfo/Atlantic/Bermuda",
+        "pytz/zoneinfo/Atlantic/Canary",
+        "pytz/zoneinfo/Atlantic/Cape_Verde",
+        "pytz/zoneinfo/Atlantic/Faeroe",
+        "pytz/zoneinfo/Atlantic/Faroe",
+        "pytz/zoneinfo/Atlantic/Jan_Mayen",
+        "pytz/zoneinfo/Atlantic/Madeira",
+        "pytz/zoneinfo/Atlantic/Reykjavik",
+        "pytz/zoneinfo/Atlantic/South_Georgia",
+        "pytz/zoneinfo/Atlantic/St_Helena",
+        "pytz/zoneinfo/Atlantic/Stanley",
+        "pytz/zoneinfo/Australia/ACT",
+        "pytz/zoneinfo/Australia/Adelaide",
+        "pytz/zoneinfo/Australia/Brisbane",
+        "pytz/zoneinfo/Australia/Broken_Hill",
+        "pytz/zoneinfo/Australia/Canberra",
+        "pytz/zoneinfo/Australia/Currie",
+        "pytz/zoneinfo/Australia/Darwin",
+        "pytz/zoneinfo/Australia/Eucla",
+        "pytz/zoneinfo/Australia/Hobart",
+        "pytz/zoneinfo/Australia/LHI",
+        "pytz/zoneinfo/Australia/Lindeman",
+        "pytz/zoneinfo/Australia/Lord_Howe",
+        "pytz/zoneinfo/Australia/Melbourne",
+        "pytz/zoneinfo/Australia/NSW",
+        "pytz/zoneinfo/Australia/North",
+        "pytz/zoneinfo/Australia/Perth",
+        "pytz/zoneinfo/Australia/Queensland",
+        "pytz/zoneinfo/Australia/South",
+        "pytz/zoneinfo/Australia/Sydney",
+        "pytz/zoneinfo/Australia/Tasmania",
+        "pytz/zoneinfo/Australia/Victoria",
+        "pytz/zoneinfo/Australia/West",
+        "pytz/zoneinfo/Australia/Yancowinna",
+        "pytz/zoneinfo/Brazil/Acre",
+        "pytz/zoneinfo/Brazil/DeNoronha",
+        "pytz/zoneinfo/Brazil/East",
+        "pytz/zoneinfo/Brazil/West",
+        "pytz/zoneinfo/CET",
+        "pytz/zoneinfo/CST6CDT",
+        "pytz/zoneinfo/Canada/Atlantic",
+        "pytz/zoneinfo/Canada/Central",
+        "pytz/zoneinfo/Canada/Eastern",
+        "pytz/zoneinfo/Canada/Mountain",
+        "pytz/zoneinfo/Canada/Newfoundland",
+        "pytz/zoneinfo/Canada/Pacific",
+        "pytz/zoneinfo/Canada/Saskatchewan",
+        "pytz/zoneinfo/Canada/Yukon",
+        "pytz/zoneinfo/Chile/Continental",
+        "pytz/zoneinfo/Chile/EasterIsland",
+        "pytz/zoneinfo/Cuba",
+        "pytz/zoneinfo/EET",
+        "pytz/zoneinfo/EST",
+        "pytz/zoneinfo/EST5EDT",
+        "pytz/zoneinfo/Egypt",
+        "pytz/zoneinfo/Eire",
+        "pytz/zoneinfo/Etc/GMT",
+        "pytz/zoneinfo/Etc/GMT+0",
+        "pytz/zoneinfo/Etc/GMT+1",
+        "pytz/zoneinfo/Etc/GMT+10",
+        "pytz/zoneinfo/Etc/GMT+11",
+        "pytz/zoneinfo/Etc/GMT+12",
+        "pytz/zoneinfo/Etc/GMT+2",
+        "pytz/zoneinfo/Etc/GMT+3",
+        "pytz/zoneinfo/Etc/GMT+4",
+        "pytz/zoneinfo/Etc/GMT+5",
+        "pytz/zoneinfo/Etc/GMT+6",
+        "pytz/zoneinfo/Etc/GMT+7",
+        "pytz/zoneinfo/Etc/GMT+8",
+        "pytz/zoneinfo/Etc/GMT+9",
+        "pytz/zoneinfo/Etc/GMT-0",
+        "pytz/zoneinfo/Etc/GMT-1",
+        "pytz/zoneinfo/Etc/GMT-10",
+        "pytz/zoneinfo/Etc/GMT-11",
+        "pytz/zoneinfo/Etc/GMT-12",
+        "pytz/zoneinfo/Etc/GMT-13",
+        "pytz/zoneinfo/Etc/GMT-14",
+        "pytz/zoneinfo/Etc/GMT-2",
+        "pytz/zoneinfo/Etc/GMT-3",
+        "pytz/zoneinfo/Etc/GMT-4",
+        "pytz/zoneinfo/Etc/GMT-5",
+        "pytz/zoneinfo/Etc/GMT-6",
+        "pytz/zoneinfo/Etc/GMT-7",
+        "pytz/zoneinfo/Etc/GMT-8",
+        "pytz/zoneinfo/Etc/GMT-9",
+        "pytz/zoneinfo/Etc/GMT0",
+        "pytz/zoneinfo/Etc/Greenwich",
+        "pytz/zoneinfo/Etc/UCT",
+        "pytz/zoneinfo/Etc/UTC",
+        "pytz/zoneinfo/Etc/Universal",
+        "pytz/zoneinfo/Etc/Zulu",
+        "pytz/zoneinfo/Europe/Amsterdam",
+        "pytz/zoneinfo/Europe/Andorra",
+        "pytz/zoneinfo/Europe/Astrakhan",
+        "pytz/zoneinfo/Europe/Athens",
+        "pytz/zoneinfo/Europe/Belfast",
+        "pytz/zoneinfo/Europe/Belgrade",
+        "pytz/zoneinfo/Europe/Berlin",
+        "pytz/zoneinfo/Europe/Bratislava",
+        "pytz/zoneinfo/Europe/Brussels",
+        "pytz/zoneinfo/Europe/Bucharest",
+        "pytz/zoneinfo/Europe/Budapest",
+        "pytz/zoneinfo/Europe/Busingen",
+        "pytz/zoneinfo/Europe/Chisinau",
+        "pytz/zoneinfo/Europe/Copenhagen",
+        "pytz/zoneinfo/Europe/Dublin",
+        "pytz/zoneinfo/Europe/Gibraltar",
+        "pytz/zoneinfo/Europe/Guernsey",
+        "pytz/zoneinfo/Europe/Helsinki",
+        "pytz/zoneinfo/Europe/Isle_of_Man",
+        "pytz/zoneinfo/Europe/Istanbul",
+        "pytz/zoneinfo/Europe/Jersey",
+        "pytz/zoneinfo/Europe/Kaliningrad",
+        "pytz/zoneinfo/Europe/Kiev",
+        "pytz/zoneinfo/Europe/Kirov",
+        "pytz/zoneinfo/Europe/Kyiv",
+        "pytz/zoneinfo/Europe/Lisbon",
+        "pytz/zoneinfo/Europe/Ljubljana",
+        "pytz/zoneinfo/Europe/London",
+        "pytz/zoneinfo/Europe/Luxembourg",
+        "pytz/zoneinfo/Europe/Madrid",
+        "pytz/zoneinfo/Europe/Malta",
+        "pytz/zoneinfo/Europe/Mariehamn",
+        "pytz/zoneinfo/Europe/Minsk",
+        "pytz/zoneinfo/Europe/Monaco",
+        "pytz/zoneinfo/Europe/Moscow",
+        "pytz/zoneinfo/Europe/Nicosia",
+        "pytz/zoneinfo/Europe/Oslo",
+        "pytz/zoneinfo/Europe/Paris",
+        "pytz/zoneinfo/Europe/Podgorica",
+        "pytz/zoneinfo/Europe/Prague",
+        "pytz/zoneinfo/Europe/Riga",
+        "pytz/zoneinfo/Europe/Rome",
+        "pytz/zoneinfo/Europe/Samara",
+        "pytz/zoneinfo/Europe/San_Marino",
+        "pytz/zoneinfo/Europe/Sarajevo",
+        "pytz/zoneinfo/Europe/Saratov",
+        "pytz/zoneinfo/Europe/Simferopol",
+        "pytz/zoneinfo/Europe/Skopje",
+        "pytz/zoneinfo/Europe/Sofia",
+        "pytz/zoneinfo/Europe/Stockholm",
+        "pytz/zoneinfo/Europe/Tallinn",
+        "pytz/zoneinfo/Europe/Tirane",
+        "pytz/zoneinfo/Europe/Tiraspol",
+        "pytz/zoneinfo/Europe/Ulyanovsk",
+        "pytz/zoneinfo/Europe/Uzhgorod",
+        "pytz/zoneinfo/Europe/Vaduz",
+        "pytz/zoneinfo/Europe/Vatican",
+        "pytz/zoneinfo/Europe/Vienna",
+        "pytz/zoneinfo/Europe/Vilnius",
+        "pytz/zoneinfo/Europe/Volgograd",
+        "pytz/zoneinfo/Europe/Warsaw",
+        "pytz/zoneinfo/Europe/Zagreb",
+        "pytz/zoneinfo/Europe/Zaporozhye",
+        "pytz/zoneinfo/Europe/Zurich",
+        "pytz/zoneinfo/Factory",
+        "pytz/zoneinfo/GB",
+        "pytz/zoneinfo/GB-Eire",
+        "pytz/zoneinfo/GMT",
+        "pytz/zoneinfo/GMT+0",
+        "pytz/zoneinfo/GMT-0",
+        "pytz/zoneinfo/GMT0",
+        "pytz/zoneinfo/Greenwich",
+        "pytz/zoneinfo/HST",
+        "pytz/zoneinfo/Hongkong",
+        "pytz/zoneinfo/Iceland",
+        "pytz/zoneinfo/Indian/Antananarivo",
+        "pytz/zoneinfo/Indian/Chagos",
+        "pytz/zoneinfo/Indian/Christmas",
+        "pytz/zoneinfo/Indian/Cocos",
+        "pytz/zoneinfo/Indian/Comoro",
+        "pytz/zoneinfo/Indian/Kerguelen",
+        "pytz/zoneinfo/Indian/Mahe",
+        "pytz/zoneinfo/Indian/Maldives",
+        "pytz/zoneinfo/Indian/Mauritius",
+        "pytz/zoneinfo/Indian/Mayotte",
+        "pytz/zoneinfo/Indian/Reunion",
+        "pytz/zoneinfo/Iran",
+        "pytz/zoneinfo/Israel",
+        "pytz/zoneinfo/Jamaica",
+        "pytz/zoneinfo/Japan",
+        "pytz/zoneinfo/Kwajalein",
+        "pytz/zoneinfo/Libya",
+        "pytz/zoneinfo/MET",
+        "pytz/zoneinfo/MST",
+        "pytz/zoneinfo/MST7MDT",
+        "pytz/zoneinfo/Mexico/BajaNorte",
+        "pytz/zoneinfo/Mexico/BajaSur",
+        "pytz/zoneinfo/Mexico/General",
+        "pytz/zoneinfo/NZ",
+        "pytz/zoneinfo/NZ-CHAT",
+        "pytz/zoneinfo/Navajo",
+        "pytz/zoneinfo/PRC",
+        "pytz/zoneinfo/PST8PDT",
+        "pytz/zoneinfo/Pacific/Apia",
+        "pytz/zoneinfo/Pacific/Auckland",
+        "pytz/zoneinfo/Pacific/Bougainville",
+        "pytz/zoneinfo/Pacific/Chatham",
+        "pytz/zoneinfo/Pacific/Chuuk",
+        "pytz/zoneinfo/Pacific/Easter",
+        "pytz/zoneinfo/Pacific/Efate",
+        "pytz/zoneinfo/Pacific/Enderbury",
+        "pytz/zoneinfo/Pacific/Fakaofo",
+        "pytz/zoneinfo/Pacific/Fiji",
+        "pytz/zoneinfo/Pacific/Funafuti",
+        "pytz/zoneinfo/Pacific/Galapagos",
+        "pytz/zoneinfo/Pacific/Gambier",
+        "pytz/zoneinfo/Pacific/Guadalcanal",
+        "pytz/zoneinfo/Pacific/Guam",
+        "pytz/zoneinfo/Pacific/Honolulu",
+        "pytz/zoneinfo/Pacific/Johnston",
+        "pytz/zoneinfo/Pacific/Kanton",
+        "pytz/zoneinfo/Pacific/Kiritimati",
+        "pytz/zoneinfo/Pacific/Kosrae",
+        "pytz/zoneinfo/Pacific/Kwajalein",
+        "pytz/zoneinfo/Pacific/Majuro",
+        "pytz/zoneinfo/Pacific/Marquesas",
+        "pytz/zoneinfo/Pacific/Midway",
+        "pytz/zoneinfo/Pacific/Nauru",
+        "pytz/zoneinfo/Pacific/Niue",
+        "pytz/zoneinfo/Pacific/Norfolk",
+        "pytz/zoneinfo/Pacific/Noumea",
+        "pytz/zoneinfo/Pacific/Pago_Pago",
+        "pytz/zoneinfo/Pacific/Palau",
+        "pytz/zoneinfo/Pacific/Pitcairn",
+        "pytz/zoneinfo/Pacific/Pohnpei",
+        "pytz/zoneinfo/Pacific/Ponape",
+        "pytz/zoneinfo/Pacific/Port_Moresby",
+        "pytz/zoneinfo/Pacific/Rarotonga",
+        "pytz/zoneinfo/Pacific/Saipan",
+        "pytz/zoneinfo/Pacific/Samoa",
+        "pytz/zoneinfo/Pacific/Tahiti",
+        "pytz/zoneinfo/Pacific/Tarawa",
+        "pytz/zoneinfo/Pacific/Tongatapu",
+        "pytz/zoneinfo/Pacific/Truk",
+        "pytz/zoneinfo/Pacific/Wake",
+        "pytz/zoneinfo/Pacific/Wallis",
+        "pytz/zoneinfo/Pacific/Yap",
+        "pytz/zoneinfo/Poland",
+        "pytz/zoneinfo/Portugal",
+        "pytz/zoneinfo/ROC",
+        "pytz/zoneinfo/ROK",
+        "pytz/zoneinfo/Singapore",
+        "pytz/zoneinfo/Turkey",
+        "pytz/zoneinfo/UCT",
+        "pytz/zoneinfo/US/Alaska",
+        "pytz/zoneinfo/US/Aleutian",
+        "pytz/zoneinfo/US/Arizona",
+        "pytz/zoneinfo/US/Central",
+        "pytz/zoneinfo/US/East-Indiana",
+        "pytz/zoneinfo/US/Eastern",
+        "pytz/zoneinfo/US/Hawaii",
+        "pytz/zoneinfo/US/Indiana-Starke",
+        "pytz/zoneinfo/US/Michigan",
+        "pytz/zoneinfo/US/Mountain",
+        "pytz/zoneinfo/US/Pacific",
+        "pytz/zoneinfo/US/Samoa",
+        "pytz/zoneinfo/UTC",
+        "pytz/zoneinfo/Universal",
+        "pytz/zoneinfo/W-SU",
+        "pytz/zoneinfo/WET",
+        "pytz/zoneinfo/Zulu",
+        "pytz/zoneinfo/iso3166.tab",
+        "pytz/zoneinfo/leapseconds",
+        "pytz/zoneinfo/tzdata.zi",
+        "pytz/zoneinfo/zone.tab",
+        "pytz/zoneinfo/zone1970.tab",
+        "pytz/zoneinfo/zonenow.tab"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "Lib/site-packages/pytz-2025.2.dist-info/LICENSE.txt",
+          "sha256": "be8b1a37ebe26c592a90f6c0eb33103a7f383ce2f4d7498c0af9a526990a07b8"
+        }
+      }
+    },
+    {
+      "name": "pywin32",
+      "version": "312",
+      "kind": "pip",
+      "licence": "PSF",
+      "homepage": "https://github.com/mhammond/pywin32",
+      "id": "pywin32-312",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "_win32sysloader.pyd",
+        "pythoncom310.dll",
+        "pywintypes310.dll",
+        "win32api.pyd",
+        "win32cred.pyd",
+        "win32crypt.pyd",
+        "win32event.pyd",
+        "win32evtlog.pyd",
+        "win32job.pyd",
+        "win32process.pyd",
+        "win32trace.pyd",
+        "win32ui.pyd"
+      ],
+      "files": [
+        "dist-info/licenses/adodbapi/license.txt",
+        "dist-info/licenses/com/License.txt",
+        "dist-info/licenses/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+        "dist-info/licenses/isapi/README.txt",
+        "dist-info/licenses/pythonwin/License.txt",
+        "dist-info/licenses/pythonwin/Scintilla/License.txt",
+        "dist-info/licenses/pythonwin/pywin/idle/LICENSE.txt",
+        "dist-info/licenses/win32/License.txt",
+        "site-packages/adodbapi/license.txt",
+        "site-packages/pythonwin/license.txt",
+        "site-packages/pythonwin/pywin/idle/license.txt",
+        "site-packages/pythonwin/scintilla-license.txt",
+        "site-packages/win32/license.txt",
+        "site-packages/win32com/license.txt",
+        "site-packages/win32comext/license.txt",
+        "site-packages/win32comext/mapi/mapistublibrary-license.txt",
+        "site-packages/win32comext/mapi/notice.md"
+      ],
+      "sources": {
+        "dist-info/licenses/adodbapi/license.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/adodbapi/license.txt",
+          "sha256": "5ea2f23c7f00c3006bacf267183e816d8d4b6dc95ea57a4ddb0ff81de6d8719e"
+        },
+        "dist-info/licenses/com/License.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/com/License.txt",
+          "sha256": "fad39c18fc3825fa278db1c86fd52cf88d7c525b3c2fbf7817fa383cbae4d423"
+        },
+        "dist-info/licenses/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE",
+          "sha256": "1c4cf44d2fb8bf2d10214d6da80cc9e05502824cc4460f35be4c7bcb4cde53da"
+        },
+        "dist-info/licenses/isapi/README.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/isapi/README.txt",
+          "sha256": "41383bcc95edb8138d37077ae54bfdcbd2a3b77bf745a8529a9c161146e22303"
+        },
+        "dist-info/licenses/pythonwin/License.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/pythonwin/License.txt",
+          "sha256": "a74d826efb242db087b850348e20abbfd591b51e2081f2048735290913872924"
+        },
+        "dist-info/licenses/pythonwin/Scintilla/License.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/pythonwin/Scintilla/License.txt",
+          "sha256": "57ec79bbeab4fd1cf7460a7ad450d2ab01471810459aeae9e75e4c66b472095f"
+        },
+        "dist-info/licenses/pythonwin/pywin/idle/LICENSE.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/pythonwin/pywin/idle/LICENSE.txt",
+          "sha256": "a0fa1e7b8a4230055685e796548ac084a6c0eea395294574093bba72efd9191b"
+        },
+        "dist-info/licenses/win32/License.txt": {
+          "origin": "Lib/site-packages/pywin32-312.dist-info/licenses/win32/License.txt",
+          "sha256": "a74d826efb242db087b850348e20abbfd591b51e2081f2048735290913872924"
+        },
+        "site-packages/adodbapi/license.txt": {
+          "origin": "lib/site-packages/adodbapi/license.txt",
+          "sha256": "5ea2f23c7f00c3006bacf267183e816d8d4b6dc95ea57a4ddb0ff81de6d8719e"
+        },
+        "site-packages/pythonwin/license.txt": {
+          "origin": "lib/site-packages/pythonwin/license.txt",
+          "sha256": "a74d826efb242db087b850348e20abbfd591b51e2081f2048735290913872924"
+        },
+        "site-packages/pythonwin/pywin/idle/license.txt": {
+          "origin": "lib/site-packages/pythonwin/pywin/idle/license.txt",
+          "sha256": "a0fa1e7b8a4230055685e796548ac084a6c0eea395294574093bba72efd9191b"
+        },
+        "site-packages/pythonwin/scintilla-license.txt": {
+          "origin": "lib/site-packages/pythonwin/scintilla-license.txt",
+          "sha256": "57ec79bbeab4fd1cf7460a7ad450d2ab01471810459aeae9e75e4c66b472095f"
+        },
+        "site-packages/win32/license.txt": {
+          "origin": "lib/site-packages/win32/license.txt",
+          "sha256": "a74d826efb242db087b850348e20abbfd591b51e2081f2048735290913872924"
+        },
+        "site-packages/win32com/license.txt": {
+          "origin": "lib/site-packages/win32com/license.txt",
+          "sha256": "fad39c18fc3825fa278db1c86fd52cf88d7c525b3c2fbf7817fa383cbae4d423"
+        },
+        "site-packages/win32comext/license.txt": {
+          "origin": "lib/site-packages/win32comext/license.txt",
+          "sha256": "fad39c18fc3825fa278db1c86fd52cf88d7c525b3c2fbf7817fa383cbae4d423"
+        },
+        "site-packages/win32comext/mapi/mapistublibrary-license.txt": {
+          "origin": "lib/site-packages/win32comext/mapi/mapistublibrary-license.txt",
+          "sha256": "1c4cf44d2fb8bf2d10214d6da80cc9e05502824cc4460f35be4c7bcb4cde53da"
+        },
+        "site-packages/win32comext/mapi/notice.md": {
+          "origin": "lib/site-packages/win32comext/mapi/notice.md",
+          "sha256": "dedf997c8f5568a0e0aff57d009f501226ea30c401323d67912b6a8f8735a825"
+        }
+      }
+    },
+    {
+      "name": "qrcode-generator",
+      "version": "1.4.4",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://github.com/kazuhikoarase/qrcode-generator",
+      "location": "node_modules/qrcode-generator",
+      "id": "qrcode-generator-1.4.4",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "upstream/LICENSE"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/kazuhikoarase/qrcode-generator/js1.4.4/LICENSE",
+          "sha256": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "react",
+      "version": "18.3.1",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/react",
+      "id": "react-18.3.1",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/react/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "react-dom",
+      "version": "18.3.1",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/react-dom",
+      "id": "react-dom-18.3.1",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/react-dom/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "reportlab",
+      "version": "5.0.1",
+      "kind": "pip",
+      "licence": "BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.",
+      "homepage": "https://www.reportlab.com/",
+      "id": "reportlab-5.0.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/reportlab-5.0.1.dist-info/licenses/LICENSE",
+          "sha256": "ef831761646313921375fc2cb888e8eeaf7da213d0b92852c10c42f3a0b4d138"
+        }
+      }
+    },
+    {
+      "name": "rich",
+      "version": "14.2.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://rich.readthedocs.io/en/latest/",
+      "id": "rich-14.2.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/rich-14.2.0.dist-info/LICENSE",
+          "sha256": "deed7c17a4318158190a3ea239cc879a5a50271cebb98ae7025f48fbe58dca15"
+        }
+      }
+    },
+    {
+      "name": "scheduler",
+      "version": "0.23.2",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/scheduler",
+      "id": "scheduler-0.23.2",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/scheduler/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/benjaminp/six",
+      "id": "six-1.17.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "Lib/site-packages/six-1.17.0.dist-info/LICENSE",
+          "sha256": "4375ba20e2b9c6c4e7cad2940a628fd90e95cc3d50ee92aae755715d8ba1fbd0"
+        }
+      }
+    },
+    {
+      "name": "starlette",
+      "version": "0.50.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/Kludex/starlette",
+      "id": "starlette-0.50.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "Lib/site-packages/starlette-0.50.0.dist-info/licenses/LICENSE.md",
+          "sha256": "dcb95677a02240243187e964f941847d19b17821cf99e5afae684fab328c19bf"
+        }
+      }
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.15.0",
+      "kind": "pip",
+      "licence": "PSF-2.0",
+      "homepage": "https://github.com/python/typing_extensions/issues",
+      "id": "typing-extensions-4.15.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/typing_extensions-4.15.0.dist-info/licenses/LICENSE",
+          "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
+        }
+      }
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.2",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/typing-inspection",
+      "id": "typing-inspection-0.4.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/typing_inspection-0.4.2.dist-info/licenses/LICENSE",
+          "sha256": "804b59b25f2c31bd278f9202a19ae49a3945aa2664387e2d0a128c7cacc61ec3"
+        }
+      }
+    },
+    {
+      "name": "tzdata",
+      "version": "2025.2",
+      "kind": "pip",
+      "licence": "Apache-2.0",
+      "homepage": "https://github.com/python/tzdata",
+      "id": "tzdata-2025.2",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "tzdata/zoneinfo/Africa/Abidjan",
+        "tzdata/zoneinfo/Africa/Accra",
+        "tzdata/zoneinfo/Africa/Addis_Ababa",
+        "tzdata/zoneinfo/Africa/Algiers",
+        "tzdata/zoneinfo/Africa/Asmara",
+        "tzdata/zoneinfo/Africa/Asmera",
+        "tzdata/zoneinfo/Africa/Bamako",
+        "tzdata/zoneinfo/Africa/Bangui",
+        "tzdata/zoneinfo/Africa/Banjul",
+        "tzdata/zoneinfo/Africa/Bissau",
+        "tzdata/zoneinfo/Africa/Blantyre",
+        "tzdata/zoneinfo/Africa/Brazzaville",
+        "tzdata/zoneinfo/Africa/Bujumbura",
+        "tzdata/zoneinfo/Africa/Cairo",
+        "tzdata/zoneinfo/Africa/Casablanca",
+        "tzdata/zoneinfo/Africa/Ceuta",
+        "tzdata/zoneinfo/Africa/Conakry",
+        "tzdata/zoneinfo/Africa/Dakar",
+        "tzdata/zoneinfo/Africa/Dar_es_Salaam",
+        "tzdata/zoneinfo/Africa/Djibouti",
+        "tzdata/zoneinfo/Africa/Douala",
+        "tzdata/zoneinfo/Africa/El_Aaiun",
+        "tzdata/zoneinfo/Africa/Freetown",
+        "tzdata/zoneinfo/Africa/Gaborone",
+        "tzdata/zoneinfo/Africa/Harare",
+        "tzdata/zoneinfo/Africa/Johannesburg",
+        "tzdata/zoneinfo/Africa/Juba",
+        "tzdata/zoneinfo/Africa/Kampala",
+        "tzdata/zoneinfo/Africa/Khartoum",
+        "tzdata/zoneinfo/Africa/Kigali",
+        "tzdata/zoneinfo/Africa/Kinshasa",
+        "tzdata/zoneinfo/Africa/Lagos",
+        "tzdata/zoneinfo/Africa/Libreville",
+        "tzdata/zoneinfo/Africa/Lome",
+        "tzdata/zoneinfo/Africa/Luanda",
+        "tzdata/zoneinfo/Africa/Lubumbashi",
+        "tzdata/zoneinfo/Africa/Lusaka",
+        "tzdata/zoneinfo/Africa/Malabo",
+        "tzdata/zoneinfo/Africa/Maputo",
+        "tzdata/zoneinfo/Africa/Maseru",
+        "tzdata/zoneinfo/Africa/Mbabane",
+        "tzdata/zoneinfo/Africa/Mogadishu",
+        "tzdata/zoneinfo/Africa/Monrovia",
+        "tzdata/zoneinfo/Africa/Nairobi",
+        "tzdata/zoneinfo/Africa/Ndjamena",
+        "tzdata/zoneinfo/Africa/Niamey",
+        "tzdata/zoneinfo/Africa/Nouakchott",
+        "tzdata/zoneinfo/Africa/Ouagadougou",
+        "tzdata/zoneinfo/Africa/Porto-Novo",
+        "tzdata/zoneinfo/Africa/Sao_Tome",
+        "tzdata/zoneinfo/Africa/Timbuktu",
+        "tzdata/zoneinfo/Africa/Tripoli",
+        "tzdata/zoneinfo/Africa/Tunis",
+        "tzdata/zoneinfo/Africa/Windhoek",
+        "tzdata/zoneinfo/America/Adak",
+        "tzdata/zoneinfo/America/Anchorage",
+        "tzdata/zoneinfo/America/Anguilla",
+        "tzdata/zoneinfo/America/Antigua",
+        "tzdata/zoneinfo/America/Araguaina",
+        "tzdata/zoneinfo/America/Argentina/Buenos_Aires",
+        "tzdata/zoneinfo/America/Argentina/Catamarca",
+        "tzdata/zoneinfo/America/Argentina/ComodRivadavia",
+        "tzdata/zoneinfo/America/Argentina/Cordoba",
+        "tzdata/zoneinfo/America/Argentina/Jujuy",
+        "tzdata/zoneinfo/America/Argentina/La_Rioja",
+        "tzdata/zoneinfo/America/Argentina/Mendoza",
+        "tzdata/zoneinfo/America/Argentina/Rio_Gallegos",
+        "tzdata/zoneinfo/America/Argentina/Salta",
+        "tzdata/zoneinfo/America/Argentina/San_Juan",
+        "tzdata/zoneinfo/America/Argentina/San_Luis",
+        "tzdata/zoneinfo/America/Argentina/Tucuman",
+        "tzdata/zoneinfo/America/Argentina/Ushuaia",
+        "tzdata/zoneinfo/America/Aruba",
+        "tzdata/zoneinfo/America/Asuncion",
+        "tzdata/zoneinfo/America/Atikokan",
+        "tzdata/zoneinfo/America/Atka",
+        "tzdata/zoneinfo/America/Bahia",
+        "tzdata/zoneinfo/America/Bahia_Banderas",
+        "tzdata/zoneinfo/America/Barbados",
+        "tzdata/zoneinfo/America/Belem",
+        "tzdata/zoneinfo/America/Belize",
+        "tzdata/zoneinfo/America/Blanc-Sablon",
+        "tzdata/zoneinfo/America/Boa_Vista",
+        "tzdata/zoneinfo/America/Bogota",
+        "tzdata/zoneinfo/America/Boise",
+        "tzdata/zoneinfo/America/Buenos_Aires",
+        "tzdata/zoneinfo/America/Cambridge_Bay",
+        "tzdata/zoneinfo/America/Campo_Grande",
+        "tzdata/zoneinfo/America/Cancun",
+        "tzdata/zoneinfo/America/Caracas",
+        "tzdata/zoneinfo/America/Catamarca",
+        "tzdata/zoneinfo/America/Cayenne",
+        "tzdata/zoneinfo/America/Cayman",
+        "tzdata/zoneinfo/America/Chicago",
+        "tzdata/zoneinfo/America/Chihuahua",
+        "tzdata/zoneinfo/America/Ciudad_Juarez",
+        "tzdata/zoneinfo/America/Coral_Harbour",
+        "tzdata/zoneinfo/America/Cordoba",
+        "tzdata/zoneinfo/America/Costa_Rica",
+        "tzdata/zoneinfo/America/Coyhaique",
+        "tzdata/zoneinfo/America/Creston",
+        "tzdata/zoneinfo/America/Cuiaba",
+        "tzdata/zoneinfo/America/Curacao",
+        "tzdata/zoneinfo/America/Danmarkshavn",
+        "tzdata/zoneinfo/America/Dawson",
+        "tzdata/zoneinfo/America/Dawson_Creek",
+        "tzdata/zoneinfo/America/Denver",
+        "tzdata/zoneinfo/America/Detroit",
+        "tzdata/zoneinfo/America/Dominica",
+        "tzdata/zoneinfo/America/Edmonton",
+        "tzdata/zoneinfo/America/Eirunepe",
+        "tzdata/zoneinfo/America/El_Salvador",
+        "tzdata/zoneinfo/America/Ensenada",
+        "tzdata/zoneinfo/America/Fort_Nelson",
+        "tzdata/zoneinfo/America/Fort_Wayne",
+        "tzdata/zoneinfo/America/Fortaleza",
+        "tzdata/zoneinfo/America/Glace_Bay",
+        "tzdata/zoneinfo/America/Godthab",
+        "tzdata/zoneinfo/America/Goose_Bay",
+        "tzdata/zoneinfo/America/Grand_Turk",
+        "tzdata/zoneinfo/America/Grenada",
+        "tzdata/zoneinfo/America/Guadeloupe",
+        "tzdata/zoneinfo/America/Guatemala",
+        "tzdata/zoneinfo/America/Guayaquil",
+        "tzdata/zoneinfo/America/Guyana",
+        "tzdata/zoneinfo/America/Halifax",
+        "tzdata/zoneinfo/America/Havana",
+        "tzdata/zoneinfo/America/Hermosillo",
+        "tzdata/zoneinfo/America/Indiana/Indianapolis",
+        "tzdata/zoneinfo/America/Indiana/Knox",
+        "tzdata/zoneinfo/America/Indiana/Marengo",
+        "tzdata/zoneinfo/America/Indiana/Petersburg",
+        "tzdata/zoneinfo/America/Indiana/Tell_City",
+        "tzdata/zoneinfo/America/Indiana/Vevay",
+        "tzdata/zoneinfo/America/Indiana/Vincennes",
+        "tzdata/zoneinfo/America/Indiana/Winamac",
+        "tzdata/zoneinfo/America/Indianapolis",
+        "tzdata/zoneinfo/America/Inuvik",
+        "tzdata/zoneinfo/America/Iqaluit",
+        "tzdata/zoneinfo/America/Jamaica",
+        "tzdata/zoneinfo/America/Jujuy",
+        "tzdata/zoneinfo/America/Juneau",
+        "tzdata/zoneinfo/America/Kentucky/Louisville",
+        "tzdata/zoneinfo/America/Kentucky/Monticello",
+        "tzdata/zoneinfo/America/Knox_IN",
+        "tzdata/zoneinfo/America/Kralendijk",
+        "tzdata/zoneinfo/America/La_Paz",
+        "tzdata/zoneinfo/America/Lima",
+        "tzdata/zoneinfo/America/Los_Angeles",
+        "tzdata/zoneinfo/America/Louisville",
+        "tzdata/zoneinfo/America/Lower_Princes",
+        "tzdata/zoneinfo/America/Maceio",
+        "tzdata/zoneinfo/America/Managua",
+        "tzdata/zoneinfo/America/Manaus",
+        "tzdata/zoneinfo/America/Marigot",
+        "tzdata/zoneinfo/America/Martinique",
+        "tzdata/zoneinfo/America/Matamoros",
+        "tzdata/zoneinfo/America/Mazatlan",
+        "tzdata/zoneinfo/America/Mendoza",
+        "tzdata/zoneinfo/America/Menominee",
+        "tzdata/zoneinfo/America/Merida",
+        "tzdata/zoneinfo/America/Metlakatla",
+        "tzdata/zoneinfo/America/Mexico_City",
+        "tzdata/zoneinfo/America/Miquelon",
+        "tzdata/zoneinfo/America/Moncton",
+        "tzdata/zoneinfo/America/Monterrey",
+        "tzdata/zoneinfo/America/Montevideo",
+        "tzdata/zoneinfo/America/Montreal",
+        "tzdata/zoneinfo/America/Montserrat",
+        "tzdata/zoneinfo/America/Nassau",
+        "tzdata/zoneinfo/America/New_York",
+        "tzdata/zoneinfo/America/Nipigon",
+        "tzdata/zoneinfo/America/Nome",
+        "tzdata/zoneinfo/America/Noronha",
+        "tzdata/zoneinfo/America/North_Dakota/Beulah",
+        "tzdata/zoneinfo/America/North_Dakota/Center",
+        "tzdata/zoneinfo/America/North_Dakota/New_Salem",
+        "tzdata/zoneinfo/America/Nuuk",
+        "tzdata/zoneinfo/America/Ojinaga",
+        "tzdata/zoneinfo/America/Panama",
+        "tzdata/zoneinfo/America/Pangnirtung",
+        "tzdata/zoneinfo/America/Paramaribo",
+        "tzdata/zoneinfo/America/Phoenix",
+        "tzdata/zoneinfo/America/Port-au-Prince",
+        "tzdata/zoneinfo/America/Port_of_Spain",
+        "tzdata/zoneinfo/America/Porto_Acre",
+        "tzdata/zoneinfo/America/Porto_Velho",
+        "tzdata/zoneinfo/America/Puerto_Rico",
+        "tzdata/zoneinfo/America/Punta_Arenas",
+        "tzdata/zoneinfo/America/Rainy_River",
+        "tzdata/zoneinfo/America/Rankin_Inlet",
+        "tzdata/zoneinfo/America/Recife",
+        "tzdata/zoneinfo/America/Regina",
+        "tzdata/zoneinfo/America/Resolute",
+        "tzdata/zoneinfo/America/Rio_Branco",
+        "tzdata/zoneinfo/America/Rosario",
+        "tzdata/zoneinfo/America/Santa_Isabel",
+        "tzdata/zoneinfo/America/Santarem",
+        "tzdata/zoneinfo/America/Santiago",
+        "tzdata/zoneinfo/America/Santo_Domingo",
+        "tzdata/zoneinfo/America/Sao_Paulo",
+        "tzdata/zoneinfo/America/Scoresbysund",
+        "tzdata/zoneinfo/America/Shiprock",
+        "tzdata/zoneinfo/America/Sitka",
+        "tzdata/zoneinfo/America/St_Barthelemy",
+        "tzdata/zoneinfo/America/St_Johns",
+        "tzdata/zoneinfo/America/St_Kitts",
+        "tzdata/zoneinfo/America/St_Lucia",
+        "tzdata/zoneinfo/America/St_Thomas",
+        "tzdata/zoneinfo/America/St_Vincent",
+        "tzdata/zoneinfo/America/Swift_Current",
+        "tzdata/zoneinfo/America/Tegucigalpa",
+        "tzdata/zoneinfo/America/Thule",
+        "tzdata/zoneinfo/America/Thunder_Bay",
+        "tzdata/zoneinfo/America/Tijuana",
+        "tzdata/zoneinfo/America/Toronto",
+        "tzdata/zoneinfo/America/Tortola",
+        "tzdata/zoneinfo/America/Vancouver",
+        "tzdata/zoneinfo/America/Virgin",
+        "tzdata/zoneinfo/America/Whitehorse",
+        "tzdata/zoneinfo/America/Winnipeg",
+        "tzdata/zoneinfo/America/Yakutat",
+        "tzdata/zoneinfo/America/Yellowknife",
+        "tzdata/zoneinfo/Antarctica/Casey",
+        "tzdata/zoneinfo/Antarctica/Davis",
+        "tzdata/zoneinfo/Antarctica/DumontDUrville",
+        "tzdata/zoneinfo/Antarctica/Macquarie",
+        "tzdata/zoneinfo/Antarctica/Mawson",
+        "tzdata/zoneinfo/Antarctica/McMurdo",
+        "tzdata/zoneinfo/Antarctica/Palmer",
+        "tzdata/zoneinfo/Antarctica/Rothera",
+        "tzdata/zoneinfo/Antarctica/South_Pole",
+        "tzdata/zoneinfo/Antarctica/Syowa",
+        "tzdata/zoneinfo/Antarctica/Troll",
+        "tzdata/zoneinfo/Antarctica/Vostok",
+        "tzdata/zoneinfo/Arctic/Longyearbyen",
+        "tzdata/zoneinfo/Asia/Aden",
+        "tzdata/zoneinfo/Asia/Almaty",
+        "tzdata/zoneinfo/Asia/Amman",
+        "tzdata/zoneinfo/Asia/Anadyr",
+        "tzdata/zoneinfo/Asia/Aqtau",
+        "tzdata/zoneinfo/Asia/Aqtobe",
+        "tzdata/zoneinfo/Asia/Ashgabat",
+        "tzdata/zoneinfo/Asia/Ashkhabad",
+        "tzdata/zoneinfo/Asia/Atyrau",
+        "tzdata/zoneinfo/Asia/Baghdad",
+        "tzdata/zoneinfo/Asia/Bahrain",
+        "tzdata/zoneinfo/Asia/Baku",
+        "tzdata/zoneinfo/Asia/Bangkok",
+        "tzdata/zoneinfo/Asia/Barnaul",
+        "tzdata/zoneinfo/Asia/Beirut",
+        "tzdata/zoneinfo/Asia/Bishkek",
+        "tzdata/zoneinfo/Asia/Brunei",
+        "tzdata/zoneinfo/Asia/Calcutta",
+        "tzdata/zoneinfo/Asia/Chita",
+        "tzdata/zoneinfo/Asia/Choibalsan",
+        "tzdata/zoneinfo/Asia/Chongqing",
+        "tzdata/zoneinfo/Asia/Chungking",
+        "tzdata/zoneinfo/Asia/Colombo",
+        "tzdata/zoneinfo/Asia/Dacca",
+        "tzdata/zoneinfo/Asia/Damascus",
+        "tzdata/zoneinfo/Asia/Dhaka",
+        "tzdata/zoneinfo/Asia/Dili",
+        "tzdata/zoneinfo/Asia/Dubai",
+        "tzdata/zoneinfo/Asia/Dushanbe",
+        "tzdata/zoneinfo/Asia/Famagusta",
+        "tzdata/zoneinfo/Asia/Gaza",
+        "tzdata/zoneinfo/Asia/Harbin",
+        "tzdata/zoneinfo/Asia/Hebron",
+        "tzdata/zoneinfo/Asia/Ho_Chi_Minh",
+        "tzdata/zoneinfo/Asia/Hong_Kong",
+        "tzdata/zoneinfo/Asia/Hovd",
+        "tzdata/zoneinfo/Asia/Irkutsk",
+        "tzdata/zoneinfo/Asia/Istanbul",
+        "tzdata/zoneinfo/Asia/Jakarta",
+        "tzdata/zoneinfo/Asia/Jayapura",
+        "tzdata/zoneinfo/Asia/Jerusalem",
+        "tzdata/zoneinfo/Asia/Kabul",
+        "tzdata/zoneinfo/Asia/Kamchatka",
+        "tzdata/zoneinfo/Asia/Karachi",
+        "tzdata/zoneinfo/Asia/Kashgar",
+        "tzdata/zoneinfo/Asia/Kathmandu",
+        "tzdata/zoneinfo/Asia/Katmandu",
+        "tzdata/zoneinfo/Asia/Khandyga",
+        "tzdata/zoneinfo/Asia/Kolkata",
+        "tzdata/zoneinfo/Asia/Krasnoyarsk",
+        "tzdata/zoneinfo/Asia/Kuala_Lumpur",
+        "tzdata/zoneinfo/Asia/Kuching",
+        "tzdata/zoneinfo/Asia/Kuwait",
+        "tzdata/zoneinfo/Asia/Macao",
+        "tzdata/zoneinfo/Asia/Macau",
+        "tzdata/zoneinfo/Asia/Magadan",
+        "tzdata/zoneinfo/Asia/Makassar",
+        "tzdata/zoneinfo/Asia/Manila",
+        "tzdata/zoneinfo/Asia/Muscat",
+        "tzdata/zoneinfo/Asia/Nicosia",
+        "tzdata/zoneinfo/Asia/Novokuznetsk",
+        "tzdata/zoneinfo/Asia/Novosibirsk",
+        "tzdata/zoneinfo/Asia/Omsk",
+        "tzdata/zoneinfo/Asia/Oral",
+        "tzdata/zoneinfo/Asia/Phnom_Penh",
+        "tzdata/zoneinfo/Asia/Pontianak",
+        "tzdata/zoneinfo/Asia/Pyongyang",
+        "tzdata/zoneinfo/Asia/Qatar",
+        "tzdata/zoneinfo/Asia/Qostanay",
+        "tzdata/zoneinfo/Asia/Qyzylorda",
+        "tzdata/zoneinfo/Asia/Rangoon",
+        "tzdata/zoneinfo/Asia/Riyadh",
+        "tzdata/zoneinfo/Asia/Saigon",
+        "tzdata/zoneinfo/Asia/Sakhalin",
+        "tzdata/zoneinfo/Asia/Samarkand",
+        "tzdata/zoneinfo/Asia/Seoul",
+        "tzdata/zoneinfo/Asia/Shanghai",
+        "tzdata/zoneinfo/Asia/Singapore",
+        "tzdata/zoneinfo/Asia/Srednekolymsk",
+        "tzdata/zoneinfo/Asia/Taipei",
+        "tzdata/zoneinfo/Asia/Tashkent",
+        "tzdata/zoneinfo/Asia/Tbilisi",
+        "tzdata/zoneinfo/Asia/Tehran",
+        "tzdata/zoneinfo/Asia/Tel_Aviv",
+        "tzdata/zoneinfo/Asia/Thimbu",
+        "tzdata/zoneinfo/Asia/Thimphu",
+        "tzdata/zoneinfo/Asia/Tokyo",
+        "tzdata/zoneinfo/Asia/Tomsk",
+        "tzdata/zoneinfo/Asia/Ujung_Pandang",
+        "tzdata/zoneinfo/Asia/Ulaanbaatar",
+        "tzdata/zoneinfo/Asia/Ulan_Bator",
+        "tzdata/zoneinfo/Asia/Urumqi",
+        "tzdata/zoneinfo/Asia/Ust-Nera",
+        "tzdata/zoneinfo/Asia/Vientiane",
+        "tzdata/zoneinfo/Asia/Vladivostok",
+        "tzdata/zoneinfo/Asia/Yakutsk",
+        "tzdata/zoneinfo/Asia/Yangon",
+        "tzdata/zoneinfo/Asia/Yekaterinburg",
+        "tzdata/zoneinfo/Asia/Yerevan",
+        "tzdata/zoneinfo/Atlantic/Azores",
+        "tzdata/zoneinfo/Atlantic/Bermuda",
+        "tzdata/zoneinfo/Atlantic/Canary",
+        "tzdata/zoneinfo/Atlantic/Cape_Verde",
+        "tzdata/zoneinfo/Atlantic/Faeroe",
+        "tzdata/zoneinfo/Atlantic/Faroe",
+        "tzdata/zoneinfo/Atlantic/Jan_Mayen",
+        "tzdata/zoneinfo/Atlantic/Madeira",
+        "tzdata/zoneinfo/Atlantic/Reykjavik",
+        "tzdata/zoneinfo/Atlantic/South_Georgia",
+        "tzdata/zoneinfo/Atlantic/St_Helena",
+        "tzdata/zoneinfo/Atlantic/Stanley",
+        "tzdata/zoneinfo/Australia/ACT",
+        "tzdata/zoneinfo/Australia/Adelaide",
+        "tzdata/zoneinfo/Australia/Brisbane",
+        "tzdata/zoneinfo/Australia/Broken_Hill",
+        "tzdata/zoneinfo/Australia/Canberra",
+        "tzdata/zoneinfo/Australia/Currie",
+        "tzdata/zoneinfo/Australia/Darwin",
+        "tzdata/zoneinfo/Australia/Eucla",
+        "tzdata/zoneinfo/Australia/Hobart",
+        "tzdata/zoneinfo/Australia/LHI",
+        "tzdata/zoneinfo/Australia/Lindeman",
+        "tzdata/zoneinfo/Australia/Lord_Howe",
+        "tzdata/zoneinfo/Australia/Melbourne",
+        "tzdata/zoneinfo/Australia/NSW",
+        "tzdata/zoneinfo/Australia/North",
+        "tzdata/zoneinfo/Australia/Perth",
+        "tzdata/zoneinfo/Australia/Queensland",
+        "tzdata/zoneinfo/Australia/South",
+        "tzdata/zoneinfo/Australia/Sydney",
+        "tzdata/zoneinfo/Australia/Tasmania",
+        "tzdata/zoneinfo/Australia/Victoria",
+        "tzdata/zoneinfo/Australia/West",
+        "tzdata/zoneinfo/Australia/Yancowinna",
+        "tzdata/zoneinfo/Brazil/Acre",
+        "tzdata/zoneinfo/Brazil/DeNoronha",
+        "tzdata/zoneinfo/Brazil/East",
+        "tzdata/zoneinfo/Brazil/West",
+        "tzdata/zoneinfo/CET",
+        "tzdata/zoneinfo/CST6CDT",
+        "tzdata/zoneinfo/Canada/Atlantic",
+        "tzdata/zoneinfo/Canada/Central",
+        "tzdata/zoneinfo/Canada/Eastern",
+        "tzdata/zoneinfo/Canada/Mountain",
+        "tzdata/zoneinfo/Canada/Newfoundland",
+        "tzdata/zoneinfo/Canada/Pacific",
+        "tzdata/zoneinfo/Canada/Saskatchewan",
+        "tzdata/zoneinfo/Canada/Yukon",
+        "tzdata/zoneinfo/Chile/Continental",
+        "tzdata/zoneinfo/Chile/EasterIsland",
+        "tzdata/zoneinfo/Cuba",
+        "tzdata/zoneinfo/EET",
+        "tzdata/zoneinfo/EST",
+        "tzdata/zoneinfo/EST5EDT",
+        "tzdata/zoneinfo/Egypt",
+        "tzdata/zoneinfo/Eire",
+        "tzdata/zoneinfo/Etc/GMT",
+        "tzdata/zoneinfo/Etc/GMT+0",
+        "tzdata/zoneinfo/Etc/GMT+1",
+        "tzdata/zoneinfo/Etc/GMT+10",
+        "tzdata/zoneinfo/Etc/GMT+11",
+        "tzdata/zoneinfo/Etc/GMT+12",
+        "tzdata/zoneinfo/Etc/GMT+2",
+        "tzdata/zoneinfo/Etc/GMT+3",
+        "tzdata/zoneinfo/Etc/GMT+4",
+        "tzdata/zoneinfo/Etc/GMT+5",
+        "tzdata/zoneinfo/Etc/GMT+6",
+        "tzdata/zoneinfo/Etc/GMT+7",
+        "tzdata/zoneinfo/Etc/GMT+8",
+        "tzdata/zoneinfo/Etc/GMT+9",
+        "tzdata/zoneinfo/Etc/GMT-0",
+        "tzdata/zoneinfo/Etc/GMT-1",
+        "tzdata/zoneinfo/Etc/GMT-10",
+        "tzdata/zoneinfo/Etc/GMT-11",
+        "tzdata/zoneinfo/Etc/GMT-12",
+        "tzdata/zoneinfo/Etc/GMT-13",
+        "tzdata/zoneinfo/Etc/GMT-14",
+        "tzdata/zoneinfo/Etc/GMT-2",
+        "tzdata/zoneinfo/Etc/GMT-3",
+        "tzdata/zoneinfo/Etc/GMT-4",
+        "tzdata/zoneinfo/Etc/GMT-5",
+        "tzdata/zoneinfo/Etc/GMT-6",
+        "tzdata/zoneinfo/Etc/GMT-7",
+        "tzdata/zoneinfo/Etc/GMT-8",
+        "tzdata/zoneinfo/Etc/GMT-9",
+        "tzdata/zoneinfo/Etc/GMT0",
+        "tzdata/zoneinfo/Etc/Greenwich",
+        "tzdata/zoneinfo/Etc/UCT",
+        "tzdata/zoneinfo/Etc/UTC",
+        "tzdata/zoneinfo/Etc/Universal",
+        "tzdata/zoneinfo/Etc/Zulu",
+        "tzdata/zoneinfo/Europe/Amsterdam",
+        "tzdata/zoneinfo/Europe/Andorra",
+        "tzdata/zoneinfo/Europe/Astrakhan",
+        "tzdata/zoneinfo/Europe/Athens",
+        "tzdata/zoneinfo/Europe/Belfast",
+        "tzdata/zoneinfo/Europe/Belgrade",
+        "tzdata/zoneinfo/Europe/Berlin",
+        "tzdata/zoneinfo/Europe/Bratislava",
+        "tzdata/zoneinfo/Europe/Brussels",
+        "tzdata/zoneinfo/Europe/Bucharest",
+        "tzdata/zoneinfo/Europe/Budapest",
+        "tzdata/zoneinfo/Europe/Busingen",
+        "tzdata/zoneinfo/Europe/Chisinau",
+        "tzdata/zoneinfo/Europe/Copenhagen",
+        "tzdata/zoneinfo/Europe/Dublin",
+        "tzdata/zoneinfo/Europe/Gibraltar",
+        "tzdata/zoneinfo/Europe/Guernsey",
+        "tzdata/zoneinfo/Europe/Helsinki",
+        "tzdata/zoneinfo/Europe/Isle_of_Man",
+        "tzdata/zoneinfo/Europe/Istanbul",
+        "tzdata/zoneinfo/Europe/Jersey",
+        "tzdata/zoneinfo/Europe/Kaliningrad",
+        "tzdata/zoneinfo/Europe/Kiev",
+        "tzdata/zoneinfo/Europe/Kirov",
+        "tzdata/zoneinfo/Europe/Kyiv",
+        "tzdata/zoneinfo/Europe/Lisbon",
+        "tzdata/zoneinfo/Europe/Ljubljana",
+        "tzdata/zoneinfo/Europe/London",
+        "tzdata/zoneinfo/Europe/Luxembourg",
+        "tzdata/zoneinfo/Europe/Madrid",
+        "tzdata/zoneinfo/Europe/Malta",
+        "tzdata/zoneinfo/Europe/Mariehamn",
+        "tzdata/zoneinfo/Europe/Minsk",
+        "tzdata/zoneinfo/Europe/Monaco",
+        "tzdata/zoneinfo/Europe/Moscow",
+        "tzdata/zoneinfo/Europe/Nicosia",
+        "tzdata/zoneinfo/Europe/Oslo",
+        "tzdata/zoneinfo/Europe/Paris",
+        "tzdata/zoneinfo/Europe/Podgorica",
+        "tzdata/zoneinfo/Europe/Prague",
+        "tzdata/zoneinfo/Europe/Riga",
+        "tzdata/zoneinfo/Europe/Rome",
+        "tzdata/zoneinfo/Europe/Samara",
+        "tzdata/zoneinfo/Europe/San_Marino",
+        "tzdata/zoneinfo/Europe/Sarajevo",
+        "tzdata/zoneinfo/Europe/Saratov",
+        "tzdata/zoneinfo/Europe/Simferopol",
+        "tzdata/zoneinfo/Europe/Skopje",
+        "tzdata/zoneinfo/Europe/Sofia",
+        "tzdata/zoneinfo/Europe/Stockholm",
+        "tzdata/zoneinfo/Europe/Tallinn",
+        "tzdata/zoneinfo/Europe/Tirane",
+        "tzdata/zoneinfo/Europe/Tiraspol",
+        "tzdata/zoneinfo/Europe/Ulyanovsk",
+        "tzdata/zoneinfo/Europe/Uzhgorod",
+        "tzdata/zoneinfo/Europe/Vaduz",
+        "tzdata/zoneinfo/Europe/Vatican",
+        "tzdata/zoneinfo/Europe/Vienna",
+        "tzdata/zoneinfo/Europe/Vilnius",
+        "tzdata/zoneinfo/Europe/Volgograd",
+        "tzdata/zoneinfo/Europe/Warsaw",
+        "tzdata/zoneinfo/Europe/Zagreb",
+        "tzdata/zoneinfo/Europe/Zaporozhye",
+        "tzdata/zoneinfo/Europe/Zurich",
+        "tzdata/zoneinfo/Factory",
+        "tzdata/zoneinfo/GB",
+        "tzdata/zoneinfo/GB-Eire",
+        "tzdata/zoneinfo/GMT",
+        "tzdata/zoneinfo/GMT+0",
+        "tzdata/zoneinfo/GMT-0",
+        "tzdata/zoneinfo/GMT0",
+        "tzdata/zoneinfo/Greenwich",
+        "tzdata/zoneinfo/HST",
+        "tzdata/zoneinfo/Hongkong",
+        "tzdata/zoneinfo/Iceland",
+        "tzdata/zoneinfo/Indian/Antananarivo",
+        "tzdata/zoneinfo/Indian/Chagos",
+        "tzdata/zoneinfo/Indian/Christmas",
+        "tzdata/zoneinfo/Indian/Cocos",
+        "tzdata/zoneinfo/Indian/Comoro",
+        "tzdata/zoneinfo/Indian/Kerguelen",
+        "tzdata/zoneinfo/Indian/Mahe",
+        "tzdata/zoneinfo/Indian/Maldives",
+        "tzdata/zoneinfo/Indian/Mauritius",
+        "tzdata/zoneinfo/Indian/Mayotte",
+        "tzdata/zoneinfo/Indian/Reunion",
+        "tzdata/zoneinfo/Iran",
+        "tzdata/zoneinfo/Israel",
+        "tzdata/zoneinfo/Jamaica",
+        "tzdata/zoneinfo/Japan",
+        "tzdata/zoneinfo/Kwajalein",
+        "tzdata/zoneinfo/Libya",
+        "tzdata/zoneinfo/MET",
+        "tzdata/zoneinfo/MST",
+        "tzdata/zoneinfo/MST7MDT",
+        "tzdata/zoneinfo/Mexico/BajaNorte",
+        "tzdata/zoneinfo/Mexico/BajaSur",
+        "tzdata/zoneinfo/Mexico/General",
+        "tzdata/zoneinfo/NZ",
+        "tzdata/zoneinfo/NZ-CHAT",
+        "tzdata/zoneinfo/Navajo",
+        "tzdata/zoneinfo/PRC",
+        "tzdata/zoneinfo/PST8PDT",
+        "tzdata/zoneinfo/Pacific/Apia",
+        "tzdata/zoneinfo/Pacific/Auckland",
+        "tzdata/zoneinfo/Pacific/Bougainville",
+        "tzdata/zoneinfo/Pacific/Chatham",
+        "tzdata/zoneinfo/Pacific/Chuuk",
+        "tzdata/zoneinfo/Pacific/Easter",
+        "tzdata/zoneinfo/Pacific/Efate",
+        "tzdata/zoneinfo/Pacific/Enderbury",
+        "tzdata/zoneinfo/Pacific/Fakaofo",
+        "tzdata/zoneinfo/Pacific/Fiji",
+        "tzdata/zoneinfo/Pacific/Funafuti",
+        "tzdata/zoneinfo/Pacific/Galapagos",
+        "tzdata/zoneinfo/Pacific/Gambier",
+        "tzdata/zoneinfo/Pacific/Guadalcanal",
+        "tzdata/zoneinfo/Pacific/Guam",
+        "tzdata/zoneinfo/Pacific/Honolulu",
+        "tzdata/zoneinfo/Pacific/Johnston",
+        "tzdata/zoneinfo/Pacific/Kanton",
+        "tzdata/zoneinfo/Pacific/Kiritimati",
+        "tzdata/zoneinfo/Pacific/Kosrae",
+        "tzdata/zoneinfo/Pacific/Kwajalein",
+        "tzdata/zoneinfo/Pacific/Majuro",
+        "tzdata/zoneinfo/Pacific/Marquesas",
+        "tzdata/zoneinfo/Pacific/Midway",
+        "tzdata/zoneinfo/Pacific/Nauru",
+        "tzdata/zoneinfo/Pacific/Niue",
+        "tzdata/zoneinfo/Pacific/Norfolk",
+        "tzdata/zoneinfo/Pacific/Noumea",
+        "tzdata/zoneinfo/Pacific/Pago_Pago",
+        "tzdata/zoneinfo/Pacific/Palau",
+        "tzdata/zoneinfo/Pacific/Pitcairn",
+        "tzdata/zoneinfo/Pacific/Pohnpei",
+        "tzdata/zoneinfo/Pacific/Ponape",
+        "tzdata/zoneinfo/Pacific/Port_Moresby",
+        "tzdata/zoneinfo/Pacific/Rarotonga",
+        "tzdata/zoneinfo/Pacific/Saipan",
+        "tzdata/zoneinfo/Pacific/Samoa",
+        "tzdata/zoneinfo/Pacific/Tahiti",
+        "tzdata/zoneinfo/Pacific/Tarawa",
+        "tzdata/zoneinfo/Pacific/Tongatapu",
+        "tzdata/zoneinfo/Pacific/Truk",
+        "tzdata/zoneinfo/Pacific/Wake",
+        "tzdata/zoneinfo/Pacific/Wallis",
+        "tzdata/zoneinfo/Pacific/Yap",
+        "tzdata/zoneinfo/Poland",
+        "tzdata/zoneinfo/Portugal",
+        "tzdata/zoneinfo/ROC",
+        "tzdata/zoneinfo/ROK",
+        "tzdata/zoneinfo/Singapore",
+        "tzdata/zoneinfo/Turkey",
+        "tzdata/zoneinfo/UCT",
+        "tzdata/zoneinfo/US/Alaska",
+        "tzdata/zoneinfo/US/Aleutian",
+        "tzdata/zoneinfo/US/Arizona",
+        "tzdata/zoneinfo/US/Central",
+        "tzdata/zoneinfo/US/East-Indiana",
+        "tzdata/zoneinfo/US/Eastern",
+        "tzdata/zoneinfo/US/Hawaii",
+        "tzdata/zoneinfo/US/Indiana-Starke",
+        "tzdata/zoneinfo/US/Michigan",
+        "tzdata/zoneinfo/US/Mountain",
+        "tzdata/zoneinfo/US/Pacific",
+        "tzdata/zoneinfo/US/Samoa",
+        "tzdata/zoneinfo/UTC",
+        "tzdata/zoneinfo/Universal",
+        "tzdata/zoneinfo/W-SU",
+        "tzdata/zoneinfo/WET",
+        "tzdata/zoneinfo/Zulu",
+        "tzdata/zoneinfo/iso3166.tab",
+        "tzdata/zoneinfo/leapseconds",
+        "tzdata/zoneinfo/tzdata.zi",
+        "tzdata/zoneinfo/zone.tab",
+        "tzdata/zoneinfo/zone1970.tab",
+        "tzdata/zoneinfo/zonenow.tab"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE",
+        "dist-info/licenses/licenses/LICENSE_APACHE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "Lib/site-packages/tzdata-2025.2.dist-info/licenses/LICENSE",
+          "sha256": "33e8e5002d3512d3fcc2282b995e6bad9d334781b9c5ac31843f404900e1f3b4"
+        },
+        "dist-info/licenses/licenses/LICENSE_APACHE": {
+          "origin": "Lib/site-packages/tzdata-2025.2.dist-info/licenses/licenses/LICENSE_APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+        }
+      }
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.38.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://uvicorn.dev/release-notes",
+      "id": "uvicorn-0.38.0",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "Lib/site-packages/uvicorn-0.38.0.dist-info/licenses/LICENSE.md",
+          "sha256": "efe1acf3e62fb99c288b0ec73e5a773b7268ef4320fe757ea994214e4b63c371"
+        }
+      }
+    },
+    {
+      "name": "vc14_runtime",
+      "version": "14.51.36247",
+      "kind": "conda",
+      "licence": "LicenseRef-MicrosoftVisualCpp2015-2022Runtime",
+      "homepage": "https://visualstudio.microsoft.com/downloads/",
+      "build": "habf1de7_41",
+      "id": "vc14-runtime-14.51.36247",
+      "shippedPaths": [
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "vcruntime140.dll",
+        "vcruntime140_1.dll"
+      ],
+      "files": [
+        "info/licenses/LICENSE.DOCX",
+        "info/licenses/LICENSE.RTF",
+        "info/licenses/LICENSE.TXT"
+      ],
+      "sources": {
+        "info/licenses/LICENSE.DOCX": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/vc14_runtime-14.51.36247-habf1de7_41/info/licenses/LICENSE.DOCX",
+          "sha256": "08651651a7602fc7c0e2763de0fde1ff9f868df2780597cd1775ee9d6441c783"
+        },
+        "info/licenses/LICENSE.RTF": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/vc14_runtime-14.51.36247-habf1de7_41/info/licenses/LICENSE.RTF",
+          "sha256": "9020a331682370e8359e02c5e51762d375896d62f42e33aef331be83255036bc"
+        },
+        "info/licenses/LICENSE.TXT": {
+          "origin": "C:/Users/Siddh/.conda/pkgs/vc14_runtime-14.51.36247-habf1de7_41/info/licenses/LICENSE.TXT",
+          "sha256": "cf89b37107c22cf8ce21043da1da143087b86ce7fd4556f91c25bc429533807e"
+        }
+      }
+    },
+    {
+      "name": "vite",
+      "version": "5.4.21",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://vite.dev",
+      "location": "node_modules/vite",
+      "id": "vite-5.4.21",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-D3WKaUrW.js"
+      ],
+      "files": [
+        "LICENSE.md"
+      ],
+      "sources": {
+        "LICENSE.md": {
+          "origin": "D:/AI_Models/OMR_CRATOR_GENERIC_MODE/OMR_launch_web/web/node_modules/vite/LICENSE.md",
+          "sha256": "04d9940b3b8b372bff74437c3b153eda8a89642669c4209a4f67135eb3132bc9"
+        }
+      }
+    },
+    {
+      "name": "xlsxwriter",
+      "version": "3.2.9",
+      "kind": "pip",
+      "licence": "BSD-2-Clause",
+      "homepage": "https://github.com/jmcnamara/XlsxWriter",
+      "id": "xlsxwriter-3.2.9",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "Lib/site-packages/xlsxwriter-3.2.9.dist-info/LICENSE.txt",
+          "sha256": "cf08b60a4ded986b58a617cb8304373bda5c4eff42fb4e30d7597b616e116e87"
+        }
+      }
+    },
+    {
+      "name": "zxing-cpp",
+      "version": "3.1.1",
+      "kind": "pip",
+      "licence": "Apache-2.0; bundled BSD-3-Clause, MIT and OCR-B unrestricted font grant",
+      "homepage": "https://github.com/zxing-cpp/zxing-cpp",
+      "id": "zxing-cpp-3.1.1",
+      "shippedPaths": [
+        "CRATOR.exe",
+        "CRATORRunner.exe",
+        "zxingcpp/zxingcpp.pyd"
+      ],
+      "files": [
+        "upstream/LICENSE",
+        "native/libzueci/zueci.c",
+        "native/librscpp/field.h",
+        "native/libzint/backend/2of5inter.c",
+        "native/libzint/backend/2of5inter_based.c",
+        "native/libzint/backend/aztec.c",
+        "native/libzint/backend/aztec.h",
+        "native/libzint/backend/big5.h",
+        "native/libzint/backend/codabar.c",
+        "native/libzint/backend/code.c",
+        "native/libzint/backend/code128.c",
+        "native/libzint/backend/code128.h",
+        "native/libzint/backend/common.c",
+        "native/libzint/backend/common.h",
+        "native/libzint/backend/dmatrix.c",
+        "native/libzint/backend/dmatrix.h",
+        "native/libzint/backend/dxfilmedge.c",
+        "native/libzint/backend/eci.c",
+        "native/libzint/backend/eci.h",
+        "native/libzint/backend/eci_sb.h",
+        "native/libzint/backend/filemem.c",
+        "native/libzint/backend/filemem.h",
+        "native/libzint/backend/fonts/normal_woff2.h",
+        "native/libzint/backend/fonts/upcean_woff2.h",
+        "native/libzint/backend/gb18030.h",
+        "native/libzint/backend/gb2312.h",
+        "native/libzint/backend/gbk.h",
+        "native/libzint/backend/general_field.c",
+        "native/libzint/backend/general_field.h",
+        "native/libzint/backend/gs1.c",
+        "native/libzint/backend/gs1.h",
+        "native/libzint/backend/gs1_lint.h",
+        "native/libzint/backend/iso3166.h",
+        "native/libzint/backend/iso4217.h",
+        "native/libzint/backend/ksx1001.h",
+        "native/libzint/backend/large.c",
+        "native/libzint/backend/large.h",
+        "native/libzint/backend/library.c",
+        "native/libzint/backend/maxicode.c",
+        "native/libzint/backend/maxicode.h",
+        "native/libzint/backend/medical.c",
+        "native/libzint/backend/output.c",
+        "native/libzint/backend/output.h",
+        "native/libzint/backend/pdf417.c",
+        "native/libzint/backend/pdf417.h",
+        "native/libzint/backend/pdf417_tabs.h",
+        "native/libzint/backend/qr.c",
+        "native/libzint/backend/qr.h",
+        "native/libzint/backend/raster.c",
+        "native/libzint/backend/raster_font.h",
+        "native/libzint/backend/reedsol.c",
+        "native/libzint/backend/reedsol.h",
+        "native/libzint/backend/reedsol_logs.h",
+        "native/libzint/backend/rss.c",
+        "native/libzint/backend/rss.h",
+        "native/libzint/backend/sjis.h",
+        "native/libzint/backend/svg.c",
+        "native/libzint/backend/telepen.c",
+        "native/libzint/backend/upcean.c",
+        "native/libzint/backend/vector.c",
+        "native/libzint/backend/zfiletypes.h",
+        "native/libzint/backend/zint.h",
+        "native/libzint/backend/zintconfig.h",
+        "native/libzint/LICENSE"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/LICENSE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/libzueci/zueci.c": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/libzueci/zueci.c",
+          "sha256": "55871f5d8f1fedf2422912515f01223b404833bcd9c7cbaedfd890fc05aedd12",
+          "outsideEnvironment": true
+        },
+        "native/librscpp/field.h": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/librscpp/field.h",
+          "sha256": "c54b47efb4b1a1d382489aa671db51187dc2af6d1d59d79fa49152a1e02988f7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/2of5inter.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter.c",
+          "sha256": "c429a08a59dc9adf806421ed9db3f30c697ddb6edd4fbf74af89f8016bd2aae6",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/2of5inter_based.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter_based.c",
+          "sha256": "d84e5f8d449cc3ae4b434315182360528b8c78a226541bde3e873ab64366d882",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/aztec.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.c",
+          "sha256": "f3434dc6ae0865b7b034055cd2e054d10171bb79f2e8f1f5c702de55019fb206",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/aztec.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.h",
+          "sha256": "ae9b0393b26e502c6ffd11ecb94d1c7a37de5081afa3ff175e65df6982d24e41",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/big5.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/big5.h",
+          "sha256": "f1cd792bf0affce20357a71daa086c791eee63bc2d7ebd684d6ef80c1f76011b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/codabar.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/codabar.c",
+          "sha256": "1545bee5c3a2488a64a04c0f248ad5a9bfbc8e48e2e46b9cac5e4e2d19707232",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code.c",
+          "sha256": "4322c4421a4af7a355a64dc34a2128c22eac1c52671784e21411872ac652d89c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code128.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.c",
+          "sha256": "1683fe0487024724c38eb7112a50e97be46370f309d7f1df6259e27f28b916de",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code128.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.h",
+          "sha256": "8dfc7bf8dc2e4131ef0581b4c32bea7293d42629d567b33c33a91ace86a9250c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/common.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.c",
+          "sha256": "55b79e450cbfc660bdfe8951d6c1f7e5cddae1b2f5c60f22465838392642406f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/common.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.h",
+          "sha256": "1dbdcd3c93b5fda3af58a80cc83fcb27c6b0e278ed8735dd49a92b504a10d4a5",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dmatrix.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.c",
+          "sha256": "7f57943e1aea4a6ba320250d33290d3d86781e8927ce7d8a1479fc1d1ebce9de",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dmatrix.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.h",
+          "sha256": "67749833ef4d0fad3c701dd3092eb3181a4244f8e5a410dca9dda16b40616ee3",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dxfilmedge.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dxfilmedge.c",
+          "sha256": "3c8e8b48efca78b14fe3b905a8c4b21e9ba4d2417cdb7f0cd25a9dd8d4aa3fbe",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.c",
+          "sha256": "f3bb4ec5de53be82b0a576300bc5c1829486fe428148738721a59e7040b7a471",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.h",
+          "sha256": "69ce023c72b17d4dbae1a695066d3942c312581b1d8ab85af1fbe78d3d4c91bb",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci_sb.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci_sb.h",
+          "sha256": "07c25ab1b5b55b4e35c839af4941258d2b79717d87d424dc4b073504f0d5d25a",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/filemem.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.c",
+          "sha256": "a24f1b1f212811aa4560e2dd11204cbdf0b7dd69da40730e7d055bfd6ed2c28b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/filemem.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.h",
+          "sha256": "54a4ac3bd706c719b70949c177047a60c812d0a3e1baec23944a7d7792cc167c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/fonts/normal_woff2.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/normal_woff2.h",
+          "sha256": "2d7e60eed320b70700d8bd569822468bbc1f0503c410ee5d96419a43a4845c71",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/fonts/upcean_woff2.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/upcean_woff2.h",
+          "sha256": "9dc1d0ed5975c7061da1d903b42869f9520c4075a22e3bfe46b69ac977673a8e",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gb18030.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb18030.h",
+          "sha256": "fa1b12f3c4571e846a18f94c0d6c9ec601476f08f9614ced9330eadae9dbc6a5",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gb2312.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb2312.h",
+          "sha256": "3ba71b32da3ba18a1aaa570ba0dd95518eb681bd70ba3021aa3726f35b313a95",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gbk.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gbk.h",
+          "sha256": "58d8dca104ca50c30cf93db70f8c6282f5ab5c68a289ab67c7d98c9b8b393e98",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/general_field.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.c",
+          "sha256": "b2d13b589d41fa57b425d155e59e7e746cf2f1e7de3f83e7e0b3fe0f6c3f252d",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/general_field.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.h",
+          "sha256": "f0299fe66d4d1ca082ff006c1c4fc737e1b1a52516e52d1780567a1bc891d179",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.c",
+          "sha256": "95926c53f96be38e56479b5c90e151127c56ff7e6e72a4c88e382a4a012de339",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.h",
+          "sha256": "a421b1b2e869260d6774b34822aed21387cf488a399d33cf553e28305711f934",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1_lint.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1_lint.h",
+          "sha256": "d1862c07b50295037e1f0684dbb616d926b9ec66ed9ab4e0c292feea9eaf9471",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/iso3166.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso3166.h",
+          "sha256": "88833b019eb95f97f9fa84d322d4bd585d314bd76a76777b9173df8d7a7d6ac0",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/iso4217.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso4217.h",
+          "sha256": "f5e607b3ddb4134cebe75ad42be5b0b8d3cc93719684bfd9f47dd6604ffdbcd2",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/ksx1001.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/ksx1001.h",
+          "sha256": "34bc080bfd1d7741e914ab295ff5fc90087f6e27b871151e3b4a3cf8e53c22d7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/large.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.c",
+          "sha256": "eb2e4eececcb765dd6b3a4b58eefab05650842daea16cc1c074baf9f6f042573",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/large.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.h",
+          "sha256": "d35b8687a52323e27f6cad6e1eb38cdfc1a788b613357f29cf818ae55c036ad4",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/library.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/library.c",
+          "sha256": "9966a1fe50bc7d8684597da36e15f2fe7e3413905190ef886f8c38787672544f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/maxicode.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.c",
+          "sha256": "960f76965fa079c2bbde32bcf794c5998a14ff4ad12d2478da4ad12f2034ae21",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/maxicode.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.h",
+          "sha256": "fe095a15eb914a4c90ad883e3d0c11e0df71ffed59f58b0508d727f1b86c0525",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/medical.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/medical.c",
+          "sha256": "fc0795cfdae96ea56c745adf89909cc2efbf9648b58ffda8c261fa04145747e3",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/output.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.c",
+          "sha256": "ee920a33a856e49143dc0c14ec899012027cdd0b6fc483a8e68f732e6b247b02",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/output.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.h",
+          "sha256": "204f4d0d7cdc1253485f84f2aad4bd6cd274f7d38097715d7d233747571bd6da",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.c",
+          "sha256": "35639f227413d801e9e90446114a77829c0c73f014d9893ec8759bf54b327763",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.h",
+          "sha256": "7b562aa37900aec735d0b27cea92d919b1390730be8a5761e19e25817e22bd8e",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417_tabs.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417_tabs.h",
+          "sha256": "c24284a3ba7855eb08c3f24eddb164520539cc3dd0ff54851ae41951a9545c7d",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/qr.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.c",
+          "sha256": "b0817fa0e0a43aec091db403c41b578bd4d4c7d6d2dc7eaef34de3fbe3459fd9",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/qr.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.h",
+          "sha256": "69059ec0526755684264000dfae21fe1876148024dfdc4c9a689596728089652",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/raster.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster.c",
+          "sha256": "8657484517f0de8243643d4ca573a274a66c454ad4576c2389705846cada0870",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/raster_font.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster_font.h",
+          "sha256": "7a10b5d26ac5c97a4a493b2eab0d43e04dcec1ccf04da31113d1f26191333781",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.c",
+          "sha256": "566a3c68e5de7b82282cdcbe03dea31b76768d14e71d079747f9c27cac8b5039",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.h",
+          "sha256": "dfb5d6b4663ffca831d8db8ada9d7eac21f836bd4865a939ed4d57a267a647e7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol_logs.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol_logs.h",
+          "sha256": "2bd2e6fddb8f5007608f2fdd6f1b13fb16868813433504582b5042e0f6e2a788",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/rss.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.c",
+          "sha256": "00d4dd78711aac8d703aa8fc4c33052573394228006ee71832c7746eba1de212",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/rss.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.h",
+          "sha256": "6c5541390dbe35f237ffd4c57648adcf42c57bb59bd699c4dc361fc3a6440a5f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/sjis.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/sjis.h",
+          "sha256": "3f9e49c623c0d2750e98119f94c855631a2d08cb92e2dbe87859417c21f569e9",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/svg.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/svg.c",
+          "sha256": "2cbc834d7e4b83d3be90599fef66d126126ffa6289e601e75efc86e48f4ff40f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/telepen.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/telepen.c",
+          "sha256": "fb7d386ad12a42ed9aa2f86483c212ed538dca4b89285b4729ebcca5e1cb0301",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/upcean.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/upcean.c",
+          "sha256": "ad9cbbdefa8125443afe7bab6299346b437c4318eb865195fbc7b0778ec73afb",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/vector.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/vector.c",
+          "sha256": "9be078bb3a9d904d45b00bfe6a1dabef0a9bda4f63df83d269fcde3cf1004e50",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zfiletypes.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zfiletypes.h",
+          "sha256": "b9e40a51b9a7a503ac56a8cfd7747cf2a870d2a16ccaebea7169dcbb2801f04a",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zint.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zint.h",
+          "sha256": "678853fd1eb3d0c5109095347a227b5f9b3622f3bcfc3b054d59e5b3aab8997b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zintconfig.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zintconfig.h",
+          "sha256": "be0032b93298a349ae95f8af488129ff160567edd19ea430ac224485d9db9bfd",
+          "outsideEnvironment": true
+        },
+        "native/libzint/LICENSE": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/LICENSE",
+          "sha256": "d69af7f2442fcde1c3372cbbb43907fa1f4b3a91ef3899be69dd3a726dc255a4",
+          "outsideEnvironment": true
+        }
+      }
+    }
+  ]
+}

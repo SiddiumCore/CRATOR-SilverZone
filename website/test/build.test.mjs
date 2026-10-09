@@ -5,6 +5,18 @@ import {readFile, writeFile, mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const website = fileURLToPath(new URL('../',import.meta.url));
+test('open-source page lists every committed component and exact full texts', async () => {
+  const index = JSON.parse(await readFile(new URL('../../legal/third_party/index.json', import.meta.url), 'utf8'));
+  const html = await readFile(new URL('../dist/open-source/index.html', import.meta.url), 'utf8');
+  const home = await readFile(new URL('../dist/index.html', import.meta.url), 'utf8');
+  assert.match(home, /href="\/open-source\/"/);
+  for (const component of index.components) {
+    assert.ok(html.includes(`id="${component.id}"`));
+  }
+  const qrcode = await readFile(new URL('../../legal/third_party/qrcode-generator-1.4.4/upstream/LICENSE', import.meta.url), 'utf8');
+  const escaped = qrcode.replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+  assert.ok(html.includes(escaped));
+});
 test('production rejects unfilled placeholders before deleting a successful preview', async()=>{
   const before = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
   const result = spawnSync(process.execPath,['build.mjs','--production'],{cwd:website,encoding:'utf8'});

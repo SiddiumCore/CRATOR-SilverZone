@@ -25,6 +25,8 @@ from licensing.tools.sign_release import make_release, sign_manifest
 from src.licensing.envelope import b64url
 from src.licensing.integrity import INTEGRITY_PATH, hash_file, payload_files, verify_payload
 from tools.write_build_info import main as write_build_info
+from tools.notices.build_notices import Mapper, Payload, check_complete, readable_bundle, write_json
+from tools.notices.gates import check_compiled, check_fonts
 
 TEST_FEED = "http://127.0.0.1:18790/releases"
 DEPENDENCY_WALKER_SHA256 = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
@@ -111,6 +113,9 @@ def stage(source, assets):
     ):
         shutil.copytree(origin, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "gemini_config.json"))
     shutil.copyfile(ROOT / "licensing/schema/telemetry.v1.json", assets / "telemetry.v1.json")
+    (assets / "legal/THIRD_PARTY_NOTICES.txt").write_text(
+        readable_bundle(ROOT / "legal/third_party"), encoding="utf-8", newline="\n",
+    )
     (source / "web/public").mkdir(parents=True)
     shutil.copyfile(ROOT / "web/public/icon.ico", source / "web/public/icon.ico")
 
@@ -125,6 +130,7 @@ def nuitka_arguments(source, assets, output, report, version, build):
         f"--file-version={version}.0", f"--product-version={version}.0",
         f"--file-description=CRATOR {version} {build}", "--python-flag=isolated", "--python-flag=safe_path",
         "--noinclude-dlls=*opencv_videoio_ffmpeg*.dll", f"--nofollow-import-to={EXCLUDED}",
+        "--noinclude-data-files=reportlab/fonts/*",
         f"--windows-icon-from-ico={source / 'web/public/icon.ico'}",
     ]
     args += [f"--include-package={package}" for package in PACKAGES]
@@ -155,6 +161,23 @@ def check_payload(payload):
     models = list((payload / "CRATOR_Files/src/generic/models").rglob("*.onnx.enc"))
     if len(models) != 6 or not (payload / "ffi-8.dll").is_file():
         raise ValueError("Six encrypted models and conda's ffi-8.dll are required")
+
+
+def check_distribution_notices(payload, report, evidence):
+    """Offline gates run before signing; refreshing committed notices is a separate action."""
+    inventory = Payload(payload)
+    try:
+        compiled = check_compiled(report, inventory.original)
+        mapper = Mapper(Path(sys.prefix), report).map(inventory)
+        write_json(evidence / "notice-mapping.json", {
+            "components": mapper.index(), "unmapped": mapper.unmapped, "compiled": compiled,
+        })
+        check_fonts(inventory.original, mapper.fonts)
+        check_complete(mapper, ROOT / "legal/third_party")
+        # Check the delivered copy as well as the reviewed source copy.
+        check_complete(mapper, payload / "CRATOR_Files/legal/third_party")
+    finally:
+        inventory.close()
 
 
 def check_dependency_cache(work):
@@ -304,6 +327,7 @@ def build(options):
             json_file(package / "update-manifest.json", manifest)
             json_file(payload / "update-manifest.json", manifest)
             check_payload(payload)
+            check_distribution_notices(payload, evidence / "compilation-report.xml", evidence)
             kid = "test-rel-a" if options.mode == "test" else options.release_kid
             inventory = build_integrity(payload, version, build_id, kid)
             if options.mode == "test":

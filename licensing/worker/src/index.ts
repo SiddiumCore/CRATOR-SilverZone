@@ -12,7 +12,14 @@ function requireJsonContentType(request: Request): void {
   if (type !== "application/json") throw new ApiError("bad_request", 400, { field: "contentType" });
 }
 
+function requireSecrets(env: Env): void {
+  if (!env.SIGNING_KEYS?.trim() || !env.KEY_PEPPER?.trim() || !env.KEY_ENC_KEY?.trim()) {
+    throw new ApiError("unavailable", 503);
+  }
+}
+
 async function route(request: Request, env: Env): Promise<Response> {
+  requireSecrets(env);
   const url = new URL(request.url);
   const path = url.pathname;
   const websiteRoute = path === "/v1/offline/activate" || path === "/v1/demo-request";

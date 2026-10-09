@@ -1,0 +1,653 @@
+{
+  "upstream": {
+    "libsqlite-3.53.4": [
+      {
+        "file": "upstream/LICENSE.md",
+        "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.53.4/LICENSE.md",
+        "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7"
+      }
+    ],
+    "zxing-cpp-3.1.1": [
+      {
+        "file": "upstream/LICENSE",
+        "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/LICENSE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      },
+      {
+        "file": "native/libzueci/zueci.c",
+        "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/libzueci/zueci.c",
+        "sha256": "55871f5d8f1fedf2422912515f01223b404833bcd9c7cbaedfd890fc05aedd12"
+      },
+      {
+        "file": "native/librscpp/field.h",
+        "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/librscpp/field.h",
+        "sha256": "c54b47efb4b1a1d382489aa671db51187dc2af6d1d59d79fa49152a1e02988f7"
+      },
+      {
+        "file": "native/libzint/backend/2of5inter.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter.c",
+        "sha256": "c429a08a59dc9adf806421ed9db3f30c697ddb6edd4fbf74af89f8016bd2aae6"
+      },
+      {
+        "file": "native/libzint/backend/2of5inter_based.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter_based.c",
+        "sha256": "d84e5f8d449cc3ae4b434315182360528b8c78a226541bde3e873ab64366d882"
+      },
+      {
+        "file": "native/libzint/backend/aztec.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.c",
+        "sha256": "f3434dc6ae0865b7b034055cd2e054d10171bb79f2e8f1f5c702de55019fb206"
+      },
+      {
+        "file": "native/libzint/backend/aztec.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.h",
+        "sha256": "ae9b0393b26e502c6ffd11ecb94d1c7a37de5081afa3ff175e65df6982d24e41"
+      },
+      {
+        "file": "native/libzint/backend/big5.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/big5.h",
+        "sha256": "f1cd792bf0affce20357a71daa086c791eee63bc2d7ebd684d6ef80c1f76011b"
+      },
+      {
+        "file": "native/libzint/backend/codabar.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/codabar.c",
+        "sha256": "1545bee5c3a2488a64a04c0f248ad5a9bfbc8e48e2e46b9cac5e4e2d19707232"
+      },
+      {
+        "file": "native/libzint/backend/code.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code.c",
+        "sha256": "4322c4421a4af7a355a64dc34a2128c22eac1c52671784e21411872ac652d89c"
+      },
+      {
+        "file": "native/libzint/backend/code128.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.c",
+        "sha256": "1683fe0487024724c38eb7112a50e97be46370f309d7f1df6259e27f28b916de"
+      },
+      {
+        "file": "native/libzint/backend/code128.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.h",
+        "sha256": "8dfc7bf8dc2e4131ef0581b4c32bea7293d42629d567b33c33a91ace86a9250c"
+      },
+      {
+        "file": "native/libzint/backend/common.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.c",
+        "sha256": "55b79e450cbfc660bdfe8951d6c1f7e5cddae1b2f5c60f22465838392642406f"
+      },
+      {
+        "file": "native/libzint/backend/common.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.h",
+        "sha256": "1dbdcd3c93b5fda3af58a80cc83fcb27c6b0e278ed8735dd49a92b504a10d4a5"
+      },
+      {
+        "file": "native/libzint/backend/dmatrix.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.c",
+        "sha256": "7f57943e1aea4a6ba320250d33290d3d86781e8927ce7d8a1479fc1d1ebce9de"
+      },
+      {
+        "file": "native/libzint/backend/dmatrix.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.h",
+        "sha256": "67749833ef4d0fad3c701dd3092eb3181a4244f8e5a410dca9dda16b40616ee3"
+      },
+      {
+        "file": "native/libzint/backend/dxfilmedge.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dxfilmedge.c",
+        "sha256": "3c8e8b48efca78b14fe3b905a8c4b21e9ba4d2417cdb7f0cd25a9dd8d4aa3fbe"
+      },
+      {
+        "file": "native/libzint/backend/eci.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.c",
+        "sha256": "f3bb4ec5de53be82b0a576300bc5c1829486fe428148738721a59e7040b7a471"
+      },
+      {
+        "file": "native/libzint/backend/eci.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.h",
+        "sha256": "69ce023c72b17d4dbae1a695066d3942c312581b1d8ab85af1fbe78d3d4c91bb"
+      },
+      {
+        "file": "native/libzint/backend/eci_sb.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci_sb.h",
+        "sha256": "07c25ab1b5b55b4e35c839af4941258d2b79717d87d424dc4b073504f0d5d25a"
+      },
+      {
+        "file": "native/libzint/backend/filemem.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.c",
+        "sha256": "a24f1b1f212811aa4560e2dd11204cbdf0b7dd69da40730e7d055bfd6ed2c28b"
+      },
+      {
+        "file": "native/libzint/backend/filemem.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.h",
+        "sha256": "54a4ac3bd706c719b70949c177047a60c812d0a3e1baec23944a7d7792cc167c"
+      },
+      {
+        "file": "native/libzint/backend/fonts/normal_woff2.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/normal_woff2.h",
+        "sha256": "2d7e60eed320b70700d8bd569822468bbc1f0503c410ee5d96419a43a4845c71"
+      },
+      {
+        "file": "native/libzint/backend/fonts/upcean_woff2.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/upcean_woff2.h",
+        "sha256": "9dc1d0ed5975c7061da1d903b42869f9520c4075a22e3bfe46b69ac977673a8e"
+      },
+      {
+        "file": "native/libzint/backend/gb18030.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb18030.h",
+        "sha256": "fa1b12f3c4571e846a18f94c0d6c9ec601476f08f9614ced9330eadae9dbc6a5"
+      },
+      {
+        "file": "native/libzint/backend/gb2312.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb2312.h",
+        "sha256": "3ba71b32da3ba18a1aaa570ba0dd95518eb681bd70ba3021aa3726f35b313a95"
+      },
+      {
+        "file": "native/libzint/backend/gbk.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gbk.h",
+        "sha256": "58d8dca104ca50c30cf93db70f8c6282f5ab5c68a289ab67c7d98c9b8b393e98"
+      },
+      {
+        "file": "native/libzint/backend/general_field.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.c",
+        "sha256": "b2d13b589d41fa57b425d155e59e7e746cf2f1e7de3f83e7e0b3fe0f6c3f252d"
+      },
+      {
+        "file": "native/libzint/backend/general_field.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.h",
+        "sha256": "f0299fe66d4d1ca082ff006c1c4fc737e1b1a52516e52d1780567a1bc891d179"
+      },
+      {
+        "file": "native/libzint/backend/gs1.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.c",
+        "sha256": "95926c53f96be38e56479b5c90e151127c56ff7e6e72a4c88e382a4a012de339"
+      },
+      {
+        "file": "native/libzint/backend/gs1.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.h",
+        "sha256": "a421b1b2e869260d6774b34822aed21387cf488a399d33cf553e28305711f934"
+      },
+      {
+        "file": "native/libzint/backend/gs1_lint.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1_lint.h",
+        "sha256": "d1862c07b50295037e1f0684dbb616d926b9ec66ed9ab4e0c292feea9eaf9471"
+      },
+      {
+        "file": "native/libzint/backend/iso3166.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso3166.h",
+        "sha256": "88833b019eb95f97f9fa84d322d4bd585d314bd76a76777b9173df8d7a7d6ac0"
+      },
+      {
+        "file": "native/libzint/backend/iso4217.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso4217.h",
+        "sha256": "f5e607b3ddb4134cebe75ad42be5b0b8d3cc93719684bfd9f47dd6604ffdbcd2"
+      },
+      {
+        "file": "native/libzint/backend/ksx1001.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/ksx1001.h",
+        "sha256": "34bc080bfd1d7741e914ab295ff5fc90087f6e27b871151e3b4a3cf8e53c22d7"
+      },
+      {
+        "file": "native/libzint/backend/large.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.c",
+        "sha256": "eb2e4eececcb765dd6b3a4b58eefab05650842daea16cc1c074baf9f6f042573"
+      },
+      {
+        "file": "native/libzint/backend/large.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.h",
+        "sha256": "d35b8687a52323e27f6cad6e1eb38cdfc1a788b613357f29cf818ae55c036ad4"
+      },
+      {
+        "file": "native/libzint/backend/library.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/library.c",
+        "sha256": "9966a1fe50bc7d8684597da36e15f2fe7e3413905190ef886f8c38787672544f"
+      },
+      {
+        "file": "native/libzint/backend/maxicode.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.c",
+        "sha256": "960f76965fa079c2bbde32bcf794c5998a14ff4ad12d2478da4ad12f2034ae21"
+      },
+      {
+        "file": "native/libzint/backend/maxicode.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.h",
+        "sha256": "fe095a15eb914a4c90ad883e3d0c11e0df71ffed59f58b0508d727f1b86c0525"
+      },
+      {
+        "file": "native/libzint/backend/medical.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/medical.c",
+        "sha256": "fc0795cfdae96ea56c745adf89909cc2efbf9648b58ffda8c261fa04145747e3"
+      },
+      {
+        "file": "native/libzint/backend/output.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.c",
+        "sha256": "ee920a33a856e49143dc0c14ec899012027cdd0b6fc483a8e68f732e6b247b02"
+      },
+      {
+        "file": "native/libzint/backend/output.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.h",
+        "sha256": "204f4d0d7cdc1253485f84f2aad4bd6cd274f7d38097715d7d233747571bd6da"
+      },
+      {
+        "file": "native/libzint/backend/pdf417.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.c",
+        "sha256": "35639f227413d801e9e90446114a77829c0c73f014d9893ec8759bf54b327763"
+      },
+      {
+        "file": "native/libzint/backend/pdf417.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.h",
+        "sha256": "7b562aa37900aec735d0b27cea92d919b1390730be8a5761e19e25817e22bd8e"
+      },
+      {
+        "file": "native/libzint/backend/pdf417_tabs.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417_tabs.h",
+        "sha256": "c24284a3ba7855eb08c3f24eddb164520539cc3dd0ff54851ae41951a9545c7d"
+      },
+      {
+        "file": "native/libzint/backend/qr.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.c",
+        "sha256": "b0817fa0e0a43aec091db403c41b578bd4d4c7d6d2dc7eaef34de3fbe3459fd9"
+      },
+      {
+        "file": "native/libzint/backend/qr.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.h",
+        "sha256": "69059ec0526755684264000dfae21fe1876148024dfdc4c9a689596728089652"
+      },
+      {
+        "file": "native/libzint/backend/raster.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster.c",
+        "sha256": "8657484517f0de8243643d4ca573a274a66c454ad4576c2389705846cada0870"
+      },
+      {
+        "file": "native/libzint/backend/raster_font.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster_font.h",
+        "sha256": "7a10b5d26ac5c97a4a493b2eab0d43e04dcec1ccf04da31113d1f26191333781"
+      },
+      {
+        "file": "native/libzint/backend/reedsol.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.c",
+        "sha256": "566a3c68e5de7b82282cdcbe03dea31b76768d14e71d079747f9c27cac8b5039"
+      },
+      {
+        "file": "native/libzint/backend/reedsol.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.h",
+        "sha256": "dfb5d6b4663ffca831d8db8ada9d7eac21f836bd4865a939ed4d57a267a647e7"
+      },
+      {
+        "file": "native/libzint/backend/reedsol_logs.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol_logs.h",
+        "sha256": "2bd2e6fddb8f5007608f2fdd6f1b13fb16868813433504582b5042e0f6e2a788"
+      },
+      {
+        "file": "native/libzint/backend/rss.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.c",
+        "sha256": "00d4dd78711aac8d703aa8fc4c33052573394228006ee71832c7746eba1de212"
+      },
+      {
+        "file": "native/libzint/backend/rss.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.h",
+        "sha256": "6c5541390dbe35f237ffd4c57648adcf42c57bb59bd699c4dc361fc3a6440a5f"
+      },
+      {
+        "file": "native/libzint/backend/sjis.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/sjis.h",
+        "sha256": "3f9e49c623c0d2750e98119f94c855631a2d08cb92e2dbe87859417c21f569e9"
+      },
+      {
+        "file": "native/libzint/backend/svg.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/svg.c",
+        "sha256": "2cbc834d7e4b83d3be90599fef66d126126ffa6289e601e75efc86e48f4ff40f"
+      },
+      {
+        "file": "native/libzint/backend/telepen.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/telepen.c",
+        "sha256": "fb7d386ad12a42ed9aa2f86483c212ed538dca4b89285b4729ebcca5e1cb0301"
+      },
+      {
+        "file": "native/libzint/backend/upcean.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/upcean.c",
+        "sha256": "ad9cbbdefa8125443afe7bab6299346b437c4318eb865195fbc7b0778ec73afb"
+      },
+      {
+        "file": "native/libzint/backend/vector.c",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/vector.c",
+        "sha256": "9be078bb3a9d904d45b00bfe6a1dabef0a9bda4f63df83d269fcde3cf1004e50"
+      },
+      {
+        "file": "native/libzint/backend/zfiletypes.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zfiletypes.h",
+        "sha256": "b9e40a51b9a7a503ac56a8cfd7747cf2a870d2a16ccaebea7169dcbb2801f04a"
+      },
+      {
+        "file": "native/libzint/backend/zint.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zint.h",
+        "sha256": "678853fd1eb3d0c5109095347a227b5f9b3622f3bcfc3b054d59e5b3aab8997b"
+      },
+      {
+        "file": "native/libzint/backend/zintconfig.h",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zintconfig.h",
+        "sha256": "be0032b93298a349ae95f8af488129ff160567edd19ea430ac224485d9db9bfd"
+      },
+      {
+        "file": "native/libzint/LICENSE",
+        "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/LICENSE",
+        "sha256": "d69af7f2442fcde1c3372cbbb43907fa1f4b3a91ef3899be69dd3a726dc255a4"
+      }
+    ],
+    "cryptography-50.0.2": [
+      {
+        "file": "native/openssl-4.0.3/LICENSE.txt",
+        "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt",
+        "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+      },
+      {
+        "file": "native/rust/asn1-0.24.1/LICENSE",
+        "url": "https://raw.githubusercontent.com/alex/rust-asn1/0.24.1/LICENSE",
+        "sha256": "c6deb2d156619439e147f8b62e1b3928598c8e3652ec8b56cc039490696b3985"
+      },
+      {
+        "file": "native/rust/base64-0.23.0/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "file": "native/rust/base64-0.23.0/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-MIT",
+        "sha256": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c"
+      },
+      {
+        "file": "native/rust/bitflags-2.13.1/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "file": "native/rust/bitflags-2.13.1/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-MIT",
+        "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+      },
+      {
+        "file": "native/rust/cfg-if-1.0.4/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "file": "native/rust/cfg-if-1.0.4/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-MIT",
+        "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      },
+      {
+        "file": "native/rust/foreign-types-0.3.2/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-APACHE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      },
+      {
+        "file": "native/rust/foreign-types-0.3.2/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-MIT",
+        "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734"
+      },
+      {
+        "file": "native/rust/itoa-1.0.18/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-APACHE",
+        "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+      },
+      {
+        "file": "native/rust/itoa-1.0.18/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "native/rust/libc-0.2.189/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-APACHE",
+        "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+      },
+      {
+        "file": "native/rust/libc-0.2.189/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-MIT",
+        "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+      },
+      {
+        "file": "native/rust/once_cell-1.21.4/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-APACHE",
+        "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+      },
+      {
+        "file": "native/rust/once_cell-1.21.4/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl-errors/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-APACHE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl-errors/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-MIT",
+        "sha256": "6b58c74f2a44423ff23050f886133a74238ec161398a3539394746e6c303adab"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl-macros/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-APACHE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl-macros/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-MIT",
+        "sha256": "ea5ab440900ab271811d5c2dc02a9de6e03a6956ac5727e85c11d76df5883d30"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl-sys/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-sys/LICENSE-MIT",
+        "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl/LICENSE",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE",
+        "sha256": "f3d4287b4a21c5176fea2f9bd4ae800696004e2fb8e05cbc818be513f188a941"
+      },
+      {
+        "file": "native/rust/openssl-0.10.81/openssl/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE-APACHE",
+        "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+      },
+      {
+        "file": "native/rust/pem-4.0.0/LICENSE.md",
+        "url": "https://raw.githubusercontent.com/jcreekmore/pem-rs/v4.0.0/LICENSE.md",
+        "sha256": "b7c76ff4466a3aeb6a7d903e81b651335e97d64ecb857e2ee9812a36c6fd1acf"
+      },
+      {
+        "file": "native/rust/portable-atomic-1.14.0/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-APACHE",
+        "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+      },
+      {
+        "file": "native/rust/portable-atomic-1.14.0/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-MIT",
+        "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      },
+      {
+        "file": "native/rust/pyo3-0.29.2/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-APACHE",
+        "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9"
+      },
+      {
+        "file": "native/rust/pyo3-0.29.2/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-MIT",
+        "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6"
+      },
+      {
+        "file": "native/rust/self_cell-1.3.0/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-APACHE",
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      },
+      {
+        "file": "native/rust/self_cell-1.3.0/LICENSE-GPLv2",
+        "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-GPLv2",
+        "sha256": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505"
+      },
+      {
+        "file": "native/rust/rust-stdlib/COPYRIGHT",
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/COPYRIGHT",
+        "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af"
+      },
+      {
+        "file": "native/rust/rust-stdlib/LICENSE-APACHE",
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-APACHE",
+        "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+      },
+      {
+        "file": "native/rust/rust-stdlib/LICENSE-MIT",
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-MIT",
+        "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1"
+      },
+      {
+        "file": "native/rust/rust-stdlib/license-metadata.json",
+        "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/license-metadata.json",
+        "sha256": "7bed295fb8d5ddc54ef9e7c795b18207d8da747513ae83fce9748e840200b40c"
+      },
+      {
+        "file": "native/rust/Cargo.lock",
+        "url": "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock",
+        "sha256": "98778208027ce05bfff0db88c290f28355eb20e685f0c728775359fb91a1a4c4"
+      },
+      {
+        "file": "native/OpenSSL-AUTHORS.md",
+        "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/AUTHORS.md",
+        "sha256": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e"
+      }
+    ],
+    "matplotlib-3.10.7": [
+      {
+        "file": "upstream/LICENSE_AMSFONTS",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_AMSFONTS",
+        "sha256": "155141d59877f338f6e1c0805de9b79964dce71fe5d2a56c44e38b2c0f7e35ee"
+      },
+      {
+        "file": "upstream/LICENSE_BAKOMA",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_BAKOMA",
+        "sha256": "93adb2b53c02b7ce06b26bff41358c21248f42fed287b633ec4c31038377cdbb"
+      },
+      {
+        "file": "upstream/LICENSE_CARLOGO",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_CARLOGO",
+        "sha256": "61902d5eef34dd24870b7287a96260d3328233b96f7202bf70ad6e2a0da2de3f"
+      },
+      {
+        "file": "upstream/LICENSE_COLORBREWER",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COLORBREWER",
+        "sha256": "01173653fe745ce2124ec156d78b460582d2a719d2d9212804267e95fd2c97e7"
+      },
+      {
+        "file": "upstream/LICENSE_COURIERTEN",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COURIERTEN",
+        "sha256": "ac81f717aaff9456b88010fc55382a8dff199e4c4bcc5d61e040c3f7063beb43"
+      },
+      {
+        "file": "upstream/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+        "sha256": "597756adcb51f243ef4fb386920377f61d012ace0904364e1a8ee9aaec6afc84"
+      },
+      {
+        "file": "upstream/LICENSE_QT4_EDITOR",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_QT4_EDITOR",
+        "sha256": "b2b50ca8b6172aca23095adf15db89d3727e9ef2d6ef0178e427234011bed3cd"
+      },
+      {
+        "file": "upstream/LICENSE_SOLARIZED",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_SOLARIZED",
+        "sha256": "12d5327fbc4df845a86883de99ed5fdf4198445d56dbacdf5fad8f0efdc97513"
+      },
+      {
+        "file": "upstream/LICENSE_STIX",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_STIX",
+        "sha256": "bab3d31dfef07f483624f2f65f2711e76065b8e7273278b1c071ede1041c9959"
+      },
+      {
+        "file": "upstream/LICENSE_YORICK",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_YORICK",
+        "sha256": "cab753d38c093651e8deb5abb684e3ed68020e0e418034f94d79e890dc7ae84d"
+      },
+      {
+        "file": "native/agg24/copying",
+        "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/extern/agg24-svn/src/copying",
+        "sha256": "8142eedcb45844b6d082766cb02caef344ae444b806607d50d0f2bb8b5e8719c"
+      },
+      {
+        "file": "native/qhull-8.0.2/COPYING.txt",
+        "url": "https://raw.githubusercontent.com/qhull/qhull/v8.0.2/COPYING.txt",
+        "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d"
+      },
+      {
+        "file": "native/freetype-2.6.1/LICENSE.TXT",
+        "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/LICENSE.TXT",
+        "sha256": "f6333b3a9106f10190e96d9f994f934deb7a5632851a1aaf846b94651a80f4da"
+      },
+      {
+        "file": "native/freetype-2.6.1/FTL.TXT",
+        "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/FTL.TXT",
+        "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8"
+      },
+      {
+        "file": "native/freetype-2.6.1/GPLv2.TXT",
+        "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/GPLv2.TXT",
+        "sha256": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18"
+      }
+    ],
+    "pp-ocrv6-small-rec-onnx-b8f84f0b80c529de40b4fbb3544b84fa7233a513": [
+      {
+        "file": "upstream/LICENSE",
+        "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.3.2/LICENSE",
+        "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e"
+      },
+      {
+        "file": "upstream/README.md",
+        "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/raw/b8f84f0b80c529de40b4fbb3544b84fa7233a513/README.md",
+        "sha256": "7d46dbd183ac09bd5a2e6b4577dcb29240751b1c00eb6813eca308d529f86806"
+      }
+    ],
+    "qrcode-generator-1.4.4": [
+      {
+        "file": "upstream/LICENSE",
+        "url": "https://raw.githubusercontent.com/kazuhikoarase/qrcode-generator/js1.4.4/LICENSE",
+        "sha256": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c"
+      }
+    ]
+  },
+  "legacy_ui": {
+    "0d55627ead99975e5e44ce288be86761199f726e38d41015197d594426f182db": {
+      "packages": {},
+      "evidence": "Existing 2.0.1 Guide chunk imports React from the main chunk; contains CRATOR guide content."
+    },
+    "5edc30013bc876e7e664c1b80a536af318e0da5367c6f6abfd93010eb54ac681": {
+      "packages": {
+        "node_modules/@fontsource-variable/geist": "5.3.0",
+        "node_modules/@fontsource-variable/geist-mono": "5.3.0"
+      },
+      "evidence": "CSS contains Geist and Geist Mono @font-face declarations; font bytes match locked npm files."
+    },
+    "f05782c2963f93b98adb6cf9decc0bc3d0d8507fa993b92672f53a13b16bb8a2": {
+      "packages": {
+        "node_modules/react": "18.3.1",
+        "node_modules/react-dom": "18.3.1",
+        "node_modules/scheduler": "0.23.2",
+        "node_modules/@phosphor-icons/react": "2.1.10",
+        "node_modules/qrcode-generator": "1.4.4",
+        "node_modules/vite": "5.4.21"
+      },
+      "evidence": "Read-only 2.0.1 main JS: React/react-dom/scheduler production headers and React 18.3.1, QR getModuleCount implementation, Phosphor SVG paths imported by CRATOR source. Exact hash pins this historical inventory; future builds use Rollup module provenance."
+    }
+  },
+  "licence_names": {
+    "annotated-types-0.7.0": "MIT",
+    "colorama-0.4.6": "BSD-3-Clause",
+    "contourpy-1.3.2": "BSD-3-Clause",
+    "cycler-0.12.1": "BSD-3-Clause",
+    "exceptiongroup-1.3.1": "MIT",
+    "kiwisolver-1.4.9": "BSD-3-Clause",
+    "matplotlib-3.10.7": "Matplotlib licence; bundled font and native licences",
+    "numpy-2.2.6": "BSD-3-Clause; bundled OpenBLAS/LAPACK and runtime licences",
+    "packaging-25.0": "Apache-2.0 OR BSD-2-Clause",
+    "pandas-2.3.3": "BSD-3-Clause",
+    "cryptography-50.0.2": "Apache-2.0 OR BSD-3-Clause; OpenSSL and Rust dependency licences",
+    "zxing-cpp-3.1.1": "Apache-2.0; bundled BSD-3-Clause, MIT and OCR-B unrestricted font grant",
+    "nuitka-4.2.2": "AGPL-3.0 with Nuitka Runtime Library Exception v1; NOTICE"
+  },
+  "homepages": {
+    "qrcode-generator-1.4.4": "https://github.com/kazuhikoarase/qrcode-generator"
+  }
+}

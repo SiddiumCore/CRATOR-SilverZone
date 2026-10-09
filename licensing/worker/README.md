@@ -183,15 +183,29 @@ seam for an offline fake JWKS service; production fetches the configured team-do
 
 ## Phase-8 deployment steps (do not run yet)
 
-1. Generate production Ed25519 signing keys and the two data-protection secrets offline; do not reuse
+1. **Before any Worker is published**, protect the entire admin host with Cloudflare Access,
+   require the owner's Google login, switch on Google-account 2-Step Verification, and prepare the
+   read-only Sheet service token. Verify the anonymous denial before uploading code or secrets.
+   [Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) /
+   [2-Step Verification](https://support.google.com/accounts/answer/185839).
+2. Generate production Ed25519 signing keys and the two data-protection secrets offline; do not reuse
    the test fixtures.
-2. Create the production D1 database with Wrangler, replace the placeholder `database_id`, and apply
+3. Create the production D1 database with Wrangler, replace the placeholder `database_id`, and apply
    all files in `migrations/` in order with `--env production`.
-3. Fill the real admin host, site origin, Access team domain/audience, admin emails, and export client
+4. Fill the real admin host, site origin, Access team domain/audience, admin emails, and export client
    ids in **[env.production.vars]** and the real D1 id in **[[env.production.d1_databases]]**.
    Production deployment uses this named environment; top-level placeholders are not its settings.
-4. Upload `SIGNING_KEYS`, `KEY_PEPPER`, and `KEY_ENC_KEY` with `wrangler secret put <NAME> --env production`.
-5. Configure Cloudflare Access for the admin host and its read-only service token.
+5. Upload **all three secrets in one step** with
+   `npx wrangler secret bulk <private-ignored-secrets-file.json> --env production`, containing only
+   `SIGNING_KEYS`, `KEY_PEPPER`, and `KEY_ENC_KEY`. Treat this as a publication step; keep the file
+   outside tracked source and remove it after successful upload. Do not upload secrets one by one.
+   `wrangler secret put` creates a version and **deploys immediately**.
+   `wrangler versions secret put` instead creates an undeployed version for a later explicit deployment;
+   it updates one named secret, so it is not the all-secrets setup command here.
+   [Cloudflare secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+   Both command forms were checked offline with pinned local Wrangler **4.138.0** `--help`
+   on 2026-10-09. The Worker refuses every licence/admin route before database/asset access
+   if any of these secrets is missing.
 6. Save **only secret names**, never their values, and run the offline check. From this directory:
 
    ```powershell
