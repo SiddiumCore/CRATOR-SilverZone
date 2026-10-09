@@ -1,12 +1,15 @@
 """Real MSVC bootstrap and tiny payload, with no application build or network."""
 
 import ctypes
+import functools
 import json
 import os
 import shutil
 import stat
 import subprocess
+import threading
 import time
+import weakref
 from pathlib import Path
 
 import pytest
@@ -20,6 +23,83 @@ PATH_ERROR_MESSAGE = (
     "CRATOR is installed in a folder with a very long path, so Windows cannot open all of its files. "
     "Please reinstall CRATOR and keep the folder the installer suggests."
 )
+
+
+class _StartupInfo(ctypes.Structure):
+    _fields_ = [
+        ("cb", ctypes.c_ulong), ("lpReserved", ctypes.c_wchar_p), ("lpDesktop", ctypes.c_wchar_p),
+        ("lpTitle", ctypes.c_wchar_p), ("dwX", ctypes.c_ulong), ("dwY", ctypes.c_ulong),
+        ("dwXSize", ctypes.c_ulong), ("dwYSize", ctypes.c_ulong), ("dwXCountChars", ctypes.c_ulong),
+        ("dwYCountChars", ctypes.c_ulong), ("dwFillAttribute", ctypes.c_ulong), ("dwFlags", ctypes.c_ulong),
+        ("wShowWindow", ctypes.c_ushort), ("cbReserved2", ctypes.c_ushort), ("lpReserved2", ctypes.c_void_p),
+        ("hStdInput", ctypes.c_void_p), ("hStdOutput", ctypes.c_void_p), ("hStdError", ctypes.c_void_p),
+    ]
+
+
+class _ProcessInformation(ctypes.Structure):
+    _fields_ = [("hProcess", ctypes.c_void_p), ("hThread", ctypes.c_void_p),
+                ("dwProcessId", ctypes.c_ulong), ("dwThreadId", ctypes.c_ulong)]
+
+
+@functools.lru_cache(maxsize=None)
+def hidden_desktop():
+    """A private desktop: the launcher's error dialogs never appear on the screen of the person at the PC."""
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.CreateDesktopW.restype = ctypes.c_void_p
+    user.CreateDesktopW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_void_p,
+                                    ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p]
+    name = f"crator-launcher-tests-{os.getpid()}"
+    handle = user.CreateDesktopW(name, None, None, 0, 0x10000000, None)  # GENERIC_ALL
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return name, handle  # Windows closes it when the test process exits.
+
+
+class HiddenProcess:
+    """The few Popen methods these tests use, for a process started on the private desktop."""
+
+    def __init__(self, handle, pid):
+        self.handle, self.pid = handle, pid
+        self._kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        self._kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        self._kernel.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+        self._kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+        self._kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        weakref.finalize(self, self._kernel.CloseHandle, handle)
+
+    def poll(self):
+        if self._kernel.WaitForSingleObject(self.handle, 0) != 0:  # WAIT_OBJECT_0: the process has exited.
+            return None
+        code = ctypes.c_ulong()
+        self._kernel.GetExitCodeProcess(self.handle, ctypes.byref(code))
+        return code.value
+
+    def wait(self, timeout):
+        if self._kernel.WaitForSingleObject(self.handle, int(timeout * 1000)) != 0:
+            raise subprocess.TimeoutExpired("CRATOR.exe", timeout)
+        return self.poll()
+
+    def kill(self):
+        self._kernel.TerminateProcess(self.handle, 1)
+
+
+def start_hidden(arguments, env, cwd=None):
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateProcessW.argtypes = [
+        ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int, ctypes.c_ulong,
+        ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(_StartupInfo), ctypes.POINTER(_ProcessInformation),
+    ]
+    kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+    startup = _StartupInfo(cb=ctypes.sizeof(_StartupInfo), lpDesktop=hidden_desktop()[0])
+    info = _ProcessInformation()
+    command = ctypes.create_unicode_buffer(subprocess.list2cmdline(arguments))  # Same quoting as Popen.
+    block = ctypes.create_unicode_buffer("".join(f"{key}={value}\0" for key, value in env.items()) + "\0")
+    flags = 0x08000000 | 0x00000400  # CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT
+    if not kernel.CreateProcessW(None, command, None, None, False, flags, ctypes.cast(block, ctypes.c_void_p),
+                                 None if cwd is None else str(cwd), ctypes.byref(startup), ctypes.byref(info)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    kernel.CloseHandle(info.hThread)
+    return HiddenProcess(info.hProcess, info.dwProcessId)
 
 
 @pytest.fixture(scope="session")
@@ -99,20 +179,34 @@ def dismiss_error(pid, expected_message=ERROR_MESSAGE):
     return messages
 
 
+def watch_dialogs(process, expected_message, messages, errors):
+    """Runs on the private desktop: Windows delivers window messages only within one desktop."""
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.SetThreadDesktop.argtypes = [ctypes.c_void_p]
+    if not user.SetThreadDesktop(hidden_desktop()[1]):
+        errors.append(ctypes.WinError(ctypes.get_last_error()))
+        return
+    while process.poll() is None:
+        messages.extend(dismiss_error(process.pid, expected_message))
+        time.sleep(0.02)
+
+
 def launch(root, tmp_path, arguments=(), expect_error=False, expected_message=ERROR_MESSAGE):
     record = tmp_path / "record_TEST.json"
     env = {**os.environ, "CRATOR_TEST_RECORD": str(record)}
-    process = subprocess.Popen([str(root / "CRATOR.exe"), *arguments], env=env, cwd=str(tmp_path),
-                               creationflags=subprocess.CREATE_NO_WINDOW)
-    messages = []
+    process = start_hidden([str(root / "CRATOR.exe"), *arguments], env, cwd=tmp_path)
+    messages, errors = [], []
+    watcher = threading.Thread(target=watch_dialogs, args=(process, expected_message, messages, errors), daemon=True)
+    if expect_error:
+        watcher.start()
     try:
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline and process.poll() is None:
-            if expect_error:
-                messages.extend(dismiss_error(process.pid, expected_message))
             time.sleep(0.02)
         assert process.wait(timeout=1) == (1 if expect_error else 0)
         if expect_error:
+            watcher.join(timeout=1)
+            assert not errors
             assert expected_message in messages and not record.exists()
             return None
         while not record.exists() and time.monotonic() < deadline:
@@ -231,9 +325,7 @@ def test_native_live_lock_waits_without_recovery(installation, tmp_path):
     journal(installation)
     record = tmp_path / "record_TEST.json"
     with installation_lock(installation):
-        process = subprocess.Popen([str(installation / "CRATOR.exe")],
-                                   env={**os.environ, "CRATOR_TEST_RECORD": str(record)},
-                                   creationflags=subprocess.CREATE_NO_WINDOW)
+        process = start_hidden([str(installation / "CRATOR.exe")], {**os.environ, "CRATOR_TEST_RECORD": str(record)})
         time.sleep(0.2)
         assert process.poll() is None and not record.exists()
         assert json.loads((installation / "update-state.json").read_bytes())["phase"] == "switched"
