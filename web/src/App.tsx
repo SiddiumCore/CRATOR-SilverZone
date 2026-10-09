@@ -30,8 +30,8 @@ import { ToolsPage } from "./pages/ToolsPage";
 import { ConfirmProvider, IconButton, ToastStack, useConfirm } from "./ui";
 import { TooltipLayer } from "./ui/TooltipLayer";
 
-const WINDOWS_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR.zip";
-const MAC_ZIP_URL = "https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR-macOS-arm64.zip";
+const WINDOWS_ZIP_URL = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download/CRATOR.zip";
+const MAC_ZIP_URL = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download/CRATOR-macOS-arm64.zip";
 const UI_BUILD_ID = "crator-generic-2026-10";
 
 // The guide (chapters, search, screenshots) is its own chunk: it loads the first time it opens.

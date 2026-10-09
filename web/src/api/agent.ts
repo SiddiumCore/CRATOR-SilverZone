@@ -299,7 +299,14 @@ export type UpdaterState =
 	| "installing"
 	| "updated"
 	| "failed"
-	| "rolled_back";
+	| "rolled_back"
+	| "renewal_required"
+	| "blocked"
+	| "verification_failed"
+	| "website_required"
+	| "managed"
+	| "stale"
+	| "no_asset";
 
 export type UpdaterStatus = {
 	appId: string;
@@ -311,6 +318,11 @@ export type UpdaterStatus = {
 	supported: boolean;
 	platform: string;
 	installMode: "automatic" | "assisted" | string;
+	notes?: string;
+	siteUrl?: string | null;
+	updatesDisabled?: boolean;
+	updatePolicyOn?: boolean;
+	disableUpdates?: boolean;
 	assetName?: string;
 	downloadUrl?: string;
 	releaseUrl?: string;
@@ -332,6 +344,15 @@ async function updaterRequest(path: string, method: "GET" | "POST"): Promise<Upd
 	return r.json();
 }
 export const getUpdaterStatus = () => updaterRequest("status", "GET");
+export async function saveUpdateSettings(disableUpdates: boolean): Promise<UpdaterStatus> {
+	const response = await fetch(`${BASE}/updater/settings`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ disableUpdates }),
+	});
+	if (!response.ok) throw await parseError(response, "Update setting could not be saved.");
+	return response.json();
+}
 export const checkForUpdates = () => updaterRequest("check", "POST");
 export async function installUpdate(): Promise<UpdaterStatus & { started: boolean; targetVersion: string; requiresManualInstall?: boolean }> {
 	const r = await fetch(`${BASE}/updater/install`, { method: "POST" });

@@ -189,7 +189,11 @@ Built-in templates are not in this folder; they are part of the application.
 ## Updates {#settings-updates}
 <!-- keywords: update, check for updates, version, upgrade, new version -->
 
-Updates are not on this screen: they are in the sidebar footer, under **Version**. **Check for updates** checks GitHub; **Update to v…** (Windows) installs a newer version and restarts CRATOR; **Download v…** (Mac) downloads it for you to install. CRATOR also checks once when the window opens. Your settings, templates, results and AI key file are kept. See [Updates](guide:getting-started-updates).
+Update checks are in the sidebar footer, under **Version**. **Check for updates** checks the signed
+release manifest; **Update to a newer version** (Windows) installs it and restarts CRATOR;
+**Download a newer version** (Mac) downloads it for you to install. CRATOR checks once when the window
+opens, unless [IT management](guide:settings-it-updates) turns checks off. Settings has that management
+switch. Your settings, templates, results and AI key are kept. See [Updates](guide:getting-started-updates).
 
 ## Where preferences are kept {#settings-storage}
 <!-- keywords: preferences stored, browser storage, lost settings, reset settings, another browser -->
@@ -215,3 +219,24 @@ Your choices on Settings and on the Process screen (theme, template, scans and r
 The **Licence** section shows activation, dates and PC allowance. Development
 builds show only **Development build**. For activation, moving a key, offline
 files and read-only mode, see [Activate CRATOR](guide:licence).
+
+## Updates managed by IT staff {#settings-it-updates}
+<!-- keywords: updates, lab, IT, registry, DisableUpdates, silent installer -->
+
+In **Settings > Updates**, tick **Let IT staff manage updates (turn off update checks)** for a school
+lab where IT installs new versions. CRATOR remembers this choice in this user's CRATOR data folder,
+across browsers and restarts. Untick it to allow checks again. When it is on, CRATOR makes no update
+checks or downloads, including when the app opens, and says **Updates are managed by your IT team.**
+
+IT staff can enforce the choice on Windows using a **DWORD** registry value:
+
+- `HKEY_LOCAL_MACHINE\Software\CRATOR\DisableUpdates` = `1` for the machine.
+- `HKEY_CURRENT_USER\Software\CRATOR\DisableUpdates` = `1` for the current Windows user.
+
+Either value being `1` disables updates, including values in the 32-bit registry view. The checkbox
+cannot turn a registry policy off. IT can remove the value or change it to `0`; the user's own
+setting still applies. Editing the machine policy requires an administrator.
+
+The **phase 6 installer** will support silent lab installation with `/VERYSILENT /ALLUSERS` and a
+per-machine install that enables lab mode. This installer is planned; it is not included in phase 5.
+Use complete, signed releases and retain a covered older version for licences without an updates renewal.

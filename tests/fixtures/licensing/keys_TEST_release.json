@@ -1,0 +1,10 @@
+{
+  "test-rel-a": {
+    "public_raw_b64": "wDrvSAgL32vb+ti90lU711uRkv0d/DZiTH/C+pK0THU=",
+    "private_pkcs8_b64": "MC4CAQAwBQYDK2VwBCIEIBY0JVkCpaiqs7nXZd3c03v5uw2PdEQGjYyFuJ7rRjEJ"
+  },
+  "test-rel-b": {
+    "public_raw_b64": "3d8Yafw6A8a9Wxl2ZMZvFyuvJQZjw0Mr/fLM/FZdZU8=",
+    "private_pkcs8_b64": "MC4CAQAwBQYDK2VwBCIEICiEncpqvt6iBQqDaknwcxHNUlWCdijaGCdIZk7xMn16"
+  }
+}

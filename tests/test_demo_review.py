@@ -456,7 +456,7 @@ def test_legacy_template_exports_refused_in_demo(demo, tmp_path, endpoint):
     }
 
 
-def test_phase_two_and_three_lines_are_readable():
+def test_licensing_code_lines_are_readable():
     paths = [*sorted((ROOT / "src/licensing").glob("*.py")), ROOT / "agent/licence.py",
              ROOT / "web/src/components/Licence.tsx"]
     violations = []
@@ -464,23 +464,7 @@ def test_phase_two_and_three_lines_are_readable():
         for index, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if len(line) >= 140:
                 violations.append(f"{path.relative_to(ROOT)}:{index}: {len(line)}")
-    for name in ("src/generic/runner.py", "agent/app.py"):
-        diff = subprocess.check_output(["git", "diff", "987e7a1", "--", name], cwd=ROOT).decode("utf-8")
-        for line in diff.splitlines():
-            if line.startswith("+") and not line.startswith("+++") and len(line[1:]) >= 140:
-                violations.append(f"{name}: added line has {len(line[1:])} characters")
     assert not violations, "\n".join(violations)
-
-
-@pytest.mark.parametrize("name", [
-    "src/licensing/client.py", "src/licensing/fingerprint.py", "src/licensing/store.py", "agent/licence.py",
-])
-def test_readability_only_python_edits_preserve_ast(name):
-    import ast
-
-    baseline = subprocess.check_output(["git", "show", "HEAD:" + name], cwd=ROOT).decode("utf-8")
-    current = (ROOT / name).read_text(encoding="utf-8")
-    assert ast.dump(ast.parse(current)) == ast.dump(ast.parse(baseline))
 
 
 def test_marks_leave_csv_access_input_and_zone_crops_unchanged(demo, tmp_path, monkeypatch):

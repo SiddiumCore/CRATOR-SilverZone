@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-09
 tags: [crator, runbook/updater]
 ---
 
@@ -11,7 +11,7 @@ tags: [crator, runbook/updater]
 ## Windows test
 
 - Use a disposable copy of the previous package, never the sole production installation.
-- Confirm check discovers the intended stable semantic version and exact `CRATOR.zip`.
+- Confirm check discovers the intended stable semantic version and signed `CRATOR-<version>-win-x64.zip`.
 - Verify visible download, validation, install/restart, and terminal status.
 - Confirm exact-version health, installed Gemini config preservation, backup creation, and port reuse.
 - Force a disposable health failure and prove the complete old managed set is restored/relaunched.
@@ -23,7 +23,7 @@ If rollback is reported, do not repeatedly press Update. Inspect updater status/
 
 - Use a genuinely newer disposable version/feed; a check where latest equals
   installed verifies discovery but cannot prove download/open/replacement.
-- Confirm release check selects `CRATOR-macOS-arm64.zip` and verifies declared metadata/download.
+- Confirm release check selects signed `CRATOR-<version>-mac-arm64.zip` and verifies declared metadata/download.
 - Confirm UI clearly says replacement is manual.
 - Quit the old app, replace the complete `CRATOR.app`, and start the new app.
 - Confirm exact version, Application Support resources, templates, outputs, and Keychain credentials remain available.
@@ -33,3 +33,126 @@ Automatic Mac update/rollback remains future work. The assisted path is not a
 public-release pass until a Developer-ID-signed/notarized replacement has been
 tested on a clean Mac and the production Keychain credential survives. See
 [[Knowledge/CRATOR/03_Architecture/Updater Architecture|Updater Architecture]].
+
+## Owner release steps (phase 5)
+
+1. In phase 8, create public **SiddiumCore/CRATOR-releases** as a releases-only repository.
+   Keep source and build work in the private repo. Enable GitHub release immutability before publishing.
+2. On the owner's offline machine, generate current and backup release keys into a folder **outside
+   every repository**. Never run this step with production keys in a development/test session:
+
+   ```powershell
+   python licensing/tools/release_keys.py `
+     --output E:\CRATOR-release-keys `
+     --current-kid rel-2026-a --backup-kid rel-2026-b
+   ```
+
+   Enter the passphrase twice. The tool writes encrypted Ed25519 PKCS8 PEM private keys using
+   `BestAvailableEncryption`, refuses the repository path and refuses overwriting keys. Store
+   passphrases and offline backups securely. Paste only the printed kids/public keys into
+   `src/licensing/keys.py`'s `RELEASE_PUBLIC_KEYS`. Ship both keys; keep the backup private key offline.
+3. Set build version, `RELEASE_DATE`, `ENTITLEMENT`, enforced licensing and production public keys.
+   Build/test the Windows package and, when available, the signed/notarized Mac package. ZIP names:
+   `CRATOR-<version>-win-x64.zip` and `CRATOR-<version>-mac-arm64.zip`. Finish the release gates first.
+4. Put release notes in a UTF-8 plain-text file. Compute/sign the manifest locally:
+
+   ```powershell
+   python licensing/tools/sign_release.py `
+     --key E:\CRATOR-release-keys\rel-2026-a.pem --kid rel-2026-a `
+     --version 1.3.0 --date 2026-10-09 --min-version 1.2.0 `
+     --entitlement free --notes release-notes.txt `
+     --win-x64 CRATOR-1.3.0-win-x64.zip --output release.json
+   ```
+
+   Add `--mac-arm64 CRATOR-1.3.0-mac-arm64.zip` when ready. Version defaults to `agent/version.py`;
+   minimum version defaults to that installed source version. Choose the date/entitlement deliberately;
+   paid coverage is through **23:59:59 UTC of that date**. The tool computes sizes/hashes, signs the
+   exact UTF-8 bytes using the encrypted key (passphrase via getpass), and verifies against keys.py.
+   TEST kids require `--allow-test-keys` plus source TEST-key loading; never use that option for a release.
+5. Phase 6 can sign an existing integrity list without reserializing it, using the same key and scheme:
+
+   ```powershell
+   python licensing/tools/sign_release.py --manifest CRATOR_Files/integrity.json --key E:\CRATOR-release-keys\rel-2026-a.pem
+   ```
+
+   The existing JSON must contain its `kid`; include the resulting `integrity.json.sig` in the build.
+6. Create a draft stable release tagged `v<version>` in **SiddiumCore/CRATOR-releases**. Upload
+   `release.json`, `release.json.sig`, and every versioned ZIP listed in the manifest. Also upload
+   **byte-identical copies** as `CRATOR.zip` (Windows) and `CRATOR-macOS-arm64.zip` (Mac).
+   Those aliases serve website/connection-help latest links; the updater uses the signed versioned names.
+   The signer prints these exact upload steps. Check that all assets exist before publishing as latest.
+7. Publish the complete immutable stable release. Never change any bytes under an existing version/tag.
+   Keep **every covered older version downloadable**: schools without renewal may need one.
+   Test an actual update and a forced rollback in a disposable install. Verify an uncovered paid
+   licence makes **no ZIP request**, a demo can download, and both lab-mode switches make no requests.
+8. To pause a release, use the licence server's release policy so signed renewed leases contain its
+   version in `blockedVersions`. Clients refuse it at check and again before download/install.
+   Offline clients learn a pause when their signed licence refreshes; this is not an immediate revocation.
+   Publish corrected bytes under a **new version**, never rewrite the paused release.
+
+## Implemented release schema and trust limits
+
+Exact fields (missing/extra/duplicate fields are refused):
+
+```json
+{
+  "v": 1,
+  "kid": "rel-2026-a",
+  "version": "1.3.0",
+  "date": "2026-10-09",
+  "minVersion": "1.2.0",
+  "channel": "stable",
+  "entitlement": "free",
+  "notes": "Plain-text release notes",
+  "assets": [
+    {
+      "platform": "win-x64",
+      "name": "CRATOR-1.3.0-win-x64.zip",
+      "size": 123456,
+      "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  ]
+}
+```
+
+Manifest: at most 64 KiB; signature file: at most 128 bytes (unpadded base64url Ed25519 signature,
+optional surrounding whitespace/newline). `v` is integer 1, never boolean; `kid` is 1?64 ASCII
+letters/digits/underscores/hyphens. Versions are strict X.Y.Z without prefixes/leading zeroes,
+at most 32 characters, and minVersion cannot exceed version. Date is a real YYYY-MM-DD.
+Channel is exactly stable; entitlement is exactly free or paid. Notes are a string of at most
+16,384 characters, rendered as escaped plain text. Assets contain exactly platform/name/size/sha256:
+one or two unique platforms (win-x64/mac-arm64); name must be the versioned name above; size is
+an integer from 1 to 2 GiB; SHA-256 is exactly 64 lower-case hexadecimal characters.
+
+The detached signature authenticates **exact bytes**, not canonical/reformatted JSON. Do not edit
+notes or whitespace after signing. Metadata/asset redirects are checked **before** the destination
+is contacted; only HTTPS github.com, objects.githubusercontent.com and
+release-assets.githubusercontent.com are allowed. Source-only CRATOR_RELEASES_BASE permits a
+local test feed; frozen builds ignore it and CRATOR_RELEASE_TEST_KEYS. `updates/newest.json` and
+`updates/settings.json` live in the user-data folder. Corrupt newest metadata fails closed.
+There is no wall-clock expiry in v1; replay protection rejects releases older than the newest seen.
+
+## Plain update messages
+
+- Available: "CRATOR {version} is ready to install."
+- Uncovered: "CRATOR {version} is available with an updates renewal. Your licence includes updates released until {date}."
+- Blocked: "This version is paused by CRATOR."
+- Failed verification: "The update could not be verified, so it was not installed."
+- Minimum version: "Download the new version from the website."
+- Managed: "Updates are managed by your IT team."
+- Older metadata: "This update is older than one CRATOR has already checked. Try again later."
+- Missing platform: "This update is not available for this computer."
+- Uncovered installed build: "This version of CRATOR needs an updates renewal. Your licence covers versions
+  released until {date}. Install a covered version or renew your updates."
+
+Dates are UTC YYYY-MM-DD; a licence without updatesUntil shows "no paid releases".
+Renewal/minimum-version messages link to SITE_BASE when configured; otherwise there is no link.
+Settings adds "Updates" and "Let IT staff manage updates (turn off update checks)". Release notes
+are opened with "Release notes" in "CRATOR updates"; links say "Visit the website". Saving errors
+say "Update setting could not be saved"; invalid requests say "Choose whether IT staff manage updates."
+If the agent returns no error detail, saving uses "Update setting could not be saved."; the fallback detail is "Try again."
+During an update, changing the setting says "Wait for the current update to finish before changing this setting."
+The check progress says "Checking for updates"; download verification says
+"Checking the download and its contents before installation."
+If work starts during staging, installation stops with
+"Finish or stop all work before installing an update".

@@ -14,6 +14,10 @@ MESSAGES = {
     ),
     "demo_batch_invalid": "This batch was not read by CRATOR on this PC, so the demo cannot evaluate it.",
     "demo_not_enough": "Choose a smaller folder for the scans left in your demo.",
+    "update_not_covered": (
+        "This version of CRATOR needs an updates renewal. Your licence covers versions released "
+        "until {date}. Install a covered version or renew your updates."
+    ),
     "unlicensed": "Enter your licence or demo key to start scanning.",
     "checking": "CRATOR is checking your licence. Try again in a moment.",
     "expired": "Connect to the internet and refresh your licence, or load a new licence file.",
@@ -45,5 +49,14 @@ MESSAGES = {
 }
 
 
-def message(code: str) -> str:
-    return MESSAGES.get(code, MESSAGES["server_error"])
+def message(code: str, updates_until: int | None = None) -> str:
+    text = MESSAGES.get(code, MESSAGES["server_error"])
+    if code == "update_not_covered":
+        from .update_entitlement import covered_until_text
+
+        date = covered_until_text(updates_until)
+        if date is None:
+            return ("This version of CRATOR needs an updates plan. Your licence does not include paid updates. "
+                    "Install a covered version or contact CRATOR.")
+        return text.format(date=date)
+    return text

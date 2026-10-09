@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -10,7 +11,6 @@ import shutil
 import stat
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import urllib.error
@@ -24,14 +24,19 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
 from .version import APP_ID, APP_VERSION
+from .update_policy import LAB_MESSAGE, UpdatePolicy
+from src.licensing.config import site_base
+from src.licensing.releases import (
+    MAX_MANIFEST_BYTES, MAX_SIGNATURE_BYTES, ReleaseVerificationError, verify_release,
+)
+from src.licensing.update_entitlement import covered_until_text, paid_release_covered
+from src.licensing.store import atomic_json, read_json
 
 
-REPOSITORY = "SiddiumCore/OMR"
+RELEASES_BASE = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download"
 ASSET_NAME = "CRATOR.zip"
 MAC_ASSET_NAME = "CRATOR-macOS-arm64.zip"
-LATEST_RELEASE_API = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
 ALLOWED_HOSTS = {
-    "api.github.com",
     "github.com",
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
@@ -76,9 +81,9 @@ def _write_update_status_best_effort(path: Path, payload: dict[str, Any]) -> Non
 
 
 def _default_update_root() -> Path:
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "CRATOR" / "updates"
-    return Path(os.environ.get("LOCALAPPDATA", tempfile.gettempdir())) / "CRATOR" / "updates"
+    from src.generic.library import user_data_dir
+
+    return user_data_dir() / "updates"
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,11 @@ class ReleaseInfo:
     asset_size: int
     sha256: str
     html_url: str
+    date: str = "1970-01-01"
+    min_version: str = "0.0.0"
+    entitlement: str = "free"
+    notes: str = ""
+    asset_name: str = ""
 
 
 def parse_version(value: str) -> tuple[int, int, int]:
@@ -102,52 +112,82 @@ def canonical_version(value: str) -> str:
     return ".".join(str(part) for part in parse_version(value))
 
 
+VERIFICATION_MESSAGE = "The update could not be verified, so it was not installed."
+
+
+class UpdateVerificationError(UpdateError):
+    pass
+
+
+class UpdateRejected(UpdateError):
+    def __init__(self, state: str, message: str):
+        self.state = state
+        super().__init__(message)
+
+
+def releases_base() -> str:
+    if not getattr(sys, "frozen", False):
+        return os.environ.get("CRATOR_RELEASES_BASE", RELEASES_BASE).rstrip("/")
+    return RELEASES_BASE
+
+
 def _checked_https_url(value: str) -> str:
     parsed = urllib.parse.urlparse(value)
-    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
-        raise UpdateError("Updater refused a non-GitHub or non-HTTPS URL")
+    if parsed.username or parsed.password or parsed.fragment:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE)
+    if not getattr(sys, "frozen", False) and os.environ.get("CRATOR_RELEASES_BASE"):
+        base = urllib.parse.urlparse(releases_base())
+        if parsed.scheme in ("http", "https") and (parsed.scheme, parsed.netloc) == (base.scheme, base.netloc):
+            return value
+    if parsed.scheme != "https" or parsed.port not in (None, 443) or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE)
     return value
 
 
-def _request_json(url: str, timeout: int = 20) -> dict[str, Any]:
-    request = urllib.request.Request(
-        _checked_https_url(url),
-        headers={"Accept": "application/vnd.github+json", "User-Agent": f"CRATOR/{APP_VERSION}"},
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            _checked_https_url(response.geturl())
-            payload = json.loads(response.read().decode("utf-8"))
-    except (OSError, urllib.error.URLError, json.JSONDecodeError) as exc:
-        raise UpdateError(f"Could not read the GitHub release feed: {exc}") from exc
-    if not isinstance(payload, dict):
-        raise UpdateError("GitHub release response was not an object")
-    return payload
+class _SafeReleaseRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        # Reject before contacting the destination, not after following it.
+        _checked_https_url(newurl)
+        return super().redirect_request(request, fp, code, msg, headers, newurl)
+
+
+def _open_release_url(request, timeout):
+    _checked_https_url(request.full_url)
+    return urllib.request.build_opener(_SafeReleaseRedirect()).open(request, timeout=timeout)
+
+
+def _request_bytes(url: str, limit: int) -> bytes:
+    request = urllib.request.Request(_checked_https_url(url), headers={"User-Agent": f"CRATOR/{APP_VERSION}"})
+    with _open_release_url(request, timeout=20) as response:
+        _checked_https_url(response.geturl())
+        data = response.read(limit + 1)
+    if not data or len(data) > limit:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE)
+    return data
 
 
 def discover_latest_release(asset_name: str = ASSET_NAME) -> ReleaseInfo:
-    payload = _request_json(LATEST_RELEASE_API)
-    if payload.get("draft") or payload.get("prerelease"):
-        raise UpdateError("GitHub's latest release is not a stable published release")
-    tag = str(payload.get("tag_name", ""))
-    version = canonical_version(tag)
-    matches = [asset for asset in payload.get("assets", []) if asset.get("name") == asset_name]
-    if len(matches) != 1:
-        raise UpdateError(f"Release must contain exactly one asset named {asset_name}")
-    asset = matches[0]
-    digest = str(asset.get("digest", ""))
-    if not re.fullmatch(r"sha256:[0-9a-fA-F]{64}", digest):
-        raise UpdateError(f"GitHub did not report a valid SHA-256 digest for {asset_name}")
-    size = int(asset.get("size", 0))
-    if size <= 0:
-        raise UpdateError("GitHub reported an invalid release asset size")
+    base = releases_base()
+    raw = _request_bytes(base + "/release.json", MAX_MANIFEST_BYTES)
+    signature = _request_bytes(base + "/release.json.sig", MAX_SIGNATURE_BYTES)
+    try:
+        payload = verify_release(raw, signature)
+    except ReleaseVerificationError as exc:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
+    platform = "mac-arm64" if asset_name == MAC_ASSET_NAME else "win-x64"
+    asset = next((item for item in payload["assets"] if item["platform"] == platform), None)
     return ReleaseInfo(
-        version=version,
-        tag=tag,
-        asset_url=_checked_https_url(str(asset.get("browser_download_url", ""))),
-        asset_size=size,
-        sha256=digest.split(":", 1)[1].lower(),
-        html_url=_checked_https_url(str(payload.get("html_url", ""))),
+        version=payload["version"],
+        tag="v" + payload["version"],
+        asset_url=_checked_https_url(base + "/" + asset["name"]) if asset else "",
+        asset_size=asset["size"] if asset else 0,
+        sha256=asset["sha256"] if asset else "",
+        html_url=base.removesuffix("/download"),
+        date=payload["date"],
+        min_version=payload["minVersion"],
+        entitlement=payload["entitlement"],
+        notes=payload["notes"],
+        asset_name=asset["name"] if asset else "",
     )
 
 
@@ -165,7 +205,7 @@ def download_verified(
     temporary = destination.with_suffix(".part")
     temporary.unlink(missing_ok=True)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+        with _open_release_url(request, timeout=60) as response, temporary.open("wb") as output:
             _checked_https_url(response.geturl())
             while True:
                 chunk = response.read(1024 * 1024)
@@ -175,14 +215,16 @@ def download_verified(
                 digest.update(chunk)
                 size += len(chunk)
                 if size > release.asset_size:
-                    raise UpdateError("Downloaded release is larger than GitHub declared")
+                    raise UpdateVerificationError(VERIFICATION_MESSAGE + " Downloaded release is larger than declared.")
                 if progress_callback is not None:
                     progress_callback(size, release.asset_size)
         if size != release.asset_size:
-            raise UpdateError("Downloaded release size does not match GitHub")
+            raise UpdateVerificationError(VERIFICATION_MESSAGE + " Downloaded release size does not match.")
         if digest.hexdigest().lower() != release.sha256:
-            raise UpdateError("Downloaded release SHA-256 does not match GitHub")
+            raise UpdateVerificationError(VERIFICATION_MESSAGE + " Downloaded release SHA-256 does not match.")
         os.replace(temporary, destination)
+    except http.client.IncompleteRead as exc:
+        raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -262,6 +304,8 @@ class UpdateManager:
         supported: bool = True,
         platform_name: str = "windows",
         install_mode: str = "automatic",
+        licence_status: Callable[[], dict] | None = None,
+        registry_reader: Callable[[], bool] | None = None,
     ) -> None:
         self._active_work = active_work
         self._packaged = bool(getattr(__import__("sys"), "frozen", False)) if packaged is None else packaged
@@ -270,6 +314,9 @@ class UpdateManager:
         self._install_mode = str(install_mode)
         self._asset_name = ASSET_NAME
         self._status_path = (status_path or (_default_update_root() / "status.json")).resolve()
+        self._licence_status = licence_status or self._local_licence_status
+        self._policy = UpdatePolicy(self._status_path.parent / "settings.json", registry_reader)
+        self._seen_path = self._status_path.parent / "newest.json"
         # Long downloads and frequent browser status reads intentionally use
         # different locks so progress polling stays responsive.
         self._operation_lock = threading.Lock()
@@ -299,9 +346,7 @@ class UpdateManager:
         snapshot = dict(self._status)
         if self._latest is not None:
             snapshot["latestVersion"] = self._latest.version
-            snapshot["updateAvailable"] = (
-                parse_version(self._latest.version) > parse_version(APP_VERSION)
-            )
+            snapshot["notes"] = self._latest.notes
         snapshot.update(
             {
                 "appId": APP_ID,
@@ -315,8 +360,16 @@ class UpdateManager:
             }
         )
         if self._latest is not None:
-            snapshot["downloadUrl"] = self._latest.asset_url
+            snapshot["assetName"] = self._latest.asset_name or self._asset_name
             snapshot["releaseUrl"] = self._latest.html_url
+            if snapshot.get("updateAvailable"):
+                snapshot["downloadUrl"] = self._latest.asset_url
+        snapshot["siteUrl"] = site_base()
+        policy = self._policy.status()
+        snapshot.update(policy)
+        if policy["updatesDisabled"]:
+            snapshot.update(state="managed", message=LAB_MESSAGE, updateAvailable=False)
+            snapshot.pop("downloadUrl", None)
         return snapshot
 
     def _set_status(self, state: str, **values: Any) -> dict[str, Any]:
@@ -338,66 +391,115 @@ class UpdateManager:
         with self._status_lock:
             return self._status_snapshot_locked()
 
+    @staticmethod
+    def _local_licence_status() -> dict:
+        from src.licensing.manager import LicenceManager
+
+        manager = LicenceManager()
+        manager.load_local()
+        return manager.status()
+
+    def save_settings(self, disabled: bool) -> dict:
+        if not self._operation_lock.acquire(blocking=False):
+            raise UpdateError("Wait for the current update to finish before changing this setting.")
+        try:
+            self._policy.save(disabled)
+            self._latest = None
+            return self._set_status("idle", message="Ready to check for updates", updateAvailable=False)
+        except ValueError as exc:
+            raise UpdateError(str(exc)) from exc
+        finally:
+            self._operation_lock.release()
+
+    def _guard_updates(self) -> None:
+        if self._policy.status()["updatesDisabled"]:
+            raise UpdateRejected("managed", LAB_MESSAGE)
+
+    def _eligibility(self, release: ReleaseInfo) -> tuple[str, str]:
+        seen = read_json(self._seen_path)
+        if self._seen_path.exists() and (not seen or not isinstance(seen.get("version"), str)):
+            raise UpdateVerificationError(VERIFICATION_MESSAGE)
+        if seen and parse_version(release.version) < parse_version(seen["version"]):
+            return "stale", "This update is older than one CRATOR has already checked. Try again later."
+        if not seen or parse_version(release.version) > parse_version(seen["version"]):
+            atomic_json(self._seen_path, {"version": release.version})
+        licence = self._licence_status()
+        if release.version in licence.get("blockedVersions", []):
+            return "blocked", "This version is paused by CRATOR."
+        if parse_version(release.version) <= parse_version(APP_VERSION):
+            return "current", "CRATOR is up to date"
+        if parse_version(APP_VERSION) < parse_version(release.min_version):
+            return "website_required", "Download the new version from the website."
+        if not release.asset_url:
+            return "no_asset", "This update is not available for this computer."
+        if release.entitlement == "paid" and licence.get("state") != "dev" and licence.get("type") != "demo":
+            if not paid_release_covered(release.date, licence.get("updatesUntil")):
+                date = covered_until_text(licence.get("updatesUntil"))
+                if date is None:
+                    return "renewal_required", (
+                        f"CRATOR {release.version} is available with an updates plan. "
+                        "Your licence does not include paid updates."
+                    )
+                return "renewal_required", (
+                    f"CRATOR {release.version} is available with an updates renewal. "
+                    f"Your licence includes updates released until {date}."
+                )
+        return "available", f"CRATOR {release.version} is ready to install."
+
+    def _release_for_install(self) -> ReleaseInfo:
+        self._guard_updates()
+        # Re-read signed metadata and current rights at the moment of installation.
+        release = discover_latest_release(self._asset_name)
+        self._latest = release
+        state, message = self._eligibility(release)
+        if state != "available":
+            raise UpdateRejected(state, message)
+        return release
+
     def check(self) -> dict[str, Any]:
+        if self._policy.status()["updatesDisabled"]:
+            return self.status()
         if not self._supported:
-            raise UpdateError(
-                "In-app updates are not available for this CRATOR platform build"
-            )
+            raise UpdateError("In-app updates are not available for this CRATOR platform build")
         if self._active_work():
             raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before checking for updates")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         with self._status_lock:
-            previous_terminal = (
-                dict(self._status)
-                if self._status.get("state") in TERMINAL_UPDATE_STATES
-                else None
-            )
-            previous_latest = self._latest
-        self._set_status("checking", message="Checking GitHub Releases", error="")
+            previous_terminal = dict(self._status) if self._status.get("state") in TERMINAL_UPDATE_STATES else None
+        self._set_status("checking", message="Checking for updates", error="", updateAvailable=False)
+        self._latest = None
         try:
-            self._latest = discover_latest_release()
-            available = parse_version(self._latest.version) > parse_version(APP_VERSION)
+            self._guard_updates()
+            release = discover_latest_release(self._asset_name)
+            self._guard_updates()
+            self._latest = release
+            state, message = self._eligibility(release)
             result = self._set_status(
-                "available" if available else "current",
-                latestVersion=self._latest.version,
-                updateAvailable=available,
-                checkedAt=utc_now(),
-                message=(
-                    f"Version {self._latest.version} is available"
-                    if available
-                    else "CRATOR is up to date"
-                ),
-                error="",
+                state, latestVersion=release.version, updateAvailable=state == "available",
+                checkedAt=utc_now(), message=message, error="",
             )
             self._persist_status_best_effort()
             return result
+        except (UpdateVerificationError, UpdateRejected) as exc:
+            state = exc.state if isinstance(exc, UpdateRejected) else "verification_failed"
+            return self._set_status(state, message=str(exc), error="", updateAvailable=False)
         except Exception as exc:
-            message = str(exc)
             if previous_terminal is not None:
                 with self._status_lock:
                     self._status.clear()
                     self._status.update(previous_terminal)
-                    self._latest = previous_latest
             else:
-                self._set_status(
-                    "check_failed",
-                    checkedAt=utc_now(),
-                    message="Could not check for updates",
-                    error=message,
-                )
-            # Do not replace a persisted terminal result when the background
-            # refresh triggered by UI acknowledgement cannot reach GitHub.
-            # A later successful check durably supersedes that result.
-            raise UpdateError(message) from exc
+                self._set_status("check_failed", checkedAt=utc_now(), message="Could not check for updates", error=str(exc))
+            raise UpdateError(str(exc)) from exc
         finally:
             self._operation_lock.release()
 
     def prepare_and_launch(self, install_root: Path, host: str, port: int) -> dict[str, Any]:
+        if self._policy.status()["updatesDisabled"]:
+            return self.status()
         if not self._supported:
-            raise UpdateError(
-                "In-app updates are not available for this CRATOR platform build"
-            )
+            raise UpdateError("In-app updates are not available for this CRATOR platform build")
         if not self._packaged:
             raise UpdateError("In-app installation is available only in the packaged CRATOR application")
         if self._active_work():
@@ -406,10 +508,7 @@ class UpdateManager:
             raise UpdateError("Another update operation is already in progress")
         staging: Path | None = None
         try:
-            release = self._latest or discover_latest_release()
-            self._latest = release
-            if parse_version(release.version) <= parse_version(APP_VERSION):
-                raise UpdateError("No newer stable CRATOR release is available")
+            release = self._release_for_install()
             update_base = self._status_path.parent
             staging = update_base / f"{release.version}-{uuid.uuid4().hex}"
             package_root = staging / "package"
@@ -427,6 +526,7 @@ class UpdateManager:
             )
 
             def report_progress(downloaded: int, total: int) -> None:
+                self._guard_updates()
                 self._set_status(
                     "downloading",
                     assetSize=total,
@@ -472,6 +572,12 @@ class UpdateManager:
                 error="",
             )
             self._persist_status()
+            self._guard_updates()
+            state, message = self._eligibility(release)
+            if state != "available":
+                raise UpdateRejected(state, message)
+            if self._active_work():
+                raise UpdateError("Finish or stop all work before installing an update")
             subprocess.Popen(
                 [str(helper), "--apply-update", str(payload_path)],
                 cwd=str(package_root),
@@ -483,7 +589,13 @@ class UpdateManager:
             if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
             message = str(exc)
-            self._set_status("failed", message="Update could not be installed", error=message)
+            state = exc.state if isinstance(exc, UpdateRejected) else (
+                "verification_failed" if isinstance(exc, UpdateVerificationError) else "failed"
+            )
+            wording = VERIFICATION_MESSAGE if state == "verification_failed" else (
+                message if state != "failed" else "Update could not be installed"
+            )
+            self._set_status(state, message=wording, error="" if state != "failed" else message, updateAvailable=False)
             try:
                 self._persist_status()
             except OSError:
@@ -499,7 +611,7 @@ class MacUpdateManager(UpdateManager):
     The current public Mac build is ad-hoc signed. Replacing a running ``.app``
     with the Windows file-level updater would break bundle signing, symlinks, and
     Gatekeeper expectations. This manager therefore provides a safe assisted
-    update: it verifies the GitHub asset, saves a versioned ZIP in Downloads,
+    update: it verifies the signed release asset, saves a versioned ZIP in Downloads,
     opens it with macOS, and leaves the known-good installed app untouched.
     """
 
@@ -511,6 +623,8 @@ class MacUpdateManager(UpdateManager):
         status_path: Path | None = None,
         downloads_dir: Path | None = None,
         open_download: Callable[[Path], None] | None = None,
+        licence_status: Callable[[], dict] | None = None,
+        registry_reader: Callable[[], bool] | None = None,
     ) -> None:
         super().__init__(
             active_work,
@@ -519,63 +633,17 @@ class MacUpdateManager(UpdateManager):
             supported=True,
             platform_name="macos",
             install_mode="assisted",
+            licence_status=licence_status,
+            registry_reader=registry_reader,
         )
         self._asset_name = MAC_ASSET_NAME
         self._downloads_dir = (downloads_dir or (Path.home() / "Downloads")).resolve()
         self._open_download = open_download
 
-    def check(self) -> dict[str, Any]:
-        if self._active_work():
-            raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before checking for updates")
-        if not self._operation_lock.acquire(blocking=False):
-            raise UpdateError("Another update operation is already in progress")
-        with self._status_lock:
-            previous_terminal = (
-                dict(self._status)
-                if self._status.get("state") in TERMINAL_UPDATE_STATES
-                else None
-            )
-            previous_latest = self._latest
-        self._set_status("checking", message="Checking GitHub Releases", error="")
-        try:
-            self._latest = discover_latest_release(self._asset_name)
-            available = parse_version(self._latest.version) > parse_version(APP_VERSION)
-            result = self._set_status(
-                "available" if available else "current",
-                latestVersion=self._latest.version,
-                updateAvailable=available,
-                checkedAt=utc_now(),
-                message=(
-                    f"Version {self._latest.version} is available for Apple silicon"
-                    if available
-                    else "CRATOR is up to date"
-                ),
-                error="",
-            )
-            self._persist_status_best_effort()
-            return result
-        except Exception as exc:
-            message = str(exc)
-            if previous_terminal is not None:
-                with self._status_lock:
-                    self._status.clear()
-                    self._status.update(previous_terminal)
-                    self._latest = previous_latest
-            else:
-                self._set_status(
-                    "check_failed",
-                    checkedAt=utc_now(),
-                    message="Could not check for updates",
-                    error=message,
-                )
-            # Preserve any terminal result on disk until a successful check
-            # acknowledges it with a durable current/available state.
-            raise UpdateError(message) from exc
-        finally:
-            self._operation_lock.release()
-
     def prepare_and_launch(self, install_root: Path, host: str, port: int) -> dict[str, Any]:
         del install_root, host, port
+        if self._policy.status()["updatesDisabled"]:
+            return self.status()
         if not self._packaged:
             raise UpdateError("Update download is available only in the packaged CRATOR application")
         if self._active_work():
@@ -584,13 +652,9 @@ class MacUpdateManager(UpdateManager):
             raise UpdateError("Another update operation is already in progress")
         destination: Path | None = None
         try:
-            release = self._latest or discover_latest_release(self._asset_name)
-            self._latest = release
-            if parse_version(release.version) <= parse_version(APP_VERSION):
-                raise UpdateError("No newer stable CRATOR release is available")
-
+            release = self._release_for_install()
             self._downloads_dir.mkdir(parents=True, exist_ok=True)
-            destination = self._downloads_dir / f"CRATOR-macOS-{release.version}-arm64.zip"
+            destination = self._downloads_dir / f"CRATOR-{release.version}-mac-arm64.zip"
             self._set_status(
                 "downloading",
                 latestVersion=release.version,
@@ -603,6 +667,7 @@ class MacUpdateManager(UpdateManager):
             )
 
             def report_progress(downloaded: int, total: int) -> None:
+                self._guard_updates()
                 self._set_status(
                     "downloading",
                     assetSize=total,
@@ -613,6 +678,10 @@ class MacUpdateManager(UpdateManager):
                 )
 
             download_verified(release, destination, report_progress)
+            self._guard_updates()
+            state, message = self._eligibility(release)
+            if state != "available":
+                raise UpdateRejected(state, message)
             open_warning = ""
             archive_opened = True
             try:
@@ -653,7 +722,11 @@ class MacUpdateManager(UpdateManager):
             }
         except Exception as exc:
             message = str(exc)
-            self._set_status("failed", message="Update could not be downloaded", error=message)
+            state = exc.state if isinstance(exc, UpdateRejected) else (
+                "verification_failed" if isinstance(exc, UpdateVerificationError) else "failed"
+            )
+            wording = VERIFICATION_MESSAGE if state == "verification_failed" else message
+            self._set_status(state, message=wording, error="" if state != "failed" else message, updateAvailable=False)
             self._persist_status_best_effort()
             raise UpdateError(message) from exc
         finally:
