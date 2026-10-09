@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { ApiError } from "../api/http";
-import { activateLicence, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest } from "../api/licence";
+import {
+	activateLicence, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
+} from "../api/licence";
 import { formatLicenceKey, validLicenceKey } from "../lib/licenceKey";
 import { navigate, useRoute } from "../lib/router";
 import { formatDate, formatNumber, useApp } from "../lib/store";
@@ -11,7 +13,9 @@ import "../styles/licence.css";
 export const openLicenceSettings = () => navigate("settings", { section: "licence" });
 const enterKey = () => window.dispatchEvent(new Event("crator-enter-key"));
 const openOffline = () => window.dispatchEvent(new Event("crator-offline"));
-const licenceMessage = (error: unknown) => error instanceof ApiError && error.code ? error.message : "CRATOR could not complete this request. Try again in a minute.";
+const licenceMessage = (error: unknown) => error instanceof ApiError && error.code
+	? error.message
+	: "CRATOR could not complete this request. Try again in a minute.";
 
 const REASONS: Record<string, string> = {
 	expired: "Connect to the internet and refresh your licence, or load a new licence file.",
@@ -38,17 +42,30 @@ function FileButton() {
 			try {
 				await loadLicenceFile(file);
 				toast("success", "Licence file loaded");
-			} catch (error) { toast("error", "Licence file could not be loaded", licenceMessage(error)); }
-			finally { await refreshLicenceStatus(); setBusy(false); }
+			} catch (error) {
+				toast("error", "Licence file could not be loaded", licenceMessage(error));
+			} finally {
+				await refreshLicenceStatus();
+				setBusy(false);
+			}
 		}} />
 	</>;
 }
 
 function QrCode({ url }: { url: string }) {
-	const qr = useMemo(() => { const code = qrcode(0, "M"); code.addData(url); code.make(); return code; }, [url]);
+	const qr = useMemo(() => {
+		const code = qrcode(0, "M");
+		code.addData(url);
+		code.make();
+		return code;
+	}, [url]);
 	const count = qr.getModuleCount();
 	const cells = [];
-	for (let row = 0; row < count; row++) for (let col = 0; col < count; col++) if (qr.isDark(row, col)) cells.push(`M${col + 4},${row + 4}h1v1h-1z`);
+	for (let row = 0; row < count; row++) {
+		for (let col = 0; col < count; col++) {
+			if (qr.isDark(row, col)) cells.push(`M${col + 4},${row + 4}h1v1h-1z`);
+		}
+	}
 	return (
 		<svg
 			className="licence-qr"
@@ -78,41 +95,80 @@ export function LicenceUI() {
 	const storedKey = licence?.keyHint ? `CRTR-•••••-•••••-•••••-${licence.keyHint}` : "";
 	const [blocked, setBlocked] = useState<string | null>(null);
 	useEffect(() => {
-		const enter = () => { setForceKey(true); setError(null); setMoves(null); setKey(""); };
-		const noInternet = () => { setOffline(true); setRequest(null); setOfflineKey(key || storedKey); setOfflineError(null); };
-		const block = (event: Event) => { setBlocked((event as CustomEvent<string>).detail); void refreshLicenceStatus(); };
+		const enter = () => {
+			setForceKey(true);
+			setError(null);
+			setMoves(null);
+			setKey("");
+		};
+		const noInternet = () => {
+			setOffline(true);
+			setRequest(null);
+			setOfflineKey(key || storedKey);
+			setOfflineError(null);
+		};
+		const block = (event: Event) => {
+			setBlocked((event as CustomEvent<string>).detail);
+			void refreshLicenceStatus();
+		};
 		window.addEventListener("crator-enter-key", enter);
 		window.addEventListener("crator-offline", noInternet);
 		window.addEventListener("crator-licence-blocked", block);
-		return () => { window.removeEventListener("crator-enter-key", enter); window.removeEventListener("crator-offline", noInternet); window.removeEventListener("crator-licence-blocked", block); };
+		return () => {
+			window.removeEventListener("crator-enter-key", enter);
+			window.removeEventListener("crator-offline", noInternet);
+			window.removeEventListener("crator-licence-blocked", block);
+		};
 	}, [refreshLicenceStatus, key, storedKey]);
 	const prepareOffline = async () => {
-		setBusy(true); setOfflineError(null);
+		setBusy(true);
+		setOfflineError(null);
 		try {
 			const useStored = !!storedKey && offlineKey === storedKey;
-			if (!useStored && !(await validLicenceKey(offlineKey))) { setOfflineError("This key has a typo — please check it."); return; }
+			if (!useStored && !(await validLicenceKey(offlineKey))) {
+				setOfflineError("This key has a typo — please check it.");
+				return;
+			}
 			setRequest(await offlineRequest(useStored ? undefined : offlineKey));
-		} catch (err) { setOfflineError(licenceMessage(err)); }
-		finally { setBusy(false); }
+		} catch (err) {
+			setOfflineError(licenceMessage(err));
+		} finally {
+			setBusy(false);
+		}
 	};
 	const activate = async (move = false) => {
-		setBusy(true); setError(null);
+		setBusy(true);
+		setError(null);
 		try {
-			if (!(await validLicenceKey(key))) { setError("This key has a typo — please check it."); return; }
+			if (!(await validLicenceKey(key))) {
+				setError("This key has a typo — please check it.");
+				return;
+			}
 			await activateLicence(key, move);
-			setKey(""); setForceKey(false); setLookAround(false); setMoves(null);
+			setKey("");
+			setForceKey(false);
+			setLookAround(false);
+			setMoves(null);
 			toast("success", "CRATOR is activated");
 		} catch (err) {
 			setError(licenceMessage(err));
-			setMoves(err instanceof ApiError && err.code === "no_seats" ? (typeof err.details.movesLeft === "number" ? err.details.movesLeft : null) : null);
-		} finally { await refreshLicenceStatus(); setBusy(false); }
+			setMoves(err instanceof ApiError && err.code === "no_seats"
+				? (typeof err.details.movesLeft === "number" ? err.details.movesLeft : null)
+				: null);
+		} finally {
+			await refreshLicenceStatus();
+			setBusy(false);
+		}
 	};
 	if (!licence?.enforced) return null;
 	const activation = forceKey || (licence.state === "unlicensed" && !lookAround);
 	return <>
 		<Dialog
 			open={activation && !offline && !blocked}
-			onClose={() => { setLookAround(true); setForceKey(false); }}
+			onClose={() => {
+				setLookAround(true);
+				setForceKey(false);
+			}}
 			title={<div className="row gap-3"><img src="./logo.png" width="36" alt="CRATOR" />Enter your licence or demo key</div>}
 		>
 			<div className="col gap-4">
@@ -124,7 +180,11 @@ export function LicenceUI() {
 						spellCheck={false}
 						value={key}
 						placeholder="CRTR-XXXXX-XXXXX-XXXXX-XXXXX"
-						onChange={(event) => { setKey(formatLicenceKey(event.target.value)); setError(null); setMoves(null); }}
+						onChange={(event) => {
+							setKey(formatLicenceKey(event.target.value));
+							setError(null);
+							setMoves(null);
+						}}
 						onKeyDown={(event) => { if (event.key === "Enter" && !busy) void activate(); }}
 					/>
 				</Field>
@@ -135,11 +195,23 @@ export function LicenceUI() {
 				<div className="row wrap gap-3">
 					<Button variant="primary" loading={busy} disabled={!key} onClick={() => void activate()}>Activate</Button>
 					<Button onClick={openOffline}>No internet on this PC?</Button>
-					<Button onClick={() => { setLookAround(true); setForceKey(false); setKey(""); }}>Look around first</Button>
+					<Button onClick={() => {
+						setLookAround(true);
+						setForceKey(false);
+						setKey("");
+					}}>
+						Look around first
+					</Button>
 				</div>
 				{licence.reason === "not_connected" && <p>This copy of CRATOR is not connected to a licence server yet.</p>}
 				<p className="small muted">Your scanned sheets and results never leave this PC.</p>
-				<Button variant="ghost" onClick={() => { setLookAround(true); setForceKey(false); openLicenceSettings(); }}>Privacy policy</Button>
+				<Button variant="ghost" onClick={() => {
+					setLookAround(true);
+					setForceKey(false);
+					openLicenceSettings();
+				}}>
+					Privacy policy
+				</Button>
 			</div>
 		</Dialog>
 		<Dialog open={offline} onClose={() => setOffline(false)} title="This PC has no internet">
@@ -154,11 +226,16 @@ export function LicenceUI() {
 							value={offlineKey}
 							placeholder="CRTR-XXXXX-XXXXX-XXXXX-XXXXX"
 							onFocus={(event) => { if (offlineKey === storedKey) event.target.select(); }}
-							onChange={(event) => { setOfflineKey(formatLicenceKey(event.target.value)); setOfflineError(null); }}
+							onChange={(event) => {
+								setOfflineKey(formatLicenceKey(event.target.value));
+								setOfflineError(null);
+							}}
 							onKeyDown={(event) => { if (event.key === "Enter" && !busy) void prepareOffline(); }}
 						/>
 					</Field>
-					<Button variant="primary" loading={busy} disabled={!offlineKey} onClick={() => void prepareOffline()}>Create activation link</Button>
+					<Button variant="primary" loading={busy} disabled={!offlineKey} onClick={() => void prepareOffline()}>
+						Create activation link
+					</Button>
 				</div>
 			) : !request.available || !request.url ? (
 				<p>Offline activation is not available yet.</p>
@@ -185,7 +262,16 @@ export function LicenceUI() {
 			open={!!blocked}
 			onClose={() => setBlocked(null)}
 			title="Scanning is unavailable"
-			footer={<Button onClick={() => { setBlocked(null); setLookAround(true); setForceKey(false); openLicenceSettings(); }}>Open licence settings</Button>}
+			footer={
+				<Button onClick={() => {
+					setBlocked(null);
+					setLookAround(true);
+					setForceKey(false);
+					openLicenceSettings();
+				}}>
+					Open licence settings
+				</Button>
+			}
 		>
 			<p>{blocked}</p>
 		</Dialog>
@@ -197,9 +283,14 @@ export function LicenceBanner() {
 	if (!licence?.enforced) return null;
 	let text = "";
 	let action = <Button size="sm" onClick={openLicenceSettings}>Open licence settings</Button>;
-	if (licence.state === "unlicensed") { text = "Not activated"; action = <Button size="sm" onClick={enterKey}>Enter key</Button>; }
+	if (licence.state === "unlicensed") {
+		text = "Not activated";
+		action = <Button size="sm" onClick={enterKey}>Enter key</Button>;
+	}
 	else if (licence.state === "readonly") text = REASONS[licence.reason ?? ""] ?? "Open licence settings to start scanning again.";
-	else if (licence.renewDue && licence.checkedAt >= licence.renewDue) text = "Connect to the internet for a minute so CRATOR can renew its licence";
+	else if (licence.renewDue && licence.checkedAt >= licence.renewDue) {
+		text = "Connect to the internet for a minute so CRATOR can renew its licence";
+	}
 	else if (licence.state === "demo" && licence.demo) {
 		const days = Math.max(0, Math.ceil((licence.demo.endsAt - licence.checkedAt) / 86400));
 		text = `Demo · ${formatNumber(licence.demo.scansLeft)} scans · ${days} ${days === 1 ? "day" : "days"} left`;
@@ -216,29 +307,46 @@ export function LicenceSettings() {
 	const confirm = useConfirm();
 	const route = useRoute();
 	const section = useRef<HTMLDivElement>(null);
-	useEffect(() => { if (route.query.get("section") === "licence") section.current?.scrollIntoView({ behavior: "smooth" }); }, [route, licence]);
+	useEffect(() => {
+		if (route.query.get("section") === "licence") section.current?.scrollIntoView({ behavior: "smooth" });
+	}, [route, licence]);
 	const action = async (move = false) => {
 		if (move && !(await confirm({
 			title: "Move this licence to another PC",
-			body: `CRATOR on this PC will stop scanning. You can then activate it on the new PC. PCs used / allowed: ${licence?.pcsUsed ?? "—"} / ${licence?.seats ?? "—"}. `
+			body: "CRATOR on this PC will stop scanning. You can then activate it on the new PC. "
+				+ `PCs used / allowed: ${licence?.pcsUsed ?? "—"} / ${licence?.seats ?? "—"}. `
 				+ `Moves left this year: ${licence?.movesLeft ?? "—"}.`,
 			confirmLabel: "Stop scanning on this PC",
 			danger: true,
 		}))) return;
 		setBusy(true);
-		try { await (move ? deactivateLicence() : refreshLicence()); toast("success", move ? "You can now activate this key on the new PC." : "Licence checked"); }
-		catch (err) { toast("error", "Licence could not be changed", licenceMessage(err)); }
-		finally { await refreshLicenceStatus(); setBusy(false); }
+		try {
+			await (move ? deactivateLicence() : refreshLicence());
+			toast("success", move ? "You can now activate this key on the new PC." : "Licence checked");
+		} catch (err) {
+			toast("error", "Licence could not be changed", licenceMessage(err));
+		} finally {
+			await refreshLicenceStatus();
+			setBusy(false);
+		}
 	};
-	const names = { dev: "Development build", checking: "Checking your licence…", unlicensed: "Not activated", licensed: "Activated", demo: "Demo", readonly: "Read-only" };
+	const names = {
+		dev: "Development build", checking: "Checking your licence…", unlicensed: "Not activated",
+		licensed: "Activated", demo: "Demo", readonly: "Read-only",
+	};
 	return <div ref={section} id="licence-settings"><Panel title="Licence">
-		{!licence ? <p>Checking your licence…</p> : !licence.enforced ? <p className="small muted">Development build</p> : <div className="col gap-4">
+		{!licence ? <p>Checking your licence…</p> : !licence.enforced
+			? <p className="small muted">Development build</p>
+			: <div className="col gap-4">
 			<dl className="licence-details">
 				<dt>State</dt><dd>{names[licence.state]}</dd>
 				<dt>Licensed to</dt><dd>{licence.licensee ?? "Not activated"}</dd>
 				<dt>Type</dt><dd>{licence.type === "demo" ? "Demo" : licence.type === "paid" ? "Full licence" : "—"}</dd>
 				<dt>PCs used / allowed</dt><dd>{licence.pcsUsed ?? "—"} / {licence.seats ?? "—"}</dd>
-				<dt>{licence.type === "demo" ? "Demo ends on" : licence.offline ? "Licence file valid until" : "Works without internet until"}</dt>
+				<dt>
+					{licence.type === "demo" ? "Demo ends on"
+						: licence.offline ? "Licence file valid until" : "Works without internet until"}
+				</dt>
 				<dd>{formatDate(licence.type === "demo" ? licence.demo?.endsAt : licence.leaseExpires)}</dd>
 				{licence.validUntil && <><dt>Licence ends on</dt><dd>{formatDate(licence.validUntil)}</dd></>}
 				<dt>Moves left this year</dt><dd>{licence.movesLeft ?? "—"}</dd>
@@ -258,7 +366,11 @@ export function LicenceSettings() {
 				<Button onClick={openOffline}>This PC has no internet</Button>
 				<Button onClick={enterKey}>Use a different key</Button>
 			</div>
-			{!licence.siteBase && <p className="small muted">The CRATOR website is not available yet. Contact CRATOR support to buy a full licence.</p>}
+			{!licence.siteBase && (
+				<p className="small muted">
+					The CRATOR website is not available yet. Contact CRATOR support to buy a full licence.
+				</p>
+			)}
 			{licence.offline && <p className="small muted">To move an offline licence, contact CRATOR support.</p>}
 		</div>}
 	</Panel></div>;

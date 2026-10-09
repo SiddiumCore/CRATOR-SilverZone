@@ -1903,11 +1903,18 @@ public static class ModernFolderPicker
 		(info.working_dir / "status.json").write_text(json.dumps(status), encoding="utf-8")
 		return attach_progress(session_id, status)
 
+	def require_template_export():
+		if licensing_enforced() and licence_manager().status()["type"] == "demo":
+			from src.licensing.client import LicenceError
+
+			raise LicenceError("template_export_demo")
+
 	@app.post("/session/{session_id}/open_template")
 	def open_template(
 		session_id: str,
 		kind: Optional[str] = Form(default=None),
 	):
+		require_template_export()
 		tpl = resolve_template_path(kind=kind)
 		created = ensure_editable_template_file(tpl, kind=kind)
 		if created:
@@ -1922,6 +1929,7 @@ public static class ModernFolderPicker
 
 	@app.get("/templates")
 	def get_template(kind: Optional[str] = None):
+		require_template_export()
 		tpl = resolve_template_path(kind=kind)
 		if not tpl.exists():
 			if is_single_template_kind(kind=kind):
@@ -1937,6 +1945,8 @@ public static class ModernFolderPicker
 			raise HTTPException(status_code=404, detail=f"Template not found at {tpl}. Create templates/main/template.json and templates/default/template.json for the new single-template workflow.")
 		try:
 			content = read_template_text(tpl, encoding="utf-8")
+		except TemplateLocked:
+			raise
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to read template: {e}")
 		return JSONResponse(content={"path": str(tpl), "content": content, "exists": True, "starter": False})
@@ -1946,6 +1956,8 @@ public static class ModernFolderPicker
 		content: str = Form(...),
 		kind: Optional[str] = Form(default=None),
 	):
+		from src.licensing.client import LicenceError
+
 		tpl = resolve_template_path(kind=kind)
 		with processes_lock:
 			if any(process_record_is_active(proc_info) for proc_info in processes.values()):
@@ -1962,7 +1974,7 @@ public static class ModernFolderPicker
 				tpl = write_template(tpl.parent, parsed_content, serialized=normalized_content, newline="\n")
 			except json.JSONDecodeError as e:
 				raise HTTPException(status_code=400, detail=f"Template JSON is invalid: {e}") from None
-			except HTTPException:
+			except (HTTPException, TemplateLocked, LicenceError):
 				raise
 			except Exception as e:
 				raise HTTPException(status_code=500, detail=f"Failed to write template: {e}")

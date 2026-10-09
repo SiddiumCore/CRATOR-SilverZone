@@ -29,7 +29,10 @@ async def licence_error(request: Request, error: LicenceError):
     wording = code.removeprefix("licence_")
     content = {"code": code, "message": message(wording), **error.details}
     if code == "demo_not_enough":
-        content["message"] = f"This batch has {error.details['count']} sheets, but your demo has {error.details['scansLeft']} scans left. Choose a smaller folder."
+        content["message"] = (
+            f"This batch has {error.details['count']} sheets, "
+            f"but your demo has {error.details['scansLeft']} scans left. Choose a smaller folder."
+        )
     if error.retryAfter is not None:
         content["retryAfter"] = error.retryAfter
     conflict = {"demo_not_enough", "demo_folder_changed", "demo_ticket_reused", "rate_limited"}

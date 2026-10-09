@@ -41,6 +41,8 @@ def mark_image(image, obstacles):
     mask = np.zeros((h, w), dtype=np.uint8)
     cv2.putText(mask, "CRATOR DEMO", (1, th + 1), font, scale, 255, thickness, cv2.LINE_AA)
     region = image[y:y + h, x:x + w]
-    alpha = (mask.astype(np.float32) * (.35 / 255))[:, :, None]
+    alpha = mask.astype(np.float32) * (.35 / 255)
+    if image.ndim == 3:
+        alpha = alpha[:, :, None]
     region[:] = np.rint(region * (1 - alpha) + 128 * alpha).astype(np.uint8)
     return image

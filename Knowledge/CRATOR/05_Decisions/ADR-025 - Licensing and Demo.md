@@ -101,6 +101,13 @@ a review issue and retains the original sealed hash. Pending-seal batches may
 still have handwriting read. The separate stage of a combined run verifies the
 same ticket.
 
+The independent Phase 3 review also binds ticket/seal key identity and verifies the
+entire demo block against the saved signed ticket before evaluation or handwriting.
+New reads cannot use a six-hour ticket beyond the demo or lease cutoff. Permanent
+seal refusals stop retries, clear the prepared credential, and write a failure note
+only for the matching run/ticket. Paid evaluation still accepts those batches.
+Legacy text-template download/open routes obey the demo export restriction.
+
 ## Phase 3: template protection and marks
 
 `LeaseTemplateCodec` uses AES-256-GCM with HKDF-SHA256 of the lease's 32-byte

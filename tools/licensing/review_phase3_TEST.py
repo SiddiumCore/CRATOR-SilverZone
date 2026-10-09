@@ -90,9 +90,11 @@ def main():
         body = await request.json()
         choice = body["scene"]
         (output / ".crator/run.json").write_bytes(original_summary)
+        failure_path = output / ".crator/seal.failed.json"
+        failure_path.unlink(missing_ok=True)
         fake.error = None
         live._client.post = post
-        if choice == "pending":
+        if choice in ("pending", "failed"):
             seal_path.unlink(missing_ok=True)
         else:
             seal_path.write_bytes(seal)
@@ -113,6 +115,9 @@ def main():
             summary = json.loads(summary_path.read_text())
             summary["demo"]["runId"] = str(uuid.uuid4())
             atomic_json(summary_path, summary)
+        elif choice == "failed":
+            summary = json.loads(original_summary)
+            atomic_json(failure_path, {**summary["demo"], "code": "not_allowed"})
         return {"ok": True}
 
     @app.get("/TEST/info")

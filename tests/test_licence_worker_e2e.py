@@ -169,3 +169,104 @@ def test_real_worker_demo_run_seal_refund_and_atomic_tickets(real_worker, tmp_pa
         manager.close()
         register_codec(previous[0])
         runtime._manager, runtime._demo_mark = previous[1:]
+
+
+@pytest.mark.parametrize("change", ["convert", "cancel"])
+def test_real_worker_offline_seal_resolves_after_admin_key_change(real_worker, tmp_path, monkeypatch, change):
+    from src.engine.template_documents import registered_codec, register_codec
+    from src.generic.runner import run_generic
+    from src.licensing import runtime
+    from src.licensing.client import LicenceError, OfflineError
+    from src.licensing.demo import require_batch
+    from src.licensing.store import atomic_json
+    from src.scoring.pipeline import run_evaluation
+
+    previous = (registered_codec(), runtime._manager, runtime._demo_mark)
+    monkeypatch.setenv("CRATOR_LICENSING", "enforce")
+    monkeypatch.setenv("CRATOR_USER_DATA", str(tmp_path / "demo"))
+    monkeypatch.setenv("CRATOR_LICENCE_API", real_worker)
+    monkeypatch.setenv("CRATOR_LICENCE_TEST_KEYS", "1")
+    monkeypatch.setenv("CRATOR_FAKE_FINGERPRINT", json.dumps({"fp": FP_A, "vm": VM}))
+
+    def admin(route, body, method="POST"):
+        request = urllib.request.Request(
+            real_worker + "/admin/api/" + route, data=json.dumps(body).encode(),
+            headers={"Content-Type": "application/json", "Host": "admin.test", "X-Dev-Admin": "owner@test.invalid"},
+            method=method,
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+
+    created = admin("keys", {"type": "demo", "count": 1, "customer": {"school": "Offline Seal TEST"}})["keys"][0]
+    manager = LicenceManager(enforced=True)
+    manager.load_local()
+    try:
+        assert manager.activate(created["key"])["state"] == "demo"
+        manager.close()
+        manager._thread.join(2)
+        envelope = manager.demo_ticket(2, str(uuid.uuid4()))
+        ticket_path = tmp_path / "ticket.json"
+        atomic_json(ticket_path, envelope)
+        output = tmp_path / "offline_batch"
+        run_generic(
+            ROOT / "inputs", output, ROOT / "templates/library/silverzone-olympiad",
+            num_threads=1, skip_export=True, ticket_path=ticket_path,
+        )
+        manager.finish_demo(output, envelope)
+        original_post = manager._client.post
+
+        def offline(*_args):
+            raise OfflineError()
+
+        monkeypatch.setattr(manager._client, "post", offline)
+        manager.retry_pending_seals(force=True)
+        assert manager._state["pendingSeals"][0]["failures"] == 1
+        assert (output / ".crator/seal.pending.json").exists()
+        key_id = manager._lease["keyId"]
+        if change == "convert":
+            admin(f"keys/{key_id}/convert", {"seats": 1})
+            expected = "not_allowed"
+        else:
+            admin(f"keys/{key_id}", {"status": "revoked"}, method="PATCH")
+            expected = "key_revoked"
+        monkeypatch.setattr(manager._client, "post", original_post)
+        manager.retry_pending_seals(force=True)
+        assert not manager._state["pendingSeals"]
+        assert not (output / ".crator/seal.pending.json").exists()
+        if change == "convert":
+            failure = json.loads((output / ".crator/seal.failed.json").read_text())
+            assert failure["code"] == expected
+            assert not (output / ".crator/seal.json").exists()
+        else:
+            # The Worker accepts an outstanding receipt after cancellation,
+            # returning unused scans. The revoked licence still blocks Evaluate.
+            assert (output / ".crator/seal.json").exists()
+            assert not (output / ".crator/seal.failed.json").exists()
+        calls = []
+
+        def tracked_post(route, body):
+            calls.append(route)
+            return original_post(route, body)
+
+        monkeypatch.setattr(manager._client, "post", tracked_post)
+        manager.retry_pending_seals(force=True)
+        assert not calls
+        fresh = LicenceManager(tmp_path / "demo", enforced=True)
+        fresh.load_local()
+        try:
+            assert not fresh._state["pendingSeals"]
+        finally:
+            fresh.close()
+        if change == "convert":
+            assert manager.refresh()["state"] == "licensed"
+            require_batch(manager, output)
+            result = run_evaluation(output, formats=[], report=False)
+            assert result["summary"]["counts"]["sheets"] == 2
+        else:
+            assert manager.refresh()["reason"] == "revoked"
+            with pytest.raises(LicenceError):
+                require_batch(manager, output)
+    finally:
+        manager.close()
+        register_codec(previous[0])
+        runtime._manager, runtime._demo_mark = previous[1:]

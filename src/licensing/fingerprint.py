@@ -36,7 +36,10 @@ def matches(recorded: dict, current: dict) -> bool:
 
 def vm_verdict(manufacturer: str, product: str, bios: str) -> dict:
     text = " ".join((manufacturer, product, bios)).lower()
-    for vendor in ("VMware", "VirtualBox", "innotek", "QEMU", "KVM", "Xen", "Parallels", "Bochs", "BHYVE", "Amazon EC2", "Google Compute Engine", "OpenStack"):
+    for vendor in (
+        "VMware", "VirtualBox", "innotek", "QEMU", "KVM", "Xen", "Parallels", "Bochs", "BHYVE",
+        "Amazon EC2", "Google Compute Engine", "OpenStack",
+    ):
         # Short names must be whole words: a real PC's maker or model may merely contain "xen" or "kvm".
         found = re.search(rf"\b{vendor.lower()}\b", text) if len(vendor) <= 3 else vendor.lower() in text
         if found:
@@ -118,9 +121,15 @@ def _disk_serial() -> str:
     from ctypes import wintypes
 
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.CreateFileW.argtypes = (wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE)
+    kernel.CreateFileW.argtypes = (
+        wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+        wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE,
+    )
     kernel.CreateFileW.restype = wintypes.HANDLE
-    kernel.DeviceIoControl.argtypes = (wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p)
+    kernel.DeviceIoControl.argtypes = (
+        wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+        ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p,
+    )
     kernel.DeviceIoControl.restype = wintypes.BOOL
     kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
 
@@ -173,8 +182,14 @@ def _wmi_fallback(missing: set[str]) -> dict:
                 result["bios"] = clean(item.Manufacturer)
         if "disk" in missing:
             drive = os.environ.get("SystemDrive", "C:")
-            for partition in service.ExecQuery(f"ASSOCIATORS OF {{Win32_LogicalDisk.DeviceID='{drive}'}} WHERE AssocClass=Win32_LogicalDiskToPartition"):
-                for disk in service.ExecQuery(f"ASSOCIATORS OF {{Win32_DiskPartition.DeviceID='{partition.DeviceID}'}} WHERE AssocClass=Win32_DiskDriveToDiskPartition"):
+            for partition in service.ExecQuery(
+                f"ASSOCIATORS OF {{Win32_LogicalDisk.DeviceID='{drive}'}} "
+                "WHERE AssocClass=Win32_LogicalDiskToPartition"
+            ):
+                for disk in service.ExecQuery(
+                    f"ASSOCIATORS OF {{Win32_DiskPartition.DeviceID='{partition.DeviceID}'}} "
+                    "WHERE AssocClass=Win32_DiskDriveToDiskPartition"
+                ):
                     result["disk"] = clean(disk.SerialNumber)
     finally:
         pythoncom.CoUninitialize()
@@ -222,7 +237,10 @@ def fingerprint() -> dict:
                 except Exception:
                     pass  # A missing identifier is allowed; fabricated identifiers are not.
         elif sys.platform == "darwin":
-            for command, parser in ((["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], parse_ioreg), (["diskutil", "info", "/"], parse_diskutil)):
+            for command, parser in (
+                (["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], parse_ioreg),
+                (["diskutil", "info", "/"], parse_diskutil),
+            ):
                 try:
                     value = parser(subprocess.check_output(command, text=True, timeout=5))
                     raw.update(value) if isinstance(value, dict) else raw.update(disk=value)

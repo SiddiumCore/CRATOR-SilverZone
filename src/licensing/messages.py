@@ -9,6 +9,9 @@ MESSAGES = {
     "demo_ticket_reused": "This batch has already been read. Start a new batch in CRATOR.",
     "demo_folder_changed": "The folder changed after the batch was prepared. Start the batch again.",
     "demo_seal_pending": "This batch is waiting to be confirmed with the CRATOR server. Connect to the internet and try again.",
+    "demo_seal_failed": (
+        "This batch could not be confirmed. Contact CRATOR support, or use a full licence to evaluate it."
+    ),
     "demo_batch_invalid": "This batch was not read by CRATOR on this PC, so the demo cannot evaluate it.",
     "demo_not_enough": "Choose a smaller folder for the scans left in your demo.",
     "unlicensed": "Enter your licence or demo key to start scanning.",

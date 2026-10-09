@@ -97,7 +97,15 @@ Stopped or failed runs seal their completed records, returning the unused reserv
 An offline seal request is persisted in HMAC-protected `state.json.pendingSeals`, with its
 original signed permission and OS-protected credential; retries use exponential backoff and
 also run at the next start. No secret is passed on the command line. Evaluation in a demo
-requires a matching PC, run, count and digest. Paid evaluation does not require these files.
+requires the original signed ticket and a matching PC, key, run, grant, count and digest.
+New reads also enforce the earlier of the ticket expiry, demo end and cached lease expiry.
+Paid evaluation does not require these files.
+
+Permanent seal refusals (`not_allowed`, `ticket_not_found`, `ticket_mismatch`, `seal_mismatch`,
+`key_revoked`, `key_not_found`) remove the queued request and its prepared credential. If the
+folder still has that run and ticket, `.crator/seal.failed.json` records `{runId,ticketId,code}`
+and replaces the pending note. Temporary errors retain backoff. Demo Evaluate reports
+`demo_seal_failed` for a matching failure note; paid Evaluate still works without a seal.
 
 Fixed-window rate limits use HMAC identifiers, never the plain key or IP:
 

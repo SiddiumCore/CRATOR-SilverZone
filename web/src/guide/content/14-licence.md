@@ -44,6 +44,9 @@ when the batch is confirmed. The demo evaluates batches read by CRATOR on this
 PC; a full licence also evaluates imported or hand-made responses. Correcting
 answers never removes the confirmation. Saved evaluation results stay viewable.
 
+If Results says the batch could not be confirmed, contact CRATOR support or
+use a full licence to evaluate it. Connecting again will not retry that refusal.
+
 Checked sheets, evaluation PDFs and Excel page headers carry a small demo mark.
 The answers in Excel and CSV stay the same.
 

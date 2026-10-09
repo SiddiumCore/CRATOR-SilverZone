@@ -1498,6 +1498,11 @@ function ReviewView({
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}
+			{summary.sealFailure && licence?.enforced && licence.type === "demo" && (
+				<Notice tone="warning">
+					This batch could not be confirmed. Contact CRATOR support, or use a full licence to evaluate it.
+				</Notice>
+			)}
 			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />

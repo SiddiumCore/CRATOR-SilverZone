@@ -1,4 +1,4 @@
-"""Offline phase-3 measurements and HEAD/source output comparisons, TEST data only."""
+"""Offline phase-3 measurements and explicit-revision output comparisons, TEST data only."""
 
 import argparse
 import hashlib
@@ -54,6 +54,9 @@ def output_check(code_root, output, mode):
     # every core property, including creation/modification, at the same instant.
     import xlsxwriter.core as workbook_core
     workbook_core.datetime = FixedDatetime
+    from reportlab import rl_config
+
+    rl_config.invariant = 1  # stable PDF IDs/dates; no PC-clock change
     from src.scoring.checked_sheets import render_student
     from src.generic.runstore import load_run
     build_outputs(output, formats=["csv", "xlsx"])
@@ -62,7 +65,8 @@ def output_check(code_root, output, mode):
     result = json.loads((output / ".crator" / RESULT_FILE).read_text(encoding="utf-8"))
     image, _ = render_student(output, result, 0, sheets=sheets, width=1000)
     (output / "checked_TEST.jpg").write_bytes(image)
-    check = {"cells": {}, "properties": {}, "pdfText": {}, "pdfRaster": {}}
+    check = {"cells": {}, "properties": {}, "pdfText": {}, "pdfRaster": {},
+             "paths": {kind: str(outcome["paths"][kind]) for kind in ("xlsx", "pdf", "studentPdf")}}
     for kind, path in {"normal": output / (output.name + ".xlsx"), "evaluation": outcome["paths"]["xlsx"]}.items():
         book = load_workbook(path)
         check["cells"][kind] = {sheet.title: list(sheet.values) for sheet in book}
@@ -145,6 +149,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--trials", type=int, default=7)
+    parser.add_argument("--baseline", default="987e7a1", help="Pre-demo source revision to compare.")
     parser.add_argument("--outputs-only", action="store_true", help="Keep the measured reading trials; repeat output comparisons only.")
     options = parser.parse_args()
     base = options.out.resolve()
@@ -153,9 +158,9 @@ def main():
     before.mkdir(exist_ok=True)
     # Only source, dependencies and this tuning config: no runtime credentials,
     # user files, main checkout, website worktree or real student data.
-    fonts = [name for name in subprocess.check_output(["git", "ls-tree", "-r", "--name-only", "HEAD", "web/dist/assets"],
+    fonts = [name for name in subprocess.check_output(["git", "ls-tree", "-r", "--name-only", options.baseline, "web/dist/assets"],
         cwd=ROOT, text=True).splitlines() if Path(name).name.startswith("geist-latin-wght-normal") and name.endswith(".woff2")]
-    raw = subprocess.check_output(["git", "archive", "HEAD", "main.py", "src", "agent", "templates/config.json",
+    raw = subprocess.check_output(["git", "archive", options.baseline, "main.py", "src", "agent", "templates/config.json",
                                    "tests/fixtures/licensing/keys_TEST_licence.json", *fonts], cwd=ROOT)
     with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
         for member in archive:
@@ -178,7 +183,7 @@ def main():
     env.pop("GOOGLE_API_KEY", None)
     env.pop("CRATOR_LICENCE_API", None)
     report = {"sample": "samples/community/UPSC-mock/scan-angles/angle-1.jpg", "sheets": 300, "warmups": 1,
-              "measuredTrials": options.trials, "baselineFonts": fonts}
+              "measuredTrials": options.trials, "baselineFonts": fonts, "baseline": options.baseline}
     if options.outputs_only:
         report = json.loads((base / "measurements_TEST.json").read_text(encoding="utf-8"))
     for mode in (() if options.outputs_only else ("dev", "paid")):
@@ -221,13 +226,20 @@ def main():
             subprocess.run(command, cwd=code_root, env=child_env, stdout=log, stderr=subprocess.STDOUT, check=True)
         cells[label] = json.loads((sample / "outputs_TEST.json").read_text(encoding="utf-8"))
         shutil.copyfile(sample / "outputs_TEST.json", base / f"outputs_{label}_TEST.json")
-        for name in ("checked_TEST.jpg", "run.csv", "run_Results.csv"):
+        for name in ("checked_TEST.jpg", "run.csv", "run_Results.csv", "run.xlsx"):
             shutil.copyfile(sample / name, base / f"{label}_{name}")
+        for kind in ("xlsx", "pdf", "studentPdf"):
+            shutil.copyfile(cells[label]["paths"][kind], base / f"{label}_evaluation_{kind}_TEST")
     report["outputs"] = {label: {"cellsEqual": cells[label]["cells"] == cells["before"]["cells"],
         "propertiesEqual": cells[label]["properties"] == cells["before"]["properties"],
         "pdfTextPagesEqual": cells[label]["pdfText"] == cells["before"]["pdfText"],
         "pdfRasterPagesEqual": cells[label]["pdfRaster"] == cells["before"]["pdfRaster"],
         "imageBytesEqual": (base / f"{label}_checked_TEST.jpg").read_bytes() == (base / "before_checked_TEST.jpg").read_bytes(),
+        "xlsxBytesEqual": (base / f"{label}_run.xlsx").read_bytes() == (base / "before_run.xlsx").read_bytes(),
+        "evaluationBytesEqual": {
+            kind: (base / f"{label}_evaluation_{kind}_TEST").read_bytes() == (base / f"before_evaluation_{kind}_TEST").read_bytes()
+            for kind in ("xlsx", "pdf", "studentPdf")
+        },
         "csvBytesEqual": all(
             (base / f"{label}_{name}").read_bytes() == (base / f"before_{name}").read_bytes()
             for name in ("run.csv", "run_Results.csv")

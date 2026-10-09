@@ -120,7 +120,8 @@ def test_licence_state_change_updates_new_template_policy(demo, tmp_path):
         documents.write_template(tmp_path / "deactivated", {"test": 1})
 
 
-def test_another_pcs_verified_lease_refuses_copied_template(demo, tmp_path, monkeypatch):
+@pytest.mark.parametrize("archive", [False, True])
+def test_another_pcs_verified_lease_refuses_copied_template(demo, tmp_path, monkeypatch, archive):
     import base64
     import os
     import subprocess
@@ -148,7 +149,13 @@ def test_another_pcs_verified_lease_refuses_copied_template(demo, tmp_path, monk
         item = next(item for item in listing if item["id"] == "copied")
         assert item["problem"] == str(documents.TemplateLocked())
         assert client.get("/api/templates/copied").status_code == 400
-        response = client.post("/api/templates/import", files={"file": ("template.locked", copied)},
+        name, data = "template.locked", copied
+        if archive:
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w") as zipped:
+                zipped.writestr(name, data)
+            name, data = "copied.zip", buffer.getvalue()
+        response = client.post("/api/templates/import", files={"file": (name, data)},
                                headers={"Origin": "http://127.0.0.1:18789"})
         assert response.status_code == 400 and response.json()["detail"] == str(documents.TemplateLocked())
     result = subprocess.run([sys.executable, "main.py", "-i", "inputs", "-o", str(tmp_path / "run"),

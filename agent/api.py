@@ -721,6 +721,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         result_path = folder / ".crator" / "evaluation_result.json"
         if result_path.is_file():
             evaluation = {"updated": result_path.stat().st_mtime}
+        seal_status = {}
+        demo = summary.get("demo")
+        if isinstance(demo, dict):
+            from src.licensing.store import read_json
+
+            failure = read_json(folder / ".crator/seal.failed.json") or {}
+            failed = bool(failure) and all(failure.get(field) == demo.get(field) for field in ("runId", "ticketId"))
+            seal_status = {
+                "sealPending": not failed and not (folder / ".crator/seal.json").is_file(),
+                "sealFailure": failure.get("code") if failed else None,
+            }
         return {
             "dir": str(folder),
             "summary": summary,
@@ -740,7 +751,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "handwriting": handwriting_state(folder, bundle, summary),
             "files": files,
             "evaluation": evaluation,
-            **({"sealPending": not (folder / ".crator/seal.json").is_file()} if summary.get("demo") else {}),
+            **seal_status,
         }
 
     @router.get("/runs/sheets")

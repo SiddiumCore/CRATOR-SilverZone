@@ -51,6 +51,9 @@ process handling and verification.
 - Check demo sample run → seal → Evaluate, Stop/failure partial records/refunds, simultaneous
   reservations, unchanged-image handwriting re-reads and polite corrupt/other-PC template imports.
   Activate a full licence and verify backup/plain/read-back/remove order; run snapshots stay locked.
+- Independent review: check that permanent seal refusals stop after restart, that failed
+  batches remain evaluable with a full licence, and that direct reads enforce the demo end.
+  Check legacy template export gates, edited demo blocks, and grayscale checked-sheet marks.
 - Commands: `python -m pytest -q`; `CRATOR_E2E_WORKER=1 python -m pytest -q tests/test_licence_worker_e2e.py`;
   `cd web && npm ci && npm run build`; `node tools/guide/check_content.mjs`; run
   `tools/licensing/measure_phase3.py --out <Mac TEST scratch folder>` and the loopback browser checks.

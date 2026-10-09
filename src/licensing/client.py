@@ -52,7 +52,12 @@ class LicenceClient:
         base = api_base()
         if not base:
             raise LicenceError("not_connected")
-        request = urllib.request.Request(base.rstrip("/") + "/v1/" + route, data=json.dumps(body, separators=(",", ":")).encode("utf-8"), headers={"Content-Type": "application/json", "User-Agent": f"CRATOR/{APP_VERSION}"}, method="POST")
+        request = urllib.request.Request(
+            base.rstrip("/") + "/v1/" + route,
+            data=json.dumps(body, separators=(",", ":")).encode("utf-8"),
+            headers={"Content-Type": "application/json", "User-Agent": f"CRATOR/{APP_VERSION}"},
+            method="POST",
+        )
         try:
             with urllib.request.build_opener(_NoRedirect).open(request, timeout=10) as response:
                 raw = response.read(65537)

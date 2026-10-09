@@ -236,6 +236,7 @@ export type RunEntry = {
 };
 
 export type RunSummary = {
+	sealFailure?: string | null;
 	sealPending?: boolean;
 	dir: string;
 	summary: {

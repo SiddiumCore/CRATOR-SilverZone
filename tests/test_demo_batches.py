@@ -388,6 +388,8 @@ def test_handwriting_reread_skips_changed_image_and_new_files(demo, tmp_path, en
     manager.finish_demo(output, ticket)
     manager.retry_pending_seals(force=True)
     record = output / ".crator"
+    balance = _server.scans_left
+    ticket_calls = sum(route == "/v1/demo/ticket" for route, *_ in _server.calls)
     rows = sheet_records(record)
     changed = Path(rows[0]["path"])
     changed.write_bytes(changed.read_bytes() + b"synthetic changed image")
@@ -418,3 +420,5 @@ def test_handwriting_reread_skips_changed_image_and_new_files(demo, tmp_path, en
     _summary, result = load_run(output)
     assert any(issue["msg"] == hw.IMAGE_CHANGED for row in result if row["path"] == str(changed) for issue in row["issues"])
     require_batch(manager, output)
+    assert _server.scans_left == balance
+    assert sum(route == "/v1/demo/ticket" for route, *_ in _server.calls) == ticket_calls

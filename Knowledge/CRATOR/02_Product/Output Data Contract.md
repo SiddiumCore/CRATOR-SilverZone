@@ -78,6 +78,11 @@ Paid and development runs keep the existing record and export formats. A demo ad
   in the licence manager's `state.json.pendingSeals`; it is removed after confirmation.
   Results summary reports `sealPending` for demo runs. Results and review remain available;
   Evaluate waits for confirmation. Existing evaluation results remain viewable.
+- `.crator/seal.failed.json`: `{ "runId": "<UUID4>", "ticketId": "<server id>", "code": "<refusal>" }`
+  after a permanent server refusal, only while that run/ticket is still in the folder.
+  The retry is removed; summary reports `sealPending: false` and `sealFailure: <code>`.
+  A full licence can evaluate the batch. Demo validation also verifies the saved signed
+  ticket against the entire `run.json.demo` block, including the grant.
 - A demo journals completed records into `.crator.new/sheets.jsonl`. On failure/Stop the
   finishing agent promotes that partial demo record so it can be sealed accurately, keeping
   the previous record in `.crator.prev`. It trims an interrupted final JSONL line. Existing

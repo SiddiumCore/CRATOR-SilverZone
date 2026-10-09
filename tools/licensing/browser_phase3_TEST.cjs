@@ -105,10 +105,20 @@ const server = http.createServer((req, res) => {
       await page.getByText("Waiting to confirm this batch with the CRATOR server — connect to the internet.", { exact: true }).waitFor();
       await shot("pending_seal");
       checks++;
+      await scene("failed");
+      await load(`results?dir=${encodeURIComponent(info.output)}`);
+      await page.getByText(
+        "This batch could not be confirmed. Contact CRATOR support, or use a full licence to evaluate it.",
+        { exact: true }
+      ).waitFor();
+      assert.equal(await page.getByText(/Waiting to confirm this batch/).count(), 0);
+      await shot("failed_seal");
+      checks++;
       await scene("ready");
       await load("templates");
       await page.getByRole("button", { name: "My templates", exact: true }).click();
       await page.getByLabel("Protected: opens only on this PC", {exact: true}).first().waitFor();
+      await shot("templates_locked");
       checks++;
       await page.getByRole("button", {name: "Template actions", exact: true}).first().click();
       assert.equal(await page.getByRole("button", { name: "Export file", exact: true }).isDisabled(), true);

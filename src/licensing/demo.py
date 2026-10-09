@@ -47,7 +47,8 @@ def sheet_records(record_dir: Path) -> list:
 
 
 def _identity(data, lease, current_fp):
-    if data.get("pcId") != lease["pcId"] or not matches(lease["fp"], current_fp):
+    if (data.get("pcId") != lease["pcId"] or data.get("keyId") != lease["keyId"]
+            or not matches(lease["fp"], current_fp)):
         raise LicenceVerificationError("wrong_pc")
     if type(data.get("serverTime")) is not int or data["serverTime"] < 0:
         raise LicenceVerificationError("bad_time")
@@ -65,7 +66,9 @@ def checked_ticket(envelope, lease, current_fp, now, *, run_id=None, allow_expir
         _identity(data, lease, current_fp)
         if type(data.get("granted")) is not int or data["granted"] < 1:
             raise LicenceVerificationError("bad_count")
-        if type(data.get("expires")) is not int or (not allow_expired and now >= data["expires"]):
+        if type(data.get("expires")) is not int or type(data.get("demoEndsAt")) is not int:
+            raise LicenceVerificationError("bad_time")
+        if not allow_expired and now >= min(data["expires"], data["demoEndsAt"], lease["expires"], lease["demo"]["endsAt"]):
             raise LicenceVerificationError("expired")
         if run_id is not None and data["runId"] != run_id:
             raise LicenceVerificationError("other_run")
@@ -114,6 +117,16 @@ def require_batch(manager, output_dir: Path, *, handwriting=False):
         return
     record = Path(output_dir) / ".crator"
     summary = read_json(record / "run.json") or {}
+    demo = summary.get("demo")
+    envelope = read_json(record / "ticket.json")
+    try:
+        if not isinstance(demo, dict) or type(demo.get("granted")) is not int:
+            raise LicenceError("demo_batch_invalid")
+        ticket = checked_ticket(envelope, lease, fp, now, run_id=demo.get("runId"), allow_expired=True)
+        if demo != {field: ticket[field] for field in ("runId", "ticketId", "granted")}:
+            raise LicenceError("demo_batch_invalid")
+    except DemoRunError:
+        raise LicenceError("demo_batch_invalid") from None
     try:
         records = sheet_records(record)
         sheet_digest(records)
@@ -125,20 +138,11 @@ def require_batch(manager, output_dir: Path, *, handwriting=False):
         return
     if (record / "seal.json").exists():
         raise LicenceError("demo_batch_invalid")
-    demo = summary.get("demo") or {}
-    envelope = read_json(record / "ticket.json")
-    if handwriting and envelope:
-        try:
-            ticket = checked_ticket(envelope, lease, fp, now, run_id=demo.get("runId"), allow_expired=True)
-            if ticket["ticketId"] != demo.get("ticketId") or ticket["granted"] != demo.get("granted") or len(records) > ticket["granted"]:
-                raise LicenceError("demo_batch_invalid")
-            return
-        except DemoRunError:
-            raise LicenceError("demo_batch_invalid") from None
-    if demo and envelope:
-        try:
-            checked_ticket(envelope, lease, fp, now, run_id=demo.get("runId"), allow_expired=True)
-        except DemoRunError:
-            raise LicenceError("demo_batch_invalid") from None
-        raise LicenceError("demo_seal_pending")
-    raise LicenceError("demo_batch_invalid")
+    if len(records) > ticket["granted"]:
+        raise LicenceError("demo_batch_invalid")
+    if handwriting:
+        return
+    failure = read_json(record / "seal.failed.json") or {}
+    if all(failure.get(field) == ticket[field] for field in ("runId", "ticketId")):
+        raise LicenceError("demo_seal_failed")
+    raise LicenceError("demo_seal_pending")

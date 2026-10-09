@@ -49,7 +49,10 @@ def protect_key(key: str, install: str) -> dict:
         protected = win32crypt.CryptProtectData(key.encode("utf-8"), "CRATOR licence", None, None, None, 1)
         return {"method": "dpapi", "data": base64.b64encode(protected).decode("ascii")}
     if sys.platform == "darwin":
-        subprocess.run(["security", "add-generic-password", "-U", "-s", "CRATOR/Licence", "-a", install, "-w", key], check=True, capture_output=True, timeout=10)
+        subprocess.run(
+            ["security", "add-generic-password", "-U", "-s", "CRATOR/Licence", "-a", install, "-w", key],
+            check=True, capture_output=True, timeout=10,
+        )
         return {"method": "keychain"}
     # Source/test platforms without DPAPI or Keychain use a plain key. These
     # platforms are not supported release targets; this is not encryption.
@@ -63,7 +66,10 @@ def unprotect_key(value: dict, install: str) -> str | None:
 
             return win32crypt.CryptUnprotectData(base64.b64decode(value["data"], validate=True), None, None, None, 1)[1].decode("utf-8")
         if value.get("method") == "keychain" and sys.platform == "darwin":
-            return subprocess.check_output(["security", "find-generic-password", "-s", "CRATOR/Licence", "-a", install, "-w"], text=True, stderr=subprocess.DEVNULL, timeout=10).strip()
+            return subprocess.check_output(
+                ["security", "find-generic-password", "-s", "CRATOR/Licence", "-a", install, "-w"],
+                text=True, stderr=subprocess.DEVNULL, timeout=10,
+            ).strip()
         if value.get("method") == "plain" and sys.platform not in ("win32", "darwin"):
             return value.get("data") if isinstance(value.get("data"), str) else None
     except Exception:

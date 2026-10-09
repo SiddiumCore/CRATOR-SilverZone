@@ -758,10 +758,14 @@ class GenericRun:
 
             demo = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
             atomic_json(self.run_dir / "ticket.json", self.demo_envelope)
-            atomic_json(self.run_dir / "run.json", {"format": RUN_FORMAT_VERSION, "app": "CRATOR", "created": started_at.isoformat(),
-                        "inputDir": str(self.input_dir), "outputDir": str(self.output_dir), "templateSource": str(self.template_source),
-                        "templateName": processor.meta.get("name") or self.template_source.parent.name,
-                        "columns": processor.columns, "pageDimensions": processor.page_dimensions, "counts": {"total": 0}, "demo": demo})
+            atomic_json(self.run_dir / "run.json", {
+                "format": RUN_FORMAT_VERSION, "app": "CRATOR", "created": started_at.isoformat(),
+                "inputDir": str(self.input_dir), "outputDir": str(self.output_dir),
+                "templateSource": str(self.template_source),
+                "templateName": processor.meta.get("name") or self.template_source.parent.name,
+                "columns": processor.columns, "pageDimensions": processor.page_dimensions,
+                "counts": {"total": 0}, "demo": demo,
+            })
             (self.run_dir / "sheets.jsonl").touch()
         emit("CRATOR_STAGE status=processing_images message=Processing OMR images")
         self.progress(f"CRATOR_PROGRESS processed=0 total={total} status=start file=")
@@ -817,10 +821,9 @@ class GenericRun:
             "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
-        (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
         if self.demo_ticket is not None:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
-            (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
         self._commit_run_dir()
         emit(
             f"CRATOR_SUMMARY total={len(records)} ok={counts['ok']} review={counts['review']} "

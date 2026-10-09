@@ -19,6 +19,9 @@ from .key_format import normalize_key
 from .store import LicenceStore, canonical, protect_key, unprotect_key
 
 ALL_FEATURES = {"evaluateAny": True, "exportTemplates": True, "watermark": False, "ai": True}
+PERMANENT_SEAL_ERRORS = {
+    "not_allowed", "ticket_not_found", "ticket_mismatch", "seal_mismatch", "key_revoked", "key_not_found",
+}
 
 
 def checked_lease(envelope: dict) -> dict:
@@ -37,7 +40,11 @@ def checked_lease(envelope: dict) -> dict:
     if any(not isinstance(data.get(f), str) or not data[f] for f in ("keyId", "pcId", "install")) or data["seats"] < 1:
         raise LicenceVerificationError("bad_payload")
     fp = data.get("fp")
-    if not isinstance(fp, dict) or any(not isinstance(fp.get(p), str) or (fp[p] and not re.fullmatch("[0-9a-f]{32}", fp[p])) for p in PARTS) or not any(fp.values()):
+    if (
+        not isinstance(fp, dict)
+        or any(not isinstance(fp.get(p), str) or (fp[p] and not re.fullmatch("[0-9a-f]{32}", fp[p])) for p in PARTS)
+        or not any(fp.values())
+    ):
         raise LicenceVerificationError("bad_payload")
     if not isinstance(data.get("features"), dict) or not isinstance(data.get("licensee"), str) or type(data.get("offline")) is not bool:
         raise LicenceVerificationError("bad_payload")
@@ -47,7 +54,11 @@ def checked_lease(envelope: dict) -> dict:
         raise LicenceVerificationError("bad_payload")
     if data["type"] == "demo":
         demo = data.get("demo")
-        if not isinstance(demo, dict) or any(type(demo.get(f)) is not int or demo[f] < 0 for f in ("endsAt", "scansLeft")) or type(demo.get("vm")) is not bool:
+        if (
+            not isinstance(demo, dict)
+            or any(type(demo.get(f)) is not int or demo[f] < 0 for f in ("endsAt", "scansLeft"))
+            or type(demo.get("vm")) is not bool
+        ):
             raise LicenceVerificationError("bad_payload")
     return data
 
@@ -172,7 +183,13 @@ class LicenceManager:
 
     def status(self) -> dict:
         with self._lock:
-            data = {"state": "dev", "reason": None, "enforced": self.enforced, "type": None, "licensee": None, "keyHint": None, "seats": None, "offline": False, "leaseExpires": None, "renewDue": None, "validUntil": None, "updatesUntil": None, "demo": None, "features": dict(ALL_FEATURES), "installId": None, "checkedAt": int(self._now()), "movesLeft": None, "pcsUsed": None, "siteBase": site_base()}
+            data = {
+                "state": "dev", "reason": None, "enforced": self.enforced, "type": None,
+                "licensee": None, "keyHint": None, "seats": None, "offline": False,
+                "leaseExpires": None, "renewDue": None, "validUntil": None, "updatesUntil": None,
+                "demo": None, "features": dict(ALL_FEATURES), "installId": None,
+                "checkedAt": int(self._now()), "movesLeft": None, "pcsUsed": None, "siteBase": site_base(),
+            }
             if not self.enforced:
                 return data
             if not self._ready.is_set():
@@ -183,12 +200,23 @@ class LicenceManager:
                 pass  # The current signed rights still work on a read-only disk.
             data.update(installId=self._state["installId"] if self._state else None, keyHint=self._key[-5:] if self._key else None)
             if self._lease is None:
-                return {**data, "state": "readonly" if self._bad else "unlicensed", "reason": "bad_lease" if self._bad else ("not_connected" if not api_base() else None), "features": {}}
+                return {
+                    **data, "state": "readonly" if self._bad else "unlicensed",
+                    "reason": "bad_lease" if self._bad else ("not_connected" if not api_base() else None),
+                    "features": {},
+                }
             lease = self._lease
             reason = self._reason(lease)
-            data.update({k: lease.get(k) for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")})
+            data.update({
+                k: lease.get(k)
+                for k in ("type", "licensee", "seats", "offline", "validUntil", "updatesUntil", "demo", "features")
+            })
             data.update(pcsUsed=lease.get("seatsUsed"), movesLeft=lease.get("movesLeft"))
-            data.update(state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"), reason=reason, leaseExpires=lease["expires"], renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY)
+            data.update(
+                state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"),
+                reason=reason, leaseExpires=lease["expires"],
+                renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY,
+            )
             balance = self._state.get("demoBalance") or {}
             if lease["type"] == "demo" and balance.get("keyId") == lease["keyId"] and balance.get("pcId") == lease["pcId"]:
                 data["demo"] = {**lease["demo"], "scansLeft": balance["scansLeft"]}
@@ -200,7 +228,10 @@ class LicenceManager:
 
     def can_scan(self) -> tuple[bool, str | None]:
         status = self.status()
-        return status["state"] in ("dev", "demo", "licensed"), status["reason"] or ("unlicensed" if status["state"] == "unlicensed" else None)
+        return (
+            status["state"] in ("dev", "demo", "licensed"),
+            status["reason"] or ("unlicensed" if status["state"] == "unlicensed" else None),
+        )
 
     def features(self) -> dict:
         return dict(self.status()["features"])
@@ -228,7 +259,10 @@ class LicenceManager:
                 raise LicenceError("wrong_pc")
             if renewing and (self._lease is None or lease["keyId"] != self._lease["keyId"]):
                 raise LicenceError("bad_lease")
-            if imported and self._lease and (lease["issued"] < self._lease["issued"] or (self._clock_untrusted and lease["issued"] == self._lease["issued"])):
+            if imported and self._lease and (
+                lease["issued"] < self._lease["issued"]
+                or (self._clock_untrusted and lease["issued"] == self._lease["issued"])
+            ):
                 # A replayed older file cannot erase the newer signed clock
                 # anchor, even for another key. Untrusted state also needs a
                 # newer file; fresh server responses can correct signed time.
@@ -370,7 +404,10 @@ class LicenceManager:
         digest = sheet_digest(records)
         if len(records) > ticket["granted"]:
             raise LicenceError("demo_batch_invalid")
-        saved = {"install": prepared["install"], "fp": prepared["fp"], "ticketId": ticket["ticketId"], "runId": ticket["runId"], "used": len(records), "digest": digest}
+        saved = {
+            "install": prepared["install"], "fp": prepared["fp"], "ticketId": ticket["ticketId"],
+            "runId": ticket["runId"], "used": len(records), "digest": digest,
+        }
         saved.update(output=str(output), lease=prepared["lease"], credential=prepared["credential"], nextAttempt=0, failures=0)
         with self._lock:
             pending = self._state.setdefault("pendingSeals", [])
@@ -405,7 +442,10 @@ class LicenceManager:
                     from .envelope import verify
 
                     seal = verify(response.get("seal"), "seal")
-                    if any(seal.get(k) != v for k, v in {"pcId": lease["pcId"], "keyId": lease["keyId"], **{k: body[k] for k in ("ticketId", "runId", "used", "digest")}}.items()):
+                    if any(seal.get(k) != v for k, v in {
+                        "pcId": lease["pcId"], "keyId": lease["keyId"],
+                        **{k: body[k] for k in ("ticketId", "runId", "used", "digest")},
+                    }.items()):
                         raise LicenceError("demo_batch_invalid")
                     if type(seal.get("serverTime")) is not int:
                         raise LicenceError("demo_batch_invalid")
@@ -423,10 +463,31 @@ class LicenceManager:
                     if self._key == key and self._lease and self._lease["type"] == "demo":
                         renewal = self._client.post("renew", self._common(key))
                         self._accept(renewal.get("lease"), renewing=True)
-                except (LicenceError, LicenceVerificationError, OSError, KeyError, ValueError, TypeError):
+                except (LicenceError, LicenceVerificationError, OSError, KeyError, ValueError, TypeError) as error:
                     with self._lock:
                         if pending not in self._state["pendingSeals"]:
                             continue  # the seal was saved; only the balance refresh failed
+                        if isinstance(error, LicenceError) and error.code in PERMANENT_SEAL_ERRORS:
+                            record = Path(pending["output"]) / ".crator"
+                            summary = read_json(record / "run.json") or {}
+                            demo = summary.get("demo") or {}
+                            if isinstance(demo, dict) and all(
+                                demo.get(field) == pending[field] for field in ("runId", "ticketId")
+                            ):
+                                try:
+                                    atomic_json(record / "seal.failed.json", {
+                                        "runId": pending["runId"], "ticketId": pending["ticketId"], "code": error.code,
+                                    })
+                                    (record / "seal.pending.json").unlink(missing_ok=True)
+                                except OSError:
+                                    pass  # a read-only/moved folder must not keep retrying a permanent refusal
+                            self._state["pendingSeals"].remove(pending)
+                            self._state.get("preparedDemo", {}).pop(pending["ticketId"], None)
+                            try:
+                                self._store.write_state(self._state, self._fp["fp"])
+                            except OSError:
+                                pass
+                            continue
                         pending["failures"] = pending.get("failures", 0) + 1
                         pending["nextAttempt"] = int(self._now()) + min(DAY, 60 * 2 ** min(10, pending["failures"] - 1))
                         try:
@@ -502,7 +563,9 @@ class LicenceManager:
             except LicenceError as error:
                 self._failures += 1
                 self._network_offline = error.code == "offline"
-                self._next_attempt = self._last_attempt + max(3600, min(DAY, 3600 * 2 ** min(5, self._failures - 1)), error.retryAfter or 0)
+                self._next_attempt = self._last_attempt + max(
+                    3600, min(DAY, 3600 * 2 ** min(5, self._failures - 1)), error.retryAfter or 0,
+                )
                 self._remember_renewal()
                 raise
             self._failures = 0
@@ -543,5 +606,8 @@ class LicenceManager:
             key = normalize_key(key if key is not None else self._key)
         except ValueError:
             raise LicenceError("key_format") from None
-        payload = {"key": key, "fp": self._fp["fp"], "install": self._state["installId"], "nonce": secrets.token_urlsafe(24), "app": app_info()}
+        payload = {
+            "key": key, "fp": self._fp["fp"], "install": self._state["installId"],
+            "nonce": secrets.token_urlsafe(24), "app": app_info(),
+        }
         return {"available": True, "url": site.rstrip("/") + "/activate#" + b64url(canonical(payload))}
