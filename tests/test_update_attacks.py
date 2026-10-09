@@ -30,9 +30,9 @@ from test_signed_updates import feed, manager
 
 def unchanged_install(tmp_path, monkeypatch):
     install = tmp_path / "installed_TEST"
-    install.mkdir()
+    from versioned_helpers import create_install
+    create_install(install)
     marker = install / "CRATOR.exe"
-    marker.write_bytes(b"known-good TEST executable")
     monkeypatch.setattr(updater.subprocess, "Popen", lambda *a, **k: pytest.fail("No rejected update may launch"))
     return install, marker
 
@@ -42,7 +42,7 @@ def refuse_install(value, install, marker, states):
     with pytest.raises(updater.UpdateError):
         value.prepare_and_launch(install, "127.0.0.1", 18846)
     assert value.status()["state"] in states
-    assert list(install.iterdir()) == [marker]
+    assert {path.name for path in install.iterdir()} <= {"CRATOR.exe", "current.json", "versions", "update.lock"}
     assert marker.read_bytes() == before
     assert not list(value._status_path.parent.glob("*/package"))
 

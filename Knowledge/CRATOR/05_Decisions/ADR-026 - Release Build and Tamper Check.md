@@ -8,7 +8,7 @@ tags: [crator, decision/adr, release, nuitka, integrity]
 
 # ADR-026 — Release build and tamper check
 
-- Status: accepted direction; phase 6b-1 implemented and tested from source.
+- Status: accepted direction; phases 6b-1 and 6b-2a implemented and tested from source.
 - Date: 2026-10-09.
 - Related: [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]],
   [[Knowledge/CRATOR/05_Decisions/ADR-006 - Manifest Based Windows Updates|ADR-006]],
@@ -24,9 +24,10 @@ stay independent of Python and cryptographic libraries. Source development must 
 
 Use Nuitka Standard 4.2.2, Python 3.10 x64, MSVC 2022 and standalone multidist for the Windows agent
 and runner. Preserve one shared native dependency tree. Compilation/build-environment proof,
-actual builds, versioned updater, native launcher and installer are outside phase 6b-1.
+actual builds and installer remain outside this source implementation.
+Phase 6b-2a adds the native launcher and versioned updater; see ADR-006's v2 amendment.
 
-Phase 6b-2 will place each complete immutable payload in `versions/<version>-<build>/`.
+Phase 6b-2a places each complete immutable payload in `versions/<version>-<build>/`.
 The stable install-root `CRATOR.exe` follows an atomic `current.json` and recovers an uncommitted
 journal to the previous known-good pointer. **The launcher has no cryptography.** The updater
 must verify a candidate before switching; the payload agent verifies itself in the background.
@@ -89,9 +90,14 @@ the repository glyph and rendered-field fixtures. `tools/licensing/measure_phase
 verification/decryption times without keys. First-pass timings after tree creation are cache-populated;
 they must not be presented as cold-storage measurements.
 
-Phase 6b-2 must supply final-byte signing order, staging-only key injection, no-plain-model/no-config
-gates, update health identity plus `integrity: ok`, layout/rollback tests and actual packaged/non-admin
-smoke tests. Source tests establish behavior, not successful Nuitka native loading or deployment.
+Phase 6b-2a verifies signed staged/incoming inventories, strict versioned transport metadata and
+bootstrap compatibility; it requires exact health version/build/nonce plus `integrity: ok` and tests
+transaction rollback, crash recovery, lock ownership and pruning with TEST payloads. The launcher
+is 263 lines, static-CRT GUI C, with no cryptography or file deletion. The payload-relative signed
+inventory excludes root bootstrap/transport metadata; the signed feed authenticates the ZIP.
+
+Phase 6b-2b must supply final-byte signing order, staging-only key injection, no-plain-model/no-config
+gates and actual packaged/non-admin smoke tests. Source tests establish behavior, not successful Nuitka native loading or deployment.
 When installing v2 into a new location, migrate settings from the old installed folder before it is
 replaced or removed. The runtime's copy-once migration sees only its active resource root; it does
 not search arbitrary old installations or the developer's repository.

@@ -36,6 +36,17 @@ process handling and verification.
   environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` no longer exists
   (CHG-20261007-04).
 
+## Phase 6b-2a ? Mac unchanged (9 October 2026)
+
+Windows now uses a stable launcher, `versions/` payloads, a durable update journal and nonce-bound
+candidate health. None of those Windows installation transactions apply to Mac. `MacUpdateManager`
+continues to download and verify the signed-feed ZIP, then open it for assisted complete-app
+replacement; it never switches pointers or replaces a running bundle. It shares feed signature,
+coverage, rollout policy, newest-seen history, lab policy and download deadline verification.
+The shared `/health` adds `nonce` while retaining its existing fields. No Mac spec, bundle signing,
+notarization, resource path, Keychain handling or Mac build changed in this phase. Actual-Mac assisted
+replacement and clean-machine verification remain pending.
+
 ## CHG-20261009-06 — Phase 6b-1 runtime paths, integrity and encrypted models
 
 - Shared source changes are described by ADR-026 and Release Build's phase-6b-1 status. No Mac spec,

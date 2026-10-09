@@ -36,6 +36,7 @@ def manager(tmp_path, rights=None, registry=None, mac=False):
     return kind(
         lambda: False, packaged=True, status_path=tmp_path / "updates/status.json",
         licence_status=lambda: rights or {"state": "dev"}, registry_reader=registry or (lambda: False),
+        **({"layout_probe": lambda: True} if not mac else {}),
         **extra,
     )
 
@@ -235,33 +236,30 @@ def test_signed_download_failures_leave_no_archive(feed, tmp_path, failure):
 
 
 @pytest.mark.parametrize("healthy", [True, False])
-def test_signed_feed_real_stage_swap_and_rollback(feed, tmp_path, monkeypatch, healthy):
-    package = tmp_path / "source"
-    install = tmp_path / "install"
-    create_valid_package(package)
-    create_valid_package(install)
-    (install / "CRATOR.exe").write_bytes(b"old-agent")
-    path = package / "update-manifest.json"
-    data = json.loads(path.read_text())
-    data["version"] = VERSION
-    path.write_text(json.dumps(data))
-    archive = io.BytesIO()
-    with zipfile.ZipFile(archive, "w") as zip_file:
-        for file in package.rglob("*"):
-            if file.is_file():
-                zip_file.write(file, file.relative_to(package).as_posix())
-    feed.content = archive.getvalue()
+def test_signed_feed_real_stage_switch_and_rollback(feed, tmp_path, monkeypatch, healthy):
+    from versioned_helpers import archive_package, create_install, fake_processes
+
+    package = create_valid_package(tmp_path / "source", VERSION)
+    install = create_install(tmp_path / "install")
+    archive = archive_package(package, tmp_path / "release_TEST.zip")
+    feed.content = archive.read_bytes()
     feed.data = manifest(content=feed.content)
     launches = []
     monkeypatch.setattr("agent.updater.subprocess.Popen", lambda args, **kwargs: launches.append(args))
-    monkeypatch.setattr("agent.updater._wait_for_exit", lambda pid: None)
-    monkeypatch.setattr("agent.updater._healthy", lambda *args, **kwargs: healthy)
     value = manager(tmp_path)
     assert value.check()["state"] == "available"
     result = value.prepare_and_launch(install, "127.0.0.1", 18791)
     assert result["started"]
-    assert apply_staged_update(launches[0][2]) == (0 if healthy else 1)
-    assert (install / "CRATOR.exe").read_bytes() == (b"agent" if healthy else b"old-agent")
+    payload_path = Path(launches[0][2])
+    data = json.loads(payload_path.read_bytes())
+    # The fake Popen did not inherit a real handle; acquire the lock normally in the helper.
+    data.pop("lockHandle", None)
+    payload_path.write_text(json.dumps(data))
+    fake_processes(monkeypatch, healthy)
+    assert apply_staged_update(payload_path) == (0 if healthy else 1)
+    assert (install / "CRATOR.exe").read_bytes() == b"TEST fixed bootstrap"
+    pointer = json.loads((install / "current.json").read_bytes())
+    assert pointer["active"] == (f"versions/{VERSION}-new" if healthy else f"versions/{APP_VERSION}-old")
     assert manager(tmp_path).status()["state"] == ("updated" if healthy else "rolled_back")
 
 

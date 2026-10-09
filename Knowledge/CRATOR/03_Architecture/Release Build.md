@@ -1,6 +1,6 @@
 ---
 type: architecture
-status: proposed
+status: implemented in source; release build pending
 platforms: [windows]
 last_verified: 2026-10-09
 tags: [crator, architecture/release, nuitka, updater, licensing]
@@ -32,6 +32,38 @@ Final source gate: `python -m pytest -q --junitxml=agent_work/phase6b-final.xml`
 1,743 passed, 8 skipped, 2 xfailed; no failures/errors** (381.70 s). The 90 new focused tests pass.
 Readability passes for 31 changed code files; `agent/app.py` and `src/generic/icr.py` retain CRLF.
 `web/` passed `npm ci --offline` and `npm run build`; it has no `npm test` script. `docs/` was not updated.
+
+**Phase 6b-2a status (9 October 2026):** the stable MSVC GUI launcher and v2 version-folder
+updater are implemented and tested from source and with tiny native TEST executables. The launcher
+has no crypto or cleanup; it waits for the installation lock, restores an uncommitted journal,
+validates the pointer and launches the selected payload with the original argument tail.
+It is **263 lines / 146,944 bytes**, built with `/MT /O1 /W4 /WX` and `/Brepro`, Windows GUI subsystem.
+The exact v2 ZIP roots are `CRATOR.exe`, `versions/<version>-<build>/`, `update-manifest.json`;
+the installer creates `current.json` (initial previous can equal active). The ZIP does not carry it.
+The transport manifest uses the schema below; the inventory remains phase 6b-1's payload-relative
+`build` schema. Root transport metadata is authenticated by the signed feed's ZIP digest, rather
+than being put outside the payload in its integrity list.
+The old trusted payload acts as update helper. A non-shared Windows installation lock is inherited
+without a handoff gap; staging and incoming copies are verified before the pointer is switched.
+The candidate starts suspended, joins a kill-on-helper-exit job, then resumes. Health must match
+app/version/build/nonce and report `integrity: ok`. Durable phases are `prepared`, `waiting`,
+`switched`, `started`, `committed`, `rolled_back`; pointer restoration precedes rollback recording.
+Committed updates keep current and previous known-good versions; locked obsolete folders are retained.
+An already finalized version can be retried only after verifying its signed inventory is identical.
+Windows v1/source copies require a website download, and a changed bootstrap requires the installer.
+Mac remains assisted. No Nuitka build, installer, production signing or deployment ran in this step.
+
+Final 6b-2a gate: `python -m pytest -q --junitxml=agent_work/phase6b2a-final.xml`:
+**1,895 collected, 1,885 passed, 8 skipped, 2 xfailed, zero failures/errors** in **400.759 s**.
+Focused update/native gate: **320 passed**, including **33 real launcher tests** and real lock/job
+handoff/crash tests. Readability passes for 14 changed code files; launcher C has a maximum of
+125 columns. `agent/app.py` retains CRLF, new files are LF. No UI files changed.
+
+Phase 6b-2b must replace the legacy flat-layout build/ZIP and smoke assumptions, compile or reuse
+these exact stable launcher bytes, set the actual version/build in both inventory and transport
+manifest, include `win32job`, `win32process`, `win32event`, and initialize the pointer in the installer.
+A changed launcher hash must trigger installer delivery. The native dependency proof described below
+remains a full-build gate; these launcher tests do not resolve its NumPy initialization failure.
 
 Use **Nuitka Standard 4.2.2**, Python 3.10 x64, MSVC 2022, standalone folder mode and no UPX.
 Use Nuitka's supported **multidist** facility for the agent and runner, with lowercase entry wrappers,

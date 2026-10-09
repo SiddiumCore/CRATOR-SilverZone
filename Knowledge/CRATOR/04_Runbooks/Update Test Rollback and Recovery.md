@@ -8,16 +8,47 @@ tags: [crator, runbook/updater]
 
 # Update, rollback, and recovery
 
-## Windows test
+## Windows v2 source/native test
 
-- Use a disposable copy of the previous package, never the sole production installation.
-- Confirm check discovers the intended stable semantic version and signed `CRATOR-<version>-win-x64.zip`.
-- Verify visible download, validation, install/restart, and terminal status.
-- Confirm exact-version health, installed Gemini config preservation, backup creation, and port reuse.
-- Force a disposable health failure and prove the complete old managed set is restored/relaunched.
-- Keep installation paths reasonably short on systems without long-path support.
+Use only synthetic TEST installations and existing TEST release keys. Never copy live settings or
+student data. No Nuitka build is needed for these tests:
 
-If rollback is reported, do not repeatedly press Update. Inspect updater status/error and logs, correct the release, increment the version, and publish new bytes under a new tag.
+```powershell
+& 'C:\Users\Siddh\.conda\envs\omr\python.exe' -m pytest -q `
+  tests/test_launcher.py tests/test_versioned_updater.py tests/test_updater.py `
+  tests/test_signed_updates.py tests/test_update_attacks.py --junitxml=agent_work/update-v2.xml
+& build/launcher/build_launcher.ps1
+```
+
+The native tests require MSVC 2022 through `vswhere` and skip when unavailable. They compile a tiny
+payload, preserve arguments/working directory, dismiss only their own failure message boxes and
+exercise junction refusal and journal recovery. Use free ports; never the owner's port 5757.
+
+For 6b-2b's actual packaged gate:
+
+- Start from a disposable installer-generated v2 root with the unchanged launcher and an initial
+  pointer (`previous` may equal `active`). Verify the payload is complete and signed.
+- Confirm the strict schema-2 transport and ZIP roots: bootstrap, one version folder, manifest.
+  The signed public feed's Windows minimum must be the first v2 release; v1/source requires a download.
+- Exercise signed-feed discovery, progress, install-time rights/pause rechecks and IT management.
+- Confirm both staging and install-volume incoming verification happen before any new payload runs.
+  A differing installed bootstrap hash requires the installer and leaves it untouched.
+- Require `/health` status/app/version/build/nonce and `integrity: ok`. Reject an old server or pending
+  integrity. Existing smoke scripts can still read the prior health fields.
+- Force unhealthy startup: stop the candidate job/tree, restore the old pointer, verify/restart the
+  old payload and persist `rolled_back`. User settings/licences/results remain outside both versions.
+- Interrupt at `prepared`, `waiting`, pointer replacement, `switched`, process start, `started`,
+  `committed`, old-pointer restoration, old restart and `rolled_back`. Start through the stable
+  launcher. Nonterminal journal phases select the recorded old pointer; committed selects the new.
+- Damage only the disposable pointer and recover using the journal. Test a live installation lock,
+  surviving runner/evaluation/handwriting children, sharing failures and disk-full journal failures.
+- After commit retain current and previous known-good. Locked obsolete versions can remain. Do not
+  delete a live payload or follow a junction while cleaning abandoned incoming/staging folders.
+
+If recovery fails, retain `current.json` and `update-state.json` for diagnosis and reinstall from the
+website. Do not select a folder by its timestamp or manually delete the journal to force an update.
+If rollback is reported, inspect status/logs, correct the release and increment its version.
+Publishing remains an owner action.
 
 ## macOS assisted update test
 
@@ -65,7 +96,7 @@ tested on a clean Mac and the production Keychain credential survives. See
    ```
 
    Add `--mac-arm64 CRATOR-1.3.0-mac-arm64.zip` when ready. Version defaults to `agent/version.py`;
-   `--min-version` is required explicitly (normally the first signed-updater version). Choose the date/entitlement deliberately;
+   `--min-version` is required explicitly (the first Windows v2 version for Windows releases). Choose the date/entitlement deliberately;
    paid coverage is through **23:59:59 UTC of that date**. The tool computes sizes/hashes, signs the
    exact UTF-8 bytes using the encrypted key (passphrase via getpass), and verifies against keys.py.
    TEST kids require `--allow-test-keys` plus source TEST-key loading; never use that option for a release.
@@ -132,15 +163,10 @@ is contacted; only HTTPS github.com, objects.githubusercontent.com and
 release-assets.githubusercontent.com are allowed. Source-only CRATOR_RELEASES_BASE permits a
 local test feed; frozen builds ignore it and CRATOR_RELEASE_TEST_KEYS. `updates/newest.json` and
 `updates/settings.json` live in the user-data folder. Update history retains the exact signed
-manifest and signature in `newest.json` and `newest.backup.json`, plus an in-memory floor.
-Either intact signed copy recovers a deleted, edited, corrupt or replayed other copy automatically,
-without lowering the greatest verified version. Versions typed into these records are not trusted;
-the version comes from the verified manifest. Writes publish the backup first, using atomic replacement.
-Old version-only records migrate on the next eligible signed check. If no authenticated copy survives
-and a remaining record is corrupt, checks fail closed. IT must restore an intact receipt from backup
-or a trusted signed manifest for the highest observed version, rather than deleting all history.
-Erasing/replaying every local copy cannot be detected without an external trusted monotonic store;
-the running application version still prevents an installed-version downgrade in every case.
+manifest and signature in `newest.json`, plus an in-memory greatest-seen floor. A damaged receipt is
+ignored with a diagnostic; the running version remains a floor, and the process's greatest verified
+version never decreases. There is no backup receipt in this implementation. Restore trusted signed
+history when needed; deleting all local history cannot provide a monotonic guarantee across restarts.
 Manifest and signature reads have a 20-second budget each. Assets have a 60-second idle/open timeout
 and a 15-minute body-download budget; reads never consume more than the declared size plus one byte.
 There is no wall-clock expiry in v1; replay protection rejects releases older than the newest seen.

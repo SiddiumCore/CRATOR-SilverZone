@@ -10,10 +10,8 @@ from agent.updater import (
     APP_ID,
     APP_VERSION,
     MAC_ASSET_NAME,
-    MANAGED_PATHS,
     MacUpdateManager,
     ReleaseInfo,
-    SEEDED_PATHS,
     UpdateError,
     UpdateManager,
     apply_staged_update,
@@ -26,23 +24,16 @@ from agent.updater import (
 )
 
 
-def create_valid_package(root):
-    (root / "CRATOR_Files" / "ui").mkdir(parents=True)
-    (root / "CRATOR_Files" / "templates").mkdir(parents=True)
-    (root / "CRATOR.exe").write_bytes(b"agent")
-    (root / "CRATOR_Files" / "CRATORRunner.exe").write_bytes(b"runner")
-    (root / "CRATOR_Files" / "ui" / "index.html").write_text("ui")
-    (root / "CRATOR_Files" / "templates" / "template.json").write_text("{}")
-    (root / "CRATOR_Files" / "gemini_config.json").write_text("{}")
-    build_release_manifest(root / "update-manifest.json")
+from versioned_helpers import create_package as create_valid_package
 
 
 def test_release_manifest_matches_crator_contract(tmp_path):
     create_valid_package(tmp_path)
     manifest = validate_manifest(tmp_path, APP_VERSION)
     assert manifest["appId"] == APP_ID
-    assert tuple(manifest["managedPaths"]) == MANAGED_PATHS
-    assert tuple(manifest["seededPaths"]) == SEEDED_PATHS
+    assert manifest["schemaVersion"] == 2
+    assert manifest["managedPaths"] == [manifest["payloadRoot"]]
+    assert manifest["seededPaths"] == []
 
 
 def test_release_discovery_selects_the_exact_platform_asset(monkeypatch):
@@ -78,60 +69,33 @@ def test_manifest_rejects_wrong_application(tmp_path):
         validate_manifest(tmp_path, APP_VERSION)
 
 
-def test_apply_preserves_gemini_config(tmp_path, monkeypatch):
-    install = tmp_path / "installed"
-    staging = tmp_path / "staging"
-    package = staging / "package"
-    create_valid_package(package)
-    create_valid_package(install)
-    (install / "CRATOR_Files" / "gemini_config.json").write_text('{"gemini_api_key":"secret"}')
-    (install / "CRATOR_Files" / "CRATORRunner.exe").write_bytes(b"old-runner")
-    payload = staging / "apply-update.json"
-    payload.write_text(json.dumps({
-        "installRoot": str(install),
-        "packageRoot": str(package),
-        "stagingRoot": str(staging),
-        "oldPid": 123,
-        "targetVersion": APP_VERSION,
-        "host": "127.0.0.1",
-        "port": 18791,
-    }))
-    monkeypatch.setattr("agent.updater._wait_for_exit", lambda _pid: None)
-    monkeypatch.setattr("agent.updater._healthy", lambda *_args, **_kwargs: True)
-    monkeypatch.setattr("agent.updater.subprocess.Popen", lambda *_args, **_kwargs: object())
+def test_apply_preserves_user_settings(tmp_path, monkeypatch):
+    from versioned_helpers import fake_processes, staged_transaction
 
+    monkeypatch.setenv("CRATOR_RELEASE_TEST_KEYS", "1")
+    install, package, payload = staged_transaction(tmp_path)
+    settings = tmp_path / "user/settings_TEST.json"
+    settings.parent.mkdir()
+    settings.write_bytes(b'{"TEST_setting":true}')
+    before = settings.read_bytes()
+    fake_processes(monkeypatch)
     assert apply_staged_update(payload) == 0
-    assert "secret" in (install / "CRATOR_Files" / "gemini_config.json").read_text()
-    assert (install / "CRATOR_Files" / "CRATORRunner.exe").read_bytes() == b"runner"
-    status = json.loads((tmp_path / "status.json").read_text())
-    assert status["state"] == "updated"
+    assert settings.read_bytes() == before
+    assert json.loads((install / "current.json").read_bytes())["active"] == "versions/9.1.0-new"
 
 
 def test_unhealthy_update_rolls_back(tmp_path, monkeypatch):
-    install = tmp_path / "installed"
-    staging = tmp_path / "staging"
-    package = staging / "package"
-    create_valid_package(package)
-    create_valid_package(install)
-    (install / "CRATOR_Files" / "CRATORRunner.exe").write_bytes(b"known-good")
-    payload = staging / "apply-update.json"
-    payload.write_text(json.dumps({
-        "installRoot": str(install),
-        "packageRoot": str(package),
-        "stagingRoot": str(staging),
-        "oldPid": 123,
-        "targetVersion": APP_VERSION,
-        "host": "127.0.0.1",
-        "port": 18791,
-    }))
-    monkeypatch.setattr("agent.updater._wait_for_exit", lambda _pid: None)
-    monkeypatch.setattr("agent.updater._healthy", lambda *_args, **_kwargs: False)
-    monkeypatch.setattr("agent.updater.subprocess.Popen", lambda *_args, **_kwargs: object())
+    from versioned_helpers import fake_processes, staged_transaction
 
+    monkeypatch.setenv("CRATOR_RELEASE_TEST_KEYS", "1")
+    install, package, payload = staged_transaction(tmp_path)
+    before = (install / "current.json").read_bytes()
+    launches = fake_processes(monkeypatch, healthy=False)
     assert apply_staged_update(payload) == 1
-    assert (install / "CRATOR_Files" / "CRATORRunner.exe").read_bytes() == b"known-good"
-    status = json.loads((tmp_path / "status.json").read_text())
-    assert status["state"] == "rolled_back"
+    assert json.loads((install / "current.json").read_bytes()) == json.loads(before)
+    assert launches[0][3].stopped
+    assert launches[1][0].name == APP_VERSION + "-old"
+    assert json.loads((install / "update-state.json").read_bytes())["phase"] == "rolled_back"
 
 
 def test_progress_status_remains_readable_during_download(tmp_path, monkeypatch):
@@ -157,17 +121,20 @@ def test_progress_status_remains_readable_during_download(tmp_path, monkeypatch)
         progress_callback(100, 100)
 
     def fake_extract(_archive, destination):
-        destination.mkdir(parents=True)
+        create_valid_package(destination, next_version)
 
     monkeypatch.setattr("agent.updater.download_verified", fake_download)
     monkeypatch.setattr("agent.updater.safe_extract", fake_extract)
-    monkeypatch.setattr("agent.updater.validate_manifest", lambda *_args: {})
     monkeypatch.setattr("agent.updater.subprocess.Popen", lambda *_args, **_kwargs: object())
+    monkeypatch.setenv("CRATOR_RELEASE_TEST_KEYS", "1")
+    from versioned_helpers import create_install
+    install = create_install(tmp_path / "installed")
 
     manager = UpdateManager(
         lambda: False,
         packaged=True,
         status_path=tmp_path / "updates" / "status.json",
+        layout_probe=lambda: True,
     )
     manager._latest = release
     monkeypatch.setattr("agent.updater.discover_latest_release", lambda *_args: release)

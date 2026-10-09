@@ -185,10 +185,8 @@ def test_nuitka_detection_uses_helper_module_marker(monkeypatch):
 
 
 def test_updater_no_longer_requires_settings_seed(tmp_path):
-    from agent.updater import APP_VERSION, SEEDED_PATHS, validate_manifest
+    from agent.updater import APP_VERSION, validate_manifest
     from tests.test_updater import create_valid_package
 
     create_valid_package(tmp_path)
-    (tmp_path / "CRATOR_Files/gemini_config.json").unlink()
-    assert SEEDED_PATHS == ()
     assert validate_manifest(tmp_path, APP_VERSION)["seededPaths"] == []

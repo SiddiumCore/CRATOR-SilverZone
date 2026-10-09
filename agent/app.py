@@ -1616,7 +1616,7 @@ public static class ModernFolderPicker
 	@app.get("/health")
 	def health():
 		return {"status": "ok", "appId": APP_ID, "version": APP_VERSION, "build": BUILD_ID,
-		        "integrity": app.state.integrity.state}
+		        "integrity": app.state.integrity.state, "nonce": os.environ.get("CRATOR_UPDATE_NONCE", "")}
 
 	@app.get("/gemini/settings")
 	def get_gemini_settings():

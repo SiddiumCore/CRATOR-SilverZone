@@ -22,7 +22,7 @@ import uuid
 import zipfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, Callable
 
 from .version import APP_ID, APP_VERSION
@@ -34,6 +34,13 @@ from src.licensing.releases import (
 )
 from src.licensing.update_entitlement import covered_until_text, paid_release_covered
 from src.licensing.store import atomic_json, read_json
+from src.licensing.integrity import safe_relative
+from src.build_info import BUILD_ID
+from .update_files import (
+    UpdateError, InstallationLock, atomic_metadata, installed_root, read_metadata, read_pointer,
+)
+from .update_processes import installation_pids
+from .versioned_update import InstallerRequired, apply_transaction, check_bootstrap, validate_manifest, verify_candidate
 
 
 RELEASES_BASE = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download"
@@ -44,15 +51,7 @@ ALLOWED_HOSTS = {
     "objects.githubusercontent.com",
     "release-assets.githubusercontent.com",
 }
-MANAGED_PATHS = (
-    "CRATOR.exe",
-    "CRATOR_Files/CRATORRunner.exe",
-    "CRATOR_Files/ui",
-    "CRATOR_Files/templates",
-    "update-manifest.json",
-)
-SEEDED_PATHS = ()
-EXPECTED_ROOTS = {"CRATOR.exe", "CRATOR_Files", "update-manifest.json"}
+EXPECTED_ROOTS = {"CRATOR.exe", "versions", "update-manifest.json"}
 SEMVER = re.compile(r"^[vV]?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 MAX_ARCHIVE_ENTRIES = 25_000
 MAX_EXPANDED_BYTES = 3 * 1024 * 1024 * 1024
@@ -61,10 +60,6 @@ METADATA_TIMEOUT = 20
 DOWNLOAD_TIMEOUT = 60
 DOWNLOAD_DEADLINE = 15 * 60
 TERMINAL_UPDATE_STATES = {"updated", "downloaded", "failed", "rolled_back"}
-
-
-class UpdateError(RuntimeError):
-    pass
 
 
 def utc_now() -> str:
@@ -270,24 +265,45 @@ def download_verified(
 
 
 def safe_extract(archive: Path, destination: Path) -> None:
-    destination.mkdir(parents=True, exist_ok=True)
+    # Validate the entire archive before writing any entry. The destination is always new.
     with zipfile.ZipFile(archive) as package:
         entries = package.infolist()
         if not entries or len(entries) > MAX_ARCHIVE_ENTRIES:
             raise UpdateError("Release ZIP has an invalid number of entries")
-        roots: set[str] = set()
+        roots = set()
+        seen = set()
+        spelling = {}
+        files = set()
+        directories = set()
         expanded = 0
         for entry in entries:
-            raw = entry.filename.replace("\\", "/")
-            path = PurePosixPath(raw)
-            if not raw or raw.startswith("/") or re.match(r"^[A-Za-z]:", raw):
-                raise UpdateError(f"Unsafe absolute ZIP path: {raw}")
-            if any(part in {"", ".", ".."} for part in path.parts):
+            raw = entry.filename
+            name = raw[:-1] if entry.is_dir() else raw
+            if not safe_relative(name):
                 raise UpdateError(f"Unsafe ZIP path: {raw}")
+            parts = name.split("/")
+            key = name.casefold()
+            if key in seen:
+                raise UpdateError("Duplicate ZIP path")
+            seen.add(key)
+            for length in range(1, len(parts) + 1):
+                prefix = "/".join(parts[:length])
+                folded = prefix.casefold()
+                if folded in spelling and spelling[folded] != prefix:
+                    raise UpdateError("Case-alias ZIP path")
+                spelling[folded] = prefix
+                if length < len(parts) and folded in files:
+                    raise UpdateError("ZIP file is also a directory")
+                if length < len(parts) or entry.is_dir():
+                    directories.add(folded)
+            if not entry.is_dir():
+                if key in directories:
+                    raise UpdateError("ZIP file is also a directory")
+                files.add(key)
             mode = entry.external_attr >> 16
-            if stat.S_ISLNK(mode):
-                raise UpdateError(f"Symbolic links are not allowed in releases: {raw}")
-            roots.add(path.parts[0])
+            if stat.S_ISLNK(mode) or (stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR)):
+                raise UpdateError("Links and special files are not allowed in releases")
+            roots.add(parts[0])
             expanded += entry.file_size
             if expanded > MAX_EXPANDED_BYTES:
                 raise UpdateError("Release expands beyond the configured safety limit")
@@ -297,39 +313,33 @@ def safe_extract(archive: Path, destination: Path) -> None:
                 raise UpdateError(f"Suspicious compression ratio for {raw}")
         if roots != EXPECTED_ROOTS:
             raise UpdateError(f"Release roots must be exactly {sorted(EXPECTED_ROOTS)}")
+        destination.mkdir(parents=True, exist_ok=False)
         package.extractall(destination)
 
 
-def validate_manifest(package_root: Path, expected_version: str) -> dict[str, Any]:
-    manifest_path = package_root / "update-manifest.json"
-    try:
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise UpdateError(f"Release update-manifest.json is missing or invalid: {exc}") from exc
-    if manifest.get("appId") != APP_ID:
-        raise UpdateError("Release manifest belongs to a different application")
-    if canonical_version(str(manifest.get("version", ""))) != expected_version:
-        raise UpdateError("Release tag and package manifest version do not match")
-    if tuple(manifest.get("managedPaths", [])) != MANAGED_PATHS:
-        raise UpdateError("Release managed-path contract is invalid")
-    if tuple(manifest.get("seededPaths", [])) != SEEDED_PATHS:
-        raise UpdateError("Release seeded-path contract is invalid")
-    for relative in MANAGED_PATHS:
-        if not (package_root / Path(relative)).exists():
-            raise UpdateError(f"Release is missing managed path: {relative}")
-    return manifest
+def build_release_manifest(output_path: Path | str, *, version=APP_VERSION, build=BUILD_ID) -> Path:
+    from src.licensing.integrity import hash_file
 
-
-def build_release_manifest(output_path: Path | str) -> Path:
     path = Path(output_path)
-    payload = {
-        "appId": APP_ID,
-        "version": APP_VERSION,
-        "managedPaths": list(MANAGED_PATHS),
-        "seededPaths": list(SEEDED_PATHS),
+    reference = f"versions/{version}-{build}"
+    data = {
+        "schemaVersion": 2, "appId": APP_ID, "platform": "win-x64", "version": version,
+        "buildId": build, "layout": "versioned-nuitka", "payloadRoot": reference,
+        "managedPaths": [reference], "seededPaths": [],
+        "bootstrap": {"version": 1, "path": "CRATOR.exe", "sha256": hash_file(path.parent / "CRATOR.exe")},
+        "integrityPath": reference + "/CRATOR_Files/integrity.json",
     }
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    atomic_metadata(path, data)
+    validate_manifest(path.parent, version)
     return path
+
+
+def windows_layout_available():
+    try:
+        installed_root(Path(sys.executable).parent)
+        return True
+    except (OSError, UpdateError):
+        return False
 
 
 class UpdateManager:
@@ -344,8 +354,10 @@ class UpdateManager:
         install_mode: str = "automatic",
         licence_status: Callable[[], dict] | None = None,
         registry_reader: Callable[[], bool] | None = None,
+        layout_probe: Callable[[], bool] = windows_layout_available,
     ) -> None:
         self._active_work = active_work
+        self._layout_probe = layout_probe
         self._packaged = is_packaged() if packaged is None else packaged
         self._supported = bool(supported)
         self._platform_name = str(platform_name)
@@ -529,6 +541,8 @@ class UpdateManager:
                     f"CRATOR {release.version} is available with an updates renewal. "
                     f"Your licence includes updates released until {date}."
                 )
+        if self._platform_name == "windows" and (not self._packaged or not self._layout_probe()):
+            return "website_required", "Download the new version from the website."
         return "available", f"CRATOR {release.version} is ready to install."
 
     def _release_for_install(self) -> ReleaseInfo:
@@ -590,15 +604,25 @@ class UpdateManager:
             return self.status()
         if not self._supported:
             raise UpdateError("In-app updates are not available for this CRATOR platform build")
-        if not self._packaged:
-            raise UpdateError("In-app installation is available only in the packaged CRATOR application")
         if self._active_work():
             raise UpdateError("Finish or stop all sheet processing, handwriting reading and JPG work before installing an update")
         if not self._operation_lock.acquire(blocking=False):
             raise UpdateError("Another update operation is already in progress")
         staging: Path | None = None
+        lock = None
         try:
             release = self._release_for_install()
+            if not self._packaged:
+                raise UpdateRejected("website_required", "Download the new version from the website.")
+            try:
+                install_root = installed_root(install_root)
+            except (OSError, UpdateError) as exc:
+                raise UpdateRejected("website_required", "Download the new version from the website.") from exc
+            lock = InstallationLock(install_root)
+            # Recovery uses the same lock and must precede a new transaction.
+            from .update_files import recover_locked
+            recover_locked(install_root)
+            old = read_pointer(install_root)
             update_base = self._status_path.parent
             staging = update_base / f"{release.version}-{uuid.uuid4().hex}"
             package_root = staging / "package"
@@ -634,7 +658,12 @@ class UpdateManager:
                 downloadPercent=100.0,
             )
             safe_extract(archive, package_root)
-            validate_manifest(package_root, release.version)
+            manifest = validate_manifest(package_root, release.version)
+            try:
+                verify_candidate(package_root / manifest["payloadRoot"], manifest)
+            except (OSError, ValueError, UpdateError) as exc:
+                raise UpdateVerificationError(VERIFICATION_MESSAGE) from exc
+            check_bootstrap(install_root, manifest)
             self._set_status(
                 "ready",
                 message="Download verified; preparing installation",
@@ -647,14 +676,18 @@ class UpdateManager:
                 "stagingRoot": str(staging.resolve()),
                 "statusPath": str(self._status_path),
                 "oldPid": os.getpid(),
+                "processIds": sorted(installation_pids(install_root, os.getpid())),
                 "oldVersion": APP_VERSION,
                 "targetVersion": release.version,
                 "host": host,
                 "port": int(port),
             }
             payload_path = staging / "apply-update.json"
-            payload_path.write_text(json.dumps(payload), encoding="utf-8")
-            helper = package_root / "CRATOR.exe"
+            if lock.handle is not None:
+                payload["lockHandle"] = lock.handle
+            atomic_metadata(payload_path, payload)
+            # Run the existing trusted agent as helper, never the ZIP's bootstrap.
+            helper = install_root / old["active"] / "CRATOR.exe"
             creation_flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             result = self._set_status(
                 "installing",
@@ -670,9 +703,10 @@ class UpdateManager:
                 raise UpdateError("Finish or stop all work before installing an update")
             subprocess.Popen(
                 [str(helper), "--apply-update", str(payload_path)],
-                cwd=str(package_root),
+                cwd=str(helper.parent),
                 close_fds=True,
                 creationflags=creation_flags,
+                **lock.child_options(),
             )
             return {**result, "started": True, "targetVersion": release.version}
         except Exception as exc:
@@ -684,7 +718,9 @@ class UpdateManager:
                 shutil.rmtree(staging, ignore_errors=True)
             message = str(exc)
             state = exc.state if isinstance(exc, UpdateRejected) else (
-                "verification_failed" if isinstance(exc, UpdateVerificationError) else "failed"
+                "verification_failed" if isinstance(exc, UpdateVerificationError) else (
+                    "website_required" if isinstance(exc, InstallerRequired) else "failed"
+                )
             )
             wording = VERIFICATION_MESSAGE if state == "verification_failed" else (
                 message if state != "failed" else "Update could not be installed"
@@ -698,6 +734,8 @@ class UpdateManager:
                 pass
             raise UpdateError(message) from exc
         finally:
+            if lock is not None:
+                lock.close()
             self._operation_lock.release()
 
 
@@ -840,11 +878,17 @@ def _pid_exists(pid: int) -> bool:
     if os.name == "nt":
         import ctypes
 
-        handle = ctypes.windll.kernel32.OpenProcess(0x100000, False, pid)
-        if handle:
-            ctypes.windll.kernel32.CloseHandle(handle)
-            return True
-        return False
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.OpenProcess.restype = ctypes.c_void_p
+        kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        kernel.CloseHandle.argtypes = [ctypes.c_void_p]
+        handle = kernel.OpenProcess(0x100000, False, pid)
+        if not handle:
+            return ctypes.get_last_error() == 5  # Access denied is not proof of exit.
+        try:
+            return kernel.WaitForSingleObject(handle, 0) != 0
+        finally:
+            kernel.CloseHandle(handle)
     try:
         os.kill(pid, 0)
         return True
@@ -852,134 +896,63 @@ def _pid_exists(pid: int) -> bool:
         return False
 
 
-def _wait_for_exit(pid: int, timeout: float = 45) -> None:
+def _healthy(host: str, port: int, version: str, build: str, nonce: str, *, process=None, timeout=40) -> bool:
     deadline = time.monotonic() + timeout
-    while _pid_exists(pid):
-        if time.monotonic() >= deadline:
-            raise UpdateError("The old CRATOR process did not exit in time")
-        time.sleep(0.25)
-
-
-def _remove_retry(path: Path, timeout: float = 25) -> None:
-    deadline = time.monotonic() + timeout
-    while path.exists():
-        try:
-            if path.is_dir() and not path.is_symlink():
-                shutil.rmtree(path)
-            else:
-                path.unlink()
-            return
-        except OSError:
-            if time.monotonic() >= deadline:
-                raise
-            time.sleep(0.5)
-
-
-def _copy_item(source: Path, target: Path) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
-    if source.is_dir():
-        shutil.copytree(source, target)
-    else:
-        shutil.copy2(source, target)
-
-
-def _healthy(host: str, port: int, version: str, timeout: float = 40) -> bool:
-    deadline = time.monotonic() + timeout
-    url = f"http://{host}:{port}/health"
+    address = f"[{host}]" if host == "::1" else host
+    url = f"http://{address}:{port}/health"
     while time.monotonic() < deadline:
+        if process is not None and process.poll() is not None:
+            return False
         try:
             with urllib.request.urlopen(url, timeout=1) as response:
-                payload = json.loads(response.read().decode("utf-8"))
-                if payload.get("status") == "ok" and payload.get("appId") == APP_ID and payload.get("version") == version:
+                raw = response.read(8193)
+                if len(raw) > 8192:
+                    return False
+                payload = json.loads(raw.decode("utf-8"))
+                if isinstance(payload, dict) and all(payload.get(key) == expected for key, expected in {
+                    "status": "ok", "appId": APP_ID, "version": version, "build": build,
+                    "nonce": nonce, "integrity": "ok",
+                }.items()):
                     return True
-        except Exception:
+        except (OSError, ValueError):
             pass
         time.sleep(0.75)
     return False
 
 
-def apply_staged_update(payload_path: Path | str) -> int:
-    payload = json.loads(Path(payload_path).read_text(encoding="utf-8"))
-    install_root = Path(payload["installRoot"]).resolve()
-    package_root = Path(payload["packageRoot"]).resolve()
-    staging_root = Path(payload["stagingRoot"]).resolve()
-    status_path = Path(payload.get("statusPath") or (staging_root.parent / "status.json")).resolve()
-    old_pid = int(payload["oldPid"])
-    old_version = canonical_version(payload.get("oldVersion") or APP_VERSION)
-    target_version = canonical_version(payload["targetVersion"])
-    host = str(payload["host"])
-    port = int(payload["port"])
-    validate_manifest(package_root, target_version)
+def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: None) -> int:
+    payload = read_metadata(Path(payload_path))
+    install_root = Path(payload["installRoot"]).absolute()
+    package_root = Path(payload["packageRoot"]).absolute()
+    staging_root = Path(payload["stagingRoot"]).absolute()
+    status_path = Path(payload["statusPath"]).absolute()
     if package_root.parent != staging_root or install_root == staging_root or install_root in staging_root.parents:
         raise UpdateError("Updater staging/install path relationship is unsafe")
     if status_path.parent != staging_root.parent:
         raise UpdateError("Updater status path is outside the update state directory")
-    backup_root = staging_root / "backup"
-    backup_root.mkdir(parents=True, exist_ok=True)
-    _wait_for_exit(old_pid)
-    installed: list[Path] = []
-    backed_up: list[tuple[Path, Path]] = []
-    new_process: Any = None
+    if payload["host"] not in {"127.0.0.1", "localhost", "::1"}:
+        raise UpdateError("Updater health address is invalid")
+    if type(payload["port"]) is not int or not 1 <= payload["port"] <= 65535:
+        raise UpdateError("Updater health port is invalid")
+    if type(payload["oldPid"]) is not int or payload["oldPid"] <= 0:
+        raise UpdateError("Updater process identity is invalid")
+    if not isinstance(payload.get("processIds", []), list) or any(
+        type(pid) is not int or pid <= 0 for pid in payload.get("processIds", [])
+    ):
+        raise UpdateError("Updater process list is invalid")
+    canonical_version(payload["oldVersion"])
+    canonical_version(payload["targetVersion"])
+
+    def report(state, error):
+        _write_update_status_best_effort(status_path, {
+            "state": state, "currentVersion": payload["targetVersion"] if state == "updated" else payload["oldVersion"],
+            "latestVersion": payload["targetVersion"], "updateAvailable": state != "updated",
+            "message": "CRATOR was updated successfully" if state == "updated" else "The previous CRATOR was restored",
+            "error": error, "downloadPercent": 100.0,
+        })
+
     try:
-        _write_update_status_best_effort(status_path, {
-            "state": "installing",
-            "latestVersion": target_version,
-            "updateAvailable": True,
-            "message": f"Installing CRATOR {target_version} and restarting",
-            "error": "",
-        })
-        for relative in MANAGED_PATHS:
-            target = install_root / Path(relative)
-            backup = backup_root / Path(relative)
-            if target.exists():
-                _copy_item(target, backup)
-                backed_up.append((target, backup))
-            _remove_retry(target)
-            _copy_item(package_root / Path(relative), target)
-            installed.append(target)
-        installed_exe = install_root / "CRATOR.exe"
-        new_process = subprocess.Popen([str(installed_exe), "--updated-from", old_version], cwd=str(install_root), close_fds=True)
-        if not _healthy(host, port, target_version):
-            raise UpdateError("Updated CRATOR failed its exact version health check")
-        _write_update_status_best_effort(status_path, {
-            "state": "updated",
-            "currentVersion": target_version,
-            "latestVersion": target_version,
-            "updateAvailable": False,
-            "message": f"CRATOR {target_version} was installed successfully",
-            "error": "",
-            "updatedAt": utc_now(),
-            "downloadPercent": 100.0,
-        })
-        return 0
+        return apply_transaction(payload, healthy=_healthy, pid_exists=_pid_exists, report=report, checkpoint=checkpoint)
     except Exception as exc:
-        if new_process and hasattr(new_process, "poll") and new_process.poll() is None:
-            try:
-                new_process.terminate()
-                new_process.wait(timeout=8)
-            except Exception:
-                try:
-                    new_process.kill()
-                except Exception:
-                    pass
-        for target in reversed(installed):
-            try:
-                _remove_retry(target)
-            except OSError:
-                pass
-        for target, backup in backed_up:
-            if backup.exists():
-                _copy_item(backup, target)
-        old_exe = install_root / "CRATOR.exe"
-        _write_update_status_best_effort(status_path, {
-            "state": "rolled_back",
-            "currentVersion": old_version,
-            "latestVersion": target_version,
-            "updateAvailable": True,
-            "message": "The previous working CRATOR version was restored",
-            "error": str(exc),
-            "rolledBackAt": utc_now(),
-        })
-        if old_exe.exists():
-            subprocess.Popen([str(old_exe), "--update-rollback"], cwd=str(install_root), close_fds=True)
+        report("failed", str(exc))
         return 1

@@ -41,3 +41,47 @@ while disabled, including on browser mount. A policy cannot be switched off in t
 Signature/hash failures display: "The update could not be verified, so it was not installed."
 Mac uses the same verifier and coverage rules but retains assisted replacement (ADR-007).
 Authenticode certificates, integrity checking and a silent installer are later-phase gates.
+
+## Amendment: immutable v2 Windows layout (9 October 2026, phase 6b-2a)
+
+This amendment supersedes the flat-layout managed-file swap above. A stable root `CRATOR.exe`
+launches `versions/<version>-<build>/CRATOR.exe` through `current.json`, whose exact fields are
+`active` and `previous`. Both are validated version references. V1/source copies require
+"Download the new version from the website." There is no in-app migration.
+
+The ZIP contains only the bootstrap, one complete version directory and a strict schema-2
+`update-manifest.json`. Managed paths are derived from the validated version/build; arbitrary paths
+are refused. The signed public feed authenticates ZIP bytes; the signed payload inventory is checked
+before any new code runs, and checked again after copying onto the install volume. Additional
+unlisted assets are refused in update candidates (the ordinary runtime verifier still permits
+non-code extras). The installed bootstrap is never replaced: its digest must match the manifest,
+or CRATOR says "Install the new version from the website."
+
+The existing trusted agent runs the helper. `update.lock` is a non-shared file handle inherited from
+preparation through commit, without an unlocked gap. The helper excludes itself and waits for the
+old agent, all its tracked children and any processes running payload executables under `versions`.
+A timeout leaves the pointer unchanged and retains a pending journal for recovery.
+
+`update-state.json` is bounded ASCII JSON with exactly seven string fields: `phase`, `oldActive`,
+`oldPrevious`, `newActive`, `version`, `build`, `nonce`. Phases: `prepared`, `waiting`, `switched`,
+`started`, `committed`, `rolled_back`. Files are flushed before same-volume Windows
+`MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)` replacement. Incoming payload files are flushed
+before directory finalization. Pointer replacement and candidate startup have separate crash-test
+boundaries so a crash before phase recording is covered.
+
+The candidate joins a Windows job before its suspended initial thread resumes. The helper's death
+kills uncommitted candidate children; commit releases the job. Health requires status/app identity,
+exact version/build, its random 32-hex nonce and completed integrity. `/health` keeps all prior fields
+and adds `nonce`; an ordinary start reports an empty nonce.
+
+Failure stops the candidate tree, restores the entire old pointer atomically, verifies/restarts the
+old payload and records rollback. The stable launcher waits for a live lock and then restores every
+nonterminal journal to its recorded old pointer, including when `current.json` is damaged. It never
+deletes files or guesses the newest directory. Committed/rolled-back journals are terminal.
+Pruning occurs only after commit and retains current and previous known-good. Locked obsolete
+versions survive for retry on a later committed update. Abandoned incoming/staging copies are retained
+for controlled later cleanup; the launcher does not clean them.
+
+Signed feeds, greatest-seen receipts, current-version floor, coverage, rollout pauses, install-time
+rechecks, total deadlines and IT management remain in force. Mac remains ADR-007's assisted update.
+Nuitka payloads, installer initialization, clean-machine smoke tests and full build gates remain 6b-2b.

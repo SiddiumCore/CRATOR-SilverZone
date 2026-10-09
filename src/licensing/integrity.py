@@ -30,11 +30,13 @@ def safe_relative(value: str) -> bool:
     if not isinstance(value, str) or not value or len(value) > 1024:
         return False
     parts = value.split("/")
-    devices = {"con", "prn", "aux", "nul"} | {f"{prefix}{i}" for prefix in ("com", "lpt") for i in range(1, 10)}
+    devices = {"con", "prn", "aux", "nul", "conin$", "conout$"} | {
+        prefix + suffix for prefix in ("com", "lpt") for suffix in "123456789\u00b9\u00b2\u00b3"
+    }
     return all(
         part not in ("", ".", "..") and not part.endswith((".", " "))
         and not re.search(r'[\x00-\x1f\x7f<>:"\\|?*\ud800-\udfff]', part)
-        and part.split(".")[0].casefold() not in devices
+        and part.split(".")[0].rstrip(" ").casefold() not in devices
         for part in parts
     )
 
