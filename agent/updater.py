@@ -6,10 +6,10 @@ import base64
 import hashlib
 import http.client
 import json
+import logging
 import os
 import re
 import shutil
-import socket
 import stat
 import subprocess
 import sys
@@ -170,84 +170,20 @@ class _SafeReleaseRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(request, fp, code, msg, headers, newurl)
 
 
-class _ResponseDeadline:
-    """Bound header parsing too: socket idle timeouts alone allow endlessly trickled headers."""
-
-    def __init__(self, *args, deadline: float, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.deadline = deadline
-
-    def getresponse(self):
-        expired = threading.Event()
-        connection = self.sock
-
-        def stop_reading():
-            expired.set()
-            try:
-                connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-
-        timer = threading.Timer(max(0, self.deadline - time.monotonic()), stop_reading)
-        timer.daemon = True
-        timer.start()
-        try:
-            response = super().getresponse()
-            if expired.is_set():
-                response.close()
-                raise UpdateError("The update download took too long. Try again later.")
-            return response
-        except (OSError, http.client.HTTPException) as exc:
-            if expired.is_set():
-                raise UpdateError("The update download took too long. Try again later.") from exc
-            raise
-        finally:
-            timer.cancel()
-
-
-class _ReleaseHTTPConnection(_ResponseDeadline, http.client.HTTPConnection):
-    pass
-
-
-class _ReleaseHTTPSConnection(_ResponseDeadline, http.client.HTTPSConnection):
-    pass
-
-
-class _ReleaseHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, deadline: float):
-        super().__init__()
-        self.deadline = deadline
-
-    def http_open(self, request):
-        return self.do_open(lambda host, **kwargs: _ReleaseHTTPConnection(host, deadline=self.deadline, **kwargs), request)
-
-
-class _ReleaseHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, deadline: float):
-        super().__init__()
-        self.deadline = deadline
-
-    def https_open(self, request):
-        return self.do_open(lambda host, **kwargs: _ReleaseHTTPSConnection(host, deadline=self.deadline, **kwargs), request)
-
-
-def _open_release_url(request, timeout):
+def _open_release_url(request, timeout, deadline):
     _checked_https_url(request.full_url)
-    deadline = time.monotonic() + timeout
-    opener = urllib.request.build_opener(
-        _SafeReleaseRedirect(deadline), _ReleaseHTTPHandler(deadline), _ReleaseHTTPSHandler(deadline),
-    )
+    opener = urllib.request.build_opener(_SafeReleaseRedirect(deadline))
     return opener.open(request, timeout=timeout)
 
 
 def _request_bytes(url: str, limit: int) -> bytes:
     request = urllib.request.Request(_checked_https_url(url), headers={"User-Agent": f"CRATOR/{APP_VERSION}"})
     deadline = time.monotonic() + METADATA_TIMEOUT
-    with _open_release_url(request, timeout=METADATA_TIMEOUT) as response:
+    with _open_release_url(request, timeout=METADATA_TIMEOUT, deadline=deadline) as response:
         _checked_https_url(response.geturl())
         data = bytearray()
         while len(data) <= limit:
-            chunk = _read_release_chunk(response, limit + 1 - len(data), deadline, METADATA_TIMEOUT)
+            chunk = _read_release_chunk(response, limit + 1 - len(data), deadline)
             if not chunk:
                 break
             data.extend(chunk)
@@ -256,20 +192,12 @@ def _request_bytes(url: str, limit: int) -> bytes:
     return bytes(data)
 
 
-def _read_release_chunk(response, size: int, deadline: float, idle_timeout: float) -> bytes:
-    """One socket read, bounded by both idle time and the whole operation's deadline."""
-    remaining = deadline - time.monotonic()
-    if remaining <= 0:
+def _read_release_chunk(response, size: int, deadline: float) -> bytes:
+    """Use one buffered read so a trickling body cannot evade the total deadline."""
+    if time.monotonic() >= deadline:
         raise UpdateError("The update download took too long. Try again later.")
-    # HTTPResponse.read(size) can wait indefinitely when a peer keeps dripping bytes.
-    # read1 performs at most one buffered socket read, allowing deadline checks.
-    stream = getattr(response, "fp", None)
-    raw = getattr(stream, "raw", None)
-    connection = getattr(raw, "_sock", None)
-    if connection is not None:
-        connection.settimeout(min(idle_timeout, remaining))
     chunk = response.read1(size)
-    if time.monotonic() > deadline:
+    if time.monotonic() >= deadline:
         raise UpdateError("The update download took too long. Try again later.")
     return chunk
 
@@ -316,10 +244,10 @@ def download_verified(
     temporary = destination.with_suffix(".part")
     temporary.unlink(missing_ok=True)
     try:
-        with _open_release_url(request, timeout=DOWNLOAD_TIMEOUT) as response, temporary.open("wb") as output:
+        with _open_release_url(request, timeout=DOWNLOAD_TIMEOUT, deadline=deadline) as response, temporary.open("wb") as output:
             _checked_https_url(response.geturl())
             while True:
-                chunk = _read_release_chunk(response, min(1024 * 1024, release.asset_size + 1 - size), deadline, DOWNLOAD_TIMEOUT)
+                chunk = _read_release_chunk(response, min(1024 * 1024, release.asset_size + 1 - size), deadline)
                 if not chunk:
                     break
                 size += len(chunk)
@@ -428,8 +356,7 @@ class UpdateManager:
         self._licence_status = licence_status or self._local_licence_status
         self._policy = UpdatePolicy(self._status_path.parent / "settings.json", registry_reader)
         self._seen_path = self._status_path.parent / "newest.json"
-        self._seen_backup = self._status_path.parent / "newest.backup.json"
-        self._newest_record: dict | None = None
+        self._newest_version: str | None = None
         # Long downloads and frequent browser status reads intentionally use
         # different locks so progress polling stays responsive.
         self._operation_lock = threading.Lock()
@@ -529,49 +456,29 @@ class UpdateManager:
             raise UpdateRejected("managed", LAB_MESSAGE)
 
     def _remember_release(self, release: ReleaseInfo) -> bool:
-        """Keep two authenticated receipts and an in-memory floor; repair one damaged copy."""
-        records = [self._newest_record] if self._newest_record else []
-        for path in (self._seen_path, self._seen_backup):
-            record = read_json(path, limit=2 * MAX_MANIFEST_BYTES)
+        """Ignore damaged receipts while retaining verified history for this process."""
+        try:
+            record = read_json(self._seen_path, limit=2 * MAX_MANIFEST_BYTES)
             if record is None:
-                continue
-            try:
-                raw = base64.b64decode(record["manifest"], validate=True)
-                signature = record["signature"].encode("ascii")
-                payload = verify_release(raw, signature)
-                records.append({**record, "version": payload["version"]})
-            except (KeyError, ValueError, TypeError, AttributeError):
-                continue
-        if records:
-            newest = max(records, key=lambda item: parse_version(item["version"]))
-        else:
-            # Upgrade the old version-only format, but never let it override signed history.
-            newest = read_json(self._seen_path)
-            if self._seen_path.exists() or self._seen_backup.exists():
-                try:
-                    if not newest or set(newest) != {"version"}:
-                        raise ValueError("No intact update history")
-                    parse_version(newest["version"])
-                except (ValueError, UpdateError, TypeError):
-                    raise UpdateVerificationError(VERIFICATION_MESSAGE) from None
-        if newest and parse_version(release.version) < parse_version(newest["version"]):
-            self._newest_record = newest
-            if "manifest" in newest:
-                atomic_json(self._seen_backup, newest)
-                atomic_json(self._seen_path, newest)
+                raise ValueError("Missing or unreadable receipt")
+            raw = base64.b64decode(record["manifest"], validate=True)
+            payload = verify_release(raw, record["signature"].encode("ascii"))
+            self._newest_version = max(self._newest_version or APP_VERSION, payload["version"], key=parse_version)
+        except (KeyError, ValueError, TypeError, AttributeError):
+            if self._seen_path.exists():  # no file yet is normal on a fresh install
+                logging.getLogger(__name__).warning("Ignoring invalid update history: %s", self._seen_path)
+        if self._newest_version and parse_version(release.version) < parse_version(self._newest_version):
             return False
-        if release.manifest_bytes:
-            newest = {
-                "version": release.version,
-                "manifest": base64.b64encode(release.manifest_bytes).decode("ascii"),
-                "signature": release.signature_bytes.decode("ascii"),
-            }
-            # Publish the redundant receipt first so a crash cannot lose a newly observed floor.
-            atomic_json(self._seen_backup, newest)
-        else:
-            newest = {"version": release.version}
-        self._newest_record = newest
-        atomic_json(self._seen_path, newest)
+        if parse_version(release.version) > parse_version(self._newest_version or APP_VERSION):
+            self._newest_version = release.version
+            if release.manifest_bytes:
+                try:
+                    atomic_json(self._seen_path, {
+                        "manifest": base64.b64encode(release.manifest_bytes).decode("ascii"),
+                        "signature": release.signature_bytes.decode("ascii"),
+                    })
+                except OSError:
+                    logging.getLogger(__name__).warning("Could not save update history: %s", self._seen_path)
         return True
 
     def _eligibility(self, release: ReleaseInfo) -> tuple[str, str]:

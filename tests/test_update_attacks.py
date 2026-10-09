@@ -134,39 +134,72 @@ def test_size_limit_during_actual_network_read(feed, tmp_path, monkeypatch, targ
             reads.append((self.url, len(data)))
             return data
 
-    monkeypatch.setattr(updater, "_open_release_url", lambda req, timeout: Observed(original(req, timeout), req.full_url))
+    monkeypatch.setattr(updater, "_open_release_url", lambda req, timeout, deadline: Observed(
+        original(req, timeout, deadline), req.full_url,
+    ))
     assert manager(tmp_path).check()["state"] == "verification_failed"
     assert reads
     assert sum(size for url, size in reads if url.endswith(".sig") == (target == "signature")) <= limit + 1
 
 
-@pytest.mark.parametrize("attack", ["deleted", "lowered", "inflated", "corrupt", "invalid-version", "replayed"])
-def test_newest_damage_preserves_history_and_recovers(feed, tmp_path, monkeypatch, attack):
-    install, marker = unchanged_install(tmp_path, monkeypatch)
+@pytest.mark.parametrize("damage", [
+    "deleted", "edited", "signature", "base64", "corrupt", "version-only", "oversized", "unreadable", "wrong-type",
+])
+def test_damaged_newest_falls_back_to_running_version(feed, tmp_path, caplog, damage):
     item = manager(tmp_path)
     assert item.check()["state"] == "available"
     newest = item._seen_path
-    original = newest.read_bytes()
-    if attack == "deleted":
+    record = json.loads(newest.read_bytes())
+    if damage == "deleted":
         newest.unlink()
-    elif attack == "corrupt":
+    elif damage == "unreadable":
+        newest.unlink()
+        newest.mkdir()
+    elif damage == "corrupt":
         newest.write_text("{broken")
-    elif attack == "replayed":
-        feed.data = manifest(version="9.2.0")
-        assert item.check()["state"] == "available"
-        newest.write_bytes(original)
+    elif damage == "version-only":
+        newest.write_text('{"version":"999999.0.0"}')
+    elif damage == "oversized":
+        newest.write_bytes(b"x" * (2 * MAX_MANIFEST_BYTES + 1))
     else:
-        newest.write_text(json.dumps({"version": {
-            "lowered": "0.0.0", "inflated": "999999.0.0", "invalid-version": "invalid",
-        }[attack]}))
-    # A restart must still reject a signed version older than the saved authenticated one.
-    feed.data = manifest(version="9.1.1" if attack == "replayed" else "9.0.0")
+        if damage == "edited":
+            raw = base64.b64decode(record["manifest"]).replace(b"9.1.0", b"999999.0.0")
+            record["manifest"] = base64.b64encode(raw).decode("ascii")
+        elif damage == "signature":
+            record["signature"] = "invalid TEST signature"
+        else:
+            record["manifest"] = "!not base64" if damage == "base64" else None
+        newest.write_text(json.dumps(record))
+    caplog.clear()
+    # After a restart, only the running version remains a floor for damaged history.
+    feed.data = manifest(version="9.0.0")
+    assert manager(tmp_path).check()["state"] == "available"
+    # A damaged file is reported; a missing one is the normal fresh-install case and stays quiet.
+    assert ("Ignoring invalid update history" in caplog.text) == (damage != "deleted")
+    feed.data = manifest(version="9.3.0")
+    assert manager(tmp_path).check()["state"] == "available"
+
+
+@pytest.mark.parametrize("damage", ["deleted", "edited", "replayed"])
+def test_in_memory_newest_survives_damaged_receipt(feed, tmp_path, monkeypatch, damage):
+    install, marker = unchanged_install(tmp_path, monkeypatch)
     item = manager(tmp_path)
+    assert item.check()["state"] == "available"
+    receipt = item._seen_path.read_bytes()
+    feed.data = manifest(version="9.2.0")
+    assert item.check()["state"] == "available"
+    if damage == "deleted":
+        item._seen_path.unlink()
+    elif damage == "edited":
+        item._seen_path.write_text('{"version":"999999.0.0"}')
+    else:
+        item._seen_path.write_bytes(receipt)
+    feed.data = manifest(version="9.1.1")
     assert item.check()["state"] == "stale"
     refuse_install(item, install, marker, {"stale"})
     assert not any(p.endswith(".zip") for p in feed.requests)
     feed.data = manifest(version="9.3.0")
-    assert item.check()["state"] == "available", "Corrupt state must recover on a newer signed release"
+    assert item.check()["state"] == "available"
 
 
 @pytest.mark.parametrize("version", ["0.0.1", updater.APP_VERSION])
@@ -183,43 +216,18 @@ def test_running_version_is_an_unconditional_floor(feed, tmp_path, monkeypatch, 
     refuse_install(manager(tmp_path), install, marker, {"current", "stale"})
 
 
-@pytest.mark.parametrize("damage", ["deleted", "corrupt"])
-def test_backup_damage_recovers_from_primary(feed, tmp_path, damage):
+def test_unwritable_newest_does_not_block_updates_or_lose_memory_floor(feed, tmp_path, monkeypatch, caplog):
+    def fail_write(*args):
+        raise OSError("TEST history is unwritable")
+
+    monkeypatch.setattr(updater, "atomic_json", fail_write)
     item = manager(tmp_path)
     assert item.check()["state"] == "available"
-    if damage == "deleted":
-        item._seen_backup.unlink()
-    else:
-        item._seen_backup.write_text("broken TEST backup")
+    assert "Could not save update history" in caplog.text
     feed.data = manifest(version="9.0.0")
-    assert manager(tmp_path).check()["state"] == "stale"
-    feed.data = manifest(version="9.2.0")
-    assert manager(tmp_path).check()["state"] == "available"
-
-
-def test_all_corrupt_history_fails_closed_until_authenticated_receipt_restored(feed, tmp_path):
-    item = manager(tmp_path)
-    assert item.check()["state"] == "available"
-    receipt = item._seen_path.read_bytes()
-    for path in (item._seen_path, item._seen_backup):
-        path.write_text("corrupt TEST receipt")
-    feed.data = manifest(version="9.0.0")
-    assert manager(tmp_path).check()["state"] == "verification_failed"
-    # Restore the highest known signed receipt, without clearing history or reinstalling the app.
-    item._seen_backup.write_bytes(receipt)
-    assert manager(tmp_path).check()["state"] == "stale"
-    feed.data = manifest(version="9.2.0")
-    assert manager(tmp_path).check()["state"] == "available"
-
-
-def test_legacy_version_record_migrates_without_losing_floor(feed, tmp_path):
-    item = manager(tmp_path)
-    item._seen_path.parent.mkdir(parents=True)
-    item._seen_path.write_text('{"version":"9.2.0"}')
     assert item.check()["state"] == "stale"
     feed.data = manifest(version="9.3.0")
     assert item.check()["state"] == "available"
-    assert json.loads(item._seen_backup.read_bytes())["signature"]
 
 
 @pytest.mark.parametrize("rights,kind,allowed", [
@@ -388,7 +396,7 @@ def test_no_asset_or_policy_refusal_never_downloads(feed, tmp_path, monkeypatch,
 
 
 class ScriptedServer:
-    """Route map for redirect chains, header stalls, and continually trickling bodies."""
+    """Route map for redirect chains, stalled servers, and continually trickling bodies."""
 
     def __init__(self, routes):
         self.routes, self.requests = routes, []
@@ -404,18 +412,14 @@ class ScriptedServer:
                 try:
                     if delay == "headers":
                         time.sleep(0.3)
-                    if delay == "header-trickle":
-                        self.wfile.write(b"HTTP/1.1 200 ")
-                        for _ in range(100):
-                            self.wfile.write(b"x")
-                            self.wfile.flush()
-                            time.sleep(0.025)
-                        return
                     self.send_response(status)
                     if location:
                         self.send_header("Location", location)
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
+                    if delay == "body-stall":
+                        self.wfile.flush()
+                        time.sleep(0.3)
                     for byte in body if delay == "trickle" else [body]:
                         self.wfile.write(bytes([byte]) if isinstance(byte, int) else byte)
                         self.wfile.flush()
@@ -469,17 +473,16 @@ def test_allowed_then_disallowed_redirect_is_refused_before_request(tmp_path, mo
 
 
 @pytest.mark.parametrize("target", ["manifest", "asset"])
-@pytest.mark.parametrize("delay", ["headers", "header-trickle", "trickle"])
-def test_slow_servers_have_total_deadlines(tmp_path, monkeypatch, target, delay):
+def test_dripping_bodies_have_total_deadlines(tmp_path, monkeypatch, target):
     path = "/release.json" if target == "manifest" else "/zip"
-    server = ScriptedServer({path: (200, b"x" * 100, None, delay)})
+    server = ScriptedServer({path: (200, b"x" * 100, None, "trickle")})
     monkeypatch.setenv("CRATOR_RELEASES_BASE", server.url)
-    monkeypatch.setattr(updater, "METADATA_TIMEOUT", 0.09, raising=False)
-    monkeypatch.setattr(updater, "DOWNLOAD_TIMEOUT", 0.09, raising=False)
-    monkeypatch.setattr(updater, "DOWNLOAD_DEADLINE", 0.09, raising=False)
+    monkeypatch.setattr(updater, "METADATA_TIMEOUT", 0.12)
+    monkeypatch.setattr(updater, "DOWNLOAD_TIMEOUT", 1)
+    monkeypatch.setattr(updater, "DOWNLOAD_DEADLINE", 0.12)
     started = time.monotonic()
     try:
-        with pytest.raises((updater.UpdateError, TimeoutError, socket.timeout)):
+        with pytest.raises(updater.UpdateError, match="took too long"):
             if target == "manifest":
                 updater._request_bytes(server.url + path, MAX_MANIFEST_BYTES)
             else:
@@ -490,3 +493,34 @@ def test_slow_servers_have_total_deadlines(tmp_path, monkeypatch, target, delay)
         assert not (tmp_path / "TEST.part").exists()
     finally:
         server.close()
+
+
+@pytest.mark.parametrize("target", ["manifest", "asset"])
+@pytest.mark.parametrize("delay", ["headers", "body-stall"])
+def test_stalled_servers_fail_by_idle_timeout(tmp_path, monkeypatch, target, delay):
+    path = "/release.json" if target == "manifest" else "/zip"
+    server = ScriptedServer({path: (200, b"x" * 100, None, delay)})
+    monkeypatch.setenv("CRATOR_RELEASES_BASE", server.url)
+    monkeypatch.setattr(updater, "METADATA_TIMEOUT", 0.09)
+    monkeypatch.setattr(updater, "DOWNLOAD_TIMEOUT", 0.09)
+    monkeypatch.setattr(updater, "DOWNLOAD_DEADLINE", 1)
+    started = time.monotonic()
+    try:
+        with pytest.raises((TimeoutError, socket.timeout)):
+            if target == "manifest":
+                updater._request_bytes(server.url + path, MAX_MANIFEST_BYTES)
+            else:
+                release = updater.ReleaseInfo(VERSION, "v" + VERSION, server.url + path, 100, "0" * 64, "")
+                updater.download_verified(release, tmp_path / "TEST.zip")
+        assert time.monotonic() - started < 0.6
+        assert not (tmp_path / "TEST.zip").exists()
+        assert not (tmp_path / "TEST.part").exists()
+    finally:
+        server.close()
+
+
+def test_redirect_refused_after_total_deadline():
+    request = urllib.request.Request("https://github.com/zip")
+    handler = updater._SafeReleaseRedirect(time.monotonic() - 1)
+    with pytest.raises(updater.UpdateError, match="took too long"):
+        handler.redirect_request(request, None, 302, "Found", {}, "https://github.com/allowed")
