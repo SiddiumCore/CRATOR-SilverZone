@@ -444,16 +444,14 @@ def test_corrupt_template_imports_preserve_library(demo, tmp_path, damage, archi
 def test_legacy_template_exports_refused_in_demo(demo, tmp_path, endpoint):
     client, _server, manager = demo
     stop_background(manager)
-    before = file_bytes(tmp_path / "user")
+    before = file_bytes(tmp_path / "user/templates")
     if endpoint.startswith("/templates?"):
         response = client.get(endpoint)
     else:
         response = client.post(endpoint, data={"kind": "main"}, headers=ORIGIN)
     assert response.status_code == 403 and response.json()["code"] == "template_export_demo", response.text
     # The read/export refusal does not change saved templates.
-    assert file_bytes(tmp_path / "user/templates") == {
-        name.removeprefix("templates/"): data for name, data in before.items() if name.startswith("templates/")
-    }
+    assert file_bytes(tmp_path / "user/templates") == before
 
 
 def test_licensing_code_lines_are_readable():

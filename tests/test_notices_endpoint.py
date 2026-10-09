@@ -67,3 +67,29 @@ def test_notice_resolved_path_cannot_escape_component(notices_client, monkeypatc
     response = client.get("/api/notices/text", params={"component": "widget-1.0", "file": "LICENSE"})
     assert response.status_code == 404
     assert "must stay private" not in response.text
+
+
+def test_compact_notice_paths_keep_public_names_and_exact_bytes(notices_client):
+    client, folder = notices_client
+    directory = folder / "c-compact"
+    directory.mkdir()
+    (directory / "n-compact").write_bytes(b"Exact upstream notice\r\n")
+    (folder / "index.json").write_text(json.dumps({"components": [
+        {"id": "widget-1.0", "files": ["LICENSE"], "bundleDirectory": "c-compact",
+         "sources": {"LICENSE": {"bundleFile": "n-compact"}}},
+    ]}))
+    response = client.get("/api/notices/text", params={"component": "widget-1.0", "file": "LICENSE"})
+    assert response.status_code == 200 and response.content == b"Exact upstream notice\r\n"
+    assert client.get("/api/notices/text", params={"component": "widget-1.0", "file": "n-compact"}).status_code == 404
+
+
+@pytest.mark.parametrize("directory,file", [("..", "private.txt"), ("widget-1.0", "../../private.txt"),
+                                           ("widget-1.0", "LICENSE:secret"), ("C:/private", "LICENSE")])
+def test_compact_notice_metadata_cannot_escape_root(notices_client, directory, file):
+    client, folder = notices_client
+    (folder / "index.json").write_text(json.dumps({"components": [
+        {"id": "widget-1.0", "files": ["LICENSE"], "bundleDirectory": directory,
+         "sources": {"LICENSE": {"bundleFile": file}}},
+    ]}))
+    response = client.get("/api/notices/text", params={"component": "widget-1.0", "file": "LICENSE"})
+    assert response.status_code == 404 and "must stay private" not in response.text

@@ -38,8 +38,17 @@ def build_notices_router(root=None):
         entry = next((c for c in index()["components"] if c["id"] == component), None)
         if entry is None or file not in entry["files"]:
             raise HTTPException(404, "That licence file could not be found.")
-        target = (folder / component / file).resolve()
-        if not target.is_relative_to(folder / component) or not target.is_file():
+        directory = entry.get("bundleDirectory", component)
+        filename = entry.get("sources", {}).get(file, {}).get("bundleFile", file)
+        stored_parts = PurePosixPath(filename).parts
+        if (not directory or any(c in directory for c in "/\\:%") or directory in {".", ".."}
+                or not stored_parts or filename.startswith("/") or any(c in filename for c in "\\:%")
+                or any(part in {".", ".."} for part in stored_parts)):
+            raise HTTPException(404, "That licence file could not be found.")
+        component_folder = (folder / directory).resolve()
+        target = (component_folder / filename).resolve()
+        if (not component_folder.is_relative_to(folder) or not target.is_relative_to(component_folder)
+                or not target.is_file()):
             raise HTTPException(404, "That licence file could not be found.")
         media_type = "text/plain; charset=utf-8"
         if target.suffix.lower() in {".docx", ".rtf"}:

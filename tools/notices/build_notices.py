@@ -15,11 +15,16 @@ import io
 import json
 from pathlib import Path, PurePosixPath
 import re
+import sys
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from src.release_paths import MAX_PAYLOAD_DIR, MAX_PAYLOAD_FILE, path_length
+
 NOTICE_WORDS = ("license", "licence", "notice", "copying", "copyright", "authors", "ofl")
 
 
@@ -33,6 +38,53 @@ def slash(value):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def notice_file(notices, component, name):
+    directory = component.get("bundleDirectory", component["id"])
+    filename = component.get("sources", {}).get(name, {}).get("bundleFile", name)
+    parts = PurePosixPath(filename).parts
+    if (not directory or any(c in directory for c in "/\\:%") or directory in {".", ".."}
+            or not parts or filename.startswith("/") or any(c in filename for c in "\\:%")
+            or any(part in {".", ".."} for part in parts)):
+        raise ValueError("Unsafe notice bundle path")
+    folder = (notices / directory).resolve()
+    target = (folder / filename).resolve()
+    if not folder.is_relative_to(notices.resolve()) or not target.is_relative_to(folder):
+        raise ValueError("Unsafe notice bundle path")
+    return target
+
+
+def compact_bundle(source, destination, zip_prefix):
+    """Preserve reviewed bytes and names, with shorter physical paths only where needed."""
+    index = json.loads((source / "index.json").read_text(encoding="utf-8"))
+    used = set()
+    for component in index["components"]:
+        directory = component["id"]
+        if path_length(f"{zip_prefix}/{directory}") > min(MAX_PAYLOAD_DIR, MAX_PAYLOAD_FILE - 33):
+            directory = "c-" + digest(component["id"].encode())[:12]
+        for name in component["files"]:
+            original = notice_file(source, component, name)
+            filename = name
+            relative = PurePosixPath(directory) / filename
+            if (path_length(f"{zip_prefix}/{relative}") > MAX_PAYLOAD_FILE
+                    or any(path_length(f"{zip_prefix}/{parent}") > MAX_PAYLOAD_DIR for parent in relative.parents)):
+                filename = "n-" + digest(name.encode())[:12] + PurePosixPath(name).suffix
+            relative = PurePosixPath(directory) / filename
+            if (path_length(f"{zip_prefix}/{relative}") > MAX_PAYLOAD_FILE
+                    or any(path_length(f"{zip_prefix}/{parent}") > MAX_PAYLOAD_DIR for parent in relative.parents)):
+                raise ValueError("Notice bundle cannot fit the release path budgets")
+            if relative.as_posix().casefold() in used:
+                raise ValueError("Duplicate notice bundle path")
+            used.add(relative.as_posix().casefold())
+            target = destination / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(original.read_bytes())
+            if filename != name:
+                component.setdefault("sources", {}).setdefault(name, {})["bundleFile"] = filename
+        if directory != component["id"]:
+            component["bundleDirectory"] = directory
+    write_json(destination / "index.json", index)
 
 
 class Payload:
@@ -238,6 +290,18 @@ class Mapper:
                 font_bytes[digest(file.read_bytes())].add(self.npm_component(location))
         provenance = "CRATOR_Files/ui/bundle-origins.json"
         manifest = json.loads(payload.read(provenance)) if provenance in payload.original else None
+        notice_index = "CRATOR_Files/legal/third_party/index.json"
+        notice_paths = None
+        if notice_index in payload.original:
+            notice_paths = {}
+            for component in json.loads(payload.read(notice_index))["components"]:
+                directory = component.get("bundleDirectory", component["id"])
+                for name in component["files"]:
+                    filename = component.get("sources", {}).get(name, {}).get("bundleFile", name)
+                    relative = directory + "/" + filename
+                    if relative in notice_paths:
+                        raise ValueError("Duplicate notice bundle path")
+                    notice_paths[relative] = component["id"]
         legacy = json.loads((self.repo / "tools/notices/sources.json").read_text(encoding="utf-8")).get("legacy_ui", {})
         for name in sorted(payload.original):
             if omit_reportlab_fonts and name.startswith("reportlab/fonts/"):
@@ -251,7 +315,7 @@ class Mapper:
                 owners = {self.own}
             elif name.startswith("CRATOR_Files/legal/third_party/"):
                 tail = name.removeprefix("CRATOR_Files/legal/third_party/")
-                key = tail.split("/", 1)[0]
+                key = notice_paths.get(tail) if notice_paths is not None else tail.split("/", 1)[0]
                 owners = {key} if key in self.components else ({self.own} if tail == "index.json" else set())
             elif name.startswith("CRATOR_Files/ui/") and suffix in {".woff", ".woff2", ".ttf", ".otf", ".ttc"}:
                 owners = font_bytes.get(digest(payload.read(name)), set())
@@ -404,14 +468,14 @@ def check_complete(mapper, notices):
             raise ValueError(f"Missing committed notice folder: {shipped['id']}")
         if component["version"] != shipped["version"]:
             raise ValueError(f"Notice version mismatch: {shipped['name']}")
-        if not (notices / shipped["id"]).is_dir():
+        if not (notices / component.get("bundleDirectory", component["id"])).is_dir():
             raise ValueError(f"Missing committed notice folder: {shipped['id']}")
         if component.get("build", "") != shipped.get("build", ""):
             raise ValueError(f"Conda build mismatch: {shipped['id']}")
         if not component.get("files"):
             raise ValueError(f"Empty committed notice folder: {shipped['id']}")
         for name in component["files"]:
-            file = notices / component["id"] / name
+            file = notice_file(notices, component, name)
             if not file.is_file() or digest(file.read_bytes()) != component["sources"][name]["sha256"]:
                 raise ValueError(f"Missing/changed upstream notice: {file}")
         for entry in upstream.get(shipped["id"], []):
@@ -431,9 +495,11 @@ def readable_bundle(notices):
     for component in index["components"]:
         texts.append(f"\n{'=' * 72}\n{component['name']} {component['version']}\n{component['homepage']}\n")
         for name in component["files"]:
-            data = (notices / component["id"] / name).read_bytes()
+            path = notice_file(notices, component, name)
+            data = path.read_bytes()
             if PurePosixPath(name).suffix.lower() in {".docx", ".rtf"}:
-                texts.append(f"\n{name}: original document supplied in third_party/{component['id']}/{name}\n")
+                relative = path.relative_to(notices.resolve()).as_posix()
+                texts.append(f"\n{name}: original document supplied in third_party/{relative}\n")
                 continue
             try:
                 value = data.decode("utf-8-sig")

@@ -856,3 +856,16 @@ def test_api_grades_with_checked_sheets_and_draws_one_on_demand(client, graded, 
     sheets_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     refused = client.get("/api/eval/checked-sheet", params={"dir": str(folder), "index": index})
     assert refused.status_code == 422 and "not aligned" in refused.json()["detail"]
+@pytest.mark.parametrize("packager", ["nuitka", "pyinstaller"])
+def test_packaged_checked_sheets_find_shipped_ui_font(tmp_path, monkeypatch, packager):
+    from src import runtime_paths
+    from src.scoring import checked_sheets as cs
+
+    monkeypatch.setattr(runtime_paths.sys, "frozen", packager == "pyinstaller", raising=False)
+    if packager == "nuitka":
+        monkeypatch.setattr(runtime_paths, "__compiled__", None, raising=False)
+    monkeypatch.setattr(cs, "resource_root", lambda: tmp_path)
+    font = tmp_path / "ui/assets/geist-latin-wght-normal-TEST.woff2"
+    font.parent.mkdir(parents=True)
+    font.write_bytes(b"TEST font discovery")
+    assert cs._ui_font_files() == [font]
