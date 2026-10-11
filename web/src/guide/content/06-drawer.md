@@ -337,7 +337,7 @@ All in page pixels:
 | Setting | Meaning | Range |
 |---|---|---|
 | **X**, **Y** | Top-left corner of the first bubble's reading box. | 0 to 9999 |
-| **Bubble width**, **Bubble height** | Size of each bubble's reading box. | 3 to 200 |
+| **Bubble width**, **Bubble height** | Size of each bubble's reading box. Changing it keeps each bubble's centre in place. | 3 to 200 |
 | **Column spacing**, **Row spacing** | Distance from one bubble's centre to the next, across and down. | 1 to 500, in steps of 0.5 |
 
 "Arrow keys nudge the selection by 1 px (Shift: 10 px)." These boxes are disabled while the block is locked.

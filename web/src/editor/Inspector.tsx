@@ -100,6 +100,13 @@ export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "local") 
 
 export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS };
 
+/**
+ * The box start that keeps a bubble's centre in place when its size changes. Origins are whole pixels, so the centre
+ * pixel stays fixed: an even size is centred on it, an odd size half a pixel past it. Stepping the size up and down
+ * therefore never moves the circle (rounding each step would drift it half a pixel per step).
+ */
+export const keepCentre = (origin: number, size: number, next: number) => Math.max(0, Math.floor(origin + size / 2) - Math.floor(next / 2));
+
 const KIND_LABEL: Record<FieldKind, string> = {
 	mcq: "Questions",
 	truefalse: "True / False",
@@ -481,10 +488,24 @@ export function FieldInspector({
 						<NumberStepper value={field.origin[1]} onChange={(y) => onChange({ origin: [field.origin[0], y] })} min={0} max={9999} ariaLabel="Origin Y" disabled={locked || readOnly} />
 					</Field>
 					<Field label="Bubble width">
-						<NumberStepper value={field.bubble[0]} onChange={(w) => onChange({ bubble: [w, field.bubble[1]] })} min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly} />
+						<NumberStepper
+							value={field.bubble[0]}
+							onChange={(w) => onChange({
+								bubble: [w, field.bubble[1]],
+								origin: [keepCentre(field.origin[0], field.bubble[0], w), field.origin[1]],
+							})}
+							min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly}
+						/>
 					</Field>
 					<Field label="Bubble height">
-						<NumberStepper value={field.bubble[1]} onChange={(h) => onChange({ bubble: [field.bubble[0], h] })} min={3} max={200} ariaLabel="Bubble height" disabled={locked || readOnly} />
+						<NumberStepper
+							value={field.bubble[1]}
+							onChange={(h) => onChange({
+								bubble: [field.bubble[0], h],
+								origin: [field.origin[0], keepCentre(field.origin[1], field.bubble[1], h)],
+							})}
+							min={3} max={200} ariaLabel="Bubble height" disabled={locked || readOnly}
+						/>
 					</Field>
 					<Field label="Column spacing">
 						<NumberStepper value={field.colGap} onChange={(colGap) => onChange({ colGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Column spacing" disabled={locked || readOnly} />
