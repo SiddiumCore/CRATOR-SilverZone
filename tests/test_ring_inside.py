@@ -1,0 +1,272 @@
+"""Printed outlines stay outside both ink looks, including shifted drawer boxes."""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import cv2
+import numpy as np
+import pytest
+
+from src.design.compile import compile_design, write_marker
+from src.design.layout import bubble_map
+from src.design.render import rasterize, render_pdf_bytes
+from src.engine import default_settings
+from src.engine import marks
+from src.engine.imaging import scale_to, stretch_contrast
+from src.engine.settings import LIGHT_MARK_LEVELS
+from src.engine.sheet import Block, Bubble
+from src.generic.fields import compile_template
+from src.generic.runner import SheetProcessor, snapshot_template
+from src.tools.make_light_mark_examples import DPI, draw_mark, scan
+
+
+LEVELS = ("standard", "sensitive", "very-sensitive")
+
+
+@pytest.fixture(scope="module", params=("#1F2937", "#E06C80"))
+def printed(request):
+    design = {
+        "version": 1, "name": "Ring test", "page": {"size": "A4", "orientation": "portrait", "margin": 6},
+        "markers": {"size": 9, "inset": 6},
+        "theme": {"ink": request.param, "accent": "#D7263D", "bubbleLabels": "inside", "font": "Helvetica"},
+        "elements": [{
+            "id": "answers", "type": "mcq", "x": 30, "y": 35, "title": "ANSWERS",
+            "questions": 12, "start": 1, "options": ["A", "B", "C", "D"], "columns": 1,
+            "bubble": 5.0, "pitch": 7.4, "row": 7.0,
+        }],
+    }
+    page = rasterize(render_pdf_bytes(design), dpi=DPI, grayscale=True)[0]
+    # A small pink-only grid has too little page-wide content for the batch
+    # crop sanity check. Give this synthetic sheet a black printed heading.
+    cv2.putText(page, "SYNTHETIC RING TEST", (180, 150), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 25, 3, cv2.LINE_AA)
+    return design, page, bubble_map(design)
+
+
+def _document(design, scale, shift, level):
+    document = compile_design(design, name="Ring test")
+    for field in document["crator"]["fields"]:
+        w, h = field["bubble"]
+        nw, nh = round(w * scale), round(h * scale)
+        field["origin"] = [round(field["origin"][0] - (nw - w) / 2) + shift[0],
+                           round(field["origin"][1] - (nh - h) / 2) + shift[1]]
+        field["bubble"] = [nw, nh]
+    if level != "standard":
+        document["crator"].setdefault("review", {})["lightMarks"] = level
+    return compile_template(document)
+
+
+@pytest.mark.parametrize("scale", (1.0, 1.44))
+@pytest.mark.parametrize("shift", ((0, 0), (3, 2)))
+def test_finder_tracks_the_printed_centre_and_stays_inside_it(printed, scale, shift):
+    _design, page, mapping = printed
+    px = DPI / 25.4
+    diameter = 5 * px
+    width = round(diameter * scale)
+    bubbles = []
+    centres = []
+    for info in mapping.values():
+        for cx, cy, _d in info["values"].values():
+            cx, cy = cx * px - 0.5, cy * px - 0.5
+            x = round(cx - (width - 1) / 2) + shift[0]
+            y = round(cy - (width - 1) / 2) + shift[1]
+            bubbles.append(Bubble(x, y, "Q", "A"))
+            centres.append((cx - x - (width - 1) / 2, cy - y - (width - 1) / 2))
+    rng = np.random.default_rng(2026)
+    image = cv2.GaussianBlur(page, (0, 0), 0.7)
+    image = np.clip(image.astype(np.float32) + rng.normal(0, 2, image.shape), 0, 255).astype(np.uint8)
+    image = stretch_contrast(image)
+    averages = [image[b.y : b.y + width, b.x : b.x + width].mean() for b in bubbles]
+    ring = marks.ring_inside(image, bubbles, averages, (width, width))
+    assert ring is not None
+    dx, dy = np.mean(centres, axis=0)
+    assert abs(ring.dx - dx) <= 1
+    assert abs(ring.dy - dy) <= 1
+    assert 0.3 * diameter < ring.rx < diameter / 2 - 1
+    assert 0.3 * diameter < ring.ry < diameter / 2 - 1
+
+
+def _plain_template():
+    rows = [[Bubble(25 + col * 50, 25 + row * 50, f"Q{row + 1}", "ABCD"[col]) for col in range(4)]
+            for row in range(4)]
+    return SimpleNamespace(settings=default_settings(), page_size=[250, 250],
+                           blocks=[Block("plain", [25, 25], [30, 30], "", rows)])
+
+
+def test_no_ring_and_insufficient_safe_windows_fall_back():
+    template = _plain_template()
+    bubbles = [b for row in template.blocks[0].rows for b in row]
+    paper = np.full((250, 250), 240, np.uint8)
+    assert marks.ring_inside(paper, bubbles, [240] * len(bubbles), [30, 30]) is None
+    assert marks.ring_inside(paper, bubbles[:3], [240] * 3, [30, 30]) is None
+    edges = [Bubble(0, 0, "Q", "A")] * 8
+    assert marks.ring_inside(paper, edges, [240] * 8, [30, 30]) is None
+
+
+def _old_read(template, page, stats):
+    """Pre-fix reading order, using the unchanged square-only measurements."""
+    settings = template.settings
+    stroke = dict(marks.STROKE_DEFAULTS)
+    stroke.update(settings.stroke_params)
+    light = marks._light_limits(settings)
+    image = scale_to(page, *template.page_size)
+    if image.max() > image.min():
+        image = stretch_contrast(image)
+    totals = cv2.integral(image)
+    dark = cv2.integral((image < stroke["DARK_PIXEL_THRESHOLD"]).astype(np.uint8))
+    questions = []
+    for block in template.blocks:
+        bubbles = [b for row in block.rows for b in row]
+        xs = np.array([b.x for b in bubbles], dtype=np.int64)
+        ys = np.array([b.y for b in bubbles], dtype=np.int64)
+        averages, ink = marks._measure_block(image, totals, dark, xs, ys, block.bubble_size, stroke["INNER_MARGIN_RATIO"])
+        start = 0
+        for row in block.rows:
+            end = start + len(row)
+            questions.append((block, row, averages[start:end], ink[start:end]))
+            start = end
+    spreads = [round(np.std(a), 2) for _, _, a, _ in questions]
+    uniform = marks.page_threshold(spreads, 1, settings)
+    page_value = marks.page_threshold([v for _, _, a, _ in questions for v in a.tolist()], 4, settings)
+    answers, multi = {}, False
+    for (block, row, averages, ink), spread in zip(questions, spreads):
+        values = averages.tolist()
+        threshold = marks.question_threshold(values, page_value, spread < uniform, settings)
+        dark_marks = [threshold > v for v in values]
+        flags = dark_marks if any(dark_marks) else marks.ink_marks(ink.tolist(), stroke["MIN_INK_RATIO"], stroke["MIN_CONTRAST"])
+        used_ink, used_light = not any(dark_marks) and any(flags), False
+        if light is not None and not any(flags):
+            w, h = block.bubble_size
+            found = marks.light_marks([image[b.y : b.y + h, b.x : b.x + w] for b in row], light)
+            if any(found):
+                flags, used_light = found, True
+        chosen = [b.value for b, flag in zip(row, flags) if flag]
+        label = row[0].label
+        stats[label] = (sum(flags), round(float(min(abs(threshold - v) for v in values)), 1), used_ink, used_light)
+        answers[label] = "".join(chosen) if chosen else block.empty_value
+        multi = multi or len(chosen) > 1
+    return answers, multi
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_no_ring_answers_and_stats_are_unchanged(level):
+    template = _plain_template()
+    if level != "standard":
+        template.settings.light_marks.update(enabled=True, **LIGHT_MARK_LEVELS[level])
+    image = np.full((250, 250), 240, np.uint8)
+    cv2.circle(image, (90, 40), 7, 40, -1)
+    cv2.line(image, (90, 85), (90, 95), 130, 2)
+    before, after = {}, {}
+    assert marks.read_marks(template, image, after) == _old_read(template, image, before)
+    assert before == after
+
+
+def test_contained_square_is_used_exactly():
+    ring = marks.RingInside(0, 0, 18, 18)
+    for ratio in (0.22, 0.2):
+        assert marks._ink_region_mask([30, 30], ratio, ring) is None
+    mask = marks._ink_region_mask([48, 48], 0.2, ring)
+    assert mask is not None and mask.dtype == bool
+    assert not mask[10, 10] and mask[24, 24]
+
+
+def test_nearby_row_cannot_replace_a_clear_ring_peak():
+    # A 46 px drawer box around a 32 px ring, shifted (3, 2). The padded
+    # window includes the next row's top outline at a distance of 28.5 px.
+    horizontal = np.zeros(64, np.float32)
+    vertical = np.zeros(64, np.float32)
+    horizontal[[13, 44]] = 39
+    vertical[[14, 44, 60]] = [36.4, 35.9, 36.5]
+    x = marks._ring_profile(horizontal, 31.5, 46)
+    wrong = marks._ring_profile(vertical, 31.5, 46)
+    assert x is not None and wrong is not None and wrong[1] == 23
+    y = marks._ring_profile(vertical, 31.5, 46, x[1])
+    assert y is not None and y[0] == -2.5 and y[1] == 15
+
+
+def test_finder_is_lazy_and_cached_only_for_one_page(monkeypatch):
+    template = _plain_template()
+    image = np.full((250, 250), 240, np.uint8)
+    calls = []
+
+    def find(*args):
+        calls.append(args)
+        return None
+
+    monkeypatch.setattr(marks, "ring_inside", find)
+    for row in template.blocks[0].rows:
+        b = row[0]
+        image[b.y : b.y + 30, b.x : b.x + 30] = 40
+    marks.read_marks(template, image)
+    assert not calls
+    image[:] = 240
+    template.settings.light_marks.update(enabled=True, **LIGHT_MARK_LEVELS["sensitive"])
+    marks.read_marks(template, image)
+    assert len(calls) == 1
+    marks.read_marks(template, image)
+    assert len(calls) == 2
+
+
+@pytest.fixture(scope="module")
+def marked_scan(printed):
+    design, blank, mapping = printed
+    page = blank.copy()
+    rng = np.random.default_rng(2026)
+    for question, option, kind, strength in (
+        (1, "B", "dot", 0.6), (2, "C", "tick", 0.5), (3, "D", "light_pencil", 0.85),
+        (4, "A", "pen_fill", 1.0), (4, "C", "dot", 0.6),
+    ):
+        draw_mark(page, *mapping[f"Q{question}"]["values"][option], kind, strength, rng)
+    return design, scan(page, rng)
+
+
+def _processor(tmp_path, design, image, scale, shift, level):
+    source = tmp_path / f"source-{scale}-{level}"
+    source.mkdir(exist_ok=True)
+    path = source / "template.json"
+    path.write_text(json.dumps(_document(design, scale, shift, level)), encoding="utf-8")
+    write_marker(source / "omr_marker.jpg")
+    sheet = tmp_path / "sheet.png"
+    cv2.imwrite(str(sheet), image)
+    snapshot = snapshot_template(path, tmp_path / f"run-{scale}-{level}")
+    return SheetProcessor(str(snapshot), str(source), None, str(tmp_path), str(tmp_path / "out"),
+                          False, False, False, False), sheet
+
+
+@pytest.mark.parametrize("level", LEVELS)
+@pytest.mark.parametrize("shift", ((3, 2), (3, 3), (-3, -3), (3, -3), (-3, 3)))
+def test_shifted_drawer_boxes_never_read_empty_printed_bubbles(tmp_path, marked_scan, level, shift):
+    design, image = marked_scan
+    processor, sheet = _processor(tmp_path, design, image, 1.44, shift, level)
+    record = processor.process(0, sheet)
+    assert record["status"] != "error", record["issues"]
+    assert all(record["values"][f"Q{i}"] == "" for i in range(5, 13))
+    assert record["values"]["Q4"] == "A"
+    assert all(len(stat) == 3 for stat in record["stats"].values())
+    if level == "sensitive":
+        assert [record["values"][f"Q{i}"] for i in range(1, 4)] == ["B", "C", "D"]
+
+
+@pytest.mark.parametrize("level", LEVELS)
+def test_tight_answers_and_stats_match_the_old_reading(tmp_path, marked_scan, level):
+    design, image = marked_scan
+    processor, sheet = _processor(tmp_path, design, image, 1.0, (0, 0), level)
+    template = processor.template()
+    page = template.straighten(image, sheet).page
+    before, after = {}, {}
+    assert marks.read_marks(template, page, after) == _old_read(template, page, before)
+    assert before == after
+
+
+@pytest.mark.parametrize("scale", (1.0, 1.44))
+def test_faint_marks_alone_are_read_at_least_as_often(tmp_path, marked_scan, scale):
+    design, image = marked_scan
+    processor, sheet = _processor(tmp_path, design, image, scale, (0, 0), "sensitive")
+    template = processor.template()
+    page = template.straighten(image, sheet).page
+    old, _ = _old_read(template, page, {})
+    new, _ = marks.read_marks(template, page)
+    for question, option in (("Q1", "B"), ("Q2", "C"), ("Q3", "D")):
+        assert old[question] != option or new[question] == option
+    assert sum(new[q] != "" for q in ("Q1", "Q2", "Q3")) >= sum(old[q] != "" for q in ("Q1", "Q2", "Q3"))

@@ -13,13 +13,14 @@
    the template's Light marks level on, a still-blank question gets one more
    look relative to its own paper.
 
-All arithmetic follows the same order as earlier CRATOR versions, so a sheet
-gives exactly the same answers and statistics.
+The ink looks exclude the printed ring when a block has clear outlines.
+Darkness arithmetic and ink regions already inside the ring stay unchanged.
 """
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple
+from math import ceil, floor
+from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -31,6 +32,134 @@ from src.engine.imaging import scale_to, stretch_contrast
 PAPER_PERCENTILE = 90
 PAGE_THRESHOLD = {"white": 200, "black": 100}  # used when no clear jump exists
 STROKE_DEFAULTS = {"DARK_PIXEL_THRESHOLD": 180, "MIN_INK_RATIO": 0.04, "MIN_CONTRAST": 0.03, "INNER_MARGIN_RATIO": 0.22}
+
+RING_MIN_CANDIDATES = 4  # Fewer clean windows cannot reliably describe a block's print.
+RING_MAX_CANDIDATES = 40  # Bound the work even for large grids.
+RING_PAD_RATIO = 0.15  # Grow each window beyond the reading box on every side.
+RING_PAD_PIXELS = 2  # Extra window padding for rounding and soft outlines.
+RING_PROFILE_BAND = 0.18  # Half-width of the central strip, relative to the box.
+RING_SEARCH_MIN = 0.2  # Ignore central option letters when finding side peaks.
+RING_SEARCH_MIN_PIXELS = 2  # Keep peak searches off the centre of tiny boxes.
+RING_SEARCH_MAX = 0.62  # Include outlines just outside tight reading boxes.
+RING_MIN_PEAK = 12  # Each outline must stand this many grey levels above paper noise.
+RING_PEAK_CONTRAST = 1.8  # Side peaks must dominate the ink between their inner edges.
+RING_MAX_OFFSET = 0.15  # Maximum centre displacement as a fraction of the box size.
+RING_RADIUS_TOLERANCE = 0.25  # Reject pairs of profiles that do not describe a round ring.
+RING_CLEARANCE_RATIO = 0.08  # Leave soft outline pixels outside the clear-paper ellipse.
+RING_CLEARANCE_PIXELS = 1.5  # Minimum clearance from the inner half-peak edge.
+RING_MIN_RADIUS = 0.15  # Reject implausibly small clear-paper regions.
+
+
+class RingInside(NamedTuple):
+    """Clear-paper ellipse, in pixels relative to a reading box's centre."""
+
+    dx: float
+    dy: float
+    rx: float
+    ry: float
+
+
+def _ring_profile(
+    profile: np.ndarray, centre: float, length: int, other_radius: Optional[float] = None,
+) -> Optional[Tuple[float, float, float]]:
+    """Ring middle, peak radius and inner radius of one axis (no position loops)."""
+    low = max(RING_SEARCH_MIN_PIXELS, round(RING_SEARCH_MIN * length))
+    high = round(RING_SEARCH_MAX * length)
+    if other_radius is not None:
+        # A neighbouring row can enter the padded window. Only a peak close
+        # enough to the other axis's radius and the allowed centre offset can
+        # belong to this ring; the usual validation still applies below.
+        high = min(high, other_radius / (1 - RING_RADIUS_TOLERANCE) + round(RING_MAX_OFFSET * length))
+    left_start, left_stop = max(0, ceil(centre - high)), min(profile.size, floor(centre - low) + 1)
+    right_start, right_stop = max(0, ceil(centre + low)), min(profile.size, floor(centre + high) + 1)
+    if left_start >= left_stop or right_start >= right_stop:
+        return None
+    a = left_start + int(np.argmax(profile[left_start:left_stop]))
+    b = right_start + int(np.argmax(profile[right_start:right_stop]))
+    pa, pb = float(profile[a]), float(profile[b])
+    if min(pa, pb) < RING_MIN_PEAK:
+        return None
+    # First paper pixel walking inward; the boundary lies half a pixel back.
+    inward_left = profile[a : int(centre) + 1] < pa / 2
+    inward_right = profile[b : ceil(centre) - 1 : -1] < pb / 2
+    left_edge, right_edge = int(np.argmax(inward_left)), int(np.argmax(inward_right))
+    if not inward_left[left_edge] or not inward_right[right_edge]:
+        return None
+    edge_left = a + left_edge - 0.5
+    edge_right = b - right_edge + 0.5
+    interior = profile[floor(edge_left) + 1 : ceil(edge_right)]
+    if not interior.size or min(pa, pb) < RING_PEAK_CONTRAST * float(interior.mean()):
+        return None
+    middle = (a + b) / 2
+    if abs(middle - centre) > round(RING_MAX_OFFSET * length):
+        return None
+    radius = (b - a) / 2
+    inside = (edge_right - edge_left) / 2 - max(RING_CLEARANCE_PIXELS, RING_CLEARANCE_RATIO * radius)
+    if inside < RING_MIN_RADIUS * length:
+        return None
+    return middle - centre, radius, inside
+
+
+def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float], size: Sequence[int]) -> Optional[RingInside]:
+    """Find the clear paper inside this block's printed rings on this page.
+
+    Average the lightest windows to suppress marks and scan noise. A missing
+    or ambiguous outline leaves both ink looks using their original squares.
+    """
+    w, h = int(size[0]), int(size[1])
+    pad = round(RING_PAD_RATIO * max(w, h)) + RING_PAD_PIXELS
+    rows, cols = image.shape[:2]
+    count = max(RING_MIN_CANDIDATES, min(RING_MAX_CANDIDATES, len(bubbles) // 2))
+    candidates = [
+        bubbles[i] for i in np.argsort(-np.asarray(averages))[:count]
+        if bubbles[i].x >= pad and bubbles[i].y >= pad
+        and bubbles[i].x + w + pad <= cols and bubbles[i].y + h + pad <= rows
+    ]
+    if len(candidates) < RING_MIN_CANDIDATES:
+        return None
+    windows = np.stack([image[b.y - pad : b.y + h + pad, b.x - pad : b.x + w + pad] for b in candidates])
+    # OpenCV sums these small uint8 windows directly into a float32 mean,
+    # avoiding numpy's conversion of every candidate window to float32.
+    window = cv2.reduce(windows.reshape(len(candidates), -1), 0, cv2.REDUCE_AVG, dtype=cv2.CV_32F).reshape(
+        h + 2 * pad, w + 2 * pad,
+    )
+    darkness = np.maximum(np.percentile(window, PAPER_PERCENTILE) - window, 0)
+    cx, cy = pad + (w - 1) / 2, pad + (h - 1) / 2
+    band_x, band_y = round(RING_PROFILE_BAND * w), round(RING_PROFILE_BAND * h)
+    horizontal = darkness[ceil(cy - band_y) : int(cy + band_y) + 1].mean(axis=0)
+    vertical = darkness[:, ceil(cx - band_x) : int(cx + band_x) + 1].mean(axis=1)
+    x = _ring_profile(horizontal, cx, w)
+    y = _ring_profile(vertical, cy, h)
+    if x is not None and y is not None and abs(x[1] - y[1]) > RING_RADIUS_TOLERANCE * max(x[1], y[1]):
+        if x[1] > y[1]:
+            x = _ring_profile(horizontal, cx, w, y[1])
+        else:
+            y = _ring_profile(vertical, cy, h, x[1])
+    if x is None or y is None or abs(x[1] - y[1]) > RING_RADIUS_TOLERANCE * max(x[1], y[1]):
+        return None
+    return RingInside(x[0], y[0], x[2], y[2])
+
+
+def _ink_region_mask(size: Sequence[int], margin_ratio: float, ring: Optional[RingInside]) -> Optional[np.ndarray]:
+    """Square intersected with the ellipse; None means use the original square."""
+    if ring is None:
+        return None
+    w, h = int(size[0]), int(size[1])
+    mx, my = max(1, round(w * margin_ratio)), max(1, round(h * margin_ratio))
+    if w <= 2 * mx or h <= 2 * my:
+        return None
+    cx, cy = (w - 1) / 2 + ring.dx, (h - 1) / 2 + ring.dy
+    corners_x = np.array([mx, w - mx - 1])
+    corners_y = np.array([my, h - my - 1])
+    if np.max(((corners_x - cx) / ring.rx) ** 2) + np.max(((corners_y - cy) / ring.ry) ** 2) <= 1:
+        return None
+    yy, xx = np.ogrid[:h, :w]
+    mask = ((xx - cx) / ring.rx) ** 2 + ((yy - cy) / ring.ry) ** 2 <= 1
+    mask[:my] = False
+    mask[h - my :] = False
+    mask[:, :mx] = False
+    mask[:, w - mx :] = False
+    return mask
 
 
 def _box_sums(integral: np.ndarray, top: np.ndarray, left: np.ndarray, bottom: np.ndarray, right: np.ndarray) -> np.ndarray:
@@ -131,11 +260,19 @@ def light_marks(crops: Sequence[np.ndarray], limits: Dict[str, float]) -> List[b
     options may be marked (more means shading or print, not marks), so a
     question can gain an answer this way but never change one (ADR-019).
     """
+    return _light_marks(crops, limits, None)
+
+
+def _light_marks(crops: Sequence[np.ndarray], limits: Dict[str, float], mask: Optional[np.ndarray]) -> List[bool]:
+    """The same Light marks arithmetic, optionally restricted to clear paper."""
     count = len(crops)
     if count < 2:
         return [False] * count
     centres = []
     for crop in crops:
+        if mask is not None and crop.shape == mask.shape:
+            centres.append(crop[mask])
+            continue
         h, w = crop.shape[:2]
         my = max(1, int(round(h * limits["INNER_MARGIN_RATIO"])))
         mx = max(1, int(round(w * limits["INNER_MARGIN_RATIO"])))
@@ -176,12 +313,14 @@ def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple
     dark = cv2.integral((image < dark_below).astype(np.uint8))
 
     # Measure every bubble, block by block, question by question.
+    block_measurements = {}
     questions = []  # (block, row, averages, ink)
     for block in template.blocks:
         bubbles = [bubble for row in block.rows for bubble in row]
         xs = np.array([bubble.x for bubble in bubbles], dtype=np.int64)
         ys = np.array([bubble.y for bubble in bubbles], dtype=np.int64)
         averages, ink = _measure_block(image, totals, dark, xs, ys, block.bubble_size, margin_ratio)
+        block_measurements[id(block)] = (bubbles, averages)
         start = 0
         for row in block.rows:
             end = start + len(row)
@@ -194,16 +333,44 @@ def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple
 
     answers: Dict[str, str] = {}
     multi_marked = False
+    rings = {}  # Local to this page: a block's outline is found only if an ink look is reached.
+    masks = {}  # One mask per block and margin, shared by every question in that block.
+
+    def region_mask(block, ratio):
+        key = id(block)
+        if key not in rings:
+            bubbles, averages = block_measurements[key]
+            rings[key] = ring_inside(image, bubbles, averages, block.bubble_size)
+        mask_key = (key, ratio)
+        if mask_key not in masks:
+            masks[mask_key] = _ink_region_mask(block.bubble_size, ratio, rings[key])
+        return masks[mask_key]
+
     for (block, row, averages, ink), spread in zip(questions, spreads):
         values = averages.tolist()
         threshold = question_threshold(values, page_value, spread < uniform_below, settings)
         dark_marks = [threshold > value for value in values]
-        marks = dark_marks if any(dark_marks) else ink_marks(ink.tolist(), min_share, min_contrast)
+        crops = None
+        if any(dark_marks):
+            marks = dark_marks
+        else:
+            ink = ink.tolist()
+            mask = region_mask(block, margin_ratio)
+            if mask is not None:
+                width, height = (int(value) for value in block.bubble_size)
+                crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
+                ink = [
+                    float(np.mean(crop[mask] < dark_below)) if crop.shape == mask.shape else share
+                    for crop, share in zip(crops, ink)
+                ]
+            marks = ink_marks(ink, min_share, min_contrast)
         used_ink = not any(dark_marks) and any(marks)
         used_light = False
         if light is not None and not any(marks):
-            width, height = (int(value) for value in block.bubble_size)
-            found = light_marks([image[b.y : b.y + height, b.x : b.x + width] for b in row], light)
+            if crops is None:
+                width, height = (int(value) for value in block.bubble_size)
+                crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
+            found = _light_marks(crops, light, region_mask(block, light["INNER_MARGIN_RATIO"]))
             if any(found):
                 marks, used_light = found, True
         label = row[0].label
