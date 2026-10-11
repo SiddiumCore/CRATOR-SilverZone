@@ -200,6 +200,22 @@ def test_dense_grid_neighbour_arc_is_not_taken_for_the_ring():
     assert y == (0.5, 10.5, 7.0)
 
 
+def test_an_axis_rejected_for_a_neighbour_is_searched_again_within_the_other_radius():
+    # Measured on a real two-column "paper type" block (37 px boxes, faint
+    # pink rings): the next column's outline (54) is twice as dark as this
+    # ring (24), so the horizontal axis first takes it and fails the
+    # clear-paper check; searched again within the vertical radius it finds
+    # this ring, the same answer the finder gave before the corrections.
+    horizontal = np.array([5, 2, 1, 0, 0, 0, 0, 1, 1, 2, 3, 9, 16, 22, 27, 23, 18, 12, 7, 5, 4, 3, 2, 2, 2, 2, 2, 2, 3, 4,
+                           6, 9, 14, 19, 23, 24, 19, 12, 6, 2, 1, 1, 1, 1, 1, 1, 7, 12, 32, 54, 59, 61, 49], np.float32)
+    vertical = np.array([11, 5, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 12, 21, 28, 27, 20, 14, 10, 6, 5, 4, 3, 2, 2, 1, 2,
+                         2, 3, 3, 5, 6, 10, 14, 21, 29, 26, 17, 9, 3, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1], np.float32)
+    assert marks._ring_profile(horizontal, 26.0, 37) is None
+    x, y = marks._ring_axes(horizontal, vertical, 26.0, 26.0, 37, 37)
+    assert x == (-1.5, 10.5, 6.0)
+    assert y[:2] == (1.5, 10.5) and 6.0 <= y[2] <= 7.0  # profile rounded to whole grey levels here
+
+
 def test_an_outline_between_the_peaks_means_no_ring():
     # Two strong peaks with another outline between them (beyond the letter
     # zone): these peaks cannot be one bubble's ring, so the finder declines.

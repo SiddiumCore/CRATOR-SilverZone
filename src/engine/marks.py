@@ -158,6 +158,20 @@ def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float],
     band_x, band_y = round(RING_PROFILE_BAND * w), round(RING_PROFILE_BAND * h)
     horizontal = darkness[ceil(cy - band_y) : int(cy + band_y) + 1].mean(axis=0)
     vertical = darkness[:, ceil(cx - band_x) : int(cx + band_x) + 1].mean(axis=1)
+    axes = _ring_axes(horizontal, vertical, cx, cy, w, h)
+    if axes is None:
+        return None
+    x, y = axes
+    return RingInside(x[0], y[0], x[2], y[2])
+
+
+def _ring_axes(horizontal: np.ndarray, vertical: np.ndarray, cx: float, cy: float, w: int, h: int):
+    """Both axes of one round ring, or None.
+
+    An axis that took a neighbouring outline (it disagrees with the other or
+    fails its own checks) is searched once more within the other axis's
+    radius; every check still applies to that second answer.
+    """
     x = _ring_profile(horizontal, cx, w)
     y = _ring_profile(vertical, cy, h)
 
@@ -166,14 +180,18 @@ def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float],
         rx, ry = x[1], y[1] * w / h
         return abs(rx - ry) <= max(RING_RADIUS_TOLERANCE * max(rx, ry), RING_RADIUS_TOLERANCE_PIXELS)
 
-    if x is not None and y is not None and not round_ring(x, y):
+    if x is None and y is not None:
+        x = _ring_profile(horizontal, cx, w, y[1] * w / h)
+    elif y is None and x is not None:
+        y = _ring_profile(vertical, cy, h, x[1] * h / w)
+    elif x is not None and y is not None and not round_ring(x, y):
         if x[1] / w > y[1] / h:
             x = _ring_profile(horizontal, cx, w, y[1] * w / h)
         else:
             y = _ring_profile(vertical, cy, h, x[1] * h / w)
     if x is None or y is None or not round_ring(x, y):
         return None
-    return RingInside(x[0], y[0], x[2], y[2])
+    return x, y
 
 
 def _ink_region_mask(size: Sequence[int], margin_ratio: float, ring: Optional[RingInside]) -> Optional[np.ndarray]:
