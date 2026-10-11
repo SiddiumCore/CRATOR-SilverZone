@@ -361,6 +361,18 @@ Challenges, Generic UI and Output Challenges.
   click). Built by Codex to Claude's brief, reviewed; `tests/test_ring_inside.py` (55); suite 1,046
   collected, 1,043 passed, 1 skipped, 2 xfailed. On `launch`: `f080649`, UI build `a8d9855`. Mac item
   CHG-20261012-01.
+  - **Generalisation check and finder corrections** (`c7d87d0`, `8bc047a`, same day; the owner asked that nothing be
+    fitted to the EBSR sheets). Every available sheet design was read with the old and new engine (as given, with
+    1.44x boxes, and 3 px off): on a dense designer name grid the finder took the next row's outline and empty
+    bubbles were read; fixed (innermost strong peak, clear paper between the edges, roundness per box, a rejected axis
+    searched again). Result: Codex's harsher synthetic sheets read 0 blank questions at Standard and Sensitive in all
+    24 cells (first version up to 42, before the ring change up to 306); Very sensitive 1-3 of 368 only under a strong
+    shadow (an older Light marks weakness with printed letters, documented); 14 OMRChecker sample designs unchanged
+    (the finder declines on bold-letter bubbles); the owner's EBSR sheets identical to the first version; the owner's
+    EBJR batch (404, template auto-detected) loses outline reads. Trade-offs in ADR-025: a fill right at Sensitive's
+    threshold may need Very sensitive; a faint second mark beside a faint mark read at Standard needs Second mark
+    "Always flag". Ring tests 73; full suite 1,048 collected, all passed except the drawer auto-detect timing test
+    (unrelated, under load).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

@@ -24,6 +24,12 @@ template a few pixels off was read even at Standard. The fix finds the ring per 
 clear paper inside it ([[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]). Do not
 shrink the drawer's boxes to fix outline reads; they are what tolerates a shift.
 
+Lesson from the generalisation check: validate reading changes on several sheet designs, not the batch that showed
+the problem. The first finder passed the owner's sheets and the synthetic harness but, on a dense name grid with large
+boxes, took the next row's outline for the bubble's own (the darkest point is not the nearest one). The finder now
+takes the innermost strong peak, requires clear paper inside and declines when unsure: declining only means the old
+square is read.
+
 ## Barcode concurrency risk
 
 Native barcode decoding was not assumed thread-safe with shared image buffers. Image data is read once, copied at the boundary where required, and decoder access is synchronized. Preserve path normalization and exclude the marker image from sheet discovery.

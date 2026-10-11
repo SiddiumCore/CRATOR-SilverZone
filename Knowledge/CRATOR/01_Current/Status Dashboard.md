@@ -53,7 +53,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   centre-ink and Light marks looks no longer count the printed outline (drawn templates'
   1.44x boxes reached it: up to 63 of 256 blank questions read on synthetic pink rings, 47
   outline reads at Very sensitive on the owner's 1,289 scans, now 0 and removed); bubble size
-  edits in the drawer keep the centre. Mac checks: [[mac_updates]] CHG-20261012-01.
+  edits in the drawer keep the centre. Checked on other sheet designs the same day; finder
+  corrections `c7d87d0`, `8bc047a` (dense grids). Mac checks: [[mac_updates]] CHG-20261012-01.
 - **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
   with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full
