@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-07
+last_verified: 2026-10-12
 tags: [crator, decision/adr, accuracy, omr]
 ---
 
@@ -173,3 +173,13 @@ above now lives in `src/engine/marks.py` (`ink_marks`, `light_marks`,
 `read_marks`, `STROKE_DEFAULTS`) and `src/engine/settings.py` (`DEFAULTS`
 `stroke_params` / `light_marks`, `LIGHT_MARK_LEVELS`, the `LIMITS` range
 checks that replace `src/schemas/config_schema.py`).
+
+## Amendment (12 October 2026): ink only inside the printed ring
+
+[[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]: the centre-ink and Light marks
+looks now count the reading square intersected with the clear paper inside the printed ring, found per block and
+page. With the drawer's boxes (about 1.44x the circle) the square reached the ring, so outlines were read as marks
+at Sensitive and Very sensitive, and at Standard with a template a few pixels off. "Standard reads exactly as
+before" now holds where no clear ring is found or the square stays inside it (the designer's exact boxes); on drawn
+templates whose boxes reach past the ring Standard can differ (owner's 1,289 real sheets: 2 answers, both real marks
+inside the bubble). The levels' constants and the example table are unchanged.

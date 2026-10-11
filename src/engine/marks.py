@@ -42,9 +42,12 @@ RING_SEARCH_MIN = 0.2  # Ignore central option letters when finding side peaks.
 RING_SEARCH_MIN_PIXELS = 2  # Keep peak searches off the centre of tiny boxes.
 RING_SEARCH_MAX = 0.62  # Include outlines just outside tight reading boxes.
 RING_MIN_PEAK = 12  # Each outline must stand this many grey levels above paper noise.
+RING_STRONG_SHARE = 0.6  # A side's outline: the innermost point at least this share of the side's darkest one.
+RING_INTERIOR_SHARE = 0.4  # Between the inner edges, away from the letter, nothing may be this dark (of the peaks).
 RING_PEAK_CONTRAST = 1.8  # Side peaks must dominate the ink between their inner edges.
 RING_MAX_OFFSET = 0.15  # Maximum centre displacement as a fraction of the box size.
-RING_RADIUS_TOLERANCE = 0.25  # Reject pairs of profiles that do not describe a round ring.
+RING_RADIUS_TOLERANCE = 0.15  # Reject pairs of profiles that do not describe a round ring (relative to the box).
+RING_RADIUS_TOLERANCE_PIXELS = 1.0  # ...but never stricter than one pixel (peaks sit on whole pixels).
 RING_CLEARANCE_RATIO = 0.08  # Leave soft outline pixels outside the clear-paper ellipse.
 RING_CLEARANCE_PIXELS = 1.5  # Minimum clearance from the inner half-peak edge.
 RING_MIN_RADIUS = 0.15  # Reject implausibly small clear-paper regions.
@@ -57,6 +60,23 @@ class RingInside(NamedTuple):
     dy: float
     rx: float
     ry: float
+
+
+def _innermost_peak(segment: np.ndarray) -> Optional[int]:
+    """Index, counted from the centre outward, of the first strong darkness peak in ``segment``.
+
+    A bubble's own outline always lies nearer its centre than a neighbouring
+    row's, which a large reading box on a dense grid can take in; the darkest
+    point alone could be that neighbour.
+    """
+    if not segment.size:
+        return None
+    top = float(segment.max())
+    if top < RING_MIN_PEAK:
+        return None
+    start = int(np.argmax(segment >= RING_STRONG_SHARE * top))
+    falls = np.flatnonzero(np.diff(segment[start:]) <= 0)  # climb outward to that peak's top
+    return start + (int(falls[0]) if falls.size else segment.size - 1 - start)
 
 
 def _ring_profile(
@@ -74,8 +94,11 @@ def _ring_profile(
     right_start, right_stop = max(0, ceil(centre + low)), min(profile.size, floor(centre + high) + 1)
     if left_start >= left_stop or right_start >= right_stop:
         return None
-    a = left_start + int(np.argmax(profile[left_start:left_stop]))
-    b = right_start + int(np.argmax(profile[right_start:right_stop]))
+    left = _innermost_peak(profile[left_start:left_stop][::-1])
+    right = _innermost_peak(profile[right_start:right_stop])
+    if left is None or right is None:
+        return None
+    a, b = left_stop - 1 - left, right_start + right
     pa, pb = float(profile[a]), float(profile[b])
     if min(pa, pb) < RING_MIN_PEAK:
         return None
@@ -87,8 +110,15 @@ def _ring_profile(
         return None
     edge_left = a + left_edge - 0.5
     edge_right = b - right_edge + 0.5
-    interior = profile[floor(edge_left) + 1 : ceil(edge_right)]
+    inner = np.arange(floor(edge_left) + 1, ceil(edge_right))
+    interior = profile[inner]
     if not interior.size or min(pa, pb) < RING_PEAK_CONTRAST * float(interior.mean()):
+        return None
+    # Clear paper inside: away from the printed letter and a pixel in from each
+    # edge, no band as dark as an outline (an outline there means these peaks
+    # belong to another ring).
+    clear = interior[1:-1][np.abs(inner[1:-1] - centre) >= low]
+    if clear.size and float(clear.max()) > RING_INTERIOR_SHARE * max(pa, pb):
         return None
     middle = (a + b) / 2
     if abs(middle - centre) > round(RING_MAX_OFFSET * length):
@@ -128,16 +158,40 @@ def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float],
     band_x, band_y = round(RING_PROFILE_BAND * w), round(RING_PROFILE_BAND * h)
     horizontal = darkness[ceil(cy - band_y) : int(cy + band_y) + 1].mean(axis=0)
     vertical = darkness[:, ceil(cx - band_x) : int(cx + band_x) + 1].mean(axis=1)
+    axes = _ring_axes(horizontal, vertical, cx, cy, w, h)
+    if axes is None:
+        return None
+    x, y = axes
+    return RingInside(x[0], y[0], x[2], y[2])
+
+
+def _ring_axes(horizontal: np.ndarray, vertical: np.ndarray, cx: float, cy: float, w: int, h: int):
+    """Both axes of one round ring, or None.
+
+    An axis that took a neighbouring outline (it disagrees with the other or
+    fails its own checks) is searched once more within the other axis's
+    radius; every check still applies to that second answer.
+    """
     x = _ring_profile(horizontal, cx, w)
     y = _ring_profile(vertical, cy, h)
-    if x is not None and y is not None and abs(x[1] - y[1]) > RING_RADIUS_TOLERANCE * max(x[1], y[1]):
-        if x[1] > y[1]:
-            x = _ring_profile(horizontal, cx, w, y[1])
+
+    def round_ring(x, y):
+        # Radii in the box's own proportions: an oval box around an oval bubble is round here.
+        rx, ry = x[1], y[1] * w / h
+        return abs(rx - ry) <= max(RING_RADIUS_TOLERANCE * max(rx, ry), RING_RADIUS_TOLERANCE_PIXELS)
+
+    if x is None and y is not None:
+        x = _ring_profile(horizontal, cx, w, y[1] * w / h)
+    elif y is None and x is not None:
+        y = _ring_profile(vertical, cy, h, x[1] * h / w)
+    elif x is not None and y is not None and not round_ring(x, y):
+        if x[1] / w > y[1] / h:
+            x = _ring_profile(horizontal, cx, w, y[1] * w / h)
         else:
-            y = _ring_profile(vertical, cy, h, x[1])
-    if x is None or y is None or abs(x[1] - y[1]) > RING_RADIUS_TOLERANCE * max(x[1], y[1]):
+            y = _ring_profile(vertical, cy, h, x[1] * h / w)
+    if x is None or y is None or not round_ring(x, y):
         return None
-    return RingInside(x[0], y[0], x[2], y[2])
+    return x, y
 
 
 def _ink_region_mask(size: Sequence[int], margin_ratio: float, ring: Optional[RingInside]) -> Optional[np.ndarray]:

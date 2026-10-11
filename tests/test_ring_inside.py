@@ -173,16 +173,56 @@ def test_contained_square_is_used_exactly():
 
 def test_nearby_row_cannot_replace_a_clear_ring_peak():
     # A 46 px drawer box around a 32 px ring, shifted (3, 2). The padded
-    # window includes the next row's top outline at a distance of 28.5 px.
+    # window includes the next row's top outline at a distance of 28.5 px,
+    # slightly darker than this ring: the innermost strong peak is the ring.
     horizontal = np.zeros(64, np.float32)
     vertical = np.zeros(64, np.float32)
     horizontal[[13, 44]] = 39
     vertical[[14, 44, 60]] = [36.4, 35.9, 36.5]
     x = marks._ring_profile(horizontal, 31.5, 46)
-    wrong = marks._ring_profile(vertical, 31.5, 46)
-    assert x is not None and wrong is not None and wrong[1] == 23
-    y = marks._ring_profile(vertical, 31.5, 46, x[1])
-    assert y is not None and y[0] == -2.5 and y[1] == 15
+    y = marks._ring_profile(vertical, 31.5, 46)
+    assert x is not None and y is not None
+    assert y[0] == -2.5 and y[1] == 15
+
+
+def test_dense_grid_neighbour_arc_is_not_taken_for_the_ring():
+    # Measured on a designer name grid read with 1.44x boxes (33 px box,
+    # pad 7): the next row's arc (87, position 41) is darker than this
+    # bubble's own outline (86, position 34). Picking the darkest point made
+    # a tall ellipse that reached the outline, so empty bubbles were read.
+    vertical = np.array([23, 21, 23, 33, 49, 55, 44, 25, 9, 11, 28, 60, 80, 82, 56, 29, 14, 5, 2, 3, 4, 5, 6, 6, 6, 6,
+                         5, 3, 3, 4, 11, 26, 50, 74, 86, 63, 34, 13, 13, 29, 61, 87, 78, 56, 28, 12, 5], np.float32)
+    horizontal = np.array([65, 75, 65, 39, 16, 4, 1, 1, 3, 14, 37, 65, 80, 73, 49, 25, 11, 4, 2, 3, 4, 6, 7, 8, 7, 5, 3,
+                           2, 2, 5, 15, 33, 58, 78, 78, 55, 27, 9, 2, 0, 2, 8, 26, 54, 77, 81, 65], np.float32)
+    x = marks._ring_profile(horizontal, 23.0, 33)
+    y = marks._ring_profile(vertical, 23.0, 33)
+    assert x == (-0.5, 10.5, 7.0)
+    assert y == (0.5, 10.5, 7.0)
+
+
+def test_an_axis_rejected_for_a_neighbour_is_searched_again_within_the_other_radius():
+    # Measured on a real two-column "paper type" block (37 px boxes, faint
+    # pink rings): the next column's outline (54) is twice as dark as this
+    # ring (24), so the horizontal axis first takes it and fails the
+    # clear-paper check; searched again within the vertical radius it finds
+    # this ring, the same answer the finder gave before the corrections.
+    horizontal = np.array([5, 2, 1, 0, 0, 0, 0, 1, 1, 2, 3, 9, 16, 22, 27, 23, 18, 12, 7, 5, 4, 3, 2, 2, 2, 2, 2, 2, 3, 4,
+                           6, 9, 14, 19, 23, 24, 19, 12, 6, 2, 1, 1, 1, 1, 1, 1, 7, 12, 32, 54, 59, 61, 49], np.float32)
+    vertical = np.array([11, 5, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 5, 12, 21, 28, 27, 20, 14, 10, 6, 5, 4, 3, 2, 2, 1, 2,
+                         2, 3, 3, 5, 6, 10, 14, 21, 29, 26, 17, 9, 3, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1], np.float32)
+    assert marks._ring_profile(horizontal, 26.0, 37) is None
+    x, y = marks._ring_axes(horizontal, vertical, 26.0, 26.0, 37, 37)
+    assert x == (-1.5, 10.5, 6.0)
+    assert y[:2] == (1.5, 10.5) and 6.0 <= y[2] <= 7.0  # profile rounded to whole grey levels here
+
+
+def test_an_outline_between_the_peaks_means_no_ring():
+    # Two strong peaks with another outline between them (beyond the letter
+    # zone): these peaks cannot be one bubble's ring, so the finder declines.
+    profile = np.zeros(47, np.float32)
+    profile[[6, 40]] = 80
+    profile[13] = 40  # inner band: below the strong share (48), above 0.4 of the peaks (32), 10 px from the centre
+    assert marks._ring_profile(profile, 23.0, 33) is None
 
 
 def test_finder_is_lazy_and_cached_only_for_one_page(monkeypatch):

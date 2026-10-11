@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 9 October 2026  
+Last updated: 12 October 2026  
 Canonical version: `2.0.0` (first Windows v2-layout TEST candidate, never publish); last published release `v1.1.2`
 Source state: generic platform plus licensing, integrity and v2 launcher/updater; Nuitka TEST artifacts built, seven gates passed, whole-command speed gate failed (+11.153%). Release acceptance is blocked. See [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]] for artifact evidence. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -34,9 +34,10 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- `web/dist/` and `docs/` are byte-identical (90 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets (round 6, `38182e0`) `index-HoMcxZno.js`,
-  `index-BzbaxU0h.css`, lazy `GuidePage-B58tHqbo.js`.
+- On `launch`, `web/dist/` is rebuilt with each change (90 files; 12 October 2026, `a8d9855`: `index-gkH4mWJn.js`,
+  `index-Ceqqbd9p.css`, lazy `GuidePage-DVhIA5Ro.js`). `docs/` here still holds master's older build; it is
+  synchronised with `web/dist/` when `launch` is merged into master (on master the two are byte-identical, `docs/`
+  also keeping `contact_info_extraction_plan.md`).
   The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
@@ -347,6 +348,32 @@ Challenges, Generic UI and Output Challenges.
   date, class 1-12), else the offline reading and flag stay. Boxed-only templates work. Built by Codex
   (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
   991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
+- **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
+  ADR-025, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
+  the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink
+  and Light marks squares reach the ring. `marks.ring_inside` finds the clear paper inside the ring
+  per block and page (lazily, about 0.2 ms per block) and both ink looks count only that; with no
+  clear ring, or a square already inside it, they read exactly as before; the darkness look and all
+  constants are unchanged. Synthetic blank questions read: up to 63 of 256 before, 0 after in every
+  condition; 154 repository sheets identical at Standard; the owner's 1,289 scans (counts only):
+  Standard 2 answers added (real marks inside the bubble), Very sensitive 47 outline reads removed;
+  CPU per sheet +0.6% (Standard) / +1.6% (Very sensitive). Ink ON the outline is now never read.
+  Drawer: Bubble width/height keep each bubble's centre pixel (`keepCentre`, no half-pixel drift per
+  click). Built by Codex to Claude's brief, reviewed; `tests/test_ring_inside.py` (55); suite 1,046
+  collected, 1,043 passed, 1 skipped, 2 xfailed. On `launch`: `f080649`, UI build `a8d9855`. Mac item
+  CHG-20261012-01.
+  - **Generalisation check and finder corrections** (`c7d87d0`, `8bc047a`, same day; the owner asked that nothing be
+    fitted to the EBSR sheets). Every available sheet design was read with the old and new engine (as given, with
+    1.44x boxes, and 3 px off): on a dense designer name grid the finder took the next row's outline and empty
+    bubbles were read; fixed (innermost strong peak, clear paper between the edges, roundness per box, a rejected axis
+    searched again). Result: Codex's harsher synthetic sheets read 0 blank questions at Standard and Sensitive in all
+    24 cells (first version up to 42, before the ring change up to 306); Very sensitive 1-3 of 368 only under a strong
+    shadow (an older Light marks weakness with printed letters, documented); 14 OMRChecker sample designs unchanged
+    (the finder declines on bold-letter bubbles); the owner's EBSR sheets identical to the first version; the owner's
+    EBJR batch (404, template auto-detected) loses outline reads. Trade-offs in ADR-025: a fill right at Sensitive's
+    threshold may need Very sensitive; a faint second mark beside a faint mark read at Standard needs Second mark
+    "Always flag". Ring tests 73; full suite 1,048 collected, all passed except the drawer auto-detect timing test
+    (unrelated, under load).
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.
