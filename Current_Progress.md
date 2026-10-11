@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 9 October 2026  
+Last updated: 12 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -35,8 +35,8 @@ Read this file first when continuing the project. It contains the current design
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
 - `web/dist/` and `docs/` are byte-identical (90 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets (round 6, `38182e0`) `index-HoMcxZno.js`,
-  `index-BzbaxU0h.css`, lazy `GuidePage-B58tHqbo.js`.
+  `contact_info_extraction_plan.md`). Active assets (12 October 2026, `df37942`) `index-Bnv2Idwm.js`,
+  `index-BzbaxU0h.css`, lazy `GuidePage-CYpyPs7I.js`.
   The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
@@ -347,6 +347,20 @@ Challenges, Generic UI and Output Challenges.
   date, class 1-12), else the offline reading and flag stay. Boxed-only templates work. Built by Codex
   (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
   991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
+- **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
+  ADR-025, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
+  the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink
+  and Light marks squares reach the ring. `marks.ring_inside` finds the clear paper inside the ring
+  per block and page (lazily, about 0.2 ms per block) and both ink looks count only that; with no
+  clear ring, or a square already inside it, they read exactly as before; the darkness look and all
+  constants are unchanged. Synthetic blank questions read: up to 63 of 256 before, 0 after in every
+  condition; 154 repository sheets identical at Standard; the owner's 1,289 scans (counts only):
+  Standard 2 answers added (real marks inside the bubble), Very sensitive 47 outline reads removed;
+  CPU per sheet +0.6% (Standard) / +1.6% (Very sensitive). Ink ON the outline is now never read.
+  Drawer: Bubble width/height keep each bubble's centre pixel (`keepCentre`, no half-pixel drift per
+  click). Built by Codex to Claude's brief, reviewed; `tests/test_ring_inside.py` (55); suite 1,046
+  collected, 1,043 passed, 1 skipped, 2 xfailed. On `launch`: `f080649`, UI build `a8d9855`. Mac item
+  CHG-20261012-01.
 - Owner decisions for this update: keep both Gemini and offline handwriting;
   Access export optional and off by default; sample images with personal
   details are blurred in any shared material; local git.

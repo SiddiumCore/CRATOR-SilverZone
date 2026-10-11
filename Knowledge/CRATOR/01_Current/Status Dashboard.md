@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-07
+last_verified: 2026-10-12
 tags: [crator, status/current]
 ---
 
@@ -48,6 +48,12 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   files ship, so the MIT notice is gone from the product; `src/tests` and the
   legacy command-line pipeline were removed. Mac checks: [[mac_updates]]
   CHG-20261007-04.
+- **Ink only inside the printed ring** (`fbe8aa8` source, `df37942` UI build, 12 October
+  2026, [[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]): the
+  centre-ink and Light marks looks no longer count the printed outline (drawn templates'
+  1.44x boxes reached it: up to 63 of 256 blank questions read on synthetic pink rings, 47
+  outline reads at Very sensitive on the owner's 1,289 scans, now 0 and removed); bubble size
+  edits in the drawer keep the centre. Mac checks: [[mac_updates]] CHG-20261012-01.
 - **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
   with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full

@@ -545,6 +545,26 @@ process handling and verification.
 ## Empty item template
 
 ```markdown
+## CHG-20261012-01 — Ink only inside the printed ring; bubble size edits keep the centre
+
+- Status: Pending Mac verification
+- Source commits: `fbe8aa8` (source), `df37942` (UI build), 12 October 2026 (ADR-025).
+- Windows/shared change: the centre-ink and Light marks looks count the reading square intersected with the clear
+  paper inside the printed ring (`marks.ring_inside`, per block and page, lazily); no clear ring or a square inside
+  it reads exactly as before. The drawer's Bubble width/height keep each bubble's centre (`keepCentre`).
+- Shared files changed: `src/engine/marks.py`, `web/src/editor/Inspector.tsx`, `tests/test_ring_inside.py`, Guide
+  06-drawer (Bubble width row), ADR-025, ADR-019 amendment.
+- Behavioral contract: an empty printed bubble is never read with drawer boxes shifted up to 3 px at any level;
+  designer exact boxes read identically; run-record `stats` keep 3 values; `examples.json` unchanged.
+- Mac files likely affected: none; shared Python and web only, no new dependencies or platform guards.
+- UI/docs/release impact: rebuild `web/`.
+- Mac commands and tests: `pytest -q tests/test_ring_inside.py tests/test_light_marks.py tests/test_calibration.py`
+  (70 tests on Windows); `cd web && npm ci && npm run build`; in the app, draw a template on a synthetic pink-ring
+  sheet, set Light marks to Very sensitive, test on samples: no empty bubble is read; click Bubble width up and down
+  ten times: the circles stay on the printed bubbles.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## CHG-YYYYMMDD-01 — Short title
 
 - Status: Pending Mac replication

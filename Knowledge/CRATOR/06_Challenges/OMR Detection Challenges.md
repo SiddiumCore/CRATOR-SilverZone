@@ -2,7 +2,7 @@
 type: challenge
 status: resolved
 platforms: [shared]
-last_verified: 2026-09-17
+last_verified: 2026-10-12
 tags: [crator, challenge/omr]
 ---
 
@@ -15,6 +15,14 @@ tags: [crator, challenge/omr]
 ## Light/two-stroke marks disappeared
 
 Global sensitivity would create false answers from stray lines. The solution is a thin-stroke fallback bounded to the printed center of the bubble currently evaluated. It cannot transfer a line to another answer or inspect arbitrary sheet regions.
+
+## Printed outlines read as marks (October 2026)
+
+Drawn templates use reading boxes about 1.44x the printed circle so a slightly misplaced template still reads. The
+ink looks counted a square that then reached the printed ring: pale or pink outlines were read as light marks, and a
+template a few pixels off was read even at Standard. The fix finds the ring per block and page and counts only the
+clear paper inside it ([[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]). Do not
+shrink the drawer's boxes to fix outline reads; they are what tolerates a shift.
 
 ## Barcode concurrency risk
 
