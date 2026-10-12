@@ -348,7 +348,7 @@ Challenges, Generic UI and Output Challenges.
   (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
   991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
 - **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
-  ADR-025, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
+  ADR-027, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
   the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink
   and Light marks squares reach the ring. `marks.ring_inside` finds the clear paper inside the ring
   per block and page (lazily, about 0.2 ms per block) and both ink looks count only that; with no
@@ -369,7 +369,7 @@ Challenges, Generic UI and Output Challenges.
     24 cells (first version up to 42, before the ring change up to 306); Very sensitive 1-3 of 368 only under a strong
     shadow (an older Light marks weakness with printed letters, documented); 14 OMRChecker sample designs unchanged
     (the finder declines on bold-letter bubbles); the owner's EBSR sheets identical to the first version; the owner's
-    EBJR batch (404, template auto-detected) loses outline reads. Trade-offs in ADR-025: a fill right at Sensitive's
+    EBJR batch (404, template auto-detected) loses outline reads. Trade-offs in ADR-027: a fill right at Sensitive's
     threshold may need Very sensitive; a faint second mark beside a faint mark read at Standard needs Second mark
     "Always flag". Ring tests 73; full suite 1,048 collected, all passed except the drawer auto-detect timing test
     (unrelated, under load).

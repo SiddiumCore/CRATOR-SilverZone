@@ -32,6 +32,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-022 - Boxed ICR Review Rule|ADR-022 — Boxed ICR review rule and expected values]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-023 - Offline-first Handwriting|ADR-023 — Offline-first handwriting, AI optional]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-024 - Own Sheet Engine|ADR-024 — CRATOR's own sheet engine]]
-- [[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025 — Ink is counted only inside the printed ring]] (amends ADR-019)
+- [[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027 — Ink is counted only inside the printed ring]] (amends ADR-019)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
