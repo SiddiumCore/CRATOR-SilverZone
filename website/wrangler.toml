@@ -1,0 +1,16 @@
+# The public website: static files served on the owner's hostname. Only the video files run worker.js, which answers
+# byte-range requests (iPhone/iPad Safari needs them to play video); every other path is a plain static file.
+# Build first (`npm run build:staging` until launch, `npm run build` for the real launch), then `wrangler deploy` here.
+name = "crator-site"
+main = "worker.js"
+compatibility_date = "2026-08-22"
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "crator.eleway.in", custom_domain = true }]
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = ["/assets/*.mp4", "/assets/*.webm"]
