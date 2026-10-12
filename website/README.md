@@ -2,7 +2,7 @@
 
 Requires **Node 20 or newer** (tested with Node 24.11.0). The only build dependency is **marked 18.0.14**,
 exactly pinned in `package-lock.json`. No framework, animation library, third-party requests, cookies or browser storage.
-Every page uses `src/motion.mjs` for the menu and progressive motion; only the two forms use the unchanged `src/forms.mjs`.
+Every page uses `src/motion.mjs` for the menu and progressive motion; only offline activation uses `src/forms.mjs`.
 The mobile header has a stable first-paint layout. An external `src/no-script.css` restores its full navigation
 when JavaScript is disabled.
 
@@ -15,7 +15,7 @@ node website/check-links.mjs
 node --test website/test/*.test.mjs
 ```
 
-The build renders legal pages from `../legal/`, shares the paper/ink layout, fingerprints assets and writes 14 pages,
+The build renders legal pages from `../legal/`, shares the paper/ink layout, fingerprints assets and writes 13 pages,
 including Open-source licences and the 404, to `website/dist/`. It also writes headers, redirects, speed notes,
 separate licence downloads and `page-weights.json`. Owner placeholders stay visibly highlighted.
 `config.json` holds the 14 required values: `API_BASE` and the 13 business/release fields in `legal/PLACEHOLDERS.md`.
@@ -27,7 +27,7 @@ Fill the real values, then:
 node website/build.mjs --production
 ```
 
-A production build fails before removing the previous output if required values are missing/unfilled, and checks HTTPS origins/download URL, email syntax, SHA-256 and a positive refund-window number. Config/Markdown values are escaped for HTML. The API origin is injected into CSP `connect-src`; scripts/styles/fonts/images remain self-only and inline code is forbidden. A valid production build **does not replace the lawyer/owner/release gates** in `legal/README.md` and `LEGAL_CLAIMS.md`.
+A production build fails before removing the previous output if required values are missing/unfilled, and checks HTTPS origins/download URL, email syntax, SHA-256 and a positive refund-window number. Config/Markdown values are escaped for HTML. The API origin is injected into CSP `connect-src`; styles/fonts/images remain self-only and inline code is forbidden. The CSP also allows the Cloudflare Web Analytics beacon from static.cloudflareinsights.com and its connection to cloudflareinsights.com; Pages injects it when the owner enables analytics. A valid production build **does not replace the lawyer/owner/release gates** in `legal/README.md` and `LEGAL_CLAIMS.md`.
 
 Preview locally (the small Python server also applies the generated security headers and serves our 404):
 
@@ -93,9 +93,9 @@ npx --offline --prefix ../../website/.test-runtime/worker-tools wrangler dev --e
 
 Run the preview and `check_browser.py --site http://localhost:18838 --api http://localhost:18840 --out website/.review`
 with the supplied Playwright Python, using fresh TEST Worker state and the matching site/API config.
-It captures all 14 pages at 390, 768 and 1440 pixels, light/dark; checks 360 pixels and JavaScript-disabled content;
+It captures all 13 pages at 390, 768 and 1440 pixels, light/dark; checks 360 pixels and JavaScript-disabled content;
 checks menu/FAQ keyboard behavior, lazy licence loading, contrast, images, focus and empty storage;
-and exercises the real local demo and offline activation endpoints, signature/tamper checks, all 20 public errors and CSP attacks.
+and checks free-demo download instructions and exercises the real local offline activation endpoint, signature/tamper checks, all 21 public errors and CSP attacks.
 `review_artifacts.py` exercises Home in light and dark on a desktop and at 360, 390 and 430 px: the hero run (frames
 saved) and its final ranking, a chapter jump, every designer tab, Auto-detect and its clip, all eight Analysis dialogs
 with their three views, Esc and focus return, phone fit and reduced motion (69 checks, `checks.json`).

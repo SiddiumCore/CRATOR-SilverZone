@@ -6,6 +6,8 @@ export const errors = {
   not_allowed: "This action is no longer available. Refresh the item and check its status.",
   no_moves_left: "No moves are left for this year. Reset moves or increase the allowance first.",
   not_activated: "This PC is already inactive. Refresh the licence details.",
+  demo_busy: "Today's free demo limit has been reached. New free demos start again as the oldest of today's starts pass 24 hours.",
+  demo_used_on_pc: "This PC has already used its free demo. Use Allow another demo to give it one more.",
   rate_limited: "Too many requests. Wait a little, then try again.",
   payload_too_large: "These details are too long. Shorten the notes and try again.",
   server_error: "The licence server could not finish this action. Try again. Your entries are still here."
@@ -27,10 +29,7 @@ export const confirmations = {
         "one PC place. This does not use a customer move.",
   edit: "Save these customer details and licence settings? CRATOR will receive the changes at " +
         "its next online check.",
-  allowDemo: "Allow another demo on this PC? It can activate another demo key even if a demo was used before.",
-  approve: "Approve this request and create one demo key for this school? You will need to send " +
-        "the key to the school.",
-  decline: "Decline this demo request? No key will be created.",
+  allowDemo: "Allow one more demo on this PC? It can then start one more free demo or activate one more demo key. The allowance is used up by that demo.",
   block: "Block this version? Blocked versions are never installed by updates. Copies already " +
         "installed stay on the PC.",
   allow: "Allow this version? Updates may install it if the licence includes that release."

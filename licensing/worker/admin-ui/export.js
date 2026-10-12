@@ -2,7 +2,7 @@ import { api, download, esc, page, run, title } from "./shared.js";
 import { errors, localErrors } from "./messages.js";
 const tables = [
   ["keys", "Keys"], ["pcs", "PCs"], ["seats", "Seats"],
-  ["usage", "Usage (30 days)"], ["demo_requests", "Demo requests"], ["acceptances", "Terms acceptances"]
+  ["usage", "Usage (30 days)"], ["acceptances", "Terms acceptances"]
 ];
 export async function exportPage() {
   page.innerHTML = title("Export", "Download a read-only copy. Exports never include full licence keys or PC encryption keys.") + `

@@ -31,14 +31,22 @@ export async function overviewPage() {
   const metrics = [
     ["Active full-licence PCs", data.activePaidPcs],
     ["Active demos", data.activeDemos],
-    ["New demo requests", data.demoRequestsNew],
+    ["Free demos started from the app: 7 days", data.demosStarted.days7],
+    ["Free demos started from the app: 30 days", data.demosStarted.days30],
     ["Scans today", data.scans.today],
     ["Scans \u00b7 7 days", data.scans.days7],
     ["Scans \u00b7 30 days", data.scans.days30],
     ["Activations \u00b7 7 days", data.activations.days7],
     ["Activations \u00b7 30 days", data.activations.days30]
   ];
+  const day = data.demosStarted.day, cap = data.demoStartsPerDay;
+  const demoNotice = day >= cap
+    ? `<p class="warning" role="alert"><strong>Free demo limit reached: new free demos are paused until today's starts pass 24 hours. Running demos and licences are not affected.</strong></p>`
+    : day >= cap * 0.8
+      ? `<p class="warning" role="status">Free demos today: ${number(day)} of ${number(cap)}. New free demos pause when the limit is reached; running demos and licences are not affected. Raise DEMO_STARTS_PER_DAY in the server settings if this is genuine demand.</p>`
+      : "";
   page.innerHTML = title("Overview", "Your schools and their CRATOR activity at a glance.") + `
+  ${demoNotice}
   <div class="metrics">${metrics.map(([label, value]) => `
   <div class="metric">
     <span class="muted">${label}</span>

@@ -112,8 +112,7 @@ const ADMIN_ROUTES = [
   ["PATCH", "/admin/api/keys/k_000000000000"], ["POST", "/admin/api/keys/k_000000000000/convert"],
   ["POST", "/admin/api/keys/k_000000000000/replace"], ["POST", "/admin/api/keys/k_000000000000/seats/p_000000000000/deactivate"],
   ["GET", "/admin/api/pcs/p_000000000000"], ["POST", "/admin/api/pcs/p_000000000000/allow-demo"],
-  ["GET", "/admin/api/demo-requests"], ["POST", "/admin/api/demo-requests/d_000000000000/approve"],
-  ["POST", "/admin/api/demo-requests/d_000000000000/decline"], ["GET", "/admin/api/usage"],
+  ["GET", "/admin/api/usage"],
   ["GET", "/admin/api/releases"], ["PUT", "/admin/api/releases"], ["GET", "/admin/api/audit"],
   ["GET", "/admin/api/export?table=keys&format=json"]
 ] as const;

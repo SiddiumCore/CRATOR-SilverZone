@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { ApiError } from "../api/http";
 import {
-	acceptTerms, activateLicence, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
+	acceptTerms, activateLicence, startDemo, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
 } from "../api/licence";
 import { formatLicenceKey, validLicenceKey } from "../lib/licenceKey";
 import { navigate, useRoute } from "../lib/router";
@@ -17,9 +17,20 @@ export const openLicenceSettings = () => navigate("settings", { section: "licenc
 const enterKey = () => window.dispatchEvent(new Event("crator-enter-key"));
 const openOffline = () => window.dispatchEvent(new Event("crator-offline"));
 const openTerms = () => window.dispatchEvent(new Event("crator-read-terms"));
+const LICENCE_ERRORS: Record<string, string> = {
+	demo_busy: "Free demos are busy right now. Please try again later, or contact us.",
+	demo_used_on_pc: "This PC has already used its free demo. Buy CRATOR or contact us if you need more time.",
+	not_connected: "This copy of CRATOR is not connected to a licence server yet.",
+	offline: "No internet — connect for a minute (a phone hotspot works) and try again.",
+};
 const licenceMessage = (error: unknown) => error instanceof ApiError && error.code
-	? error.message
-	: "CRATOR could not complete this request. Try again in a minute.";
+	? LICENCE_ERRORS[error.code] ?? error.message
+	: error instanceof TypeError
+		? "Could not reach CRATOR. Check your connection and try again."
+		: "CRATOR could not complete this request. Try again in a minute.";
+const demoMessage = (error: unknown) => error instanceof ApiError && error.code === "rate_limited"
+	? "Too many demos were started from this network today. Please try again tomorrow, or contact us."
+	: licenceMessage(error);
 
 const REASONS: Record<string, string> = {
 	tampered: "This copy of CRATOR has been changed or damaged. Download it again.",
@@ -119,7 +130,8 @@ export function LicenceUI() {
 	const [forceKey, setForceKey] = useState(false);
 	const [key, setKey] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const [keyError, setKeyError] = useState<string | null>(null);
+	const [demoError, setDemoError] = useState<string | null>(null);
 	const [moves, setMoves] = useState<number | null>(null);
 	const [offline, setOffline] = useState(false);
 	const [request, setRequest] = useState<OfflineRequest | null>(null);
@@ -130,7 +142,8 @@ export function LicenceUI() {
 	useEffect(() => {
 		const enter = () => {
 			setForceKey(true);
-			setError(null);
+			setKeyError(null);
+			setDemoError(null);
 			setMoves(null);
 			setKey("");
 			setAgreed(false);
@@ -181,10 +194,10 @@ export function LicenceUI() {
 	const activate = async (move = false) => {
 		if (!agreed || !institution.trim()) return;
 		setBusy(true);
-		setError(null);
+		setKeyError(null);
 		try {
 			if (!(await validLicenceKey(key))) {
-				setError("This key has a typo — please check it.");
+				setKeyError("This key has a typo — please check it.");
 				return;
 			}
 			await activateLicence(key, move, termsAcceptance(institution));
@@ -194,10 +207,28 @@ export function LicenceUI() {
 			setMoves(null);
 			toast("success", "CRATOR is activated");
 		} catch (err) {
-			setError(licenceMessage(err));
+			setKeyError(licenceMessage(err));
 			setMoves(err instanceof ApiError && err.code === "no_seats"
 				? (typeof err.details.movesLeft === "number" ? err.details.movesLeft : null)
 				: null);
+		} finally {
+			await refreshLicenceStatus();
+			setBusy(false);
+		}
+	};
+	const beginDemo = async () => {
+		if (busy || !agreed || !institution.trim()) return;
+		setBusy(true);
+		setDemoError(null);
+		setMoves(null);
+		try {
+			await startDemo(termsAcceptance(institution));
+			setKey("");
+			setForceKey(false);
+			setLookAround(false);
+			toast("success", "Your free demo has started");
+		} catch (err) {
+			setDemoError(demoMessage(err));
 		} finally {
 			await refreshLicenceStatus();
 			setBusy(false);
@@ -247,25 +278,9 @@ export function LicenceUI() {
 				setLookAround(true);
 				setForceKey(false);
 			}}
-			title={<div className="row gap-3"><img src="./logo.png" width="36" alt="CRATOR" />Enter your licence or demo key</div>}
+			title={<div className="row gap-3"><img src="./logo.png" width="36" alt="CRATOR" />Start using CRATOR</div>}
 		>
 			<div className="col gap-4">
-				<Field label="Licence or demo key" htmlFor="licence-key" error={error}>
-					<input
-						id="licence-key"
-						className="input"
-						autoComplete="off"
-						spellCheck={false}
-						value={key}
-						placeholder="CRTR-XXXXX-XXXXX-XXXXX-XXXXX"
-						onChange={(event) => {
-							setKey(formatLicenceKey(event.target.value));
-							setError(null);
-							setMoves(null);
-						}}
-						onKeyDown={(event) => { if (event.key === "Enter" && !busy) void activate(); }}
-					/>
-				</Field>
 				<Field label="School or institution name" htmlFor="licence-institution">
 					<input id="licence-institution" className="input" autoComplete="organization" maxLength={120}
 						value={institution} onChange={(event) => setInstitution(event.target.value)} />
@@ -276,18 +291,48 @@ export function LicenceUI() {
 						<button className="legal-link" onClick={() => openLegal("terms")}>Terms of use</button>
 						{" "}and the <button className="legal-link" onClick={() => openLegal("privacy")}>Privacy policy</button></span>
 				</label>
-				<p className="small muted">Demo keys send daily usage statistics. They contain no student data.{" "}
-					<button className="legal-link" onClick={() => openLegal("contact")}>
-						Prefer a trial without them? Contact us
-					</button>
-				</p>
-				{moves !== null && <>
-					<p>Moving here will stop scanning on the other PC. Moves left this year: {moves}.</p>
-					<Button disabled={moves <= 0 || !agreed || !institution.trim()} loading={busy} onClick={() => void activate(true)}>Move here</Button>
-				</>}
-				<div className="row wrap gap-3">
-					<Button variant="primary" loading={busy} disabled={!key || !agreed || !institution.trim()}
+				{(!agreed || !institution.trim()) && <p className="small muted">
+					Enter your school name and agree to the Terms and Privacy policy to continue.
+				</p>}
+				<div className="col gap-3">
+					<Button variant="primary" loading={busy} disabled={busy || !agreed || !institution.trim()}
+						onClick={() => void beginDemo()}>Start free demo</Button>
+					<p className="small muted">10,000 scans or 7 days, whichever comes first.
+						One free demo per PC. Needs internet.</p>
+					{demoError && <div className="field-error" role="alert">{demoError}</div>}
+					<p className="small muted">The free demo sends daily usage statistics. They contain no student data.{" "}
+						<button className="legal-link" onClick={() => openLegal("contact")}>
+							Prefer a trial without them? Contact us
+						</button>
+					</p>
+				</div>
+				<div className="divider" role="separator" />
+				<div className="col gap-3">
+					<h3 className="field-label">Have a licence key?</h3>
+					<Field label="Licence or demo key" htmlFor="licence-key" error={keyError}>
+						<input
+							id="licence-key"
+							className="input"
+							autoComplete="off"
+							spellCheck={false}
+							value={key}
+							placeholder="CRTR-XXXXX-XXXXX-XXXXX-XXXXX"
+							onChange={(event) => {
+								setKey(formatLicenceKey(event.target.value));
+								setKeyError(null);
+								setMoves(null);
+							}}
+							onKeyDown={(event) => { if (event.key === "Enter" && !busy) void activate(); }}
+						/>
+					</Field>
+					<Button loading={busy} disabled={busy || !key || !agreed || !institution.trim()}
 						onClick={() => void activate()}>Activate</Button>
+					{moves !== null && <>
+						<p>Moving here will stop scanning on the other PC. Moves left this year: {moves}.</p>
+						<Button disabled={moves <= 0 || !agreed || !institution.trim()} loading={busy} onClick={() => void activate(true)}>Move here</Button>
+					</>}
+				</div>
+				<div className="row wrap gap-3">
 					<Button onClick={openOffline}>No internet on this PC?</Button>
 					<Button onClick={() => {
 						setLookAround(true);
@@ -384,7 +429,7 @@ export function LicenceBanner() {
 	let action = <Button size="sm" onClick={openLicenceSettings}>Open licence settings</Button>;
 	if (licence.state === "unlicensed") {
 		text = "Not activated";
-		action = <Button size="sm" onClick={enterKey}>Enter key</Button>;
+		action = <Button size="sm" onClick={enterKey}>Start using CRATOR</Button>;
 	}
 	else if (licence.state === "readonly") {
 		text = reasonText(licence.reason, licence.updatesUntil) ?? "Open licence settings to start scanning again.";

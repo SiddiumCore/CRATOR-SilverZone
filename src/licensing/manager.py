@@ -552,6 +552,28 @@ class LicenceManager:
                         except OSError:
                             pass
 
+    def start_demo(self, terms=None) -> dict:
+        if not self.enforced:
+            return self.status()
+        if not api_base():
+            raise LicenceError("not_connected")
+        from .legal import current_terms
+
+        terms = current_terms(terms)
+        self._ensure_ready()
+        with self._operation:
+            body = {**self._common(""), "terms": terms}
+            body.pop("key")
+            response = self._client.post("demo/start", body)
+            try:
+                key = normalize_key(response.get("key"))
+            except (ValueError, TypeError):
+                raise LicenceError("server_error") from None
+            self._accept(response.get("lease"), key, terms=terms)
+            self._last_attempt = int(self._now())
+            self._next_attempt = self._failures = 0
+            return self.status()
+
     def activate(self, key: str, move=False, terms=None) -> dict:
         if not self.enforced:
             return self.status()

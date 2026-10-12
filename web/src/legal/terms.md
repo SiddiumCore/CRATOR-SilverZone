@@ -28,6 +28,8 @@ If a PC breaks down or is replaced because of a fault, support moves the licence
 
 ## 5. The demo
 
+Download and install CRATOR, type your school or institution name, agree to the Terms and Privacy policy and press **Start free demo** in the app. It starts immediately, with no form and no key to enter. A demo key from us can also be entered with **Activate**.
+
 **Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. Statistics contain no student data and use only a random installation ID, not a licence key or hardware identifier. If your school does not want these statistics, [contact us](/contact/) to ask for a short trial without the demo.
 
 The demo ends at **10,000 scans or seven days from activation, whichever comes first**. A demo on a virtual machine has **1,000 scans** and the same seven days. Normally one demo is allowed per PC unless we approve another. A demo is for assessing suitability, not a guaranteed production service.
@@ -73,7 +75,7 @@ The [Privacy policy](/privacy/) lists activation data, demo scan counts and comb
 
 ## 13. Price, delivery, cancellation and refunds
 
-Prices and taxes are those agreed before you pay; no price is set by this draft. This site currently requests enquiries and demos and has no checkout. When sales begin, delivery means your school **actually receives the key** by email, WhatsApp or another agreed channel. Activation is a later step. The **{{REFUND_DAYS}}-calendar-day refund window starts on that receipt date**. A bounced or undelivered key does not start it. See the [Refund and cancellation policy](/refund/) for delivery failure and your statutory rights. There is no physical shipping. No automatic recurring charge exists unless separately and expressly agreed.
+Prices and taxes are those agreed before you pay; no price is set by this draft. This site offers downloads and contact details and has no checkout. When sales begin, delivery means your school **actually receives the key** by email, WhatsApp or another agreed channel. Activation is a later step. The **{{REFUND_DAYS}}-calendar-day refund window starts on that receipt date**. A bounced or undelivered key does not start it. See the [Refund and cancellation policy](/refund/) for delivery failure and your statutory rights. There is no physical shipping. No automatic recurring charge exists unless separately and expressly agreed.
 
 ## 14. Updates and support
 

@@ -94,19 +94,6 @@ describe("admin PCs, demos and reporting", () => {
     expect((await env.DB.prepare("SELECT event FROM seat_events ORDER BY id DESC LIMIT 1").first<any>()).event).toBe("admin_deactivation");
   });
 
-  it("lists, approves and declines demo requests", async () => {
-    const make = (name: string) => request("/v1/demo-request", {
-      name, school: "School", email: `${name.toLowerCase()}@example.in`, phone: "12345", students: 100, message: "Pilot", website: ""
-    });
-    await make("One"); await make("Two");
-    const requests = (await (await admin("/admin/api/demo-requests", undefined, "GET")).json<any>()).requests;
-    const approved = await admin(`/admin/api/demo-requests/${requests[0].id}/approve`);
-    expect((await approved.json<any>()).key).toMatch(/^CRTR-/);
-    expect((await admin(`/admin/api/demo-requests/${requests[1].id}/decline`)).status).toBe(200);
-    const states = await env.DB.prepare("SELECT status FROM demo_requests ORDER BY status").all<any>();
-    expect(states.results.map((row) => row.status).sort()).toEqual(["approved", "declined"]);
-  });
-
   it("returns overview, aggregates usage, manages releases and pages audit", async () => {
     const key = await createKey("paid");
     await request("/v1/activate", onlineBody(key.key));
@@ -132,7 +119,7 @@ describe("admin PCs, demos and reporting", () => {
     expect(keysCsv).not.toContain("key_hash");
     const pcsJson = await (await admin("/admin/api/export?table=pcs&format=json", undefined, "GET")).text();
     expect(pcsJson).not.toContain("template_key");
-    for (const table of ["seats", "usage", "demo_requests"]) {
+    for (const table of ["seats", "usage"]) {
       expect((await admin(`/admin/api/export?table=${table}&format=json`, undefined, "GET")).status).toBe(200);
     }
   });

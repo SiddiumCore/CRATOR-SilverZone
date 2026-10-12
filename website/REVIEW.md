@@ -49,9 +49,9 @@ The fixed-window rate limits match code and contract:
 | Demo seal | 1,200/hour/key |
 | Telemetry | 200/day/IP and 20/day/eligible installation |
 | Offline activation | 20/day/IP |
-| Demo request | 5/day/IP, including honeypot requests |
+| Free-demo start | 10/day/IP, including resumes; 300 new app keys per rolling day by default |
 
-Abuse subjects and normalized key lookup use HMAC-SHA256 with the configured secret; recoverable keys use AES-256-GCM. Permissions use Ed25519. The existing production admin verifier checks host, signed Cloudflare Access token, issuer/audience/expiry and the permitted staff/service accounts; the development bypass is limited to dev/test environments. Only demo-request and offline activation expose browser CORS, matching exactly SITE_ORIGIN, with POST/OPTIONS, Content-Type and Vary:Origin. Requests with no Origin can use these endpoints; CORS is not authentication. No application Set-Cookie or credentialed browser request exists.
+Abuse subjects and normalized key lookup use HMAC-SHA256 with the configured secret; recoverable keys use AES-256-GCM. Permissions use Ed25519. The existing production admin verifier checks host, signed Cloudflare Access token, issuer/audience/expiry and the permitted staff/service accounts; the development bypass is limited to dev/test environments. Only offline activation exposes browser CORS, matching exactly SITE_ORIGIN, with POST/OPTIONS, Content-Type and Vary:Origin. Requests with no Origin can use these endpoints; CORS is not authentication. No application Set-Cookie or credentialed browser request exists.
 
 Cleanup is configured daily at 02:17 UTC. It removes reports before the 400-day cutoff, counters two days after their last use, and unsealed tickets older than 37 days. Deployed cron operation is pending; customer/licence/completed-seal/enquiry deletion is a proposed manual process. No automatic three-year or enquiry expiry was inferred from the database.
 

@@ -1,3 +1,4 @@
+import { demoBody, TERMS } from "./helpers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { env, SELF } from "cloudflare:test";
 import worker from "../src/index";
@@ -478,7 +479,6 @@ describe("body and input hardening", () => {
     await request("/v1/activate", onlineBody(key.key));
     for (const extra of [{ runId: sql }, { ticketId: sql }, { digest: sql }]) await error(await request("/v1/demo/seal", { ...sealBody(key.key, "t_000000000000"), ...extra }), 400, "bad_request");
     await error(await request("/v1/offline/activate", { key: key.key, install: INSTALL_A, fp: FP_A, app: APP, nonce: sql }), 400, "bad_request");
-    for (const extra of [{ email: sql }, { phone: sql }]) await error(await request("/v1/demo-request", { name: "Teacher", website: "", ...extra }), 400, "bad_request");
     await error(await admin("/admin/api/releases", { version: sql, state: "blocked" }, "PUT"), 400, "bad_request");
     expect((await row("SELECT COUNT(*) AS n FROM keys")).n).toBe(1);
   });
@@ -490,14 +490,14 @@ describe("body and input hardening", () => {
     expect((await request("/v1/activate", body)).status).toBe(200);
     const pc = await row("SELECT * FROM pcs");
     expect(pc).toMatchObject({ vm_vendor: sql, last_os_version: sql, last_os_build: sql });
-    expect((await request("/v1/demo-request", { name: sql, school: sql, email: "", phone: "", message: sql, website: "" })).status).toBe(200);
-    expect((await request("/v1/demo-request", { name: "Bot", website: sql })).status).toBe(200);
+    expect((await request("/v1/renew", { ...body, terms: { ...TERMS, institution: sql } })).status).toBe(200);
+    expect((await row("SELECT institution FROM acceptances")).institution).toBe(sql);
     expect((await (await admin(`/admin/api/keys?q=${encodeURIComponent(sql)}`, undefined, "GET")).json<any>()).keys).toHaveLength(1);
     for (const q of ["' OR 1=1 --", "%", "\\", "\u202e' OR 1=1 --"]) expect((await (await admin(`/admin/api/keys?q=${encodeURIComponent(q)}`, undefined, "GET")).json<any>()).keys).toHaveLength(0);
     expect((await row("SELECT COUNT(*) AS n FROM keys")).n).toBe(1);
   });
 
-  it.each(["/v1/activate", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal", "/v1/telemetry", "/unknown"])("rejects non-website preflight and unsupported methods on %s", async path => {
+  it.each(["/v1/activate", "/v1/demo/start", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal", "/v1/telemetry", "/unknown"])("rejects non-website preflight and unsupported methods on %s", async path => {
     for (const method of ["GET", "OPTIONS", "DELETE"]) {
       const response = await request(path, {}, { method, headers: { Origin: "https://site.test" } });
       await error(response, 404, "not_found");
@@ -539,7 +539,7 @@ describe("rate limit boundaries and privacy", () => {
     ["/v1/activate", "activate-ip-hour", 20, 3600, "ip"], ["/v1/activate", "activate-key-day", 50, 86400, "text"],
     ["/v1/renew", "renew-install-day", 30, 86400, "install"], ["/v1/demo/ticket", "ticket-key-hour", 600, 3600, "id"],
     ["/v1/demo/seal", "seal-key-hour", 1200, 3600, "id"], ["/v1/telemetry", "telemetry-install-day", 20, 86400, "install"],
-    ["/v1/offline/activate", "offline-ip-day", 20, 86400, "ip"], ["/v1/demo-request", "demo-request-ip-day", 5, 86400, "ip"]
+    ["/v1/offline/activate", "offline-ip-day", 20, 86400, "ip"], ["/v1/demo/start", "demo-start-ip-day", 10, 86400, "ip"]
   ] as const)("wires %s to %s with limit %s/%ss", async (path, route, limit, seconds, subjectType) => {
     const key = path.includes("demo/t") || path.includes("demo/s") ? await activateDemo() : await createKey("paid");
     if (!("ticketId" in key)) await request("/v1/activate", onlineBody(key.key));
@@ -550,7 +550,7 @@ describe("rate limit boundaries and privacy", () => {
     const body = path === "/v1/demo/ticket" ? ticketBody(key.key, 1)
       : path === "/v1/demo/seal" ? sealBody(key.key, (key as { ticketId: string }).ticketId)
       : path === "/v1/telemetry" ? { install: INSTALL_A, reports: [VALID_REPORT] }
-      : path === "/v1/demo-request" ? { name: "Teacher", website: "" }
+      : path === "/v1/demo/start" ? demoBody()
       : path === "/v1/offline/activate" ? { key: key.key, install: INSTALL_A, fp: FP_A, nonce: "nonce_12345678", app: APP } : onlineBody(key.key);
     const response = await request(path, body);
     expect((await error(response, 429, "rate_limited")).retryAfter).toBe(Math.floor(NOW / seconds) * seconds + seconds - NOW);
@@ -558,7 +558,7 @@ describe("rate limit boundaries and privacy", () => {
   const limits = [
     ["activate-ip-hour", 20, 3600], ["activate-key-day", 50, 86400], ["renew-install-day", 30, 86400],
     ["ticket-key-hour", 600, 3600], ["seal-key-hour", 1200, 3600], ["telemetry-install-day", 20, 86400],
-    ["telemetry-ip-day", 200, 86400], ["offline-ip-day", 20, 86400], ["demo-request-ip-day", 5, 86400],
+    ["telemetry-ip-day", 200, 86400], ["offline-ip-day", 20, 86400], ["demo-start-ip-day", 10, 86400],
     ["deactivate-key-day", 10, 86400], ["deactivate-ip-day", 30, 86400]
   ] as const;
   it.each(limits)("enforces %s fixed window %s/%ss and resets at its boundary", async (route, limit, seconds) => {
@@ -588,7 +588,6 @@ describe("rate limit boundaries and privacy", () => {
     await request("/v1/telemetry", { install: INSTALL_A, reports: [VALID_REPORT] });
     await request("/v1/deactivate", { key: paid.key, install: INSTALL_B, fp: FP_B });
     await request("/v1/offline/activate", { key: paid.key, install: INSTALL_B, fp: FP_B, nonce: "nonce_12345678", app: APP });
-    await request("/v1/demo-request", { name: "Teacher", school: "School", email: "teacher@example.in", phone: "12345", message: "Pilot", website: "" });
     await admin(`/admin/api/keys/${paid.id}/reveal`);
     const replacement = await (await admin(`/admin/api/keys/${paid.id}/replace`)).json<any>();
     await admin("/admin/api/releases", { version: "9.9.9", state: "blocked" }, "PUT");
@@ -598,7 +597,7 @@ describe("rate limit boundaries and privacy", () => {
       const stored = JSON.stringify((await env.DB.prepare(`SELECT * FROM "${name}"`).all()).results);
       for (const value of sensitive) expect(stored, name).not.toContain(value);
     }
-    for (const table of ["keys", "pcs", "seats", "usage", "demo_requests"]) for (const format of ["csv", "json"]) {
+    for (const table of ["keys", "pcs", "seats", "usage"]) for (const format of ["csv", "json"]) {
       const response = await admin(`/admin/api/export?table=${table}&format=${format}`, undefined, "GET");
       expect(response.status).toBe(200);
       const text = await response.text();
@@ -638,7 +637,7 @@ describe("signing rotation and production", () => {
     }
   });
 
-  it.each(["/v1/activate", "/v1/renew", "/v1/demo/ticket", "/v1/demo/seal", "/v1/offline/activate"])("refuses test kids on production signing route %s before any D1 mutation", async path => {
+  it.each(["/v1/activate", "/v1/demo/start", "/v1/renew", "/v1/demo/ticket", "/v1/demo/seal", "/v1/offline/activate"])("refuses test kids on production signing route %s before any D1 mutation", async path => {
     const req = new Request(`https://api.test${path}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Test-Now": "1" }, body: "{}" });
     await error(await worker.fetch!(req, { ...(env as Env), ENVIRONMENT: "production" }), 500, "server_error");
     expect((await row("SELECT COUNT(*) AS n FROM rate_limits")).n).toBe(0);

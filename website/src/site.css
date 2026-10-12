@@ -781,7 +781,7 @@ main { display: block; }
 .page-head p.lead { margin-top: 18px; color: var(--ink-2); font-size: 1.2rem; max-width: 60ch; }
 
 .prose { max-width: 72ch; padding-bottom: 3rem; }
-.prose h2 { margin: 2.4em 0 0.6em; font-size: 1.6rem; letter-spacing: -0.025em; }
+.prose h2, .prose-heading { margin: 2.4em 0 0.6em; font-size: 1.6rem; letter-spacing: -0.025em; }
 .prose h3 { margin: 1.8em 0 0.5em; }
 .prose p, .prose ul, .prose ol { margin: 0 0 1em; color: var(--ink-2); }
 .prose li { margin-bottom: 0.4em; }

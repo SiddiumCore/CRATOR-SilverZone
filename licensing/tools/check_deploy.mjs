@@ -7,6 +7,7 @@ export const ranges = {
   DEMO_SCANS: [1, 1e9],
   DEMO_VM_SCANS: [1, 1e9],
   DEMO_DAYS: [1, 3650],
+  DEMO_STARTS_PER_DAY: [1, 1e9],
   DEMO_MAX_TICKET: [1, 1e5],
   DEFAULT_MOVES: [0, 1e5]
 };

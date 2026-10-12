@@ -9,7 +9,8 @@ export const ERRORS = Object.freeze({
   no_moves_left: 'The self-service move allowance is used up. Contact support for help.',
   not_activated: 'This PC is not activated. Create a fresh activation link in CRATOR.',
   not_allowed: 'This key does not include offline activation. Use a paid key with offline rights or contact support.',
-  demo_used_on_pc: 'This PC has already used its demo. Contact us if you need another trial.',
+  demo_used_on_pc: 'This PC has already used its free demo. Buy CRATOR or contact us if you need more time.',
+  demo_busy: 'Free demos are busy right now. Please try again later, or contact us.',
   demo_ended: 'The demo has ended. Contact us about a paid licence.',
   no_scans_left: 'The demo has no scans left. Contact us about a paid licence.',
   count_too_large: 'This request is larger than the allowance. Return to CRATOR and choose a smaller batch.',
@@ -96,21 +97,6 @@ function setup() {
     if (!response.ok) throw new Error(friendlyError(data));
     return data;
   }
-  const demo = document.querySelector('#demo-form');
-  if (demo) demo.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = demo.querySelector('button');
-    const fields = Object.fromEntries(new FormData(demo));
-    if (fields.students === '') delete fields.students; else fields.students = Number(fields.students);
-    button.disabled = true;
-    show('Sending your request…');
-    try {
-      const result = await send('/v1/demo-request', fields);
-      if (result.ok !== true) throw new Error('The service sent an unexpected reply. Please try again later.');
-      show('Thank you. Your demo request has been received. We will contact you using the details you gave.');
-      demo.reset();
-    } catch (error) {show(error.message);} finally {button.disabled = false;}
-  });
   const activate = document.querySelector('#activation-form');
   if (activate) {
     let payload;

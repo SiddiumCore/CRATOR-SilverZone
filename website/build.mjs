@@ -102,7 +102,7 @@ function shot(name, alt, eager = false, kind = 'card') {
 }
 const routes = [
   ['', 'Home'], ['features','Features'], ['how-it-works','How it works'], ['download','Download'],
-  ['demo','Request a demo'], ['activate','Activate offline'], ['privacy','Privacy policy'],
+  ['activate','Activate offline'], ['privacy','Privacy policy'],
   ['open-source','Open-source licences'], ['terms','Terms'], ['refund','Refund policy'], ['contact','Contact'],
   ['about','About'], ['pricing','Pricing'], ['404','Page not found']
 ];
@@ -140,9 +140,17 @@ const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${p
 <a class="button" href="${escape(values.DOWNLOAD_URL)}">Download CRATOR for Windows</a>
 </p>`;
 bodies.download = `${head('Windows release','Download CRATOR','Install on the PC that will read the sheets.')}
-<div class="prose">${downloadLink}<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span>
+<div class="prose"><div id="free-demo">${downloadLink}<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span>
 </p>
 <p>Compare the downloaded file’s SHA-256 with the value above before opening it.</p>
+<h2>Start your free demo</h2>
+<ol>
+<li>Download and install CRATOR.</li>
+<li>Open it, type your school name, agree to the Terms and Privacy policy and press <strong>Start free demo</strong>.</li>
+<li>10,000 scans or 7 days, whichever comes first (1,000 scans on a virtual machine).</li>
+</ol>
+<p>No form and no key. One free demo per PC. Needs internet at the start and for each batch.</p>
+</div>
 <h2>System requirements</h2>
 <table>
 <thead>
@@ -206,7 +214,7 @@ bodies.download = `${head('Windows release','Download CRATOR','Install on the PC
 <p>If a confirmation appears, check the source and choose <strong>Keep anyway</strong>.</p>
 </li>
 </ol>
-<h2>Windows SmartScreen</h2>
+<h2 class="prose-heading">Windows SmartScreen</h2>
 <ol class="windows-steps">
 <li class="card">
 <div class="dialog blue" aria-label="Illustration: SmartScreen warning">
@@ -230,7 +238,7 @@ bodies.download = `${head('Windows release','Download CRATOR','Install on the PC
 <p>Choose where to install CRATOR.</p>
 <span class="dialog-choice">Install</span>
 </div>
-<p>Follow the installer, open CRATOR and enter your demo or paid key.</p>
+<p>Follow the installer, open CRATOR and press <strong>Start free demo</strong>, or enter your licence key.</p>
 </li>
 </ol>
 <section class="section">
@@ -242,53 +250,6 @@ bodies.download = `${head('Windows release','Download CRATOR','Install on the PC
   Control can still block signed apps, and SmartScreen reputation warnings may remain.</p>
 </div>
 </section>`;
-bodies.demo = `${head('A trial for your school', 'Request a demo',
-  'Tell us who to contact. We review requests and send approved demo keys ourselves.')}
-${demoStatistics}
-<div class="form-shell">
-<form id="demo-form" autocomplete="off">
-<div class="form-grid">
-<div>
-<label for="name">Your name</label>
-<input id="name" name="name" autocomplete="off" maxlength="80" required>
-</div>
-<div>
-<label for="school">School / institution</label>
-<input id="school" name="school" autocomplete="off" maxlength="120" required>
-</div>
-<div>
-<label for="email">Email</label>
-<input id="email" name="email" type="email" autocomplete="off" maxlength="254" required>
-</div>
-<div>
-<label for="phone">Phone</label>
-<input id="phone" name="phone" type="tel" autocomplete="off" maxlength="40" required>
-</div>
-<div class="full">
-<label for="students">Number of students (optional)</label>
-<input id="students" name="students" type="number" min="0" max="10000000" step="1" inputmode="numeric">
-</div>
-<div class="full">
-<label for="message">Message (optional)</label>
-<textarea id="message" name="message" maxlength="1000" aria-describedby="message-hint">
-</textarea>
-<p id="message-hint" class="hint">Tell us about your sheet layout. Do not include student details or licence keys.</p>
-</div>
-<div class="trap" aria-hidden="true">
-<label for="website">Leave this empty</label>
-<input id="website" name="website" tabindex="-1" autocomplete="off">
-</div>
-</div>
-<p>We use these details to answer this request. <a href="/privacy/">Read the privacy policy.</a>
-</p>
-<button class="button" type="submit">Send demo request</button>
-</form>
-<div class="status" data-status role="status" aria-live="polite" aria-atomic="true">
-</div>
-<noscript>
-<p>This form needs JavaScript. Use <a href="/contact/">our contact details</a> to request a demo.</p>
-</noscript>
-</div>`;
 bodies.activate = `${head('For a PC without internet', 'Activate offline',
   'Open this page from the QR code shown on the PC you want to activate.')}
 <div class="form-shell">
@@ -332,7 +293,7 @@ bodies.about = `${head('Made for the school office', 'About CRATOR',
   ${ph('POSTAL_ADDRESS')}<br>Website: ${ph('WEBSITE_DOMAIN')}</p>
 <p>Support: ${ph('SUPPORT_EMAIL')}<br>Phone / WhatsApp: ${ph('PHONE_WHATSAPP')}</p>
 <p>
-<a href="/contact/">Support and grievance contacts</a> · <a href="/demo/">Request a demo</a>
+<a href="/contact/">Support and grievance contacts</a> · <a href="/download/#free-demo">Download the free demo</a>
 </p>
 </div>`;
 bodies.pricing = `${head('A licence for your institution', 'Contact us for prices',
@@ -344,10 +305,10 @@ bodies.pricing = `${head('A licence for your institution', 'Contact us for price
 <a class="button" href="/contact/">Contact details</a>
 </div>
 <h2>Try before you buy</h2>
-<p>Request the 10,000-scan / seven-day demo. A paid licence normally covers one PC; offline licence files and multiple-PC orders
+<p>Download CRATOR and start the 10,000-scan / seven-day free demo in the app. A paid licence normally covers one PC; offline licence files and multiple-PC orders
   can be discussed in your quote. The order states the licence term and update coverage.</p>
 <p>
-<a href="/demo/">Request a demo</a> · <a href="/terms/">Licence terms</a> · <a href="/refund/">Refund policy</a>
+<a href="/download/#free-demo">Download the free demo</a> · <a href="/terms/">Licence terms</a> · <a href="/refund/">Refund policy</a>
 </p>
 </div>`;
 bodies['404'] = `${head('A missing page', 'That page has moved or is missing.',
@@ -457,7 +418,7 @@ bodies['open-source'] = `${head('The components we distribute', 'Open-source lic
 for (const [route, title] of routes) {
   const target = route === '404' ? path.join(dist, '404.html') : path.join(dist, route, 'index.html');
   await mkdir(path.dirname(target), {recursive:true});
-  await writeFile(target, layout(route,title,bodies[route],['demo','activate'].includes(route)));
+  await writeFile(target, layout(route,title,bodies[route],route === 'activate'));
 }
 // Keep repository sample filenames out of the public notes as well as the page.
 const speed = JSON.parse(await readFile(path.join(root, 'speed.json'), 'utf8'));
@@ -466,8 +427,8 @@ const speedNotes = (await readFile(path.join(root, 'SPEED.md'), 'utf8'))
   .replaceAll(speed.template, '<matching repository template>');
 await writeFile(path.join(dist, 'speed-notes.txt'), speedNotes);
 const csp = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self'", "media-src 'self'", "font-src 'self'",
-  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`, "base-uri 'none'", "form-action 'none'",
+  "default-src 'none'", "script-src 'self' https://static.cloudflareinsights.com", "style-src 'self'", "img-src 'self'", "media-src 'self'", "font-src 'self'",
+  `connect-src 'self' https://cloudflareinsights.com${apiOrigin ? ` ${apiOrigin}` : ''}`, "base-uri 'none'", "form-action 'none'",
   "frame-ancestors 'none'", "object-src 'none'", "worker-src 'none'"
 ].join('; ');
 await writeFile(path.join(dist, '_headers'), `/*
@@ -480,7 +441,7 @@ await writeFile(path.join(dist, '_headers'), `/*
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 `);
-await writeFile(path.join(dist, '_redirects'), '/request-demo /demo/ 301\n');
+await writeFile(path.join(dist, '_redirects'), '/demo/ /download/ 301\n/demo /download/ 301\n/request-demo /download/ 301\n');
 const weights = [];
 for (const [route] of routes) {
   const file = route === '404' ? '404.html' : path.join(route, 'index.html');

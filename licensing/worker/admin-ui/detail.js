@@ -44,6 +44,7 @@ export async function detailPage(id, settings) {
       <h2>
         <span class="badge">${statusLabel(k.status)}</span>
       </h2>
+      <span>${k.origin === "app" ? "Started from the app" : "Made by you"}</span>
       <span class="muted">Created ${date(k.created_at)}</span>
     </div>
     <div class="actions">

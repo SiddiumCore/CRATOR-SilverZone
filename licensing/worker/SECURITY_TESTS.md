@@ -10,8 +10,6 @@ Expanded parameterized names from the final Vitest JSON run. Control/bidi charac
 - admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/keys/k_000000000000/replace has no body fields
 - admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/keys/k_000000000000/seats/p_000000000000/deactivate has no body fields
 - admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/pcs/p_000000000000/allow-demo has no body fields
-- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/demo-requests/d_000000000000/approve has no body fields
-- admin validation, audit and reporting applies JSON/body limits even when POST /admin/api/demo-requests/d_000000000000/decline has no body fields
 - admin validation, audit and reporting rolls back an admin write when its audit insert fails
 - admin validation, audit and reporting sets the top-level Wrangler environment to production with the specified defaults and cron
 - admin validation, audit and reporting rejects malformed key-list query limit=1.5 as bad_request
@@ -149,33 +147,6 @@ Expanded parameterized names from the final Vitest JSON run. Control/bidi charac
 - admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects non-admin before any database mutation
 - admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo rejects wrong host before any database mutation
 - admin route protection: POST /admin/api/pcs/p_000000000000/allow-demo limits read-only service principals to the two allowed GET routes
-- admin route protection: GET /admin/api/demo-requests rejects missing before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects expired before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects wrong aud before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects wrong iss before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects none before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects HS256 before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects non-admin before any database mutation
-- admin route protection: GET /admin/api/demo-requests rejects wrong host before any database mutation
-- admin route protection: GET /admin/api/demo-requests limits read-only service principals to the two allowed GET routes
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects missing before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects expired before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong aud before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong iss before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects none before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects HS256 before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects non-admin before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve rejects wrong host before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/approve limits read-only service principals to the two allowed GET routes
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects missing before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects expired before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong aud before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong iss before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects none before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects HS256 before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects non-admin before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline rejects wrong host before any database mutation
-- admin route protection: POST /admin/api/demo-requests/d_000000000000/decline limits read-only service principals to the two allowed GET routes
 - admin route protection: GET /admin/api/usage rejects missing before any database mutation
 - admin route protection: GET /admin/api/usage rejects expired before any database mutation
 - admin route protection: GET /admin/api/usage rejects wrong aud before any database mutation
@@ -336,7 +307,7 @@ Expanded parameterized names from the final Vitest JSON run. Control/bidi charac
 - rate limit boundaries and privacy wires /v1/demo/seal to seal-key-hour with limit 1200/3600s
 - rate limit boundaries and privacy wires /v1/telemetry to telemetry-install-day with limit 20/86400s
 - rate limit boundaries and privacy wires /v1/offline/activate to offline-ip-day with limit 20/86400s
-- rate limit boundaries and privacy wires /v1/demo-request to demo-request-ip-day with limit 5/86400s
+- rate limit boundaries and privacy wires /v1/demo/start to demo-start-ip-day with limit 10/86400s
 - rate limit boundaries and privacy enforces activate-ip-hour fixed window 20/3600s and resets at its boundary
 - rate limit boundaries and privacy enforces activate-key-day fixed window 50/86400s and resets at its boundary
 - rate limit boundaries and privacy enforces renew-install-day fixed window 30/86400s and resets at its boundary
@@ -345,7 +316,7 @@ Expanded parameterized names from the final Vitest JSON run. Control/bidi charac
 - rate limit boundaries and privacy enforces telemetry-install-day fixed window 20/86400s and resets at its boundary
 - rate limit boundaries and privacy enforces telemetry-ip-day fixed window 200/86400s and resets at its boundary
 - rate limit boundaries and privacy enforces offline-ip-day fixed window 20/86400s and resets at its boundary
-- rate limit boundaries and privacy enforces demo-request-ip-day fixed window 5/86400s and resets at its boundary
+- rate limit boundaries and privacy enforces demo-start-ip-day fixed window 10/86400s and resets at its boundary
 - rate limit boundaries and privacy enforces deactivate-key-day fixed window 10/86400s and resets at its boundary
 - rate limit boundaries and privacy enforces deactivate-ip-day fixed window 30/86400s and resets at its boundary
 - rate limit boundaries and privacy wires the deactivate-key-day limit into deactivate
@@ -368,3 +339,17 @@ Expanded parameterized names from the final Vitest JSON run. Control/bidi charac
 - test_rotated_key_requires_its_kid_and_rejects_signature_forgery[seal]
 
 Strengthened existing cases: admin bulk-key uniqueness/storage/audit; public valid telemetry eligibility; original contract and public cases retained.
+
+Self-serve demo (`test/demo-start.test.ts`): signed normal/VM leases; 120-character
+school/80-character key label; protected-key client storage; reinstall resume;
+expired/exhausted/paused/revoked/inactive demos; owner demo history; one-time
+allowance consumption through free start and owner key; repeat exceptions;
+required/invalid terms; hashed IP counter and exact 11th-call limit; rolling cap
+excluding owner keys/resumes; converted app origins; same-PC and different-PC
+cap races; seat-failure transaction rollback; renew/ticket/seal; removed routes
+and exports; origins/filtering; overview counts; no website CORS.
+
+Limits are one demo per PC by fingerprint, 10 starts/day/network and 300 new
+app keys/rolling day by default. VM allowance stays 1,000 scans (normal 10,000),
+both seven days with server batch accounting and output marks. Faking hardware
+IDs remains a known way to appear as another PC; network/global caps bound it.

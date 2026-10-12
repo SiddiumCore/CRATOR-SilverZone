@@ -21,7 +21,7 @@ const steps = [
 
 const closing = (shot, title, text) => `<section class="section"><div class="closing reveal"><div>
   <h2>${title}</h2><p>${text}</p>
-  <a class="button" href="/demo/">Get the free demo ${icon('ArrowRight', 'icon-go')}</a>
+  <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
   <p class="fine">10,000 scans or 7 days, whichever comes first. Internet is needed at activation and each batch.</p>
 </div><div class="closing-sheet" aria-hidden="true">${shot('hero-sheet', '', false, 'closing')}</div></div></section>`;
 

@@ -1,8 +1,8 @@
 # Your CRATOR Google Sheet
 
 This is a daily, read-only mirror. Manage licences in the CRATOR panel; editing the Sheet does not
-change a licence. The five tabs contain keys (ids and settings, never full keys), PCs, seats, daily
-usage and demo requests. Keep the Sheet private because it contains customer contact details.
+change a licence. The four tabs contain keys (ids and settings, never full keys), PCs, seats, daily
+usage. Keep the Sheet private because it contains customer contact details.
 
 1. In **Cloudflare dashboard → Zero Trust → Access → Service Auth → Service Tokens**, select
    **Create Service Token**, name it `CRATOR Sheet`, and save its Client ID and Client Secret privately.
@@ -22,7 +22,7 @@ usage and demo requests. Keep the Sheet private because it contains customer con
 3. Create your own Google Sheet. Choose **Extensions → Apps Script**. Replace the contents of
    `Code.gs` with `CRATOR_Admin_Sync.gs` and click **Save project**. In the script editor, select
    **Services → + → Google Sheets API → Add** (version v4; identifier `Sheets`). This service lets
-   all five tabs update in one atomic batch. Choose **Project Settings → Script properties →
+   all four tabs update in one atomic batch. Choose **Project Settings → Script properties →
    Add script property** and add exactly:
 
    | Property | Value |
@@ -37,7 +37,7 @@ usage and demo requests. Keep the Sheet private because it contains customer con
    for your own script. It replaces any previous daily trigger for this script, so it does not
    create duplicates. It runs around 6 am in the script time zone. You can see it in the script
    editor's **Triggers** (clock icon). Choose **CRATOR → Sync now** to sync immediately.
-5. Check tabs **keys**, **pcs**, **seats**, **usage**, **demo_requests**. Each has **Last synced (UTC)**
+5. Check tabs **keys**, **pcs**, **seats**, **usage**. Each has **Last synced (UTC)**
    in cell A1 and its time in B1. Check **Sync log** for a success sentence. With this service token,
    confirm that GET `/admin/api/overview` and `/admin/api/export?table=keys&format=json` succeed,
    and GET `/admin/api/keys` and the panel root are refused. Use only synthetic test data initially.
@@ -47,13 +47,17 @@ usage and demo requests. Keep the Sheet private because it contains customer con
 Exports use pages of 500 rows and follow each JSON `next` offset until null. Tables with more pages
 continue fetching after smaller tables finish. All pages are fetched and validated before any tab
 is changed. A failed later page, malformed offset or deadline leaves all previous tabs intact. The Sheets batch API applies the
-five rewrites together or rejects them together, clearing old cells when a table shrinks. Dates
+four rewrites together or rejects them together, clearing old cells when a table shrinks. Dates
 are UTC text. Formula-like text is escaped, and all text is written as literal strings. Each sync
 has a four-minute deadline and no retries. Google controls UrlFetch's network timeout (Apps Script
 offers no per-request timeout option); the script checks its deadline before writing. Concurrent
 syncs are refused. Logs are capped at 500 entries and never include tokens or response bodies.
 If the connection drops after Google accepted a write, its outcome can be uncertain; check the
-five Last synced cells, then run Sync now again. The next sync safely replaces the same data.
+four Last synced cells, then run Sync now again. The next sync safely replaces the same data.
 
 Offline checks: from the repository root, run
 `node --test licensing/sheets/test/sync.test.mjs`. These use fake Google services and synthetic data.
+
+Self-serve demo keys appear in **keys** with `origin=app`; owner-created keys use
+`origin=admin`. Request forms and the request queue/export have been removed.
+If upgrading an existing Sheet, remove its obsolete request tab manually.

@@ -50,7 +50,8 @@ const faqs = [
   ['What does the demo include?',
     '10,000 scans or seven days from activation, whichever comes first. A demo on a virtual machine has 1,000 ' +
     'scans. Internet is needed at activation and each batch. Usage statistics are compulsory, with no student ' +
-    'data. We review requests and send approved demo keys ourselves. Demo outputs carry the marks and ' +
+    'data. Start it in the app with your school name and agreement to the terms. No form and no key. One free ' +
+    'demo per PC. Demo outputs carry the marks and ' +
     'restrictions described in the Terms.'],
 ];
 
@@ -306,7 +307,7 @@ export function homePage({shot, assets, rates}) {
       <p class="lead">Print on plain paper and scan into a folder. CRATOR reads every bubble and barcode, its AI reads
         the handwritten numbers, all on your own computer, and it asks you about anything it is unsure of.</p>
       <div class="actions">
-        <a class="button" href="/demo/">Get the free demo ${icon('ArrowRight', 'icon-go')}</a>
+        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
         <a class="button secondary" href="#see-it">${icon('Play')}Watch it work</a>
       </div>
     </div>
@@ -443,9 +444,9 @@ ${analysisSection(shot, assets)}
       <div>
         <h2>Try it on your own answer sheets.</h2>
         <p>Print a few sheets, scan a small batch, and see your results in minutes.</p>
-        <a class="button" href="/demo/">Get the free demo ${icon('ArrowRight', 'icon-go')}</a>
+        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
         <p class="fine">10,000 scans or 7 days, whichever comes first. A demo on a virtual machine has 1,000 scans.
-          Internet is needed at activation and each batch. We review requests and send approved keys.</p>
+          Internet is needed at activation and each batch. Start it in the app. No form and no key. One free demo per PC.</p>
       </div>
       <div class="closing-sheet" aria-hidden="true">${shot('hero-sheet', '', false, 'closing')}</div>
     </div>

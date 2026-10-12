@@ -72,7 +72,7 @@ test('a filled production config builds, escapes identity text, and restricts co
     assert.ok(!html.includes('{{'));
     assert.ok(html.includes('&lt;script&gt;unsafe&lt;/script&gt;'));
     const headers = await readFile(new URL('../dist/_headers',import.meta.url),'utf8');
-    assert.match(headers,/connect-src 'self' https:\/\/api\.test;/);
+    assert.match(headers,/connect-src 'self' https:\/\/cloudflareinsights\.com https:\/\/api\.test;/);
     assert.match(headers,/frame-ancestors 'none'/);
     assert.ok(!headers.includes('unsafe-inline'));
   } finally {execFileSync(process.execPath,['build.mjs'],{cwd:website,windowsHide:true});}

@@ -5,11 +5,11 @@ export function pageLayout({route, title, body, forms, description, config, valu
   const domain = unfilled.includes('WEBSITE_DOMAIN') ? '' : values.WEBSITE_DOMAIN.replace(/\/$/, '');
   const nav = [['features', 'Features'], ['how-it-works', 'How it works'], ['pricing', 'Pricing'], ['download', 'Download']];
   const columns = [
-    ['Product', [['features', 'Features'], ['how-it-works', 'How it works'], ['pricing', 'Pricing'],
-      ['download', 'Download'], ['demo', 'Free demo']]],
-    ['Company', [['about', 'About'], ['contact', 'Contact'], ['activate', 'Activate offline']]],
-    ['Legal', [['privacy', 'Privacy'], ['terms', 'Terms'], ['refund', 'Refund policy'],
-      ['open-source', 'Open-source licences']]],
+    ['Product', [['/features/', 'Features'], ['/how-it-works/', 'How it works'], ['/pricing/', 'Pricing'],
+      ['/download/', 'Download'], ['/download/#free-demo', 'Free demo']]],
+    ['Company', [['/about/', 'About'], ['/contact/', 'Contact'], ['/activate/', 'Activate offline']]],
+    ['Legal', [['/privacy/', 'Privacy'], ['/terms/', 'Terms'], ['/refund/', 'Refund policy'],
+      ['/open-source/', 'Open-source licences']]],
   ];
   const pageTitle = route ? `${escape(title)} · ${escape(config.SITE_NAME)}`
     : `${escape(config.SITE_NAME)}: OMR sheets checked on your own PC`;
@@ -53,7 +53,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
       </button>
       <nav class="nav" id="main-nav" aria-label="Main">
         ${nav.map(([r, text]) => `<a href="/${r}/" ${r === route ? 'aria-current="page"' : ''}>${text}</a>`).join('\n')}
-        <a class="button" href="/demo/" ${route === 'demo' ? 'aria-current="page"' : ''}>Get the free demo</a>
+        <a class="button" href="/download/#free-demo">Free demo</a>
       </nav>
     </div>
   </header>
@@ -68,10 +68,10 @@ export function pageLayout({route, title, body, forms, description, config, valu
           <p>${ph('BUSINESS_NAME')}</p>
         </div>
         ${columns.map(([heading, links]) => `<div><h2>${heading}</h2><ul>${
-          links.map(([r, text]) => `<li><a href="/${r}/">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
+          links.map(([href, text]) => `<li><a href="${href}">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
       </div>
       <div class="footer-base">
-        <span>No cookies. No trackers.</span>
+        <span>No cookies. No advertising.</span>
         <span>Made for schools and coaching institutes in India.</span>
       </div>
     </div>

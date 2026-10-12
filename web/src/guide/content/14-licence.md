@@ -2,23 +2,33 @@
 id: licence
 title: Activate CRATOR
 icon: Gear
-summary: Activate a licence or demo key, move to another PC, use a licence file, and understand read-only mode.
+summary: Start a free demo or activate a licence key, move to another PC, use a licence file, and understand read-only mode.
 keywords: [licence, license, activation, demo, key, internet, offline, move, read-only]
 ---
 
-## Activate with a key {#licence-activate}
+## Start using CRATOR {#licence-activate}
 
-Enter your licence or demo key and choose **Activate**. You can type or paste
+Enter your **School or institution name**, agree to the Terms and Privacy policy,
+and press **Start free demo**. Your demo starts straight away with no key, no form
+and no waiting. Connect this PC to the internet; a phone hotspot works.
+
+The free demo sends daily usage statistics with no student data. If you prefer
+a trial without them, use the **Contact us** link on the activation screen.
+
+### Have a licence key?
+
+Enter your paid licence key or a demo key from us and choose **Activate**.
+The school name and terms agreement are required for this path too. You can type or paste
 the key; CRATOR adds the dashes and checks for a typing mistake before sending it.
 Connect this PC to the internet for activation. A phone hotspot works.
 
 Choose **Look around first** to open CRATOR without activating. The bar says
-**Not activated · Enter key**. You can open results, review and export saved
+**Not activated · Start using CRATOR**. You can open results, review and export saved
 results, design sheets, and test templates. Activate before scanning or starting
-an evaluation. **Enter key** opens activation again.
+an evaluation. **Start using CRATOR** opens activation again.
 
-The **Privacy policy** link currently opens [Settings → Licence](app:settings?section=licence).
-The full privacy page is coming in a later release. The cloud AI handwriting
+The **Terms of use** and **Privacy policy** links open the full legal pages
+inside CRATOR. The cloud AI handwriting
 option sends the boxes you choose to its AI provider; ordinary scanning stays local.
 
 If CRATOR says this copy is not connected to a licence server yet, contact

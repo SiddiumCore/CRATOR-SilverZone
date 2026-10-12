@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "http://localhost:18788"
 API = "http://localhost:18790"
-PAGES = ["", "features/", "how-it-works/", "download/", "demo/", "activate/",
+PAGES = ["", "features/", "how-it-works/", "download/", "activate/",
          "privacy/", "terms/", "refund/", "contact/", "about/", "pricing/", "open-source/", "missing-page"]
 
 
@@ -75,7 +75,7 @@ def main():
                     assert checks["scrollWidth"] <= width, (name, theme, checks)
                     assert not checks["overlap"] and checks["failedImages"] == 0, (name,checks)
                     assert checks["cookies"] == "" and checks["localStorage"] == checks["sessionStorage"] == 0
-                    if name == 'demo' and width == 390:
+                    if name == 'activate' and width == 390:
                         pairs = page.evaluate("""() => {
                           const rgb = color => color.match(/[\d.]+/g).slice(0,3).map(Number);
                           const vars = getComputedStyle(document.documentElement);
@@ -164,53 +164,11 @@ def main():
         context = browser.new_context(accept_downloads=True)
         context.route("**/*", lambda route: route.continue_() if route.request.url.startswith((SITE, API)) else route.abort())
         page = context.new_page()
-        def fill_demo(honeypot=""):
-            page.goto(SITE + "/demo/")
-            for name, value in {"name":"TEST Staff", "school":"TEST School", "email":"test@example.invalid",
-                                "phone":"+91 00000 00000", "students":"300", "message":"Synthetic browser check"}.items():
-                page.locator(f'[name="{name}"]').fill(value)
-            page.locator('[name="website"]').evaluate("(el,value) => el.value=value",honeypot)
         admin_headers = {"X-Dev-Admin":"owner@dev.invalid"}
-        def enquiries():
-            response = context.request.get(API+"/admin/api/demo-requests",headers=admin_headers)
-            assert response.ok, response.text()
-            return response.json()
-        before = enquiries()
-        fill_demo()
-        assert page.locator('#demo-form').get_attribute('autocomplete') == 'off'
-        assert page.locator('[data-status]').evaluate('(el) => getComputedStyle(el).display') != 'none'
-        assert 'status' in page.locator('[data-status]').aria_snapshot()
-        page.locator('[name="name"]').focus()
-        for expected in ['school','email','phone','students','message']:
-            page.keyboard.press('Tab')
-            assert page.evaluate('document.activeElement.id') == expected
-        page.keyboard.press('Tab')
-        assert page.get_by_role('link',name='Read the privacy policy.').evaluate('(el) => el === document.activeElement')
-        page.keyboard.press('Tab')
-        assert page.get_by_role('button',name='Send demo request').evaluate('(el) => el === document.activeElement')
-        with page.expect_response(API+"/v1/demo-request") as response:
-            page.get_by_role("button",name="Send demo request").click()
-        assert response.value.status == 200
-        expect(page.locator('[data-status]')).to_contain_text('has been received')
-        after = enquiries()
-        assert len(after["requests"]) == len(before["requests"])+1, after
-        results["forms"].append("demo: success persisted in local D1")
-        fill_demo("spam.example.invalid")
-        with page.expect_response(API+"/v1/demo-request") as response:
-            page.get_by_role("button",name="Send demo request").click()
-        assert response.value.status == 200
-        assert len(enquiries()["requests"]) == len(after["requests"])
-        results["forms"].append("demo: honeypot got success without creating an enquiry")
-        for i in range(4):
-            fill_demo()
-            with page.expect_response(API+"/v1/demo-request") as response:
-                page.get_by_role("button",name="Send demo request").click()
-            assert response.value.status == (200 if i<3 else 429), response.value.text()
-        expect(page.locator('[data-status]')).to_contain_text('Too many requests')
-        assert 'Too many requests' in page.locator('[data-status]').aria_snapshot()
-        expect(page.locator('[data-status]')).to_contain_text('minutes')
-        results["forms"].append("demo: sixth request rate-limited with friendly retry time")
-        page.screenshot(path=str(out/"demo-rate-limit.png"),full_page=True)
+        page.goto(SITE + "/download/#free-demo")
+        expect(page.locator('#free-demo')).to_contain_text('Start free demo')
+        assert page.locator('#demo-form').count() == 0
+        results['forms'].append('free demo: download instructions, no request form')
         key_reply = context.request.post(API+"/admin/api/keys",headers=admin_headers,data={
             "type":"paid","count":1,"customer":{"name":"TEST Owner","school":"TEST School"},"allowOffline":True})
         assert key_reply.status == 201, key_reply.text()
@@ -267,7 +225,7 @@ def main():
         page.get_by_role("button",name="Create my licence file").click()
         expect(page.locator('[data-status]')).to_contain_text('key')
         for code in ["bad_request","key_format","key_not_found","key_paused","key_revoked","key_expired","no_seats", "no_moves_left",
-                     "not_activated","not_allowed","demo_used_on_pc","demo_ended","no_scans_left","count_too_large","ticket_not_found",
+                     "not_activated","not_allowed","demo_used_on_pc","demo_busy","demo_ended","no_scans_left","count_too_large","ticket_not_found",
                      "ticket_mismatch","seal_mismatch","rate_limited","payload_too_large","server_error"]:
             page.route(API+"/v1/offline/activate",lambda route,_request,c=code:route.fulfill(status=429 if c=="rate_limited" else 400,
                 content_type="application/json",headers={"Access-Control-Allow-Origin":SITE},body=json.dumps({"error":c,"retryAfter":60})))
@@ -278,13 +236,13 @@ def main():
             assert page.locator('[data-status]').get_attribute('aria-live') == 'polite'
             assert 'status' in page.locator('[data-status]').aria_snapshot()
             page.unroute(API+"/v1/offline/activate")
-        results["forms"].append("offline: all 20 contract error codes rendered; unknown/malformed mapping covered in Node tests")
+        results["forms"].append("offline: all 21 contract error codes rendered; unknown/malformed mapping covered in Node tests")
         # Explicit attacks are local browser checks; no external request is permitted to leave.
         security_page = context.new_page()
         security_page.goto(SITE+'/')
         response = context.request.get(SITE+'/')
         policy = response.headers['content-security-policy']
-        assert policy.count(API) == 1 and f"connect-src 'self' {API};" in policy
+        assert policy.count(API) == 1 and f"connect-src 'self' https://cloudflareinsights.com {API};" in policy
         violations = security_page.evaluate("""async (api) => {
           const violations=[];
           document.addEventListener('securitypolicyviolation',event=>violations.push({
@@ -308,7 +266,7 @@ def main():
         results['security'].append(violations)
         security_page.close()
         assert page.evaluate('localStorage.length + sessionStorage.length') == 0 and context.cookies() == []
-        results['forms'].append('both forms: autocomplete disabled, no script storage/cookies; '
+        results['forms'].append('offline form: autocomplete disabled, no script storage/cookies; '
                                'errors exposed in polite live status regions; keyboard order checked')
         context.close()
         browser.close()

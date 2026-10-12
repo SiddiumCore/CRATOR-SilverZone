@@ -28,6 +28,14 @@ export async function keysPage(settings) {
           <option value="revoked">Cancelled</option>
         </select>
       </label>
+      <label>
+        Origin
+        <select name="origin">
+          <option value="">All origins</option>
+          <option value="app">Started from the app</option>
+          <option value="admin">Made by you</option>
+        </select>
+      </label>
       <button class="primary">Search</button>
     </form>
     <div id="results"></div>
@@ -36,11 +44,11 @@ export async function keysPage(settings) {
 `;
   const load = async (offset) => {
     const params = new URLSearchParams(new FormData(page.querySelector("#search")));
-    for (const name of ["type", "status"]) if (!params.get(name)) params.delete(name);
+    for (const name of ["type", "status", "origin"]) if (!params.get(name)) params.delete(name);
     params.set("offset", offset);
     params.set("limit", "50");
     const data = await api("keys?" + params);
-    page.querySelector("#results").innerHTML = table(["School / customer", "Type", "Status", "PCs allowed", "Key id"],
+    page.querySelector("#results").innerHTML = table(["School / customer", "Type", "Origin", "Status", "PCs allowed", "Key id"],
       data.keys.map((key) => [
       `
   ${esc(key.customer_school || key.customer_name || "No customer yet")}
@@ -48,6 +56,7 @@ export async function keysPage(settings) {
   <small>${esc(key.customer_email)}</small>
 `,
       typeLabel(key.type),
+      key.origin === "app" ? "Started from the app" : "Made by you",
       `
   <span class="badge">${statusLabel(key.status)}</span>
 `,

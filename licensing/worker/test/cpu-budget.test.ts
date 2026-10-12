@@ -113,7 +113,7 @@ describe("SQL telemetry aggregates", () => {
     }
     expect(await get("/admin/api/overview")).toEqual({
       keys: { "paid.active": 2, "demo.active": 1 }, activeSeats: 1, activePaidPcs: 1, activeDemos: 0,
-      demoRequestsNew: 0, activations: { days7: 1, days30: 1 }, scans: {
+      demosStarted: { day: 0, days7: 0, days30: 0 }, demoStartsPerDay: 300, activations: { days7: 1, days30: 1 }, scans: {
         today: referenceScans(Math.floor(NOW / 86400) * 86400),
         days7: referenceScans(NOW - 7 * 86400), days30: referenceScans(NOW - 30 * 86400)
       }
@@ -166,9 +166,9 @@ describe("bounded requests", () => {
     expect((await findPc(env, FP_A))?.id).toBe(id("p_", 1234));
   });
 
-  it("pages every large table, key/PC history, requests, releases and audit", async () => {
+  it("pages every large table, key/PC history, releases and audit", async () => {
     const rows = Array.from({ length: 1105 }, (_, index) => ({
-      id: id("k_", index), hash: index.toString(16).padStart(64, "0"), pc: id("p_", index), request: id("d_", index)
+      id: id("k_", index), hash: index.toString(16).padStart(64, "0"), pc: id("p_", index)
     }));
     await insertRows(`INSERT INTO keys(id,key_hash,key_enc,type,created_at,updated_at)
       SELECT json_extract(value,'$.id'),json_extract(value,'$.hash'),'synthetic','paid',0,0 FROM json_each(?1)`, rows);
@@ -179,11 +179,9 @@ describe("bounded requests", () => {
     await insertRows(`INSERT INTO seats(key_id,pc_id,install,activated_at,last_seen)
       SELECT json_extract(value,'$.id'),'${rows[0]!.pc}','synthetic',0,0
       FROM json_each(?1) WHERE json_extract(value,'$.id')<>'${rows[0]!.id}'`, rows);
-    await insertRows(`INSERT INTO demo_requests(id,name,school,email,phone,message,created_at,updated_at)
-      SELECT json_extract(value,'$.request'),'Synthetic','','','','',0,0 FROM json_each(?1)`, rows);
     await insertRows(`INSERT INTO audit(actor,action,at,changes_json)
       SELECT 'synthetic','test',0,'{}' FROM json_each(?1)`, rows);
-    for (const table of ["keys", "pcs", "seats", "demo_requests"]) {
+    for (const table of ["keys", "pcs", "seats"]) {
       const first = await get(`/admin/api/export?table=${table}`);
       expect(first.rows).toHaveLength(500);
       expect(first.next).toBe(500);
@@ -211,8 +209,6 @@ describe("bounded requests", () => {
     expect(lastSeats.seatsNext).toBeNull();
     expect((await get(`/admin/api/pcs/${rows[0]!.pc}`)).seats).toHaveLength(100);
     expect((await get(`/admin/api/pcs/${rows[0]!.pc}?offset=1100`)).next).toBeNull();
-    expect((await get("/admin/api/demo-requests")).requests).toHaveLength(100);
-    expect((await get("/admin/api/demo-requests?offset=1100")).requests).toHaveLength(5);
     expect((await get("/admin/api/audit?limit=1000")).audit).toHaveLength(1000);
     expect((await get("/admin/api/keys?limit=1000")).keys).toHaveLength(1000);
     await insertRows(`INSERT INTO releases_policy(version,state,updated_at)
@@ -222,7 +218,7 @@ describe("bounded requests", () => {
   });
 
   it.each(["limit=1001", "limit=0", "offset=-1", "offset=1.5"])("rejects invalid paging %s", async query => {
-    for (const route of ["export?table=keys&", "demo-requests?", "releases?", "audit?", "keys?"]) {
+    for (const route of ["export?table=keys&", "releases?", "audit?", "keys?"]) {
       expect((await admin(`/admin/api/${route}${query}`, undefined, "GET")).status).toBe(400);
     }
   });

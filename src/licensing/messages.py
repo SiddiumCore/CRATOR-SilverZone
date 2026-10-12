@@ -22,7 +22,7 @@ MESSAGES = {
         "This version of CRATOR needs an updates renewal. Your licence covers versions released "
         "until {date}. Install a covered version or renew your updates."
     ),
-    "unlicensed": "Enter your licence or demo key to start scanning.",
+    "unlicensed": "Start a free demo or enter your licence key to start scanning.",
     "checking": "CRATOR is checking your licence. Try again in a moment.",
     "expired": "Connect to the internet and refresh your licence, or load a new licence file.",
     "paused": "This licence is paused. Contact CRATOR support to start scanning again.",
@@ -42,7 +42,8 @@ MESSAGES = {
     "no_moves_left": "No moves are left this year. Contact CRATOR support.",
     "not_activated": "Activate this key on this PC first.",
     "not_allowed": "This action needs a full licence. Use a full licence key.",
-    "demo_used_on_pc": "This PC already used a demo. Use a full licence key.",
+    "demo_used_on_pc": "This PC has already used its free demo. Buy CRATOR or contact us if you need more time.",
+    "demo_busy": "Free demos are busy right now. Please try again later, or contact us.",
     "no_scans_left": "This demo has no scans left. Use a full licence key.",
     "offline": "No internet — connect for a minute (a phone hotspot works) or use a licence file.",
     "rate_limited": "Please wait a little before trying again.",

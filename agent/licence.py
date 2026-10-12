@@ -80,6 +80,22 @@ def build_licence_router(get_manager) -> APIRouter:
     def status():
         return get_manager().status()
 
+    @router.post("/demo/start")
+    async def start_demo(request: Request):
+        import json
+
+        try:
+            body = json.loads(await content(request))
+        except (ValueError, UnicodeError):
+            raise LicenceError("bad_request") from None
+        if not isinstance(body, dict):
+            raise LicenceError("bad_request")
+        if get_manager().enforced:
+            from src.licensing.legal import current_terms
+
+            current_terms(body.get("terms"))
+        return await run_in_threadpool(get_manager().start_demo, body.get("terms"))
+
     @router.post("/activate")
     async def activate(request: Request):
         import json

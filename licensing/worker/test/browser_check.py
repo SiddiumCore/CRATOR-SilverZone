@@ -230,15 +230,7 @@ def main(output, base):
         confirm_click(page.get_by_role("button", name="Cancel licence", exact=True), "Cancel this licence")
         expect(page.locator("#page .badge").first).to_have_text("Cancelled")
 
-        for name in ["Approve", "Decline"]:
-            post("/v1/demo-request", {"name": tag + " " + name, "school": tag + " " + name + " School", "email": "request@example.in", "phone": "12345", "students": 100, "message": "Synthetic request", "website": ""})
-        go("requests", "Demo requests")
-        row = page.locator("tbody tr").filter(has_text=tag + " Approve School")
-        confirm_click(row.get_by_role("button", name="Approve", exact=True), "Approve this request")
-        expect(page.locator("#request-key .secret-key")).to_be_visible()
-        row = page.locator("tbody tr").filter(has_text=tag + " Decline School")
-        confirm_click(row.get_by_role("button", name="Decline", exact=True), "Decline this demo request")
-        expect(page.locator("#notice")).to_have_text("Demo request declined.")
+        check(page.locator('nav a[href="#requests"]').count() == 0, "Request queue removed")
         go("releases", "Releases")
         page.locator("#release-form [name=version]").fill("9.8.7")
         confirm_click(page.get_by_role("button", name="Save policy", exact=True), "Block this version")
@@ -246,7 +238,7 @@ def main(output, base):
         confirm_click(page.locator("#release-list").get_by_role("button", name="Allow", exact=True), "Allow this version")
         expect(page.locator("#release-list")).to_contain_text("Allowed")
         go("export", "Export")
-        for table_name in ["keys", "pcs", "seats", "usage", "demo_requests"]:
+        for table_name in ["keys", "pcs", "seats", "usage"]:
             expected_rows = []
             offset = 0
             while offset is not None:
@@ -322,7 +314,6 @@ def main(output, base):
             ('keys', 'Keys'),
             ('create', 'Create keys'),
             ('key/' + replacement_id, tag + ' School'),
-            ('requests', 'Demo requests'),
             ('usage', 'Usage'),
             ('releases', 'Releases'),
             ('audit', 'Audit log'),

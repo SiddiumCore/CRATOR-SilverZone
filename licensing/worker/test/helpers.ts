@@ -23,7 +23,7 @@ export const APP = { version: "1.2.3", build: "test", platform: "win-x64" };
 export const OS = { name: "windows", version: "11", build: "26100" };
 export const VM = { is: false, vendor: "" };
 
-const TABLES = ["acceptances", "audit", "releases_policy", "demo_requests", "telemetry_daily", "tickets", "seat_events", "seats", "seat_installs", "pcs", "keys", "rate_limits"];
+const TABLES = ["acceptances", "audit", "releases_policy", "telemetry_daily", "tickets", "seat_events", "seats", "seat_installs", "pcs", "keys", "rate_limits"];
 
 export async function clearDatabase(): Promise<void> {
   for (const table of TABLES) await env.DB.prepare(`DELETE FROM ${table}`).run();
@@ -79,3 +79,8 @@ export const VALID_REPORT = {
     licenceStateChanges: { unlicensed: 0, demo: 1, licensed: 0, readonly: 0, tampered: 0 }
   }
 };
+
+export const TERMS = { version: "2026-10-2", privacyVersion: "2026-10-2", acceptedAt: NOW, institution: "TEST School" };
+export function demoBody(fp = FP_A, install = INSTALL_A): Record<string, unknown> {
+  return { install, fp, vm: VM, app: APP, os: OS, terms: TERMS };
+}

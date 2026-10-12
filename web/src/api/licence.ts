@@ -38,3 +38,5 @@ export async function loadLicenceFile(file: File) {
 	if (!response.ok) throw await parseError(response, "The licence file could not be loaded. Try again.");
 	return response.json() as Promise<LicenceStatus>;
 }
+
+export const startDemo = (terms: TermsAcceptance) => sendJson<LicenceStatus>("/api/licence/demo/start", { terms });

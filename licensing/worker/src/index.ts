@@ -2,7 +2,7 @@ import { authenticateAdmin, enforceAdminRoute } from "./auth";
 import { handleAdmin } from "./admin";
 import { cleanup } from "./db";
 import { ApiError, errorResponse, nowSeconds, requireSiteOrigin, sitePreflight, withSiteCors } from "./http";
-import { activate, deactivate, demoRequest, offlineActivate, renew, seal, telemetry, ticket } from "./public";
+import { activate, deactivate, startDemo, offlineActivate, renew, seal, telemetry, ticket } from "./public";
 import type { Env } from "./types";
 import { panelHeaders, servePanel } from "./panel";
 
@@ -22,7 +22,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   requireSecrets(env);
   const url = new URL(request.url);
   const path = url.pathname;
-  const websiteRoute = path === "/v1/offline/activate" || path === "/v1/demo-request";
+  const websiteRoute = path === "/v1/offline/activate";
   if (request.method === "OPTIONS" && websiteRoute) return sitePreflight(request, env);
   const now = nowSeconds(request, env);
 
@@ -36,7 +36,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return servePanel(request, env, now);
   }
   const publicRoutes = ["/v1/activate", "/v1/renew", "/v1/deactivate", "/v1/demo/ticket", "/v1/demo/seal",
-    "/v1/telemetry", "/v1/offline/activate", "/v1/demo-request"];
+    "/v1/telemetry", "/v1/offline/activate", "/v1/demo/start"];
   if (request.method !== "POST" || !publicRoutes.includes(path)) throw new ApiError("not_found", 404);
   requireJsonContentType(request);
   if (request.method === "POST" && path === "/v1/activate") return activate(request, env, now);
@@ -49,10 +49,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     requireSiteOrigin(request, env);
     return withSiteCors(await offlineActivate(request, env, now), request, env);
   }
-  if (request.method === "POST" && path === "/v1/demo-request") {
-    requireSiteOrigin(request, env);
-    return withSiteCors(await demoRequest(request, env, now), request, env);
-  }
+  if (path === "/v1/demo/start") return startDemo(request, env, now);
   throw new ApiError("not_found", 404);
 }
 
@@ -65,7 +62,7 @@ export default {
       let response = errorResponse(error);
       if (new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase()) response = panelHeaders(response);
       const path = new URL(request.url).pathname;
-      return path === "/v1/offline/activate" || path === "/v1/demo-request"
+      return path === "/v1/offline/activate"
         ? withSiteCors(response, request, env)
         : response;
     }

@@ -9,8 +9,7 @@ describe("admin validation, audit and reporting", () => {
   it.each([
     ["POST", "/admin/api/keys/k_000000000000/reveal"], ["POST", "/admin/api/keys/k_000000000000/replace"],
     ["POST", "/admin/api/keys/k_000000000000/seats/p_000000000000/deactivate"], ["POST", "/admin/api/pcs/p_000000000000/allow-demo"],
-    ["POST", "/admin/api/demo-requests/d_000000000000/approve"], ["POST", "/admin/api/demo-requests/d_000000000000/decline"]
-  ])("applies JSON/body limits even when %s %s has no body fields", async (method, path) => {
+    ])("applies JSON/body limits even when %s %s has no body fields", async (method, path) => {
     const response = await admin(path, { ignored: "x".repeat(17 * 1024) }, method);
     expect(response.status).toBe(413);
     expect(await response.json()).toMatchObject({ error: "payload_too_large" });
@@ -29,12 +28,12 @@ describe("admin validation, audit and reporting", () => {
     const top = config.split("[env.test.vars]")[0]!;
     expect(top).toMatch(/ENVIRONMENT\s*=\s*"production"/);
     expect(top).toContain('crons = ["17 2 * * *"]');
-    for (const [name, value] of Object.entries({ LEASE_DAYS: 30, OFFLINE_DAYS: 365, DEMO_SCANS: 10000, DEMO_VM_SCANS: 1000, DEMO_DAYS: 7, DEMO_MAX_TICKET: 100000, DEFAULT_MOVES: 2 })) expect(top).toContain(`${name} = "${value}"`);
+    for (const [name, value] of Object.entries({ LEASE_DAYS: 30, OFFLINE_DAYS: 365, DEMO_SCANS: 10000, DEMO_VM_SCANS: 1000, DEMO_DAYS: 7, DEMO_STARTS_PER_DAY: 300, DEMO_MAX_TICKET: 100000, DEFAULT_MOVES: 2 })) expect(top).toContain(`${name} = "${value}"`);
     expect(top).toContain('binding = "DB"');
     expect(top).not.toContain("SIGNING_KEYS");
   });
 
-  it.each(["limit=1.5", "limit=Infinity", "limit=1001", "limit=0", "offset=-1", "offset=NaN", "offset=1.5", "offset=999999999999999999999", "type=evil", "status=evil"])("rejects malformed key-list query %s as bad_request", async query => {
+  it.each(["limit=1.5", "limit=Infinity", "limit=1001", "limit=0", "offset=-1", "offset=NaN", "offset=1.5", "offset=999999999999999999999", "type=evil", "status=evil", "origin=evil"])("rejects malformed key-list query %s as bad_request", async query => {
     const response = await admin(`/admin/api/keys?${query}`, undefined, "GET");
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({ error: "bad_request" });
@@ -63,39 +62,6 @@ describe("admin validation, audit and reporting", () => {
     const key = await createKey("demo");
     expect((await admin(`/admin/api/keys/${key.id}`, extra, "PATCH")).status).toBe(400);
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE action='key.patch'").first<any>()).n).toBe(0);
-  });
-
-  it("approves a request with the permitted 120-character school without a database error", async () => {
-    const school = "S".repeat(120);
-    expect((await request("/v1/demo-request", { name: "Teacher", school, website: "" })).status).toBe(200);
-    const item = await env.DB.prepare("SELECT * FROM demo_requests").first<any>();
-    const response = await admin(`/admin/api/demo-requests/${item.id}/approve`);
-    expect(response.status).toBe(201);
-    const made = await response.json<any>();
-    const activation = await request("/v1/activate", onlineBody(made.key));
-    expect(decodeEnvelope((await activation.json<any>()).lease).licensee).toBe(school.slice(0, 80));
-    expect((await env.DB.prepare("SELECT school FROM demo_requests").first<any>()).school).toBe(school);
-  });
-
-  it("creates exactly one key when two approvals race", async () => {
-    await request("/v1/demo-request", { name: "Teacher", website: "" });
-    const item = await env.DB.prepare("SELECT id FROM demo_requests").first<any>();
-    const responses = await Promise.all([admin(`/admin/api/demo-requests/${item.id}/approve`), admin(`/admin/api/demo-requests/${item.id}/approve`)]);
-    expect(responses.map(r => r.status).sort()).toEqual([201, 409]);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM keys").first<any>()).n).toBe(1);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE action='demo-request.approve'").first<any>()).n).toBe(1);
-  });
-
-  it("approving and declining the same request concurrently makes only one decision", async () => {
-    await request("/v1/demo-request", { name: "Teacher", website: "" });
-    const item = await env.DB.prepare("SELECT id FROM demo_requests").first<any>();
-    const responses = await Promise.all([admin(`/admin/api/demo-requests/${item.id}/approve`), admin(`/admin/api/demo-requests/${item.id}/decline`)]);
-    expect(responses.filter(r => r.status === 201 || r.status === 200)).toHaveLength(1);
-    expect(responses.filter(r => r.status === 409)).toHaveLength(1);
-    const stored = await env.DB.prepare("SELECT status,approved_key_id FROM demo_requests").first<any>();
-    const count = (await env.DB.prepare("SELECT COUNT(*) AS n FROM keys").first<any>()).n;
-    expect(count).toBe(stored.status === "approved" ? 1 : 0);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE action LIKE 'demo-request.%'").first<any>()).n).toBe(1);
   });
 
   it("neutralises spreadsheet formulas in CSV while preserving JSON values", async () => {

@@ -88,10 +88,7 @@ export async function movesLeft(env: Env, key: KeyRow, now: number): Promise<num
   return Math.max(0, key.moves_per_year - await movesUsed(env, key.id, now));
 }
 
-export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean,
-  demoIsVm = pc.is_vm === 1): Promise<void> {
-  // All eligibility reads are repeated inside the serialized D1 batch. In-memory
-  // locks would not protect requests handled by other Worker isolates.
+function seatSql(env: Env, key: Pick<KeyRow, "id">, pc: PcRow, install: string, now: number) {
   const eligible = `FROM keys k JOIN pcs p ON p.id=?2 WHERE k.id=?1
     AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?4)
     AND (k.type='paid' OR (
@@ -104,7 +101,21 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
     activated_at=CASE WHEN seats.active=1 THEN seats.activated_at ELSE excluded.activated_at END,
     deactivated_at=NULL,last_seen=excluded.last_seen RETURNING id`;
   const bind = (sql: string): D1PreparedStatement => env.DB.prepare(sql).bind(key.id, pc.id, install, now);
-  const result = await env.DB.batch([
+  return { eligible, available, upsert, bind };
+}
+
+export function seatStatements(env: Env, key: Pick<KeyRow, "id">, pc: PcRow, install: string, now: number,
+  demoIsVm = pc.is_vm === 1): D1PreparedStatement[] {
+  // All eligibility reads are repeated inside the serialized D1 batch. In-memory
+  // locks would not protect requests handled by other Worker isolates.
+  const { eligible, available, upsert, bind } = seatSql(env, key, pc, install, now);
+  return [
+    // Consume a one-time allowance only for a new, non-repeat demo. Rearm the
+    // PC inside this transaction so the following eligibility checks can take
+    // the seat; the successful insert below marks demo_used again atomically.
+    bind(`UPDATE pcs SET demo_used=0,allow_demo_again=0 WHERE id=?2 AND demo_used=1 AND allow_demo_again=1
+      AND EXISTS(SELECT 1 ${eligible} AND ${available} AND k.type='demo' AND k.allow_repeat_demo=0
+        AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2))`),
     bind(`INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,'activation',?4 ${eligible}
       AND ${available} AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)`),
     bind(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
@@ -116,8 +127,13 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
       WHERE id=?1 AND type='demo' AND demo_started_at IS NULL
       AND EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1 AND install=?3 AND last_seen=?4)`)
       .bind(key.id, pc.id, install, now, Number(demoIsVm ? env.DEMO_VM_SCANS : env.DEMO_SCANS), Number(env.DEMO_DAYS))
-  ]);
-  if (result[1]?.results.length === 1) return;
+  ];
+}
+
+export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean,
+  demoIsVm = pc.is_vm === 1): Promise<void> {
+  const result = await env.DB.batch(seatStatements(env, key, pc, install, now, demoIsVm));
+  if (result[2]?.results.length === 1) return;
 
   const currentKey = (await findKeyById(env, key.id))!;
   if (currentKey.status !== "active") throw new ApiError(`key_${currentKey.status}`, 403);
@@ -136,6 +152,7 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
   const left = await movesLeft(env, key, now);
   if (!allowMove) throw new ApiError("no_seats", 409, { seats: key.seats, movesLeft: left });
   if (left <= 0) throw new ApiError("no_moves_left", 409);
+  const { eligible, upsert, bind } = seatSql(env, key, pc, install, now);
   const moved = await env.DB.batch([
     bind(`INSERT INTO seat_events(key_id,pc_id,event,at)
       SELECT ?1,(SELECT pc_id FROM seats WHERE key_id=?1 AND active=1 ORDER BY last_seen,id LIMIT 1),'move',?4

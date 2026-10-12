@@ -46,13 +46,17 @@ export function hex(bytes: Uint8Array): string {
   return Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
 }
 
+export function displayKey(normalized: string): string {
+  return `CRTR-${normalized.slice(0, 5)}-${normalized.slice(5, 10)}-${normalized.slice(10, 15)}-${normalized.slice(15, 20)}`;
+}
+
 export async function generateLicenceKey(): Promise<{ normalized: string; display: string }> {
   const random = crypto.getRandomValues(new Uint8Array(19));
   let body = "";
   for (const byte of random) body += CROCKFORD[byte & 31];
   const digest = await sha256(body);
   const normalized = body + CROCKFORD[digest[0]! & 31];
-  return { normalized, display: `CRTR-${normalized.slice(0, 5)}-${normalized.slice(5, 10)}-${normalized.slice(10, 15)}-${normalized.slice(15, 20)}` };
+  return { normalized, display: displayKey(normalized) };
 }
 
 export async function normalizeLicenceKey(raw: unknown): Promise<string> {

@@ -1,8 +1,9 @@
-import { ensureSigningAvailable, normalizeLicenceKey, randomId, signPayload } from "./crypto";
+import { decryptKey, displayKey, ensureSigningAvailable, normalizeLicenceKey, randomId, signPayload } from "./crypto";
 import {
   activeSeat, checkRateLimit, clientIp, findKey, findOrCreatePc, findPc, movesLeft,
-  takeSeat, updatePc, deactivateSeat
+  takeSeat, seatStatements, updatePc, deactivateSeat
 } from "./db";
+import { insertKeyStatement, makeKey } from "./admin";
 import { ApiError, json, readJson } from "./http";
 import { issueLease } from "./lease";
 import { validateTelemetry } from "./telemetry";
@@ -11,7 +12,6 @@ import type { AppInfo, Env, Fingerprint, KeyRow, OsInfo, PcRow, VmInfo } from ".
 import { appInfo, bad, boolean, fingerprint, integer, object, osInfo, string, uuid } from "./validation";
 
 interface OnlineCommon {
-  normalized: string;
   install: string;
   fp: Fingerprint;
   vm: VmInfo;
@@ -20,13 +20,16 @@ interface OnlineCommon {
   terms: TermsAcceptance | null;
 }
 
-async function parseOnline(body: unknown): Promise<OnlineCommon> {
-  const source = object(body);
+function parseCommon(source: Record<string, unknown>): OnlineCommon {
   return {
-    normalized: await normalizeLicenceKey(source.key),
     install: uuid(source, "install"),
     fp: fingerprint(source), vm: vmInfo(source), app: appInfo(source), os: osInfo(source), terms: parseTerms(source.terms)
   };
+}
+
+async function parseOnline(body: unknown): Promise<OnlineCommon & { normalized: string }> {
+  const source = object(body);
+  return { normalized: await normalizeLicenceKey(source.key), ...parseCommon(source) };
 }
 
 function vmInfo(source: Record<string, unknown>): VmInfo {
@@ -288,19 +291,59 @@ export async function offlineActivate(request: Request, env: Env, now: number): 
   return json({ lease });
 }
 
-export async function demoRequest(request: Request, env: Env, now: number): Promise<Response> {
-  const source = object(await readJson(request));
-  await checkRateLimit(env, "demo-request-ip-day", clientIp(request), 5, 86400, now);
-  const website = string(source, "website", 200, { optional: true });
-  if (website !== "") return json({ ok: true });
-  const name = string(source, "name", 80, { min: 1 });
-  const school = string(source, "school", 120, { optional: true });
-  const email = string(source, "email", 254, { optional: true, pattern: /^(?:|[^\s@/:\\]+@[^\s@/:\\]+\.[^\s@/:\\]+)$/ });
-  const phone = string(source, "phone", 40, { optional: true, pattern: /^(?:|[0-9+() -]+)$/ });
-  const students = source.students === undefined || source.students === null ? null : integer(source, "students", 0, 10_000_000);
-  const message = string(source, "message", 1000, { optional: true });
-  const id = randomId("d_");
-  await env.DB.prepare(`INSERT INTO demo_requests(id,name,school,email,phone,students,message,status,created_at,updated_at)
-    VALUES(?1,?2,?3,?4,?5,?6,?7,'new',?8,?8)`).bind(id, name, school, email, phone, students, message, now).run();
-  return json({ ok: true });
+async function resumableDemo(env: Env, pcId: string, now: number): Promise<KeyRow | null> {
+  return env.DB.prepare(`SELECT k.* FROM keys k JOIN seats s ON s.key_id=k.id
+    WHERE s.pc_id=?1 AND s.active=1 AND k.type='demo' AND k.status='active'
+      AND (k.valid_until IS NULL OR k.valid_until>?2)
+      AND ?2<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total
+    ORDER BY k.created_at DESC,k.id LIMIT 1`).bind(pcId, now).first<KeyRow>();
+}
+
+export async function startDemo(request: Request, env: Env, now: number): Promise<Response> {
+  await ensureSigningAvailable(env);
+  const parsed = parseCommon(object(await readJson(request)));
+  if (!parsed.terms) bad("terms");
+  await checkRateLimit(env, "demo-start-ip-day", clientIp(request), 10, 86400, now);
+  let pc = await findOrCreatePc(env, parsed.fp, parsed.vm, now, parsed.app, parsed.os);
+  let key = await resumableDemo(env, pc.id, now);
+  if (!key) {
+    if (pc.demo_used === 1 && pc.allow_demo_again === 0) throw new ApiError("demo_used_on_pc", 403);
+    const cap = Number(env.DEMO_STARTS_PER_DAY ?? "300");
+    const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM keys WHERE origin='app' AND created_at>?1")
+      .bind(now - 86400).first<{ n: number }>();
+    if ((count?.n ?? 0) >= cap) {
+      // A concurrent start can fill the cap between the resume and count reads.
+      key = await resumableDemo(env, pc.id, now);
+      if (!key) throw new ApiError("demo_busy", 503);
+    }
+    if (!key) {
+      const made = await makeKey(env, {
+        type: "demo", seats: 1, movesPerYear: 0, updatesUntil: null, validUntil: null,
+        demoScans: null, demoDays: Number(env.DEMO_DAYS), allowOffline: false, notes: "",
+        customer: { name: "", school: parsed.terms.institution.slice(0, 80), email: "", phone: "" }
+      }, now);
+      // Key insertion, eligibility, allowance consumption and seating share one
+      // serialized D1 transaction. A competing request resumes its winner.
+      await env.DB.batch([
+        insertKeyStatement(env, made.record, { pcId: pc.id, cap }),
+        ...seatStatements(env, made.result, pc, parsed.install, now, parsed.vm.is),
+        env.DB.prepare("DELETE FROM keys WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1)")
+          .bind(made.result.id)
+      ]);
+      key = await resumableDemo(env, pc.id, now);
+      if (!key) {
+        pc = (await env.DB.prepare("SELECT * FROM pcs WHERE id=?1").bind(pc.id).first<PcRow>())!;
+        if (pc.demo_used === 1 && pc.allow_demo_again === 0) throw new ApiError("demo_used_on_pc", 403);
+        throw new ApiError("demo_busy", 503);
+      }
+    }
+  }
+  pc = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
+  await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1")
+    .bind(key.id, pc.id, parsed.install, now).run();
+  const normalized = await decryptKey(key.key_enc, env);
+  const display = displayKey(normalized);
+  const lease = await issueLease(env, key, pc, parsed.install, now, false);
+  await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now, true);
+  return json({ key: display, lease });
 }

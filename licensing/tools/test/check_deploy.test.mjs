@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { checkConfig, namesFromList, ranges, run } from "../check_deploy.mjs";
 const config = { vars: { ENVIRONMENT: "production", ACTIVE_KID: "live-2026a", LEASE_DAYS: "30",
-  OFFLINE_DAYS: "365", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_MAX_TICKET: "100000",
+  OFFLINE_DAYS: "365", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_STARTS_PER_DAY: "300", DEMO_MAX_TICKET: "100000",
     DEFAULT_MOVES: "2", ADMIN_HOST: "admin.crator.in", SITE_ORIGIN: "https://crator.in",
       ACCESS_TEAM_DOMAIN: "crator.cloudflareaccess.com", ACCESS_AUD: "abc123", ADMIN_EMAILS: "owner@crator.in",
         EXPORT_CLIENT_IDS: "abc123.access" },
@@ -14,9 +15,12 @@ test("reads a production TOML sample and secret names offline",
   () => assert.deepEqual(run(fileURLToPath(new URL("production.toml", import.meta.url)),
     fileURLToPath(new URL("secret-names.json", import.meta.url))),
     []));
-test("refuses the repository placeholder config",
-  () => assert.ok(run(fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url)),
-    fileURLToPath(new URL("secret-names.json", import.meta.url))).length >= 7));
+test("refuses the repository's top-level placeholder config", () => {
+  const require = createRequire(new URL("../../worker/package.json", import.meta.url));
+  const { unstable_readConfig } = require("wrangler");
+  const placeholders = unstable_readConfig({ config: fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url)) });
+  assert.ok(checkConfig(placeholders, secrets).length >= 7);
+});
 test("refuses placeholder and missing production D1", () => {
   for (const db of [undefined, "00000000-0000-0000-0000-000000000000",
     "placeholder"]) assert.ok(checkConfig({ ...config, d1_databases: db ? [{ binding: "DB", database_id: db }] : [] }, secrets).length);

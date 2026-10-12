@@ -7,6 +7,7 @@ export interface Env {
   DEMO_SCANS: string;
   DEMO_VM_SCANS: string;
   DEMO_DAYS: string;
+  DEMO_STARTS_PER_DAY: string;
   DEMO_MAX_TICKET: string;
   DEFAULT_MOVES: string;
   ADMIN_HOST: string;
@@ -50,6 +51,7 @@ export interface KeyRow {
   id: string;
   key_hash: string;
   key_enc: string;
+  origin: "admin" | "app";
   type: "demo" | "paid";
   status: "active" | "paused" | "revoked";
   seats: number;

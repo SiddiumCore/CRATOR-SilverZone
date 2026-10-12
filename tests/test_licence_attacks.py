@@ -364,7 +364,7 @@ def test_evaluation_worker_refuses_on_its_own(tmp_path, server, monkeypatch):
     queue = Queue()
     evaluation_worker(str(tmp_path / "output"), None, [], False, False, queue)
     result = queue.get_nowait()
-    assert result[0] == "error" and "Enter your licence" in result[1]
+    assert result[0] == "error" and "Start a free demo" in result[1]
     assert not (tmp_path / "output").exists()
 
 

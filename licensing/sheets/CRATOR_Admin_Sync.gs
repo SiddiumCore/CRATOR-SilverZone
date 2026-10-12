@@ -1,5 +1,5 @@
 // Paste into a script bound to the owner's Sheet. Enable the Google Sheets service.
-var CRATOR_TABLES = ["keys", "pcs", "seats", "usage", "demo_requests"];
+var CRATOR_TABLES = ["keys", "pcs", "seats", "usage"];
 var CRATOR_DATE_FIELDS = [
   "updates_until",
   "valid_until",
@@ -195,7 +195,7 @@ function syncCrator() {
       throw syncError("Google Sheets could not save the sync. Check that the Google Sheets service is " +
         "enabled. No partial table write was made.");
     }
-    syncLog(book, "All five CRATOR tables synced successfully.");
+    syncLog(book, "All four CRATOR tables synced successfully.");
   } catch (error) {
     // Only our own sentences reach the log; provider exception text could contain secrets.
     var message = error && error.cratorSafe === true ? error.message

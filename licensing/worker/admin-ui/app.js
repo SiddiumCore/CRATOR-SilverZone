@@ -3,7 +3,6 @@ import { clearSecrets } from "./secrets.js";
 import { overviewPage } from "./overview.js";
 import { keysPage, createPage } from "./keys.js";
 import { detailPage } from "./detail.js";
-import { requestsPage } from "./requests.js";
 import { usagePage } from "./usage.js";
 import { releasesPage } from "./releases.js";
 import { auditPage } from "./audit.js";
@@ -24,7 +23,7 @@ async function render() {
     settings ??= await api("settings");
     const [area, id] = (hash.slice(1) || "overview").split("/");
     const routes = { overview: overviewPage, keys: () => keysPage(settings), create: () => createPage(settings),
-      requests: () => requestsPage(settings), usage: usagePage, releases: releasesPage, audit: auditPage, export: exportPage };
+      usage: usagePage, releases: releasesPage, audit: auditPage, export: exportPage };
     document.querySelectorAll("nav a").forEach((link) => {
       if (link.hash === "#" + (area === "key" || area === "create" ? "keys" : area)) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");

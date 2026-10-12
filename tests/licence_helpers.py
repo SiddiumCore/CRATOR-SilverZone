@@ -59,6 +59,7 @@ class FakeServer:
         self.now = NOW
         self.kind = "paid"
         self.status = "active"
+        self.demo_key = "CRTR-" + key()
         self.error = None
         self.owner = None
         self.moves = 2
@@ -80,6 +81,8 @@ class FakeServer:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.calls.append((self.path, body, self.headers.get("User-Agent")))
+                if self.path == "/v1/demo/start":
+                    outer.kind = "demo"
                 error = outer.error
                 if self.path == "/v1/activate" and outer.owner and outer.owner != body["fp"]:
                     if not body.get("move"):
@@ -108,6 +111,8 @@ class FakeServer:
                     if outer.bad:
                         envelope["sig"] = b64url(b"x" * 64)
                     response, status = {"lease": envelope}, 200
+                    if self.path == "/v1/demo/start":
+                        response["key"] = outer.demo_key
                 raw = b"garbage" if outer.garbage else json.dumps(response).encode()
                 status = outer.http_status or status
                 self.send_response(status)

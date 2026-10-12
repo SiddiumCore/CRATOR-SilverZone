@@ -243,33 +243,13 @@ describe("telemetry and website routes", () => {
   });
 
   it("answers website preflight only for the configured origin", async () => {
-    const ok = await request("/v1/demo-request", {}, { method: "OPTIONS", headers: { Origin: "https://site.test" } });
+    const ok = await request("/v1/offline/activate", {}, { method: "OPTIONS", headers: { Origin: "https://site.test" } });
     expect(ok.status).toBe(200);
     expect(ok.headers.get("Access-Control-Allow-Methods")).toContain("OPTIONS");
-    expect((await request("/v1/demo-request", {}, { method: "OPTIONS", headers: { Origin: "https://bad.test" } })).status).toBe(403);
+    expect((await request("/v1/offline/activate", {}, { method: "OPTIONS", headers: { Origin: "https://bad.test" } })).status).toBe(403);
   });
 
-  it("honours the demo-request honeypot and stores a genuine request", async () => {
-    const bait = { name: "Bot", school: "", email: "", phone: "", students: 1, message: "", website: "spam" };
-    expect((await request("/v1/demo-request", bait, { headers: { Origin: "https://site.test" } })).status).toBe(200);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM demo_requests").first<any>()).count).toBe(0);
-    const real = { ...bait, name: "Teacher", email: "teacher@example.in", website: "" };
-    expect((await request("/v1/demo-request", real, { headers: { Origin: "https://site.test" } })).status).toBe(200);
-    expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM demo_requests").first<any>()).count).toBe(1);
-  });
 
-  it("rate-limits with retryAfter and stores only an HMAC of the IP", async () => {
-    const body = { name: "Teacher", school: "", email: "", phone: "", students: 1, message: "", website: "" };
-    for (let index = 0; index < 5; index += 1) expect((await request("/v1/demo-request", body)).status).toBe(200);
-    const limited = await request("/v1/demo-request", body);
-    expect(limited.status).toBe(429);
-    const error = await limited.json<any>();
-    expect(error.error).toBe("rate_limited");
-    expect(error.retryAfter).toBeGreaterThan(0);
-    const stored = await env.DB.prepare("SELECT subject_hash FROM rate_limits LIMIT 1").first<any>();
-    expect(stored.subject_hash).toMatch(/^[0-9a-f]{64}$/);
-    expect(stored.subject_hash).not.toContain("192.0.2.5");
-  });
 });
 
 describe("protocol safeguards", () => {

@@ -17,7 +17,7 @@ review: lawyer-pending
 | Website | {{WEBSITE_DOMAIN}} |
 | Support hours, including time zone | {{SUPPORT_HOURS}} |
 
-For a demo, use the [demo request form](/demo/). For prices, email or call us. For licence help, send your institution, app version, the last five key characters and a short description. Do not send student sheets, results, passwords or Google API keys.
+For a free demo, [download CRATOR](/download/#free-demo), then enter your school name, agree to the terms and press **Start free demo** in the app. No form and no key are needed. You can also enter a demo key from us. For prices, email or call us. For licence help, send your institution, app version, the last five key characters and a short description. Do not send student sheets, results, passwords or Google API keys.
 
 Demo usage statistics are compulsory, with notice on the activation screen before activation. They contain no student data and use only a random installation ID. If your school does not want them, email {{SUPPORT_EMAIL}} or call / WhatsApp {{PHONE_WHATSAPP}} to ask for a short trial without the demo.
 

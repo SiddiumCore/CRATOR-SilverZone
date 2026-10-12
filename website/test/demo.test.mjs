@@ -1,0 +1,52 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile, stat} from 'node:fs/promises';
+
+const built = name => readFile(new URL(`../dist/${name}`, import.meta.url), 'utf8');
+
+test('free-demo links lead to download instructions without a request page or form', async () => {
+  const home = await built('index.html');
+  const download = await built('download/index.html');
+  assert.match(home, /href="\/download\/#free-demo"/);
+  assert.match(home, />Free demo<\/a>/);
+  assert.match(home, /Download the free demo/);
+  assert.doesNotMatch(home, /href="\/demo\/"|review requests|send approved keys/);
+  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*Installer SHA-256:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
+  assert.ok(download.indexOf('Start your free demo') < download.indexOf('System requirements'));
+  assert.doesNotMatch(download, /id="free-demo" class="section"/);
+  assert.match(download, /<h2 class="prose-heading">Windows SmartScreen<\/h2>/);
+  assert.match(home, /<footer[\s\S]*href="\/download\/#free-demo">Free demo<\/a>/);
+  assert.ok(home.includes('No cookies. No advertising.'));
+  assert.doesNotMatch(home, /No advertising cookies/);
+  for (const phrase of ['Download and install CRATOR', 'Start free demo', '10,000 scans or 7 days',
+    '1,000 scans on a virtual machine', 'No form and no key', 'One free demo per PC', 'for each batch']) {
+    assert.ok(download.includes(phrase), phrase);
+  }
+  assert.doesNotMatch(download, /demo-form/);
+  await assert.rejects(stat(new URL('../dist/demo/index.html', import.meta.url)), {code: 'ENOENT'});
+  assert.equal(await built('_redirects'),
+    '/demo/ /download/ 301\n/demo /download/ 301\n/request-demo /download/ 301\n');
+  const formCode = await readFile(new URL('../src/forms.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(formCode, /demo-form|demo-request/);
+  assert.match(formCode, /activation-form/);
+});
+
+test('privacy describes app starts and permitted analytics without request data', async () => {
+  const privacy = await built('privacy/index.html');
+  for (const phrase of ['School or institution name', 'PC fingerprint', 'VM flag', 'install ID',
+    'Terms and Privacy versions', 'one-way hash', 'within two days', 'daily cleanup',
+    'Our pages set no cookies and show no advertising.', 'Our fonts are served from this site.',
+    'The only outside script is Cloudflare Web Analytics', 'no cookies or local storage',
+    'does not fingerprint visitors', 'strictly necessary security cookie', 'challenge page',
+    'The offline activation page uses JavaScript.', 'does not save them in browser storage']) {
+    assert.ok(privacy.includes(phrase), phrase);
+  }
+  assert.equal(await readFile(new URL('../../legal/privacy.md', import.meta.url), 'utf8'),
+    await readFile(new URL('../../web/src/legal/privacy.md', import.meta.url), 'utf8'));
+  assert.doesNotMatch(privacy, /Website demo request|demo-request form|approximate student count/);
+  const headers = await built('_headers');
+  assert.match(headers, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
+  assert.match(headers, /connect-src 'self' https:\/\/cloudflareinsights\.com/);
+  assert.doesNotMatch(headers, /unsafe-inline/);
+  assert.doesNotMatch(await built('index.html'), /static\.cloudflareinsights\.com/);
+});

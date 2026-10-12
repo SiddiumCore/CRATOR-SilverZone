@@ -70,7 +70,6 @@ the specified behavior.
 | B11 | medium | Chunked/streamed oversize requests were completely buffered before 413. Bodyless admin actions skipped the limit and JSON parser entirely. | Incremental bounded reads cancel as soon as the limit is exceeded. Admin writes validate/cache JSON even on actions without fields. Tests cover 16/64 KiB streams and all six such admin action families. |
 | B12 | low | Invalid `move`, demo seat/move/offline options and `resetMoves` could be silently ignored due to boolean comparison/short-circuiting. Fractional/NaN/Infinity pagination could reach SQLite and cause 500. Long searches were silently truncated. | Validate supplied values before overriding demo invariants; bounded integer query parsing; reject long searches and invalid filters with 400. |
 | B13 | low | JWT header/claim JSON could be null or another non-object and cause 500. | Require JSON objects, reject oversized assertions and return 401 for malformed tokens. RSA signature, `none` and public-key-as-HMAC attacks remain refused. |
-| B14 | medium | Public demo requests allow 120-character schools, but approval inserted them into a key column limited to 80, causing 500. Concurrent approve/decline decisions could create extra keys or conflict. | Preserve the full request; cap its approved lease/key label to 80. Conditional approval/decline batches create exactly one decision/key/audit. |
 | B15 | medium | CSV quoting did not prevent spreadsheet formulas in public request or customer fields. | Prefix formula-leading string fields, including leading whitespace/control characters, with an apostrophe. JSON values are unchanged. |
 | B16 | low | Key creation audits omitted the actual customer/settings changes. | Audit parsed settings and generated public IDs together with the inserts. A failed-audit trigger proves an admin patch rolls back. |
 | B17 | low | Overview's `today` meant rolling 24 hours; `activeDemos` counted expired/exhausted demos. | UTC calendar-day boundary and live-demo time/balance predicates, tested independently. |
@@ -121,7 +120,6 @@ identify fixed mismatches above. D-numbers identify unchanged ambiguities/design
 | 4 telemetry | Full closed schema, <=31, last-40-day valid dates, bounded numbers/strings, atomic rejection/upsert | B01/B02/B03 fixed; schema walk tests every property/$ref/container; D05/D08 |
 | 4 telemetry | Install/day/key identity and country/region from request.cf | Pass; seat history lookup and existing Cloudflare-derived bounded fields; no IP collection |
 | 4 offline | Paid and allow_offline, nonce/app/fp/install, seat consumed, no move, earlier expiry bound, site CORS | Pass; paid-only, disabled rights, seat-full and expiry tests |
-| 4 demo-request | Field lengths/types, website honeypot, new status, site CORS | Pass; honeypot plus SQL-looking free text; approval bridge fixed B14 |
 | 5 | Lease identity t/v/aud/kid/keyId/type/licensee<=80/pcId/install/fp | Pass; recorded parts, stable IDs and school/name preference |
 | 5 | issued/expires/validUntil/updatesUntil/seats/offline/status/serverTime | Pass; normal, demo and offline clipping; nullable/lifetime defaults |
 | 5 | Paid features true/true/false/true; demo false/false/true/true | Pass; exact feature objects asserted |
@@ -141,18 +139,17 @@ identify fixed mismatches above. D-numbers identify unchanged ambiguities/design
 | 7 replace | New key, same settings, old revoked, seats transferred, audited | Pass for stated fields/seats; quota and pending-ticket lineage D06 |
 | 7 seat deactivate | Admin action consumes no customer move, recorded/audited | Pass; zero-move key case |
 | 7 PC GET/allow-demo | Safe PC detail and repeat-demo allowance/audit | Pass; no template key in detail/export |
-| 7 demo requests | List, approve key/customer, decline status, audits | B14 fixed; two decisions race to one result |
 | 7 usage | Daily installs/sheets/versions/OS/errors from telemetry | Pass; reporting tests and schema-limited counters |
 | 7 releases GET/PUT | Allowed/blocked version policy and audit | Pass; signed lease includes blocked list |
 | 7 audit GET | Paging with actor/action/target/at/changed fields | Pass; B12/B16; all write families represented |
 | 7 export GET | Five allowlisted tables, JSON/CSV, no operational plain/hash/encrypted keys or template keys | Pass across all 10 combinations after full flow; B15; deliberate text-injection caveat D08 |
 | 7 audit rule | Every successful write/reveal, who/what/id/when/changes; no generated plain key | Pass; creation details fixed B16, failed-audit transaction rollback tested |
 | 8 rates | Activate 20/h/IP +50/d/key; renew 30/d/install; ticket 600/h/key; seal 1200/h/key | Pass; endpoint wiring plus fixed-window boundary assertions |
-| 8 rates | Telemetry 20/d/install; offline 20/d/IP; demo-request 5/d/IP; 429/retryAfter | Pass plus requested telemetry 200/d/IP and deactivate 10/d/key +30/d/IP |
+| 8 rates | Telemetry 20/d/install; offline 20/d/IP; free-demo start 10/d/IP; 429/retryAfter | Pass plus requested telemetry 200/d/IP and deactivate 10/d/key +30/d/IP |
 | 8 privacy | HMAC-only rate subjects, no raw operational IP; expires after two days | Pass; all application tables after full synthetic flow inspected |
 | 8 CORS | Only two website paths; configured origin; OPTIONS; no CORS on other public routes | Pass; nonwebsite preflights/methods and wrong origins refused |
 | 8 cron | Expired rates, unsealed tickets older than 37d without refund, telemetry older than 400d | B20 fixed; boundary/sealed-retention/counter preservation assertions |
-| 9 config | All specified vars/defaults and three secrets; test/dev clock only; production rejects test-* kid | Pass; all five signing routes refuse before mutation, real signed production-clock check |
+| 9 config | All specified vars/defaults and three secrets; test/dev clock only; production rejects test-* kid | Pass; all six signing routes refuse before mutation, real signed production-clock check |
 | 10 database | All named tables, CHECK constraints and specified indexes; atomic D1 batches | Pass; original migration preserved; additive history migration; B06-B10/B14/B21 |
 | 11 suite | Original cases, independent attacks, offline workerd/local D1, under-minute target | Pass; expanded test inventory linked below; elapsed Worker suite well under 60 s |
 | 11 smoke | Local Wrangler dev, TEST admin-created demo, activation, shutdown | Pass; isolated persistence and explicit free ports; no production resources |
@@ -257,3 +254,25 @@ The original migration, dependency files, signing fixtures and app code are unto
 migration must be applied before running this version against an existing local or future deployed
 database. Production CPU limits, Access behavior on the real host and real-PC client enforcement
 remain phase-8/client gates, not claims made by this offline test run.
+
+## Self-serve free demo review
+
+`/v1/demo/start` validates the common online fields without a key and requires
+terms before mutation. It resumes only an active, unexpired, unexhausted demo
+seat. New keys and seats are created in a serialized D1 transaction, rechecking
+PC eligibility and the rolling global cap in SQL. Failure rolls back insertion;
+a racing start resumes its winner. Owner one-time allowances are consumed in
+the same batch, including owner-issued non-repeat key activation.
+
+Abuse limits: one demo per PC using existing fingerprint matching and
+`pcs.demo_used`, 10 start calls/network/day (including resumes), and
+`DEMO_STARTS_PER_DAY` (default 300) new app keys in 86,400 seconds. Owner keys and
+resumes bypass only the global new-key count. VMs retain the smaller 1,000-scan
+allowance; normal PCs get 10,000, both seven days. Batch tickets and marked outputs
+are unchanged. A person faking hardware IDs can appear as another PC and obtain
+another demo; network/global caps bound that known limitation. No raw IP is kept
+in counters: existing HMAC hashing, two-day expiry and daily cleanup remain.
+
+The request-form routes, owner request queue and request export were removed.
+Offline activation keeps its website-origin checks and preflight security tests.
+Tests cover same-PC races, cap races and transactional rollback locally only.

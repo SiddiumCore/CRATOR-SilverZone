@@ -103,9 +103,6 @@ are design controls; local testing cannot certify Cloudflare CPU usage.
 | `POST /admin/api/keys/:id/seats/:pc/deactivate` | One seat; move counts and updates in SQL. |
 | `GET /admin/api/pcs/:id` | One PC; seat history default 100, max 1,000 (+1 lookahead), `limit`/`offset`. |
 | `POST /admin/api/pcs/:id/allow-demo` | One PC lookup/update and audit. |
-| `GET /admin/api/demo-requests` | Default 100, max 1,000 (+1 lookahead), `limit`/`offset`, optional status. |
-| `POST /admin/api/demo-requests/:id/approve` | One request and one new key, atomically. |
-| `POST /admin/api/demo-requests/:id/decline` | One request update/audit, atomically. |
 | `GET /admin/api/usage` | 1-400 UTC days; all counters/JSON arrays grouped in D1. At most 400 daily JSON strings, passed through without parsing reports. |
 | `GET /admin/api/releases` | Default 100, max 1,000 (+1 lookahead), `limit`/`offset`. |
 | `PUT /admin/api/releases` | One policy update/audit; at most 100 blocked versions, enforced atomically in SQL. |
@@ -117,7 +114,7 @@ are design controls; local testing cannot certify Cloudflare CPU usage.
 | `POST /v1/deactivate` | One PC/seat/key; move count and eligibility in SQL. |
 | `POST /v1/demo/ticket` | One ticket reservation and signature; scan count 1-100,000, no loop over scans. |
 | `POST /v1/demo/seal` | One ticket receipt/signature (or stored receipt), no loop over scans. |
-| `POST /v1/demo-request` | One request insert; fixed-size fields. |
+| `POST /v1/demo/start` | Required terms, one atomic key/seat start or existing-demo resume; 10/day/IP and global cap. |
 | `POST /v1/telemetry` | At most 31 reports and **64 KiB total body**; schema field lists/regexes compiled once; one SQL `json_each` upsert. |
 | Admin assets / public `OPTIONS` | One authenticated ASSETS fetch or fixed CORS response; no database row iteration. |
 | Scheduled cleanup | Exactly 3 SQL DELETE statements; no rows loaded or parsed in Worker, regardless of cleanup backlog. |
@@ -134,8 +131,8 @@ key from the batch together. Requests are not automatically retried, so a lost r
 created keys in the database; use the audit/list before issuing another batch.
 
 Key detail seat pagination uses `seatsLimit`/`seatsOffset` and returns `seatsNext` (integer or null).
-PC history, demo requests and release lists return `next` alongside their existing arrays and
-`limit`/`offset`. The panel pages PC history, requests and policies instead of hiding later rows.
+PC history and release lists return `next` alongside their existing arrays and
+`limit`/`offset`. The panel pages PC history and policies instead of hiding later rows.
 
 ### Paged exports
 
@@ -147,7 +144,7 @@ stable with a unique tie-breaker. Each page reads one extra row to determine whe
 CSV pages each contain one header row. The **`X-Next-Offset` response header** supplies the next
 offset only when more rows exist; its absence ends the export. A page beyond the end is empty
 (`CRLF` only). Callers must keep the first header and strip subsequent headers. The panel joins all
-CSV or JSON pages into one download. The Sheet fetches all pages of all five tables, then writes one
+CSV or JSON pages into one download. The Sheet fetches all pages of all four tables, then writes one
 atomic batch, with one `updateCells` operation per tab. Offsets are not a database snapshot: avoid
 concurrent edits during a long export/sync if a consistent point-in-time copy is needed.
 
@@ -235,3 +232,24 @@ seam for an offline fake JWKS service; production fetches the configured team-do
    anonymous panel access is refused and the Sheet token cannot access keys, assets or any write.
 8. Perform the phase-8 clean-PC activation, demo ticket/seal, offline activation, and signed-update
    checks before issuing real keys.
+
+## Self-serve free demo
+
+Anyone can download CRATOR and press **Start free demo** after entering their
+school/institution and accepting the Terms and Privacy policy. No request form,
+key entry or owner approval is needed. `/v1/demo/start` returns the protected key
+and signed lease; a reinstall on the same PC resumes a usable active demo.
+Migration `0005_self_serve_demo.sql` adds indexed key origins (`admin`/`app`). The
+panel displays origins, filters keys by origin and reports free starts over 7/30
+days. Export and Google Sheets contain keys, PCs, seats and usage; terms acceptances
+are also available through export. Creating, extending, converting and allowing
+another owner demo remain available.
+
+Protection: one demo per PC by fingerprint and `demo_used`; 10 start calls per
+network per day, including resumes; `DEMO_STARTS_PER_DAY="300"` app-created keys
+over a rolling day; VM allowance 1,000 scans versus 10,000 on a normal PC, both
+seven days. Tickets count batches and outputs retain demo marks. Key/seat creation
+and one-time owner allowance consumption share a D1 transaction, with rollback
+and concurrency tests. Faked hardware IDs can appear as another PC; the network
+and global caps bound this known limit. IPs remain HMAC counters with two-day
+expiry and daily deletion of expired rows.

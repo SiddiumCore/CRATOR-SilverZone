@@ -12,7 +12,7 @@ Every error has this shape:
 
 Stable public error codes are `bad_request`, `key_format`, `key_not_found`, `key_paused`,
 `key_revoked`, `key_expired`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
-`demo_used_on_pc`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
+`demo_used_on_pc`, `demo_busy`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
 `ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, and `server_error`.
 Rate-limit errors use HTTP 429 and include integer `retryAfter` seconds.
 
@@ -73,7 +73,7 @@ The object has exactly those four fields. Versions use `YYYY-MM-N`, a valid
 month and revision 1..999, with no leading/trailing whitespace. `acceptedAt` is
 an integer 1..253402300799 (client UTC seconds). Institution is trimmed, nonempty,
 at most 120 UTF-16 code units, with no C0/C1 controls or unpaired surrogates.
-Missing `terms` remains valid for old clients; explicit null or malformed values
+Missing `terms` remains valid for old activation/renewal clients; `/v1/demo/start` requires it (`bad_request`, field `terms`); explicit null or malformed values
 are refused before activation/renewal writes. Versions need not match the
 server's current draft, allowing staggered client releases.
 
@@ -114,11 +114,31 @@ Offline-only clients carry new agreement in the next generated activation link.
   `additionalProperties` rule; arbitrary property names are never echoed.
 - `POST /v1/offline/activate`: `key`, `fp`, `install`, URL-safe `nonce`, `app`, and optional `terms`; paid keys with
   offline rights only; returns an offline `{lease}`.
-- `POST /v1/demo-request`: `name` (80), `school` (120), `email` (254), `phone` (40), optional integer
-  `students`, `message` (1000), and honeypot `website` (200); returns `{ok:true}`.
 
-Only offline activation and demo request allow browser CORS, and only for the configured
-`SITE_ORIGIN`, including their `OPTIONS` preflight.
+Only offline activation allows website CORS and the configured `SITE_ORIGIN` preflight.
+`POST /v1/demo/start` is an app route without website CORS. Its body contains
+`install`, `fp`, `vm`, `app`, `os` (the common online input without `key`) and
+required `terms`. It returns `{key: "CRTR-XXXXX-XXXXX-XXXXX-XXXXX", lease}`.
+The returned key is stored using the same protected local storage as an activated
+key and works with renewal, tickets and seals.
+
+Every validated call uses `demo-start-ip-day` (10/day/network), including resumes.
+An active, usable demo seat on the matched PC resumes its existing key and refreshes
+the install/last-seen fields without consuming the global cap. A used PC with no
+usable demo and no owner allowance receives `demo_used_on_pc` (403), including
+after its demo ends. New app-created keys are counted over the previous 86,400
+seconds; `DEMO_STARTS_PER_DAY` defaults to 300. At the cap, `demo_busy` (503) says
+“Free demos are busy right now. Please try again later, or contact us.” Owner keys
+and resumes do not count; app origins remain counted after conversion.
+
+Migration `0005_self_serve_demo.sql` adds `keys.origin` (`admin` by default, or
+`app`) and an `(origin,created_at)` index, and removes the obsolete request table.
+The former public request and admin request routes return 404; request exports
+are no longer supported. Key insertion, eligibility, seat assignment and owner
+allowance consumption happen in one serialized D1 batch, so races cannot create
+orphan keys or double demos. An owner's “Allow another demo” is consumed exactly
+once by a new free start or a new owner-issued non-repeat demo key; resumptions
+and keys with `allow_repeat_demo=1` preserve their existing behavior.
 
 ### Demo record digest and client storage
 
@@ -157,7 +177,7 @@ Fixed-window rate limits use HMAC identifiers, never the plain key or IP:
 | demo seal | 1200/hour/key |
 | telemetry | 200/day/IP; 20/day/eligible install |
 | offline activate | 20/day/IP |
-| demo request | 5/day/IP |
+| free demo start (including resume) | 10/day/IP |
 
 Seat acquisition, demo initialization and activation events are committed together. Moves and
 deactivations recheck the 365-day budget inside the D1 transaction. Reinstalling preserves historical
@@ -217,14 +237,14 @@ may use every route. Named export service-token principals may use only `GET /ad
 `GET /admin/api/export`. Production has no bypass.
 
 Routes are: overview; list/create/detail/reveal/patch/convert/replace keys; deactivate a key PC;
-PC detail/allow-demo; list/approve/decline demo requests; usage; release-policy get/put; audit; and
+PC detail/allow-demo; usage; release-policy get/put; audit; and
 export. Create accepts `count` from 1 to **100 per request** and `?format=csv`. Export tables are `keys`, `pcs`, `seats`,
-`usage`, `demo_requests`, and `acceptances`, in JSON or CSV, and never include plain licence keys or PC template keys.
+`usage`, and `acceptances`, in JSON or CSV, and never include plain licence keys or PC template keys.
 Admin date inputs are Unix seconds or null. Every write and every reveal creates an audit entry without
 the plain key.
 CSV fields that could execute spreadsheet formulas are prefixed with an apostrophe; JSON keeps the
-original text. Demo-request schools retain their full 120-character text in the request, while the
-approved key's school/lease label is capped at 80. Lowering `demoScansTotal` below already-used scans
+original text. The free-demo institution retains its full 120-character text in the terms record;
+the key/lease school label is capped at 80. Lowering `demoScansTotal` below already-used scans
 returns `bad_request` and preserves the balance. Query pagination uses bounded integers; malformed
 values return `bad_request`.
 
@@ -241,6 +261,13 @@ display **Not recorded**. History and exports retain earlier rows.
 `GET /admin/api/settings` is owner-only and returns `downloadUrl` (`SITE_ORIGIN + /download/`),
 `demoScans`, `demoVmScans`, `demoDays` and `movesPerYear`. The overview includes `activePaidPcs`
 (also named `activeSeats` for compatibility), excluding paused, cancelled and expired paid keys.
+The overview also returns `demosStarted: {day, days7, days30}`, counting app-origin keys
+created in those rolling windows (including keys later converted to paid), and `demoStartsPerDay`,
+the configured `DEMO_STARTS_PER_DAY` cap (default 300). `day` counts keys with
+`created_at > now - 86400`, the same rolling 24-hour window as the start cap. The panel warns
+at 80% of the cap and shows a stronger notice at the cap; running demos and licences are
+not affected. The former request count is removed. Key list/detail/export
+include `origin`; list filtering accepts `origin=admin|app`.
 Scans merge daily report totals and completed/reserved demo ticket totals per key/day, retaining
 the larger value so reported demo scans do not count twice after conversion. Usage includes
 daily named feature counters and its response includes `serverTime` for the chart's UTC days.
@@ -262,7 +289,7 @@ each nonempty page; `X-Next-Offset` is present only when another page exists. Ke
 when joining CSV pages. An offset beyond the end returns an empty page. Stable ordering uses a
 unique tie-breaker, but pages do not constitute a database snapshot across concurrent writes.
 
-Demo-request lists, release-policy lists and PC seat history accept `limit` (default 100, maximum
+Release-policy lists and PC seat history accept `limit` (default 100, maximum
 1,000) and `offset`, and return `next`. Key detail uses `seatsLimit` (default 100, maximum 1,000),
 `seatsOffset`, and `seatsNext`. Recent ticket/event/audit bounds remain 50/100/100. There may be at
 most 100 blocked release versions; attempts to add another return `count_too_large`. An oversized
@@ -271,3 +298,9 @@ legacy blocked set also prevents a lease being issued, rather than dropping a bl
 Usage returns at most 400 daily SQL aggregates; raw report JSON is never decoded by the Worker.
 Overview ticket/report scan merging also happens in SQL. See the Worker's **CPU budget** table for
 all route bounds and the limits of local wall-time measurements.
+
+Free-demo abuse protection uses the existing fingerprint match and `pcs.demo_used`,
+the 10/day/network limit and the rolling global cap. VM demos retain 1,000 scans
+instead of 10,000; both last seven days, count server-issued batch tickets and
+keep demo output marks. A person who fakes hardware IDs can appear as another
+PC; the network and global caps bound that abuse.

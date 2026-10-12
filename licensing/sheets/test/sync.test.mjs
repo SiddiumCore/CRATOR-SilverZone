@@ -5,8 +5,7 @@ import vm from "node:vm";
 const script = readFileSync(new URL("../CRATOR_Admin_Sync.gs", import.meta.url), "utf8");
 function sandbox(options = {}) {
   const logs = [], writes = [], fetches = [], triggers = [];
-  const tabs = ["keys", "pcs", "seats", "usage",
-    "demo_requests"].map((name, i) => ({ getName: () => name, getSheetId: () => i + 1, getMaxRows: () => 5, getMaxColumns: () => 5 }));
+  const tabs = ["keys", "pcs", "seats", "usage"].map((name, i) => ({ getName: () => name, getSheetId: () => i + 1, getMaxRows: () => 5, getMaxColumns: () => 5 }));
   const log = { getLastRow: () => logs.length, appendRow: (row) => logs.push(row), deleteRows: () => {
   } };
   const book = { getSheets: () => tabs, getSheetByName: (name) => name === "Sync log" ? log
@@ -95,21 +94,21 @@ test("rejects malformed rows before any write", () => {
   const { context } = sandbox();
   for (const rows of [null, {}, [null], [[]], ["bad"]]) assert.throws(() => context.rowsToSheet(rows, "now"));
 });
-test("successful sync fetches five read-only routes and writes one atomic batch", () => {
+test("successful sync fetches four read-only routes and writes one atomic batch", () => {
   const state = sandbox();
   state.context.syncCrator();
   assert.equal(state.fetches.length, 1);
-  assert.equal(state.fetches[0].length, 5);
+  assert.equal(state.fetches[0].length, 4);
   assert.ok(state.fetches[0].every((item) => item.url.includes("/admin/api/export?table=") && item.method === "get"
     && item.followRedirects === false));
   assert.equal(state.writes.length, 1);
   const requests = state.writes[0].body.requests;
-  assert.equal(requests.filter((item) => item.updateCells).length, 5);
+  assert.equal(requests.filter((item) => item.updateCells).length, 4);
   assert.equal(requests.find((item) => item.updateCells).updateCells.range.endRowIndex, 5);
   assert.ok(state.logs.at(-1)[1].includes("successfully"));
 });
 for (const [name,
-  options] of Object.entries({ accessDenied: { statusIndex: 3 }, badJson: { badIndex: 4 },
+  options] of Object.entries({ accessDenied: { statusIndex: 3 }, badJson: { badIndex: 3 },
     network: { network: true }, writeFailure: { writeFailure: true },
       missingSecret: { properties: { "CF-Access-Client-Secret": "" } }, locked: { lock: false },
         invalidDates: { rows: [{ created_at: -1 }] } })) test(`${name} keeps tabs and logs a clear error without secrets`,
@@ -141,13 +140,13 @@ test("menu and daily trigger can be set up", () => {
 });
 
 test('fetches all pages of different table lengths before one atomic write', () => {
-  const pageRows = Object.fromEntries(['keys', 'pcs', 'seats', 'usage', 'demo_requests'].map((table, index) => [
+  const pageRows = Object.fromEntries(['keys', 'pcs', 'seats', 'usage'].map((table, index) => [
     table, Array.from({ length: index * 3 + 1 }, (_, row) => ({ id: table + row, count: row }))
   ]));
   const state = sandbox({ pageRows, pageSize: 2 });
   state.context.syncCrator();
-  assert.equal(state.fetches.length, 7);
-  assert.deepEqual(state.fetches.map(round => round.length), [5, 4, 3, 3, 2, 1, 1]);
+  assert.equal(state.fetches.length, 5);
+  assert.deepEqual(state.fetches.map(round => round.length), [4, 3, 2, 2, 1]);
   assert.equal(state.writes.length, 1);
   const tabs = state.writes[0].body.requests.filter(item => item.updateCells);
   for (let index = 0; index < tabs.length; index++) {

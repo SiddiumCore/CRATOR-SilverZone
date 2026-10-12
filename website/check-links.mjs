@@ -9,6 +9,9 @@ async function files(dir) {
 export async function checkLinks(dist) {
   const pages = (await files(dist)).filter(file=>file.endsWith('.html'));
   const problems = [];
+  if (pages.some(page => path.relative(dist, page).replaceAll('\\', '/') === 'demo/index.html')) {
+    problems.push('The obsolete demo request page must not be published.');
+  }
   let checked = 0;
   for (const page of pages) {
     const html = await readFile(page,'utf8');
