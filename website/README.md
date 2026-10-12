@@ -21,13 +21,27 @@ separate licence downloads and `page-weights.json`. Owner placeholders stay visi
 `config.json` holds 14 required placeholder values, plus filled `PRICE_INR` and `PRICE_USD`: `API_BASE` and the 13 business/release fields in `legal/PLACEHOLDERS.md`.
 The API address is an origin without `/v1` or a trailing slash. Forms POST only on user action.
 
+For the owner's live test, run `npm run build:staging --prefix website` (or
+`node website/build.mjs --staging`). Config supplies `https://crator-api.eleway.in`
+and `https://crator.eleway.in`; the remaining owner details and installer URL/hash
+stay highlighted, with the launch-preview banner. Staging writes `X-Robots-Tag:
+noindex, nofollow` for every response and `robots.txt` with `Disallow: /`.
+Production remains strict and emits neither staging indexing restriction.
+`SALES_OPEN` is false until the payment gateway works. Demo, installer and purchase
+controls retain their appearance as inert buttons titled “Coming soon”; normal page
+navigation remains available. Set it to true to restore the existing links.
+After building staging, run the short Edge check with
+`& 'C:\Users\Siddh\.conda\envs\omr\python.exe' -B website/check_owner_staging.py`.
+It starts and stops a local preview, blocks outside requests, and checks all 13 pages
+at 1366 and 390 pixels in both themes. Results and screenshots go to `.review/owner-staging/`.
+
 Fill the real values, then:
 
 ```powershell
 node website/build.mjs --production
 ```
 
-A production build fails before removing the previous output if required values are missing/unfilled, and checks HTTPS origins/download URL, email syntax, SHA-256 and a positive refund-window number. Config/Markdown values are escaped for HTML. The API origin is injected into CSP `connect-src`; styles/fonts/images remain self-only and inline code is forbidden. The CSP also allows the Cloudflare Web Analytics beacon from static.cloudflareinsights.com and its connection to cloudflareinsights.com; Pages injects it when the owner enables analytics. A valid production build **does not replace the lawyer/owner/release gates** in `legal/README.md` and `LEGAL_CLAIMS.md`.
+A production build fails before removing the previous output if required values are missing/unfilled, and checks HTTPS origins/download URL, email syntax and SHA-256. Config/Markdown values are escaped for HTML. The API origin is injected into CSP `connect-src`; styles/fonts/images remain self-only and inline code is forbidden. The CSP also allows the Cloudflare Web Analytics beacon from static.cloudflareinsights.com and its connection to cloudflareinsights.com; Pages injects it when the owner enables analytics. A valid production build **does not replace the lawyer/owner/release gates** in `legal/README.md` and `LEGAL_CLAIMS.md`.
 
 Preview locally (the small Python server also applies the generated security headers and serves our 404):
 

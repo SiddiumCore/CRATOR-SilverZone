@@ -5,8 +5,14 @@
     "NumberOfLogicalProcessors": 28
   },
   "memoryBytes": 68448137216,
-  "sample": "samples/sample3/colored-thick-sheet/rgb-100-gsm.jpg",
-  "template": "samples/sample3/colored-thick-sheet/template.json",
+  "memoryGB": 64,
+  "os": {
+    "Caption": "Windows 11 Pro",
+    "BuildNumber": "26200"
+  },
+  "date": "2026-10-13",
+  "sourceRun": "website/.test-runtime/visual-demo/Final Exam 2026 - 5000 synthetic/.crator/run.json",
+  "templateName": "Final Exam 2026",
   "sheets": 5000,
   "workers": 27,
   "rounds": [
@@ -16,61 +22,18 @@
         "processes": 12,
         "threadsPerProcess": 2
       },
-      "reading": 16243.7,
-      "seconds": 18.469,
-      "whole": 13061.242288563155,
-      "wholeSeconds": 22.968718700110912,
+      "reading": 6225.4,
+      "seconds": 48.189,
       "counts": {
         "total": 5000,
-        "ok": 5000,
-        "review": 0,
-        "error": 0
-      }
-    },
-    {
-      "sheets": 5000,
-      "workers": {
-        "processes": 12,
-        "threadsPerProcess": 2
-      },
-      "reading": 17263.6,
-      "seconds": 17.378,
-      "whole": 13677.248475597356,
-      "wholeSeconds": 21.934236300177872,
-      "counts": {
-        "total": 5000,
-        "ok": 5000,
-        "review": 0,
-        "error": 0
-      }
-    },
-    {
-      "sheets": 5000,
-      "workers": {
-        "processes": 12,
-        "threadsPerProcess": 2
-      },
-      "reading": 17276.8,
-      "seconds": 17.364,
-      "whole": 13666.432209983794,
-      "wholeSeconds": 21.951596099883318,
-      "counts": {
-        "total": 5000,
-        "ok": 5000,
-        "review": 0,
+        "ok": 4996,
+        "review": 4,
         "error": 0
       }
     }
   ],
-  "readingMedian": 17263.6,
-  "wholeMedian": 13666.432209983794,
-  "published": 13666,
-  "memoryGB": 64,
-  "os": {
-    "Caption": "Windows 11 Pro",
-    "BuildNumber": "26200"
-  },
-  "date": "2026-10-13",
+  "published": 6225,
   "questions": 100,
-  "sheetDescription": "a one-page, 100-question bubble sheet with no barcode or handwriting boxes"
+  "sheetLine": "100 questions, with a barcode, roll number and set",
+  "timingLine": "Reading time CRATOR showed in the walkthrough video, recorded while the screen was being captured"
 }

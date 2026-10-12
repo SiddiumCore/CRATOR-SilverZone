@@ -280,7 +280,7 @@ export function homePage({shot, assets, rates, measured, prices}) {
     <div class="hero-side">
       <p class="lead">Scan your answer sheets into a folder. CRATOR reads every bubble, barcode and handwritten number, right on your computer. Not sure about a mark? It asks you.</p>
       <div class="actions">
-        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
+        <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
         <a class="button secondary" href="#see-it">${icon('Play')}Watch it work</a>
       </div>
     </div>
@@ -382,7 +382,7 @@ ${analysisSection(shot, assets)}
       <div>
         <h2>Try it on your own sheets.</h2>
         <p>Print a few, scan them, and see your results in minutes.</p>
-        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
+        <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
         <p class="fine">10,000 scans or 7 days, whichever comes first. One free demo per PC. The demo needs the internet.</p>
       </div>
       <div class="closing-sheet" aria-hidden="true">${shot('hero-sheet', '', false, 'closing')}</div>
@@ -397,13 +397,12 @@ ${analysisSection(shot, assets)}
       <div><dt>CPU</dt><dd>${measured.cpu.Name} (${measured.cpu.NumberOfCores} cores / ${measured.cpu.NumberOfLogicalProcessors} threads)</dd></div>
       <div><dt>RAM</dt><dd>${measured.memoryGB} GB</dd></div>
       <div><dt>Windows</dt><dd>${measured.os.Caption}, build ${measured.os.BuildNumber}</dd></div>
-      <div><dt>Sheet</dt><dd>${measured.questions} questions, no barcode or handwriting boxes</dd></div>
-      <div><dt>Batch</dt><dd>${indian(measured.sheets)} copies per run, ${measured.rounds.length} runs</dd></div>
+      <div><dt>Sheet</dt><dd>${measured.sheetLine}</dd></div>
+      <div><dt>Batch</dt><dd>${indian(measured.sheets)} sheets (the walkthrough video)</dd></div>
       <div><dt>Workers</dt><dd>${measured.workers} (Maximum); ${measured.rounds[0].workers.processes} processes × ${measured.rounds[0].workers.threadsPerProcess} threads</dd></div>
-      <div><dt>Timing</dt><dd>Start-up and Excel export included</dd></div>
+      <div><dt>Timing</dt><dd>${measured.timingLine}</dd></div>
       <div><dt>Date</dt><dd>${new Date(measured.date + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})}</dd></div>
     </dl>
-    <p>Sheets with barcodes or handwriting boxes take a little longer.</p>
     <a class="text-link" href="/speed-notes.txt">Read the full timing notes ${icon('ArrowRight')}</a>
   </div>
 </dialog>`;

@@ -7,14 +7,21 @@ import {checkLinks} from './check-links.mjs';
 import {pageLayout} from './src/layout.mjs';
 import {featuresPage, howPage} from './src/pages.mjs';
 import {homePage} from './src/home.mjs';
+import {gateSales} from './src/sales.mjs';
 import {gzipSync} from 'node:zlib';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const production = args.includes('--production');
+const staging = args.includes('--staging');
+if (production && staging) throw new Error('Choose either --production or --staging.');
 const configFlag = args.indexOf('--config');
 const configPath = configFlag < 0 ? path.join(root, 'config.json') : path.resolve(args[configFlag + 1]);
 const config = JSON.parse(await readFile(configPath, 'utf8'));
+if (typeof config.SALES_OPEN !== 'boolean') throw new Error('SALES_OPEN must be a boolean.');
+if (staging && (config.API_BASE !== 'https://crator-api.eleway.in'
+    || config.placeholders.WEBSITE_DOMAIN !== 'https://crator.eleway.in'))
+  throw new Error('Staging requires the configured crator-api.eleway.in and crator.eleway.in origins.');
 const expected = ['BUSINESS_NAME','PARENT_BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
   'GRIEVANCE_OFFICER_NAME','GRIEVANCE_EMAIL','COURT_CITY','WEBSITE_DOMAIN',
   'SUPPORT_HOURS','DOWNLOAD_URL','DOWNLOAD_SHA256'];
@@ -116,8 +123,8 @@ function layout(route, title, body, script = false,
   description = 'Check thousands of OMR sheets in minutes on your own PC. Print on plain paper, scan, and CRATOR ' +
     'reads bubbles, barcodes and handwritten numbers.') {
   if (route) body = `<div class="wrap${route === 'open-source' ? ' open-source-notices' : ''}">${body}</div>`;
-  return pageLayout({route, title, body, forms: script, description, config, values,
-    unfilled, production, assets, ph, escape});
+  return gateSales(pageLayout({route, title, body, forms: script, description, config, values,
+    unfilled, production, assets, ph, escape}), config.SALES_OPEN);
 }
 // Page headings carry no kicker label: the heading speaks for itself.
 const head = (_label, title, lead = '') => `<div class="page-head">
@@ -129,8 +136,9 @@ const rates = {minute: measured.published, hour: measured.published * 60};
 bodies[''] = homePage({shot, assets, rates, measured, prices: values});
 bodies.features = featuresPage({shot});
 bodies['how-it-works'] = howPage({shot});
-const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${ph('DOWNLOAD_URL')}</p>` : `<p>
-<a class="button" href="${escape(values.DOWNLOAD_URL)}">Download CRATOR for Windows</a>
+const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${ph('DOWNLOAD_URL')}</p>${!config.SALES_OPEN
+  ? '<p><a data-sales-cta class="button" href="/download/">Download CRATOR for Windows</a></p>' : ''}` : `<p>
+<a data-sales-cta class="button" href="${escape(values.DOWNLOAD_URL)}">Download CRATOR for Windows</a>
 </p>`;
 bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use for your sheets.')}
 <div class="prose"><div id="free-demo">${downloadLink}
@@ -207,7 +215,7 @@ bodies.pricing = `${head('', 'One price. Yours for life.')}
 <ul class="checklist"><li>One licence for one PC, for life</li><li>Every feature</li>
 <li>Works offline after a one-time activation</li><li>1 year of updates included, renew later if you want</li>
 <li>Move it to a new PC twice a year</li><li>48-hour refund</li><li>No subscription, ever</li></ul>
-<div class="actions"><a class="button" href="/contact/">Talk to us to buy</a><a class="button secondary" href="/download/#free-demo">Try the free demo first</a></div>
+<div class="actions"><a data-sales-cta class="button" href="/contact/">Talk to us to buy</a><a data-sales-cta class="button secondary" href="/download/#free-demo">Try the free demo first</a></div>
 <p class="fine">Google AI is optional and billed by Google to your own key.</p></div>
 <div class="prose"><p>After the first year, keep using your version forever. Renew updates if you want new versions.</p>
 <p>To move, release the licence on your old PC while it is online. Then activate your new PC. If the old PC has died, contact us.</p>
@@ -328,11 +336,9 @@ for (const [route, title] of routes) {
   await mkdir(path.dirname(target), {recursive:true});
   await writeFile(target, layout(route,title,bodies[route],route === 'activate'));
 }
-// Keep repository sample filenames out of the public notes as well as the page.
-const speed = JSON.parse(await readFile(path.join(root, 'speed.json'), 'utf8'));
+// The extra no-barcode measurement stays in the repository, outside the public notes.
 const speedNotes = (await readFile(path.join(root, 'SPEED.md'), 'utf8'))
-  .replaceAll(speed.sample, '<repository bubble-sheet image>')
-  .replaceAll(speed.template, '<matching repository template>');
+  .split('\n## Extra measurement:')[0];
 await writeFile(path.join(dist, 'speed-notes.txt'), speedNotes);
 const csp = [
   "default-src 'none'", "script-src 'self' https://static.cloudflareinsights.com", "style-src 'self'", "img-src 'self'", "media-src 'self'", "font-src 'self'",
@@ -346,9 +352,10 @@ await writeFile(path.join(dist, '_headers'), `/*
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   X-Frame-Options: DENY
-/assets/*
+${staging ? '  X-Robots-Tag: noindex, nofollow\n' : ''}/assets/*
   Cache-Control: public, max-age=31536000, immutable
 `);
+if (staging) await writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
 await writeFile(path.join(dist, '_redirects'), '/demo/ /download/ 301\n/demo /download/ 301\n/request-demo /download/ 301\n');
 const weights = [];
 for (const [route] of routes) {
@@ -397,5 +404,5 @@ for (const [route] of routes) {
 }
 await writeFile(path.join(dist, 'page-weights.json'), JSON.stringify(weights,null,2)+'\n');
 await checkLinks(dist);
-const buildStatus = production ? 'Production configuration validated.' : `Preview: ${unfilled.length} unfilled settings highlighted.`;
+const buildStatus = production ? 'Production configuration validated.' : `${staging ? 'Staging (noindex)' : 'Preview'}: ${unfilled.length} unfilled settings highlighted.`;
 console.log(`Built ${routes.length} pages. ${buildStatus}`);

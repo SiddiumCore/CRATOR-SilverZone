@@ -1,5 +1,6 @@
 {
-  "API_BASE": "{{API_BASE}}",
+  "API_BASE": "https://crator-api.eleway.in",
+  "SALES_OPEN": false,
   "SITE_NAME": "CRATOR",
   "placeholders": {
     "BUSINESS_NAME": "{{BUSINESS_NAME}}",
@@ -10,7 +11,7 @@
     "GRIEVANCE_OFFICER_NAME": "{{GRIEVANCE_OFFICER_NAME}}",
     "GRIEVANCE_EMAIL": "{{GRIEVANCE_EMAIL}}",
     "COURT_CITY": "{{COURT_CITY}}",
-    "WEBSITE_DOMAIN": "{{WEBSITE_DOMAIN}}",
+    "WEBSITE_DOMAIN": "https://crator.eleway.in",
     "SUPPORT_HOURS": "{{SUPPORT_HOURS}}",
     "DOWNLOAD_URL": "{{DOWNLOAD_URL}}",
     "DOWNLOAD_SHA256": "{{DOWNLOAD_SHA256}}",

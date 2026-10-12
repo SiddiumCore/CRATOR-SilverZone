@@ -22,7 +22,7 @@ test('all shipped video formats use limited-range YUV420 and BT.709', async () =
   }
 });
 
-test('prices have a single config source and buying leads to contact', async () => {
+test('prices have a single config source and buying waits for sales to open', async () => {
   const config = JSON.parse(await read('../config.json'));
   assert.equal(config.PRICE_INR, '38,000');
   assert.equal(config.PRICE_USD, '499');
@@ -30,7 +30,8 @@ test('prices have a single config source and buying leads to contact', async () 
   const pricing = await read('../dist/pricing/index.html');
   assert.match(pricing, /₹38,000/);
   assert.match(pricing, /\$499 outside India/);
-  assert.match(pricing, /href="\/contact\/">Talk to us to buy/);
+  assert.equal(config.SALES_OPEN,false);
+  assert.match(pricing, /<button type="button" aria-disabled="true" title="Coming soon"[^>]*>Talk to us to buy<\/button>/);
   const source = await read('../src/home.mjs') + await read('../build.mjs');
   assert.doesNotMatch(source, /38,000|\$499/);
 });

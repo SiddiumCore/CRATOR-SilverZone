@@ -57,7 +57,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
       </button>
       <nav class="nav" id="main-nav" aria-label="Main">
         ${nav.map(([r, text]) => `<a href="/${r}/" ${r === route ? 'aria-current="page"' : ''}>${text}</a>`).join('\n')}
-        <a class="button" href="/download/#free-demo">Free demo</a>
+        <a data-sales-cta class="button" href="/download/#free-demo">Free demo</a>
       </nav>
     </div>
   </header>
@@ -72,7 +72,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
           <p>© 2026 ${ph('BUSINESS_NAME')}, a venture of ${ph('PARENT_BUSINESS_NAME')}. All rights reserved.</p>
         </div>
         ${columns.map(([heading, links]) => `<div><h2>${heading}</h2><ul>${
-          links.map(([href, text]) => `<li><a href="${href}">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
+          links.map(([href, text]) => `<li><a${href.startsWith('/download/') ? ' data-sales-cta class="sales-link"' : ''} href="${href}">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
       </div>
       <div class="footer-base">
         <span>No cookies. No advertising.</span>

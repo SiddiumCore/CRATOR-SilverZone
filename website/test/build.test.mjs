@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {readFile, writeFile, mkdir} from 'node:fs/promises';
+import {readFile, writeFile, mkdir, stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const website = fileURLToPath(new URL('../',import.meta.url));
@@ -42,24 +42,34 @@ test('production rejects unfilled placeholders before deleting a successful prev
   assert.match(result.stderr,/Production build blocked.*BUSINESS_NAME/);
   assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });
-test('published rate uses all three complete 5,000-sheet runs', async()=>{
+test('published rate floors the recorded walkthrough rate and drives every site figure', async()=>{
   const speed = JSON.parse(await readFile(new URL('../speed.json',import.meta.url),'utf8'));
   for (const result of [speed]) {
-    assert.equal(result.rounds.length,3);
-    const rates = result.rounds.map(run=>run.sheets * 60 / run.wholeSeconds).sort((a,b)=>a-b);
-    assert.equal(result.published,Math.floor(rates[1]));
-    for (const run of result.rounds) assert.deepEqual(run.counts,{total:5000,ok:5000,review:0,error:0});
+    assert.equal(result.rounds.length,1);
+    const run = result.rounds[0];
+    assert.equal(run.reading,6225.4);
+    assert.equal(run.seconds,48.189);
+    assert.equal(result.published,Math.floor(run.reading));
+    assert.deepEqual(run.counts,{total:5000,ok:4996,review:4,error:0});
+    assert.deepEqual(run.workers,{processes:12,threadsPerProcess:2});
   }
   assert.equal(speed.workers,27);
   assert.equal(speed.sheets,5000);
-  const template = JSON.parse(await readFile(new URL(`../../${speed.template}`,import.meta.url),'utf8'));
-  const labels = Object.values(template.fieldBlocks).flatMap(block => block.fieldLabels);
-  const questions = labels.flatMap(label => {
-    const [,first,last] = label.match(/^q(\d+)\.\.(\d+)$/);
-    return Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
-  });
-  assert.deepEqual(questions,Array.from({length:100},(_,i)=>i+1));
-  assert.equal(speed.questions,questions.length);
+  assert.equal(speed.questions,100);
+  assert.equal(speed.date,'2026-10-13');
+  assert.equal(speed.sheetLine,'100 questions, with a barcode, roll number and set');
+  const html = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+  for (const text of [speed.published.toLocaleString('en-IN'), (speed.published*60).toLocaleString('en-IN'),
+    `Over ${(Math.floor(speed.published/1000)*1000).toLocaleString('en-IN')} OMR sheets a minute. On just one PC.`,
+    speed.sheetLine, speed.timingLine, '5,000 sheets (the walkthrough video)',
+    '27 (Maximum); 12 processes × 2 threads', '13 October 2026', `data-rate="${speed.published}"`]) assert.ok(html.includes(text),text);
+  assert.ok(Math.abs(5000*60/speed.published - 48) < 0.2);
+  assert.doesNotMatch(html,/13,666|13,000|8,19,960|Sheets with barcodes or handwriting boxes take a little longer|Start-up and Excel export included/);
+  const notes = await readFile(new URL('../dist/speed-notes.txt',import.meta.url),'utf8');
+  assert.match(notes,/6,225\.4/);
+  assert.doesNotMatch(notes,/13,666|Extra measurement|samples\/sample3/);
+  const internalNotes = await readFile(new URL('../SPEED.md',import.meta.url),'utf8');
+  assert.match(internalNotes,/13,666\.4322/);
 });
 test('a filled production config builds, escapes identity text, and restricts connections', async()=>{
   const config = JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'));
@@ -68,6 +78,7 @@ test('a filled production config builds, escapes identity text, and restricts co
     DOWNLOAD_URL:'https://download.test/CRATOR.exe',DOWNLOAD_SHA256:'a'.repeat(64),
     SUPPORT_EMAIL:'support@test.invalid',GRIEVANCE_EMAIL:'grievance@test.invalid'});
   config.API_BASE = 'https://api.test';
+  config.SALES_OPEN = true;
   await mkdir(new URL('../.test-runtime/',import.meta.url),{recursive:true});
   const testConfig = new URL('../.test-runtime/production_TEST.json',import.meta.url);
   await writeFile(testConfig,JSON.stringify(config));
@@ -81,5 +92,45 @@ test('a filled production config builds, escapes identity text, and restricts co
     assert.match(headers,/connect-src 'self' https:\/\/cloudflareinsights\.com https:\/\/api\.test;/);
     assert.match(headers,/frame-ancestors 'none'/);
     assert.ok(!headers.includes('unsafe-inline'));
-  } finally {execFileSync(process.execPath,['build.mjs'],{cwd:website,windowsHide:true});}
+    assert.ok(!headers.includes('X-Robots-Tag'));
+    await assert.rejects(stat(new URL('../dist/robots.txt',import.meta.url)),{code:'ENOENT'});
+    const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+    const pricing = await readFile(new URL('../dist/pricing/index.html',import.meta.url),'utf8');
+    const download = await readFile(new URL('../dist/download/index.html',import.meta.url),'utf8');
+    assert.match(home,/<a data-sales-cta class="button" href="\/download\/#free-demo">Free demo<\/a>/);
+    assert.match(pricing,/href="\/contact\/">Talk to us to buy<\/a>/);
+    assert.match(pricing,/href="\/download\/#free-demo">Try the free demo first<\/a>/);
+    assert.match(download,/href="https:\/\/download.test\/CRATOR.exe">Download CRATOR for Windows<\/a>/);
+    assert.doesNotMatch(home+pricing+download,/aria-disabled="true"/);
+    for (const route of ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
+      'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/']) {
+      const page = await readFile(new URL(`../dist/${route}index.html`,import.meta.url),'utf8');
+      assert.doesNotMatch(page,/<button[^>]*data-sales-cta/);
+      const links = [...page.matchAll(/<a([^>]*data-sales-cta[^>]*)>/g)];
+      assert.ok(links.length >= 3,route);
+      for (const [,attributes] of links) assert.match(attributes,/href="[^"]+"/);
+    }
+    config.SALES_OPEN = false;
+    await writeFile(testConfig,JSON.stringify(config));
+    execFileSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],{cwd:website,windowsHide:true});
+    const gatedDownload = await readFile(new URL('../dist/download/index.html',import.meta.url),'utf8');
+    assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">Download CRATOR for Windows<\/button>/);
+    assert.doesNotMatch(gatedDownload,/href="https:\/\/download.test/);
+  } finally {execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});}
+});
+
+test('staging permits highlighted owner details and blocks indexing on every response', async()=>{
+  execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});
+  const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
+  assert.match(home,/Launch preview: owner details and legal review pending/);
+  assert.match(home,/<mark class="placeholder">\{\{BUSINESS_NAME\}\}<\/mark>/);
+  assert.match(home,/<link rel="canonical" href="https:\/\/crator.eleway.in\/">/);
+  assert.match(home,/<meta name="crator-api" content="https:\/\/crator-api.eleway.in">/);
+  const headers = await readFile(new URL('../dist/_headers',import.meta.url),'utf8');
+  assert.match(headers,/^\/\*[\s\S]*\n  X-Robots-Tag: noindex, nofollow\n\/assets\/\*/);
+  assert.equal(await readFile(new URL('../dist/robots.txt',import.meta.url),'utf8'),'User-agent: *\nDisallow: /\n');
+  const before = home;
+  const invalid = spawnSync(process.execPath,['build.mjs','--staging','--production'],{cwd:website,encoding:'utf8',windowsHide:true});
+  assert.notEqual(invalid.status,0);
+  assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });

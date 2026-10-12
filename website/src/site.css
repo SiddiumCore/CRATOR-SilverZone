@@ -774,8 +774,9 @@ main { display: block; }
 .footer .brand { margin-bottom: 12px; }
 .footer h2 { margin-bottom: 12px; font-size: 0.85rem; letter-spacing: 0; color: var(--ink); font-weight: 600; }
 .footer ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-.footer ul a { color: var(--ink-2); text-decoration: none; }
-.footer ul a:hover { color: var(--ink); }
+.sales-link { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: pointer; }
+.footer ul a, .footer .sales-link { color: var(--ink-2); text-decoration: none; }
+.footer ul a:hover, .footer .sales-link:hover { color: var(--ink); }
 .footer-base { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--ink-3); }
 
 @media (max-width: 860px) {
