@@ -749,6 +749,27 @@ replacement and clean-machine verification remain pending.
 - Risks and rollback: restore the previous app; the server keeps accepting owner-made demo keys.
 - Completion evidence:
 
+## CHG-20261013-02 — Lifetime licence: activate once, then no internet
+
+- Status: Pending Mac verification
+- Source commits: `329c088` (source), `8abf009` (UI build) on `launch`, 13 October 2026 (ADR-029).
+- Windows/shared change: a paid lease with no `validUntil` never goes read-only for lack of internet or a wrong
+  clock (it still respects its own signed `expires`); no day-23 reminder; silent renewal only when online; offline
+  licence files renew and release by presenting the file; no remote Move here (`release_first` guidance instead).
+- Shared files changed: `src/licensing/{manager,client,messages}.py`, `agent/licence.py`, `web/src/api/licence.ts`,
+  `web/src/components/Licence.tsx`, Guide 14-licence, worker and tests.
+- Behavioral contract: with the Mac clock set 20 years back or 10 years forward a lifetime paid copy keeps
+  scanning; a demo with a wrong clock still becomes read-only; release on the old Mac, then activate on another.
+- Mac files likely affected: none (shared Python and web; the key stays in the Keychain path).
+- Platform guards required: none.
+- UI/docs/release impact: rebuild `web/`.
+- Mac commands and tests: `python -m pytest -q tests/test_licence_lifetime.py tests/test_licence_manager.py
+  tests/test_licence_attacks.py`; `cd web && npm ci && npm run build`; against a local TEST Worker: activate a paid
+  TEST key, go offline, change the clock both ways, scan; then release and activate on a second PC/VM image.
+- Expected results: same as Windows.
+- Risks and rollback: restore the previous app; leases already issued stay lifetime (accepted by the owner).
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

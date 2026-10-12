@@ -47,6 +47,11 @@ Read this file first when continuing the project. It contains the current design
   spare); release keys `rel-2026a`/`rel-2026b` are passphrase-protected and kept by the owner. Secrets exist only
   in Cloudflare and the owner's offline copies, never in the repository. Checked from outside: unknown API paths
   answer 404, admin paths on the API host 403, the admin host redirects strangers to the Access login.
+- **Lifetime licence** (13 October 2026, `329c088` source, `8abf009` UI build, ADR-029): a paid PC activates once and
+  never needs the internet again (36,500-day leases, no renewal, no reminder, no clock lock; signed expiry still
+  respected); no remote "Move here" (`release_first`); reset or released PCs get a signed cancellation when they
+  next connect; offline files renew and release with public-key verification (`LEASE_VERIFY_KEYS`). Committed on
+  `launch`, **not yet on the live server** (same deploy as below).
 - **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028): committed on
   `launch`, **not yet on the live server**. Deploying it needs migration 0005 first
   (`npx wrangler d1 migrations apply crator-licence --env production --remote`, run in `licensing/worker`), then
