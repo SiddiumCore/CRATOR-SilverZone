@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 12 October 2026  
+Last updated: 13 October 2026  
 Canonical version: `2.0.0` (first Windows v2-layout TEST candidate, never publish); last published release `v1.1.2`
 Source state: generic platform plus licensing, integrity and v2 launcher/updater; Nuitka TEST artifacts built, seven gates passed, whole-command speed gate failed (+11.153%). Release acceptance is blocked. See [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]] for artifact evidence. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -34,10 +34,27 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- On `launch`, `web/dist/` is rebuilt with each change (90 files; 12 October 2026, `a8d9855`: `index-gkH4mWJn.js`,
-  `index-Ceqqbd9p.css`, lazy `GuidePage-DVhIA5Ro.js`). `docs/` here still holds master's older build; it is
+- On `launch`, `web/dist/` is rebuilt with each change (90 files; 13 October 2026, `b3f6824`: `index-D2vfkRX0.js`,
+  `index-Ceqqbd9p.css`, lazy `GuidePage-BwXLySyt.js`). `docs/` here still holds master's older build; it is
   synchronised with `web/dist/` when `launch` is merged into master (on master the two are byte-identical, `docs/`
   also keeping `contact_info_extraction_plan.md`).
+- **Licence server live (12 October 2026), on the owner's domain `eleway.in`.** Worker `crator-licence` answers
+  only on `crator-api.eleway.in` (app API) and `crator-admin.eleway.in` (admin panel) as Workers Custom Domains;
+  its `workers.dev` and preview addresses are off (checked: Cloudflare error 1042). D1 `crator-licence` has
+  migrations 0001–0004; the daily cleanup runs at 02:17 UTC. The admin host sits behind Cloudflare Access (Google
+  login or one-time PIN, owner email only); the Worker also checks the Access token, and the Google Sheet export
+  uses its own export-only service token. Licence signing key `lic-2026a` is active (`lic-2026b` is the offline
+  spare); release keys `rel-2026a`/`rel-2026b` are passphrase-protected and kept by the owner. Secrets exist only
+  in Cloudflare and the owner's offline copies, never in the repository. Checked from outside: unknown API paths
+  answer 404, admin paths on the API host 403, the admin host redirects strangers to the Access login.
+- **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028): committed on
+  `launch`, **not yet on the live server**. Deploying it needs migration 0005 first
+  (`npx wrangler d1 migrations apply crator-licence --env production --remote`, run in `licensing/worker`), then
+  `npx wrangler deploy --env production`.
+- **Website not deployed yet.** It waits for the owner's page changes, the business details in
+  `website/config.json` and the first signed release (`DOWNLOAD_URL`, `DOWNLOAD_SHA256`). Then: production build,
+  a Cloudflare Pages project with `crator.eleway.in`, and Web Analytics switched on (the page policy already allows
+  its beacon).
   The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.

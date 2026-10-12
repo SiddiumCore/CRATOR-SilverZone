@@ -18,7 +18,9 @@ Plain words used here:
 - **Key**: what a customer types, `CRTR-XXXXX-XXXXX-XXXXX-XXXXX`. It is only a lookup number.
 - **Lease**: a small file the server signs, saying "this key, this PC, these rights, valid until …".
   CRATOR checks the signature with a public key built into the app, so nobody can forge one.
-- **Demo key**: a key of type *demo*, handed out by the owner to handpicked schools.
+- **Demo key**: a key of type *demo*. Since 13 October 2026 the app gets one itself when a school presses
+  **Start free demo** (one per PC; [[Knowledge/CRATOR/05_Decisions/ADR-028 - Self-serve Free Demo|ADR-028]]).
+  The owner can still make demo keys in the admin panel.
 - **Ticket**: the server's signed permission to read N sheets in one demo batch.
 - **Seal**: the server's signed receipt for a finished demo batch (which sheets were read).
 - **Read-only**: CRATOR opens, shows results and lets people review, design and evaluate sealed
@@ -34,7 +36,7 @@ Plain words used here:
 | 2 | Demo = the main software, limited until a licence is activated | **One build.** The demo is the same CRATOR with demo rights inside the signed lease. Without any key it is **read-only**. | A separate demo build is just as easy to patch; the server-side ticket and seal do the real gate-keeping. |
 | 3 | Encrypted templates in the demo; nothing may slow the program | (a) **Shipped library templates** are encrypted in release builds and decrypted in memory. (b) **Templates made without a paid licence** are encrypted and bound to that PC; after purchase they turn into normal files automatically. (c) The template copy inside each demo run record is encrypted too. Measured cost: microseconds per template. | Copying the templates folder is an export today (future.md finding 4). |
 | 4 | Detect tampering and refuse to run; instructions for the Windows warning | A **signed list of every shipped file and its hash** is checked in the background at start-up. If anything is changed, CRATOR says "This copy of CRATOR has been changed or damaged" and goes read-only. It **never deletes anything**. The website's Download page explains the browser and SmartScreen warnings step by step until a code-signing certificate is bought. | Self-destruct traps are illegal and look like malware (future.md finding 5). |
-| 5 | Razorpay in 2–3 days, later; demo first for a handpicked group | Payments are **phase 9**, done together. The demo comes first, with **demo keys** the owner issues from the admin panel. | Handpicked = keys; we know exactly who each demo is. |
+| 5 | Razorpay in 2–3 days, later; demo first for a handpicked group | Payments are **phase 9**, done together. The demo comes first, with **demo keys** the owner issues from the admin panel. **Changed 13 Oct 2026:** anyone may download CRATOR and start the demo in the app with no form or key; one demo per PC still holds ([[Knowledge/CRATOR/05_Decisions/ADR-028 - Self-serve Free Demo\|ADR-028]]). | Handpicked = keys; we know exactly who each demo is. Superseded: the per-PC limit, the VM allowance and server-counted batches protect the demo without owner approval. |
 | 6 | Free Cloudflare page, own domain? | **Yes:** a free Cloudflare Pages project can use your own domain (up to 100 per project). Cloudflare does not seem to sell `.in` names, so buy the domain elsewhere and point it to Cloudflare (free). We build the site on **Cloudflare Pages**, not Shopify (section 7). | Free, fast, commercial use allowed, and it sits next to the licence server. |
 | 7 | A highly detailed privacy policy, in the app and on the site | One policy text, shown in the app (Settings → Privacy and data, the first-run screen, the Guide) and on the website. Business details are placeholders until the owner fills them. A lawyer should review it before sale. | Required from day one (future.md finding 13). |
 | 8 | Say that data stays offline | Stated on the first-run screen, in the policy, on the website, and proven by the "**See exactly what CRATOR sends**" viewer. | Trust. |
@@ -67,7 +69,7 @@ another.
    gates (scan, evaluate, export)        telemetry, offline activation)            ▲
  CRATORRunner.exe (reads sheets)                                                    │ Apps Script
    checks lease + ticket itself         www.<domain>   Website (Pages)          Google Sheet
-                                         (product, download, demo request,
+                                         (product, download, free-demo steps,
  Updates ◀── public repo SiddiumCore/CRATOR-releases  (signed release.json)
 ```
 
@@ -234,8 +236,10 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 
 ### 3.10 What the app shows
 
-- **First-run screen:** CRATOR logo, "Enter your licence or demo key", a link "No internet on this PC?",
-  a short privacy summary ("Your sheets and results never leave this PC") and a link to the full policy.
+- **First-run screen** ("Start using CRATOR", 13 Oct 2026): school name, the Terms/Privacy agreement,
+  **Start free demo** (with the statistics notice), then "Have a licence key?" with the key field and
+  **Activate**, a link "No internet on this PC?", **Look around first**, and the privacy line ("Your
+  scanned sheets and results never leave this PC").
 - **Demo banner** (top, slim): "Demo · 8,214 scans · 6 days left · Buy CRATOR".
 - **Settings → Licence:** state, licensee, PCs used, lease and updates dates, **Move this licence to
   another PC**, **Load a licence file**, **This PC has no internet** (QR code), **Refresh now**.
@@ -258,7 +262,7 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 | `POST /demo/seal` | Ticket id + used + digest → signed seal; returns unused scans. |
 | `POST /telemetry` | Daily usage reports (allow-listed fields only). |
 | `POST /offline/activate` | Called by the website's activation page with the QR payload → signed 1-year licence file. |
-| `POST /demo-request` | The website's demo request form (stored for the admin; rate-limited). |
+| `POST /demo/start` | (13 Oct 2026, replaced `/demo-request`) The app's **Start free demo**: fingerprint + install id + app/OS + VM flag + terms → a new demo key and its lease, or the same PC's running demo again. One per PC; 10 starts per network a day; at most `DEMO_STARTS_PER_DAY` (300) new demos a day. |
 | `GET /time` | Signed server time (clock guard). |
 
 - Every answer that grants anything is **signed** (Ed25519, key in a Worker secret, with a backup
@@ -278,14 +282,16 @@ Paid licences skip tickets and seals. The runner still checks the paid lease and
 Protected by Cloudflare Access (owner's Google account). The Worker also **verifies the Access token**
 itself, so a misconfigured route cannot expose the admin API.
 
-- **Overview:** active paid PCs, active demos, scans today / 7 days / 30 days, new activations, errors.
+- **Overview:** active paid PCs, active demos, free demos started from the app (7 / 30 days, with a
+  warning at 80% of the daily limit), scans today / 7 days / 30 days, new activations, errors.
 - **Keys:** search; create one or **many** (type, customer name, school, email, phone, seats, notes,
   updates-until, valid-until, demo limits); bulk CSV download; pause, resume, revoke, reset PCs, add
   moves, extend a demo (days or scans), convert a demo to paid, replace a key; copy a ready message
   for WhatsApp or email.
 - **PCs:** per key: last seen, version, Windows version, VM, scans; deactivate.
-- **Demos:** usage, remaining, "allow another demo on this PC".
-- **Demo requests** from the website: approve (creates the key) or decline.
+- **Demos:** usage, remaining, "allow another demo on this PC" (gives exactly one more demo). Keys show
+  their origin: "Started from the app" or "Made by you".
+- ~~Demo requests from the website~~: removed 13 Oct 2026 with the request form (ADR-028).
 - **Usage:** versions in use, Windows versions, features used, errors by code.
 - **Releases:** rollout switch per version.
 - **Audit log:** every admin action, who and when.
@@ -295,6 +301,8 @@ itself, so a misconfigured route cannot expose the admin API.
 
 `keys, customers, machines, activations, demo_usage, tickets, seals, telemetry_daily,
 demo_requests, releases_policy, audit, rate_limits`. Migrations in `licensing/worker/migrations/`.
+(Planned names; the shipped schema is in the migrations. `0005_self_serve_demo.sql` adds `keys.origin`
+and drops `demo_requests`.)
 
 ---
 
@@ -379,11 +387,14 @@ English first. Pages:
 
 - **Home:** what CRATOR is, the journey (design a sheet → print → scan → review → evaluate →
   results), measured speed ("N sheets a minute on a 4-core laptop", measured on demo samples and
-  labelled with the hardware), key features, "Data stays on your PC", demo request button.
+  labelled with the hardware), key features, "Data stays on your PC", "Download the free demo" button.
 - **Features**, **How it works** (screenshots from demo data only, never real student data).
-- **Download:** the installer, SHA-256, system requirements, and the Windows-warning instructions.
-- **Request a demo:** a short form (name, school, email/phone, number of students) → the admin
-  panel's Demo requests. No automatic keys until the owner wants that.
+- **Download:** the installer, SHA-256, the three free-demo steps (`#free-demo`), system requirements,
+  and the Windows-warning instructions.
+- ~~Request a demo~~: the form was removed on 13 Oct 2026 because the owner chose a self-serve demo
+  (ADR-028). Old `/demo/` and `/request-demo` links redirect to the Download page.
+- **Visitor counts:** Cloudflare Web Analytics (no cookies); the page policy allows its beacon and the
+  privacy policy says so.
 - **Activate offline:** the page the QR code opens.
 - **Privacy policy, Terms (EULA), Refund policy, Contact (with the grievance officer), About.**
 - **Pricing:** "Contact us" until the owner sets prices (phase 9 adds checkout).
@@ -471,7 +482,9 @@ screen), per sheet one SHA-256 of bytes already in memory.
    support e-mail, phone/WhatsApp, the grievance officer (can be you), your city for courts, refund
    window. Until then the texts carry clear placeholders.
 6. **Licence terms:** confirm or change the defaults in section 1.
-7. **Handpicked demo schools:** names and e-mails/phones; you create their keys in the admin panel.
+7. ~~**Handpicked demo schools:** names and e-mails/phones; you create their keys in the admin panel.~~
+   Not needed since 13 Oct 2026: schools start the free demo themselves (ADR-028). Demo keys from the
+   admin panel remain available for special cases.
 8. **Later:** Razorpay account (together), Certum certificate, Udyam registration, a CA call about GST
    (future.md section 3), a lawyer's look at the Terms and Privacy policy.
 9. **Mac:** build and test from `mac_updates` when the Windows release is ready.

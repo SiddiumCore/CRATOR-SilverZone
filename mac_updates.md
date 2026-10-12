@@ -633,28 +633,7 @@ replacement and clean-machine verification remain pending.
 - Expected results: same as Windows.
 - Completion evidence:
 
-## Empty item template
-
-```markdown
-## CHG-YYYYMMDD-01 — Short title
-
-- Status: Pending Mac replication
-- Windows/shared change:
-- Behavioral contract:
-- Why it changed:
-- Shared files changed:
-- Windows-only files changed:
-- Mac files likely affected:
-- Exact symbols/logic to merge:
-- Platform guards required:
-- UI/docs/release impact:
-- Mac commands and tests:
-- Expected results:
-- Risks and rollback:
-- Completion evidence:
-```
-
-## CHG-20261009-01 ? Shared licence client and activation screens
+## CHG-20261009-03 — Shared licence client and activation screens
 
 - Status: Pending Mac verification
 - Source commits: uncommitted phase-2 work on `launch` (9 October 2026).
@@ -742,3 +721,51 @@ replacement and clean-machine verification remain pending.
 - Risks/rollback: restore the previous complete app; retain local state and
   policy versions. Apply Worker migration 0004 before shipping this client.
 - Completion evidence: awaiting a real Mac.
+
+## CHG-20261013-01 — Self-serve free demo: Start free demo in the app, demo request form removed
+
+- Status: Pending Mac verification
+- Source commits: `a9002e9` (source), `b3f6824` (UI build) on `launch`, 13 October 2026 (ADR-028).
+- Windows/shared change: the first-run dialog is "Start using CRATOR": school name and agreement, then
+  **Start free demo**, then "Have a licence key?" with **Activate**. The agent route `POST /api/licence/demo/start`
+  calls `LicenceManager.start_demo(terms)`, which posts `/v1/demo/start` and stores the returned key and lease
+  exactly like an activated key. The server gives one demo per PC and the PC's running demo again after a
+  reinstall. The website's demo form and `/v1/demo-request` are gone.
+- Shared files changed: `src/licensing/{manager,client,messages}.py`, `agent/licence.py`, `web/src/api/licence.ts`,
+  `web/src/components/Licence.tsx`, Guide 14-licence, `legal/*.md` and `web/src/legal/*.md`, worker, website.
+- Behavioral contract: the demo starts only with a school name and the agreement; a key typo shows on the key
+  field and a demo refusal under the demo button; `demo_busy`, `demo_used_on_pc`, the network limit
+  ("Too many demos were started from this network today…"), not connected and offline each give their own
+  message; renew, tickets and seals work unchanged with an app-started key.
+- Mac files likely affected: none. Shared Python and web only; the key is protected by the existing Keychain path.
+- Platform guards required: none.
+- UI/docs/release impact: rebuild `web/`. The Mac fingerprint must reach the same PC record after a reinstall
+  (resume), which the existing hashed-part matching already provides.
+- Mac commands and tests: `python -m pytest -q tests/test_licence_manager.py tests/test_licence_attacks.py
+  tests/test_privacy_acceptance.py tests/test_licensing_contract.py` (230 with the primitives file on Windows);
+  `cd web && npm ci && npm run build`; against a local TEST Worker: start a demo, quit, delete the local licence
+  state, start again and get the same demo back; a second PC/VM image gets its own demo (VM: 1,000 scans).
+- Expected results: same as Windows.
+- Risks and rollback: restore the previous app; the server keeps accepting owner-made demo keys.
+- Completion evidence:
+
+## Empty item template
+
+```markdown
+## CHG-YYYYMMDD-01 — Short title
+
+- Status: Pending Mac replication
+- Windows/shared change:
+- Behavioral contract:
+- Why it changed:
+- Shared files changed:
+- Windows-only files changed:
+- Mac files likely affected:
+- Exact symbols/logic to merge:
+- Platform guards required:
+- UI/docs/release impact:
+- Mac commands and tests:
+- Expected results:
+- Risks and rollback:
+- Completion evidence:
+```

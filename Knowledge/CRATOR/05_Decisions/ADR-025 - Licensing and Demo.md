@@ -10,7 +10,10 @@ tags: [crator, decision/adr, licensing, demo]
 
 - Status: accepted
 - Date: 2026-10-09
-- Platforms: shared; real Mac verification in [[mac_updates]] CHG-20261009-01/02.
+- Platforms: shared; real Mac verification in [[mac_updates]] CHG-20261009-03 and -02 (the licence client was
+  numbered -01 until 13 October 2026, the same id as master's boxed-field change).
+- Amended by: [[Knowledge/CRATOR/05_Decisions/ADR-028 - Self-serve Free Demo|ADR-028]] (the app starts the demo itself;
+  no demo request form).
 
 ## Context
 
