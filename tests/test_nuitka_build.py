@@ -7,8 +7,37 @@ import pytest
 from tools.nuitka import release_build as build
 
 
-def test_production_refuses_unprovisioned_keys():
-    with pytest.raises(ValueError, match="real licence and release public keys"):
+def test_production_preflight_accepts_the_provisioned_keys_and_endpoints():
+    build.production_preflight()  # the repository's real production keys and https addresses
+    keys = build.constants(build.ROOT / "src/licensing/keys.py")
+    assert keys["LICENCE_PUBLIC_KEYS"] and keys["RELEASE_PUBLIC_KEYS"]
+
+
+def _staged_root(tmp_path, keys_source, config_source):
+    folder = tmp_path / "src" / "licensing"
+    folder.mkdir(parents=True)
+    (folder / "keys.py").write_text(keys_source, encoding="utf-8")
+    (folder / "config.py").write_text(config_source, encoding="utf-8")
+    return tmp_path
+
+
+REAL_KEY = "sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y="
+GOOD_CONFIG = 'API_BASE = "https://crator-api.eleway.in"\nSITE_BASE = "https://crator.eleway.in"\n'
+
+
+@pytest.mark.parametrize("keys_source,config_source,message", [
+    ("LICENCE_PUBLIC_KEYS: dict[str, str] = {}\nRELEASE_PUBLIC_KEYS: dict[str, str] = {}\n", GOOD_CONFIG,
+     "real licence and release public keys"),
+    (f'LICENCE_PUBLIC_KEYS = {{"test-2026a": "{REAL_KEY}"}}\nRELEASE_PUBLIC_KEYS = {{"rel-1": "{REAL_KEY}"}}\n', GOOD_CONFIG,
+     "TEST or invalid public key"),
+    (f'LICENCE_PUBLIC_KEYS = {{"lic-1": "{REAL_KEY}"}}\nRELEASE_PUBLIC_KEYS = {{"rel-1": "{REAL_KEY}"}}\n',
+     'API_BASE = "http://127.0.0.1:18791"\nSITE_BASE = "https://crator.eleway.in"\n', "real HTTPS API_BASE and SITE_BASE"),
+    (f'LICENCE_PUBLIC_KEYS = {{"lic-1": "{REAL_KEY}"}}\nRELEASE_PUBLIC_KEYS = {{"rel-1": "{REAL_KEY}"}}\n',
+     'API_BASE = "https://api.example.invalid"\nSITE_BASE = "https://crator.eleway.in"\n', "placeholder service address"),
+])
+def test_production_refuses_unprovisioned_or_test_settings(tmp_path, monkeypatch, keys_source, config_source, message):
+    monkeypatch.setattr(build, "ROOT", _staged_root(tmp_path, keys_source, config_source))
+    with pytest.raises(ValueError, match=message):
         build.production_preflight()
 
 

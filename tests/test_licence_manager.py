@@ -247,8 +247,10 @@ def test_frozen_ignores_all_development_switches(monkeypatch):
     for name, value in (("CRATOR_LICENSING", "enforce"), ("CRATOR_LICENCE_API", "http://evil.test"), ("CRATOR_SITE", "http://evil.test"), ("CRATOR_LICENCE_TEST_KEYS", "1"), ("CRATOR_FAKE_FINGERPRINT", json.dumps({"fp": FP_A}))):
         monkeypatch.setenv(name, value)
     assert not build_info.licensing_enforced()
-    assert config.api_base() is None and config.site_base() is None
-    assert not keys.public_keys()
+    # A packaged build uses only its built-in production addresses and keys, never the planted switches.
+    assert config.api_base() == config.API_BASE and "evil" not in config.api_base()
+    assert config.site_base() == config.SITE_BASE and "evil" not in config.site_base()
+    assert keys.public_keys() == keys.LICENCE_PUBLIC_KEYS and not any(kid.startswith("test-") for kid in keys.public_keys())
     monkeypatch.setattr(fingerprint.sys, "platform", "linux")
     assert fingerprint.fingerprint()["fp"] != FP_A
 

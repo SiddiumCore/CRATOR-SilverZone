@@ -37,10 +37,18 @@ EXPORT_CLIENT_IDS = "replace-before-deploy"
 
 [env.production]
 name = "crator-licence"
+# Served only on the owner's two hostnames (Workers Custom Domains create their DNS records and certificates);
+# no workers.dev or preview address, so nothing reaches the Worker except through these.
+workers_dev = false
+preview_urls = false
+routes = [
+  { pattern = "crator-api.eleway.in", custom_domain = true },
+  { pattern = "crator-admin.eleway.in", custom_domain = true },
+]
 
 [env.production.vars]
 ENVIRONMENT = "production"
-ACTIVE_KID = "replace-before-deploy"
+ACTIVE_KID = "lic-2026a"
 LEASE_DAYS = "30"
 OFFLINE_DAYS = "365"
 DEMO_SCANS = "10000"
@@ -48,17 +56,17 @@ DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"
 DEMO_MAX_TICKET = "100000"
 DEFAULT_MOVES = "2"
-ADMIN_HOST = "admin.example.invalid"
-SITE_ORIGIN = "https://www.example.invalid"
-ACCESS_TEAM_DOMAIN = "example.cloudflareaccess.com"
-ACCESS_AUD = "replace-before-deploy"
-ADMIN_EMAILS = "owner@example.invalid"
-EXPORT_CLIENT_IDS = "replace-before-deploy"
+ADMIN_HOST = "crator-admin.eleway.in"
+SITE_ORIGIN = "https://crator.eleway.in"
+ACCESS_TEAM_DOMAIN = "crimson-rice-d9d2.cloudflareaccess.com"
+ACCESS_AUD = "500aa69b55108efba8705886d313abaaea03e76428763b56348f700a4d18141c"
+ADMIN_EMAILS = "siddharthkandwal.work@gmail.com"
+EXPORT_CLIENT_IDS = "68ff9531c3155e279ebe1c67440c303d.access"
 
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "crator-licence"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "b84130eb-d7e0-4470-adcb-6915c7e8e202"
 migrations_dir = "migrations"
 
 [env.test.vars]

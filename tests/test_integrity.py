@@ -389,6 +389,7 @@ def test_tamper_wording_with_and_without_site(monkeypatch, site):
 
     monkeypatch.delenv("CRATOR_SITE", raising=False)
     monkeypatch.setattr(config, "SITE_BASE", site)
+    monkeypatch.setattr(config, "is_packaged", lambda: True)  # the tamper message names the website in a packaged build
     text = message("tampered")
     assert text.startswith("This copy of CRATOR has been changed or damaged.")
     assert ("from https://TEST.invalid" in text) is bool(site)
