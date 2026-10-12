@@ -20,15 +20,14 @@ details appear. Template names are generic (JEE pattern, Olympiad, Quick test, S
 
 | Video | What it shows | Size (MP4 / WebM) |
 | --- | --- | --- |
-| `workflow` (2400 x 1500, 56.0 s) and `workflow-m` (1200 x 750) | Choose the "Final Exam 2026" template, read the 300 distinct synthetic sheets of `make_batch.py` (296 clean, 4 double marks flagged), correct Sheet_007 Q12 to B and mark it verified, then grade the same batch (299 students, one blank set noted). Recorded at the app's own speed; the drawn cursor and click rings are an overlay. | 4,311,154 / 3,548,691; phone 1,750,260 / 1,605,333 |
-| `designer-roll`, `-sets`, `-codes`, `-bubbles`, `-handwriting` (2400 x 1612) and `-m` (1200 x 806) | One designer session building a test sheet on the blank preset: roll number grid, a set choice (A to D), barcode and QR code, a 60-question block dragged clear of the header and set to 3 blocks, ICR boxes headed MOBILE NUMBER. Ends with "No issues". The first second of the roll clip shows the empty sheet's "1 warning" (nothing to read yet), as the app does. | 289,833 to 1,164,444; phone 128,882 to 498,262 |
-| `autodetect` (2400 x 1612) and `autodetect-m` | The template drawer on the hero sheet's full page: one click on Auto-detect finds the barcode (decoded 40817236), the 8 roll boxes, the roll grid, the set and four 10-question blocks. | 787,522 / 739,731; phone 319,161 / 351,045 |
+| `workflow` (2400 x 1500, 108.23 s) and `workflow-m` (1200 x 750) | Claude's supplied recording: choose Final Exam 2026, read 5,000 distinct synthetic scans (4,996 clean, 4 flagged), check Sheet_007 Q12, then grade the batch (4,999 graded, one blank set noted). Actual app timing; cursor and click rings are overlays. | 5,281,985 / 5,242,462; phone 2,170,485 / 2,442,842 |
+| `designer-roll`, `-sets`, `-codes`, `-bubbles`, `-handwriting` and phone copies | Re-recorded 13 October in the real app designer: aligned header band, equal-height roll/set/code panels, and three evenly spaced answer columns. EXAM CODE boxes are in the code panel. Captured actual document has no lint issues. | Dimensions/durations are in videos.json; all MP4/WebM encodes use tv/yuv420p and BT.709. |
 
-Posters are frames of the same recordings (WebP, 1600 px): the workflow's first moment, the designer clips' finished
-step, the drawer before detection.
+Posters are frames of the same recordings (WebP, 1600 px): the workflow's selected template at 8 seconds, the designer clips' finished
+step, no auto-detect poster remains.
 
-The How it works screens come from a second, cursor-free replay of exactly the workflow above
-(`record_videos.py stills`), so the screens and the video tell the same story.
+The How it works screens come from the earlier 300-scan, cursor-free replay (`record_videos.py stills`).
+They show the same sequence of app actions; they do not claim the new video's batch count or timing.
 
 | Published screen | Real state and source | Crop (viewport px) / WebP variants |
 | --- | --- | --- |
@@ -39,9 +38,9 @@ The How it works screens come from a second, cursor-free replay of exactly the w
 | `results` | Evaluate, Results tab of the graded batch; `results.png` | full frame; 480 x 300: 9,238 bytes; 960 x 600: 27,616 bytes; 1440 x 900: 48,870 bytes |
 | `review-crop` | The enlarged Q12 bubbles and the answer buttons; `review.png` | (700, 110, 1430, 510); 480 x 263: 11,416 bytes; 800 x 438: 22,728 bytes; 1200 x 658: 38,948 bytes |
 | `reports` | The results summary and export buttons; `results.png` | (255, 115, 1420, 800); 480 x 282: 8,584 bytes; 800 x 470: 19,332 bytes; 1200 x 706: 33,404 bytes; 1600 x 941: 48,512 bytes |
-| `designer` | Designer, built-in quick test (50 questions); `designer.png` | (490, 105, 1420, 865); 480 x 392: 19,394 bytes; 800 x 654: 46,666 bytes; 1200 x 981: 83,678 bytes; 1600 x 1308: 121,272 bytes |
+| `designer` | Native print render of the exact Science - Class 10 document built in the app designer; record_videos.py designer | Whole paper; 480, 800, 1200 and 1600 px variants, no upscaling. |
 | `rules` | Evaluate, marking tab; `rules.png` | (250, 120, 1080, 370); 480 x 145: 3,386 bytes; 800 x 241: 7,014 bytes; 1200 x 361: 11,794 bytes; 1600 x 482: 16,082 bytes |
-| `codes` | Designer, synthetic showcase with roll, barcode and QR fields; `codes.png` | (520, 210, 1100, 580); 480 x 306: 21,758 bytes; 800 x 510: 45,696 bytes |
+| `codes` | Identity row from that same redesigned sheet | 480, 800, 1200 and 1600 px variants. |
 
 Screens are 1440 x 900 at device scale 2; WebP quality 76, method 6; variants never upscale. Raw captures stay in
 the git-ignored `.review/product/`.
@@ -73,3 +72,23 @@ Every family above was checked at its largest size: only CRATOR's own name and l
 olympiad template is shown only under its generic name "Olympiad, 50 questions". Videos were checked on frame grids (the workflow at one frame a
 second and at every chapter start, each clip at several frames, every clip's last frame in full); no real
 organisation, personal path, filled name or contact detail appears.
+
+13 October round-1 review: workflow retained at its existing timing and re-encoded from the shipped full-range MP4;
+all designer clips and posters were captured again. Every shipped MP4/WebM was checked with ffprobe for
+limited-range yuv420p and BT.709 matrix, primaries and transfer. Headless Edge checks exercise every encode in
+both themes and sizes. The social preview was refreshed from the new dark hero. Raw recording frames and
+the actual designer document are in .test-runtime/frames; no real student data was used.
+
+Round 2: Claude's 108.23-second, 5,000-scan workflow replaces the old 300-scan clip. Kept frames
+were inspected at template selection, Start, review and grading (chapters 0 / 12.5 / 73.5 / 90.5 seconds).
+Its refreshed poster uses the selected Final Exam template at 8 seconds. Both video players have
+an immediate poster and a separate image overlay until a decoded frame is presented, with manual controls
+in either motion mode. No new recording or video re-encode was run in round 2.
+
+The mathematics sheet now uses a 186 mm answer/header grid and a compact instructions box. All three
+hero variants and all three reading close-ups were regenerated from the same filled master. The real
+32-student run was refreshed at four workers, with checked sheets and reports, and Auto-detect was rerun
+against the isolated app so its rectangles follow the new geometry. The hero student stays 37/40,
+roll 24115307, set B, barcode 40817236, Q23 flagged. The single handwriting crop is shared by every
+viewport and contains all eight digits; phone/desktop tile screenshots verify it. The social preview
+uses the new measured headline and finished ranks. Evidence: `.review/round2/`.

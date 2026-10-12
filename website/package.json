@@ -2,6 +2,6 @@
   "name": "crator-website",
   "private": true,
   "type": "module",
-  "scripts": {"build": "node build.mjs", "test": "node --test test/*.test.mjs"},
+  "scripts": {"build": "node build.mjs", "test": "node --test --test-concurrency=1 test/*.test.mjs"},
   "dependencies": {"marked": "18.0.14"}
 }

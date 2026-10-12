@@ -1,7 +1,7 @@
 # CRATOR static website
 
 Requires **Node 20 or newer** (tested with Node 24.11.0). The only build dependency is **marked 18.0.14**,
-exactly pinned in `package-lock.json`. No framework, animation library, third-party requests, cookies or browser storage.
+exactly pinned in `package-lock.json`. No framework or animation library. Images, fonts and video are self-hosted. The only saved browser preference is the light/dark theme, guarded against unavailable storage.
 Every page uses `src/motion.mjs` for the menu and progressive motion; only offline activation uses `src/forms.mjs`.
 The mobile header has a stable first-paint layout. An external `src/no-script.css` restores its full navigation
 when JavaScript is disabled.
@@ -18,7 +18,7 @@ node --test website/test/*.test.mjs
 The build renders legal pages from `../legal/`, shares the paper/ink layout, fingerprints assets and writes 13 pages,
 including Open-source licences and the 404, to `website/dist/`. It also writes headers, redirects, speed notes,
 separate licence downloads and `page-weights.json`. Owner placeholders stay visibly highlighted.
-`config.json` holds the 14 required values: `API_BASE` and the 13 business/release fields in `legal/PLACEHOLDERS.md`.
+`config.json` holds 14 required placeholder values, plus filled `PRICE_INR` and `PRICE_USD`: `API_BASE` and the 13 business/release fields in `legal/PLACEHOLDERS.md`.
 The API address is an origin without `/v1` or a trailing slash. Forms POST only on user action.
 
 Fill the real values, then:
@@ -41,11 +41,11 @@ Open `http://localhost:18788/`. Stop it with Ctrl+C. Use a free 18xxx port; neve
 
 `assets/` holds the responsive WebP screens, the hero sheet and its close-ups, `video/` (MP4 + WebM, full and phone
 sizes, posters, `videos.json`), `class/` (checked sheets and report card pages), the logo, favicon, social image and
-self-hosted Geist. `IMAGE_AUDIT.md` records the source and checks of every one; `LEGAL_CLAIMS.md` (W01 to W17) the
+self-hosted Geist. `IMAGE_AUDIT.md` records the source and checks of every one; `LEGAL_CLAIMS.md` (W01 to W21) the
 evidence for every marketing claim. Raw captures, frames and review screenshots stay in the git-ignored `.review/` and
 `.test-runtime/`. The build publishes only what the manifest, `videos.json` and `src/class.json` name.
 
-Everything on Home comes from the real app and engine with synthetic data. Re-make it in this order, every app step
+Product screens and the 32-student analysis come from the real app with synthetic data. The hero's 5,000 results are deterministic illustrations; its counter uses speed.json. Re-make it in this order, every app step
 against the guide dev agent and Vite on test ports 18831 / 18832 (never 5757), headless:
 
 | Step | Script (Python) | Makes |
@@ -56,7 +56,7 @@ against the guide dev agent and Vite on test ports 18831 / 18832 (never 5757), h
 | 4 | `make_batch.py` (CRATOR Python) | 300 distinct synthetic scans for the video, their answer key and true marks |
 | 5 | `measure_accuracy.py` (CRATOR Python) | `accuracy.json`: what CRATOR reads on those 300 scans against the truth |
 | 6 | `make_autodetect.py` (CRATOR Python, agent running) | `src/autodetect.json`: the drawer's Auto-detect result on the hero page |
-| 7 | `record_videos.py workflow designer autodetect stills` (Playwright Python, `CRATOR_PYTHON` set) | the videos, `videos.json` and the How it works screens; `--encode <name>` re-encodes from saved frames |
+| 7 | `record_videos.py workflow designer stills` (Playwright Python, `CRATOR_PYTHON` set) | the videos, `videos.json` and the How it works screens; `--encode <name>` re-encodes from saved frames |
 | 8 | `prepare_assets.py` (CRATOR Python) | the WebP screens for Features and How it works, logo and favicon |
 | 9 | `make_social.py` (Playwright Python, preview running) | `assets/social.webp` from the built hero |
 
@@ -118,3 +118,32 @@ npx wrangler pages deploy website/dist
 ```
 
 **Deployment was not run in phase 7a.** Configure the Worker SITE_ORIGIN to the site's exact production origin. All hosted paths are static directories, with a real `404.html`; this is not an SPA rewrite. Hashed assets have one-year immutable caching; Pages supplies its normal HTML caching behaviour. No cache header is duplicated across wildcard matches. `_redirects` only adds the friendly `/request-demo` alias.
+
+## Owner review, 13 October 2026
+
+Run `npm run build`, `npm test`, `node check-links.mjs`, then (with preview.py serving port 18788)
+`C:/Users/Siddh/.conda/envs/omr/python.exe website/check_owner_review.py` from the repository root.
+The Edge run covers every page at desktop/phone sizes and both saved themes, all video sources, the real-time
+5,000 counter, field selection, analysis cues, reduced motion and denied storage. Keep build-mutating Node tests
+separate from the browser run; npm test is sequential because the production-config test replaces dist.
+
+Videos use limited-range YUV420 and BT.709 colour/primaries/transfer, with a decoder-error MP4 fallback.
+`record_videos.py designer --capture-only` captures UI clips without encoding; `--encode <names>` encodes saved frames,
+with two threads and below-normal priority. The retired auto-detect scene is no longer recorded or shipped.
+The designer also refreshes its paper and code images. `prepare_assets.py` must preserve those regenerated families.
+
+`RECORD_5000.ps1` stays gated by `-OwnerApproved`; its process-handle ExitCode fix is preserved.
+Claude supplied the completed 5,000-scan workflow and 13 October benchmark for round 2; this review
+does not run that wrapper, any recording or an all-core benchmark. Chapters and poster were checked against
+the kept frames. `speed.json` publishes the median of three whole-command 5,000-copy runs on the verified
+100-question sheet. The headline, hourly figure and example hero timing derive from that file.
+
+`recording_timeline.py` saves every new CDP timestamp in `timeline.json` (with an incremental
+`timestamps.jsonl` during capture). `--encode` rebuilds ffmpeg input from the saved timeline, validates
+cadence for steady recordings, and never opens a browser. Old kept frames can recover a relative timeline
+from `list.txt`; that provenance is recorded explicitly. At most three isolated gaps over 50 ms and up
+to 300 ms are allowed, with p95 ≤40 ms and capture ≥29.5 fps. Adjacent long gaps fail.
+
+Round-2 `check_owner_review.py` additionally checks the keyboard-accessible PC dialog from both links,
+actual competition ranks/scores, both tile images, posters with delayed media in both motion modes,
+and manual play/pause under reduced motion. Final screenshots and results are under `.review/round2/owner/`.

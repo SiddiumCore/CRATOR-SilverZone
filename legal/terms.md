@@ -1,10 +1,18 @@
 ---
 title: Terms of use and software licence
-version: 2026-10-2
-acceptance: 2026-10-2
-effective: 2026-10-09
+version: 2026-10-3
+acceptance: 2026-10-3
+effective: 2026-10-13
 review: lawyer-pending
 ---
+
+## In short
+
+- One licence covers one PC for life. There is no subscription.
+- Activate once. Your paid version then works offline forever.
+- 1 year of updates is included. Renew updates only if you want new versions later.
+- You can move to another PC twice a year by releasing the old PC online. Contact support if it has died.
+- Ask for a refund within 48 hours of purchase. Your PC must be online so we can remove the licence.
 
 ## 1. Parties and acceptance
 
@@ -12,19 +20,19 @@ This agreement is between {{BUSINESS_NAME}}, owned by {{OWNER_NAME}} at {{POSTAL
 
 ## 2. Words used here
 
-“PC” means a physical computer or one virtual machine, a software-based computer running inside another computer. “Key” means your CRATOR activation key. “Signed permission” is the small licence record the app verifies. “Updates-until” is the date shown in your licence that decides eligibility for paid releases. “Read-only” prevents new batch reading while retaining access to local results, review, design and permitted evaluation.
+“PC” means the computer on which you activate CRATOR. “Key” means your CRATOR activation key. “Signed permission” is the small licence record the app verifies. “Updates-until” is the date shown in your licence that decides eligibility for paid releases. “Read-only” prevents new batch reading while retaining access to local results, review, design and permitted evaluation.
 
 ## 3. Licence per PC
 
-We grant a non-exclusive licence to run CRATOR for your institution's internal work on the number of PCs stated in your order and signed permission, normally **one PC**. Each virtual machine counts as one PC. This is permission to use software, not a transfer of its copyright. The order specifies whether the licence is for a term or has no fixed end. An updates expiry is separate from a licence expiry.
+We grant a non-exclusive lifetime licence to run CRATOR on **one PC** for your institution's internal work. This is permission to use software, not a transfer of its copyright. There is no subscription or licence renewal. Expiry of update coverage does not end your right to keep using the version your licence covers.
 
 ## 4. Activation, renewal and moving
 
-Activation sends the key, locally hashed PC parts, random installation ID, app/OS version and whether it is a virtual machine as explained in the [Privacy policy](/privacy/). A paid online licence normally refreshes silently while connected, with up to 30 days of permission between successful renewals. Startup does not wait for the network. A temporary failed renewal does not invalidate permission that is still valid. A running batch finishes.
+Activate your paid licence once. Activation sends the key, locally hashed PC parts, random installation ID and app/OS details as explained in the [Privacy policy](/privacy/). **After activation, your paid version works offline forever. No periodic connection or licence renewal is required.** If the PC happens to be online, CRATOR may silently refresh the licence record using the same details as activation; going offline or a failed refresh does not end your paid permission.
 
-Reinstalling Windows or CRATOR on the **same PC never uses a move**. CRATOR recognises the same PC. For planned changes, you can deactivate the old PC and activate the replacement. The default allowance is **two self-service moves in a rolling year**, unless your licence states otherwise. A self-service deactivation for a planned change uses that allowance.
+Reinstalling Windows or CRATOR on the **same PC never uses a move**. CRATOR recognises the same PC. To change PCs, choose **Move this licence to another PC** on the old PC while connected to the internet, then activate the new PC. The allowance is **two self-service moves in a rolling year**. Release requires a brief internet connection; activation on the replacement PC requires internet once.
 
-If a PC breaks down or is replaced because of a fault, support moves the licence **free of charge within two working days of the school's request**. We need only a simple confirmation, such as the school name and the key's last five characters. This does not use a self-service move. Contact us at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Moving does not copy your results or templates; back them up yourself.
+If the old PC has died, contact {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Support moves a fault-related licence **free of charge within two working days of the school's request**, after a simple confirmation such as the school name and key's last five characters. This does not use a self-service move. Moving does not copy your results or templates; back them up yourself.
 
 ## 5. The demo
 
@@ -32,15 +40,15 @@ Download and install CRATOR, type your school or institution name, agree to the 
 
 **Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. Statistics contain no student data and use only a random installation ID, not a licence key or hardware identifier. If your school does not want these statistics, [contact us](/contact/) to ask for a short trial without the demo.
 
-The demo ends at **10,000 scans or seven days from activation, whichever comes first**. A demo on a virtual machine has **1,000 scans** and the same seven days. Normally one demo is allowed per PC unless we approve another. A demo is for assessing suitability, not a guaranteed production service.
+The demo ends at **10,000 scans or seven days from activation, whichever comes first**. Demo allowances can be lower on some computers. Normally one demo is allowed per PC unless we approve another. A demo is for assessing suitability, not a guaranteed production service.
 
 Internet is needed for activation and the beginning of each demo batch, when scans are reserved. CRATOR reports the scans actually used after **every demo batch, including stopped or failed batches**. If disconnected, it queues the report. **Unused scans are returned automatically when CRATOR next connects.** If a server outage or a CRATOR bug costs your school demo scans, support restores them on request at {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Review, design and evaluation of demo batches with an accepted completion receipt can work offline. Demo evaluation does not accept invented response files.
 
-The demo adds a small **CRATOR DEMO** mark to checked-sheet images and evaluation PDF pages, and to Excel headers/footers and document properties. It does not mark blank designer sheets, CSV, Access files, zone crops or data cells. Demo templates are protected and bound to that PC; protected template export is unavailable. On paid activation, those local templates are converted to normal files with a backup.
+The demo adds a small **CRATOR DEMO** mark to checked-sheet images and evaluation PDF pages, and to Excel headers/footers and document properties. It does not mark blank designer sheets, CSV, Access files, zone crops or data cells. Demo templates are protected and bound to that PC; saving templates to share requires a paid licence. On paid activation, those local templates are converted to normal files with a backup.
 
 ## 6. PCs without internet
 
-Paid keys with offline rights can obtain a signed **CRATOR.licence** through our activation page on another device. Copy it by USB and load it in the intended CRATOR PC. It normally lasts **one year (365 days)**, capped by any earlier licence end, and needs a new file to continue after expiry. That PC needs no network renewal during the file's validity. Demos do not have this option. An offline file cannot be immediately refreshed or revoked on a disconnected PC; contact us about a move or cancellation.
+A PC without a direct internet connection can obtain its paid signed **CRATOR.licence** through our activation page on another connected device. Copy it by USB and load it in the intended PC. This activates the lifetime licence on that PC; no annual replacement file or network renewal is needed. Demos do not have this option. To move or refund a paid licence, the original PC must go online so it can be released or removed; contact support if the original PC has died.
 
 ## 7. Restrictions and lawful exceptions
 
@@ -71,15 +79,19 @@ Offline handwriting runs locally. Google's AI reader is optional; choose it only
 
 ## 12. Licensing data and statistics
 
-The [Privacy policy](/privacy/) lists activation data, demo scan counts and combined image hashes and every daily statistics group. Paid users may switch statistics off; required licence checks remain. Demo statistics are compulsory, as explained before activation. They contain no student data and use only a random installation ID, not a licence key or hardware identifier. The server can link that ID to your licence; it is not anonymous. You can [ask for a short trial without the demo](/contact/) instead. Neither reporting nor licensing uploads student records. You may inspect the queued report in the planned launch app's Privacy and data settings. A lawyer must review the compulsory demo-statistics condition before launch.
+The [Privacy policy](/privacy/) lists activation data, demo scan counts and combined image hashes and every daily statistics group. Paid users may switch statistics off; activation, release and optional online refresh details remain as described in the Privacy policy; no paid periodic renewal is required. Demo statistics are compulsory, as explained before activation. They contain no student data and use only a random installation ID, not a licence key or hardware identifier. The server can link that ID to your licence; it is not anonymous. You can [ask for a short trial without the demo](/contact/) instead. Neither reporting nor licensing uploads student records. You may inspect the queued report in the planned launch app's Privacy and data settings. A lawyer must review the compulsory demo-statistics condition before launch.
 
 ## 13. Price, delivery, cancellation and refunds
 
-Prices and taxes are those agreed before you pay; no price is set by this draft. This site offers downloads and contact details and has no checkout. When sales begin, delivery means your school **actually receives the key** by email, WhatsApp or another agreed channel. Activation is a later step. The **{{REFUND_DAYS}}-calendar-day refund window starts on that receipt date**. A bounced or undelivered key does not start it. See the [Refund and cancellation policy](/refund/) for delivery failure and your statutory rights. There is no physical shipping. No automatic recurring charge exists unless separately and expressly agreed.
+The price is **₹{{PRICE_INR}} one time, including GST**, or **${{PRICE_USD}} for buyers outside India**. One licence covers one PC for life, with every feature and one year of updates. This website has no checkout; contact us to buy. There is no subscription or automatic recurring charge.
+
+Delivery means your school **actually receives the key** by email, WhatsApp or another agreed channel. A payment acknowledgement without the key is not delivery. If it does not arrive, contact us to resend it. There is no physical shipping.
+
+Request a refund **within 48 hours of purchase**, with the licensed PC connected to the internet so its licence can be removed. Delivery failures, defective or materially misdescribed products and statutory remedies are addressed separately in the [Refund and cancellation policy](/refund/); the 48-hour window does not limit rights provided by law.
 
 ## 14. Updates and support
 
-The default paid licence includes one year of update entitlement; your order and displayed **updates-until** date control. Releases marked **free** do not need paid update coverage. A release marked **paid** requires an updates-until date on or after its release date. Demo users are eligible for releases while their demo rights remain valid. Expired update coverage does not end an otherwise valid licence to your covered version.
+The paid licence includes **one year of updates**. After that, updates renewal is optional; you may keep using your covered version forever. The displayed **updates-until** date determines which paid releases you may use. Releases marked **free** do not need paid update coverage. A release marked **paid** requires an updates-until date on or after its release date. Demo users are eligible for releases while their demo rights remain valid. Expired update coverage does not end an otherwise valid licence to your covered version.
 
 **CRATOR never downloads or installs a paid version your licence does not cover by itself.** It first explains what the update needs. Versions your licence covers stay available to download. Only if someone installs an uncovered paid version manually does that version stop reading new sheets. It tells you how to return to a covered version. **Your licence itself stays valid.**
 
@@ -105,9 +117,9 @@ Each party remains responsible for its own unlawful acts. If your unauthorised u
 
 You may stop using CRATOR at any time. **Immediate suspension is allowed only for a key used on more PCs than it allows, fraud or payment reversal, or attacks on CRATOR's servers.** We tell the school the reason and review the case **within two working days of suspension**. If we were wrong, we restore the key **at once**, including after a mistaken PC or clock diagnosis. For any other material breach, we give notice and **15 days to remedy it before suspension or termination**.
 
-Licence expiry, a paused/revoked key, an incorrect clock, PC mismatch or damaged program files can prevent new reading. A mistaken PC or clock block gets the same two-working-day review and immediate restoration. CRATOR does not delete or lock your student files because a licence check fails. Valid local results remain on your PC. Demo evaluation still requires its valid completed-batch receipt.
+Demo expiry, a paused/revoked key, an incorrect clock, PC mismatch or damaged program files can prevent new reading. A mistaken PC or clock block gets the same two-working-day review and immediate restoration. CRATOR does not delete or lock your student files because a licence check fails. Valid local results remain on your PC. Demo evaluation still requires its valid completed-batch receipt.
 
-After termination, stop using rights that have ended. Refunds, obligations already owed and necessary dispute/privacy clauses survive to the extent appropriate. A refund cancels the paid key; disconnected offline permission can persist until expiry, but the contractual right to use it ends with cancellation.
+After termination, stop using rights that have ended. Refunds, obligations already owed and necessary dispute/privacy clauses survive to the extent appropriate. A refund cancels the paid key and requires the licensed PC to be online so its local licence can be removed. The contractual right to use the cancelled licence ends with cancellation.
 
 ## 19. Lawful use, changes and exceptional events
 

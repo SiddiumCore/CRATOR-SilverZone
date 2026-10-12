@@ -15,13 +15,16 @@ const production = args.includes('--production');
 const configFlag = args.indexOf('--config');
 const configPath = configFlag < 0 ? path.join(root, 'config.json') : path.resolve(args[configFlag + 1]);
 const config = JSON.parse(await readFile(configPath, 'utf8'));
-const expected = ['BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
-  'GRIEVANCE_OFFICER_NAME','GRIEVANCE_EMAIL','COURT_CITY','REFUND_DAYS','WEBSITE_DOMAIN',
+const expected = ['BUSINESS_NAME','PARENT_BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
+  'GRIEVANCE_OFFICER_NAME','GRIEVANCE_EMAIL','COURT_CITY','WEBSITE_DOMAIN',
   'SUPPORT_HOURS','DOWNLOAD_URL','DOWNLOAD_SHA256'];
-const values = {...config.placeholders, API_BASE: config.API_BASE};
+const values = {...config.placeholders, API_BASE: config.API_BASE, PRICE_INR: config.PRICE_INR, PRICE_USD: config.PRICE_USD};
 const unfilled = expected.concat('API_BASE').filter(key =>
   typeof values[key] !== 'string' || !values[key].trim() || /\{\{/.test(values[key]));
 if (!config.SITE_NAME || /\{\{/.test(config.SITE_NAME)) unfilled.push('SITE_NAME');
+for (const key of ['PRICE_INR', 'PRICE_USD']) {
+  if (typeof values[key] !== 'string' || !/^[0-9][0-9,]*$/.test(values[key])) throw new Error(`${key} must be a filled price.`);
+}
 if (production && unfilled.length) throw new Error(`Production build blocked: fill ${unfilled.join(', ')} in ${configPath}`);
 const escape = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ph = name => !values[name] || /\{\{/.test(values[name])
@@ -45,7 +48,6 @@ if (production) {
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error(`${key} must be an HTTPS URL.`);
   }
   if (!/^[a-f0-9]{64}$/i.test(values.DOWNLOAD_SHA256)) throw new Error('DOWNLOAD_SHA256 must have 64 hexadecimal characters.');
-  if (!/^[1-9]\d*$/.test(values.REFUND_DAYS)) throw new Error('REFUND_DAYS must be a positive integer.');
   for (const key of ['SUPPORT_EMAIL', 'GRIEVANCE_EMAIL']) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(values[key])) throw new Error(`${key} must be an email address.`);
   }
@@ -82,7 +84,10 @@ const css = (await readFile(path.join(root, 'src/site.css'), 'utf8'))
   .replaceAll('GEIST_MONO_URL', assets['geist-mono-latin.woff2']);
 await asset('site.css', Buffer.from(css));
 await asset('no-script.css', await readFile(path.join(root, 'src/no-script.css')));
-await asset('motion.mjs', await readFile(path.join(root, 'src/motion.mjs')));
+await asset('theme.js', await readFile(path.join(root, 'src/theme.js')));
+await asset('hero-data.mjs', await readFile(path.join(root, 'src/hero-data.mjs')));
+await asset('motion.mjs', Buffer.from((await readFile(path.join(root, 'src/motion.mjs'), 'utf8'))
+  .replace('./hero-data.mjs', assets['hero-data.mjs'])));
 await asset('forms.mjs', await readFile(path.join(root, 'src/forms.mjs')));
 function shot(name, alt, eager = false, kind = 'card') {
   const variants = manifest[name].variants;
@@ -110,151 +115,57 @@ const href = route => route ? `/${route}/` : '/';
 function layout(route, title, body, script = false,
   description = 'Check thousands of OMR sheets in minutes on your own PC. Print on plain paper, scan, and CRATOR ' +
     'reads bubbles, barcodes and handwritten numbers.') {
-  if (route) body = `<div class="wrap">${body}</div>`;
+  if (route) body = `<div class="wrap${route === 'open-source' ? ' open-source-notices' : ''}">${body}</div>`;
   return pageLayout({route, title, body, forms: script, description, config, values,
     unfilled, production, assets, ph, escape});
 }
 // Page headings carry no kicker label: the heading speaks for itself.
 const head = (_label, title, lead = '') => `<div class="page-head">
 <h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div>`;
-const demoStatistics = `<p>Daily usage statistics are <strong>compulsory for the demo</strong>.
-  The activation screen will state this before activation. They contain no student data and use only a random installation ID.
-  If your school does not want them, <a href="/contact/">ask us for a short trial without the demo</a>.</p>`;
-const localNote = `<div class="notice">
-<h2>Your data stays on your PC</h2>
-<p>Normal sheet processing keeps scans, names, answers, marks, results and templates on your PC without uploading their contents
-  to CRATOR's servers. Licence checks send hashed PC details; planned daily usage statistics contain counts and technical
-  information. Paid users will be able to switch statistics off.</p>${demoStatistics}<p>Optional AI sends selected handwriting
-  images, field names and reading instructions directly to Google under your own key. Check the saved reader choice before
-  starting. <a href="/privacy/">See every connection in the privacy policy.</a>
-</p>
-</div>`;
 const bodies = {};
 // The published, measured figures (SPEED.md): the hero counter and the speed band both use these.
 const measured = JSON.parse(await readFile(path.join(root, 'speed.json'), 'utf8'));
-const rates = {minute: measured.published, hour: measured.published * 60, fourWorkers: measured.fourWorkers.published};
-bodies[''] = homePage({shot, assets, rates});
+const rates = {minute: measured.published, hour: measured.published * 60};
+bodies[''] = homePage({shot, assets, rates, measured, prices: values});
 bodies.features = featuresPage({shot});
 bodies['how-it-works'] = howPage({shot});
 const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${ph('DOWNLOAD_URL')}</p>` : `<p>
 <a class="button" href="${escape(values.DOWNLOAD_URL)}">Download CRATOR for Windows</a>
 </p>`;
-bodies.download = `${head('Windows release','Download CRATOR','Install on the PC that will read the sheets.')}
-<div class="prose"><div id="free-demo">${downloadLink}<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span>
-</p>
-<p>Compare the downloaded file’s SHA-256 with the value above before opening it.</p>
+bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use for your sheets.')}
+<div class="prose"><div id="free-demo">${downloadLink}
 <h2>Start your free demo</h2>
-<ol>
-<li>Download and install CRATOR.</li>
-<li>Open it, type your school name, agree to the Terms and Privacy policy and press <strong>Start free demo</strong>.</li>
-<li>10,000 scans or 7 days, whichever comes first (1,000 scans on a virtual machine).</li>
-</ol>
+<ol><li>Download and install CRATOR.</li>
+<li>Open it. Enter your school name, agree to the Terms and Privacy policy, and press <strong>Start free demo</strong>.</li>
+<li>10,000 scans or 7 days, whichever comes first.</li></ol>
 <p>No form and no key. One free demo per PC. Needs internet at the start and for each batch.</p>
-</div>
+<p>Outputs carry a small CRATOR DEMO mark. Saving templates to share needs a licence.</p></div>
+<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span></p>
+<p>Check that your downloaded file's SHA-256 matches before opening it.</p>
 <h2>System requirements</h2>
-<table>
-<thead>
-<tr>
-<th>Item</th>
-<th>Requirement / current scope</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Platform</td>
-<td>Windows PC, x64 release. Windows is the first planned release; Mac testing is pending.</td>
-</tr>
-<tr>
-<td>Memory and disk</td>
-<td>Minimum memory and free-disk requirements have not yet been verified. Keep space for your scans, results and backups; test the
-  demo on the intended PC before buying.</td>
-</tr>
-<tr>
-<td>Input</td>
-<td>Clear scanned sheet images and a matching template. Test print scale and alignment on a small batch.</td>
-</tr>
-<tr>
-<td>Internet</td>
-<td>Demo: activation and every batch. Paid: activation and renewal within 30 days, or a one-year offline file. Google AI and
-  update downloads also need internet.</td>
-</tr>
-</tbody>
-</table>
-<h2>Updates your licence covers</h2>
-<p>CRATOR never downloads or installs an uncovered paid version by itself; it first explains what the update needs. Covered
-  versions stay available to download. Only a manually installed uncovered version stops reading new sheets and tells you how to
-  return to a covered version. Your licence stays valid.</p>
-<h2>Browser download warning</h2>
-<p>A new unsigned program may be “not commonly downloaded”. Only continue for the CRATOR file you requested from the official
-  download link. Dialog wording varies with browser and Windows version. These are simplified illustrations.</p>
-</div>
+<ul><li>A 64-bit Windows PC. Windows first. A Mac version is on the way.</li>
+<li>Clear JPG, PNG, TIFF, BMP or WebP scans. Keep the four corner marks visible.</li>
+<li>Space for your scans, results and backups. Try the demo on your PC before buying.</li></ul>
+<p>The demo needs internet at the start and for every batch. After purchase, activate once. CRATOR then works offline forever.</p>
+<p>Google AI and update downloads use the internet only when you choose them.</p>
+<h2>Updates</h2><p>Your purchase includes 1 year of updates. Renew updates later if you want. Your version keeps working forever.</p>
+<h2>Windows download warnings</h2><p>A new app may show a warning. Check that you used our installer link above. These pictures show the steps; Windows may use different words.</p></div>
 <ol class="windows-steps">
-<li class="card">
-<div class="dialog" aria-label="Illustration: browser download warning">
-<p class="dialog-label">Downloads</p>
-<p>CRATOR installer is not commonly downloaded.</p>
-<span class="dialog-choice">⋯</span>
-</div>
-<p>Open the browser’s Downloads panel and choose the file’s <strong>three-dot menu</strong>.</p>
-</li>
-<li class="card">
-<div class="dialog" aria-label="Illustration: browser file menu">
-<p class="dialog-label">CRATOR installer</p>
-<span class="dialog-choice">Keep</span>
-<span class="dialog-choice">Delete</span>
-</div>
-<p>Select <strong>Keep</strong>. Some browsers ask you to expand <strong>Show more</strong>.</p>
-</li>
-<li class="card">
-<div class="dialog" aria-label="Illustration: keep confirmation">
-<p class="dialog-label">Keep this file?</p>
-<p>Only keep it if you trust its source.</p>
-<span class="dialog-choice">Keep anyway</span>
-</div>
-<p>If a confirmation appears, check the source and choose <strong>Keep anyway</strong>.</p>
-</li>
-</ol>
-<h2 class="prose-heading">Windows SmartScreen</h2>
-<ol class="windows-steps">
-<li class="card">
-<div class="dialog blue" aria-label="Illustration: SmartScreen warning">
-<p class="dialog-label">Windows protected your PC</p>
-<p>Microsoft Defender SmartScreen prevented an unrecognised app from starting.</p>
-<span class="dialog-more">More info</span>
-</div>
-<p>On this warning, choose <strong>More info</strong>.</p>
-</li>
-<li class="card">
-<div class="dialog blue" aria-label="Illustration: expanded SmartScreen">
-<p class="dialog-label">Windows protected your PC</p>
-<p>App: CRATOR installer<br>Publisher: Unknown publisher</p>
-<span class="dialog-choice">Run anyway</span>
-</div>
-<p>Check the filename matches your download, then choose <strong>Run anyway</strong>.</p>
-</li>
-<li class="card">
-<div class="dialog" aria-label="Illustration: installer">
-<p class="dialog-label">CRATOR setup</p>
-<p>Choose where to install CRATOR.</p>
-<span class="dialog-choice">Install</span>
-</div>
-<p>Follow the installer, open CRATOR and press <strong>Start free demo</strong>, or enter your licence key.</p>
-</li>
-</ol>
-<section class="section">
-<div class="notice">
-<h2>Smart App Control is different</h2>
-<p>Until CRATOR is code-signed, Windows 11 <strong>Smart App Control</strong> may block it with no “Run anyway” option. The fix is
-  on our side: signing and testing the program and its components. Keep your security settings on and contact us for a signed
-  release. Signing makes Smart App Control and SmartScreen far more likely to let CRATOR run, but does not guarantee it. Smart App
-  Control can still block signed apps, and SmartScreen reputation warnings may remain.</p>
-</div>
-</section>`;
+<li class="card"><div class="dialog" aria-label="Illustration: browser download warning"><p class="dialog-label">Downloads</p>
+<p>CRATOR installer is not commonly downloaded.</p><span class="dialog-choice">⋯</span></div>
+<p>Open Downloads. Choose the file's <strong>three dots</strong>, then <strong>Keep</strong> and <strong>Keep anyway</strong>.</p></li>
+<li class="card"><h2 class="prose-heading">Windows SmartScreen</h2><div class="dialog" aria-label="Illustration: Windows SmartScreen">
+<p class="dialog-label">Windows protected your PC</p><span class="dialog-choice">More info</span><span class="dialog-choice">Run anyway</span></div>
+<p>Check the app is CRATOR. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
+<li class="card"><div class="dialog" aria-label="Illustration: installer"><p class="dialog-label">CRATOR setup</p>
+<p>Choose where to install CRATOR.</p><span class="dialog-choice">Install</span></div><p>Finish setup. Open CRATOR and press <strong>Start free demo</strong>, or enter your paid key.</p></li>
+</ol><section class="section"><div class="notice"><h2>If Windows blocks the app</h2>
+<p>Windows 11 Smart App Control may block a new app without a Run anyway button. Keep your security settings on. <a href="/contact/">Contact us for help.</a></p></div></section>`;
 bodies.activate = `${head('For a PC without internet', 'Activate offline',
   'Open this page from the QR code shown on the PC you want to activate.')}
 <div class="form-shell">
 <p>We send your paid key, hashed PC identifiers, installation ID, app version and activation request code to the licensing
-  service. It prepares a signed file for the original PC, normally valid for one year. No student data is sent. <a
+  service. It prepares a signed file for the original PC, valid for the lifetime of this licence on that PC. No student data is sent. <a
   href="/privacy/">Read the privacy policy.</a>
 </p>
 <form id="activation-form" autocomplete="off" hidden>
@@ -277,54 +188,51 @@ bodies.activate = `${head('For a PC without internet', 'Activate offline',
 <li>Copy the file to a pen drive and transfer it to the original PC.</li>
 <li>Open <strong>CRATOR → Settings → Licence → Load a licence file</strong>.</li>
 <li>Select the file. CRATOR checks its signature and whether it belongs to this PC.</li>
-<li>Keep the expiry date and arrange a new file before it ends.</li>
+<li>Activate once. Your paid version then keeps working without internet or licence renewal.</li>
 </ol>
 </div>
 <noscript>
 <p>Offline activation needs JavaScript. Contact <a href="/contact/">support</a> for help.</p>
 </noscript>
 </div>`;
-bodies.about = `${head('Made for the school office', 'About CRATOR',
-  'CRATOR helps staff turn paper answer sheets into reviewed results.')}<div class="prose">
-<p>Design a sheet or use an existing layout, scan it, review doubtful readings and evaluate with your answer key. Reading and
-  results live on your PC. Optional Google AI is a separate handwriting choice.</p>
-<h2>The supplier</h2>
-<p>Business / trade name: ${ph('BUSINESS_NAME')}<br>Owner: ${ph('OWNER_NAME')}<br>Postal address:
-  ${ph('POSTAL_ADDRESS')}<br>Website: ${ph('WEBSITE_DOMAIN')}</p>
+bodies.about = `${head('', 'Made for your school office.', 'From paper sheets to results you can share.')}<div class="prose">
+<p>Make a sheet or use one you already have. Scan it, check any flags, and add your answer key.</p>
+<p>CRATOR reads and grades on your PC. Google AI is there if you want it, with your own key.</p>
+<h2>Who we are</h2><p>${ph('BUSINESS_NAME')}, a venture of ${ph('PARENT_BUSINESS_NAME')}<br>Owner: ${ph('OWNER_NAME')}</p>
+<p>Address: ${ph('POSTAL_ADDRESS')}<br>Website: ${ph('WEBSITE_DOMAIN')}</p>
 <p>Support: ${ph('SUPPORT_EMAIL')}<br>Phone / WhatsApp: ${ph('PHONE_WHATSAPP')}</p>
-<p>
-<a href="/contact/">Support and grievance contacts</a> · <a href="/download/#free-demo">Download the free demo</a>
-</p>
-</div>`;
-bodies.pricing = `${head('A licence for your institution', 'Contact us for prices',
-  'Tell us how many PCs you use and what kinds of sheets you read.')}
-<div class="prose">
-<div class="card">
-<h2>Ask for a quote</h2>
-<p>Email: ${ph('SUPPORT_EMAIL')}<br>Phone / WhatsApp: ${ph('PHONE_WHATSAPP')}<br>Hours: ${ph('SUPPORT_HOURS')}</p>
-<a class="button" href="/contact/">Contact details</a>
-</div>
-<h2>Try before you buy</h2>
-<p>Download CRATOR and start the 10,000-scan / seven-day free demo in the app. A paid licence normally covers one PC; offline licence files and multiple-PC orders
-  can be discussed in your quote. The order states the licence term and update coverage.</p>
-<p>
-<a href="/download/#free-demo">Download the free demo</a> · <a href="/terms/">Licence terms</a> · <a href="/refund/">Refund policy</a>
-</p>
-</div>`;
-bodies['404'] = `${head('A missing page', 'That page has moved or is missing.',
-  'Your sheets and results are still on your PC. Let’s get you back to the website.')}
+<a href="/contact/">Talk to us</a></div>`;
+bodies.pricing = `${head('', 'One price. Yours for life.')}
+<div class="price-card card"><p class="price">₹${ph('PRICE_INR')}</p><p>one time, including GST</p><p class="international">$${ph('PRICE_USD')} outside India</p>
+<ul class="checklist"><li>One licence for one PC, for life</li><li>Every feature</li>
+<li>Works offline after a one-time activation</li><li>1 year of updates included, renew later if you want</li>
+<li>Move it to a new PC twice a year</li><li>48-hour refund</li><li>No subscription, ever</li></ul>
+<div class="actions"><a class="button" href="/contact/">Talk to us to buy</a><a class="button secondary" href="/download/#free-demo">Try the free demo first</a></div>
+<p class="fine">Google AI is optional and billed by Google to your own key.</p></div>
+<div class="prose"><p>After the first year, keep using your version forever. Renew updates if you want new versions.</p>
+<p>To move, release the licence on your old PC while it is online. Then activate your new PC. If the old PC has died, contact us.</p>
+<p>Ask for a refund within 48 hours of purchase. Keep the PC online so we can remove the licence.</p>
+<p><a href="/terms/">Terms</a> · <a href="/refund/">Refund policy</a></p></div>`;
+bodies['404'] = `${head('A missing page', "We can't find that page.",
+  'Head home or talk to us. We will help you find it.')}
 <div class="actions">
 <a class="button" href="/">Go to Home</a>
 <a class="button secondary" href="/contact/">Contact us</a>
 </div>`;
 function legalContent(html) {
+  // Keep the plain-language summary above the long section index on legal pages.
+  const first = html.match(/^(\s*<h2>In short<\/h2>[\s\S]*?<\/ul>)\s*/);
+  const summary = first ? `<div class="legal-summary">${first[1]}</div>` : '';
+  if (first) html = html.slice(first[0].length);
   const entries = [];
-  const content = html.replace(/<h([23])>(.*?)<\/h\1>/g, (_, level, text) => {
+  const content = html.replace(/<table>[\s\S]*?<\/table>/g,
+    table => `<div class="legal-table" role="region" aria-label="Policy details" tabindex="0">${table}</div>`)
+    .replace(/<h([23])>(.*?)<\/h\1>/g, (_, level, text) => {
     const id = `section-${entries.length + 1}`;
     entries.push({id, text});
     return `<h${level} id="${id}">${text}</h${level}>`;
   });
-  return `<nav class="contents" aria-label="On this page">
+  return `${summary}<nav class="contents" aria-label="On this page">
 <strong>On this page</strong>
 <ol>
     ${entries.map(({id, text}) => `<li>
@@ -456,7 +364,8 @@ for (const [route] of routes) {
     const variants = match[1].split(',').map(value => value.trim().split(' ')[0]);
     responsive.set(variants.at(-1), variants[0]);
   }
-  const resources = new Set([assets['site.css'], assets['no-script.css'], assets['motion.mjs'], assets['geist-latin.woff2'],
+  const resources = new Set([assets['site.css'], assets['no-script.css'], assets['motion.mjs'], assets['theme.js'],
+    assets['hero-data.mjs'], assets['geist-latin.woff2'],
     assets['logo.webp'], assets['favicon.ico']]);
   for (const match of html.matchAll(/(?:src|data-timeline|data-poster)="(\/assets\/[^" ]+)"/g)) {
     if (!media.has(match[1])) resources.add(match[1]);

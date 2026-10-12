@@ -13,6 +13,7 @@ CRATOR development Python; default: this interpreter).
 Frames come from Chrome's screencast at 2x and are encoded with ffmpeg (H.264 MP4 and VP9 WebM) at 30 fps.
 A drawn cursor follows the real mouse, which moves on eased paths and clicks real buttons.
 """
+import ctypes
 import base64
 import json
 import math
@@ -23,8 +24,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from recording_timeline import audit_timeline, validate_cadence, load_timeline, write_concat
 
 sys.stdout.reconfigure(encoding="utf-8")
+if os.name == "nt":
+    ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / "website/.test-runtime/visual-demo"
 os.environ.update(CRATOR_GUIDE_WORK=str(WORK), CRATOR_GUIDE_AGENT_PORT="18831", CRATOR_GUIDE_VITE_PORT="18832")
@@ -34,6 +38,9 @@ from cap_designer import store as designer_store  # noqa: E402
 
 OUT = ROOT / "website/assets/video"
 SHOTS = ROOT / "website/.review/product"
+SHOTS.mkdir(parents=True, exist_ok=True)
+CAPTURE_ONLY = "--capture-only" in sys.argv
+STEADY_RECORDING = "workflow-5000" in sys.argv
 WIDTH = 2400  # the widest the site shows a video is about 1,180 CSS pixels: sharp on a 2x screen
 MOBILE_WIDTH = 1200  # phones: about 380 CSS pixels wide at up to 3x
 POSTER_WIDTH = 1600
@@ -83,6 +90,8 @@ class Recorder:
     def __init__(self, page, name):
         self.page, self.name = page, name
         self.folder = FRAMES / name
+        if self.folder.resolve().parent != FRAMES.resolve():
+            raise ValueError("Unsafe frame folder")
         shutil.rmtree(self.folder, ignore_errors=True)
         self.folder.mkdir(parents=True)
         self.frames = []
@@ -93,9 +102,23 @@ class Recorder:
         path = self.folder / f"{len(self.frames):05d}.jpg"
         path.write_bytes(base64.b64decode(params["data"]))
         self.frames.append((path, params["metadata"]["timestamp"]))
+        # Append before acknowledging: even an interrupted capture keeps every timestamp.
+        with (self.folder / 'timestamps.jsonl').open('a', encoding='utf-8') as saved:
+            saved.write(json.dumps({'file': path.name, 'timestamp': params['metadata']['timestamp']}) + '\n')
         self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
 
     def start(self):
+        if STEADY_RECORDING:
+            # A tiny recording indicator keeps Chromium painting even on static app screens.
+            # Real timestamps remain authoritative; this does not speed up the recording.
+            self.page.evaluate("""() => {
+              const dot=document.createElement('i'); dot.id='rec-cadence';
+              Object.assign(dot.style,{position:'fixed',right:'3px',bottom:'3px',width:'3px',height:'3px',
+                borderRadius:'50%',background:'#0d7480',zIndex:'2147483647',pointerEvents:'none'});
+              document.body.append(dot);
+              const tick=t=>{if(!dot.isConnected)return; dot.style.opacity=String(.35+.15*Math.sin(t/800));
+                requestAnimationFrame(tick);};requestAnimationFrame(tick);
+            }""")
         self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 94, "maxWidth": 2880,
                                                 "maxHeight": 1800, "everyNthFrame": 1})
         self.page.wait_for_timeout(400)
@@ -105,20 +128,21 @@ class Recorder:
         end = time.time()
         self.cdp.send("Page.stopScreencast")
         self.page.wait_for_timeout(300)
-        lines = []
-        for index, (path, stamp) in enumerate(self.frames):
-            following = self.frames[index + 1][1] if index + 1 < len(self.frames) else end
-            lines.append(f"file '{path.as_posix()}'\nduration {max(following - stamp, 1 / 60):.4f}")
-        # ffmpeg's concat ends the video one "previous frame duration" after the last entry: end on two short
-        # repeats of the last frame, so the hold above is counted once.
-        last = self.frames[-1][0].as_posix()
-        lines += [f"file '{last}'\nduration 0.0333", f"file '{last}'"]
-        (self.folder / "list.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        timeline = {'version': 1, 'source': 'cdp-screencast-timestamps', 'steady': STEADY_RECORDING,
+                    'endTimestamp': end, 'frames': [{'file': path.name, 'timestamp': stamp} for path, stamp in self.frames]}
+        (self.folder / 'timeline.json').write_text(json.dumps(timeline, indent=2) + '\n', encoding='utf-8')
+        audit = audit_timeline(timeline)
+        (self.folder / "timing.json").write_text(json.dumps(audit, indent=2), encoding="utf-8")
+        if STEADY_RECORDING:
+            self.page.evaluate("document.getElementById('rec-cadence')?.remove()")
+            validate_cadence(audit)
+        write_concat(self.folder, timeline)
         # A designer clip's poster is its finished step; the others start from their first moments.
         poster = self.frames[-1] if self.name.startswith("designer") else self.frames[min(len(self.frames) - 1, 2)]
         (self.folder / "poster.txt").write_text(poster[0].name, encoding="utf-8")
-        encode(self.name)
-        encode(self.name, MOBILE_WIDTH, "-m")
+        if not CAPTURE_ONLY:
+            encode(self.name)
+            encode(self.name, MOBILE_WIDTH, "-m")
 
 
 def encode(name, width=WIDTH, suffix=""):
@@ -127,13 +151,23 @@ def encode(name, width=WIDTH, suffix=""):
     suffix "-m": the phone version (MOBILE_WIDTH, no poster of its own), saved as <name>-m.mp4 / .webm.
     """
     folder = FRAMES / name
+    timeline = load_timeline(folder)
+    audit = audit_timeline(timeline)
+    if timeline.get('steady'):
+        validate_cadence(audit)
+    write_concat(folder, timeline)
+    audit_file = 'replay-timing.json' if timeline.get('source') == 'legacy-concat-durations' else 'timing.json'
+    (folder / audit_file).write_text(json.dumps(audit, indent=2) + '\n', encoding='utf-8')
     out = name + suffix
-    scale = f"fps=30,scale={width}:-2:flags=lanczos,format=yuv420p"
-    base = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(folder / "list.txt")]
+    scale = (f"fps=30,scale={width}:-2:flags=lanczos:in_range=pc:out_range=tv,format=yuv420p,"
+             "setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709")
+    base = ["ffmpeg", "-y", "-loglevel", "error", "-threads", "2", "-f", "concat", "-safe", "0", "-i", str(folder / "list.txt"), "-filter_threads", "2"]
+    base += ["-pix_fmt", "yuv420p", "-color_range", "tv", "-colorspace", "bt709",
+             "-color_primaries", "bt709", "-color_trc", "bt709", "-threads", "2"]
     run = dict(check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    subprocess.run(base + ["-vf", scale, "-c:v", "libx264", "-preset", "slow", "-crf", "23", "-profile:v", "high",
+    subprocess.run(base + ["-vf", scale, "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-profile:v", "high",
                            "-movflags", "+faststart", "-an", str(OUT / f"{out}.mp4")], **run)
-    subprocess.run(base + ["-vf", scale, "-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0", "-row-mt", "1",
+    subprocess.run(base + ["-vf", scale, "-c:v", "libvpx-vp9", "-crf", "36", "-b:v", "0", "-row-mt", "1", "-cpu-used", "4",
                            "-an", str(OUT / f"{out}.webm")], **run)
     named = folder / "poster.txt"
     poster = folder / named.read_text(encoding="utf-8").strip() if named.exists() else sorted(folder.glob("*.jpg"))[2]
@@ -171,6 +205,7 @@ class Mouse:
         self.x, self.y = x, y
 
     def at(self, locator, ms=750, dx=0.5, dy=0.5):
+        locator.scroll_into_view_if_needed()
         box = locator.bounding_box()
         self.to(box["x"] + box["width"] * dx, box["y"] + box["height"] * dy, ms)
         return box
@@ -190,21 +225,27 @@ def prepare(page, cursor=True):
     page.add_init_script(f"({OVERLAY})({json.dumps(maps)}, {json.dumps(cursor)})")
 
 
-def workflow(stills=False):
+def workflow(stills=False, count=300, maximum=False):
     """Choose a template, read 300 distinct sheets, fix a flagged one, then grade the same batch.
 
     stills: no video and no drawn cursor; save the How it works screens at the same moments instead.
     """
     quiet = dict(check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    if not BATCH.is_dir():
-        subprocess.run([CRATOR_PYTHON, str(MAKE_BATCH)], **quiet)
-    output = WORK / "Final Exam 2026 - Hall B"
+    batch = WORK / f"scans-{count}"
+    if not batch.is_dir() or len(list(batch.glob('Sheet_*.jpg'))) != count:
+        subprocess.run([CRATOR_PYTHON, str(MAKE_BATCH), '--count', str(count)], **quiet)
+    output = WORK / ("Final Exam 2026 - 5000 synthetic" if maximum else "Final Exam 2026 - Hall B")
+    if output.resolve().parent != WORK.resolve():
+        raise ValueError("Unsafe workflow output path")
     shutil.rmtree(output, ignore_errors=True)
     store = {"crator-prefs-v2": prefs(templateId="class-test-50-questions", inputDir=None, outputDir=str(output),
-                                      workersMode="custom", workers=4, handwriting="off")}
+                                      workersMode="maximum" if maximum else "custom",
+                                      workers=None if maximum else 4, handwriting="off")}
     with session(scale=2, storage=store) as page:
+        page.context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(
+            ("http://127.0.0.1:18831", "http://127.0.0.1:18832")) else route.abort())
         page.route("**/api/pick/folder**", lambda route: route.fulfill(
-            content_type="application/json", body=json.dumps({"path": str(BATCH)})))
+            content_type="application/json", body=json.dumps({"path": str(batch)})))
         goto(page, "#/process", 1500)
         prepare(page, cursor=not stills)
         mouse = Mouse(page)
@@ -244,7 +285,7 @@ def workflow(stills=False):
         snap("folder")
         mouse.click(page.get_by_role("button", name="Start processing"), 800)
         page.wait_for_function("() => /Finished/.test(document.querySelector('.sticky-col')?.innerText || '')",
-                               timeout=90000)
+                               timeout=300000 if maximum else 90000)
         mouse.at(page.locator(".sticky-col section.panel").first, 900, 0.5, 0.3)
         page.wait_for_timeout(2000)
         snap("reading")
@@ -260,7 +301,7 @@ def workflow(stills=False):
         snap("review-done")
         mouse.click(page.get_by_role("button", name="Mark verified (V)"), 800, 1100)
         # The answer key a teacher would type or import on the Evaluate page.
-        subprocess.run([CRATOR_PYTHON, str(MAKE_BATCH), "--key", str(output)], **quiet)
+        subprocess.run([CRATOR_PYTHON, str(MAKE_BATCH), "--count", str(count), "--key", str(output)], **quiet)
         mouse.click(page.locator(".topbar-actions").get_by_role("button", name="Grade", exact=True), 900, 1800)
         mouse.click(page.locator(".topbar-actions").get_by_role("button", name="Grade", exact=True), 900)
         page.get_by_text("Score distribution").first.wait_for(timeout=60000)
@@ -278,117 +319,150 @@ def workflow(stills=False):
 
 
 def designer():
-    """One session builds a test sheet in the designer; each step is its own short clip."""
-    storage = designer_store(**{"crator-prefs-v2": prefs(sidebarCollapsed=True)})
+    """Build the aligned exam sheet in the real designer, using its editable controls."""
+    sys.path.insert(0, str(ROOT))
+    from website.designer_sheet import design
+    target = design()
+    by_id = {el['id']: el for el in target['elements']}
+    foundation = dict(target, elements=[el for el in target['elements'] if el['type'] in ('box', 'text')])
+    storage = designer_store(**{"crator-prefs-v2": prefs(sidebarCollapsed=True),
+                               "crator-designer-guides": "false"})
     with session(scale=2, width=1280, height=860, storage=storage) as page:
+        page.context.route("**/*", lambda route: route.continue_() if route.request.url.startswith(
+            ("http://127.0.0.1:18831", "http://127.0.0.1:18832")) else route.abort())
+        page.route("**/api/design/start*", lambda route: route.fulfill(content_type="application/json",
+            body=json.dumps({"design": foundation, "name": target['name'], "description": "",
+                             "templateId": None, "sourceId": None, "builtin": False})))
+        captured = []
+        page.on('request', lambda request: captured.append(request.post_data_json['design'])
+                if '/api/design/layout' in request.url and request.method == 'POST' else None)
         goto(page, "#/templates/design?preset=blank", 1800)
         page.wait_for_selector(".dz-inspector", timeout=20000)
-        page.wait_for_timeout(1200)
         prepare(page)
         inspector = page.locator(".dz-inspector")
-        rail = lambda label: page.get_by_role("button", name=label, exact=True).first  # noqa: E731
-        # Not recorded: the sheet's title line.
-        rail("Text").click()
-        inspector.locator("textarea").first.fill("UNIT TEST  ·  SCIENCE")
-        size = inspector.get_by_label("Font size", exact=True)
-        size.fill("15")
-        size.press("Enter")
-        inspector.get_by_role("button", name="Bold").first.click()
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(600)
-        mouse = Mouse(page, 905, 470)  # empty canvas beside the sheet: no tooltip
+        mouse = Mouse(page, 900, 800)
 
-        def typed(label, text):
-            field = inspector.get_by_label(label, exact=True)
-            mouse.click(field, 700, 200)
-            page.keyboard.press("Control+A")
-            page.keyboard.type(text, delay=85)
-            page.keyboard.press("Enter")
+        def typed(label, value, where=inspector):
+            field = where.get_by_label(label, exact=True).first
+            mouse.click(field, 350, 100)
+            field.fill(str(value))
+            field.press('Enter')
+            page.wait_for_timeout(240)
 
-        def clip(name, steps):
-            rec = Recorder(page, f"designer-{name}")
+        def tab(name):
+            mouse.click(inspector.get_by_role('tab', name=name, exact=True), 350, 260)
+
+        def add(label, key):
+            mouse.click(page.get_by_role('button', name=label, exact=True).first, 650, 450)
+            el = by_id[key]
+            tab('Content')
+            if el.get('title'): typed('Heading', el['title'])
+            if el['type'] == 'choice':
+                mouse.click(inspector.get_by_role('button', name='A–D', exact=True), 350)
+                mouse.click(inspector.get_by_role('button', name='Down', exact=True), 350)
+                tab('Data')
+                inspector.get_by_label('Used as', exact=True).select_option('set')
+                typed('Column name', el['name'])
+            elif el['type'] == 'mcq':
+                typed('Questions', el['questions'])
+                typed('Blocks across', el['columns'])
+            elif el['type'] == 'icr': typed('Boxes', el['boxes'])
+            elif el['type'] in ('barcode', 'qr'):
+                mouse.click(inspector.get_by_role('button', name='Fixed text', exact=True), 350)
+                typed('Fixed text', el['source']['value'])
+            if el['type'] == 'icr':
+                tab('Data')
+                typed('Column name', el['name'])
+            tab('Layout')
+            if el['type'] in ('id', 'choice', 'mcq'):
+                for key2, label2 in [('bubble', 'Bubble diameter'), ('pitch', 'Spacing across'),
+                                     ('row', 'Spacing down'), ('blockGap', 'Gap between blocks')]:
+                    if key2 in el: typed(label2, round(el[key2], 2))
+            if el['type'] in ('barcode', 'qr'): typed('Margin', el['quiet'])
+            # The options bar positions the item precisely on the common grid.
+            for key2, label2 in [('w','Width'), ('h','Height'), ('size','Code size'), ('x','Left edge'), ('y','Top edge')]:
+                if key2 in el:
+                    field = page.locator('.dz-options-fields').get_by_label(label2, exact=True)
+                    if field.count() and field.is_enabled(): typed(label2, el[key2], page.locator('.dz-options-fields'))
+            page.keyboard.press('Escape')
+            page.wait_for_timeout(350)
+
+        for name, actions in [('roll', [('Roll number','id1')]), ('sets', [('Choice','choice1')]),
+                              ('codes', [('Barcode','barcode1'), ('QR code','qr1')]),
+                              ('bubbles', [('Multiple choice','mcq1')]), ('handwriting', [('ICR boxes','icr1')])]:
+            rec = Recorder(page, 'designer-' + name)
             rec.start()
-            page.wait_for_timeout(500)
-            steps()
-            rec.stop(1.6)
-            mouse.to(905, 470, 300)
-
-        def roll():
-            mouse.click(rail("Roll number"), 900, 1400)
-
-        def sets():
-            mouse.click(rail("Choice"), 900, 900)
-            typed("Heading", "SET")
-            mouse.click(inspector.get_by_role("button", name="A–D", exact=True), 700, 1000)
-
-        def codes():
-            mouse.click(rail("Barcode"), 900, 1100)
-            mouse.click(rail("QR code"), 800, 1200)
-
-        def bubbles():
-            mouse.click(rail("Multiple choice"), 900, 900)
-            # Drag the new block below the header row, clear of the roll number grid.
-            block = page.locator("g[data-el='mcq1']").first.bounding_box()
-            roll_box = page.locator("g[data-el='id1']").first.bounding_box()
-            grab_x, grab_y = block["x"] + block["width"] / 2, block["y"] + 6
-            mouse.to(grab_x, grab_y, 800)
-            page.wait_for_timeout(200)
-            page.mouse.down()
-            mouse.to(grab_x + 2, grab_y + (roll_box["y"] + roll_box["height"] + 12 - block["y"]), 900)
-            page.mouse.up()
-            page.wait_for_timeout(500)
-            more = inspector.get_by_label("Blocks across", exact=True).locator("xpath=following-sibling::button[1]")
-            mouse.click(more, 800, 600)
-            mouse.click(more, 300, 800)
-            typed("Questions", "60")
-            page.wait_for_timeout(900)
-
-        def handwriting():
-            mouse.click(rail("ICR boxes"), 900, 900)
-            typed("Heading", "MOBILE NUMBER")
-            page.wait_for_timeout(700)
-
-        for name, steps in (("roll", roll), ("sets", sets), ("codes", codes), ("bubbles", bubbles),
-                            ("handwriting", handwriting)):
-            clip(name, steps)
-        page.keyboard.press("Escape")
-        page.wait_for_timeout(500)
-        page.screenshot(path=str(FRAMES / "designer-final.png"))
+            for label, key in actions: add(label, key)
+            mouse.to(900, 800, 350)
+            rec.stop(1.2)
+        page.keyboard.press('Escape')
+        page.screenshot(path=str(FRAMES / 'designer-final.png'))
+        page.screenshot(path=str(SHOTS / 'designer.png'))
+        # Record the actual document submitted by the editor, for repeatable exports and review.
+        (FRAMES / 'designer-document.json').write_text(json.dumps(captured[-1], indent=2), encoding='utf-8')
+        from PIL import Image
+        from src.design.model import lint
+        from src.design.render import rasterize, render_pdf_bytes
+        document = captured[-1]
+        assert not lint(document), lint(document)
+        paper = page.locator('.dz-paper-shadow').first
+        paper.screenshot(path=str(FRAMES / 'designer-paper.png'))
+        # Native print render of the exact document built by the editor, sharp at every website size.
+        bgr = rasterize(render_pdf_bytes(document), dpi=220, grayscale=False)[0]
+        original = Image.fromarray(bgr[:, :, ::-1]).convert('RGB')
+        original.save(FRAMES / 'designer-print.png')
+        manifest_path = ROOT / 'website/assets/manifest.json'
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for name in ('designer', 'codes'):
+            image = original if name == 'designer' else original.crop((
+                round(original.width * 10 / 210), round(original.height * 18 / 297),
+                round(original.width * 200 / 210), round(original.height * 128 / 297)))
+            variants = []
+            for width in (480, 800, 1200, 1600):
+                if width > image.width: continue
+                height = round(image.height * width / image.width)
+                filename = f'{name}-{width}.webp'
+                image.resize((width,height), Image.Resampling.LANCZOS).save(ROOT / 'website/assets' / filename, 'WEBP', quality=78)
+                variants.append(dict(file=filename, width=width, height=height))
+            manifest[name] = dict(source='real app designer: native print of aligned Science - Class 10 sheet', crop=None, variants=variants)
+        manifest_path.write_text(json.dumps(manifest, indent=2)+'\n', encoding='utf-8', newline='\r\n')
 
 
-def autodetect():
-    """An existing (filled) sheet in the template drawer: one click on Auto-detect finds its fields."""
-    sheet = WORK / "Unit test - Mathematics.jpg"
-    shutil.copyfile(ROOT / "website/.test-runtime/hero-full.jpg", sheet)
-    with session(scale=2, width=1280, height=860, storage={"crator-prefs-v2": prefs(sidebarCollapsed=True)}) as page:
-        goto(page, "#/templates/draw", 1500)
-        prepare(page)
-        page.set_input_files("input[type=file]", str(sheet))
-        page.wait_for_selector("img[alt='Aligned sheet']", timeout=60000)
-        page.wait_for_timeout(800)
-        page.get_by_role("button", name="Start drawing").click()
-        page.get_by_role("button", name="Auto-detect").wait_for(timeout=20000)
-        page.wait_for_timeout(1500)
-        mouse = Mouse(page, 900, 640)
-        rec = Recorder(page, "autodetect")
-        rec.start()
-        page.wait_for_timeout(700)
-        mouse.click(page.get_by_role("button", name="Auto-detect"), 1000, 600)
-        page.wait_for_selector(".toast", timeout=60000)
-        page.wait_for_timeout(1200)
-        mouse.to(600, 690, 1200)  # blank paper: no tooltip
-        page.wait_for_timeout(2600)
-        rec.stop(1.0)
+def reencode_shipped():
+    """Repair old recordings when the original JPEG frames are unavailable. Limited threads."""
+    for path in sorted(OUT.glob('*.mp4')):
+        names = sys.argv[sys.argv.index('--reencode-shipped') + 1:]
+        if names and path.stem not in names:
+            continue
+        source = FRAMES / ('original-' + path.name)
+        source.parent.mkdir(parents=True, exist_ok=True)
+        if not source.exists(): shutil.copyfile(path, source)
+        probe = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries',
+            'stream=color_range', '-of', 'json', str(source)], check=True, capture_output=True, text=True,
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        in_range = 'tv' if json.loads(probe.stdout)['streams'][0].get('color_range') == 'tv' else 'pc'
+        common = ['ffmpeg', '-y', '-loglevel', 'error', '-threads', '2', '-i', str(source),
+                  '-filter_threads', '2', '-vf', f'scale=in_range={in_range}:out_range=tv,setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709', '-pix_fmt', 'yuv420p',
+                  '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-threads', '2', '-an']
+        for ext, codec in [('mp4', ['-c:v','libx264','-preset','medium','-crf','23','-movflags','+faststart']),
+                           ('webm', ['-c:v','libvpx-vp9','-crf','36','-b:v','0','-row-mt','1','-cpu-used','4'])]:
+            subprocess.run(common + codec + [str(path.with_suffix('.'+ext))], check=True,
+                           creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        print('Re-encoded', path.stem, flush=True)
 
 
-SCENES = {"workflow": workflow, "stills": lambda: workflow(stills=True), "designer": designer, "autodetect": autodetect}
+SCENES = {"workflow": workflow, "stills": lambda: workflow(stills=True), "designer": designer}
+SCENES['workflow-5000'] = lambda: workflow(count=5000, maximum=True)
 
 if __name__ == "__main__":
+    if "--reencode-shipped" in sys.argv:
+        reencode_shipped()
+        sys.exit()
     if sys.argv[1:2] == ["--encode"]:  # encode again from the frames of the last recording
         for name in sys.argv[2:]:
             encode(name)
             encode(name, MOBILE_WIDTH, "-m")
         sys.exit()
-    for scene in sys.argv[1:] or list(SCENES):
+    for scene in [arg for arg in sys.argv[1:] if arg != "--capture-only"] or ['workflow', 'stills', 'designer']:
         print("==", scene, flush=True)
         SCENES[scene]()

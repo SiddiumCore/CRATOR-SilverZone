@@ -1,22 +1,15 @@
 import {readFileSync} from 'node:fs';
+import {HERO_TOTAL, heroRows} from './hero-data.mjs';
 import {icon} from './icons.mjs';
 
-// Every number the hero shows comes from one synthetic sheet (make_hero_sheet.py) and its class, read and
-// graded by the real CRATOR engine (make_class.py).
+// The slow reading uses an actual synthetic sheet and CRATOR evaluation.
+// The 5,000-student list is deterministic illustrative data from hero-data.mjs.
 export const sheet = JSON.parse(readFileSync(new URL('./hero-sheet.json', import.meta.url), 'utf8'));
 export const klass = JSON.parse(readFileSync(new URL('./class.json', import.meta.url), 'utf8'));
 
 const pct = (value, of) => `${(value / of * 100).toFixed(2)}%`;
 const indian = number => number.toLocaleString('en-IN');
 const VISIBLE = 6;
-
-// The order the rest of the class is read in: fixed, so every visit shows the same run.
-function arrivalOrder(rows) {
-  const others = rows.filter(row => row.roll !== sheet.roll);
-  let seed = 7;
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  return others.map(row => [random(), row]).sort((a, b) => a[0] - b[0]).map(([, row]) => row);
-}
 
 const rowHtml = (row, rank, current) => `<li${current ? ' class="current" data-current' : ''} data-roll="${row.roll}"
   data-total="${row.total}" data-grade="${row.grade}"><span class="rank mono">${rank}</span><span class="mono">${row.roll}</span>
@@ -39,17 +32,18 @@ export function heroStage({image, rates}) {
     rx="6" data-y="${y}"/>`).join('');
   const glow = Math.round(h * 0.16);
   const firstBox = boxes[0];
-  const final = klass.rows.slice(0, VISIBLE);
-  const order = arrivalOrder(klass.rows).map(row => `${row.roll}:${row.total}:${row.grade}`).join(' ');
-  return `<div class="stage" data-hero data-height="${h}" data-rate="${rates.minute}" data-class="${klass.students}"
-  data-max="${klass.maxMarks}" data-visible="${VISIBLE}" data-order="${order}">
+  const rows = heroRows({...klass.rows.find(row => row.roll === sheet.roll)});
+  const final = rows.slice().sort((a,b) => b.total - a.total || a.seq - b.seq).slice(0, VISIBLE);
+  final.forEach((row, i) => row.rank = i && row.total === final[i-1].total ? final[i-1].rank : i+1);
+  return `<div class="stage" data-hero data-height="${h}" data-rate="${rates.minute}" data-class="${HERO_TOTAL}" data-first-roll="${sheet.roll}" data-first-total="${sheet.score}" data-first-grade="${rows[0].grade}"
+  data-max="${klass.maxMarks}" data-visible="${VISIBLE}">
   <div class="stage-bar">
     <p class="stage-title">${icon('Exam')}<span>${klass.exam}<small>${klass.group}</small></span></p>
-    <p class="stage-caption" data-caption aria-live="off">All ${klass.students} sheets read</p>
+    <p class="stage-caption" data-caption aria-live="off">First, one sheet, slowed down so you can see it</p>
     <div class="rates">
       <span class="meter-rate mono">${indian(rates.minute)}<small>sheets a minute</small></span>
       <span class="meter-rate mono">${indian(rates.hour)}<small>sheets an hour</small></span>
-      <a class="measured" href="#speed">Measured on a 20-core PC</a>
+      <span class="measured">A faster PC can go even faster. <a href="/speed-notes.txt" data-speed-open aria-haspopup="dialog" aria-controls="timed-pc">See the PC we timed it on</a></span>
     </div>
   </div>
   <div class="stage-body">
@@ -77,19 +71,18 @@ export function heroStage({image, rates}) {
           Q${check.q}. Check it</span><span class="chip-done">${icon('CheckCircle')}Q${check.q} checked: ${check.option}
           kept</span></span>
       </div>
-      <p class="pane-status" data-pane-status aria-hidden="true">${icon('CircleNotch', 'spin')}<span>Reading the other
-        ${klass.students - 1} sheets</span></p>
+      <p class="pane-status" data-pane-status aria-hidden="true">${icon('CircleNotch', 'spin')}<span>Reading 5,000 sheets</span></p>
     </div>
     <div class="results-pane">
       <div class="tally">
-        <p><strong class="mono" data-count>${klass.students}</strong> of ${klass.students} sheets read</p>
+        <p><strong class="mono" data-count>${indian(HERO_TOTAL)}</strong> of ${indian(HERO_TOTAL)} sheets read</p>
         <span class="progress" aria-hidden="true"><i data-progress></i></span>
       </div>
-      <p class="pane-title">Ranked<span>top ${VISIBLE} of ${klass.students}</span></p>
+      <p class="pane-title">Ranked<span>Top ${VISIBLE} of ${indian(HERO_TOTAL)}</span></p>
       <ol class="results-list" data-results>
         ${final.map(row => rowHtml(row, row.rank, row.roll === sheet.roll)).join('')}
       </ol>
-      <p class="pane-note">Class average <span class="mono">${klass.mean}/${klass.maxMarks}</span></p>
+      <p class="pane-note">Example run · made-up results · counter uses the measured rate</p>
     </div>
   </div>
 </div>`;

@@ -11,7 +11,7 @@ test('free-demo links lead to download instructions without a request page or fo
   assert.match(home, />Free demo<\/a>/);
   assert.match(home, /Download the free demo/);
   assert.doesNotMatch(home, /href="\/demo\/"|review requests|send approved keys/);
-  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*Installer SHA-256:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
+  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
   assert.ok(download.indexOf('Start your free demo') < download.indexOf('System requirements'));
   assert.doesNotMatch(download, /id="free-demo" class="section"/);
   assert.match(download, /<h2 class="prose-heading">Windows SmartScreen<\/h2>/);
@@ -19,7 +19,7 @@ test('free-demo links lead to download instructions without a request page or fo
   assert.ok(home.includes('No cookies. No advertising.'));
   assert.doesNotMatch(home, /No advertising cookies/);
   for (const phrase of ['Download and install CRATOR', 'Start free demo', '10,000 scans or 7 days',
-    '1,000 scans on a virtual machine', 'No form and no key', 'One free demo per PC', 'for each batch']) {
+    'No form and no key', 'One free demo per PC', 'for each batch']) {
     assert.ok(download.includes(phrase), phrase);
   }
   assert.doesNotMatch(download, /demo-form/);
@@ -33,7 +33,7 @@ test('free-demo links lead to download instructions without a request page or fo
 
 test('privacy describes app starts and permitted analytics without request data', async () => {
   const privacy = await built('privacy/index.html');
-  for (const phrase of ['School or institution name', 'PC fingerprint', 'VM flag', 'install ID',
+  for (const phrase of ['School or institution name', 'PC fingerprint', 'install ID',
     'Terms and Privacy versions', 'one-way hash', 'within two days', 'daily cleanup',
     'Our pages set no cookies and show no advertising.', 'Our fonts are served from this site.',
     'The only outside script is Cloudflare Web Analytics', 'no cookies or local storage',

@@ -9,7 +9,7 @@ const steps = [
     text: 'Select the folder your scanner saved to. CRATOR finds every sheet inside it.',
     alt: 'CRATOR Process screen with a folder of 300 scanned sheets selected'},
   {shot: 'reading', title: 'Let it read',
-    text: 'It reads bubbles and barcodes, and its AI reads handwritten numbers, on your computer. Here, 300 sheets in 7 seconds.',
+    text: 'It reads bubbles and barcodes, and its AI reads handwritten numbers, on your computer. Check the flags before you share your results.',
     alt: 'CRATOR showing a finished run: 296 sheets read clean, 4 flagged for review'},
   {shot: 'review-done', title: 'Check what it flags',
     text: 'Erased, double or unclear marks are flagged. Look at the scan, keep the right answer, done.',
@@ -31,27 +31,25 @@ export function featuresPage({shot}) {
     <div class="feature-shot">${shot(image, alt, false, wide ? 'wide' : 'half')}</div>
   </article>`;
   return `<div class="page-head">
-    <h1>Everything between the exam and the results.</h1>
-    <p class="lead">Design the sheet, read the scans, check what needs checking and share the results. One app, on
-      your own PC.</p>
+    <h1>Your whole exam, in one app.</h1>
+    <p class="lead">Make your sheet. Read the scans. Check the flags and share the results. All on your PC.</p>
   </div>
   <div class="features">
-    ${card('designer', 'Design or reuse a sheet', 'Start from a built-in template or lay out your own: answer bubbles, ' +
-      'roll numbers, barcodes, QR codes and handwriting boxes. Print it on plain paper.',
-      'The CRATOR sheet designer with a 50-question sheet', true)}
+    ${card('designer', 'Make a sheet or use yours', 'Pick a ready sheet or make your own. Add bubbles, roll numbers, ' +
+      'codes and handwriting boxes. Print on plain paper.',
+      'The CRATOR sheet designer with an organised exam sheet', true)}
     ${card('codes', 'Reads more than bubbles', 'Roll numbers in bubbles, barcodes, QR codes and handwritten numbers ' +
       'in boxes, all read on your PC.', 'Roll number, barcode and QR code fields on a CRATOR sheet')}
-    ${card('review-crop', 'Check only what it flags', 'Erased, double and unclear marks are flagged with the original ' +
-      'scan beside the answer, so a correction takes a click.', 'A flagged double mark beside its original bubbles')}
-    ${card('rules', 'Your marking scheme', 'Marks per question, negative marking, sections, sets and grades, set ' +
-      'once for the exam.', 'The CRATOR marking rules screen', true)}
+    ${card('review-crop', 'You check the flags', 'See an unclear or double mark beside the original scan. ' +
+      'Choose the right answer with a click.', 'A flagged double mark beside its original bubbles')}
+    ${card('rules', 'Your marking rules', 'Set your marks per question, negative marks, sections, sets and grades. ' +
+      'Do it once for the exam.', 'The CRATOR marking rules screen', true)}
     ${card('reports', 'Results people can use', 'Excel results, a PDF class analysis, a report card for every roll ' +
       'number and checked-sheet images.', 'A CRATOR results summary with Excel and PDF export')}
     <article class="feature text-only reveal">
-      <div class="feature-copy"><h2>Optional AI for free handwriting</h2>
-        <p>Handwritten numbers in boxes are read on your PC. For names or free text you can switch on Google AI with
-          your own key. Only the areas you select are sent, directly to Google. A billing-enabled paid key is
-          recommended for student information.</p>
+      <div class="feature-copy"><h2>Google AI if you want it</h2>
+        <p>Handwritten numbers in boxes are read on your PC. For harder handwriting, turn on Google AI with your own key.</p>
+        <p>Only the boxes you pick go to Google. <a href="/privacy/">Read the privacy policy</a> before you use it.</p>
         <a class="text-link" href="/privacy/">How your data is handled ${icon('ArrowRight')}</a></div>
     </article>
   </div>
@@ -76,8 +74,7 @@ export function howPage({shot}) {
       <li>${icon('Scan')}<strong>A scanner</strong><span>Any scanner that saves clear JPG, PNG, TIFF, BMP or WebP
         images with the corner markers visible.</span></li>
       <li>${icon('Printer')}<strong>A printer</strong><span>Sheets print on plain paper at the correct scale.</span></li>
-      <li>${icon('WifiSlash')}<strong>Internet, now and then</strong><span>For activation and licence renewal. The
-        demo needs it for each batch.</span></li>
+      <li>${icon('WifiSlash')}<strong>Activate once</strong><span>After purchase, activate once. Then use CRATOR offline forever. The demo needs internet for each batch.</span></li>
     </ul>
   </section>
   ${closing(shot, 'Try it on your next test.', 'Start with one class and a small batch. You will know within minutes.')}`;

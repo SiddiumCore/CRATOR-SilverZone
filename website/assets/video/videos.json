@@ -1,72 +1,62 @@
 {
- "autodetect": {
-  "width": 2400,
-  "height": 1612,
-  "duration": 11.57
- },
- "autodetect-m": {
-  "width": 1200,
-  "height": 806,
-  "duration": 11.57
- },
  "designer-bubbles": {
   "width": 2400,
   "height": 1612,
-  "duration": 17.43
+  "duration": 18.67
  },
  "designer-bubbles-m": {
   "width": 1200,
   "height": 806,
-  "duration": 17.43
+  "duration": 18.67
  },
  "designer-codes": {
   "width": 2400,
   "height": 1612,
-  "duration": 9.17
+  "duration": 29.07
  },
  "designer-codes-m": {
   "width": 1200,
   "height": 806,
-  "duration": 9.17
+  "duration": 29.07
  },
  "designer-handwriting": {
   "width": 2400,
   "height": 1612,
-  "duration": 9.63
+  "duration": 14.83
  },
  "designer-handwriting-m": {
   "width": 1200,
   "height": 806,
-  "duration": 9.63
+  "duration": 14.83
  },
  "designer-roll": {
   "width": 2400,
   "height": 1612,
-  "duration": 6.17
+  "duration": 15.0
  },
  "designer-roll-m": {
   "width": 1200,
   "height": 806,
-  "duration": 6.17
+  "duration": 15.0
  },
  "designer-sets": {
   "width": 2400,
   "height": 1612,
-  "duration": 10.53
+  "duration": 19.87
  },
  "designer-sets-m": {
   "width": 1200,
   "height": 806,
-  "duration": 10.53
+  "duration": 19.87
  },
  "workflow": {
   "width": 2400,
   "height": 1500,
-  "duration": 56.03
+  "duration": 108.23
  },
  "workflow-m": {
   "width": 1200,
   "height": 750,
-  "duration": 56.03
+  "duration": 108.23
  }
 }

@@ -1,3 +1,4 @@
+import {heroRows, heroCountAt} from './hero-data.mjs';
 // CRATOR website motion. Every animation explains the product or confirms an action; content never waits for it.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
@@ -6,6 +7,81 @@ const indian = (number, decimals = 0) => Number(number).toLocaleString('en-IN',
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 document.documentElement.classList.add('js');
+
+const themeToggle = document.querySelector('[data-theme-toggle]');
+const showTheme = () => {
+  const light = document.documentElement.dataset.theme === 'light';
+  themeToggle?.setAttribute('aria-pressed', String(light));
+  themeToggle?.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#fafaf9' : '#0d1012');
+};
+showTheme();
+
+const speedDialog = document.querySelector('#timed-pc');
+for (const link of document.querySelectorAll('[data-speed-open]')) {
+  link.addEventListener('click', event => {
+    event.preventDefault();
+    speedDialog.showModal();
+  });
+}
+speedDialog?.querySelector('[data-speed-close]').addEventListener('click', () => speedDialog.close());
+speedDialog?.addEventListener('keydown', event => {
+  if (event.key !== 'Tab') return;
+  const first = speedDialog.querySelector('[data-speed-close]');
+  const last = speedDialog.querySelector('a');
+  if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+});
+speedDialog?.addEventListener('click', event => {
+  if (event.target === speedDialog) {
+    const box = speedDialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) speedDialog.close();
+  }
+});
+themeToggle?.addEventListener('click', () => {
+  const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = theme;
+  try { localStorage.setItem('crator-site-theme', theme); } catch {}
+  showTheme();
+});
+
+const indexLinks = [...document.querySelectorAll('.home-index a')];
+if (indexLinks.length) {
+  const sections = indexLinks.map(link => document.querySelector(link.getAttribute('href')));
+  const highlight = () => {
+    const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header')) + 80;
+    let current = sections[0];
+    for (const section of sections) if (section.getBoundingClientRect().top <= top + 20) current = section;
+    for (const link of indexLinks) {
+      if (link.hash === `#${current.id}`) {
+        if (!link.hasAttribute('aria-current')) {
+          const row = link.parentElement;
+          const box = link.getBoundingClientRect();
+          const bounds = row.getBoundingClientRect();
+          if (box.left < bounds.left || box.right > bounds.right) {
+            row.scrollTo({left: row.scrollLeft + box.left - bounds.left - (row.clientWidth - box.width) / 2});
+          }
+        }
+        link.setAttribute('aria-current', 'location');
+      }
+      else link.removeAttribute('aria-current');
+    }
+  };
+  addEventListener('scroll', highlight, {passive: true});
+  highlight();
+}
+
+// Some decoders reject a source after selection. Retry the matching MP4 once.
+for (const video of document.querySelectorAll('video')) {
+  video.addEventListener('error', () => {
+    const sources = [...video.querySelectorAll('source')];
+    const mp4 = sources.find(source => source.type === 'video/mp4' && (!source.media || matchMedia(source.media).matches));
+    if (!mp4 || video.src === mp4.src) return;
+    video.src = mp4.src;
+    video.load();
+    video.play().catch(() => {});
+  });
+}
 
 // Header: a hairline once the page has scrolled.
 const header = document.querySelector('.site-header');
@@ -56,19 +132,6 @@ if (!reduced.matches && reveals.length) {
   }
 }
 
-// Video posters load only when a video comes near the screen (they are far below the first view).
-const posters = [...document.querySelectorAll('video[data-poster]')];
-if (posters.length) {
-  const near = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      near.unobserve(entry.target);
-      if (!entry.target.poster) entry.target.poster = entry.target.dataset.poster;
-    }
-  }, {rootMargin: '800px 0px'});
-  posters.forEach(video => near.observe(video));
-}
-
 // Run `start` while `element` is on screen and the tab is visible; `stop` otherwise.
 function whileVisible(element, start, stop, threshold = 0.3) {
   let visible = false;
@@ -97,7 +160,7 @@ function countUp(element, target, decimals = 0, duration = 1100) {
   requestAnimationFrame(run);
 }
 
-// ---------- Hero: one sheet read slowly, then the rest of its class into a ranked list ----------
+// ---------- Hero: one sheet read slowly, then 5,000 illustrated at the measured rate ----------
 const stage = document.querySelector('[data-hero]');
 if (stage) hero(stage);
 
@@ -117,12 +180,9 @@ function hero(stage) {
   const caption = stage.querySelector('[data-caption]');
   const status = stage.querySelector('[data-pane-status]');
   const list = stage.querySelector('[data-results]');
-  const first = list.querySelector('[data-current]');
-  const student = {roll: first.dataset.roll, total: Number(first.dataset.total), grade: first.dataset.grade, seq: 0};
-  const others = stage.dataset.order.split(' ').map((item, index) => {
-    const [roll, score, grade] = item.split(':');
-    return {roll, total: Number(score), grade, seq: index + 1};
-  });
+  const allRows = heroRows({roll: stage.dataset.firstRoll, total: Number(stage.dataset.firstTotal),
+    grade: stage.dataset.firstGrade, max});
+  const student = allRows[0];
   const ROW = 40;
   let token = 0;
   let running = false;
@@ -133,6 +193,7 @@ function hero(stage) {
   }
   if (reduced.matches) {
     stage.classList.add('static');
+    caption.textContent = 'Example run: 5,000 sheets at the measured speed';
     for (const element of [...marks, ...chips]) element.style.opacity = '1';
     checkChip.classList.add('done');
     return;
@@ -144,6 +205,8 @@ function hero(stage) {
   const rowFor = item => {
     if (rows.has(item.roll)) return rows.get(item.roll);
     const li = document.createElement('li');
+    li.dataset.roll = item.roll;
+    li.dataset.total = String(item.total);
     if (item.roll === student.roll) li.className = 'current';
     li.innerHTML = `<span class="rank mono"></span><span class="mono">${item.roll}</span>
       <span class="score mono">${item.total}/${max}</span><span class="grade">${item.grade}</span>`;
@@ -159,6 +222,11 @@ function hero(stage) {
       item.rank = index && item.total === ranked[index - 1].total ? ranked[index - 1].rank : index + 1;
     });
     const top = new Set(ranked.slice(0, visible).map(item => item.roll));
+    for (const [roll, li] of rows) {
+      if (top.has(roll)) continue;
+      li.remove();
+      rows.delete(roll);
+    }
     for (const item of ranked) {
       const slot = ranked.indexOf(item);
       if (!top.has(item.roll)) {
@@ -177,7 +245,8 @@ function hero(stage) {
     }
   };
   const progress = done => {
-    count.textContent = String(done);
+    count.textContent = indian(done);
+    stage.dataset.read = String(done);
     bar.style.transform = `scaleX(${done / total})`;
   };
   const say = text => {
@@ -221,7 +290,8 @@ function hero(stage) {
   async function play(mine) {
     const alive = () => mine === token;
     reset();
-    say('Reading one sheet, slowed down');
+    say('First, one sheet, slowed down so you can see it');
+    stage.dataset.phase = 'one';
     sheet.animate([{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}],
       {duration: 600, easing: EASE, fill: 'backwards'});
     await sleep(650);
@@ -252,34 +322,49 @@ function hero(stage) {
     await sleep(1500);
     if (!alive()) return;
 
-    // The rest of the class, slowed down so each result can be seen arriving.
-    say(`The rest of the class, slowed down`);
+    // The counter advances at the measured rate, with elapsed time from the animation clock.
+    say('Example run: 5,000 sheets at the measured speed');
+    stage.dataset.phase = 'speed';
+    progress(0);
+    list.replaceChildren();
+    rows.clear();
     for (const element of [...marks, ...chips]) element.animate([{opacity: 1}, {opacity: 0}], {duration: 300, fill: 'forwards'});
     sheet.classList.add('dim');
     status.classList.add('on');
-    for (const item of others) {
-      await sleep(240);
-      if (!alive()) return;
-      read.push(item);
-      progress(read.length);
-      render(read);
-    }
+    let done = 0;
+    let top = [];
+    const started = performance.now();
+    stage.dataset.speedStarted = String(started);
+    await new Promise(resolve => {
+      const tick = now => {
+        if (!alive()) return resolve();
+        const next = heroCountAt(now - started, rate * 60, total);
+        if (next !== done) {
+          for (let i = done; i < next; i++) {
+            top.push(allRows[i]);
+            top.sort((a,b) => b.total - a.total || a.seq - b.seq);
+            top = top.slice(0, visible);
+          }
+          done = next;
+          progress(done);
+          render(top);
+        }
+        if (done === total) resolve();
+        else requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    if (!alive()) return;
+    stage.dataset.speedFinished = String(performance.now());
+    stage.dataset.phase = 'done';
     status.classList.remove('on');
-    await sleep(500);
-    if (!alive()) return;
-    const seconds = total / rate;
-    say(`At full speed, all ${total} take ${seconds < 1 ? seconds.toFixed(1) : Math.round(seconds)} seconds`);
-    await sleep(3600);
-    if (!alive()) return;
-    stage.querySelector('.stage-body').animate([{opacity: 1}, {opacity: 0}, {opacity: 1}], {duration: 900});
-    await sleep(450);
-    if (alive()) play(mine);
+    running = false;
   }
 
   list.classList.add('live');
   reset();
   whileVisible(stage, () => {
-    if (running) return;
+    if (running || stage.dataset.phase === 'done') return;
     running = true;
     play(++token);
   }, () => {
@@ -289,11 +374,30 @@ function hero(stage) {
 }
 
 // ---------- Videos: play while on screen, with a pause button ----------
-// With reduced motion nothing starts by itself and the browser's own controls stay, so a visitor can still play it.
+// Keep a separate poster above the decoder until a real frame is presented.
+// Reduced motion uses the same manual controls, without starting automatically.
 function autoplay(video) {
   let paused = false;
   let onScreen = false;
-  if (!reduced.matches) video.removeAttribute('controls');
+  const screen = video.closest('.screen');
+  const poster = screen.querySelector('[data-clip-poster]');
+  const button = screen.querySelector('[data-toggle]');
+  video.controls = false;
+  button.hidden = false;
+  const label = () => {
+    const playing = !video.paused;
+    screen.classList.toggle('playing', playing);
+    button.setAttribute('aria-label', playing ? 'Pause the video' : 'Play the video');
+  };
+  video.addEventListener('play', label);
+  video.addEventListener('pause', label);
+  video.addEventListener('emptied', () => { poster.hidden = false; });
+  video.addEventListener('playing', () => {
+    const shown = () => { if (!video.paused && video.readyState >= 2) poster.hidden = true; };
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(shown);
+    else shown();
+  });
+  label();
   const play = () => {
     if (paused || reduced.matches || !onScreen) return;
     video.preload = 'auto';
@@ -306,7 +410,7 @@ function autoplay(video) {
     onScreen = false;
     video.pause();
   }, 0.35);
-  return {
+  const control = {
     get paused() { return paused; },
     set paused(value) {
       paused = value;
@@ -318,6 +422,8 @@ function autoplay(video) {
     },
     play,
   };
+  button.addEventListener('click', () => { control.paused = !video.paused; });
+  return control;
 }
 
 const player = document.querySelector('[data-player]');
@@ -325,21 +431,9 @@ if (player) workflow(player);
 
 function workflow(root) {
   const video = root.querySelector('video');
-  const button = root.querySelector('[data-toggle]');
   const chapters = [...root.querySelectorAll('[data-seek]')];
   const control = autoplay(video);
   video.loop = true;
-  button.hidden = false;
-  const label = () => {
-    const playing = !video.paused;
-    root.classList.toggle('playing', playing);
-    button.setAttribute('aria-label', playing ? 'Pause the video' : 'Play the video');
-  };
-  video.addEventListener('play', label);
-  video.addEventListener('pause', label);
-  button.addEventListener('click', () => {
-    control.paused = !video.paused;
-  });
   for (const chapter of chapters) {
     chapter.addEventListener('click', () => {
       const go = () => {
@@ -383,7 +477,12 @@ function designer(panel) {
     const tab = tabs[current];
     if (focus) tab.focus();
     panel.setAttribute('aria-labelledby', tab.id);
+    video.removeAttribute('src');
+    video.dataset.clip = tab.dataset.clipName;
     video.poster = tab.dataset.poster;
+    const poster = panel.querySelector('[data-clip-poster]');
+    poster.src = tab.dataset.poster;
+    poster.hidden = false;
     video.replaceChildren(...[['phoneWebm', 'video/webm', true], ['phoneMp4', 'video/mp4', true],
       ['webm', 'video/webm'], ['mp4', 'video/mp4']].map(([key, type, phone]) => {
       const source = document.createElement('source');
@@ -397,8 +496,8 @@ function designer(panel) {
   };
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      control.paused = false;
       select(index);
+      control.paused = false;
     });
     tab.addEventListener('keydown', event => {
       const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
@@ -423,73 +522,37 @@ if (detectRoot) detector(detectRoot);
 function detector(root) {
   const run = root.querySelector('[data-detect-run]');
   const reset = root.querySelector('[data-detect-reset]');
-  const watch = root.querySelector('[data-detect-watch]');
-  const view = root.querySelector('[data-detect-view]');
-  const scan = root.querySelector('.detect-scan');
   const found = [...root.querySelectorAll('[data-found]')];
   const items = [...root.querySelectorAll('[data-found-item]')];
-  const label = run.querySelector('span');
-  const clipBox = root.querySelector('.detect-video');
-  const video = clipBox.querySelector('video');
-  let busy = false;
+  const hint = root.querySelector('[data-detect-hint]');
   root.classList.add('ready');
-
-  const clear = () => {
-    for (const element of [...found, ...items]) element.classList.remove('on');
-    root.classList.remove('done');
-    label.textContent = 'Auto-detect this sheet';
-    run.hidden = false;
-    reset.hidden = true;
+  const select = index => {
+    found.forEach((field, i) => field.classList.toggle('on', i === index));
+    items.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+    root.classList.toggle('selected', index >= 0);
   };
+  items.forEach((button, index) => button.addEventListener('click', () => select(index)));
   run.addEventListener('click', async () => {
-    if (busy) return;
-    busy = true;
-    showSheet();
-    clear();
     run.disabled = true;
-    root.classList.add('running');
-    label.textContent = 'Detecting…';
-    if (!reduced.matches) {
-      const height = Number(scan.getAttribute('height'));
-      await scan.animate([{transform: `translateY(${-height}px)`, opacity: 1},
-        {transform: `translateY(${height * 4.6}px)`, opacity: 1}], {duration: 1100, easing: 'ease-in-out'}).finished;
-    }
-    root.classList.remove('running');
-    for (let i = 0; i < found.length; i++) {
-      found[i].classList.add('on');
-      items[i].classList.add('on');
-      if (!reduced.matches) await sleep(230);
-    }
+    run.querySelector('span').textContent = 'Finding the fields…';
+    if (!reduced.matches) await sleep(700);
+    select(-1);
+    items.forEach(button => button.disabled = false);
     root.classList.add('done');
-    run.disabled = false;
     run.hidden = true;
     reset.hidden = false;
-    busy = false;
-    reset.focus();
+    hint.hidden = false;
+    run.disabled = false;
+    run.querySelector('span').textContent = 'Find the fields';
   });
   reset.addEventListener('click', () => {
-    clear();
+    select(-1);
+    root.classList.remove('done');
+    items.forEach(button => button.disabled = true);
+    hint.hidden = true;
+    reset.hidden = true;
+    run.hidden = false;
     run.focus();
-  });
-  const showSheet = () => {
-    view.classList.remove('video');
-    clipBox.hidden = true;
-    video.pause();
-    watch.lastChild.textContent = 'Watch it happen in the app';
-  };
-  watch.addEventListener('click', () => {
-    if (view.classList.contains('video')) {
-      showSheet();
-      return;
-    }
-    view.classList.add('video');
-    clipBox.hidden = false;
-    video.removeAttribute('controls');
-    video.controls = reduced.matches;
-    video.preload = 'auto';
-    video.currentTime = 0;
-    video.play().catch(() => {});
-    watch.lastChild.textContent = 'Back to the sheet';
   });
 }
 
@@ -510,7 +573,10 @@ function analysis(dialog) {
   const select = view => {
     const tabs = [...card.querySelectorAll('[data-view]')];
     const index = tabs.findIndex(tab => tab.dataset.view === view);
-    tabs.forEach((tab, i) => tab.setAttribute('aria-selected', String(i === index)));
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+    });
     card.querySelector('.segmented-thumb').style.transform = `translateX(${index * 100}%)`;
     for (const panel of card.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== view;
   };
@@ -531,8 +597,23 @@ function analysis(dialog) {
     const template = section.querySelector(`template[data-student="${opener.dataset.open}"]`);
     card.classList.remove('shown');
     card.replaceChildren(template.content.cloneNode(true));
-    for (const tab of card.querySelectorAll('[data-view]')) tab.addEventListener('click', () => select(tab.dataset.view));
+    const tabs = [...card.querySelectorAll('[data-view]')];
+    tabs.forEach((tab, index) => {
+      tab.tabIndex = index === 0 ? 0 : -1;
+      tab.addEventListener('click', () => select(tab.dataset.view));
+      tab.addEventListener('keydown', event => {
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+          : event.key === 'ArrowRight' ? (index + 1) % tabs.length
+          : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : -1;
+        if (next < 0) return;
+        event.preventDefault();
+        select(tabs[next].dataset.view);
+        tabs[next].focus();
+      });
+    });
     card.querySelector('[data-close]').addEventListener('click', close);
+    const hint = section.querySelector('[data-analysis-hint]');
+    if (hint) hint.hidden = true;
     dialog.showModal();
     animate();
   });

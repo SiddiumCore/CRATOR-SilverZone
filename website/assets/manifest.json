@@ -105,33 +105,28 @@
     ]
   },
   "designer": {
-    "source": "headless capture: designer.png",
-    "crop": [
-      490,
-      105,
-      1420,
-      865
-    ],
+    "source": "real app designer: native print of aligned Science - Class 10 sheet",
+    "crop": null,
     "variants": [
       {
         "file": "designer-480.webp",
         "width": 480,
-        "height": 392
+        "height": 679
       },
       {
         "file": "designer-800.webp",
         "width": 800,
-        "height": 654
+        "height": 1132
       },
       {
         "file": "designer-1200.webp",
         "width": 1200,
-        "height": 981
+        "height": 1697
       },
       {
         "file": "designer-1600.webp",
         "width": 1600,
-        "height": 1308
+        "height": 2263
       }
     ]
   },
@@ -193,23 +188,28 @@
     ]
   },
   "codes": {
-    "source": "headless capture: codes.png",
-    "crop": [
-      520,
-      210,
-      1100,
-      580
-    ],
+    "source": "real app designer: native print of aligned Science - Class 10 sheet",
+    "crop": null,
     "variants": [
       {
         "file": "codes-480.webp",
         "width": 480,
-        "height": 306
+        "height": 278
       },
       {
         "file": "codes-800.webp",
         "width": 800,
-        "height": 510
+        "height": 463
+      },
+      {
+        "file": "codes-1200.webp",
+        "width": 1200,
+        "height": 695
+      },
+      {
+        "file": "codes-1600.webp",
+        "width": 1600,
+        "height": 927
       }
     ]
   },
@@ -251,17 +251,17 @@
       {
         "file": "hero-sheet-720.webp",
         "width": 720,
-        "height": 654
+        "height": 668
       },
       {
         "file": "hero-sheet-1080.webp",
         "width": 1080,
-        "height": 981
+        "height": 1002
       },
       {
         "file": "hero-sheet-1560.webp",
         "width": 1560,
-        "height": 1417
+        "height": 1448
       }
     ]
   },
@@ -282,8 +282,8 @@
     "variants": [
       {
         "file": "read-roll.webp",
-        "width": 622,
-        "height": 112
+        "width": 621,
+        "height": 111
       }
     ]
   },
@@ -293,8 +293,8 @@
     "variants": [
       {
         "file": "read-marks.webp",
-        "width": 439,
-        "height": 438
+        "width": 438,
+        "height": 437
       }
     ]
   }

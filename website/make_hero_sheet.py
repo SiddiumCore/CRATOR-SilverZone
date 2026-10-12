@@ -22,6 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.design.layout import WRITE_H, layout_design  # noqa: E402
 from src.design.render import render_page_png  # noqa: E402
+from src.design.model import normalize_design, element_bounds  # noqa: E402
 
 ASSETS = ROOT / "website/assets"
 LAYOUT = ROOT / "website/src/hero-sheet.json"
@@ -44,33 +45,36 @@ ERASED_STRENGTH = 0.65
 def design():
     theme = {"ink": "#1F2937", "accent": "#D7263D", "bubbleLabels": "inside", "font": "Helvetica"}
     elements = [
-        {"id": "title", "type": "text", "x": 20.0, "y": 6.6, "w": 112.0, "h": 8.6,
+        {"id": "title", "type": "text", "x": 18.0, "y": 6.6, "w": 112.0, "h": 8.6,
          "text": "UNIT TEST  ·  MATHEMATICS", "fontSize": 15, "bold": True, "valign": "middle"},
-        {"id": "subtitle", "type": "text", "x": 20.0, "y": 15.4, "w": 112.0, "h": 5.0,
+        {"id": "subtitle", "type": "text", "x": 18.0, "y": 15.4, "w": 112.0, "h": 5.0,
          "text": "Class 10  ·  40 questions  ·  use a black ball-point pen", "fontSize": 8.2,
          "color": "#4B5563", "valign": "middle"},
         {"id": "barcode", "type": "barcode", "x": 142.0, "y": 8.5, "w": 49.0, "h": 13.0, "name": "Sheet_No",
          "symbology": "code128", "source": {"type": "static", "value": SHEET_NO}, "humanReadable": True,
          "quiet": 3.0},
-        {"id": "rule", "type": "line", "x": 19.0, "y": 25.0, "x2": 191.0, "y2": 25.0, "width": 0.5,
+        {"id": "rule", "type": "line", "x": 12.0, "y": 25.0, "x2": 198.0, "y2": 25.0, "width": 0.5,
          "color": "#D7263D"},
-        {"id": "roll", "type": "id", "x": 14.0, "y": 29.0, "title": "ROLL NUMBER", "name": "Roll", "digits": 8,
+        {"id": "roll", "type": "id", "x": 18.0, "y": 33.0, "title": "ROLL NUMBER", "name": "Roll", "digits": 8,
          "bubble": 4.4, "pitch": 6.3, "row": 5.6, "writeIn": True},
-        {"id": "set", "type": "choice", "x": 76.0, "y": 29.0, "title": "SET", "name": "Set",
+        {"id": "set", "type": "choice", "x": 82.0, "y": 33.0, "title": "SET", "name": "Set",
          "options": ["A", "B", "C", "D"], "orientation": "vertical", "bubble": 4.8, "pitch": 7.0, "row": 7.4,
          "role": "set"},
-        {"id": "instr", "type": "instructions", "x": 96.0, "y": 29.0, "w": 100.0, "h": 46.0,
+        {"id": "instr", "type": "instructions", "x": 106.0, "y": 29.0, "w": 92.0, "h": 34.0,
          "title": "INSTRUCTIONS", "fontSize": 8.6, "fill": "#F8FAFC", "markingGuide": False,
          "text": "Write your roll number in the boxes, then darken the matching circle below each box.\n"
                  "Darken one circle per question completely.\n"
                  "Do not tick, cross or partly fill a circle.\n"
                  "Do not fold, staple or tear this sheet."},
-        {"id": "answers", "type": "mcq", "x": 14.0, "y": 103.0, "title": "ANSWERS", "questions": 40, "start": 1,
+        {"id": "answers", "type": "mcq", "x": 12.0, "y": 107.0, "title": "ANSWERS", "questions": 40, "start": 1,
          "options": ["A", "B", "C", "D"], "columns": 4, "bubble": 5.0, "pitch": 7.4, "row": 7.0,
          "blockGap": 9.0},
     ]
-    return {"version": 1, "name": "Unit test", "page": {"size": "A4", "orientation": "portrait", "margin": 6},
-            "markers": {"size": 9, "inset": 6}, "theme": theme, "elements": elements}
+    document = normalize_design({"version": 1, "name": "Unit test", "page": {"size": "A4", "orientation": "portrait", "margin": 6},
+            "markers": {"size": 9, "inset": 6}, "theme": theme, "elements": elements})
+    answers = next(el for el in document['elements'] if el['id'] == 'answers')
+    answers['blockGap'] += (186 - element_bounds(answers, document)[2]) / 3
+    return normalize_design(document)
 
 
 def px(value):

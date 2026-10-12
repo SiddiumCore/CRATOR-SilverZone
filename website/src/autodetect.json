@@ -1,16 +1,16 @@
 {
  "image": [
   2331,
-  2118
+  2163
  ],
  "items": [
   {
    "kind": "id",
    "name": "ID",
    "rect": [
-    155.6,
-    462.1,
-    565.9,
+    200.9,
+    507.4,
+    565.8,
     638.2
    ],
    "rows": 10,
@@ -34,10 +34,10 @@
    "kind": "mcq",
    "name": "Questions 1-10",
    "rect": [
-    220.0,
-    1266.6,
+    197.4,
+    1311.9,
     331.6,
-    797.7
+    797.6
    ],
    "rows": 10,
    "cols": 4,
@@ -48,16 +48,16 @@
     "D"
    ],
    "start": 1,
-   "confidence": 0.998
+   "confidence": 0.997
   },
   {
    "kind": "choice",
    "name": "Choice",
    "rect": [
-    857.2,
-    373.3,
-    83.6,
-    337.1
+    926.8,
+    418.6,
+    81.8,
+    337.2
    ],
    "rows": 4,
    "cols": 1,
@@ -74,10 +74,10 @@
    "kind": "mcq",
    "name": "Questions 11-20",
    "rect": [
-    728.3,
-    1266.6,
+    754.5,
+    1311.9,
     331.7,
-    797.7
+    797.6
    ],
    "rows": 10,
    "cols": 4,
@@ -88,34 +88,14 @@
     "D"
    ],
    "start": 11,
-   "confidence": 0.997
+   "confidence": 0.998
   },
   {
    "kind": "mcq",
    "name": "Questions 21-30",
    "rect": [
-    1234.9,
-    1266.6,
-    331.7,
-    797.7
-   ],
-   "rows": 10,
-   "cols": 4,
-   "values": [
-    "A",
-    "B",
-    "C",
-    "D"
-   ],
-   "start": 21,
-   "confidence": 0.998
-  },
-  {
-   "kind": "mcq",
-   "name": "Questions 31-40",
-   "rect": [
-    1741.5,
-    1266.6,
+    1309.8,
+    1311.9,
     331.6,
     797.7
    ],
@@ -127,8 +107,28 @@
     "C",
     "D"
    ],
+   "start": 21,
+   "confidence": 0.997
+  },
+  {
+   "kind": "mcq",
+   "name": "Questions 31-40",
+   "rect": [
+    1865.1,
+    1311.9,
+    331.6,
+    797.6
+   ],
+   "rows": 10,
+   "cols": 4,
+   "values": [
+    "A",
+    "B",
+    "C",
+    "D"
+   ],
    "start": 31,
-   "confidence": 0.998
+   "confidence": 0.997
   },
   {
    "kind": "barcode",
@@ -147,10 +147,10 @@
    "kind": "icr",
    "name": "icr_1",
    "rect": [
-    153.9,
-    371.6,
+    199.1,
+    415.1,
     572.7,
-    78.4
+    81.8
    ],
    "value": null,
    "boxes": 8,
@@ -159,10 +159,10 @@
  ],
  "stats": {
   "bubbles": 244,
-  "candidates": 334,
-  "groups": 62,
+  "candidates": 337,
+  "groups": 63,
   "fields": 6,
   "zones": 2,
-  "ms": 681.8
+  "ms": 358.1
  }
 }

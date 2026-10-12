@@ -42,25 +42,31 @@ test('production rejects unfilled placeholders before deleting a successful prev
   assert.match(result.stderr,/Production build blocked.*BUSINESS_NAME/);
   assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });
-test('published rates use all three measured runs and the same sheet for the four-worker comparison', async()=>{
+test('published rate uses all three complete 5,000-sheet runs', async()=>{
   const speed = JSON.parse(await readFile(new URL('../speed.json',import.meta.url),'utf8'));
-  for (const result of [speed, speed.fourWorkers]) {
+  for (const result of [speed]) {
     assert.equal(result.rounds.length,3);
     const rates = result.rounds.map(run=>run.sheets * 60 / run.wholeSeconds).sort((a,b)=>a-b);
     assert.equal(result.published,Math.floor(rates[1]));
-    for (const run of result.rounds) assert.deepEqual(run.counts,{total:300,ok:300,review:0,error:0});
+    for (const run of result.rounds) assert.deepEqual(run.counts,{total:5000,ok:5000,review:0,error:0});
   }
-  assert.equal(speed.fourWorkers.workers,4);
-  assert.equal(speed.sample,speed.fourWorkers.sample);
-  assert.equal(speed.template,speed.fourWorkers.template);
-  assert.deepEqual(speed.cpu,speed.fourWorkers.cpu);
+  assert.equal(speed.workers,27);
+  assert.equal(speed.sheets,5000);
+  const template = JSON.parse(await readFile(new URL(`../../${speed.template}`,import.meta.url),'utf8'));
+  const labels = Object.values(template.fieldBlocks).flatMap(block => block.fieldLabels);
+  const questions = labels.flatMap(label => {
+    const [,first,last] = label.match(/^q(\d+)\.\.(\d+)$/);
+    return Array.from({length:Number(last)-Number(first)+1},(_,i)=>Number(first)+i);
+  });
+  assert.deepEqual(questions,Array.from({length:100},(_,i)=>i+1));
+  assert.equal(speed.questions,questions.length);
 });
 test('a filled production config builds, escapes identity text, and restricts connections', async()=>{
   const config = JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'));
   for (const name of Object.keys(config.placeholders)) config.placeholders[name] = 'TEST value';
   Object.assign(config.placeholders, {BUSINESS_NAME:'TEST <script>unsafe</script>', WEBSITE_DOMAIN:'https://site.test',
     DOWNLOAD_URL:'https://download.test/CRATOR.exe',DOWNLOAD_SHA256:'a'.repeat(64),
-    REFUND_DAYS:'7',SUPPORT_EMAIL:'support@test.invalid',GRIEVANCE_EMAIL:'grievance@test.invalid'});
+    SUPPORT_EMAIL:'support@test.invalid',GRIEVANCE_EMAIL:'grievance@test.invalid'});
   config.API_BASE = 'https://api.test';
   await mkdir(new URL('../.test-runtime/',import.meta.url),{recursive:true});
   const testConfig = new URL('../.test-runtime/production_TEST.json',import.meta.url);

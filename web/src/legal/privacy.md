@@ -1,9 +1,17 @@
 ---
 title: Privacy policy
-version: 2026-10-2
-effective: 2026-10-09
+version: 2026-10-3
+effective: 2026-10-13
 review: lawyer-pending
 ---
+
+## In short
+
+- Your scans, answers, marks and results stay on your PC during local processing.
+- Google AI is optional. Only selected boxes and their reading details go to Google with your own key.
+- Paid licensing connects once for activation, for release when you move, and for a silent refresh only when your PC is online. No periodic renewal is needed.
+- The demo checks each batch online and sends usage counts without student data.
+- This website has no advertising. It uses Cloudflare Web Analytics without analytics cookies.
 
 ## Who we are
 
@@ -19,15 +27,15 @@ When you choose Google's AI reader, images cut from the selected handwriting are
 
 | Connection | Information sent | When and purpose |
 | --- | --- | --- |
-| Online activation and renewal | Licence or demo key; random installation ID; hashed PC parts; app version, build and platform; operating-system name, version and build; whether it is a virtual machine and its vendor. A move request also includes the move choice. | At activation, and background renewal when online, at most once a day. Identifies the licensed PC, applies allowed-PC and demo limits, and issues fresh signed permission. Ordinary paid permission lasts up to 30 days. |
+| Paid activation and optional silent refresh | Licence or demo key; random installation ID; hashed PC parts; app version, build and platform; operating-system name, version and build; computer type and provider details. A move request also includes the move choice. | Once at activation, and a silent licence refresh only when the PC happens to be online, using the same details as activation. Identifies the licensed PC, applies allowed-PC and demo limits, and issues fresh signed permission. Paid permission is for life on that PC. No licence renewal or periodic internet connection is required. |
 | Deactivation / licence move | Key, installation ID and hashed PC parts. | When you release a PC from your licence. Counts self-service moves for planned changes only. Reinstalling Windows or CRATOR on the same PC uses no move. A fault-related support move is free and uses no self-service move. |
 | Demo batch permission | Key, installation ID, hashed PC parts, a random batch ID and requested sheet count. | Before every demo batch. Reserves the scans allowed for that batch. |
 | Demo completion receipt | Key, installation ID, hashed PC parts, batch-permission and batch IDs, sheets actually read, and a combined image hash. | After every demo batch, including stopped or failed ones; queued if disconnected. Unused scans are returned automatically when CRATOR next connects. The planned app checks this signed receipt before demo evaluation. A hash is a code calculated from image files, **not an image or its answers**. Individual image hashes stay in the local run record; the server receives the combined digest. |
-| Usage statistics | Only a random installation ID identifies the report, with the daily groups listed below and no student data. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from renewal; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Compulsory for demos, with notice before activation. Paid customers may turn this off. |
+| Usage statistics | Only a random installation ID identifies the report, with the daily groups listed below and no student data. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from licence refresh; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Compulsory for demos, with notice before activation. Paid customers may turn this off. |
 | Update checks and downloads | Requests for release information and, if you choose to update, covered release files. The host sees your IP address and request headers, including the app version. | When checking for updates. CRATOR never downloads or installs an uncovered paid version by itself and first explains what it needs. Covered versions stay available to download. Currently GitHub and its release-download hosts are used. This is separate from usage statistics. IT staff can disable the current updater through its startup configuration; a school-lab setting is planned. |
 | Optional Google AI reading | Images cut from selected handwriting areas, their field names, reading hints and instructions, and the expected answer format. The contact-reading command sends its configured contact area and instructions. Your own Google API key authorises the request. | When you run the AI reader, including a template test or batch using areas already set to AI, or use Read with AI. Check the saved reader choice before starting. Offline handwriting needs neither Google nor a key. |
-| Start free demo in the app | School or institution name typed in the app; random install ID; PC fingerprint (hashed PC parts); VM flag and vendor; app version/build/platform; Windows or other operating-system name, version and build; Terms and Privacy versions and acceptance time. | When you press **Start free demo**. Starts or resumes the demo immediately, with no form and no key to enter. The demo also sends the usage statistics listed below. |
-| Website offline activation | Paid key, installation ID, hashed PC parts, app version/build/platform and an activation request code. | After you press the activation button. Issues a signed licence file for the original PC, normally for 365 days, never beyond the licence end. |
+| Start free demo in the app | School or institution name typed in the app; random install ID; PC fingerprint (hashed PC parts); computer type and provider details; app version/build/platform; Windows or other operating-system name, version and build; Terms and Privacy versions and acceptance time. | When you press **Start free demo**. Starts or resumes the demo immediately, with no form and no key to enter. The demo also sends the usage statistics listed below. |
+| Website offline activation | Paid key, installation ID, hashed PC parts, app version/build/platform and an activation request code. | After you press the activation button. Issues a signed licence file for the original PC, valid for the lifetime of the paid licence on that PC, with no renewal required. |
 
 The licence key itself is sent over an encrypted HTTPS connection. The planned app first converts the computer's built-in identity code, system-disk identifier, Windows installation identifier where available, and motherboard identifier into hashes. Raw serial numbers are not part of its intended requests. An installation ID is a random code for this copy of CRATOR. These codes can be linked to a customer's licence, so they are not anonymous. The app's collection and transmission must be checked before release.
 
@@ -42,7 +50,7 @@ The server accepts only the listed report fields. The planned app will fill them
 | Group | Fields in plain words |
 | --- | --- |
 | Report day and app | Calendar day; app version, build identifier and release type (stable, preview or development). Only the random installation ID identifies the report. The server records which licence it belongs to. |
-| Computer | Operating-system name, version and build; processor model and core count; rounded memory in GB; graphics processor name; each screen's width and height (screen count follows from this list); language; time zone; whether it is a virtual machine and its vendor. A virtual machine is a software-based computer running inside another computer. |
+| Computer | Operating-system name, version and build; processor model and core count; rounded memory in GB; graphics processor name; each screen's width and height (screen count follows from this list); language; time zone; computer type and provider details. |
 | Time and batches | App starts; minutes open; batches started, finished, failed and cancelled; sheets read; median sheets per minute. |
 | Review and evaluation | Number of review corrections and evaluations. No correction values, scores or answers. |
 | Templates and field kinds | Templates created and edited; counts of bubble groups, codes, boxed digits and handwriting boxes used. No template name or contents. |
@@ -63,7 +71,7 @@ Please do not put student information, keys or API credentials in a support emai
 
 ## Website traffic, cookies and browser storage
 
-Our pages set no cookies and show no advertising. Our fonts are served from this site. The only outside script is Cloudflare Web Analytics, which we use to count page visits; Cloudflare says it uses no cookies or local storage and does not fingerprint visitors. Cloudflare, which hosts the site, may set a strictly necessary security cookie only if one of its security checks (for example a challenge page) runs. The offline activation page uses JavaScript. Our form code keeps details only in memory while the page is open and does not save them in browser storage. It asks the browser not to save form entries. Your browser or password manager may still retain information under your own settings. The browser may cache public website files and retain ordinary history or downloads.
+Our pages set no cookies and show no advertising. Our fonts are served from this site. The only outside script is Cloudflare Web Analytics, which we use to count page visits; Cloudflare says it uses no cookies or local storage and does not fingerprint visitors. Cloudflare, which hosts the site, may set a strictly necessary security cookie only if one of its security checks (for example a challenge page) runs. The website saves your chosen dark or light theme in local storage when available. This is only a display preference; the pages also work when storage is unavailable. The offline activation page uses JavaScript. Our form code keeps details only in memory while the page is open and does not save them in browser storage. It asks the browser not to save form entries. Your browser or password manager may still retain information under your own settings. The browser may cache public website files and retain ordinary history or downloads.
 
 Cloudflare receives IP addresses and request information to deliver and secure the website and API. Our licensing service uses the connecting IP address briefly to limit abuse, then stores only a one-way hash made with a private secret in an abuse counter. The counter expires within two days of its latest use and expired counters are removed by daily cleanup. It does not add the raw IP address to its abuse counters or usage reports. The hash may still identify repeated requests. Cloudflare and GitHub may process network data under their own policies; we cannot promise that hosting providers never see or retain IP addresses.
 
@@ -80,7 +88,7 @@ The DPDP Act and Rules 2025 have phased commencement. The principal customer-fac
 | Purpose | Ground and choice |
 | --- | --- |
 | Respond to support correspondence | Information you voluntarily provide for that request; consent where required and, once applicable, a use allowed under DPDP section 7(a) only where its conditions are met. No unrelated marketing. |
-| Activate, renew and administer a licence | Necessary information disclosed before activation; specific informed consent where required, or an applicable statutory permitted use. Having a contract is **not** a standalone DPDP legal basis. Refusal may prevent activation because we cannot allocate a licensed PC. |
+| Activate, release, refresh and administer a licence | Necessary information disclosed before activation; specific informed consent where required, or an applicable statutory permitted use. Having a contract is **not** a standalone DPDP legal basis. Refusal may prevent activation because we cannot allocate a licensed PC. |
 | Daily usage statistics | The demo's activation screen will state that statistics are compulsory before activation. Paid customers have a separate off switch. If your school does not want demo statistics, contact us to ask for a short trial without the demo. A lawyer must check whether requiring these statistics for a demo allows valid consent under DPDP. |
 | Record acceptance, address complaints, prevent abuse | Limited records needed for the stated service/security purposes, using consent or a specific permitted use as applicable. Legal obligations and claims may require some records to be kept. |
 
@@ -121,7 +129,7 @@ We limit disclosures and access to the stated purposes and keep records of admin
 
 ## Your choices and rights
 
-In the planned launch app, paid users can turn **usage statistics off in Settings → Privacy and data**. This does not turn off activation, renewal, licence moves, demo accounting or update checks. Demo statistics are compulsory, with notice before activation; [ask us for a short trial without the demo](/contact/) if your school does not want them. The planned launch app's “See exactly what CRATOR sends” viewer will show the queued daily report. Do not confuse statistics with optional AI: choose the offline reader separately.
+In the planned launch app, paid users can turn **usage statistics off in Settings → Privacy and data**. This does not turn off activation, licence release, a silent licence refresh when online, demo accounting or chosen update checks. Paid licences do not need periodic renewal. Demo statistics are compulsory, with notice before activation; [ask us for a short trial without the demo](/contact/) if your school does not want them. The planned launch app's “See exactly what CRATOR sends” viewer will show the queued daily report. Do not confuse statistics with optional AI: choose the offline reader separately.
 
 Write to {{GRIEVANCE_EMAIL}} to ask what customer/licensing information we hold, correct it, request deletion, withdraw consent or raise a complaint. Include your institution and a contact address; use only the last five key characters initially. We will verify your authority with proportionate information, not student scans. If withdrawing required licensing consent makes the service impossible, we will explain the consequence and any remaining lawful retention. Local student data must be requested from the school; we cannot retrieve it from your PC.
 
