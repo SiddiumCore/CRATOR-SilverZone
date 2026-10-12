@@ -11,7 +11,7 @@ Every error has this shape:
 ```
 
 Stable public error codes are `bad_request`, `key_format`, `key_not_found`, `key_paused`,
-`key_revoked`, `key_expired`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
+`key_revoked`, `key_expired`, `release_first`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
 `demo_used_on_pc`, `demo_busy`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
 `ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, and `server_error`.
 Rate-limit errors use HTTP 429 and include integer `retryAfter` seconds.
@@ -97,7 +97,8 @@ Offline-only clients carry new agreement in the next generated activation link.
 
 - `POST /v1/activate`: common online fields plus optional boolean `move` and `terms`; returns `{lease}`.
 - `POST /v1/renew`: common online fields plus optional `terms`; returns `{lease}`. Paused/revoked keys receive an
-  authenticated lease carrying that status.
+  authenticated lease carrying that status. An inactive paid seat receives signed `status:"revoked"`
+  for that PC without changing the key's status. Demos still require an active seat.
 - `POST /v1/deactivate`: `key`, `install`, `fp`; paid only; returns `{ok:true,movesLeft}`.
 - `POST /v1/demo/ticket`: `key`, `install`, `fp`, UUID `runId`, and integer `count` 1..100000;
   returns `{ticket}`. The ticket payload contains `ticketId`, `runId`, `keyId`, `pcId`, `granted`,
@@ -179,7 +180,7 @@ Fixed-window rate limits use HMAC identifiers, never the plain key or IP:
 | offline activate | 20/day/IP |
 | free demo start (including resume) | 10/day/IP |
 
-Seat acquisition, demo initialization and activation events are committed together. Moves and
+Seat acquisition, demo initialization and activation events are committed together. Self-service
 deactivations recheck the 365-day budget inside the D1 transaction. Reinstalling preserves historical
 installation eligibility for telemetry. New PC template keys use standard padded base64; existing
 PC template keys are retained unchanged.
@@ -207,6 +208,51 @@ client would send, with `Cache-Control: no-store`. Disabled collection returns a
 empty `reports` list and sends no request. Paid users may turn collection off;
 demo users cannot. Turning it off deletes buffered and queued daily statistics.
 
+## Lifetime paid licences and moves
+
+The owner accepted this policy on **13 October 2026** for an internet-free product.
+Paid activation and renewal use `PAID_LEASE_DAYS` (default `"36500"`) when `validUntil`
+is null; otherwise online expiry is exactly `validUntil`. Offline files use
+`OFFLINE_DAYS="36500"` in every environment, capped at `validUntil`. Demo online
+leases use `LEASE_DAYS="30"`, capped at the demo end and any licence end.
+All timestamps remain integer Unix seconds, including values beyond 2^32 seconds.
+
+Server-issued 100-year paid grants with `validUntil:null` provide lifetime use and
+clients display **Works without internet: Always**. They require no renewal or clock
+anchor, but the plain PC time must remain before the grant's own signed `expires`.
+Older 30-day online leases and 365-day offline files do not become lifetime merely
+because `validUntil` is null. Other paid keys display `validUntil` and retain the full
+clock guard and untrusted-state checks. Paid renewal is
+silent and opportunistic with backoff; failures never remove cached rights or nag.
+Updates coverage is separate and can be renewed without ending the licence.
+
+`POST /v1/activate` with `move:true` is refused for paid keys with HTTP 409,
+`release_first`: "This licence is active on another PC. On that PC, open Settings
+→ Licence → Move this licence to another PC, then activate here. If that PC no
+longer works, contact us." No seat or move event changes. Without `move`, a full
+key returns `no_seats`. The remote seat-takeover SQL path has been removed.
+Release on the old PC first, then activate on the new PC. `/v1/deactivate` still
+counts one self-service move (default two per rolling year). Owner reset PC stays.
+Activation, release and a refund need an internet connection once; the QR/file
+route can activate a PC using another device's connection.
+
+An imported offline file can authenticate optional `/v1/renew` and `/v1/deactivate`
+by sending `lease` (the original signed envelope) instead of `key`, with the other
+route fields unchanged. The server verifies its signature using `LEASE_VERIFY_KEYS`,
+a non-secret JSON map of kid to base64 raw 32-byte Ed25519 public key, before parsing
+it. Production includes both licence public keys from `src/licensing/keys.py` and
+refuses `test-` kids. Signing still uses `SIGNING_KEYS`; retired private keys never
+need to stay online. Keep their public keys so old offline files remain verifiable.
+The server requires a paid offline lease and matches its key/PC IDs
+against the database and request fingerprint. Renewal retains `offline:true`.
+This additive input avoids storing the activation key in a licence file. Existing
+key-based calls remain valid. No new lease fields or schema version are needed.
+
+Revoked, paused, refunded, reset or moved licences keep working on a PC that never
+goes online again. Owner changes take effect only at a later successful online
+check. A successful release clears that PC's local grant immediately. An offline
+PC can retain old signed rights indefinitely; this is the accepted trade-off.
+
 ## Lease payload
 
 A lease contains `t`, `v`, `aud`, `kid`, `keyId`, `type`, `licensee`, `pcId`, `install`, the server's
@@ -219,8 +265,12 @@ the same database snapshot. Clients accept older leases without them and display
 Every newly accepted signed `serverTime` replaces the client's `lastSeen`, including a lower time
 after clock correction; the PC clock may only raise it. Reading the cached lease again at startup
 does not lower the persisted clock guard.
-A missing or invalid local state file does not grant scanning from a cached lease;
-a fresh signed renewal or a file newer than the cached lease restores it. Imported
+For demos and paid keys with `validUntil`, a missing or invalid clock state does not grant
+scanning from a cached lease; a fresh signed renewal or a newer file restores its clock anchor.
+A paid key with no `validUntil` skips the clock guard and untrusted-state check, but
+expires when the plain PC time reaches its signed `expires`. No clock-guard arithmetic
+or persisted/signed time anchor participates in that expiry comparison. Fingerprint,
+signature, status, integrity, terms and update entitlement checks still apply. Imported
 leases older than the cached signed issue time are refused, including another key's
 lease, so changing keys cannot replay an old clock anchor. The signed issue time
 still anchors the clock when state is reset.

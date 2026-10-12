@@ -21,8 +21,10 @@ crons = ["17 2 * * *"]
 [vars]
 ENVIRONMENT = "production"
 ACTIVE_KID = "replace-before-deploy"
+LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
 LEASE_DAYS = "30"
-OFFLINE_DAYS = "365"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
 DEMO_SCANS = "10000"
 DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"
@@ -50,8 +52,10 @@ routes = [
 [env.production.vars]
 ENVIRONMENT = "production"
 ACTIVE_KID = "lic-2026a"
+LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
 LEASE_DAYS = "30"
-OFFLINE_DAYS = "365"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
 DEMO_SCANS = "10000"
 DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"
@@ -74,8 +78,10 @@ migrations_dir = "migrations"
 [env.test.vars]
 ENVIRONMENT = "test"
 ACTIVE_KID = "test-2026a"
+LEASE_VERIFY_KEYS = '{"test-2026a":"DeYxq8pffvHE9gGjrhCPADvHFNnSiTus6/d1nOyrx0s=","test-2026b":"OqgUR1LBW250eJ9JBFlL+x0FLp181WKfbgG+ZMVCXnk="}'
 LEASE_DAYS = "30"
-OFFLINE_DAYS = "365"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
 DEMO_SCANS = "10000"
 DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"
@@ -98,8 +104,10 @@ migrations_dir = "migrations"
 [env.dev.vars]
 ENVIRONMENT = "dev"
 ACTIVE_KID = "test-2026a"
+LEASE_VERIFY_KEYS = '{"test-2026a":"DeYxq8pffvHE9gGjrhCPADvHFNnSiTus6/d1nOyrx0s=","test-2026b":"OqgUR1LBW250eJ9JBFlL+x0FLp181WKfbgG+ZMVCXnk="}'
 LEASE_DAYS = "30"
-OFFLINE_DAYS = "365"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
 DEMO_SCANS = "10000"
 DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"

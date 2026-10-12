@@ -14,7 +14,7 @@ from .messages import message
 
 SERVER_ERRORS = {
     "bad_request", "key_format", "key_not_found", "key_paused", "key_revoked",
-    "key_expired", "no_seats", "no_moves_left", "not_activated", "not_allowed",
+    "key_expired", "no_seats", "release_first", "no_moves_left", "not_activated", "not_allowed",
     "demo_used_on_pc", "demo_busy", "demo_ended", "no_scans_left", "count_too_large",
     "ticket_not_found", "ticket_mismatch", "seal_mismatch", "rate_limited",
     "payload_too_large", "server_error",

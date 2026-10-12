@@ -46,8 +46,6 @@ def respond(route):
         calls.append(body)
         if activation_refusal[0]:
             route.fulfill(status=429, json={'code': activation_refusal[0], 'message': 'TEST key rate-limit wording'})
-        elif not body['move']:
-            route.fulfill(status=409, json={'code': 'no_seats', 'message': 'TEST move here', 'movesLeft': 2})
         else:
             status.update(state='licensed', type='paid', demo=None)
             route.fulfill(json=status)
@@ -83,7 +81,7 @@ try:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         for width, height in [(1280, 900), (390, 844)]:
-            status.update(state='unlicensed', type=None, demo=None)
+            status.update(state='unlicensed', type=None, demo=None, validUntil=None, offline=False, renewDue=None)
             refusal[0] = 'demo_busy'
             activation_refusal[0] = None
             context = browser.new_context(viewport={'width': width, 'height': height})
@@ -169,7 +167,7 @@ try:
             demo.click()
             expect(dialog).not_to_be_visible()
             expect(page.get_by_text('Your free demo has started', exact=True)).to_be_visible()
-            status.update(state='unlicensed', type=None, demo=None)
+            status.update(state='unlicensed', type=None, demo=None, validUntil=None, offline=False, renewDue=None)
             activation_refusal[0] = None
             page.reload()
             expect(dialog).to_be_visible()
@@ -177,20 +175,38 @@ try:
             school.fill('TEST School')
             checkbox.check()
             key_input.fill('CRTR-' + key())
+            expect(dialog.get_by_role('button', name='Move here', exact=True)).to_have_count(0)
+            for code in ['no_seats', 'release_first']:
+                activation_refusal[0] = code
+                activate.click()
+                expect(key_error).to_have_text('This licence is active on another PC. On that PC, open Settings \u2192 Licence \u2192 Move this licence to another PC, then activate here. If that PC no longer works, contact us.')
+                expect(demo_error).to_have_count(0)
+                expect(dialog.get_by_role('button', name='Move here', exact=True)).to_have_count(0)
+                check_order([heading, key_input, key_error, activate, offline, look, privacy])
+                check_fit(page, dialog)
+            activation_refusal[0] = None
             activate.click()
-            move = dialog.get_by_role('button', name='Move here', exact=True)
-            expect(move).to_be_visible()
-            expect(key_error).to_have_text('TEST move here')
-            expect(demo_error).to_have_count(0)
-            check_order([heading, key_input, key_error, activate, move, offline, look, privacy])
-            check_fit(page, dialog)
-            move.click()
             expect(dialog).not_to_be_visible()
-            assert calls[-1]['move'] is True and calls[-1]['terms']['institution'] == 'TEST School'
+            assert 'move' not in calls[-1] and calls[-1]['terms']['institution'] == 'TEST School'
             expect(page.get_by_text('CRATOR is activated', exact=True)).to_be_visible()
+            far = 1800000000 + 36500 * 86400
+            for offline_file in [False, True]:
+                status.update(state='licensed', type='paid', offline=offline_file, leaseExpires=far,
+                    validUntil=None, renewDue=1, checkedAt=1800000000, keyHint=key()[-5:])
+                page.reload()
+                label = page.locator('#licence-settings dt', has_text='Works without internet')
+                value = label.locator('xpath=following-sibling::dd[1]')
+                expect(value).to_have_text('Always')
+                expect(page.get_by_text('Connect to the internet for a minute so CRATOR can renew its licence')).to_have_count(0)
+                status['validUntil'] = far
+                page.reload()
+                expected = page.evaluate('(seconds) => new Intl.DateTimeFormat(undefined, {dateStyle: "medium", timeStyle: "short"}).format(new Date(seconds * 1000))', far)
+                expect(value).to_have_text(expected)
+                year = page.evaluate('(seconds) => new Date(seconds * 1000).getUTCFullYear()', far)
+                assert year > 2106 and str(year) in value.inner_text()
             context.close()
         browser.close()
-    print('Built licence UI: 2 viewports passed (1280x900, 390x844); grouping, focus order, separate styled demo/key errors, demo-only rate-limit wording, width fit, terms, success and key/Move flow.')
+    print('Built licence UI: 2 viewports passed (1280x900, 390x844); grouping, focus order, separate styled demo/key errors, demo-only rate-limit wording, width fit, terms, success, release guidance, no remote move, lifetime settings and dates beyond 2^32 seconds.')
 finally:
     server.shutdown()
     server.server_close()

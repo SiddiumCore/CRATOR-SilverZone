@@ -4,6 +4,24 @@ This directory contains the Cloudflare Worker and the owner's licence desk. It s
 tickets, stores licence state in D1, accepts allow-listed daily telemetry, and exposes a Cloudflare
 Access-protected admin panel and JSON API. Nothing here deploys automatically.
 
+Paid licences work offline permanently after one activation (including QR/file activation).
+`PAID_LEASE_DAYS` and `OFFLINE_DAYS` default to `36500`; online dated paid keys expire
+at `valid_until`, and offline files never exceed that date. Demo leases keep `LEASE_DAYS=30`.
+Remote `move:true` activation returns `release_first` (409); release on the old PC first,
+or ask the owner to reset the PC. The release allowance remains two per rolling year.
+Paid background checks are optional, silent and preserve cached rights on failure.
+Offline files can authenticate renewal/release with their signed envelope instead of a key.
+
+Revoked/refunded/moved licences keep working on a PC that never goes online again.
+Paused and reset licences have the same limitation. The owner accepted this on
+**13 October 2026** for an internet-free product. Admin confirmations state this plainly.
+Only signed renewal status can cancel cached rights; inactive paid seats receive
+signed `revoked` for that PC. Retired private signing keys never need to stay online;
+keep their public keys in `LEASE_VERIFY_KEYS` so old offline files remain verifiable.
+Undated paid grants skip clock-guard and untrusted-state checks but still expire when
+the plain PC clock reaches their signed `expires`. Legacy short grants keep that expiry.
+See [the contract](../CONTRACT.md) for the exact inputs and lifetime rules.
+
 ## Test
 
 Node 24 is recommended. Tests run offline in `workerd` with a local D1 database:
@@ -108,7 +126,7 @@ are design controls; local testing cannot certify Cloudflare CPU usage.
 | `PUT /admin/api/releases` | One policy update/audit; at most 100 blocked versions, enforced atomically in SQL. |
 | `GET /admin/api/audit` | Default 100, max 1,000 rows; `limit`/`offset`; no parsing changes in Worker. |
 | `GET /admin/api/export` | Default 500, max 1,000 (+1 lookahead); usage is at most 30 SQL-aggregated days. No plain keys/template keys. |
-| `POST /v1/activate` | One matched PC selected/ranked in SQL (`LIMIT 1`); SQL seat/move counts; one lease signature with at most 100 blocked versions; fixed consent validation and at most one insert. |
+| `POST /v1/activate` | One matched PC selected/ranked in SQL (`LIMIT 1`); SQL seat/release counts; one lease signature with at most 100 blocked versions; fixed consent validation and at most one insert. |
 | `POST /v1/renew` | One matched PC/seat/key; one lease signature with at most 100 blocked versions; fixed consent validation and at most one insert. |
 | `POST /v1/offline/activate` | One matched PC selected in SQL; one seat and one lease signature, at most 100 blocked versions; fixed consent validation and at most one insert. |
 | `POST /v1/deactivate` | One PC/seat/key; move count and eligibility in SQL. |
@@ -164,14 +182,22 @@ production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_c
 
 ## Configuration
 
-`wrangler.toml` defines these string variables: `ENVIRONMENT`, `ACTIVE_KID`, `LEASE_DAYS`,
-`OFFLINE_DAYS`, `DEMO_SCANS`, `DEMO_VM_SCANS`, `DEMO_DAYS`, `DEMO_MAX_TICKET`, `DEFAULT_MOVES`,
-`ADMIN_HOST`, `SITE_ORIGIN`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ADMIN_EMAILS`, and
+`wrangler.toml` defines these string variables: `ENVIRONMENT`, `ACTIVE_KID`, `LEASE_VERIFY_KEYS`,
+`LEASE_DAYS`, `PAID_LEASE_DAYS`, `OFFLINE_DAYS`, `DEMO_SCANS`, `DEMO_VM_SCANS`, `DEMO_DAYS`,
+`DEMO_MAX_TICKET`, `DEFAULT_MOVES`, `ADMIN_HOST`, `SITE_ORIGIN`, `ACCESS_TEAM_DOMAIN`,
+`ACCESS_AUD`, `ADMIN_EMAILS`, and
 `EXPORT_CLIENT_IDS`. The D1 binding is `DB`. `ADMIN_EMAILS` and `EXPORT_CLIENT_IDS` are comma-separated.
+
+`LEASE_VERIFY_KEYS` is a plain, non-secret JSON object mapping kid to base64 raw
+32-byte Ed25519 public key. Production contains `lic-2026a` and `lic-2026b` from
+`src/licensing/keys.py`; test/dev contain their TEST public keys. The deployment
+checker requires the active kid, both app public keys, exact key matches, and no
+`test-` kids in production. Keep retired public keys for old offline credentials.
 
 These are secrets and must be set with Wrangler, never committed:
 
-- `SIGNING_KEYS`: JSON mapping each key id to a base64 PKCS#8 Ed25519 private key.
+- `SIGNING_KEYS`: JSON mapping signing key ids to base64 PKCS#8 Ed25519 private keys.
+  Only keys still used to sign need to be online; verification uses `LEASE_VERIFY_KEYS`.
 - `KEY_PEPPER`: a high-entropy HMAC secret for licence lookups and rate-limit identifiers.
 - `KEY_ENC_KEY`: base64 encoding of exactly 32 random bytes for AES-256-GCM key recovery.
 
@@ -211,7 +237,8 @@ seam for an offline fake JWKS service; production fetches the configured team-do
    ```
 
    The check refuses placeholder D1 ids, test/dev key ids and settings, invalid origins/hosts/emails,
-   empty allow-lists, and missing secret names. It uses the pinned Wrangler TOML parser installed by
+   empty allow-lists, missing secret names, and malformed, incomplete or mismatched public-key maps.
+   It uses the pinned Wrangler TOML parser installed by
    `npm ci`. It does not read `.dev.vars`, signing material, or secret values, and makes no network
    request. PowerShell 5 redirection creates UTF-16: use
    `npx wrangler secret list --env production | Out-File -Encoding utf8 secret-names.production.json`
@@ -220,7 +247,8 @@ seam for an offline fake JWKS service; production fetches the configured team-do
    | Setting | Allowed range |
    | --- | --- |
    | LEASE_DAYS | 1–365 |
-   | OFFLINE_DAYS / DEMO_DAYS | 1–3650 |
+   | PAID_LEASE_DAYS / OFFLINE_DAYS | 1–36500 |
+   | DEMO_DAYS | 1–3650 |
    | DEMO_SCANS / DEMO_VM_SCANS | 1–1,000,000,000; VM limit cannot exceed normal limit |
    | DEMO_MAX_TICKET | 1–100,000 |
    | DEFAULT_MOVES | 0–100,000 |

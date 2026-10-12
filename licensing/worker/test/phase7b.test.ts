@@ -51,7 +51,8 @@ describe("move cutoff everywhere", () => {
     expect(exported.rows[0].moves_left).toBe(1);
     const renewed = decodeEnvelope((await (await request("/v1/renew", onlineBody(key.key))).json<any>()).lease);
     expect(renewed.movesLeft).toBe(1);
-    const moved = await request("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true });
+    expect((await request("/v1/deactivate", { key: key.key, fp: FP_A, install: INSTALL_A })).status).toBe(200);
+    const moved = await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B));
     expect(moved.status).toBe(200);
     expect(decodeEnvelope((await moved.json<any>()).lease).movesLeft).toBe(0);
     expect((await request("/v1/deactivate", { key:key.key, fp:FP_B, install:INSTALL_B })).status).toBe(409);

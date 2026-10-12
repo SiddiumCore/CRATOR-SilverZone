@@ -196,11 +196,16 @@ class LicenceManager:
             self._saved_at = now
 
     def _reason(self, lease: dict, last_seen: int | None = None) -> str | None:
-        now, clock_reason = effective_now(int(self._now()), self._state["lastSeen"] if last_seen is None else last_seen, lease["issued"])
         if lease["status"] != "active":
             return lease["status"]
         if not matches(lease["fp"], self._fp["fp"]):
             return "wrong_pc"
+        pc_clock = int(self._now())
+        # Undated paid grants tolerate a reset clock or missing clock anchor,
+        # but older short grants must still respect their own signed expiry.
+        if lease["type"] == "paid" and lease.get("validUntil") is None:
+            return "expired" if pc_clock >= lease["expires"] else None
+        now, clock_reason = effective_now(pc_clock, self._state["lastSeen"] if last_seen is None else last_seen, lease["issued"])
         if clock_reason:
             return clock_reason
         if last_seen is None and self._clock_untrusted:
@@ -257,7 +262,7 @@ class LicenceManager:
             data.update(
                 state="readonly" if reason else ("demo" if lease["type"] == "demo" else "licensed"),
                 reason=reason, leaseExpires=lease["expires"],
-                renewDue=None if lease["offline"] else lease["issued"] + 23 * DAY,
+                renewDue=None if lease["type"] == "paid" or lease["offline"] else lease["issued"] + 23 * DAY,
             )
             balance = self._state.get("demoBalance") or {}
             if lease["type"] == "demo" and balance.get("keyId") == lease["keyId"] and balance.get("pcId") == lease["pcId"]:
@@ -309,7 +314,7 @@ class LicenceManager:
         with self._lock:
             if not matches(lease["fp"], self._fp["fp"]):
                 raise LicenceError("wrong_pc")
-            if renewing and (self._lease is None or lease["keyId"] != self._lease["keyId"]):
+            if renewing and (self._lease is None or lease["keyId"] != self._lease["keyId"] or lease["pcId"] != self._lease["pcId"]):
                 raise LicenceError("bad_lease")
             if imported and self._lease and (
                 lease["issued"] < self._lease["issued"]
@@ -604,9 +609,9 @@ class LicenceManager:
             return self.status()
         self._ensure_ready()
         with self._operation:
-            if not self._key:
+            if not self._key and not (self._lease and self._lease["offline"]):
                 raise LicenceError("not_activated")
-            response = self._client.post("deactivate", self._common(self._key, online=False))
+            response = self._client.post("deactivate", self._credential_body(online=False))
             if response.get("ok") is not True:
                 raise LicenceError("server_error")
             with self._lock:
@@ -622,14 +627,28 @@ class LicenceManager:
             configure(self)
             return {**self.status(), "movesLeft": response.get("movesLeft")}
 
+    def _credential_body(self, online=True) -> dict:
+        body = self._common(self._key, online=online)
+        if self._lease and self._lease["offline"]:
+            body.pop("key", None)
+            body["lease"] = self._raw
+        return body
+
     def renewal_needed(self) -> bool:
         with self._lock:
-            if not self.enforced or not self._ready.is_set() or not self._lease or self._lease["offline"] or not self._key:
+            if not self.enforced or not self._ready.is_set() or not self._lease or not (self._key or self._lease["offline"]):
                 return False
             now = int(self._now())
             effective, _ = effective_now(now, self._state["lastSeen"], self._lease["issued"])
+            lifetime = self._lease["type"] == "paid" and self._lease.get("validUntil") is None
+            behind = lifetime and now < self._lease["serverTime"] - DAY
+            if behind and self._last_attempt is not None and self._last_attempt > now + DAY:
+                # A reset CMOS clock must not defer online owner changes for years.
+                # Start one fresh attempt, then retain the usual daily/backoff cadence.
+                self._last_attempt, self._next_attempt = None, 0
+            clock_check = behind and (self._last_attempt is None or self._failures > 0 or now >= self._last_attempt + DAY)
             # Untrusted local state blocks scanning until a fresh signed answer: ask now, not a day later.
-            due = self._clock_untrusted or bool(self._state.get("pendingTerms")) or effective >= self._lease["issued"] + DAY
+            due = clock_check or self._clock_untrusted or bool(self._state.get("pendingTerms")) or effective >= self._lease["issued"] + DAY
             return due and now >= self._next_attempt and (self._last_attempt is None or now >= self._last_attempt + 3600)
 
     def refresh(self, *, automatic=False) -> dict:
@@ -639,15 +658,13 @@ class LicenceManager:
         with self._operation:
             if automatic and not self.renewal_needed():
                 return self.status()
-            if self._lease and self._lease["offline"]:
-                return self.status()
-            if not self._key:
+            if not self._key and not (self._lease and self._lease["offline"]):
                 raise LicenceError("not_activated")
             self._last_attempt = int(self._now())
             self._next_attempt = self._last_attempt + 3600
             self._remember_renewal()
             try:
-                body = self._common(self._key)
+                body = self._credential_body()
                 response = self._client.post("renew", body)
                 self._accept(response.get("lease"), renewing=True, terms=body.get("terms"))
             except LicenceError as error:

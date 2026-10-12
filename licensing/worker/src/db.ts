@@ -130,7 +130,7 @@ export function seatStatements(env: Env, key: Pick<KeyRow, "id">, pc: PcRow, ins
   ];
 }
 
-export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number, allowMove: boolean,
+export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string, now: number,
   demoIsVm = pc.is_vm === 1): Promise<void> {
   const result = await env.DB.batch(seatStatements(env, key, pc, install, now, demoIsVm));
   if (result[2]?.results.length === 1) return;
@@ -149,28 +149,7 @@ export async function takeSeat(env: Env, key: KeyRow, pc: PcRow, install: string
       throw new ApiError("demo_ended", 403);
     }
   }
-  const left = await movesLeft(env, key, now);
-  if (!allowMove) throw new ApiError("no_seats", 409, { seats: key.seats, movesLeft: left });
-  if (left <= 0) throw new ApiError("no_moves_left", 409);
-  const { eligible, upsert, bind } = seatSql(env, key, pc, install, now);
-  const moved = await env.DB.batch([
-    bind(`INSERT INTO seat_events(key_id,pc_id,event,at)
-      SELECT ?1,(SELECT pc_id FROM seats WHERE key_id=?1 AND active=1 ORDER BY last_seen,id LIMIT 1),'move',?4
-      ${eligible} AND k.type='paid'
-      AND NOT EXISTS(SELECT 1 FROM seats WHERE key_id=?1 AND pc_id=?2 AND active=1)
-      AND (SELECT COUNT(*) FROM seats WHERE key_id=?1 AND active=1)>=k.seats
-      AND (SELECT COUNT(*) FROM seat_events WHERE key_id=?1 AND event IN ('move','deactivation')
-        AND at>MAX(?4-31536000,COALESCE(k.moves_reset_at,?4-31536000)))<k.moves_per_year`),
-    bind(`UPDATE seats SET active=0,deactivated_at=?4,last_seen=?4 WHERE key_id=?1 AND active=1
-      AND pc_id=(SELECT pc_id FROM seat_events WHERE id=last_insert_rowid()) AND changes()=1`),
-    bind(`INSERT INTO seats(key_id,pc_id,install,active,activated_at,last_seen)
-      SELECT ?1,?2,?3,1,?4,?4 WHERE changes()=1 ${upsert}`),
-    bind("INSERT INTO seat_events(key_id,pc_id,event,at) SELECT ?1,?2,'activation',?4 WHERE changes()=1")
-  ]);
-  if (moved[2]?.results.length !== 1) {
-    if (await movesLeft(env, currentKey, now) <= 0) throw new ApiError("no_moves_left", 409);
-    throw new ApiError("no_seats", 409, { seats: currentKey.seats, movesLeft: await movesLeft(env, currentKey, now) });
-  }
+  throw new ApiError("no_seats", 409, { seats: currentKey.seats, movesLeft: await movesLeft(env, currentKey, now) });
 }
 
 export async function deactivateSeat(

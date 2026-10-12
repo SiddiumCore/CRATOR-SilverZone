@@ -18,6 +18,8 @@ const enterKey = () => window.dispatchEvent(new Event("crator-enter-key"));
 const openOffline = () => window.dispatchEvent(new Event("crator-offline"));
 const openTerms = () => window.dispatchEvent(new Event("crator-read-terms"));
 const LICENCE_ERRORS: Record<string, string> = {
+	release_first: "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
+	no_seats: "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
 	demo_busy: "Free demos are busy right now. Please try again later, or contact us.",
 	demo_used_on_pc: "This PC has already used its free demo. Buy CRATOR or contact us if you need more time.",
 	not_connected: "This copy of CRATOR is not connected to a licence server yet.",
@@ -132,7 +134,6 @@ export function LicenceUI() {
 	const [busy, setBusy] = useState(false);
 	const [keyError, setKeyError] = useState<string | null>(null);
 	const [demoError, setDemoError] = useState<string | null>(null);
-	const [moves, setMoves] = useState<number | null>(null);
 	const [offline, setOffline] = useState(false);
 	const [request, setRequest] = useState<OfflineRequest | null>(null);
 	const [offlineKey, setOfflineKey] = useState("");
@@ -144,7 +145,6 @@ export function LicenceUI() {
 			setForceKey(true);
 			setKeyError(null);
 			setDemoError(null);
-			setMoves(null);
 			setKey("");
 			setAgreed(false);
 			setInstitution("");
@@ -191,7 +191,7 @@ export function LicenceUI() {
 			setBusy(false);
 		}
 	};
-	const activate = async (move = false) => {
+	const activate = async () => {
 		if (!agreed || !institution.trim()) return;
 		setBusy(true);
 		setKeyError(null);
@@ -200,17 +200,13 @@ export function LicenceUI() {
 				setKeyError("This key has a typo — please check it.");
 				return;
 			}
-			await activateLicence(key, move, termsAcceptance(institution));
+			await activateLicence(key, termsAcceptance(institution));
 			setKey("");
 			setForceKey(false);
 			setLookAround(false);
-			setMoves(null);
 			toast("success", "CRATOR is activated");
 		} catch (err) {
 			setKeyError(licenceMessage(err));
-			setMoves(err instanceof ApiError && err.code === "no_seats"
-				? (typeof err.details.movesLeft === "number" ? err.details.movesLeft : null)
-				: null);
 		} finally {
 			await refreshLicenceStatus();
 			setBusy(false);
@@ -220,7 +216,6 @@ export function LicenceUI() {
 		if (busy || !agreed || !institution.trim()) return;
 		setBusy(true);
 		setDemoError(null);
-		setMoves(null);
 		try {
 			await startDemo(termsAcceptance(institution));
 			setKey("");
@@ -320,17 +315,12 @@ export function LicenceUI() {
 							onChange={(event) => {
 								setKey(formatLicenceKey(event.target.value));
 								setKeyError(null);
-								setMoves(null);
 							}}
 							onKeyDown={(event) => { if (event.key === "Enter" && !busy) void activate(); }}
 						/>
 					</Field>
 					<Button loading={busy} disabled={busy || !key || !agreed || !institution.trim()}
 						onClick={() => void activate()}>Activate</Button>
-					{moves !== null && <>
-						<p>Moving here will stop scanning on the other PC. Moves left this year: {moves}.</p>
-						<Button disabled={moves <= 0 || !agreed || !institution.trim()} loading={busy} onClick={() => void activate(true)}>Move here</Button>
-					</>}
 				</div>
 				<div className="row wrap gap-3">
 					<Button onClick={openOffline}>No internet on this PC?</Button>
@@ -441,7 +431,7 @@ export function LicenceBanner() {
 		text = "Please agree to the current Terms before scanning. Your existing results stay usable.";
 		action = <Button size="sm" onClick={openTerms}>Read and agree</Button>;
 	}
-	else if (licence.renewDue && licence.checkedAt >= licence.renewDue) {
+	else if (licence.type === "demo" && licence.renewDue && licence.checkedAt >= licence.renewDue) {
 		text = "Connect to the internet for a minute so CRATOR can renew its licence";
 	}
 	else if (licence.state === "demo" && licence.demo) {
@@ -466,7 +456,7 @@ export function LicenceSettings() {
 	const action = async (move = false) => {
 		if (move && !(await confirm({
 			title: "Move this licence to another PC",
-			body: "CRATOR on this PC will stop scanning. You can then activate it on the new PC. "
+			body: "This needs the internet once. CRATOR on this PC will stop scanning. You can then activate it on the new PC. "
 				+ `PCs used / allowed: ${licence?.pcsUsed ?? "—"} / ${licence?.seats ?? "—"}. `
 				+ `Moves left this year: ${licence?.movesLeft ?? "—"}.`,
 			confirmLabel: "Stop scanning on this PC",
@@ -498,9 +488,10 @@ export function LicenceSettings() {
 				<dt>PCs used / allowed</dt><dd>{licence.pcsUsed ?? "—"} / {licence.seats ?? "—"}</dd>
 				<dt>
 					{licence.type === "demo" ? "Demo ends on"
-						: licence.offline ? "Licence file valid until" : "Works without internet until"}
+						: "Works without internet"}
 				</dt>
-				<dd>{formatDate(licence.type === "demo" ? licence.demo?.endsAt : licence.leaseExpires)}</dd>
+				<dd>{licence.type === "paid" ? (licence.validUntil == null ? "Always" : formatDate(licence.validUntil))
+					: formatDate(licence.demo?.endsAt)}</dd>
 				{licence.validUntil && <><dt>Licence ends on</dt><dd>{formatDate(licence.validUntil)}</dd></>}
 				<dt>Moves left this year</dt><dd>{licence.movesLeft ?? "—"}</dd>
 				<dt>Updates included until</dt><dd>{formatDate(licence.updatesUntil)}</dd>
@@ -513,7 +504,7 @@ export function LicenceSettings() {
 			<div className="row wrap gap-3">
 				{licence.termsRequired && <Button onClick={openTerms}>Read and agree to the Terms</Button>}
 				<Button loading={busy} onClick={() => void action()}>Refresh now</Button>
-				<Button disabled={licence.type !== "paid" || licence.offline || !licence.keyHint || busy} onClick={() => void action(true)}>
+				<Button disabled={licence.type !== "paid" || (!licence.keyHint && !licence.offline) || busy} onClick={() => void action(true)}>
 					Move this licence to another PC
 				</Button>
 				<FileButton />
@@ -525,7 +516,7 @@ export function LicenceSettings() {
 					The CRATOR website is not available yet. Contact CRATOR support to buy a full licence.
 				</p>
 			)}
-			{licence.offline && <p className="small muted">To move an offline licence, contact CRATOR support.</p>}
+			{licence.type === "paid" && <p className="small muted">Moving this licence needs the internet once on this PC. Release it here, then activate on the new PC.</p>}
 		</div>}
 	</Panel></div>;
 }

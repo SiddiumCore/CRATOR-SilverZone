@@ -38,6 +38,7 @@ MESSAGES = {
     "key_paused": "This licence is paused. Contact CRATOR support.",
     "key_revoked": "This licence has been cancelled. Contact CRATOR support.",
     "key_expired": "This licence has ended. Contact CRATOR support or use a different key.",
+    "release_first": "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
     "no_seats": "This key is already used on another PC. Move it here?",
     "no_moves_left": "No moves are left this year. Contact CRATOR support.",
     "not_activated": "Activate this key on this PC first.",

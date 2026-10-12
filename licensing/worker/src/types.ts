@@ -2,7 +2,9 @@ export interface Env {
   DB: D1Database;
   ENVIRONMENT: "production" | "dev" | "test";
   ACTIVE_KID: string;
+  LEASE_VERIFY_KEYS: string;
   LEASE_DAYS: string;
+  PAID_LEASE_DAYS: string;
   OFFLINE_DAYS: string;
   DEMO_SCANS: string;
   DEMO_VM_SCANS: string;

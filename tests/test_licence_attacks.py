@@ -53,6 +53,7 @@ def agent(tmp_path, monkeypatch, server):
 
 @pytest.mark.parametrize("recovery", ["renew", "file"])
 def test_future_clock_corrected_then_signed_time_recovers(tmp_path, server, recovery):
+    server.overrides["validUntil"] = NOW + 30 * DAY
     client = manager(tmp_path)
     client.activate(key(), terms=terms_for_test())
     client._now = lambda: NOW + 90 * DAY
@@ -79,6 +80,7 @@ def test_every_verified_signed_time_can_replace_a_later_time(server, kind):
 def test_signed_time_lower_than_previous_signed_lease_recovers(tmp_path, server):
     client = manager(tmp_path, NOW + 2 * DAY)
     server.now = NOW + 2 * DAY
+    server.overrides["validUntil"] = NOW + 365 * DAY
     client.activate(key(), terms=terms_for_test())
     client._now = lambda: NOW
     server.now = NOW
@@ -88,6 +90,7 @@ def test_signed_time_lower_than_previous_signed_lease_recovers(tmp_path, server)
 
 def test_file_can_lower_signed_time_without_replaying_older_rights(tmp_path, server):
     client = manager(tmp_path)
+    server.overrides["validUntil"] = NOW + 365 * DAY
     client.activate(key(), terms=terms_for_test())
     client._state["lastSeen"] = NOW + 90 * DAY
     assert client.status()["reason"] == "clock_behind"
@@ -146,6 +149,7 @@ def test_whole_licence_folder_copy_refuses_on_another_pc(tmp_path, server, monke
 @pytest.mark.parametrize("attack", ["edit_hmac", "missing_state"])
 def test_state_attack_with_rollback_cannot_undo_signed_time(tmp_path, server, attack):
     client = manager(tmp_path)
+    server.overrides["validUntil"] = NOW + 365 * DAY
     client.activate(key(), terms=terms_for_test())
     file = tmp_path / "licence/state.json"
     if attack == "edit_hmac":
@@ -162,7 +166,7 @@ def test_state_attack_with_rollback_cannot_undo_signed_time(tmp_path, server, at
 
 @pytest.mark.parametrize("attack", ["edit_hmac", "missing_state"])
 def test_old_expired_lease_state_attack_and_small_rollback_refuses(tmp_path, server, attack):
-    envelope = lease(now=NOW - 30 * DAY, expires=NOW - DAY)
+    envelope = lease(now=NOW - 30 * DAY, expires=NOW - DAY, validUntil=NOW - DAY)
     cache_lease(tmp_path, envelope)
     client = manager(tmp_path, NOW)
     assert client.can_scan() == (False, "expired")
@@ -194,7 +198,7 @@ def test_damaged_state_renews_at_once_when_online(tmp_path, server):
     data["lastSeen"] = NOW - DAY
     file.write_text(json.dumps(data))
     restarted = manager(tmp_path)
-    assert restarted.can_scan() == (False, "bad_lease")
+    assert restarted.can_scan() == (False, "terms_required")
     # The lease was issued moments ago, but damaged state must not wait a day for renewal.
     assert restarted.renewal_needed()
     restarted.refresh(automatic=True)
@@ -206,10 +210,10 @@ def test_damaged_state_renews_at_once_when_online(tmp_path, server):
 @pytest.mark.parametrize("another_key", [False, True])
 def test_clock_rollback_valid_and_expired_lease_then_correct_clock(tmp_path, server, another_key):
     store = LicenceStore(tmp_path)
-    cache_lease(tmp_path, lease())
+    cache_lease(tmp_path, lease(validUntil=NOW + 365 * DAY))
     client = manager(tmp_path, NOW - 2 * DAY)
     assert client.can_scan() == (False, "clock_behind")
-    expired = lease(now=NOW - 30 * DAY, expires=NOW - DAY)
+    expired = lease(now=NOW - 30 * DAY, expires=NOW - DAY, validUntil=NOW - DAY)
     if another_key:
         payload = json.loads(unb64url(expired["payload"]))
         payload["keyId"] = "k_OTHERTEST000"

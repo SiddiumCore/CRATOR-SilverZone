@@ -69,16 +69,21 @@ describe("activation, PC matching and seats", () => {
     expect((await env.DB.prepare("SELECT COUNT(*) AS count FROM pcs").first<any>()).count).toBe(2);
   });
 
-  it("reports full seats, moves the least-recent seat, then refuses another move", async () => {
+  it("refuses remote moves without changing seats, then activates after release", async () => {
     const key = await createKey("paid", { seats: 1, movesPerYear: 1 });
     expect((await request("/v1/activate", onlineBody(key.key))).status).toBe(200);
     const full = await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B));
     expect(full.status).toBe(409);
     expect(await full.json()).toMatchObject({ error: "no_seats", seats: 1, movesLeft: 1 });
-    expect((await request("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true })).status).toBe(200);
-    const refused = await request("/v1/activate", { ...onlineBody(key.key, FP_A, INSTALL_A), move: true });
+    const seats = (await env.DB.prepare("SELECT * FROM seats").all()).results;
+    const events = (await env.DB.prepare("SELECT * FROM seat_events").all()).results;
+    const refused = await request("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true });
     expect(refused.status).toBe(409);
-    expect(await code(refused)).toBe("no_moves_left");
+    expect(await code(refused)).toBe("release_first");
+    expect((await env.DB.prepare("SELECT * FROM seats").all()).results).toEqual(seats);
+    expect((await env.DB.prepare("SELECT * FROM seat_events").all()).results).toEqual(events);
+    expect((await request("/v1/deactivate", { key: key.key, fp: FP_A, install: INSTALL_A })).status).toBe(200);
+    expect((await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B))).status).toBe(200);
   });
 
   it("deactivates paid seats, counts the move, and refuses demos", async () => {

@@ -45,7 +45,7 @@ def test_activation_refresh_deactivate_and_common_fields(tmp_path, server):
     assert not (tmp_path / "licence/lease.json").exists()
 
 
-@pytest.mark.parametrize("code", ["key_not_found", "key_paused", "key_revoked", "key_expired", "no_seats", "no_moves_left", "not_activated", "not_allowed", "demo_used_on_pc", "demo_ended", "no_scans_left", "rate_limited", "bad_request", "server_error"])
+@pytest.mark.parametrize("code", ["key_not_found", "key_paused", "key_revoked", "key_expired", "no_seats", "release_first", "no_moves_left", "not_activated", "not_allowed", "demo_used_on_pc", "demo_ended", "no_scans_left", "rate_limited", "bad_request", "server_error"])
 def test_activation_errors_safe_text(tmp_path, server, code):
     server.error = code
     client = manager(tmp_path)
@@ -82,7 +82,12 @@ def test_move_between_pcs(tmp_path, server):
     with pytest.raises(LicenceError) as caught:
         b.activate(key(), terms=terms_for_test())
     assert caught.value.code == "no_seats" and caught.value.details["movesLeft"] == 2
-    assert b.activate(key(), move=True, terms=terms_for_test())["state"] == "licensed"
+    with pytest.raises(LicenceError) as caught:
+        b.activate(key(), move=True, terms=terms_for_test())
+    assert caught.value.code == "release_first"
+    assert server.owner == FP_A and server.moves == 2
+    a.deactivate()
+    assert b.activate(key(), terms=terms_for_test())["state"] == "licensed"
     assert server.moves == 1
     a.close(); b.close()
 
@@ -91,9 +96,11 @@ def test_move_between_pcs(tmp_path, server):
     ({}, NOW, FP_A, "licensed", None),
     ({"status": "paused"}, NOW, FP_A, "readonly", "paused"),
     ({"status": "revoked"}, NOW, FP_A, "readonly", "revoked"),
-    ({}, NOW + 30 * 86400, FP_A, "readonly", "expired"),
+    ({}, NOW + 10 * 365 * 86400, FP_A, "licensed", None),
     ({"validUntil": NOW + 1}, NOW + 1, FP_A, "readonly", "expired"),
-    ({}, NOW - 86401, FP_A, "readonly", "clock_behind"),
+    ({}, NOW - 86401, FP_A, "licensed", None),
+    ({"validUntil": NOW + 86400}, NOW - 86401, FP_A, "readonly", "clock_behind"),
+    ({"type": "demo", "demo": {"endsAt": NOW + 86400, "scansLeft": 10, "vm": False}}, NOW - 86401, FP_A, "readonly", "clock_behind"),
     ({}, NOW, FP_B, "readonly", "wrong_pc"),
     ({"type": "demo", "demo": {"endsAt": NOW + 86400, "scansLeft": 8214, "vm": False}}, NOW, FP_A, "demo", None),
     ({"type": "demo", "demo": {"endsAt": NOW, "scansLeft": 8214, "vm": False}}, NOW, FP_A, "readonly", "demo_ended"),
@@ -141,7 +148,7 @@ def test_automatic_renewal_schedule_and_backoff(tmp_path, server):
     server.now = clock[0]
     assert client.renewal_needed()
     client.refresh(automatic=True)
-    assert client.status()["leaseExpires"] == clock[0] + 30 * 86400
+    assert client.status()["leaseExpires"] == clock[0] + 36500 * 86400
     assert not client.renewal_needed()
     clock[0] += 86400
     server.error = "server_error"
@@ -158,7 +165,7 @@ def test_automatic_renewal_schedule_and_backoff(tmp_path, server):
     client.close()
 
 
-@pytest.mark.parametrize("change,expected", [({}, None), ({"fp": FP_B}, "wrong_pc"), ({"expires": NOW}, "expired")])
+@pytest.mark.parametrize("change,expected", [({}, None), ({"fp": FP_B}, "wrong_pc"), ({"expires": NOW, "validUntil": NOW}, "expired")])
 def test_file_load_checks(tmp_path, server, change, expected):
     client = manager(tmp_path)
     content = json.dumps(lease(**change)).encode()
@@ -185,13 +192,14 @@ def test_corrupt_file_and_envelope_never_grant_rights(tmp_path, server):
     assert caught.value.code == "payload_too_large"
 
 
-def test_offline_files_do_not_renew_and_request_contains_key_in_fragment_only(tmp_path, server, monkeypatch):
+def test_offline_files_renew_with_signed_proof_and_request_contains_key_in_fragment_only(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
     client.activate(key(), terms=terms_for_test())
     assert client.load_licence_file(json.dumps(lease(offline=True)).encode())["offline"]
     calls = len(server.calls)
     client.refresh()
-    assert not client.renewal_needed() and len(server.calls) == calls
+    assert not client.renewal_needed() and len(server.calls) == calls + 1
+    assert "lease" in server.calls[-1][1] and "key" not in server.calls[-1][1]
     monkeypatch.setenv("CRATOR_SITE", "https://site.test")
     request = client.offline_request()
     assert request["url"].startswith("https://site.test/activate#")
@@ -310,9 +318,9 @@ def test_dev_agent_keeps_existing_routes_unchanged(tmp_path, monkeypatch):
 @pytest.mark.parametrize("reason,changes,clock,fp", [
     ("paused", {"status": "paused"}, NOW, FP_A),
     ("revoked", {"status": "revoked"}, NOW, FP_A),
-    ("expired", {}, NOW + 30 * 86400, FP_A),
+    ("expired", {"validUntil": NOW + 30 * 86400}, NOW + 30 * 86400, FP_A),
     ("wrong_pc", {}, NOW, FP_B),
-    ("clock_behind", {}, NOW - 86401, FP_A),
+    ("clock_behind", {"validUntil": NOW + 86400}, NOW - 86401, FP_A),
     ("demo_ended", {"type": "demo", "demo": {"endsAt": NOW, "scansLeft": 100, "vm": False}}, NOW, FP_A),
     ("demo_used_up", {"type": "demo", "demo": {"endsAt": NOW + 86400, "scansLeft": 0, "vm": False}}, NOW, FP_A),
 ])
@@ -374,7 +382,7 @@ def test_renewal_backoff_survives_restart(tmp_path, server):
 
 
 def test_state_deletion_does_not_undo_signed_issue_time(tmp_path, server):
-    LicenceStore(tmp_path).write_lease(lease())
+    LicenceStore(tmp_path).write_lease(lease(validUntil=NOW + 86400))
     client = manager(tmp_path, NOW - 7 * 86400)
     assert client.status()["reason"] == "clock_behind"
     assert client._state["lastSeen"] == NOW

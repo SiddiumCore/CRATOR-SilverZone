@@ -73,28 +73,29 @@ who the licence belongs to, whether it is a demo or full licence, the PC
 allowance, moves left this year, dates, and whether an offline licence file is in use.
 Older licence files show **—** for counts they do not contain.
 
-Full licences usually need a short internet connection every 30 days.
-CRATOR renews quietly each day when online. **Works without internet until**
-shows how long the downloaded permission will work without a connection.
-**Demo ends on** shows the demo's end date. **Licence file valid until** shows
-the end date of an offline file. From day 23, the bar asks you to connect.
-Choose **Refresh now** to check again. A connection problem keeps a still-valid
-licence working. A batch already running can finish.
+Activate a paid licence once. It works offline forever on this PC.
+**Works without internet: Always** means there is no end date. If we set a
+licence end date, that date appears instead. **Updates included until** shows
+which new versions your licence covers. One year of updates is included.
+You can renew updates if you want. Your covered version keeps working.
+
+CRATOR checks quietly when internet is available. A failed check never stops
+a paid lifetime licence or asks you to connect. **Refresh now** checks manually.
+**Demo ends on** shows the demo's end date.
 
 **Use a different key** opens the key box. Your current licence stays in place
 until another valid key is activated.
 
 ## Moving to a new PC {#licence-move}
 
-On the old PC, choose **Move this licence to another PC** in Licence settings.
-The confirmation explains that this PC will stop scanning. Then activate the
-same key on the new PC. Moves are limited each year; contact CRATOR support
-when no moves remain or when you use an offline licence file.
+On the old PC, connect to the internet once. Open Settings → Licence and
+choose **Move this licence to another PC**. This releases the licence and
+stops scanning on that PC. Then activate the same key on the new PC.
+You cannot take the licence from the old PC by activating on the new one.
 
-You can also activate on the new PC first. If the key is already in use,
-CRATOR offers **Move here** and shows how many moves remain. Confirming moves
-the activation. The old PC learns about the move when it next connects; its
-already-downloaded permission may continue until then or until its end date.
+Two self-service moves are included each year by default. Contact us if no
+moves remain or the old PC no longer works. The owner can reset its activation.
+A refund also needs the PC online so the licence can be released.
 
 ## PCs without internet {#licence-offline}
 
@@ -110,8 +111,20 @@ If a key is already stored, its masked value is filled in for you.
 
 **Copy link** copies the same activation link if you cannot use the code.
 If offline activation is not available yet, contact CRATOR support.
-Offline files normally last one year and work only on the intended PC.
-Demos need internet.
+A paid licence file works offline forever on its intended PC, unless we set
+a licence end date. Moving it needs internet once on that PC, or an owner reset.
+Demos need internet for activation and every batch.
+
+## What needs the internet
+
+- Activation once. The QR route uses a phone or another connected device.
+- Releasing a licence to move it or receive a refund.
+- Starting the demo and each demo batch.
+- Optional Google AI handwriting reading.
+- Optional update checks and downloads.
+
+Paid scanning and offline handwriting reading need no internet. Paid usage
+statistics can be switched off in Settings → Privacy and data.
 
 ## Read-only mode {#licence-readonly}
 
@@ -121,7 +134,8 @@ handwriting or start an evaluation unless only the demo's time/scans have run
 out: confirmed demo batches can still be evaluated and their unchanged images
 can be re-read. **Open licence settings** shows the fix.
 
-If the date looks wrong, correct your PC's date or connect once. If the demo
+For a demo or a licence with an end date, correct a wrong PC date or connect once.
+A lifetime paid licence keeps working even if the PC clock is behind. If the demo
 has ended or has no scans left, use a full licence key. For a paused or
 cancelled licence, contact CRATOR support. If a file belongs to another PC,
 activate on this PC or obtain its own offline file.

@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 export const ranges = {
   LEASE_DAYS: [1, 365],
-  OFFLINE_DAYS: [1, 3650],
+  PAID_LEASE_DAYS: [1, 36500],
+  OFFLINE_DAYS: [1, 36500],
   DEMO_SCANS: [1, 1e9],
   DEMO_VM_SCANS: [1, 1e9],
   DEMO_DAYS: [1, 3650],
@@ -11,6 +12,11 @@ export const ranges = {
   DEMO_MAX_TICKET: [1, 1e5],
   DEFAULT_MOVES: [0, 1e5]
 };
+// Read only the app's committed public keys; private signing material is never needed.
+const publicKeySource = readFileSync(new URL("../../src/licensing/keys.py", import.meta.url), "utf8");
+const publicKeyBlock = publicKeySource.match(/^LICENCE_PUBLIC_KEYS\s*:\s*dict\[str,\s*str\]\s*=\s*(\{[\s\S]*?^\})/m);
+if (!publicKeyBlock) throw new Error("Could not read LICENCE_PUBLIC_KEYS from src/licensing/keys.py.");
+const licencePublicKeys = JSON.parse(publicKeyBlock[1].replace(/,\s*}/g, "}"));
 const devValue = (value) =>
   /(?:^|[.@:/_-])(?:dev|test|localhost|example|invalid)(?:[.@:/_-]|$)|replace|placeholder|changeme|127\.0\.0\.1|0\.0\.0\.0/i.test(value);
 const host = (value) => /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
@@ -23,6 +29,27 @@ export function checkConfig(config, secretNames) {
   if (vars.ENVIRONMENT !== "production") errors.push("ENVIRONMENT must be production.");
   if (!vars.ACTIVE_KID || /^test-/i.test(vars.ACTIVE_KID)
     || devValue(vars.ACTIVE_KID)) errors.push("Set a production ACTIVE_KID without the test- prefix.");
+  try {
+    if (typeof vars.LEASE_VERIFY_KEYS !== "string") throw new Error();
+    const keys = JSON.parse(vars.LEASE_VERIFY_KEYS);
+    if (!keys || typeof keys !== "object" || Array.isArray(keys)) throw new Error();
+    if (!Object.hasOwn(keys, vars.ACTIVE_KID)) errors.push("LEASE_VERIFY_KEYS must contain ACTIVE_KID.");
+    for (const [kid, encoded] of Object.entries(keys)) {
+      if (typeof encoded !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(encoded)
+        || Buffer.from(encoded, "base64").length !== 32 || Buffer.from(encoded, "base64").toString("base64") !== encoded) {
+        errors.push(`LEASE_VERIFY_KEYS ${kid} must be a base64-encoded 32-byte Ed25519 public key.`);
+      }
+      if (/^test-/i.test(kid)) errors.push("LEASE_VERIFY_KEYS must not contain test- kids in production.");
+      if (!Object.hasOwn(licencePublicKeys, kid) || licencePublicKeys[kid] !== encoded) {
+        errors.push(`LEASE_VERIFY_KEYS ${kid} must match LICENCE_PUBLIC_KEYS in src/licensing/keys.py.`);
+      }
+    }
+    for (const kid of Object.keys(licencePublicKeys)) {
+      if (!Object.hasOwn(keys, kid)) errors.push(`LEASE_VERIFY_KEYS must include the app public key ${kid}.`);
+    }
+  } catch {
+    errors.push("LEASE_VERIFY_KEYS must be a JSON object mapping kids to base64 public keys.");
+  }
   for (const [name, [min, max]] of Object.entries(ranges)) {
     const value = String(vars[name] ?? "");
     if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < min

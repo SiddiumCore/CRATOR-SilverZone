@@ -10,9 +10,11 @@ database_id = "e7bd3b82-805c-4b62-b2cc-cc1e63d07df2"
 
 [env.production.vars]
 ENVIRONMENT = "production"
-ACTIVE_KID = "live-2026a"
+ACTIVE_KID = "lic-2026a"
+LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
 LEASE_DAYS = "30"
-OFFLINE_DAYS = "365"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
 DEMO_SCANS = "10000"
 DEMO_VM_SCANS = "1000"
 DEMO_DAYS = "7"

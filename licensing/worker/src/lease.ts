@@ -3,20 +3,23 @@ import { ApiError } from "./http";
 import type { Env, KeyRow, PcRow } from "./types";
 
 export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: string, now: number,
-  offline: boolean): Promise<SignedEnvelope> {
+  offline: boolean, released = false): Promise<SignedEnvelope> {
   // Rights and their displayed counters come from one database snapshot.
   const current = await env.DB.prepare(`SELECT k.*,
     (SELECT COUNT(*) FROM seats WHERE key_id=k.id AND active=1) AS seats_used,
+    EXISTS(SELECT 1 FROM seats WHERE key_id=k.id AND pc_id=?3 AND active=1) AS pc_active,
     CASE WHEN k.type='paid' THEN MAX(0,k.moves_per_year-
       (SELECT COUNT(*) FROM seat_events WHERE key_id=k.id
         AND event IN ('move','deactivation') AND at>MAX(?2,COALESCE(k.moves_reset_at,?2)))) ELSE NULL END AS moves_left,
     (SELECT json_group_array(version) FROM
       (SELECT version FROM releases_policy WHERE state='blocked' ORDER BY version LIMIT 101)) AS blocked_versions
-    FROM keys k WHERE k.id=?1`).bind(key.id, now - 365 * 86400)
-    .first<KeyRow & { seats_used: number; moves_left: number | null; blocked_versions: string }>();
+    FROM keys k WHERE k.id=?1`).bind(key.id, now - 365 * 86400, pc.id)
+    .first<KeyRow & { seats_used: number; pc_active: number; moves_left: number | null; blocked_versions: string }>();
   if (!current) throw new ApiError("server_error", 500);
   key = current;
-  let expires = now + Number(offline ? env.OFFLINE_DAYS : env.LEASE_DAYS) * 86400;
+  const days = offline ? env.OFFLINE_DAYS : key.type === "paid" ? (env.PAID_LEASE_DAYS ?? "36500") : env.LEASE_DAYS;
+  let expires = key.type === "paid" && !offline && key.valid_until !== null
+    ? key.valid_until : now + Number(days) * 86400;
   if (key.valid_until !== null) expires = Math.min(expires, key.valid_until);
   let demo: Record<string, unknown> | null = null;
   if (key.type === "demo") {
@@ -58,7 +61,7 @@ export async function issueLease(env: Env, key: KeyRow, pc: PcRow, install: stri
     seatsUsed: current.seats_used,
     movesLeft: current.moves_left,
     serverTime: now,
-    status: key.status,
+    status: released || (paid && !current.pc_active) ? "revoked" : key.status,
     t: "lease",
     templateKey: pc.template_key,
     type: key.type,

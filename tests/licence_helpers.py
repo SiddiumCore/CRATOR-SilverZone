@@ -32,7 +32,7 @@ def sign(payload, kid="test-2026a"):
 
 
 def lease(fp=FP_A, now=NOW, **extra):
-    data = {"aud": "crator", "t": "lease", "v": 1, "kid": "test-2026a", "keyId": "k_TEST00000000", "pcId": "p_TEST00000000", "install": "123e4567-e89b-42d3-a456-426614174000", "fp": fp, "type": "paid", "licensee": "Synthetic School", "issued": now, "serverTime": now, "expires": now + 30 * 86400, "validUntil": None, "updatesUntil": now + 365 * 86400, "seats": 1, "offline": False, "status": "active", "features": {"evaluateAny": True, "exportTemplates": True, "watermark": False, "ai": True}, "demo": None, "templateKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "blockedVersions": []}
+    data = {"aud": "crator", "t": "lease", "v": 1, "kid": "test-2026a", "keyId": "k_TEST00000000", "pcId": "p_TEST00000000", "install": "123e4567-e89b-42d3-a456-426614174000", "fp": fp, "type": "paid", "licensee": "Synthetic School", "issued": now, "serverTime": now, "expires": now + 36500 * 86400, "validUntil": None, "updatesUntil": now + 365 * 86400, "seats": 1, "offline": False, "status": "active", "features": {"evaluateAny": True, "exportTemplates": True, "watermark": False, "ai": True}, "demo": None, "templateKey": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "blockedVersions": []}
     data.update(extra)
     data.setdefault("seatsUsed", 1)
     data.setdefault("movesLeft", None if data["type"] == "demo" else 2)
@@ -81,16 +81,18 @@ class FakeServer:
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 outer.calls.append((self.path, body, self.headers.get("User-Agent")))
+                if "lease" in body:
+                    proof = json.loads(base64.urlsafe_b64decode(body["lease"]["payload"] + "=" * (-len(body["lease"]["payload"]) % 4)))
+                else:
+                    proof = {}
                 if self.path == "/v1/demo/start":
                     outer.kind = "demo"
                 error = outer.error
                 if self.path == "/v1/activate" and outer.owner and outer.owner != body["fp"]:
                     if not body.get("move"):
                         error = "no_seats"
-                    elif outer.moves <= 0:
-                        error = "no_moves_left"
                     else:
-                        outer.moves -= 1
+                        error = "release_first"
                 if error:
                     response = {"error": error, "message": "Do not trust this text: " + body.get("key", ""), "retryAfter": 12, "movesLeft": outer.moves, "scansLeft": outer.scans_left}
                     status = 409
@@ -103,7 +105,7 @@ class FakeServer:
                 else:
                     outer.owner = body["fp"]
                     demo = {"endsAt": outer.now + 7 * 86400, "startedAt": outer.now, "scansTotal": 10000, "scansLeft": outer.scans_left, "vm": False} if outer.kind == "demo" else None
-                    envelope = lease(body["fp"], outer.now, type=outer.kind, status=outer.status, demo=demo, install=body["install"], movesLeft=outer.moves if outer.kind == "paid" else None, **outer.overrides)
+                    envelope = lease(body["fp"], outer.now, type=outer.kind, status=outer.status, demo=demo, install=body["install"], offline=bool(proof), movesLeft=outer.moves if outer.kind == "paid" else None, **outer.overrides)
                     if outer.kind == "demo":
                         payload = json.loads(base64.urlsafe_b64decode(envelope["payload"] + "=" * (-len(envelope["payload"]) % 4)))
                         payload["features"].update(evaluateAny=False, exportTemplates=False, watermark=True)

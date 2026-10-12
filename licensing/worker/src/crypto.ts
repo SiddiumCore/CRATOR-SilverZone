@@ -148,6 +148,48 @@ export interface SignedEnvelope {
   kid: string;
 }
 
+// Offline files authenticate optional renewal/release using public keys only.
+// Retired private signing keys do not need to remain online.
+const verificationCache = new Map<string, CryptoKey>();
+export async function verifyLease(value: unknown, env: Env): Promise<Record<string, unknown>> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError("bad_request", 400);
+  const envelope = value as SignedEnvelope;
+  if (typeof envelope.kid !== "string" || typeof envelope.payload !== "string" || typeof envelope.sig !== "string"
+    || !/^[A-Za-z0-9_-]+$/.test(envelope.payload) || !/^[A-Za-z0-9_-]{86}$/.test(envelope.sig)) {
+    throw new ApiError("bad_request", 400);
+  }
+  try {
+    if (env.ENVIRONMENT === "production" && envelope.kid.startsWith("test-")) {
+      throw new ApiError("bad_request", 400);
+    }
+    const cacheId = `${envelope.kid}\0${env.LEASE_VERIFY_KEYS}`;
+    let key = verificationCache.get(cacheId);
+    if (!key) {
+      const keys = JSON.parse(env.LEASE_VERIFY_KEYS) as Record<string, unknown>;
+      if (!keys || typeof keys !== "object" || Array.isArray(keys) || !Object.hasOwn(keys, envelope.kid)) {
+        throw new ApiError("bad_request", 400);
+      }
+      const encoded = keys[envelope.kid];
+      if (typeof encoded !== "string") throw new ApiError("bad_request", 400);
+      const raw = fromB64(encoded);
+      if (raw.byteLength !== 32) throw new ApiError("bad_request", 400);
+      key = await crypto.subtle.importKey("raw", buffer(raw), "Ed25519", false, ["verify"]);
+      verificationCache.set(cacheId, key);
+    }
+    const bytes = fromB64(envelope.payload);
+    if (!await crypto.subtle.verify("Ed25519", key, buffer(fromB64(envelope.sig)), buffer(bytes))) {
+      throw new ApiError("bad_request", 400);
+    }
+    const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    if (payload.aud !== "crator" || payload.t !== "lease" || payload.v !== 1 || payload.kid !== envelope.kid
+      || payload.type !== "paid" || payload.offline !== true || typeof payload.keyId !== "string"
+      || typeof payload.pcId !== "string") throw new ApiError("bad_request", 400);
+    return payload;
+  } catch {
+    throw new ApiError("bad_request", 400);
+  }
+}
+
 export async function signPayload(payload: Record<string, unknown>, env: Env): Promise<SignedEnvelope> {
   const bytes = encoder.encode(stableStringify(payload));
   const signature = new Uint8Array(await crypto.subtle.sign("Ed25519", await signingKey(env), bytes));

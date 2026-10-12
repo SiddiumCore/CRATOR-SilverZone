@@ -7,6 +7,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   key_paused: "This licence is paused. Please contact CRATOR support.",
   key_revoked: "This licence has been cancelled. Please contact CRATOR support.",
   key_expired: "This licence has expired. Please contact CRATOR support.",
+  release_first: "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
   no_seats: "All PCs for this licence are already in use.",
   no_moves_left: "No licence moves are left for this year.",
   not_activated: "CRATOR is not activated on this PC.",

@@ -24,6 +24,72 @@ BASE = "http://127.0.0.1:18791"
 pytestmark = [pytest.mark.worker_e2e, pytest.mark.skipif(os.environ.get("CRATOR_E2E_WORKER") != "1", reason="opt-in local Worker integration")]
 
 
+def test_real_worker_lifetime_and_offline_file_owner_changes(real_worker, tmp_path, monkeypatch):
+    from src.licensing.client import LicenceError, OfflineError
+    from src.licensing.clock import DAY
+
+    monkeypatch.setenv("CRATOR_LICENCE_API", real_worker)
+    monkeypatch.setenv("CRATOR_LICENCE_TEST_KEYS", "1")
+
+    def admin(route, body=None, method="POST"):
+        request = urllib.request.Request(real_worker + "/admin/api/" + route,
+            data=json.dumps(body or {}).encode(), method=method,
+            headers={"Content-Type": "application/json", "Host": "admin.test", "X-Dev-Admin": "owner@test.invalid"})
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.load(response)
+
+    key = admin("keys", {"type": "paid", "count": 1, "customer": {}})["keys"][0]
+    pc = LicenceManager(tmp_path / "old", enforced=True, collect=lambda: {"fp": FP_A, "vm": VM})
+    other = LicenceManager(tmp_path / "new", enforced=True, collect=lambda: {"fp": FP_B, "vm": VM})
+    pc.start = other.start = lambda: None
+    try:
+        pc.load_local()
+        other.load_local()
+        pc.activate(key["key"], terms=terms_for_test())
+        assert pc.status()["leaseExpires"] > 2 ** 32
+        assert pc.status()["renewDue"] is None
+        issued = pc._lease["issued"]
+        pc._now = lambda: issued + 10 * 365 * DAY
+        assert pc.can_scan() == (True, None)
+        pc._now = lambda: issued - 2 * DAY
+        assert pc.can_scan() == (True, None)
+        with pytest.raises(LicenceError) as caught:
+            other.activate(key["key"], move=True, terms=terms_for_test())
+        assert caught.value.code == "release_first"
+        pc.deactivate()
+
+        proof = other._client.post("offline/activate", {
+            **other._common(key["key"]), "nonce": "nonce_12345678", "terms": terms_for_test(),
+        })["lease"]
+        other.accept_terms(terms_for_test())
+        assert other.load_licence_file(json.dumps(proof).encode())["state"] == "licensed"
+        assert other._key is None
+        assert other.refresh()["state"] == "licensed"
+        assert other.status()["offline"] is True
+        before = other._store.read_lease()
+        post = other._client.post
+
+        def offline(*_):
+            raise OfflineError()
+
+        other._client.post = offline
+        with pytest.raises(OfflineError):
+            other.refresh()
+        assert other._store.read_lease() == before and other.can_scan() == (True, None)
+        other._client.post = post
+        pc_id = other._lease["pcId"]
+        admin(f"keys/{key['id']}/seats/{pc_id}/deactivate")
+        assert other.can_scan() == (True, None)
+        assert other.refresh()["reason"] == "revoked"
+        other.activate(key["key"], terms=terms_for_test())
+        admin("keys/" + key["id"], {"status": "revoked"}, "PATCH")
+        assert other.can_scan() == (True, None)
+        assert other.refresh()["reason"] == "revoked"
+    finally:
+        pc.close()
+        other.close()
+
+
 def test_real_worker_phase4_acceptance_and_telemetry(real_worker, tmp_path, monkeypatch):
     from telemetry_helpers import maximal_report, terms
 
@@ -130,15 +196,16 @@ def test_real_worker_demo_refresh_paid_move_deactivate(real_worker, tmp_path, mo
         paid = create_key("paid")
         assert a.activate(paid, terms=terms_for_test())["state"] == "licensed"
         assert a.status()["pcsUsed"] == 1 and a.status()["movesLeft"] == 2
-        assert b.activate(paid, move=True, terms=terms_for_test())["state"] == "licensed"
-        assert b.status()["pcsUsed"] == 1 and b.status()["movesLeft"] == 1
-        # A's previously signed permission remains valid until renewal/expiry.
-        # The real server refuses its next renewal after the move.
         from src.licensing.client import LicenceError
 
         with pytest.raises(LicenceError) as caught:
-            a.refresh()
-        assert caught.value.code == "not_activated"
+            b.activate(paid, move=True, terms=terms_for_test())
+        assert caught.value.code == "release_first"
+        assert a.deactivate()["state"] == "unlicensed"
+        assert b.activate(paid, terms=terms_for_test())["state"] == "licensed"
+        assert b.status()["pcsUsed"] == 1 and b.status()["movesLeft"] == 1
+        # Release cleared the old PC's local permission before moving.
+        assert a.status()["state"] == "unlicensed"
         assert b.deactivate()["state"] == "unlicensed"
     finally:
         demo.close(); a.close(); b.close()

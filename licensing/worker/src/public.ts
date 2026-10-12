@@ -1,6 +1,6 @@
-import { decryptKey, displayKey, ensureSigningAvailable, normalizeLicenceKey, randomId, signPayload } from "./crypto";
+import { decryptKey, displayKey, ensureSigningAvailable, normalizeLicenceKey, randomId, signPayload, verifyLease } from "./crypto";
 import {
-  activeSeat, checkRateLimit, clientIp, findKey, findOrCreatePc, findPc, movesLeft,
+  activeSeat, checkRateLimit, clientIp, findKey, findKeyById, findOrCreatePc, findPc, movesLeft,
   takeSeat, seatStatements, updatePc, deactivateSeat
 } from "./db";
 import { insertKeyStatement, makeKey } from "./admin";
@@ -70,6 +70,7 @@ export async function activate(request: Request, env: Env, now: number): Promise
   await checkRateLimit(env, "activate-key-day", parsed.normalized, 50, 86400, now);
   let key = await requireKey(env, parsed.normalized);
   checkKeyUsable(key, now);
+  if (move && key.type === "paid") throw new ApiError("release_first", 409);
   let pc = await findOrCreatePc(env, parsed.fp, parsed.vm, now, parsed.app, parsed.os);
 
   if (key.type === "demo") {
@@ -81,7 +82,7 @@ export async function activate(request: Request, env: Env, now: number): Promise
     if (demoEnded(key, now)) throw new ApiError("demo_ended", 403);
   }
 
-  await takeSeat(env, key, pc, parsed.install, now, move, parsed.vm.is);
+  await takeSeat(env, key, pc, parsed.install, now, parsed.vm.is);
   key = (await env.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(key.id).first<KeyRow>())!;
   pc = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
   const lease = await issueLease(env, key, pc, parsed.install, now, false);
@@ -89,33 +90,59 @@ export async function activate(request: Request, env: Env, now: number): Promise
   return json({ lease });
 }
 
+async function renewalIdentity(env: Env, source: Record<string, unknown>, fp: Fingerprint): Promise<{
+  key: KeyRow; pc: PcRow; offline: boolean;
+}> {
+  if (source.lease === undefined) {
+    const normalized = await normalizeLicenceKey(source.key);
+    return { key: await requireKey(env, normalized), pc: await requireMatchedPc(env, fp), offline: false };
+  }
+  const proof = await verifyLease(source.lease, env);
+  const key = await findKeyById(env, proof.keyId as string);
+  if (!key || key.type !== "paid") throw new ApiError("not_allowed", 403);
+  const pc = await requireMatchedPc(env, fp);
+  if (pc.id !== proof.pcId) throw new ApiError("not_allowed", 403);
+  return { key, pc, offline: true };
+}
+
 export async function renew(request: Request, env: Env, now: number): Promise<Response> {
   await ensureSigningAvailable(env);
-  const parsed = await parseOnline(await readJson(request));
+  const source = object(await readJson(request));
+  const parsed = parseCommon(source);
   await checkRateLimit(env, "renew-install-day", parsed.install, 30, 86400, now);
-  const key = await requireKey(env, parsed.normalized);
+  const { key, pc, offline } = await renewalIdentity(env, source, parsed.fp);
+  const released = !(await activeSeat(env, key.id, pc.id));
+  if (released && key.type !== "paid") throw new ApiError("not_activated", 409);
+  // Inactive paid seats receive authenticated cancellation. Transport errors
+  // must never cancel a lifetime grant on the client.
   if (key.valid_until !== null && now >= key.valid_until) throw new ApiError("key_expired", 403);
-  const pc = await requireMatchedPc(env, parsed.fp);
-  if (!(await activeSeat(env, key.id, pc.id))) throw new ApiError("not_activated", 409);
   const updated = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
   await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1").bind(key.id,
     pc.id, parsed.install, now).run();
-  const lease = await issueLease(env, key, updated, parsed.install, now, false);
+  const lease = await issueLease(env, key, updated, parsed.install, now, offline, released);
   await recordTerms(env, key.id, pc.id, parsed.install, parsed.terms, now, true);
   return json({ lease });
 }
 
 export async function deactivate(request: Request, env: Env, now: number): Promise<Response> {
   const source = object(await readJson(request));
-  const normalized = await normalizeLicenceKey(source.key);
+  const normalized = source.lease === undefined ? await normalizeLicenceKey(source.key) : "";
   const install = uuid(source, "install");
   void install;
   const fp = fingerprint(source);
   await checkRateLimit(env, "deactivate-ip-day", clientIp(request), 30, 86400, now);
-  await checkRateLimit(env, "deactivate-key-day", normalized, 10, 86400, now);
-  const key = await requireKey(env, normalized);
-  if (key.type !== "paid") throw new ApiError("not_allowed", 403);
-  const pc = await requireMatchedPc(env, fp);
+  let key: KeyRow;
+  let pc: PcRow;
+  if (source.lease === undefined) {
+    // Preserve the existing key-based release checks and rate-limit subject.
+    await checkRateLimit(env, "deactivate-key-day", normalized, 10, 86400, now);
+    key = await requireKey(env, normalized);
+    if (key.type !== "paid") throw new ApiError("not_allowed", 403);
+    pc = await requireMatchedPc(env, fp);
+  } else {
+    ({ key, pc } = await renewalIdentity(env, source, fp));
+    await checkRateLimit(env, "deactivate-key-day", await decryptKey(key.key_enc, env), 10, 86400, now);
+  }
   const left = await deactivateSeat(env, key, pc.id, now, true);
   await updatePc(env, pc, fp, now);
   return json({ ok: true, movesLeft: left });
@@ -284,7 +311,7 @@ export async function offlineActivate(request: Request, env: Env, now: number): 
   if (key.type !== "paid" || key.allow_offline !== 1) throw new ApiError("not_allowed", 403);
   const vm: VmInfo = { is: false, vendor: "" };
   let pc = await findOrCreatePc(env, fp, vm, now, app);
-  await takeSeat(env, key, pc, install, now, false);
+  await takeSeat(env, key, pc, install, now);
   pc = await updatePc(env, pc, fp, now, undefined, app);
   const lease = await issueLease(env, key, pc, install, now, true);
   await recordTerms(env, key.id, pc.id, install, terms, now);

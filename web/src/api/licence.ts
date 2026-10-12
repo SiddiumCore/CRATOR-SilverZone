@@ -26,8 +26,8 @@ export type LicenceStatus = {
 export type OfflineRequest = { available: boolean; url: string | null };
 export const getLicence = () => getJson<LicenceStatus>("/api/licence");
 export type TermsAcceptance = { version: string; privacyVersion: string; acceptedAt: number; institution: string };
-export const activateLicence = (key: string, move: boolean, terms: TermsAcceptance) =>
-    sendJson<LicenceStatus>("/api/licence/activate", { key, move, terms });
+export const activateLicence = (key: string, terms: TermsAcceptance) =>
+    sendJson<LicenceStatus>("/api/licence/activate", { key, terms });
 export const acceptTerms = (terms: TermsAcceptance) => sendJson<LicenceStatus>("/api/licence/terms", terms);
 export const deactivateLicence = () => sendJson<LicenceStatus>("/api/licence/deactivate", {});
 export const refreshLicence = () => sendJson<LicenceStatus>("/api/licence/refresh", {});

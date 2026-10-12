@@ -43,7 +43,7 @@ async def licence_error(request: Request, error: LicenceError):
         )
     if error.retryAfter is not None:
         content["retryAfter"] = error.retryAfter
-    conflict = {"demo_not_enough", "demo_folder_changed", "demo_ticket_reused", "rate_limited"}
+    conflict = {"release_first", "no_seats", "demo_not_enough", "demo_folder_changed", "demo_ticket_reused", "rate_limited"}
     blocked = code.startswith(("licence_", "demo_", "template_"))
     return JSONResponse(content, status_code=409 if code in conflict else (403 if blocked else 400))
 

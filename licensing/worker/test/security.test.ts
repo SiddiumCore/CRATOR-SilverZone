@@ -83,14 +83,12 @@ describe("atomic rights and credits", () => {
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
   });
 
-  it.each(["move", "deactivation"])("enforces the final move allowance after deliberately stale %s budget reads", async kind => {
-    const key = await createKey("paid", { movesPerYear: 1, seats: kind === "move" ? 1 : 2 });
+  it("enforces the final move allowance after deliberately stale release budget reads", async () => {
+    const key = await createKey("paid", { movesPerYear: 1, seats: 2 });
     await request("/v1/activate", onlineBody(key.key));
-    if (kind === "deactivation") await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B));
+    await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B));
     const gated = gateReads("SELECT COUNT(*) AS count FROM seat_events");
-    const responses = kind === "move"
-      ? await Promise.all([direct("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true }, gated), direct("/v1/activate", { ...onlineBody(key.key, FP_C, INSTALL_C), move: true }, gated)])
-      : await Promise.all([direct("/v1/deactivate", { key: key.key, install: INSTALL_A, fp: FP_A }, gated), direct("/v1/deactivate", { key: key.key, install: INSTALL_B, fp: FP_B }, gated)]);
+    const responses = await Promise.all([direct("/v1/deactivate", { key: key.key, install: INSTALL_A, fp: FP_A }, gated), direct("/v1/deactivate", { key: key.key, install: INSTALL_B, fp: FP_B }, gated)]);
     expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
     expect((await row("SELECT COUNT(*) AS n FROM seat_events WHERE event IN ('move','deactivation')")).n).toBe(1);
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
@@ -135,14 +133,14 @@ describe("atomic rights and credits", () => {
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
   });
 
-  it("prevents racing moves from oversubscribing seats or exceeding the annual allowance", async () => {
+  it("prevents racing moves from taking an offline PC seat", async () => {
     const key = await createKey("paid", { movesPerYear: 1 });
     await request("/v1/activate", onlineBody(key.key));
     const responses = await Promise.all([request("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true }), request("/v1/activate", { ...onlineBody(key.key, FP_C, INSTALL_C), move: true })]);
-    expect(responses.map(r => r.status).sort()).toEqual([200, 409]);
-    await error(responses.find(r => r.status === 409)!, 409, "no_moves_left");
+    expect(responses.map(r => r.status).sort()).toEqual([409, 409]);
+    for (const response of responses) await error(response, 409, "release_first");
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
-    expect((await row("SELECT COUNT(*) AS n FROM seat_events WHERE event='move'")).n).toBe(1);
+    expect((await row("SELECT COUNT(*) AS n FROM seat_events WHERE event='move'")).n).toBe(0);
   });
 
   it("counts a concurrent duplicate deactivation only once", async () => {
@@ -308,16 +306,16 @@ describe("demo identity and lease details", () => {
 });
 
 describe("seats, moves and offline rights", () => {
-  it("moves the least recently seen of multiple seats and records the displaced PC", async () => {
+  it("refuses to displace any PC when all seats are in use", async () => {
     const key = await createKey("paid", { seats: 2 });
     const a = decodeEnvelope((await (await request("/v1/activate", onlineBody(key.key))).json<any>()).lease);
     const b = decodeEnvelope((await (await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B))).json<any>()).lease);
     await request("/v1/renew", onlineBody(key.key), { headers: { "X-Test-Now": String(NOW + 1) } });
     const c = await request("/v1/activate", { ...onlineBody(key.key, FP_C, INSTALL_C), move: true }, { headers: { "X-Test-Now": String(NOW + 2) } });
-    expect(c.status).toBe(200);
+    await error(c, 409, "release_first");
     expect((await row("SELECT active FROM seats WHERE pc_id=?1", a.pcId)).active).toBe(1);
-    expect((await row("SELECT active FROM seats WHERE pc_id=?1", b.pcId)).active).toBe(0);
-    expect((await row("SELECT pc_id,at FROM seat_events WHERE event='move'"))).toEqual({ pc_id: b.pcId, at: NOW + 2 });
+    expect((await row("SELECT active FROM seats WHERE pc_id=?1", b.pcId)).active).toBe(1);
+    expect((await row("SELECT COUNT(*) AS n FROM seat_events WHERE event='move'"))).toEqual({ n: 0 });
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(2);
   });
   it("leaves the seat and events unchanged on a deactivation with no moves left", async () => {
@@ -330,20 +328,22 @@ describe("seats, moves and offline rights", () => {
     expect(await row("SELECT * FROM pcs")).toEqual(pc);
   });
 
-  it("restores moves exactly after 365 days using the test clock", async () => {
+  it("restores release moves exactly after 365 days using the test clock", async () => {
     const key = await createKey("paid", { movesPerYear: 1 });
     await request("/v1/activate", onlineBody(key.key));
-    await request("/v1/activate", { ...onlineBody(key.key, FP_B, INSTALL_B), move: true });
-    await error(await request("/v1/activate", { ...onlineBody(key.key), move: true }, { headers: { "X-Test-Now": String(NOW + 365 * 86400 - 1) } }), 409, "no_moves_left");
-    expect((await request("/v1/activate", { ...onlineBody(key.key), move: true }, { headers: { "X-Test-Now": String(NOW + 365 * 86400) } })).status).toBe(200);
-    expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
+    await request("/v1/deactivate", { key: key.key, fp: FP_A, install: INSTALL_A });
+    await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B));
+    const body = { key: key.key, fp: FP_B, install: INSTALL_B };
+    await error(await request("/v1/deactivate", body, { headers: { "X-Test-Now": String(NOW + 365 * 86400 - 1) } }), 409, "no_moves_left");
+    expect((await request("/v1/deactivate", body, { headers: { "X-Test-Now": String(NOW + 365 * 86400) } })).status).toBe(200);
+    expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(0);
   });
 
   it("offline activation consumes a seat, respects allow_offline and expires at the earlier bound", async () => {
     const key = await createKey("paid", { validUntil: NOW + 400 * 86400 });
     const body = { key: key.key, install: INSTALL_A, fp: FP_A, nonce: "nonce_12345678", app: APP };
     const lease = decodeEnvelope((await (await request("/v1/offline/activate", body)).json<any>()).lease);
-    expect(lease.expires).toBe(NOW + 365 * 86400);
+    expect(lease.expires).toBe(NOW + 400 * 86400);
     expect((await row("SELECT COUNT(*) AS n FROM seats WHERE active=1")).n).toBe(1);
     await error(await request("/v1/activate", onlineBody(key.key, FP_B, INSTALL_B)), 409, "no_seats");
     const short = await createKey("paid", { validUntil: NOW + 100 });

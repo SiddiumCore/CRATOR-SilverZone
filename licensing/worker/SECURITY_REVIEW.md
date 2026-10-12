@@ -1,5 +1,43 @@
 # Phase 1 independent security review
 
+## Lifetime policy accepted on 13 October 2026
+
+The owner accepted permanent offline paid use for an internet-free product on
+**13 October 2026**. Revoked/refunded/moved licences keep working on a PC that never
+goes online again. Paused and reset licences also keep working offline indefinitely.
+This section supersedes the historical remote-move and short-lease assumptions below.
+
+Paid online grants use `PAID_LEASE_DAYS=36500` unless an explicit `valid_until` sets
+expiry. Offline files use `OFFLINE_DAYS=36500`, capped at `valid_until`. Demo grants
+remain at most 30 days. Integer timestamps beyond 2^32 seconds are supported.
+Undated paid clients skip clock-guard arithmetic and the untrusted-state check, but
+still refuse when the plain PC clock reaches the lease's own signed `expires`.
+Server-issued 100-year grants tolerate a clock set back 20 years or forward 10 years;
+legacy 30-day leases and 365-day offline files retain their signed expiry. Demos and
+paid keys with `validUntil` keep the full clock guard. PC identity, signature, status,
+integrity, terms and updates entitlement remain enforced.
+
+Remote paid moves have been removed. `move:true` returns `release_first` (409)
+without changing seats. The old PC must release online first, or the owner resets
+it. Release still counts against the existing allowance and clears local rights.
+Owner changes reach a PC through silent, opportunistic signed renewals; network,
+server, verification and persistence failures retain cached rights with backoff.
+Inactive paid seats receive signed cancellation rather than an unsigned error.
+The signing snapshot also checks that the seat remains active, covering a reset race.
+
+Imported offline files can authenticate optional renewal/release using the signed
+lease envelope instead of a saved activation key. The server verifies before parsing,
+requires paid/offline claims and matches key/PC identity to the database and request
+fingerprint. Verification uses only the non-secret `LEASE_VERIFY_KEYS` public-key map;
+signing continues to use `SIGNING_KEYS`. Retired private keys never need to remain
+online: retaining their public keys keeps old offline files verifiable after rotation.
+Production includes both licence public keys from `src/licensing/keys.py` and rejects
+TEST kids even if a verification key was cached in another environment. The local
+deployment checker validates JSON shape, 32-byte public keys, active-kid coverage,
+absence of production TEST kids and exact agreement with the app public keys. Cached grants
+can be copied or replayed on their matching offline PC; immediate revocation cannot
+be promised. This is a commercial decision, not a claim of online enforcement.
+
 Reviewed builder commit `4e069e6` against `phase1_server.md`, the launch rules, Launch Plan sections
 1-5 and 8, every file in `src/`, both contract fixtures, every original test, the initial migration,
 `licensing/CONTRACT.md` and `licensing/schema/telemetry.v1.json`. Work stayed in the `launch` worktree,

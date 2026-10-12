@@ -3,8 +3,12 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import { checkConfig, namesFromList, ranges, run } from "../check_deploy.mjs";
-const config = { vars: { ENVIRONMENT: "production", ACTIVE_KID: "live-2026a", LEASE_DAYS: "30",
-  OFFLINE_DAYS: "365", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_STARTS_PER_DAY: "300", DEMO_MAX_TICKET: "100000",
+const publicKeys = {
+  "lic-2026a": "sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=",
+  "lic-2026b": "FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="
+};
+const config = { vars: { ENVIRONMENT: "production", ACTIVE_KID: "lic-2026a", LEASE_VERIFY_KEYS: JSON.stringify(publicKeys), LEASE_DAYS: "30",
+  PAID_LEASE_DAYS: "36500", OFFLINE_DAYS: "36500", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_STARTS_PER_DAY: "300", DEMO_MAX_TICKET: "100000",
     DEFAULT_MOVES: "2", ADMIN_HOST: "admin.crator.in", SITE_ORIGIN: "https://crator.in",
       ACCESS_TEAM_DOMAIN: "crator.cloudflareaccess.com", ACCESS_AUD: "abc123", ADMIN_EMAILS: "owner@crator.in",
         EXPORT_CLIENT_IDS: "abc123.access" },
@@ -15,6 +19,10 @@ test("reads a production TOML sample and secret names offline",
   () => assert.deepEqual(run(fileURLToPath(new URL("production.toml", import.meta.url)),
     fileURLToPath(new URL("secret-names.json", import.meta.url))),
     []));
+test("accepts the repository production config with lifetime defaults offline", () => {
+  assert.deepEqual(run(fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url)),
+    fileURLToPath(new URL("secret-names.json", import.meta.url))), []);
+});
 test("refuses the repository's top-level placeholder config", () => {
   const require = createRequire(new URL("../../worker/package.json", import.meta.url));
   const { unstable_readConfig } = require("wrangler");
@@ -51,4 +59,63 @@ test("requires a production environment, HTTPS origin and valid host/email synta
     ["SITE_ORIGIN", "https://crator.in/"], ["SITE_ORIGIN", "https://crator.in/path"],
       ["ADMIN_HOST", "https://admin.crator.in"], ["ACCESS_TEAM_DOMAIN", "crator.in"], ["ADMIN_EMAILS", "broken"],
         ["EXPORT_CLIENT_IDS", "abc,,def"], ["DEMO_VM_SCANS", "10001"]]) assert.ok(checkConfig(changed(name, value), secrets).length);
+});
+
+test("accepts rotation to the spare app public key without inspecting signing secrets", () => {
+  assert.deepEqual(checkConfig(changed("ACTIVE_KID", "lic-2026b"), secrets), []);
+});
+
+for (const [label, value] of [
+  ["missing", undefined], ["empty", ""], ["malformed", "{"], ["null", "null"],
+  ["array", "[]"], ["string", '"key"'], ["number", "32"], ["non-string var", publicKeys]
+]) test(`LEASE_VERIFY_KEYS refuses ${label}`, () => {
+  assert.ok(checkConfig(changed("LEASE_VERIFY_KEYS", value), secrets).some(error => error.startsWith("LEASE_VERIFY_KEYS")));
+});
+
+for (const [label, value] of [
+  ["non-string", 32], ["invalid base64", "!".repeat(43) + "="],
+  ["31 bytes", Buffer.alloc(31).toString("base64")], ["33 bytes", Buffer.alloc(33).toString("base64")],
+  ["PKCS8 private key", "MC4CAQAwBQYDK2VwBCIEIA7Ve9OlLEJvipIPIIiMP6xjHjVAmKHQak3486mntExL"],
+  ["noncanonical base64", publicKeys["lic-2026a"].slice(0, -2) + "Z="]
+]) test(`LEASE_VERIFY_KEYS refuses ${label} public keys`, () => {
+  const errors = checkConfig(changed("LEASE_VERIFY_KEYS", JSON.stringify({ ...publicKeys, "lic-2026a": value })), secrets);
+  assert.ok(errors.some(error => error.includes("32-byte Ed25519 public key")));
+});
+
+test("requires ACTIVE_KID and both app public keys", () => {
+  const errors = checkConfig(changed("LEASE_VERIFY_KEYS", JSON.stringify({ "lic-2026b": publicKeys["lic-2026b"] })), secrets);
+  assert.ok(errors.some(error => error.includes("contain ACTIVE_KID")));
+  assert.ok(errors.some(error => error.includes("include the app public key lic-2026a")));
+  assert.ok(checkConfig(changed("LEASE_VERIFY_KEYS", JSON.stringify({ "lic-2026a": publicKeys["lic-2026a"] })), secrets)
+    .some(error => error.includes("include the app public key lic-2026b")));
+});
+
+for (const kid of ["test-2026a", "TEST-2026a"]) test(`LEASE_VERIFY_KEYS refuses production ${kid}`, () => {
+  assert.ok(checkConfig(changed("LEASE_VERIFY_KEYS", JSON.stringify({ ...publicKeys, [kid]: publicKeys["lic-2026a"] })), secrets)
+    .some(error => error.includes("must not contain test- kids")));
+});
+
+test("requires keys and kids to match src/licensing/keys.py", () => {
+  for (const keys of [{ ...publicKeys, "lic-2026a": publicKeys["lic-2026b"] },
+    { ...publicKeys, "unknown-2026a": publicKeys["lic-2026a"] }]) {
+    assert.ok(checkConfig(changed("LEASE_VERIFY_KEYS", JSON.stringify(keys)), secrets)
+      .some(error => error.includes("must match LICENCE_PUBLIC_KEYS")));
+  }
+});
+
+test("every Wrangler environment has its own app or TEST public keys", () => {
+  const require = createRequire(new URL("../../worker/package.json", import.meta.url));
+  const { unstable_readConfig } = require("wrangler");
+  const configPath = fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url));
+  for (const env of [undefined, "production", "dev", "test"]) {
+    const vars = unstable_readConfig({ config: configPath, ...(env ? { env } : {}) }).vars;
+    const keys = JSON.parse(vars.LEASE_VERIFY_KEYS);
+    if (!env || env === "production") assert.deepEqual(keys, publicKeys);
+    else {
+      const { readFileSync } = require("node:fs");
+      const fixtures = JSON.parse(readFileSync(new URL("../../../tests/fixtures/licensing/keys_TEST_licence.json", import.meta.url), "utf8"));
+      assert.deepEqual(keys, Object.fromEntries(Object.entries(fixtures).map(([kid, value]) => [kid, value.public_raw_b64])));
+      assert.ok(Object.hasOwn(keys, vars.ACTIVE_KID));
+    }
+  }
 });
