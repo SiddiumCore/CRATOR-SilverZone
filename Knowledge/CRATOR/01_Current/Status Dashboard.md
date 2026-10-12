@@ -49,7 +49,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   legacy command-line pipeline were removed. Mac checks: [[mac_updates]]
   CHG-20261007-04.
 - **Ink only inside the printed ring** (`fbe8aa8` source, `df37942` UI build, 12 October
-  2026, [[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]): the
+  2026, [[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027]]): the
   centre-ink and Light marks looks no longer count the printed outline (drawn templates'
   1.44x boxes reached it: up to 63 of 256 blank questions read on synthetic pink rings, 47
   outline reads at Very sensitive on the owner's 1,289 scans, now 0 and removed); bubble size

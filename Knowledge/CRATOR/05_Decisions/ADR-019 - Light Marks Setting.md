@@ -176,7 +176,7 @@ checks that replace `src/schemas/config_schema.py`).
 
 ## Amendment (12 October 2026): ink only inside the printed ring
 
-[[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]: the centre-ink and Light marks
+[[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027]]: the centre-ink and Light marks
 looks now count the reading square intersected with the clear paper inside the printed ring, found per block and
 page. With the drawer's boxes (about 1.44x the circle) the square reached the ring, so outlines were read as marks
 at Sensitive and Very sensitive, and at Standard with a template a few pixels off. "Standard reads exactly as

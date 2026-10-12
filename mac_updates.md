@@ -612,19 +612,16 @@ replacement and clean-machine verification remain pending.
 - Expected results: same as Windows; CSV/XLSX and the Mac Jackcess Access export contain the AI values.
 - Completion evidence:
 
-## Empty item template
-
-```markdown
 ## CHG-20261012-01 — Ink only inside the printed ring; bubble size edits keep the centre
 
 - Status: Pending Mac verification
 - Source commits: `fbe8aa8` (source), `df37942` (UI build), `c7d87d0` and `8bc047a` (finder corrections),
-  12 October 2026 (ADR-025).
+  12 October 2026 (ADR-027).
 - Windows/shared change: the centre-ink and Light marks looks count the reading square intersected with the clear
   paper inside the printed ring (`marks.ring_inside`, per block and page, lazily); no clear ring or a square inside
   it reads exactly as before. The drawer's Bubble width/height keep each bubble's centre (`keepCentre`).
 - Shared files changed: `src/engine/marks.py`, `web/src/editor/Inspector.tsx`, `tests/test_ring_inside.py`, Guide
-  06-drawer (Bubble width row), ADR-025, ADR-019 amendment.
+  06-drawer (Bubble width row), ADR-027, ADR-019 amendment.
 - Behavioral contract: an empty printed bubble is never read with drawer boxes shifted up to 3 px at any level;
   designer exact boxes read identically; run-record `stats` keep 3 values; `examples.json` unchanged.
 - Mac files likely affected: none; shared Python and web only, no new dependencies or platform guards.
@@ -636,6 +633,9 @@ replacement and clean-machine verification remain pending.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## Empty item template
+
+```markdown
 ## CHG-YYYYMMDD-01 — Short title
 
 - Status: Pending Mac replication

@@ -21,7 +21,7 @@ Global sensitivity would create false answers from stray lines. The solution is 
 Drawn templates use reading boxes about 1.44x the printed circle so a slightly misplaced template still reads. The
 ink looks counted a square that then reached the printed ring: pale or pink outlines were read as light marks, and a
 template a few pixels off was read even at Standard. The fix finds the ring per block and page and counts only the
-clear paper inside it ([[Knowledge/CRATOR/05_Decisions/ADR-025 - Ink Inside the Printed Ring|ADR-025]]). Do not
+clear paper inside it ([[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027]]). Do not
 shrink the drawer's boxes to fix outline reads; they are what tolerates a shift.
 
 Lesson from the generalisation check: validate reading changes on several sheet designs, not the batch that showed

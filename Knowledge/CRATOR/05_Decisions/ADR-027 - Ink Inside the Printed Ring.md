@@ -6,13 +6,16 @@ last_verified: 2026-10-12
 tags: [crator, decision/adr, accuracy, omr]
 ---
 
-# ADR-025 — Ink is counted only inside the printed ring
+# ADR-027 — Ink is counted only inside the printed ring
 
 - Status: accepted
 - Date: 2026-10-12
 - Platforms: shared (Mac checks in [[mac_updates]] CHG-20261012-01)
 - Amends: [[Knowledge/CRATOR/05_Decisions/ADR-019 - Light Marks Setting|ADR-019]] (its "Standard reads exactly as
   before" invariant now holds where the reading square stays inside the printed ring)
+- Number: written as ADR-025 on 12 October 2026 and renumbered on 13 October, because the `launch` branch's
+  licensing decision already held ADR-025 (and ADR-026 the release build). Commit messages from 12 October
+  still say ADR-025.
 
 ## Context
 
