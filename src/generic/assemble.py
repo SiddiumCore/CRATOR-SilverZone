@@ -43,18 +43,19 @@ def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
     return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
 
 
-def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool]:
-    """``(marked, margin, stroke, light)`` of a field label.
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool]:
+    """(marked, margin, stroke, light, unsure) of a field label.
 
-    The engine gives ``(marked, margin, stroke_fallback, light_mark)``; the
-    last element is absent from older 3-value stats (then False).
+    The engine gives ``(marked, margin, stroke_fallback, light_mark, unsure)``; the
+    missing light/unsure values in older stats are False.
     """
     value = stats.get(label)
     if not value:
-        return 0, 999.0, False, False
+        return 0, 999.0, False, False, False
     marked, margin, stroke = value[0], value[1], value[2]
     light = len(value) > 3 and bool(value[3])
-    return int(marked), float(margin), bool(stroke), light
+    unsure = len(value) > 4 and bool(value[4])
+    return int(marked), float(margin), bool(stroke), light, unsure
 
 
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
@@ -83,7 +84,7 @@ def _assemble_joined(
     for index, label in enumerate(labels):
         if index in literals:
             parts.append(("lit", literals[index]))
-        marked, margin, _stroke, light = _stat(stats, label)
+        marked, margin, _stroke, light, unsure = _stat(stats, label)
         if marked == 0:
             parts.append(("val", _BLANK))
         elif marked > 1 and not field.get("multi"):
@@ -95,6 +96,7 @@ def _assemble_joined(
             light_positions.append(index + 1)
         elif margin < low_margin:
             unclear = True
+        unclear = unclear or unsure
     if len(labels) in literals:
         parts.append(("lit", literals[len(labels)]))
 
@@ -202,7 +204,7 @@ def assemble_values(
             continue
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
-            marked, margin, stroke, light_mark = _stat(stats, label)
+            marked, margin, stroke, light_mark, unsure = _stat(stats, label)
             light_mark = light_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
@@ -213,6 +215,8 @@ def assemble_values(
             if light_mark:
                 issues.append(issue(label, "light_mark", _light_detail(level_label)))
             elif margin < low_margin and not (marked > 1 and not field.get("multi")):
+                issues.append(issue(label, "low_conf"))
+            if unsure and not any(item["col"] == label and item["code"] in ("multi", "low_conf") for item in issues):
                 issues.append(issue(label, "low_conf"))
             if stroke:
                 light.append(label)

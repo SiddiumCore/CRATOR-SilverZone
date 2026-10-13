@@ -45,6 +45,7 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
         "MIN_CONTRAST": 0.03,
         "INNER_MARGIN_RATIO": 0.2,
     },
+    "second_mark": {"MODE": "strong", "SINGLE_LABELS": []},
 }
 # Older config files may also carry display sizes, GAMMA_LOW, JUMP_DELTA,
 # "alignment_params" and "outputs" (debug windows, block shifting, image
@@ -61,6 +62,7 @@ LIGHT_MARK_LEVELS: Dict[str, Dict[str, float]] = {
 # What a config.json may contain: section -> key -> (kind, lowest, highest).
 # "int" and "number" are checked against the range; "bool" and "page" (white/black) by value.
 LIMITS: Dict[str, Dict[str, tuple]] = {
+    "second_mark": {"MODE": ("second", None, None), "SINGLE_LABELS": ("labels", None, None)},
     "dimensions": {key: ("int", 1, None) for key in ("processing_width", "processing_height", "display_width", "display_height")},
     "threshold_params": {
         "GAMMA_LOW": ("number", 0, 1),
@@ -147,6 +149,10 @@ def default_settings() -> Settings:
 
 
 def _value_problem(value: Any, kind: str, lowest: Any, highest: Any) -> str:
+    if kind == "second":
+        return "" if value in ("ignore", "strong", "always") else "must be ignore, strong or always"
+    if kind == "labels":
+        return "" if isinstance(value, list) and all(isinstance(label, str) for label in value) else "must be a list of labels"
     if kind == "bool":
         return "" if isinstance(value, bool) else "must be true or false"
     if kind == "page":

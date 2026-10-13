@@ -19,12 +19,17 @@ import {
 } from "@phosphor-icons/react";
 import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type HandwritingRecord, type Status, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
-import { listRuns, listTemplates, openRunPath, peekRun, pickFolder, type RunEntry, type TemplateSummary } from "../api/platform";
+import {
+	listRuns, listTemplates, openRunPath, peekRun, pickFolder, saveCalibration,
+	type Calibration, type RunEntry, type TemplateSummary,
+} from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
 import { KeepEndName } from "../components/KeepEndName";
 import { TemplateCard, TemplateFactChips, TemplateLightbox, TemplatePickerDialog } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
+import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel } from "../components/LightMarks";
+import { DEFAULT_SECOND_MARK, SecondMarkPicker, secondMark } from "../components/SecondMark";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
@@ -79,6 +84,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [pickerOpen, setPickerOpen] = useState(false);
 	const [zoomIndex, setZoomIndex] = useState<number | null>(null);
 	const [testOpen, setTestOpen] = useState(false);
+	const [savingReading, setSavingReading] = useState(false);
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [status, setStatus] = useState<Status | null>(null);
 	const [starting, setStarting] = useState(false);
@@ -314,7 +320,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		return { extractContactInfo: handwriting === "template" ? offer.readsAi || offer.aiBoxes === 0 : handwriting === "local" && offer.aiBoxes === 0 };
 	};
 
-	const canStart = Boolean(template && prefs.inputDir && outputDir && !running && !template.problem);
+	const canStart = Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
+	const templateChanged = (saved: TemplateSummary) => {
+		setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
+		setPrefs({ templateId: saved.id });
+	};
 	const outputName = dated ? datedName : baseName(outputDir);
 
 	// What the chosen reading does with the boxes set to Offline and set to AI (one plain line),
@@ -364,14 +374,22 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				<div className="split">
 					<div className="col gap-4">
 						<Panel
+							className="process-template"
 							title="Template"
 							subtitle="Where everything sits on the sheet"
 							actions={
 								<>
-									<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!template || Boolean(template?.problem) || running} title={running ? "Wait for the current run to finish" : undefined}>
+									<Button
+										size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)}
+										disabled={!template || Boolean(template?.problem) || running || savingReading}
+										title={running ? "Wait for the current run to finish" : undefined}
+									>
 										Test on samples
 									</Button>
-									<Button size="sm" icon={<ArrowsLeftRight size={14} />} onClick={() => setPickerOpen(true)} disabled={running} title={running ? "Wait for the current run to finish" : undefined}>
+									<Button
+										size="sm" icon={<ArrowsLeftRight size={14} />} onClick={() => setPickerOpen(true)}
+										disabled={running || savingReading} title={running ? "Wait for the current run to finish" : undefined}
+									>
 										Change
 									</Button>
 								</>
@@ -396,6 +414,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							) : (
 								<div className="skeleton" style={{ height: 140 }} />
 							)}
+							<TemplateReading
+								template={template} locked={running || starting}
+								onTemplateChanged={templateChanged} onBusyChange={setSavingReading}
+							/>
 						</Panel>
 
 						<Panel title="Sheets" subtitle="Scans can be JPG, PNG, TIFF, BMP or WEBP; sub-folders are included">
@@ -648,13 +670,119 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								}
 							: undefined
 					}
-					onTemplateChanged={(saved) => {
-						setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
-						setPrefs({ templateId: saved.id });
-					}}
+					onTemplateChanged={templateChanged}
 				/>
 			)}
 		</div>
+	);
+}
+
+/** Both reading choices are saved with the template, using the calibration copy rule. */
+function TemplateReading({
+	template, locked, onTemplateChanged, onBusyChange,
+}: {
+	template: TemplateSummary | null;
+	locked: boolean;
+	onTemplateChanged: (template: TemplateSummary) => void;
+	onBusyChange: (busy: boolean) => void;
+}) {
+	const { toast } = useApp();
+	const [preview, setPreview] = useState<(Calibration & { id: string }) | null>(null);
+	const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+	const busy = useRef(false);
+	const lockedNow = useRef(locked);
+	lockedNow.current = locked;
+	const savedTimer = useRef<number | undefined>();
+	useEffect(() => () => window.clearTimeout(savedTimer.current), []);
+	const light = lightMarksLevel(preview?.id === template?.id ? preview?.lightMarks : template?.lightMarks);
+	const second = secondMark(preview?.id === template?.id ? preview?.secondMark : template?.secondMark);
+	const reason = locked ? "Settings are locked while sheets are being processed"
+		: saveState === "saving" ? "The reading settings are being saved"
+		: !template ? "Choose a template first"
+		: template.problem ? template.problem : undefined;
+	const disabled = Boolean(reason);
+	const isDefault = light === DEFAULT_LIGHT_MARKS && second === DEFAULT_SECOND_MARK;
+
+	const save = async (patch: Partial<Calibration>, target = template?.id) => {
+		if (!target || lockedNow.current || busy.current) return;
+		busy.current = true;
+		onBusyChange(true);
+		window.clearTimeout(savedTimer.current);
+		setPreview({ id: target, dx: 0, dy: 0, lightMarks: light, secondMark: second, ...patch });
+		setSaveState("saving");
+		try {
+			const saved = await saveCalibration(target, { dx: 0, dy: 0, ...patch });
+			onTemplateChanged(saved.template);
+			setPreview(null);
+			setSaveState("saved");
+			savedTimer.current = window.setTimeout(() => setSaveState("idle"), 2000);
+			if (saved.copied) {
+				toast("success", 'Saved as "' + saved.template.name + '"',
+					"Built-in templates stay unchanged, so your change was saved as your own copy.");
+			}
+			return saved.template;
+		} catch (error) {
+			setPreview(null);
+			setSaveState("idle");
+			toast("error", "The setting could not be saved", errorMessage(error));
+		} finally {
+			busy.current = false;
+			onBusyChange(false);
+		}
+	};
+
+	const defaults = async () => {
+		if (disabled || isDefault) return;
+		const previous = { lightMarks: light, secondMark: second };
+		const patch: Partial<Calibration> = {};
+		if (light !== DEFAULT_LIGHT_MARKS) patch.lightMarks = DEFAULT_LIGHT_MARKS;
+		if (second !== DEFAULT_SECOND_MARK) patch.secondMark = DEFAULT_SECOND_MARK;
+		const saved = await save(patch);
+		if (saved) {
+			toast("success", "Defaults restored", undefined, {
+				label: "Undo", onClick: () => void save(previous, saved.id),
+			});
+		}
+	};
+
+	return (
+		<section className="reading-settings" aria-labelledby="process-reading-title">
+			<div className="section-head">
+				<h3 id="process-reading-title">How marks are read</h3>
+				<div className="row wrap gap-2 reading-status">
+					<span className="xsmall muted" role="status" aria-live="polite">
+						{saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Saved with this template"}
+					</span>
+					<DefaultsButton
+						onClick={() => void defaults()} isDefault={isDefault} disabled={disabled}
+						disabledReason={reason} what="the reading settings"
+					/>
+				</div>
+			</div>
+			{template?.builtin && <p className="xsmall muted">Built-in template: a change is saved as your own copy.</p>}
+			<div className="reading-row">
+				<div className="reading-label">
+					<span className="field-label">Light marks</span>
+					<span className="field-help">How faint a mark may be and still be read.</span>
+				</div>
+				<div className="reading-controls" data-tip={reason}>
+					<LightMarksPicker
+						value={light} onChange={(value) => void save({ lightMarks: value })} disabled={disabled}
+					/>
+				</div>
+			</div>
+			<div className="reading-row">
+				<div className="reading-label">
+					<span className="field-label">Second mark</span>
+					<span className="field-help">A filled bubble with a lighter mark beside it.</span>
+				</div>
+				<div className="reading-controls" data-tip={reason}>
+					<SecondMarkPicker
+						value={second} level={light} onChange={(value) => void save({ secondMark: value })} disabled={disabled}
+					/>
+				</div>
+			</div>
+		</section>
 	);
 }
 

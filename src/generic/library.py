@@ -34,8 +34,10 @@ from src.generic.fields import (
     TemplateModelError,
     compile_template,
     import_legacy,
+    light_marks_level,
     output_columns,
     question_columns,
+    second_mark,
 )
 from src.generic.handwriting_plan import readers_summary
 
@@ -142,6 +144,8 @@ class TemplateLibrary:
             "usesMarkers": any(p.get("name") == "CropOnMarkers" for p in document.get("preProcessors") or []),
             "hasDesign": bool(meta.get("design")),
             "problem": problem,
+            "lightMarks": light_marks_level(meta),
+            "secondMark": second_mark(meta),
         }
 
     def list(self) -> List[Dict[str, Any]]:
