@@ -1,6 +1,6 @@
 ---
 title: Contact and support
-version: 2026-10-4
+version: 2026-10-5
 effective: 2026-10-13
 review: lawyer-pending
 ---
@@ -11,6 +11,7 @@ review: lawyer-pending
 | --- | --- |
 | Business / trade name | {{BUSINESS_NAME}} |
 | Owner | {{OWNER_NAME}} |
+| GSTIN | {{BUSINESS_GSTIN}} |
 | Postal address | {{POSTAL_ADDRESS}} |
 | Support and orders | {{SUPPORT_EMAIL}} |
 | Phone / WhatsApp | {{PHONE_WHATSAPP}} |

@@ -27,7 +27,7 @@ if (typeof config.SALES_OPEN !== 'boolean') throw new Error('SALES_OPEN must be 
 if (staging && (config.API_BASE !== 'https://crator-api.eleway.in'
     || config.placeholders.WEBSITE_DOMAIN !== 'https://crator.eleway.in'))
   throw new Error('Staging requires the configured crator-api.eleway.in and crator.eleway.in origins.');
-const expected = ['BUSINESS_NAME','PARENT_BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
+const expected = ['BUSINESS_NAME','BUSINESS_GSTIN','PARENT_BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
   'GRIEVANCE_OFFICER_NAME','GRIEVANCE_EMAIL','COURT_CITY','WEBSITE_DOMAIN',
   'SUPPORT_HOURS','DOWNLOAD_URL','DOWNLOAD_SHA256'];
 const values = {...config.placeholders, API_BASE: config.API_BASE, PRICE_INR: config.PRICE_INR, PRICE_USD: config.PRICE_USD};
@@ -132,7 +132,7 @@ const descriptions = {
   terms: 'CRATOR licence terms, activation, free demo, updates, licence moves and purchase conditions.',
   refund: 'CRATOR refund policy: request a refund within 48 hours of purchase, with the PC online to remove the licence.',
   contact: 'Contact CRATOR for product questions, licence help, support and purchase enquiries.',
-  about: 'CRATOR is made for schools and coaching institutes: read and grade answer sheets on your own computer.',
+  about: 'Who makes CRATOR: read and grade answer sheets on your own computer, for anyone who checks OMR sheets.',
   pricing: 'Buy CRATOR with a one-time payment: one PC licence for life, every feature and one year of updates. Contact us by email or WhatsApp.',
   'open-source': 'Read the licences and notices for the open-source components and self-hosted fonts distributed with CRATOR.',
   '404': 'This CRATOR page could not be found. Visit Home or contact us for help.',
@@ -224,7 +224,7 @@ bodies.activate = `${head('For a PC without internet', 'Activate offline',
 bodies.about = `${head('', 'Made for your school office.', 'From paper sheets to results you can share.')}<div class="prose">
 <p>Make a sheet or use one you already have. Scan it, check any flags, and add your answer key.</p>
 <p>CRATOR reads and grades on your PC. Google AI is there if you want it, with your own key.</p>
-<h2>Who we are</h2><p>${ph('BUSINESS_NAME')}, a venture of ${ph('PARENT_BUSINESS_NAME')}<br>Owner: ${ph('OWNER_NAME')}</p>
+<h2>Who we are</h2><p>${ph('BUSINESS_NAME')}, a venture of ${ph('PARENT_BUSINESS_NAME')}<br>Owner: ${ph('OWNER_NAME')}<br>GSTIN: ${ph('BUSINESS_GSTIN')}</p>
 <p>Address: ${ph('POSTAL_ADDRESS')}<br>Website: ${ph('WEBSITE_DOMAIN')}</p>
 <p>Support: ${ph('SUPPORT_EMAIL')}<br>Phone / WhatsApp: ${ph('PHONE_WHATSAPP')}</p>
 <a href="/contact/">Talk to us</a></div>`;

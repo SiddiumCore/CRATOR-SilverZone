@@ -12,6 +12,7 @@ Invent no business facts. Set these values in `website/config.json`; the Markdow
 | Placeholder | Owner supplies |
 | --- | --- |
 | `{{BUSINESS_NAME}}` | Legal business/trade name used in orders and policies. |
+| `{{BUSINESS_GSTIN}}` | The business's GST registration number (GSTIN). |
 | `{{PARENT_BUSINESS_NAME}}` | Exact registered parent business name. |
 | `{{OWNER_NAME}}` | Legal owner/supplier name; do not imply an incorporated company. |
 | `{{POSTAL_ADDRESS}}` | Complete business postal address for notices. |

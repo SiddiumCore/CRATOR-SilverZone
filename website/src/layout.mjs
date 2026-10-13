@@ -83,7 +83,6 @@ export function pageLayout({route, title, body, forms, description, config, valu
       </div>
       <div class="footer-base">
         <span>No cookies. No advertising.</span>
-        <span>Made for schools and coaching institutes in India.</span>
       </div>
     </div>
   </footer>

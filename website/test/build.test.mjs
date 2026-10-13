@@ -129,7 +129,7 @@ test('staging keeps the short preview banner and allows indexing', async()=>{
   assert.match(home,/Launch preview: business details and legal review pending/);
   const [unfilled] = await stillUnfilled();
   if (unfilled) {
-    const pages = await Promise.all(['about', 'contact', 'terms', 'privacy']
+    const pages = await Promise.all(['about', 'contact', 'terms', 'privacy', 'download']
       .map(page => readFile(new URL(`../dist/${page}/index.html`, import.meta.url), 'utf8')));
     assert.ok(pages.join('').includes(`<mark class="placeholder">{{${unfilled}}}</mark>`), unfilled);
   }
