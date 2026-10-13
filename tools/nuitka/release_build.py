@@ -1,10 +1,16 @@
-"""Timed, isolated Windows standalone release builder. Never print model keys."""
+"""Timed, isolated Windows standalone release builder. Never print model keys.
+
+Production can be split so the long compile runs unattended and the owner signs afterwards:
+`--unsigned` stops before signing and writes pending-signature.json in the evidence folder;
+`--sign <that file>` asks for the passphrase once, then signs, packages and (optionally) builds the installer.
+"""
 
 import argparse
 import ast
 import base64
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import getpass
 import hashlib
 import json
 import os
@@ -30,6 +36,7 @@ from tools.notices.build_notices import Mapper, Payload, check_complete, compact
 from tools.notices.gates import check_compiled, check_fonts
 
 TEST_FEED = "http://127.0.0.1:18790/releases"
+PENDING = "pending-signature.json"
 DEPENDENCY_WALKER_SHA256 = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
 EXCLUDED = (
     "pyzbar,barcode_utils,cupy,cupyx,scipy,skimage,sklearn,tensorflow,torch,torchaudio,torchvision,"
@@ -197,8 +204,9 @@ def check_dependency_cache(work):
 
 
 class Builder:
-    def __init__(self, evidence):
+    def __init__(self, evidence, timings="build-timings.json"):
         self.evidence = evidence
+        self.timings = timings
         evidence.mkdir(parents=True, exist_ok=True)
         self.steps = []
 
@@ -213,7 +221,7 @@ class Builder:
         finally:
             record["seconds"] = time.perf_counter() - start
             self.steps.append(record)
-            json_file(self.evidence / "build-timings.json", self.steps)
+            json_file(self.evidence / self.timings, self.steps)
             print(f"{name}: {'passed' if record['ok'] else 'FAILED'} in {record['seconds']:.2f} s", flush=True)
 
     def run(self, name, args, cwd=ROOT, *, compile=False):
@@ -225,13 +233,92 @@ class Builder:
                            check=True, creationflags=flags)
 
 
+def package_release(builder, state, mode, sign_feed, *, installer=False):
+    """ZIP, SHA-256, fresh-install pointers, the signed release feed and the optional installer."""
+    version, build_id, reference = state["version"], state["build"], state["reference"]
+    package = Path(state["package"])
+    distribution = package.parent
+    evidence = builder.evidence
+    with builder.step("08-zip-sha256-fresh-pointer"):
+        archive = distribution / f"CRATOR-{version}-win-x64.zip"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_file:
+            for path in sorted(package.rglob("*")):
+                if path.is_file() and path.suffix not in (".obj", ".lib", ".exp"):
+                    zip_file.write(path, path.relative_to(package).as_posix())
+        paths = audit_zip_paths(archive)
+        json_file(evidence / "zip-paths.json", paths)
+        print(f"Longest ZIP file ({paths['longestFileCharacters']}): {paths['longestFile']}")
+        print(f"Longest ZIP directory ({paths['longestDirectoryCharacters']}): {paths['longestDirectory']}")
+        digest = hash_file(archive)
+        archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+        json_file(package / "current.json", {"active": reference, "previous": reference})
+        json_file(distribution / f"current-{version}.json", {"active": reference, "previous": reference})
+        release = make_release(state["kid"], version, state["date"], state["entitlement"],
+                               "TEST BUILD: NEVER PUBLISH" if mode == "test" else "CRATOR release",
+                               {"win-x64": archive}, "2.0.0")
+        json_file(evidence / "release.json", release)
+        sign_feed(evidence / "release.json")
+        json_file(evidence / "artifact.json", {
+            "mode": mode, "version": version, "build": build_id, "zip": str(archive),
+            "size": archive.stat().st_size, "sha256": digest, "payload": str(package / reference),
+            "neverPublish": mode == "test", "pythonBuild": "3.10.22 hc20f281_0_cpython",
+        })
+        print(f"{'TEST: NEVER PUBLISH. ' if mode == 'test' else ''}{archive.name}: {archive.stat().st_size} bytes")
+        print(f"SHA-256: {digest}")
+    if installer:
+        with builder.step("09-installer"):
+            arguments = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                         str(ROOT / "build/installer/build_installer.ps1"), "-Package", str(package)]
+            if mode == "test":
+                arguments.append("-Test")
+            if os.environ.get("CRATOR_PUBLISHER"):
+                arguments += ["-Publisher", os.environ["CRATOR_PUBLISHER"]]
+            builder.run("installer", arguments)
+
+
+def sign_pending(pending, release_key, *, installer=False):
+    """Sign an --unsigned production build: the passphrase is asked once and opens the key for both signatures."""
+    from cryptography.hazmat.primitives import serialization
+
+    pending = pending.resolve()
+    state = json.loads(pending.read_text(encoding="utf-8"))
+    production_preflight()
+    if state["kid"].startswith("test-"):
+        raise ValueError("Only an unsigned production build can be signed")
+    package = Path(state["package"])
+    if package.parent != (ROOT / "dist/nuitka").resolve():
+        raise ValueError("The pending build must be this checkout's dist/nuitka package")
+    payload = package / state["reference"]
+    key_bytes = release_key.read_bytes()
+    for _ in range(3):
+        passphrase = getpass.getpass("Release-key passphrase (hidden while you type or paste): ")
+        try:
+            serialization.load_pem_private_key(key_bytes, passphrase.encode("utf-8"))
+            break
+        except (ValueError, TypeError):
+            print("That passphrase does not open the release key. Try again.", flush=True)
+    else:
+        raise ValueError("The release key could not be opened with that passphrase")
+    ask = lambda _prompt: passphrase  # noqa: E731
+    builder = Builder(pending.parent, "sign-timings.json")
+    with builder.step("07b-sign-verify"):
+        sign_manifest(payload / INTEGRITY_PATH, release_key, get_passphrase=ask)
+        if not verify_payload(payload, version=state["version"], build=state["build"]).ok:
+            raise ValueError("Final payload failed integrity verification")
+    package_release(builder, state, "production", lambda path: sign_manifest(path, release_key, get_passphrase=ask),
+                    installer=installer)
+
+
 def build(options):
+    unsigned = getattr(options, "unsigned", False)
     if options.mode == "production":
         production_preflight()
         if not options.release_kid or options.release_kid.startswith("test-"):
             raise ValueError("Production requires a real release key id")
-        if not options.release_key:
+        if not options.release_key and not unsigned:
             options.release_key = Path(input("Encrypted release-key file: ").strip())
+    elif unsigned:
+        raise ValueError("Only production builds can stop before signing")
     version = options.version or constants(ROOT / "agent/version.py")["APP_VERSION"]
     if not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", version):
         raise ValueError("Version must be strict major.minor.patch")
@@ -342,48 +429,19 @@ def build(options):
                 # The TEST marker is part of the signed inventory.
                 inventory = build_integrity(payload, version, build_id, kid)
                 test_sign(inventory)
-            else:
+            elif not unsigned:
                 sign_manifest(inventory, options.release_key)
-            if not verify_payload(payload, version=version, build=build_id).ok:
+            if not unsigned and not verify_payload(payload, version=version, build=build_id).ok:
                 raise ValueError("Final payload failed integrity verification")
-        with builder.step("08-zip-sha256-fresh-pointer"):
-            archive = distribution / f"CRATOR-{version}-win-x64.zip"
-            with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zip_file:
-                for path in sorted(package.rglob("*")):
-                    if path.is_file() and path.suffix not in (".obj", ".lib", ".exp"):
-                        zip_file.write(path, path.relative_to(package).as_posix())
-            paths = audit_zip_paths(archive)
-            json_file(evidence / "zip-paths.json", paths)
-            print(f"Longest ZIP file ({paths['longestFileCharacters']}): {paths['longestFile']}")
-            print(f"Longest ZIP directory ({paths['longestDirectoryCharacters']}): {paths['longestDirectory']}")
-            digest = hash_file(archive)
-            archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
-            json_file(package / "current.json", {"active": reference, "previous": reference})
-            json_file(distribution / f"current-{version}.json", {"active": reference, "previous": reference})
-            release = make_release(kid, version, now.date().isoformat(), options.entitlement,
-                                   "TEST BUILD: NEVER PUBLISH" if options.mode == "test" else "CRATOR release",
-                                   {"win-x64": archive}, "2.0.0")
-            json_file(evidence / "release.json", release)
-            if options.mode == "test":
-                test_sign(evidence / "release.json")
-            else:
-                sign_manifest(evidence / "release.json", options.release_key)
-            json_file(evidence / "artifact.json", {
-                "mode": options.mode, "version": version, "build": build_id, "zip": str(archive),
-                "size": archive.stat().st_size, "sha256": digest, "payload": str(payload),
-                "neverPublish": options.mode == "test", "pythonBuild": "3.10.22 hc20f281_0_cpython",
-            })
-            print(f"{'TEST: NEVER PUBLISH. ' if options.mode == 'test' else ''}{archive.name}: {archive.stat().st_size} bytes")
-            print(f"SHA-256: {digest}")
-        if getattr(options, "installer", False):
-            with builder.step("09-installer"):
-                arguments = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                             str(ROOT / "build/installer/build_installer.ps1"), "-Package", str(package)]
-                if options.mode == "test":
-                    arguments.append("-Test")
-                if os.environ.get("CRATOR_PUBLISHER"):
-                    arguments += ["-Publisher", os.environ["CRATOR_PUBLISHER"]]
-                builder.run("installer", arguments)
+        state = {"version": version, "build": build_id, "date": now.date().isoformat(),
+                 "entitlement": options.entitlement, "kid": kid, "package": str(package.resolve()),
+                 "reference": reference}
+        if unsigned:
+            json_file(evidence / PENDING, state)
+            print(f"Unsigned production build ready. Sign and package it with: --sign {evidence / PENDING}")
+            return
+        sign_feed = test_sign if options.mode == "test" else (lambda path: sign_manifest(path, options.release_key))
+        package_release(builder, state, options.mode, sign_feed, installer=getattr(options, "installer", False))
     finally:
         (source / "src/build_info.py").unlink(missing_ok=True)
         if mapped:
@@ -392,16 +450,27 @@ def build(options):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("test", "production"), required=True)
-    parser.add_argument("--entitlement", choices=("free", "paid"), required=True)
+    parser.add_argument("--mode", choices=("test", "production"))
+    parser.add_argument("--entitlement", choices=("free", "paid"))
     parser.add_argument("--version")
-    parser.add_argument("--work", required=True, type=Path)
+    parser.add_argument("--work", type=Path)
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--release-key", type=Path)
     parser.add_argument("--release-kid")
     parser.add_argument("--installer", action="store_true", help="Build an optional Inno Setup installer after the ZIP")
+    parser.add_argument("--unsigned", action="store_true", help="Production: stop before signing (finish with --sign)")
+    parser.add_argument("--sign", type=Path, metavar="PENDING_JSON", help="Sign and package an --unsigned production build")
+    options = parser.parse_args()
+    if options.sign:
+        if not options.release_key:
+            parser.error("--sign needs --release-key")
+    elif not (options.mode and options.entitlement and options.work):
+        parser.error("--mode, --entitlement and --work are required")
     try:
-        build(parser.parse_args())
+        if options.sign:
+            sign_pending(options.sign, options.release_key, installer=options.installer)
+        else:
+            build(options)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"BUILD FAILED: {error}", file=sys.stderr)
         raise SystemExit(1)

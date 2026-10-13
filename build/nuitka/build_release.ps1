@@ -2,13 +2,17 @@
 param(
     [Parameter(Mandatory, ParameterSetName = 'Test')][switch]$Test,
     [Parameter(Mandatory, ParameterSetName = 'Production')][switch]$Production,
+    # Sign and package a build made with -Production -Unsigned (asks for the passphrase once).
+    [Parameter(Mandatory, ParameterSetName = 'Sign')][string]$SignPending,
     [ValidateSet('free', 'paid')][string]$Entitlement = 'paid',
     [string]$Version,
     [string]$WorkDirectory = (Join-Path ([IO.Path]::GetTempPath()) 'CRATOR-nuitka'),
     [string]$EvidenceDirectory,
     [string]$ReleaseKeyFile,
     [string]$ReleaseKeyId,
-    [switch]$Installer
+    [switch]$Installer,
+    # Production only: compile unattended and stop before signing.
+    [Parameter(ParameterSetName = 'Production')][switch]$Unsigned
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -19,11 +23,17 @@ $condaRoot = (& conda info --base | Out-String).Trim()
 conda activate crator_build
 if ($LASTEXITCODE -ne 0) { throw 'Activating crator_build failed.' }
 try {
-    $arguments = @(
-        (Join-Path $repo 'tools/nuitka/release_build.py'),
-        '--mode', $PSCmdlet.ParameterSetName.ToLowerInvariant(), '--entitlement', $Entitlement,
-        '--work', $WorkDirectory
-    )
+    if ($PSCmdlet.ParameterSetName -eq 'Sign') {
+        if (-not $ReleaseKeyFile) { throw 'Signing needs -ReleaseKeyFile.' }
+        $arguments = @((Join-Path $repo 'tools/nuitka/release_build.py'), '--sign', $SignPending)
+    } else {
+        $arguments = @(
+            (Join-Path $repo 'tools/nuitka/release_build.py'),
+            '--mode', $PSCmdlet.ParameterSetName.ToLowerInvariant(), '--entitlement', $Entitlement,
+            '--work', $WorkDirectory
+        )
+        if ($Unsigned) { $arguments += '--unsigned' }
+    }
     if ($Version) { $arguments += @('--version', $Version) }
     if ($EvidenceDirectory) { $arguments += @('--evidence', $EvidenceDirectory) }
     if ($ReleaseKeyFile) { $arguments += @('--release-key', $ReleaseKeyFile) }
