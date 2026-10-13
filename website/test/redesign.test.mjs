@@ -78,7 +78,9 @@ test('Home uses the owner-approved plain copy, measured speed and exact FAQ orde
 test('designer video retains self-hosted posters, phone and full encodes', async () => {
   const html = await page('');
   const videos = await json('../assets/video/videos.json');
-  const tags = [...html.matchAll(/<video\b([^>]*)>([\s\S]*?)<\/video>/g)];
+  // the hero film (id="crator-film") plays with sound on request; round4.test.mjs covers it
+  const tags = [...html.matchAll(/<video\b([^>]*)>([\s\S]*?)<\/video>/g)]
+    .filter(([, attributes]) => !/id="crator-film"/.test(attributes));
   assert.equal(tags.length, 1);
   for (const [, attributes, inner] of tags) {
     assert.match(attributes, /\bmuted\b/);

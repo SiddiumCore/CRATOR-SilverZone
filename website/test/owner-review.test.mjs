@@ -8,7 +8,8 @@ test('all shipped video formats use limited-range YUV420 and BT.709', async () =
   const folder = new URL('../assets/video/', import.meta.url);
   const manifest = JSON.parse(await read('../assets/video/videos.json'));
   const videos = (await readdir(folder)).filter(file => /\.(webm|mp4)$/.test(file));
-  assert.equal(videos.length, Object.keys(manifest).length * 2);
+  // the designer clips come in pairs (videos.json); the hero film is a single MP4
+  assert.equal(videos.filter(file => !file.startsWith('crator-film')).length, Object.keys(manifest).length * 2);
   for (const file of videos) {
     const probe = JSON.parse(execFileSync('ffprobe', ['-v','error','-select_streams','v:0','-show_entries',
       'stream=pix_fmt,color_range,color_space,color_primaries,color_transfer','-of','json',

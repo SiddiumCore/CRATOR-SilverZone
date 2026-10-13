@@ -167,7 +167,7 @@ if (film) {
     film.classList.toggle('playing', !video.paused);
     film.classList.toggle('started', video.currentTime > 0 || !video.paused);
     button.setAttribute('aria-label', video.paused ? 'Play CRATOR film with sound' : 'Pause CRATOR film');
-    status.textContent = video.paused ? (video.ended ? 'Film finished. Press play to watch again.' : '100 seconds · sound on when you press play') : 'Playing with sound';
+    status.textContent = video.paused ? (video.ended ? 'Film finished. Press play to watch again.' : '97 seconds · sound on when you press play') : 'Playing with sound';
   };
   for (const event of ['play', 'pause', 'ended']) video.addEventListener(event, label);
   button.addEventListener('click', async () => {

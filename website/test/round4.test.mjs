@@ -1,17 +1,19 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile, readdir, stat, writeFile} from 'node:fs/promises';
+import {readFile, readdir, stat} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {filmSlot} from '../src/film.mjs';
 
 const read = name => readFile(new URL(`../${name}`, import.meta.url), 'utf8');
 
-test('the absent film uses a static frame; a ready film has manual sound playback and a poster', async () => {
+test('the film plays only on request, with sound and a poster; without it a static frame shows', async () => {
   const config = JSON.parse(await read('config.json'));
-  assert.equal(config.FILM_READY, false);
+  assert.equal(config.FILM_READY, true);
   const home = await read('dist/index.html');
-  assert.match(home, /data-film-fallback/);
+  assert.match(home, /<div class="film-slot" data-film>/);
+  assert.doesNotMatch(home, /data-film-fallback/);
+  assert.match(home, /97 seconds \u00b7 sound on when you press play/);
   assert.doesNotMatch(home, /data-hero|data-results|data-player|data-seek|id="see-it"|Watch it work/);
   const assets = {'video/crator-film.mp4': '/film.mp4', 'video/crator-film-poster.webp': '/poster.webp'};
   const ready = filmSlot({ready: true, assets});
@@ -24,18 +26,24 @@ test('the absent film uses a static frame; a ready film has manual sound playbac
   await assert.rejects(stat(new URL('../src/hero-data.mjs', import.meta.url)), {code:'ENOENT'});
 });
 
-test('turning the film on without the promised files preserves the successful preview', async () => {
-  const config = JSON.parse(await read('config.json'));
-  config.FILM_READY = true;
-  const target = new URL('../.test-runtime/film-missing.json', import.meta.url);
-  await writeFile(target, JSON.stringify(config));
-  const before = await read('dist/index.html');
-  const result = spawnSync(process.execPath, ['build.mjs', '--staging', '--config', fileURLToPath(target)], {
-    cwd: fileURLToPath(new URL('../', import.meta.url)), windowsHide:true, encoding:'utf8',
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /crator-film.mp4/);
-  assert.equal(await read('dist/index.html'), before);
+// (While the film files were missing, a test proved that FILM_READY without them fails the build and keeps the
+// last good one; build.mjs still has that guard. Now the files ship, so the delivered film itself is tested.)
+test('the hero film streams: H.264/AAC 1600x900, 97 seconds, index first, under the 25 MiB file limit', async () => {
+  const film = fileURLToPath(new URL('../assets/video/crator-film.mp4', import.meta.url));
+  const probe = file => JSON.parse(spawnSync('ffprobe', ['-v', 'error', '-show_entries',
+    'format=duration:stream=codec_type,codec_name,width,height', '-of', 'json', file], {windowsHide:true, encoding:'utf8'}).stdout);
+  const bytes = await readFile(film);
+  assert.ok(bytes.length < 25 * 1024 * 1024, 'Cloudflare serves static files up to 25 MiB');
+  const {streams, format} = probe(film);
+  const video = streams.find(s => s.codec_type === 'video'), audio = streams.find(s => s.codec_type === 'audio');
+  assert.equal(video.codec_name, 'h264');
+  assert.deepEqual([video.width, video.height], [1600, 900]);
+  assert.equal(audio.codec_name, 'aac');
+  assert.equal(Math.round(Number(format.duration)), 97, 'the page says 97 seconds');
+  const moov = bytes.indexOf('moov'), mdat = bytes.indexOf('mdat');
+  assert.ok(moov > 0 && moov < mdat, 'the index comes before the media, so playback starts while it downloads');
+  const poster = probe(fileURLToPath(new URL('../assets/video/crator-film-poster.webp', import.meta.url))).streams[0];
+  assert.deepEqual([poster.width, poster.height], [1600, 900]);
 });
 
 test('five reading examples have distinct real crops and explicitly optional Google handwriting', async () => {

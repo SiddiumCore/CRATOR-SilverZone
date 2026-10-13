@@ -200,3 +200,9 @@ tests; optional text evidence: `src/generic/handwriting.py` and Google request-p
 AI request was made for this review. The synthetic name crop is an input example, not an accuracy claim.
 The detection demo's 3.6-second visible sweep is illustrative; the retained 0.4-second measurement comes
 from the actual redesigned-sheet Auto-detect result in `src/autodetect.json`.
+
+## Hero film (v2, 13 October 2026)
+
+| ID | Claim / where | Evidence | Status / qualification |
+| --- | --- | --- | --- |
+| W22 | Home hero: the 97-second narrated CRATOR film (sound only when the visitor presses play). Changed lines: "Over six thousand sheets… every minute." and "Numbers written by hand, read right on your own computer." | Speed = W01 (published 6,225/min, floored to the thousand). Numbers = W03 (shipped offline digit models, no cloud). Film source and its claim notes: `Backup/CRATOR_Film/FILM_PLAN.md` "Accuracy of claims"; synthetic demo data only. | v1's "Up to four thousand seven hundred" and "Twelve hundred sheets… in eighteen seconds" (handwritten names, owner's batch) were removed; v2 shows a handwritten mobile number because names need Google's AI. The other lines are unchanged from the film the owner approved on 4 October 2026 and describe features covered by W14, W16, W17 and C54. No accuracy guarantee. |
