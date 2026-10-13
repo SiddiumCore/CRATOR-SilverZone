@@ -5,7 +5,7 @@
 #   4. uploads it to GitHub (SiddiumCore/CRATOR-releases),
 #   5. switches on the website download and deploys the website.
 # Run: right-click this file > Run with PowerShell
-#  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\build\release\Publish-CRATOR.ps1"
+#  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\build\nuitka\Publish-CRATOR.ps1"
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $site = 'D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_site\website'

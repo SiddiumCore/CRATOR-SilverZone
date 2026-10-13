@@ -191,7 +191,7 @@ The long compile runs unattended; the owner signs and publishes in one short sit
 # 1. Claude (or anyone): compile and stop before signing. No key needed; writes pending-signature.json.
 .\build\nuitka\build_release.ps1 -Production -Unsigned -Entitlement paid -ReleaseKeyId rel-2026a
 # 2. The owner: sign, check, upload and switch on the website download.
-powershell -ExecutionPolicy Bypass -File .\build\release\Publish-CRATOR.ps1
+powershell -ExecutionPolicy Bypass -File .\build\nuitka\Publish-CRATOR.ps1
 ```
 
 `Publish-CRATOR.ps1` asks for the release-key passphrase **once** (Python `getpass`, hidden; the key file is
