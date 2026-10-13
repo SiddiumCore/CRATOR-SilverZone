@@ -88,6 +88,22 @@ def production_preflight():
             raise ValueError("Production build refused: placeholder service address.")
 
 
+def legal_preflight(root=ROOT):
+    """The app shows these texts at first run: each must match the shared copy and every {{NAME}} needs a value."""
+    values = json.loads((root / "web/src/legal/values.json").read_text(encoding="utf-8"))
+    needed = set()
+    for name in ("terms", "privacy", "refund", "contact"):
+        shared = (root / "legal" / f"{name}.md").read_text(encoding="utf-8")
+        if (root / "web/src/legal" / f"{name}.md").read_text(encoding="utf-8") != shared:
+            raise ValueError(f"Production build refused: web/src/legal/{name}.md differs from legal/{name}.md "
+                             "(run node tools/sync_legal.mjs).")
+        needed.update(re.findall(r"\{\{([A-Z0-9_]+)\}\}", shared))
+    missing = sorted(name for name in needed if not str(values.get(name, "")).strip() or "{{" in str(values[name]))
+    if missing:
+        raise ValueError("Production build refused: the app's legal texts still need " + ", ".join(missing)
+                         + " (fill website/config.json, then run node tools/sync_legal.mjs).")
+
+
 def json_file(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
@@ -313,6 +329,7 @@ def build(options):
     unsigned = getattr(options, "unsigned", False)
     if options.mode == "production":
         production_preflight()
+        legal_preflight()
         if not options.release_kid or options.release_kid.startswith("test-"):
             raise ValueError("Production requires a real release key id")
         if not options.release_key and not unsigned:

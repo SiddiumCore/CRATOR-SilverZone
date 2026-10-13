@@ -174,3 +174,27 @@ def test_build_refuses_missing_or_unpinned_helper_cache(tmp_path):
     (folder / "depends22_x64.zip").write_bytes(b"TEST unknown helper archive")
     with pytest.raises(ValueError, match="downloads are disabled"):
         build.check_dependency_cache(tmp_path)
+
+
+def _legal_tree(root, text, values):
+    for folder in ("legal", "web/src/legal"):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        for name in ("terms", "privacy", "refund", "contact"):
+            (root / folder / f"{name}.md").write_text(text, encoding="utf-8")
+    (root / "web/src/legal/values.json").write_text(json.dumps(values), encoding="utf-8")
+
+
+def test_legal_preflight_refuses_blank_or_stale_texts(tmp_path):
+    _legal_tree(tmp_path, "Supplied by {{BUSINESS_NAME}} at {{POSTAL_ADDRESS}}.", {"BUSINESS_NAME": "TEST Name"})
+    with pytest.raises(ValueError, match="still need POSTAL_ADDRESS"):
+        build.legal_preflight(tmp_path)
+    (tmp_path / "web/src/legal/values.json").write_text(json.dumps(
+        {"BUSINESS_NAME": "TEST Name", "POSTAL_ADDRESS": "{{POSTAL_ADDRESS}}"}), encoding="utf-8")
+    with pytest.raises(ValueError, match="still need POSTAL_ADDRESS"):
+        build.legal_preflight(tmp_path)
+    (tmp_path / "web/src/legal/values.json").write_text(json.dumps(
+        {"BUSINESS_NAME": "TEST Name", "POSTAL_ADDRESS": "TEST Street"}), encoding="utf-8")
+    build.legal_preflight(tmp_path)
+    (tmp_path / "web/src/legal/terms.md").write_text("Older terms", encoding="utf-8")
+    with pytest.raises(ValueError, match="terms.md differs"):
+        build.legal_preflight(tmp_path)
