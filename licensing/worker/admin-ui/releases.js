@@ -27,7 +27,7 @@ export async function releasesPage() {
     offset = start;
     const data = await api(`releases?limit=50&offset=${offset}`);
     page.querySelector("#release-list").innerHTML = table(["Version", "Policy", "Updated", "Action"],
-      data.releases.map((item) => [esc(item.version), item.state === "blocked" ? "Blocked" : "Allowed", date(item.updated_at), `
+      data.releases.map((item) => [esc(item.version), `<span class="badge ${item.state === "blocked" ? "badge-revoked" : ""}">${item.state === "blocked" ? "Blocked" : "Allowed"}</span>`, date(item.updated_at), `
   <button data-version="${esc(item.version)}" data-state="${item.state === "blocked" ? "allowed" : "blocked"}">
     ${item.state === "blocked" ? "Allow" : "Block"}
   </button>
@@ -40,7 +40,7 @@ export async function releasesPage() {
     if (!await confirmAction(confirmations[state === "blocked" ? "block" : "allow"])) return;
     await api("releases", { version, state }, "PUT");
     await load();
-    notice("Version policy saved.");
+    notice("Version policy saved.", "success");
   };
   const form = page.querySelector("#release-form");
   form.onsubmit = (event) => {

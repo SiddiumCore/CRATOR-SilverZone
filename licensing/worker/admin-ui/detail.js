@@ -3,6 +3,7 @@ import { api, confirmAction, date, esc, notice, number, page, pager, run, status
 import { confirmations, localErrors } from "./messages.js";
 import { keyFields, readFields, setupFields } from "./forms.js";
 import { clearSecrets, showKeys } from "./secrets.js";
+import { icon } from "./icons.js";
 const description = (entries) => `
   <dl>${entries.map(([label, value]) => `
   <dt>${esc(label)}</dt>
@@ -39,44 +40,16 @@ export async function detailPage(id, settings) {
     <a href="#key/${esc(previous)}">${esc(previous)}</a>. Open the previous key for earlier PC history and demo batches.
   </p>
 ` : "") + `
-  <section class="card">
-    <div class="page-head">
-      <h2>
-        <span class="badge">${statusLabel(k.status)}</span>
-      </h2>
-      <span>${k.origin === "app" ? "Started from the app" : "Made by you"}</span>
-      <span class="muted">Created ${date(k.created_at)}</span>
-    </div>
-    <div class="actions">
-      ${k.status === "active" ? `
-  <button data-action="pause">Pause</button>
-` : ""}${k.status === "paused" ? `
-  <button data-action="resume">Resume</button>
-` : ""} ${k.status !== "revoked" ? `
-  <button data-action="revoke" class="danger">Cancel licence</button>
-` : ""}
-      <button data-action="reveal">Reveal key</button>
-      ${k.status !== "revoked" ? `
-  <button data-action="replace">Replace key</button>
-` : ""}${!demo ? `
-  <button data-action="reset">Reset moves</button>
-` : ""}
-    </div>
-  </section>
+  <div class="detail-status">
+    <span class="badge badge-${esc(k.status)}">${statusLabel(k.status)}</span>
+    <span class="badge ${demo ? "badge-demo" : ""}">${typeLabel(k.type)}</span>
+    <span class="badge badge-origin">${k.origin === "app" ? "Started from the app" : "Made by you"}</span>
+    <span class="muted">Created ${date(k.created_at)}</span>
+  </div>
   <section id="revealed" class="card" hidden></section>
-  <section class="card">
-    <h2>Terms acceptances</h2>
-    ${data.acceptances?.length ? table(
-      ["PC", "Installation", "Institution", "Terms", "Privacy", "Accepted", "Received"],
-      data.acceptances.map((row) => [esc(row.pc_id), esc(row.install), esc(row.institution),
-        esc(row.terms_version), esc(row.privacy_version), date(row.accepted_at), date(row.received_at)])
-    ) : "<p>Not recorded</p>"}
-    ${data.acceptancesNext !== null && data.acceptancesNext !== undefined ?
-      '<p class="muted">More acceptances are available in Export.</p>' : ""}
-  </section>
   <div class="grid">
     <section class="card">
-      <h2>Customer</h2>
+      <div class="section-heading">${icon("school")}<h2>School and contact</h2></div>
       ${description([
         ["Name", k.customer_name || "\u2014"],
         ["School", k.customer_school || "\u2014"],
@@ -86,7 +59,7 @@ export async function detailPage(id, settings) {
       ])}
     </section>
     <section class="card">
-      <h2>Licence settings</h2>
+      <div class="section-heading">${icon("keys")}<h2>Licence</h2></div>
       ${description([
         ["PCs allowed", number(k.seats)],
         ["Moves per year", number(k.moves_per_year)],
@@ -100,7 +73,7 @@ export async function detailPage(id, settings) {
   </div>
   ${demo ? `
   <section class="card">
-    <h2>Demo usage</h2>
+    <div class="section-heading">${icon("demo")}<h2>Demo usage</h2></div>
     ${description([
       ["Scans used", number(k.demo_scans_used)],
       ["Scans left", k.demo_scans_total == null ? "Set when first activated"
@@ -161,13 +134,13 @@ export async function detailPage(id, settings) {
     </details>
   </section>
   <section class="card">
-    <h2>PCs</h2>
+    <div class="section-heading">${icon("monitor")}<h2>PCs on this key</h2></div>
     ${table(["PC / status", "Last seen", "CRATOR / operating system", "Virtual PC", "Terms acceptance", "Actions"],
       data.seats.map((seat) => [
       `
   ${esc(seat.pc_id)}
   <br>
-  <span class="badge">${seat.active ? "Active" : "Inactive"}</span>
+  <span class="badge ${seat.active ? "" : "badge-inactive"}">${seat.active ? "Active" : "Inactive"}</span>
 `,
       date(seat.last_seen),
       `
@@ -186,13 +159,41 @@ export async function detailPage(id, settings) {
       `
   <div class="actions">
     ${seat.active ? `
-  <button data-pc="${esc(seat.pc_id)}" data-seat="deactivate">Deactivate PC</button>
+  <button class="danger" data-pc="${esc(seat.pc_id)}" data-seat="deactivate">Deactivate PC</button>
 ` : ""}
     <button data-pc="${esc(seat.pc_id)}" data-seat="allowDemo">Allow another demo</button>
   </div>
 `
     ]), "No PC has activated this key yet.")}
     <div id="pager" class="pager"></div>
+  </section>
+  <section class="card">
+    <div class="section-heading">${icon("activations")}<h2>Actions</h2></div>
+    <div class="action-groups">
+      <div class="actions">
+        ${k.status === "active" ? '<button data-action="pause">Pause</button>' : ""}
+        ${k.status === "paused" ? '<button data-action="resume">Resume</button>' : ""}
+        <button data-action="reveal">Reveal key</button>
+      </div>
+      ${k.status !== "revoked" || !demo ? `
+        <div class="danger-actions">
+          <h3>Dangerous actions</h3>
+          <div class="actions">
+            ${k.status !== "revoked" ? '<button data-action="revoke" class="danger">Cancel licence</button><button data-action="replace" class="danger">Replace key</button>' : ""}
+            ${!demo ? '<button data-action="reset" class="danger">Reset moves</button>' : ""}
+          </div>
+        </div>` : ""}
+    </div>
+  </section>
+  <section class="card">
+    <h2>Terms acceptances</h2>
+    ${data.acceptances?.length ? table(
+      ["PC", "Installation", "Institution", "Terms", "Privacy", "Accepted", "Received"],
+      data.acceptances.map((row) => [esc(row.pc_id), esc(row.install), esc(row.institution),
+        esc(row.terms_version), esc(row.privacy_version), date(row.accepted_at), date(row.received_at)])
+    ) : "<p>Not recorded</p>"}
+    ${data.acceptancesNext !== null && data.acceptancesNext !== undefined ?
+      '<p class="muted">More acceptances are available in Export.</p>' : ""}
   </section>
   <section class="card">
     <h2>Recent demo batches · last 50</h2>
@@ -229,7 +230,7 @@ export async function detailPage(id, settings) {
         if (!await confirmAction(confirmations.edit)) return;
         await patch(readFields(form, k.type, false));
         await refresh();
-        notice("Customer details and licence settings saved.");
+        notice("Customer details and licence settings saved.", "success");
       });
     };
     page.querySelectorAll("[data-action]").forEach((button) => button.onclick = () => run(button, async () => {
@@ -238,17 +239,19 @@ export async function detailPage(id, settings) {
       if (action === "reveal") {
         const result = await api(`keys/${id}/reveal`, {});
         showKeys(page.querySelector("#revealed"), [{ ...k, key: result.key }], settings);
+        page.querySelector("#revealed").scrollIntoView({ block: "start" });
         return;
       }
       if (action === "replace") {
         const result = await api(`keys/${id}/replace`, {});
         await refresh();
         showKeys(page.querySelector("#revealed"), [result], settings);
+        page.querySelector("#revealed").scrollIntoView({ block: "start" });
         return;
       }
       await patch(action === "reset" ? { resetMoves: true } : { status: { pause: "paused", resume: "active", revoke: "revoked" }[action] });
       await refresh();
-      notice(action === "reset" ? "Move allowance reset. Previous history is still available." : "Licence status updated.");
+      notice(action === "reset" ? "Move allowance reset. Previous history is still available." : "Licence status updated.", "success");
     }));
     page.querySelectorAll("[data-seat]").forEach((button) => button.onclick = () => run(button, async () => {
       if (!await confirmAction(confirmations[button.dataset.seat])) return;
@@ -256,7 +259,7 @@ export async function detailPage(id, settings) {
         : `pcs/${button.dataset.pc}/allow-demo`;
       await api(path, {});
       await refresh();
-      notice(button.dataset.seat === "deactivate" ? "PC deactivated. One PC place is now free." : "This PC can activate another demo key.");
+      notice(button.dataset.seat === "deactivate" ? "PC deactivated. One PC place is now free." : "This PC can activate another demo key.", "success");
     }));
     if (demo) {
       const extend = page.querySelector("#extend-form");
@@ -270,7 +273,7 @@ export async function detailPage(id, settings) {
           if (scans) body.demoScansTotal = (k.demo_scans_total ?? settings.demoScans) + scans;
           await patch(body);
           await refresh();
-          notice("Demo limits extended.");
+          notice("Demo limits extended.", "success");
         });
       };
       const convert = page.querySelector("#convert-form");
@@ -282,7 +285,7 @@ export async function detailPage(id, settings) {
             { seats: Number(convert.elements.seats.value),
               updatesUntil: timeValue(convert.elements.updatesUntil.value), validUntil: timeValue(convert.elements.validUntil.value) });
           await refresh();
-          notice("Demo converted to a full licence. The key stays the same.");
+          notice("Demo converted to a full licence. The key stays the same.", "success");
         });
       };
     }

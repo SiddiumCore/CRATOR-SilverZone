@@ -10,8 +10,10 @@ export function keyFields(key = {}, settings, creating = true) {
   const updates = key.updates_until ?? (creating ? Math.floor(Date.now() / 1000) + 365 * 86400 : null);
   const demoField = creating ? "demoScans" : "demoScansTotal";
   return `
-    <div class="form-grid">
-      ${creating ? `
+    ${creating ? `
+      <fieldset>
+        <legend>Key type and quantity</legend>
+        <div class="form-grid">
         <label>
           Type
           <select name="type">
@@ -20,11 +22,22 @@ export function keyFields(key = {}, settings, creating = true) {
           </select>
         </label>
         ${input("count", "How many keys", 1, "number", 'min="1" max="10000" required')}
-      ` : ""}
+        </div>
+        <p class="field-hint muted">Free demos start from the app. Use a demo key here for a special case.</p>
+      </fieldset>
+    ` : ""}
+    <fieldset>
+      <legend>School and contact</legend>
+      <div class="form-grid">
       ${input("name", "Customer name", key.customer_name ?? "", "text", 'maxlength="80" autocomplete="name"')}
       ${input("school", "School", key.customer_school ?? "", "text", 'maxlength="80" autocomplete="organization"')}
       ${input("email", "E-mail", key.customer_email ?? "", "email", 'maxlength="254" autocomplete="email"')}
       ${input("phone", "Phone", key.customer_phone ?? "", "tel", 'maxlength="40" autocomplete="tel"')}
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Licence and limits</legend>
+      <div class="form-grid">
       ${input("seats", "PCs allowed", key.seats ?? 1, "number", 'min="1" max="100000" required data-paid')}
       ${input("movesPerYear", "Moves per year", key.moves_per_year ?? settings.movesPerYear,
         "number", 'min="0" max="100000" required data-paid')}
@@ -52,11 +65,16 @@ export function keyFields(key = {}, settings, creating = true) {
           Use normal / virtual PC defaults
         </label>
       ` : ""}
-      <label class="wide">
+      </div>
+      <p class="field-hint muted">Leave the licence end empty for a lifetime licence. Demo days start at the first activation.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Notes</legend>
+      <label>
         Notes
         <textarea name="notes" maxlength="2000">${esc(key.notes ?? "")}</textarea>
       </label>
-    </div>
+    </fieldset>
   `;
 }
 

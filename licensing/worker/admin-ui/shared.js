@@ -11,9 +11,10 @@ export const dayInput = (value) => value == null ? "" : new Date(value * 1e3).to
 export const timeValue = (value) => value ? Math.floor(Date.parse(value + "T23:59:59Z") / 1e3) : null;
 export const typeLabel = (value) => value === "paid" ? "Full licence" : "Demo";
 export const statusLabel = (value) => ({ active: "Active", paused: "Paused", revoked: "Cancelled" })[value] ?? value;
-export function notice(text = "") {
+export function notice(text = "", tone = "error") {
   const node = document.querySelector("#notice");
   node.textContent = text;
+  node.dataset.tone = tone;
   node.hidden = !text;
 }
 export async function api(path, body, method = body === undefined ? "GET" : "POST") {
@@ -108,6 +109,12 @@ export function table(headers, rows, empty = "Nothing to show yet.") {
 `;
 }
 export function title(name, subtitle, action = "") {
+  const current = document.querySelector("#current-page");
+  if (current) {
+    current.textContent = name;
+    current.title = name;
+  }
+  document.title = `${name} · CRATOR Licence desk`;
   return `
   <div class="page-head">
     <div>

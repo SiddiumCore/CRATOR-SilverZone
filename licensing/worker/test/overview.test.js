@@ -7,7 +7,7 @@ import { overviewPage } from "../admin-ui/overview.js";
 
 vi.mock("../admin-ui/shared.js", () => ({
   api: vi.fn(), esc: (value) => String(value), number: (value) => Number(value).toLocaleString("en-IN"),
-  page: { clientWidth: 1280, innerHTML: "" }, table: () => "", title: () => ""
+  page: { clientWidth: 1280, innerHTML: "", querySelector: () => null }, table: () => "", title: () => ""
 }));
 
 beforeEach(async () => {

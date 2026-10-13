@@ -79,6 +79,11 @@ describe("move cutoff everywhere", () => {
 });
 
 describe("authenticated panel assets", () => {
+  it("shows the authenticated owner in the protected page", async () => {
+    const response = await admin("/", undefined, "GET");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('<span id="owner-name">owner@test.invalid</span>');
+  });
   it.each(["/", "/admin/", "/index.html", "/app.js", "/panel.css", "/detail.js"])("protects %s and adds security headers", async path => {
     const anonymous=await SELF.fetch(`https://admin.test${path}`);
     expect(anonymous.status).toBe(401);

@@ -35,7 +35,7 @@ Download CRATOR from ${settings.downloadUrl} and enter the key when asked.`;
   <div class="secret-row">
     <a href="#key/${esc(item.id)}">${esc(item.id)}</a>
     <span class="secret-key">${esc(item.key)}</span>
-    <details>
+    <details open>
       <summary>Message for WhatsApp or e-mail</summary>
       <p>${esc(message(item)).replace(/\n/g, `
   <br>

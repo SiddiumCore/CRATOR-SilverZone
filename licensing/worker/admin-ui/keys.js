@@ -1,15 +1,16 @@
-import { api, esc, number, page, pager, run, statusLabel, table, title, typeLabel } from "./shared.js";
+import { api, date, esc, number, page, pager, run, statusLabel, table, title, typeLabel } from "./shared.js";
+import { icon } from "./icons.js";
 import { keyFields, readFields, setupFields } from "./forms.js";
 import { clearSecrets, showKeys } from "./secrets.js";
 export async function keysPage(settings) {
   page.innerHTML = title("Keys", "Find a school, check a licence, or issue new keys.", `
-  <a class="button primary" href="#create">Create keys</a>
+  <a class="button primary" href="#create">${icon("plus")}Create keys</a>
 `) + `
   <section class="card">
     <form id="search" class="filters">
       <label>
         Search
-        <input name="q" maxlength="200" placeholder="School, name, e-mail, phone, notes or key id">
+        <span class="search-input">${icon("search")}<input name="q" maxlength="200" placeholder="School, name, e-mail, phone, notes or key id"></span>
       </label>
       <label>
         Type
@@ -38,35 +39,59 @@ export async function keysPage(settings) {
       </label>
       <button class="primary">Search</button>
     </form>
+    <div class="filter-chips" aria-label="Quick filters">
+      <span>Quick filters</span>
+      <button type="button" class="chip" data-filter="all" aria-pressed="true">All keys</button>
+      <button type="button" class="chip" data-filter="paid" aria-pressed="false">Full licences</button>
+      <button type="button" class="chip" data-filter="demo" aria-pressed="false">Demos</button>
+      <button type="button" class="chip" data-filter="active" aria-pressed="false">Active</button>
+      <button type="button" class="chip" data-filter="app" aria-pressed="false">App demos</button>
+    </div>
     <div id="results"></div>
     <div id="pager" class="pager"></div>
   </section>
 `;
+  const form = page.querySelector("#search");
+  const presets = { all: ["", "", ""], paid: ["paid", "", ""], demo: ["demo", "", ""],
+    active: ["", "active", ""], app: ["demo", "", "app"] };
+  const syncChips = () => page.querySelectorAll("[data-filter]").forEach((chip) => {
+    chip.setAttribute("aria-pressed", String(["type", "status", "origin"]
+      .every((name, i) => form.elements[name].value === presets[chip.dataset.filter][i])));
+  });
   const load = async (offset) => {
     const params = new URLSearchParams(new FormData(page.querySelector("#search")));
     for (const name of ["type", "status", "origin"]) if (!params.get(name)) params.delete(name);
     params.set("offset", offset);
     params.set("limit", "50");
     const data = await api("keys?" + params);
-    page.querySelector("#results").innerHTML = table(["School / customer", "Type", "Origin", "Status", "PCs allowed", "Key id"],
+    syncChips();
+    page.querySelector("#results").innerHTML = data.keys.length ? table(["School / customer", "Type", "Origin", "Status", "PCs allowed", "Created", "Key id"],
       data.keys.map((key) => [
       `
-  ${esc(key.customer_school || key.customer_name || "No customer yet")}
+  <a class="school-link" href="#key/${esc(key.id)}">${esc(key.customer_school || key.customer_name || "No customer yet")}</a>
   <br>
   <small>${esc(key.customer_email)}</small>
 `,
-      typeLabel(key.type),
-      key.origin === "app" ? "Started from the app" : "Made by you",
+      `<span class="badge ${key.type === "demo" ? "badge-demo" : ""}">${typeLabel(key.type)}</span>`,
+      `<span class="badge badge-origin">${key.origin === "app" ? "Started from the app" : "Made by you"}</span>`,
       `
-  <span class="badge">${statusLabel(key.status)}</span>
+  <span class="badge badge-${esc(key.status)}">${statusLabel(key.status)}</span>
 `,
       esc(key.seats),
+      date(key.created_at),
       `
-  <a href="#key/${esc(key.id)}">${esc(key.id)}</a>
+  <a class="key-id" href="#key/${esc(key.id)}">${esc(key.id)}</a>
 `
-    ]), "No keys match this search.");
+    ])) : `<div class="empty-state"><span class="empty-icon">${icon("keys")}</span>
+      <h2>No keys match this search.</h2><p>Your next school can start here. Create a key when you're ready.</p>
+      <a class="button primary" href="#create">${icon("plus")}Create keys</a></div>`;
     pager(offset, data.keys.length, load);
   };
+  form.addEventListener("change", syncChips);
+  page.querySelectorAll("[data-filter]").forEach((button) => button.onclick = () => run(button, async () => {
+    ["type", "status", "origin"].forEach((name, i) => form.elements[name].value = presets[button.dataset.filter][i]);
+    await load(0);
+  }));
   page.querySelector("#search").onsubmit = (event) => {
     event.preventDefault();
     run(event.submitter, () => load(0));
@@ -74,11 +99,11 @@ export async function keysPage(settings) {
   await load(0);
 }
 export async function createPage(settings) {
-  page.innerHTML = title("Create keys", "Issue a demo to a handpicked school or a full licence after sale.") + `
-  <section class="card">
+  page.innerHTML = title("Create keys", "Make a full licence after a sale, or a demo key for a special case.") + `
+  <section class="card form-card">
     <form id="create-form">
       ${keyFields({}, settings)}
-      <div class="actions">
+      <div class="actions form-footer">
         <button class="primary">Create keys</button>
         <a href="#keys">Back to keys</a>
       </div>

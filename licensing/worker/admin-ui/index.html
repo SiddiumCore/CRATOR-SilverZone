@@ -6,41 +6,52 @@
     <meta name="color-scheme" content="light dark">
     <title>CRATOR · Licence desk</title>
     <link rel="stylesheet" href="/panel.css">
-    <script type="module" src="/app.js">
-  </script>
-</head>
-<body>
-  <a class="skip" href="#content">Skip to page content</a>
-  <header>
-    <a class="brand" href="#overview">CRATOR <span>Licence desk</span>
-  </a>
-  <span class="private">Private · Owner access</span>
-</header>
-<div class="shell">
-  <nav aria-label="Main navigation">
-    <a href="#overview">Overview</a>
-    <a href="#keys">Keys</a>
-    <a href="#usage">Usage</a>
-    <a href="#releases">Releases</a>
-    <a href="#audit">Audit log</a>
-    <a href="#export">Export</a>
-  </nav>
-  <main id="content" tabindex="-1">
-    <div id="notice" role="alert" hidden>
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to page content</a>
+    <div class="shell">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#overview">
+          <span class="brand-mark" data-icon="overview"></span>
+          <span>CRATOR<small>Licence desk</small></span>
+        </a>
+        <p class="nav-label">Workspace</p>
+        <nav aria-label="Main navigation">
+          <a href="#overview"><span data-icon="overview"></span>Overview</a>
+          <a href="#keys"><span data-icon="keys"></span>Keys</a>
+          <a href="#usage"><span data-icon="usage"></span>Usage</a>
+          <a href="#releases"><span data-icon="releases"></span>Releases</a>
+          <a href="#audit"><span data-icon="audit"></span>Audit log</a>
+          <a href="#export"><span data-icon="export"></span>Export</a>
+        </nav>
+        <div class="sidebar-footer"><span data-icon="shield"></span><span>Private · Owner access</span></div>
+      </aside>
+      <button class="menu-backdrop" id="menu-backdrop" aria-label="Close menu" tabindex="-1" hidden></button>
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-page">
+            <button class="icon-button menu-toggle" id="menu-toggle" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><span data-icon="menu"></span></button>
+            <span id="current-page">Overview</span>
+          </div>
+          <div class="topbar-tools">
+            <button class="icon-button" id="theme-toggle" aria-label="Switch to dark theme" title="Switch to dark theme"><span data-icon="moon"></span></button>
+            <div class="owner"><span class="owner-avatar" aria-hidden="true">O</span><div><small>Signed in as owner</small><span id="owner-name">Owner</span></div></div>
+          </div>
+        </header>
+        <main id="content" tabindex="-1">
+          <div id="notice" role="alert" hidden></div>
+          <div id="page" aria-live="polite"><p>Opening your licence desk…</p></div>
+        </main>
+      </div>
     </div>
-    <div id="page" aria-live="polite">
-      <p>Opening your licence desk…</p>
-    </div>
-  </main>
-</div>
-<dialog id="confirmation" aria-labelledby="confirm-title" aria-describedby="confirm-text">
-  <h2 id="confirm-title">Please confirm</h2>
-  <p id="confirm-text">
-</p>
-<div class="actions">
-  <button id="confirm-cancel" autofocus>Keep as it is</button>
-  <button id="confirm-ok" class="primary">Continue</button>
-</div>
-</dialog>
-</body>
+    <dialog id="confirmation" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+      <h2 id="confirm-title">Please confirm</h2>
+      <p id="confirm-text"></p>
+      <div class="actions">
+        <button id="confirm-cancel" autofocus>Keep as it is</button>
+        <button id="confirm-ok" class="primary">Continue</button>
+      </div>
+    </dialog>
+  </body>
 </html>
