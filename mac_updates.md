@@ -563,6 +563,27 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261013-03 — Second mark setting: Ignore it / Flag if strong / Always flag
+
+- Status: Pending Mac verification
+- Source commits: `8e7ff4e` (source), `627027b` (UI build), merged into master as `a769ba7`, 13 October 2026 (ADR-030).
+- Windows/shared change: a per-template `review.secondMark` setting (`ignore`, `strong` default, `always`) used by
+  `marks.py` when a question has a filled bubble and a lighter mark; shown with example images on the Process screen,
+  in the template test dialog and in the drawer.
+- Shared files changed: `src/engine/{marks,settings,sheet}.py`, `src/generic/{fields,runner,assemble,calibrate,library,
+  review}.py`, `agent/api.py`, `src/tools/make_second_mark_examples.py`, `web/src/components/SecondMark.tsx` and
+  `second-mark/` images, `ProcessPage.tsx`, `TestDialog.tsx`, `Inspector.tsx`, Guide chapters 02, 03, 05, 06, 12, 13.
+- Behavioral contract: the default reads exactly as before; Ignore never adds flags to a single mark and never
+  resolves two solid fills or a crossed-out fill; run-record `stats` keep 3 values.
+- Mac files likely affected: none (shared Python and web; no new dependencies or platform guards).
+- UI/docs/release impact: rebuild `web/`.
+- Mac commands and tests: `python -m pytest -q tests/test_second_mark.py tests/test_second_mark_crossings.py
+  tests/test_ring_inside.py tests/test_light_marks.py tests/test_calibration.py` (8,569 on Windows);
+  `cd web && npm ci && npm run build`; in the app, open Process, switch Second mark through the three choices on a
+  synthetic sheet and check the example crops and descriptions; test on samples.
+- Expected results: same as Windows.
+- Completion evidence:
+
 ## Empty item template
 
 ```markdown

@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 12 October 2026  
+Last updated: 13 October 2026  
 Canonical version: `1.2.0` (Windows candidate rebuilt and smoke-tested locally on 5 October 2026 with owner review round 4, not published); last published release `v1.1.2`  
 Source state: generic OMR platform, owner review rounds 2-7, the Light marks setting and CRATOR's own sheet engine (ADR-024, 7 October 2026), committed (round 4: `f307b36` source, `2d3be16` UI build); Windows `dist/CRATOR.zip` v1.2.0 built and verified; Mac v1.2.0 not built yet (parity queue in `mac_updates.md`)  
 Application identity: `crator-omr` / `CRATOR`
@@ -347,6 +347,16 @@ Challenges, Generic UI and Output Challenges.
   date, class 1-12), else the offline reading and flag stay. Boxed-only templates work. Built by Codex
   (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
   991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
+- **Second mark setting** (13 October 2026, `8e7ff4e`; UI build `627027b`; merged `a769ba7`; ADR-030). The owner
+  asked for a choice, with pictures, of what CRATOR does with a lighter mark beside a filled bubble. The Process
+  screen's new "How marks are read" section holds Light marks and **Second mark**: Flag if strong (default,
+  reads exactly as before), Ignore it (a single mark reads as the default; of two marks the darker is kept only
+  when the other is clearly weaker; two solid fills or a crossed-out fill stay flagged) and Always flag (lighter
+  second marks compared with the column's own print). Eight Codex rounds; the real-sheet checks found what the
+  synthetic tests missed twice (302 false flags from generous fills in round 5; crossed-out fills kept in rounds
+  6–7). Final check on the owner's 1,289 scans: default 0 changes at all three levels; Ignore 7 resolutions, all
+  correct; Always 218 / 722 extra marks (Standard / Very sensitive), sample all real. 8,569 sensitivity tests;
+  branch suite 9,542 passed. Mac item CHG-20261013-03.
 - **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
   ADR-027, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
   the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink
