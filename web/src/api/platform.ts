@@ -63,6 +63,7 @@ export type IcrFormat = "full" | "date-dmy" | "date-mdy" | "date-ymd" | "class";
 
 /** How faint a mark may be and still be read (template setting "Light marks"). */
 export type LightMarksLevel = "standard" | "sensitive" | "very-sensitive";
+export type SecondMark = "ignore" | "strong" | "always";
 
 export type CratorMeta = {
 	schema?: number;
@@ -78,7 +79,7 @@ export type CratorMeta = {
 	groups?: Array<{ column: string; labels: string[] }>;
 	columns?: string[];
 	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */
-	review?: { lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
+	review?: { lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; secondMark?: SecondMark };
 	reference?: string;
 	/** The scan including the area around the marker frame (zones may lie there). */
 	referenceFull?: { file: string; rect: [number, number, number, number] };
@@ -118,6 +119,8 @@ export type TemplateSummary = {
 	usesMarkers: boolean;
 	hasDesign: boolean;
 	problem: string | null;
+	lightMarks: LightMarksLevel;
+	secondMark: SecondMark;
 };
 
 export const listTemplates = () => getJson<{ templates: TemplateSummary[] }>("/api/templates");
@@ -209,11 +212,21 @@ export type TestHandwriting = {
 	/** As set in the template, but no AI key is set up: the boxes set to AI were read offline or left blank. */
 	noKey: boolean;
 };
-export type TestResult = { pageDimensions: [number, number]; extent?: [number, number, number, number]; columns: string[]; overlay: Overlay; sheets: TestSheet[]; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; handwriting?: TestHandwriting | null };
+export type TestResult = {
+	pageDimensions: [number, number];
+	extent?: [number, number, number, number];
+	columns: string[];
+	overlay: Overlay;
+	sheets: TestSheet[];
+	lowConfidenceMargin?: number;
+	lightMarks?: LightMarksLevel;
+	secondMark?: SecondMark;
+	handwriting?: TestHandwriting | null;
+};
 
 export const sampleFiles = (inputDir: string, count = 5, spread = true) =>
 	sendJson<{ total: number; paths: string[] }>("/api/files/sample", { inputDir, count, spread });
-export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel };
+export type Calibration = { dx: number; dy: number; lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; secondMark?: SecondMark };
 export const testTemplate = (body: { templateId?: string; draftId?: string; document?: TemplateDocument; paths?: string[]; inputDir?: string; count?: number; markerData?: string; calibration?: Calibration | null; handwritingEngine?: "template" | "local" | "off" }) =>
 	sendJson<TestResult>("/api/templates/test", body);
 export const autoCalibrate = (body: { templateId: string; paths: string[]; calibration?: Calibration | null }) =>

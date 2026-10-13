@@ -143,6 +143,108 @@
 
 /* ------------------------------------------------------------ process */
 
+.reading-settings {
+	container: reading / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+	margin-top: var(--s-5);
+	padding-top: var(--s-4);
+	border-top: 1px solid var(--border);
+}
+
+.process-template .panel-header {
+	flex-wrap: wrap;
+}
+
+.process-template .panel-header > .row {
+	flex-wrap: wrap;
+}
+
+.reading-settings h3 {
+	font-size: var(--text-sm);
+	font-weight: 600;
+	margin: 0;
+}
+
+.reading-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.reading-toggle:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+}
+
+.reading-summary {
+	margin: 0;
+}
+
+.reading-body:not([hidden]) {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+}
+
+.reading-body > p {
+	margin: 0;
+}
+
+.calibrate-bar > .reading-settings {
+	flex: 1 1 100%;
+	min-width: 0;
+	margin-top: 0;
+}
+
+.inspector-section > .reading-settings {
+	margin-top: var(--s-2);
+}
+
+.reading-status {
+	justify-content: flex-end;
+}
+
+.reading-row {
+	display: grid;
+	grid-template-columns: 132px minmax(0, 1fr);
+	gap: var(--s-4);
+}
+
+.reading-label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.reading-controls {
+	min-width: 0;
+}
+
+@container reading (max-width: 560px) {
+	.reading-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-2);
+	}
+}
+
+@container reading (max-width: 480px) {
+	.reading-settings > .section-head {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.reading-status {
+		justify-content: flex-start;
+	}
+}
+
 .start-bar {
 	display: flex;
 	align-items: center;
@@ -384,7 +486,7 @@
 	min-height: 280px;
 }
 
-/* The Calibrate bar's Light marks row takes about 65 px from the sheet view, so the window keeps its height. */
+/* Leave room for the collapsed reading settings; the dialog scrolls when opened. */
 .test-layout.with-calibrate {
 	height: min(calc(100vh - 445px), 575px);
 }

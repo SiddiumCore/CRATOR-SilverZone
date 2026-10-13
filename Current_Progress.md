@@ -34,32 +34,32 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- On `launch`, `web/dist/` is rebuilt with each change (90 files; 13 October 2026, `b3f6824`: `index-D2vfkRX0.js`,
-  `index-Ceqqbd9p.css`, lazy `GuidePage-BwXLySyt.js`). `docs/` here still holds master's older build; it is
-  synchronised with `web/dist/` when `launch` is merged into master (on master the two are byte-identical, `docs/`
-  also keeping `contact_info_extraction_plan.md`).
-- **Licence server live (12 October 2026), on the owner's domain `eleway.in`.** Worker `crator-licence` answers
-  only on `crator-api.eleway.in` (app API) and `crator-admin.eleway.in` (admin panel) as Workers Custom Domains;
-  its `workers.dev` and preview addresses are off (checked: Cloudflare error 1042). D1 `crator-licence` has
-  migrations 0001–0004; the daily cleanup runs at 02:17 UTC. The admin host sits behind Cloudflare Access (Google
+- On `launch`, `web/dist/` is rebuilt with each change. `docs/` here holds master's build; it is synchronised with
+  `web/dist/` when `launch` is merged into master (on master the two are byte-identical, `docs/` also keeping
+  `contact_info_extraction_plan.md`).
+- **Licence server live on the owner's domain `eleway.in`** (first deploy 12 October 2026). Worker `crator-licence`
+  answers only on `crator-api.eleway.in` (app API) and `crator-admin.eleway.in` (admin panel) as Workers Custom
+  Domains; its `workers.dev` and preview addresses are off (checked: Cloudflare error 1042). D1 `crator-licence` has
+  migrations 0001–0005; the daily cleanup runs at 02:17 UTC. The admin host sits behind Cloudflare Access (Google
   login or one-time PIN, owner email only); the Worker also checks the Access token, and the Google Sheet export
   uses its own export-only service token. Licence signing key `lic-2026a` is active (`lic-2026b` is the offline
   spare); release keys `rel-2026a`/`rel-2026b` are passphrase-protected and kept by the owner. Secrets exist only
-  in Cloudflare and the owner's offline copies, never in the repository. Checked from outside: unknown API paths
-  answer 404, admin paths on the API host 403, the admin host redirects strangers to the Access login.
+  in Cloudflare and the owner's offline copies, never in the repository. On 13 October 2026 the self-serve demo
+  (ADR-028), the lifetime licence (ADR-029) and the redesigned admin panel (`35f2086`) were deployed (migration 0005
+  applied first). Checked from outside: unknown API paths 404, `/v1/demo-request` 404, admin paths on the API host
+  403, the admin host redirects strangers to the Access login.
 - **Lifetime licence** (13 October 2026, `329c088` source, `8abf009` UI build, ADR-029): a paid PC activates once and
   never needs the internet again (36,500-day leases, no renewal, no reminder, no clock lock; signed expiry still
   respected); no remote "Move here" (`release_first`); reset or released PCs get a signed cancellation when they
-  next connect; offline files renew and release with public-key verification (`LEASE_VERIFY_KEYS`). Committed on
-  `launch`, **not yet on the live server** (same deploy as below).
-- **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028): committed on
-  `launch`, **not yet on the live server**. Deploying it needs migration 0005 first
-  (`npx wrangler d1 migrations apply crator-licence --env production --remote`, run in `licensing/worker`), then
-  `npx wrangler deploy --env production`.
-- **Website not deployed yet.** It waits for the owner's page changes, the business details in
-  `website/config.json` and the first signed release (`DOWNLOAD_URL`, `DOWNLOAD_SHA256`). Then: production build,
-  a Cloudflare Pages project with `crator.eleway.in`, and Web Analytics switched on (the page policy already allows
-  its beacon).
+  next connect; offline files renew and release with public-key verification (`LEASE_VERIFY_KEYS`). Live.
+- **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028). Live on the server; the
+  website's demo and download buttons stay inert until the first signed installer exists.
+- **Website live in staging on `https://crator.eleway.in`** (13 October 2026) from branch `site` (worktree
+  `OMR_site`, not yet merged into `launch`): a static Worker `crator-site` (Workers static assets, custom domain,
+  no workers.dev) whose only code answers video byte-range requests for iPhone/iPad Safari. Staging build: owner
+  placeholders still highlighted, demo/download buttons inert (`SALES_OPEN` false), the buy button shows the sales
+  email and WhatsApp. Waiting for: the owner's registered business names, the first signed installer
+  (`DOWNLOAD_URL`, `DOWNLOAD_SHA256`) and the new film (v2, "over six thousand sheets a minute").
   The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
@@ -370,6 +370,22 @@ Challenges, Generic UI and Output Challenges.
   date, class 1-12), else the offline reading and flag stay. Boxed-only templates work. Built by Codex
   (GPT-6.1-Sol) to Claude's spec, reviewed line by line; `tests/test_ai_unsure.py` now 50 cases; suite
   991 collected, 988 passed, 1 skipped, 2 xfailed. Mac item CHG-20261009-01.
+- **Second mark setting** (13 October 2026, `8e7ff4e`; UI build `627027b`; merged `a769ba7`; ADR-030). The owner
+  asked for a choice, with pictures, of what CRATOR does with a lighter mark beside a filled bubble. The Process
+  screen's new "How marks are read" section holds Light marks and **Second mark**: Flag if strong (default,
+  reads exactly as before), Ignore it (a single mark reads as the default; of two marks the darker is kept only
+  when the other is clearly weaker; two solid fills or a crossed-out fill stay flagged) and Always flag (lighter
+  second marks compared with the column's own print). Eight Codex rounds; the real-sheet checks found what the
+  synthetic tests missed twice (302 false flags from generous fills in round 5; crossed-out fills kept in rounds
+  6–7). Final check on the owner's 1,289 scans: default 0 changes at all three levels; Ignore 7 resolutions, all
+  correct; Always 218 / 722 extra marks (Standard / Very sensitive), sample all real. 8,569 sensitivity tests;
+  branch suite 9,542 passed. Mac item CHG-20261013-03.
+- **Reading controls** (13 October 2026). Process, the sample test dialog and the drawer now share a
+  "How marks are read" disclosure, collapsed by default, with a summary and one browser preference in
+  `localStorage` (works in memory when storage is blocked). Text and example captions use everyday words:
+  Counted, Left out and Shown to you. The test dialog also tests/saves Second mark and restores it with defaults.
+  Guide chapters and synthetic screenshots updated; 12 web component checks, headless Edge checks and the
+  Python settings API suites pass. Mac item CHG-20261013-04.
 - **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
   ADR-027, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
   the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink

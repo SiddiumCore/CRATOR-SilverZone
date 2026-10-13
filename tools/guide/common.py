@@ -104,11 +104,11 @@ AI_ON = {"configured": True, "source": "config_file", "model": "gemini-3.1-flash
 
 @contextmanager
 def session(scale: float = 1, width: int = 1440, height: int = 900, dark: bool = False, storage: dict | None = None,
-            updater: bool = True, headless: bool = True, ai: bool = False):
+            updater: bool = True, headless: bool = True, ai: bool = False, channel: str | None = None):
     """``ai``: whether AI handwriting shows as set up. The agent is never asked (a key file on
     the capture machine must not change the shots); no AI request is ever made."""
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=headless)
+        browser = p.chromium.launch(headless=headless, channel=channel)
         context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=scale,
                                       color_scheme="dark" if dark else "light")
         items = {"crator-theme": "dark" if dark else "light"}

@@ -770,6 +770,44 @@ replacement and clean-machine verification remain pending.
 - Risks and rollback: restore the previous app; leases already issued stay lifetime (accepted by the owner).
 - Completion evidence:
 
+
+## CHG-20261013-03 — Second mark setting: Ignore it / Flag if strong / Always flag
+
+- Status: Pending Mac verification
+- Source commits: `8e7ff4e` (source), `627027b` (UI build), merged into master as `a769ba7`, 13 October 2026 (ADR-030).
+- Windows/shared change: a per-template `review.secondMark` setting (`ignore`, `strong` default, `always`) used by
+  `marks.py` when a question has a filled bubble and a lighter mark; shown with example images on the Process screen,
+  in the template test dialog and in the drawer.
+- Shared files changed: `src/engine/{marks,settings,sheet}.py`, `src/generic/{fields,runner,assemble,calibrate,library,
+  review}.py`, `agent/api.py`, `src/tools/make_second_mark_examples.py`, `web/src/components/SecondMark.tsx` and
+  `second-mark/` images, `ProcessPage.tsx`, `TestDialog.tsx`, `Inspector.tsx`, Guide chapters 02, 03, 05, 06, 12, 13.
+- Behavioral contract: the default reads exactly as before; Ignore never adds flags to a single mark and never
+  resolves two solid fills or a crossed-out fill; run-record `stats` keep 3 values.
+- Mac files likely affected: none (shared Python and web; no new dependencies or platform guards).
+- UI/docs/release impact: rebuild `web/`.
+- Mac commands and tests: `python -m pytest -q tests/test_second_mark.py tests/test_second_mark_crossings.py
+  tests/test_ring_inside.py tests/test_light_marks.py tests/test_calibration.py` (8,569 on Windows);
+  `cd web && npm ci && npm run build`; in the app, open Process, switch Second mark through the three choices on a
+  synthetic sheet and check the example crops and descriptions; test on samples.
+- Expected results: same as Windows.
+- Completion evidence:
+
+## CHG-20261013-04 — Collapsible reading controls and everyday wording
+
+- Status: Pending Mac verification.
+- Shared change: Process, the sample test dialog and the drawer use `ReadingSettings.tsx` and
+  `readingDisclosure.ts`: collapsed by default, `aria-expanded`/`aria-controls`, a summary of both choices,
+  and one `localStorage` preference. Failed reads/writes keep the disclosure usable in memory.
+- Example captions now say Counted, Left out or Shown to you; counts still use the reader-checked tables.
+  The test dialog can test/save Second mark; Discard, Use defaults and Undo include that setting.
+- Guide text and synthetic screenshots updated. No Python reading changes or Mac-specific files changed.
+- Verify on Mac: `cd web && npm ci && npm test && npm run build`; open/close in Process, reopen the app,
+  and check the same state in the sample test and drawer, including when storage is unavailable.
+  Test/save Second mark and restore defaults on synthetic sheets.
+- Windows evidence: 12 component tests, headless Edge across all three screens (including storage blocked),
+  settings API Python suites and Guide content checks pass. Actual Mac verification remains pending.
+
+
 ## Empty item template
 
 ```markdown

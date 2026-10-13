@@ -147,9 +147,10 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
 
     The template's Light marks level (``crator.review.lightMarks``) decides
     the ``light_marks`` section: off for Standard, else that level's limits.
+    Second mark applies only to the engine labels of single-answer fields.
     """
     from src.engine.settings import LIGHT_MARK_LEVELS, default_settings, load_settings
-    from src.generic.fields import light_marks_level
+    from src.generic.fields import engine_labels, light_marks_level, second_mark
 
     candidates = [Path(template_dir) / "config.json"]
     if resource_config is not None:
@@ -169,6 +170,13 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     config.light_marks.enabled = level != "standard"
     for key, value in LIGHT_MARK_LEVELS.get(level, {}).items():
         config.light_marks[key] = value
+    meta = document.get("crator") or {}
+    config.second_mark = {
+        "MODE": second_mark(meta),
+        "SINGLE_LABELS": [
+            label for field in meta.get("fields") or [] if not field.get("multi") for label in engine_labels(field)
+        ],
+    }
     return config
 
 

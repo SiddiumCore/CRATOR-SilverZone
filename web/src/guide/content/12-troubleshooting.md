@@ -6,6 +6,11 @@ summary: Answers to the questions people ask most, from sheets that are always f
 keywords: [problem, help, faq, error, not working, flagged, fix, why, question, troubleshoot]
 ---
 
+## A badly erased answer is flagged as two marks {#troubleshooting-erased-second}
+<!-- keywords: erased answer, badly erased, two marks, second mark, ignore it -->
+
+Open [How marks are read](guide:process-reading), choose **Second mark: Ignore it**, then test on samples. A clearly lighter erased mark is left out. Marks close in darkness and visibly crossed-out answers are still shown to you; check those sheets. Keep **Flag if strong** when students cross out answers instead of erasing them: a cross hidden inside a filled bubble can look like a darker answer.
+
 ## How to use this page {#troubleshooting-start}
 <!-- keywords: faq, questions, help, where to start -->
 

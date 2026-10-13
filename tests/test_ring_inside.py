@@ -159,7 +159,8 @@ def test_no_ring_answers_and_stats_are_unchanged(level):
     cv2.line(image, (90, 85), (90, 95), 130, 2)
     before, after = {}, {}
     assert marks.read_marks(template, image, after) == _old_read(template, image, before)
-    assert before == after
+    assert before == {label: stat[:4] for label, stat in after.items()}
+    assert all(stat[4] is False for stat in after.values())
 
 
 def test_contained_square_is_used_exactly():
@@ -196,8 +197,8 @@ def test_dense_grid_neighbour_arc_is_not_taken_for_the_ring():
                            2, 2, 5, 15, 33, 58, 78, 78, 55, 27, 9, 2, 0, 2, 8, 26, 54, 77, 81, 65], np.float32)
     x = marks._ring_profile(horizontal, 23.0, 33)
     y = marks._ring_profile(vertical, 23.0, 33)
-    assert x == (-0.5, 10.5, 7.0)
-    assert y == (0.5, 10.5, 7.0)
+    assert x[:3] == (-0.5, 10.5, 7.0)
+    assert y[:3] == (0.5, 10.5, 7.0)
 
 
 def test_an_axis_rejected_for_a_neighbour_is_searched_again_within_the_other_radius():
@@ -212,7 +213,7 @@ def test_an_axis_rejected_for_a_neighbour_is_searched_again_within_the_other_rad
                          2, 3, 3, 5, 6, 10, 14, 21, 29, 26, 17, 9, 3, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1], np.float32)
     assert marks._ring_profile(horizontal, 26.0, 37) is None
     x, y = marks._ring_axes(horizontal, vertical, 26.0, 26.0, 37, 37)
-    assert x == (-1.5, 10.5, 6.0)
+    assert x[:3] == (-1.5, 10.5, 6.0)
     assert y[:2] == (1.5, 10.5) and 6.0 <= y[2] <= 7.0  # profile rounded to whole grey levels here
 
 
@@ -296,7 +297,8 @@ def test_tight_answers_and_stats_match_the_old_reading(tmp_path, marked_scan, le
     page = template.straighten(image, sheet).page
     before, after = {}, {}
     assert marks.read_marks(template, page, after) == _old_read(template, page, before)
-    assert before == after
+    assert before == {label: stat[:4] for label, stat in after.items()}
+    assert all(stat[4] is False for stat in after.values())
 
 
 @pytest.mark.parametrize("scale", (1.0, 1.44))

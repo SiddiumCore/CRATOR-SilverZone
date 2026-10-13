@@ -55,6 +55,11 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   outline reads at Very sensitive on the owner's 1,289 scans, now 0 and removed); bubble size
   edits in the drawer keep the centre. Checked on other sheet designs the same day; finder
   corrections `c7d87d0`, `8bc047a` (dense grids). Mac checks: [[mac_updates]] CHG-20261012-01.
+- **Second mark setting** (`8e7ff4e` source, `627027b` UI build, merged `a769ba7`, 13 October 2026, [[Knowledge/CRATOR/05_Decisions/ADR-030 - Second Mark Setting|ADR-030]]):
+  Process screen "How marks are read": Ignore it / Flag if strong (default, unchanged) / Always flag, with
+  example images. Owner's 1,289 scans: default identical at all three levels; Ignore resolved 7 double marks,
+  all correct, and flags crossed-out fills; Always flags 218 (Standard) / 722 (Very sensitive) real second
+  marks. Mac checks: [[mac_updates]] CHG-20261013-03.
 - **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
   with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full

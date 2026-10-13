@@ -78,6 +78,18 @@ def process_template_picker():
 		shot(page, "process-template-picker", settle=600, element=dialog, pad=10)
 
 
+def process_reading():
+	with session(scale=2, height=1180, storage={"crator-prefs-v2": EXAM_PREFS}) as page:
+		goto(page, "#/process", 1000)
+		wait_process_ready(page)
+		page.locator(".reading-toggle").click()
+		section = page.locator(".reading-settings")
+		section.scroll_into_view_if_needed()
+		wait_images(page)
+		park_mouse(page, 5, 1175)
+		shot(page, "process-reading", settle=400, element=section, pad=6)
+
+
 def open_test(page, count=5):
 	page.click("button:has-text('Test on samples')")
 	page.wait_for_selector(".dialog .test-setup", timeout=8000)
@@ -276,6 +288,7 @@ def process_replace_warning():
 
 
 SHOTS = {
+	"process-reading": process_reading,
 	"process-replace-warning": process_replace_warning,
 	"getting-started-window": getting_started_window,
 	"getting-started-sidebar-footer": getting_started_sidebar_footer,

@@ -33,6 +33,32 @@ PAPER_PERCENTILE = 90
 PAGE_THRESHOLD = {"white": 200, "black": 100}  # used when no clear jump exists
 STROKE_DEFAULTS = {"DARK_PIXEL_THRESHOLD": 180, "MIN_INK_RATIO": 0.04, "MIN_CONTRAST": 0.03, "INNER_MARGIN_RATIO": 0.22}
 
+# 60b2c3e, 24 synthetic scan/box/ring cells: lowest full/full ratio
+# 0.703927; minus 0.03, rounded down to a hundredth.
+KEEP_DARKEST_RATIO = 0.67
+KEEP_DARKEST_BAND = 0.05
+# Ignore needs evidence inside the ring, independent of exterior strokes.
+# A majority of deep ink is a solid fill, including a filled annulus with a
+# lighter centre. Light grey / erased fills remain eligible only when their
+# interior darkness is clearly below the kept option's.
+IGNORE_SOLID_PIXEL_DROP = 140
+IGNORE_SOLID_SHARE = 0.60
+IGNORE_SOLID_RIM_START = 0.85
+IGNORE_SOLID_RIM_SHARE = 0.75
+ALWAYS_DARK_DROP = 35
+COLUMN_MIN_REFERENCES = 4
+COLUMN_PIXEL_DROP = 35
+COLUMN_PRINT_PAD = 3
+COLUMN_MAX_PRINT_SHARE = 0.5
+COLUMN_VARIATION_MULTIPLIER = 3
+CROSS_OUTSIDE_PAD_RATIO = 0.20
+CROSS_PRINT_PAD = 1
+CROSS_WINDOW_PAD_RATIO = 0.25
+CROSS_WINDOW_PAD_PIXELS = 2
+CROSS_WINDOW_RADIUS = 1.6
+CROSS_STROKE_RADIUS = 3.0
+CROSS_CENTRE_OFFSET_RATIO = 0.30
+
 RING_MIN_CANDIDATES = 4  # Fewer clean windows cannot reliably describe a block's print.
 RING_MAX_CANDIDATES = 40  # Bound the work even for large grids.
 RING_PAD_RATIO = 0.15  # Grow each window beyond the reading box on every side.
@@ -60,6 +86,8 @@ class RingInside(NamedTuple):
     dy: float
     rx: float
     ry: float
+    outer_rx: Optional[float] = None
+    outer_ry: Optional[float] = None
 
 
 def _innermost_peak(segment: np.ndarray) -> Optional[int]:
@@ -81,7 +109,7 @@ def _innermost_peak(segment: np.ndarray) -> Optional[int]:
 
 def _ring_profile(
     profile: np.ndarray, centre: float, length: int, other_radius: Optional[float] = None,
-) -> Optional[Tuple[float, float, float]]:
+) -> Optional[Tuple[float, float, float, float]]:
     """Ring middle, peak radius and inner radius of one axis (no position loops)."""
     low = max(RING_SEARCH_MIN_PIXELS, round(RING_SEARCH_MIN * length))
     high = round(RING_SEARCH_MAX * length)
@@ -127,7 +155,14 @@ def _ring_profile(
     inside = (edge_right - edge_left) / 2 - max(RING_CLEARANCE_PIXELS, RING_CLEARANCE_RATIO * radius)
     if inside < RING_MIN_RADIUS * length:
         return None
-    return middle - centre, radius, inside
+    # Outer half-peak edges are kept separately from the clear-paper ellipse.
+    outward_left = np.flatnonzero(profile[:a + 1][::-1] < pa / 2)
+    outward_right = np.flatnonzero(profile[b:] < pb / 2)
+    outer = radius + max(
+        float(outward_left[0]) if outward_left.size else 1.0,
+        float(outward_right[0]) if outward_right.size else 1.0,
+    ) - 0.5
+    return middle - centre, radius, inside, outer
 
 
 def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float], size: Sequence[int]) -> Optional[RingInside]:
@@ -162,7 +197,7 @@ def ring_inside(image: np.ndarray, bubbles: Sequence, averages: Sequence[float],
     if axes is None:
         return None
     x, y = axes
-    return RingInside(x[0], y[0], x[2], y[2])
+    return RingInside(x[0], y[0], x[2], y[2], x[3], y[3])
 
 
 def _ring_axes(horizontal: np.ndarray, vertical: np.ndarray, cx: float, cy: float, w: int, h: int):
@@ -317,7 +352,10 @@ def light_marks(crops: Sequence[np.ndarray], limits: Dict[str, float]) -> List[b
     return _light_marks(crops, limits, None)
 
 
-def _light_marks(crops: Sequence[np.ndarray], limits: Dict[str, float], mask: Optional[np.ndarray]) -> List[bool]:
+def _light_marks(
+    crops: Sequence[np.ndarray], limits: Dict[str, float], mask: Optional[np.ndarray],
+    details: Optional[Dict] = None,
+) -> List[bool]:
     """The same Light marks arithmetic, optionally restricted to clear paper."""
     count = len(crops)
     if count < 2:
@@ -339,6 +377,8 @@ def _light_marks(crops: Sequence[np.ndarray], limits: Dict[str, float], mask: Op
     shares = [float(np.mean(centre < darker_than)) if centre.size else 0.0 for centre in centres]
     flags = ink_marks(shares, limits["MIN_INK_RATIO"], limits["MIN_CONTRAST"])
     marked = sum(1 for flag in flags if flag)
+    if details is not None:
+        details.update(shares=shares, rejected=marked * 2 > count)
     return flags if 1 <= marked and marked * 2 <= count else [False] * count
 
 
@@ -350,7 +390,57 @@ def _light_limits(settings) -> Optional[Dict[str, float]]:
     return {key: section[key] for key in keys}
 
 
-def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None) -> Tuple[Dict[str, str], bool]:
+def _crossing_strokes(
+    ink: np.ndarray, cx: float, cy: float, rx: float, ry: float, available: np.ndarray,
+) -> bool:
+    """Two distinct straight strokes continuing beyond opposite sides of a ring.
+
+    Sample radial runs instead of averaging a thin pen line over a large
+    collar. Broad ink at the same radius is an overfilled rim; one narrow
+    outward arm is a pen tail. Neither supplies two opposing stroke pairs.
+    ``ink`` already excludes nearby bubbles and the column's exterior print.
+    """
+    unit = min(rx, ry)
+    angles = np.arange(180, dtype=np.float32) * (np.pi / 90)
+    radii = np.arange(1 + CROSS_OUTSIDE_PAD_RATIO, CROSS_STROKE_RADIUS, 1 / unit, dtype=np.float32)
+    x = (cx + np.cos(angles[:, None]) * rx * radii).astype(np.float32)
+    y = (cy + np.sin(angles[:, None]) * ry * radii).astype(np.float32)
+    rays = cv2.remap(ink.astype(np.uint8), x, y, cv2.INTER_NEAREST).astype(bool)
+    # Remove the even rim before looking for narrow continuations. A generous
+    # fill can extend six pixels past the print without becoming a cross.
+    visible = cv2.remap(available.astype(np.uint8), x, y, cv2.INTER_NEAREST).astype(bool)
+    # Excluding neighbours must not carve an even rim into apparent arms.
+    shares = rays.sum(axis=0) / np.maximum(visible.sum(axis=0), 1)
+    broad = np.flatnonzero(shares >= 0.70)
+    start = int(broad[-1]) + 1 if broad.size else 0
+    rays = rays[:, start:]
+    needed = max(2, ceil(0.16 * unit))
+    if rays.shape[1] < needed:
+        return False
+    # Permit one rounding/print-exclusion pixel at the ring's outer edge,
+    # then require an uninterrupted outward run along the same direction.
+    arms = np.all(rays[:, :needed], axis=1)
+    if rays.shape[1] > needed:
+        arms |= np.all(rays[:, 1:needed + 1], axis=1)
+    # A hand-drawn line can pass through the fill without passing exactly
+    # through its centre. Its two outward arms then occupy different radial
+    # angles; the old +/-2 degree pairing missed even a 2 px offset X.
+    tolerance = ceil(np.arctan(CROSS_CENTRE_OFFSET_RATIO / (1 + CROSS_OUTSIDE_PAD_RATIO)) * 180 / np.pi)
+    opposite = np.zeros_like(arms)
+    for offset in range(-tolerance, tolerance + 1):
+        opposite |= np.roll(arms, 90 + offset)
+    axes = np.flatnonzero((arms & opposite)[:90])
+    if axes.size < 2:
+        return False
+    separation = np.abs(axes[:, None] - axes)
+    separation = np.minimum(separation, 90 - separation)
+    return bool(np.any(separation >= 13))  # At least 26 degrees between strokes.
+
+
+def read_marks(
+    template, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None,
+    second_mark_stats: Optional[Dict] = None,
+) -> Tuple[Dict[str, str], bool]:
     settings = template.settings
     stroke = dict(STROKE_DEFAULTS)
     stroke.update({key: value for key, value in (settings.get("stroke_params") or {}).items() if value is not None})
@@ -359,6 +449,9 @@ def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple
     min_contrast = stroke["MIN_CONTRAST"]
     margin_ratio = stroke["INNER_MARGIN_RATIO"]
     light = _light_limits(settings)
+    second = settings.get("second_mark") or {}
+    mode = second.get("MODE", "strong")
+    single_labels = set(second.get("SINGLE_LABELS") or []) if mode != "strong" else set()
 
     image = scale_to(page, template.page_size[0], template.page_size[1])
     if image.max() > image.min():
@@ -389,6 +482,8 @@ def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple
     multi_marked = False
     rings = {}  # Local to this page: a block's outline is found only if an ink look is reached.
     masks = {}  # One mask per block and margin, shared by every question in that block.
+    columns = {}  # Lazy, page-local option references; never compare different printed letters.
+    interior_references = {}  # Ignore-only pixel references, shared by multiple-mark rows.
 
     def region_mask(block, ratio):
         key = id(block)
@@ -400,37 +495,484 @@ def read_marks(template, page: np.ndarray, field_stats: Optional[Dict[str, tuple
             masks[mask_key] = _ink_region_mask(block.bubble_size, ratio, rings[key])
         return masks[mask_key]
 
+    def column_data(block):
+        key = id(block)
+        if key in columns:
+            return columns[key]
+        width, height = map(int, block.bubble_size)
+        region_mask(block, margin_ratio)
+        ring = rings[key]
+        centre_mask = region_mask(block, margin_ratio)
+        light_mask = region_mask(block, light["INNER_MARGIN_RATIO"]) if light is not None else None
+        outside_ring = ring
+        outside_source = "profile" if ring is not None else "box"
+        outside_available = True
+        spacings = [float(np.hypot(b.x - a.x, b.y - a.y))
+                    for row in block.rows for a, b in zip(row, row[1:])]
+        spacings.extend(float(np.hypot(b.x - a.x, b.y - a.y))
+                        for first, second_row in zip(block.rows, block.rows[1:]) for a, b in zip(first, second_row))
+        nearest = min((distance for distance in spacings if distance > 0), default=float("inf"))
+        max_outer = nearest / 2
+        if outside_ring is None:
+            # Some imported templates read only the middle of a bubble. A
+            # reading-box edge is not the printed ring's edge. Probe a wider
+            # window for cancellation geometry without changing ink reading.
+            bubbles, _ = block_measurements[key]
+            neighbour_span = min(nearest * 2, 3 * max(width, height)) if np.isfinite(nearest) else 0
+            probe_w, probe_h = round(max(width * 1.8, neighbour_span)), round(max(height * 1.8, neighbour_span))
+            offset_x, offset_y = round((probe_w - width) / 2), round((probe_h - height) / 2)
+            probe_bubbles = [type(b)(b.x - offset_x, b.y - offset_y, b.label, b.value) for b in bubbles]
+            probe_values = [float(image[max(0, b.y):b.y + probe_h, max(0, b.x):b.x + probe_w].mean()) for b in probe_bubbles]
+            probe = ring_inside(image, probe_bubbles, probe_values, (probe_w, probe_h))
+            if probe is not None and max(probe.outer_rx, probe.outer_ry) <= max_outer:
+                outside_ring = RingInside(
+                    probe.dx + (probe_w - width) / 2 - offset_x,
+                    probe.dy + (probe_h - height) / 2 - offset_y,
+                    probe.rx, probe.ry, probe.outer_rx, probe.outer_ry,
+                )
+                outside_source = "wide-profile"
+            if outside_ring is None:
+                # A bold glyph can defeat the axis profiles. The enclosing
+                # outline in a clean-window median still describes the ring.
+                # Inner letter loops, table cells and neighbouring outlines
+                # fail the size, shape or centre checks below.
+                clean_above = float(np.median(probe_values))
+                safe = [i for i in np.argsort(probe_values)[::-1]
+                        if probe_values[i] >= clean_above
+                        and probe_bubbles[i].x >= 0 and probe_bubbles[i].y >= 0
+                        and probe_bubbles[i].x + probe_w <= image.shape[1]
+                        and probe_bubbles[i].y + probe_h <= image.shape[0]][:RING_MAX_CANDIDATES]
+                if len(safe) >= RING_MIN_CANDIDATES:
+                    windows = np.stack([image[b.y:b.y + probe_h, b.x:b.x + probe_w]
+                                        for b in (probe_bubbles[i] for i in safe)])
+                    window = np.median(windows, axis=0).astype(np.uint8)
+                    print_range = int(window.max()) - int(window.min())
+                    paper = float(np.percentile(window, PAPER_PERCENTILE))
+                    darkness = np.maximum(paper - window.astype(np.float32), 0)
+                    binary = cv2.morphologyEx((darkness >= RING_MIN_PEAK).astype(np.uint8), cv2.MORPH_CLOSE,
+                                             np.ones((3, 3), np.uint8))
+                    contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+                    gy, gx = np.ogrid[:probe_h, :probe_w]
+                    for contour in sorted(contours, key=cv2.contourArea, reverse=True):
+                        bx, by, bw, bh = cv2.boundingRect(contour)
+                        rx, ry = bw / 2, bh / 2
+                        area_share = cv2.contourArea(contour) / (np.pi * rx * ry)
+                        if min(rx, ry) < 0.35 * min(width, height) or max(rx, ry) > max_outer or not 0.7 <= area_share <= 1.2:
+                            continue
+                        px, py = bx + (bw - 1) / 2, by + (bh - 1) / 2
+                        dx, dy = px - offset_x - (width - 1) / 2, py - offset_y - (height - 1) / 2
+                        if abs(dx) > max(1, round(0.25 * width)) or abs(dy) > max(1, round(0.25 * height)):
+                            continue
+                        unit = min(rx, ry)
+                        distance = np.sqrt(((gx - px) / rx) ** 2 + ((gy - py) / ry) ** 2) * unit
+                        low, high = max(2, ceil(unit * 0.75)), ceil(unit * 1.05)
+                        profile = [float(np.median(darkness[(distance >= r - 0.5) & (distance < r + 0.5)]))
+                                   for r in range(low, high + 2)]
+                        peak = int(np.argmax(profile[:-1]))
+                        if profile[peak] < RING_MIN_PEAK:
+                            continue
+                        edge = peak + 1
+                        while edge < len(profile) and profile[edge] >= profile[peak] / 2:
+                            edge += 1
+                        if edge == len(profile):
+                            continue
+                        factor = (low + edge - 0.5) / unit
+                        outside_ring = RingInside(dx, dy, rx * factor - 2, ry * factor - 2, rx * factor, ry * factor)
+                        outside_source = "outline"
+                        break
+                    # A box inside unresolved print cannot stand in for the
+                    # ring. Keep the default choices just as for too few
+                    # references. Plain, unprinted boxes retain their circle.
+                    if outside_ring is None and print_range >= RING_MIN_PEAK:
+                        outside_available = False
+                else:
+                    outside_available = False
+        # Keep the small diagnostic collar, and include the outward strokes
+        # in Ignore's window. Neighbouring bubbles are excluded below.
+        pad = round(CROSS_WINDOW_PAD_RATIO * max(width, height)) + CROSS_WINDOW_PAD_PIXELS
+        if outside_ring is not None:
+            radius = CROSS_STROKE_RADIUS if mode == "ignore" else CROSS_WINDOW_RADIUS
+            pad = max(pad, ceil(max(outside_ring.outer_rx * radius - width / 2,
+                                   outside_ring.outer_ry * radius - height / 2)))
+        yy, xx = np.ogrid[:height + 2 * pad, :width + 2 * pad]
+        cx = pad + (width - 1) / 2 + (outside_ring.dx if outside_ring else 0)
+        cy = pad + (height - 1) / 2 + (outside_ring.dy if outside_ring else 0)
+        fallback_radius = min(width, height) / 2
+        rx = outside_ring.outer_rx if outside_ring and outside_ring.outer_rx is not None else fallback_radius
+        ry = outside_ring.outer_ry if outside_ring and outside_ring.outer_ry is not None else fallback_radius
+        outside = ((xx - cx) / (rx * (1 + CROSS_OUTSIDE_PAD_RATIO))) ** 2 + ((yy - cy) / (ry * (1 + CROSS_OUTSIDE_PAD_RATIO))) ** 2 > 1
+        outside &= ((xx - cx) / (rx * CROSS_WINDOW_RADIUS)) ** 2 + ((yy - cy) / (ry * CROSS_WINDOW_RADIUS)) ** 2 <= 1
+        stroke_region = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 > (1 + CROSS_OUTSIDE_PAD_RATIO) ** 2
+        stroke_region &= ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= CROSS_STROKE_RADIUS ** 2
+        # Dense grids can put a neighbouring fill inside the 1.6-radius
+        # collar. Leave that neighbour's bubble and normal overfill out.
+        # Local spatial buckets bound the work, including irregular grids.
+        radius = CROSS_STROKE_RADIUS if mode == "ignore" else CROSS_WINDOW_RADIUS
+        reach = max(1, ceil(max(rx, ry) * (radius + 1 + CROSS_OUTSIDE_PAD_RATIO)))
+        buckets = {}
+        offsets = set()
+        for row in block.rows:
+            for b in row:
+                cell = (b.x // reach, b.y // reach)
+                for ax in range(cell[0] - 1, cell[0] + 2):
+                    for ay in range(cell[1] - 1, cell[1] + 2):
+                        for other in buckets.get((ax, ay), ()):
+                            dx, dy = b.x - other.x, b.y - other.y
+                            if abs(dx) <= reach and abs(dy) <= reach:
+                                offsets.update(((dx, dy), (-dx, -dy)))
+                buckets.setdefault(cell, []).append(b)
+        for dx, dy in offsets:
+            neighbour = ((xx - cx - dx) / (rx * (1 + CROSS_OUTSIDE_PAD_RATIO))) ** 2 + ((yy - cy - dy) / (ry * (1 + CROSS_OUTSIDE_PAD_RATIO))) ** 2 <= 1
+            outside &= ~neighbour
+            stroke_region &= ~neighbour
+        if second_mark_stats is not None and "exterior_geometry" in second_mark_stats:
+            second_mark_stats["exterior_geometry"].append({
+                "block": block.name, "width": width, "height": height,
+                "dx": cx - pad - (width - 1) / 2, "dy": cy - pad - (height - 1) / 2,
+                "rx": rx, "ry": ry, "source": outside_source, "pixels": int(outside.sum()),
+                "available": outside_available,
+            })
+        data = []
+        def exterior_crop(b):
+            left, top = b.x - pad, b.y - pad
+            right, bottom = b.x + width + pad, b.y + height + pad
+            crop = image[max(0, top):min(image.shape[0], bottom),
+                         max(0, left):min(image.shape[1], right)]
+            return cv2.copyMakeBorder(crop, max(0, -top), max(0, bottom - image.shape[0]),
+                                      max(0, -left), max(0, right - image.shape[1]),
+                                      cv2.BORDER_CONSTANT, value=255)
+
+        for (candidate_block, candidate_row, candidate_values, candidate_ink), candidate_spread in zip(questions, spreads):
+            if candidate_block is not block:
+                continue
+            candidate_crops = [image[b.y:b.y + height, b.x:b.x + width] for b in candidate_row]
+            shares = [
+                float(np.mean(crop[centre_mask] < dark_below)) if centre_mask is not None and crop.shape == centre_mask.shape else share
+                for crop, share in zip(candidate_crops, candidate_ink)
+            ]
+            candidate_threshold = question_threshold(
+                candidate_values, page_value, candidate_spread < uniform_below, settings,
+            )
+            dark_flags = np.asarray(candidate_values < candidate_threshold)
+            # References must be clean in every look, even if the main reader
+            # stopped at a fill and did not need its ink fallback.
+            seen = dark_flags | np.asarray(ink_marks(shares, min_share, min_contrast))
+            light_shares = [0.0] * len(candidate_row)
+            if light is not None:
+                details = {}
+                _light_marks(candidate_crops, light, light_mask, details)
+                light_shares = details.get("shares", light_shares)
+                seen |= np.asarray(ink_marks(light_shares, light["MIN_INK_RATIO"], light["MIN_CONTRAST"]))
+            outside_crops = [exterior_crop(b) for b in candidate_row]
+            outside_shares = [
+                float(np.mean(crop[outside] < dark_below)) if crop.shape == outside.shape and outside.any() else 0.0
+                for crop in outside_crops
+            ]
+            pixels = [crop.ravel() for crop in candidate_crops if crop.size]
+            paper = float(np.percentile(np.concatenate(pixels), PAPER_PERCENTILE)) if pixels else 255.0
+            data.append((candidate_row, candidate_values, shares, light_shares, outside_shares, seen,
+                         candidate_crops, paper, dark_flags, outside_available, outside_crops, outside_ring,
+                         [None] * len(candidate_row)))
+        if mode == "ignore" and outside.any():
+            # Cancel the actual exterior print as well as its scalar share:
+            # soft rims, row rules and nearby question numbers vary across a
+            # scan. Their displaced pixels must not become cancellation ink.
+            kernel = np.ones((2 * CROSS_PRINT_PAD + 1, 2 * CROSS_PRINT_PAD + 1), np.uint8)
+            # Table rules can occur only at a block's first or last row. Two
+            # unfilled options on that same row must show the long rule before
+            # its pixels are excluded from any option's exterior measurement.
+            rule_kernel = np.ones((1, max(3, round(2 * rx * CROSS_WINDOW_RADIUS))), np.uint8)
+            row_rules = {}
+            for entry in data:
+                rules = [cv2.morphologyEx((entry[7] - crop.astype(np.float32) >= RING_MIN_PEAK).astype(np.uint8),
+                                          cv2.MORPH_OPEN, rule_kernel).astype(bool)
+                         for i, crop in enumerate(entry[10]) if not entry[8][i] and crop.shape == outside.shape]
+                row_rules[id(entry[0])] = (np.sum(rules, axis=0) >= 2) if len(rules) >= 2 else np.zeros_like(outside)
+            for index in range(max(len(entry[0]) for entry in data)):
+                clean = [entry for entry in data if index < len(entry[0]) and not entry[8][index]
+                         and entry[10][index].shape == outside.shape]
+                if len(clean) < COLUMN_MIN_REFERENCES:
+                    continue
+                pattern = np.median(np.stack([np.maximum(entry[7] - entry[10][index].astype(np.float32), 0)
+                                             for entry in clean]), axis=0)
+                printed = cv2.dilate((pattern >= RING_MIN_PEAK).astype(np.uint8), kernel).astype(bool)
+                clear = outside & ~printed
+                for entry in data:
+                    if index < len(entry[0]) and entry[10][index].shape == outside.shape:
+                        entry[4][index] = float(np.count_nonzero((entry[10][index] < dark_below) & clear
+                                                                & ~row_rules[id(entry[0])]) / outside.sum())
+                        entry[12][index] = (printed, row_rules[id(entry[0])], stroke_region, cx, cy, rx, ry)
+        columns[key] = data
+        return data
+
+    def column_reference(data, row, index, measure):
+        # Centre glyphs and small internal strokes do not dirty the exterior.
+        # Its reference excludes darkness fills; the median suppresses an
+        # occasional exterior stroke. Centre looks still require every look
+        # to agree that the reference is unmarked.
+        flags = 8 if measure == 4 else 5
+        if measure == 4 and not data[0][9]:
+            return None
+        clean = [entry[measure][index] for entry in data if entry[0] is not row and index < len(entry[0]) and not entry[flags][index]]
+        if second_mark_stats is not None and measure in (1, 4):
+            name = "checked" if len(clean) >= COLUMN_MIN_REFERENCES else "fewer_than_four"
+            second_mark_stats[name] = second_mark_stats.get(name, 0) + 1
+        return float(np.median(clean)) if len(clean) >= COLUMN_MIN_REFERENCES else None
+
+    def ignore_interiors(block, data, own, candidates):
+        """Print-subtracted darkness and solid coverage strictly inside the ring.
+
+        Missing geometry or clean references cannot prove a weaker mark.
+        Exterior ink never contributes to the choice or the solid-fill veto.
+        """
+        if not own[9]:
+            return None
+        width, height = map(int, block.bubble_size)
+        ring = own[11]
+        yy, xx = np.ogrid[:height, :width]
+        cx = (width - 1) / 2 + (ring.dx if ring else 0)
+        cy = (height - 1) / 2 + (ring.dy if ring else 0)
+        rx = ring.rx if ring else max(1, width / 2 - RING_CLEARANCE_PIXELS)
+        ry = ring.ry if ring else max(1, height / 2 - RING_CLEARANCE_PIXELS)
+        distance = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
+        inside = distance <= 1
+        rim = distance[inside] >= IGNORE_SOLID_RIM_START ** 2
+        result = {}
+        for index in candidates:
+            clean = [entry for entry in data if entry[0] is not own[0]
+                     and index < len(entry[0]) and not entry[8][index]
+                     and entry[6][index].shape == inside.shape]
+            crop = own[6][index]
+            if len(clean) < COLUMN_MIN_REFERENCES or crop.shape != inside.shape or not inside.any():
+                return None
+            key = (id(block), index, tuple(id(entry[0]) for entry in clean))
+            if key not in interior_references:
+                interior_references[key] = np.median(np.stack([entry[6][index] for entry in clean]), axis=0)
+            drop = np.maximum(interior_references[key][inside] - crop[inside].astype(np.float32), 0)
+            deep = drop >= IGNORE_SOLID_PIXEL_DROP
+            solid_share = float(np.mean(deep))
+            rim_share = float(np.mean(deep[rim])) if rim.any() else 0.0
+            solid = solid_share >= IGNORE_SOLID_SHARE or rim_share >= IGNORE_SOLID_RIM_SHARE
+            result[index] = (float(drop.mean()), solid, solid_share, rim_share)
+        return result
+
+    def extra_column_ink(data, own, index, block, confirmation_ratio=None):
+        """A shifted printed letter must not become extra ink.
+
+        Confirm a scalar column difference against that column's printed
+        picture, with an allowance for scan displacement and print strength.
+        """
+        ratio = margin_ratio if confirmation_ratio is None else confirmation_ratio
+        # An unused ink look can label a bold printed glyph as a mark. For
+        # print confirmation, use all windows without a darkness fill; the
+        # median suppresses occasional faint marks without biasing the glyph.
+        clean = [entry for entry in data if entry[0] is not own[0] and index < len(entry[0]) and not entry[8][index]]
+        crop = own[6][index]
+        printed_share = float(np.median([entry[2][index] for entry in clean]))
+        if printed_share >= COLUMN_MAX_PRINT_SHARE:
+            if second_mark_stats is not None:
+                second_mark_stats["saturated_print"] = second_mark_stats.get("saturated_print", 0) + 1
+            return False
+        if any(entry[6][index].shape != crop.shape for entry in clean):
+            return False
+        pictures = np.stack([np.maximum(entry[7] - entry[6][index].astype(np.float32), 0) for entry in clean])
+        # A printed digit varies in strength as well as position. Its upper
+        # ink envelope must cancel too; clear centres use the robust median.
+        pattern = (pictures.max(axis=0) if printed_share >= min_contrast else np.median(pictures, axis=0)).astype(np.float32)
+        kernel = np.ones((2 * COLUMN_PRINT_PAD + 1, 2 * COLUMN_PRINT_PAD + 1), np.uint8)
+        pattern = cv2.dilate(pattern, kernel)
+        excess = own[7] - crop.astype(np.float32) - pattern >= COLUMN_PIXEL_DROP
+        mask = region_mask(block, ratio)
+        if mask is None:
+            width, height = map(int, block.bubble_size)
+            ring = rings[id(block)]
+            if ring is None and data[0][11] is not None:
+                measured = data[0][11]
+                ring = RingInside(measured.dx, measured.dy, measured.outer_rx * 0.8, measured.outer_ry * 0.8)
+            if ring is None:
+                ring = RingInside(0, 0, width * (0.5 - ratio), height * (0.5 - ratio))
+            yy, xx = np.ogrid[:height, :width]
+            cx, cy = (width - 1) / 2 + ring.dx, (height - 1) / 2 + ring.dy
+            mask = ((xx - cx) / ring.rx) ** 2 + ((yy - cy) / ring.ry) ** 2 <= 1
+            mx, my = max(1, round(width * ratio)), max(1, round(height * ratio))
+            mask[:my] = False
+            mask[height - my:] = False
+            mask[:, :mx] = False
+            mask[:, width - mx:] = False
+        if crop.shape != mask.shape or not mask.any():
+            return False
+        return float(np.mean(excess[mask])) >= min_contrast
+
+    def column_variation(data, row, index, measure):
+        clean = [entry[measure][index] for entry in data if entry[0] is not row and index < len(entry[0]) and not entry[5][index]]
+        middle = np.median(clean)
+        return COLUMN_VARIATION_MULTIPLIER * 1.4826 * float(np.median(np.abs(np.asarray(clean) - middle)))
+
     for (block, row, averages, ink), spread in zip(questions, spreads):
+        label = row[0].label
+        applies = label in single_labels and len(row) > 1
         values = averages.tolist()
         threshold = question_threshold(values, page_value, spread < uniform_below, settings)
         dark_marks = [threshold > value for value in values]
         crops = None
+        light_details = {}
+        unsure = False
+        margin = min(abs(threshold - value) for value in values) if values else 0.0
+
+        def row_crops():
+            nonlocal crops
+            if crops is None:
+                width, height = (int(value) for value in block.bubble_size)
+                crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
+            return crops
+
         if any(dark_marks):
             marks = dark_marks
         else:
             ink = ink.tolist()
             mask = region_mask(block, margin_ratio)
             if mask is not None:
-                width, height = (int(value) for value in block.bubble_size)
-                crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
                 ink = [
                     float(np.mean(crop[mask] < dark_below)) if crop.shape == mask.shape else share
-                    for crop, share in zip(crops, ink)
+                    for crop, share in zip(row_crops(), ink)
                 ]
             marks = ink_marks(ink, min_share, min_contrast)
         used_ink = not any(dark_marks) and any(marks)
         used_light = False
         if light is not None and not any(marks):
-            if crops is None:
-                width, height = (int(value) for value in block.bubble_size)
-                crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
-            found = _light_marks(crops, light, region_mask(block, light["INNER_MARGIN_RATIO"]))
+            found = _light_marks(
+                row_crops(), light, region_mask(block, light["INNER_MARGIN_RATIO"]),
+                light_details if applies and mode == "ignore" else None,
+            )
             if any(found):
                 marks, used_light = found, True
-        label = row[0].label
+        # Ignore only resolves choices the default reader already marked.
+        # A single answer retains its value, margin and flags even if its fill
+        # spills outside the ring or has an attached pen stroke.
+        if applies and mode == "ignore" and sum(marks) > 1:
+            data = column_data(block)
+            own = next(entry for entry in data if entry[0] is row)
+            candidates = [index for index, marked in enumerate(marks) if marked]
+            # The overriding fill veto covers the entire row, including an
+            # option omitted by the default's whole-box threshold. Selection
+            # still considers only the default candidates.
+            interiors = ignore_interiors(block, data, own, range(len(row)))
+            scores = [interiors[index][0] if interiors is not None and index in interiors else 0.0
+                      for index in range(len(row))]
+            strongest = max(candidates, key=lambda index: scores[index])
+            ordered = sorted(scores[index] for index in candidates)
+            ratio = ordered[-2] / ordered[-1] if ordered[-1] > 0 else 1.0
+            solid_count = sum(value[1] for value in interiors.values()) if interiors is not None else 0
+            # A faint printed glyph may be the default reader's only mark.
+            # Second-mark uncertainty needs an actual leading mark above that
+            # option's usual print, just as the exterior needs clean print.
+            clean_leaders = [entry for entry in data if entry[0] is not row
+                             and strongest < len(entry[0]) and not entry[8][strongest]]
+            leader_confirmed = False
+            if len(clean_leaders) >= COLUMN_MIN_REFERENCES:
+                leader_confirmed = (
+                    float(np.median([entry[1][strongest] for entry in clean_leaders])) - values[strongest] >= ALWAYS_DARK_DROP
+                    or own[2][strongest] - float(np.median([entry[2][strongest] for entry in clean_leaders])) >= min_contrast
+                )
+                if light is not None:
+                    leader_confirmed |= own[3][strongest] - float(np.median([entry[3][strongest] for entry in clean_leaders])) >= light["MIN_CONTRAST"]
+            # Every default candidate is guarded. A missed cross or a cross on
+            # a non-leading option must never bypass the independent fill veto.
+            crossed = False
+            enough_references = bool(leader_confirmed and interiors is not None)
+            for index in candidates:
+                reference_outside = column_reference(data, row, int(index), 4)
+                geometry = own[12][index]
+                enough_references = enough_references and reference_outside is not None and geometry is not None
+                if reference_outside is not None and geometry is not None:
+                    printed, rules, region, cx, cy, rx, ry = geometry
+                    available = region & ~printed & ~rules
+                    exterior_ink = (own[10][index] < dark_below) & available
+                    crossed |= _crossing_strokes(exterior_ink, cx, cy, rx, ry, available)
+                if second_mark_stats is not None and "outside_measurements" in second_mark_stats:
+                    second_mark_stats["outside_measurements"].append(
+                        (label, int(index), own[4][index], reference_outside, bool(index == strongest)),
+                    )
+            if second_mark_stats is not None and "ignore_ratios" in second_mark_stats:
+                second_mark_stats["ignore_ratios"].append((label, float(ratio), bool(crossed)))
+            if second_mark_stats is not None and "ignore_interiors" in second_mark_stats:
+                second_mark_stats["ignore_interiors"].append({
+                    "label": label, "options": {row[i].value: value for i, value in (interiors or {}).items()},
+                    "solid_count": solid_count, "strongest": row[strongest].value,
+                    "ratio": float(ratio), "crossed": bool(crossed), "references": bool(enough_references),
+                })
+            # This veto applies even if the crossing detector misses every arm.
+            if solid_count < 2 and not crossed and enough_references and ratio < KEEP_DARKEST_RATIO:
+                marks = [index == strongest for index in range(len(row))]
+                unsure = ratio >= round(KEEP_DARKEST_RATIO - KEEP_DARKEST_BAND, 2)
+                if not unsure and any(dark_marks):
+                    margin = abs(threshold - values[strongest])
+        elif applies and mode == "always" and sum(marks) == 1 and not used_light:
+            remaining = [index for index, marked in enumerate(marks) if not marked]
+            data = column_data(block)
+            own = next(entry for entry in data if entry[0] is row)
+            # On unlettered paper retain the remaining-options ink look: a
+            # fill must not suppress a dot that this level reads by itself.
+            # Each option still needs its own clean column and the printed
+            # picture confirmation below. Printed centres use columns only.
+            remaining_ink = ink_marks([own[2][i] for i in remaining], min_share, min_contrast)
+            remaining_values = [values[i] for i in remaining]
+            remaining_threshold = question_threshold(
+                remaining_values, page_value, round(float(np.std(remaining_values)), 2) < uniform_below, settings,
+            )
+            remaining_dark = [value < remaining_threshold for value in remaining_values]
+            remaining_light = ([False] * len(remaining) if light is None else _light_marks(
+                [own[6][i] for i in remaining], light, region_mask(block, light["INNER_MARGIN_RATIO"]),
+            ))
+            found = []
+            for position, index in enumerate(remaining):
+                reference_dark = column_reference(data, row, index, 1)
+                if reference_dark is None:
+                    found.append(False)
+                    continue
+                reference_ink = column_reference(data, row, index, 2)
+                marked = reference_dark - values[index] >= ALWAYS_DARK_DROP
+                marked |= (own[2][index] >= min_share
+                           and own[2][index] - reference_ink >= min_contrast + column_variation(data, row, index, 2))
+                if light is not None:
+                    reference_light = column_reference(data, row, index, 3)
+                    marked |= (own[3][index] >= light["MIN_INK_RATIO"]
+                               and own[3][index] - reference_light >= light["MIN_CONTRAST"] + column_variation(data, row, index, 3))
+                print_free = reference_ink < 0.01 and (light is None or reference_light < 0.01)
+                if print_free:
+                    marked |= remaining_dark[position] or remaining_ink[position] or remaining_light[position]
+                # Clear same-option references already confirm a mark on
+                # letter-free paper. A dilated print picture can cover a
+                # genuine edge stroke with the ring, losing standalone Light
+                # marks sensitivity. Reserve that veto for printed centres.
+                if marked and not print_free:
+                    confirmed = extra_column_ink(data, own, index, block)
+                    light_candidate = light is not None and (
+                        own[3][index] >= light["MIN_INK_RATIO"]
+                        and own[3][index] - reference_light >= light["MIN_CONTRAST"] + column_variation(data, row, index, 3)
+                        or print_free and remaining_light[position]
+                    )
+                    if not confirmed and light_candidate:
+                        confirmed = extra_column_ink(data, own, index, block, light["INNER_MARGIN_RATIO"])
+                    marked = confirmed
+                if second_mark_stats is not None and "always_measurements" in second_mark_stats:
+                    second_mark_stats["always_measurements"].append({
+                        "label": label, "option": row[index].value, "dark_drop": reference_dark - values[index],
+                        "ink_share": own[2][index], "ink_contrast": own[2][index] - reference_ink,
+                        "ink_variation": column_variation(data, row, index, 2), "confirmed": bool(marked),
+                        "light_share": own[3][index],
+                        "light_contrast": own[3][index] - reference_light if light is not None else None,
+                        "light_variation": column_variation(data, row, index, 3) if light is not None else None,
+                        "print_free": bool(print_free),
+                    })
+                found.append(bool(marked))
+            if sum(found) > max(1, len(remaining) // 2):
+                unsure = True
+            else:
+                for index, marked in zip(remaining, found):
+                    marks[index] = marks[index] or marked
         if field_stats is not None:
-            margin = min(abs(threshold - value) for value in values) if values else 0.0
-            field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1), used_ink, used_light)
+            field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1), used_ink, used_light, bool(unsure))
         chosen = [bubble.value for bubble, mark in zip(row, marks) if mark]
         if chosen:
             answers[label] = "".join(chosen)
