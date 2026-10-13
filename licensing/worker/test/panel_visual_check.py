@@ -166,7 +166,8 @@ def main(base, output):
             expect(page.locator('#page')).not_to_have_attribute('aria-busy', 'true')
             expect(page.locator('#owner-name')).to_have_text('owner@dev.invalid')
             if view == 'overview-empty':
-                expect(page.locator('.metric strong')).to_have_text(['0'] * 9)
+                expect(page.locator('.metric strong')).to_have_text(['0'] * 3)
+                expect(page.locator('.period-table td.num')).to_have_text(['0'] * 6)
                 expect(page.locator('svg.chart > text').first).to_have_text('0 scans')
             if view == 'overview-limit':
                 expect(page.locator('.warning[role=alert]')).to_contain_text('Free demo limit reached')
@@ -266,7 +267,7 @@ def main(base, output):
         original_school = KEYS[0]['customer_school']
         KEYS[0]['customer_school'] = 'TEST School ' + 'A' * 68
         go('key-paid-long', 'key/'+PAID_ID, KEYS[0]['customer_school'])
-        check(page.locator('.topbar').evaluate('el=>el.getBoundingClientRect().height') == 80,
+        check(page.locator('.topbar').evaluate('el=>el.getBoundingClientRect().height') == 60,
               'Long school name keeps the phone menu aligned')
         capture('key-paid-long', 390, 'dark')
         KEYS[0]['customer_school'] = original_school

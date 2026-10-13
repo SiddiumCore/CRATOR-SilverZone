@@ -27,7 +27,7 @@ export async function releasesPage() {
     offset = start;
     const data = await api(`releases?limit=50&offset=${offset}`);
     page.querySelector("#release-list").innerHTML = table(["Version", "Policy", "Updated", "Action"],
-      data.releases.map((item) => [esc(item.version), `<span class="badge ${item.state === "blocked" ? "badge-revoked" : ""}">${item.state === "blocked" ? "Blocked" : "Allowed"}</span>`, date(item.updated_at), `
+      data.releases.map((item) => [esc(item.version), `<span class="badge ${item.state === "blocked" ? "badge-revoked" : "badge-active"}">${item.state === "blocked" ? "Blocked" : "Allowed"}</span>`, date(item.updated_at), `
   <button data-version="${esc(item.version)}" data-state="${item.state === "blocked" ? "allowed" : "blocked"}">
     ${item.state === "blocked" ? "Allow" : "Block"}
   </button>

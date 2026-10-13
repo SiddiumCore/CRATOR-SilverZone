@@ -42,8 +42,8 @@ export async function detailPage(id, settings) {
 ` : "") + `
   <div class="detail-status">
     <span class="badge badge-${esc(k.status)}">${statusLabel(k.status)}</span>
-    <span class="badge ${demo ? "badge-demo" : ""}">${typeLabel(k.type)}</span>
-    <span class="badge badge-origin">${k.origin === "app" ? "Started from the app" : "Made by you"}</span>
+    <span class="badge ${demo ? "badge-demo" : "badge-paid"}">${typeLabel(k.type)}</span>
+    <span class="badge ${k.origin === "app" ? "badge-app" : "badge-origin"}">${k.origin === "app" ? "Started from the app" : "Made by you"}</span>
     <span class="muted">Created ${date(k.created_at)}</span>
   </div>
   <section id="revealed" class="card" hidden></section>
@@ -140,7 +140,7 @@ export async function detailPage(id, settings) {
       `
   ${esc(seat.pc_id)}
   <br>
-  <span class="badge ${seat.active ? "" : "badge-inactive"}">${seat.active ? "Active" : "Inactive"}</span>
+  <span class="badge ${seat.active ? "badge-active" : "badge-inactive"}">${seat.active ? "Active" : "Inactive"}</span>
 `,
       date(seat.last_seen),
       `

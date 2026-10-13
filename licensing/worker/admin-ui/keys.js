@@ -72,8 +72,8 @@ export async function keysPage(settings) {
   <br>
   <small>${esc(key.customer_email)}</small>
 `,
-      `<span class="badge ${key.type === "demo" ? "badge-demo" : ""}">${typeLabel(key.type)}</span>`,
-      `<span class="badge badge-origin">${key.origin === "app" ? "Started from the app" : "Made by you"}</span>`,
+      `<span class="badge ${key.type === "demo" ? "badge-demo" : "badge-paid"}">${typeLabel(key.type)}</span>`,
+      `<span class="badge ${key.origin === "app" ? "badge-app" : "badge-origin"}">${key.origin === "app" ? "Started from the app" : "Made by you"}</span>`,
       `
   <span class="badge badge-${esc(key.status)}">${statusLabel(key.status)}</span>
 `,

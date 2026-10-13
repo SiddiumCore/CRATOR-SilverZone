@@ -32,16 +32,16 @@ export function chart(data) {
 export async function overviewPage() {
   chartObserver?.disconnect();
   const [data, usage] = await Promise.all([api("overview"), api("usage?days=30")]);
+  // Right now: the three figures the owner checks first. Then one table for the last 7 and 30 days.
   const metrics = [
-    ["Active full-licence PCs", data.activePaidPcs, "monitor", "Now"],
-    ["Active demos", data.activeDemos, "demo", "Now"],
-    ["Scans today", data.scans.today, "scans", "Today"],
-    ["Free demos started", data.demosStarted.days7, "demo", "7 days"],
-    ["Free demos started", data.demosStarted.days30, "demo", "30 days"],
-    ["Scans", data.scans.days7, "scans", "7 days"],
-    ["Activations", data.activations.days7, "activations", "7 days"],
-    ["Activations", data.activations.days30, "activations", "30 days"],
-    ["Scans", data.scans.days30, "scans", "30 days"]
+    ["Active full-licence PCs", data.activePaidPcs, "monitor", "Now", "blue"],
+    ["Active demos", data.activeDemos, "demo", "Now", "amber"],
+    ["Scans today", data.scans.today, "scans", "Today", "teal"]
+  ];
+  const periods = [
+    ["Scans", data.scans.days7, data.scans.days30, "teal"],
+    ["Activations", data.activations.days7, data.activations.days30, "violet"],
+    ["Free demos started from the app", data.demosStarted.days7, data.demosStarted.days30, "amber"]
   ];
   const day = data.demosStarted.day, cap = data.demoStartsPerDay;
   const demoNotice = day >= cap
@@ -56,13 +56,23 @@ export async function overviewPage() {
     </div>
   `) + `
   ${demoNotice}
-  <div class="metrics">${metrics.map(([label, value, symbol, period]) => `
-  <div class="metric">
+  <div class="metrics">${metrics.map(([label, value, symbol, period, tone]) => `
+  <div class="metric tone-${tone}">
     <div class="metric-top"><span class="metric-icon">${icon(symbol)}</span><span class="metric-period">${period}</span></div>
     <strong>${number(value)}</strong>
     <span class="metric-label">${label}</span>
   </div>
 `).join("")}</div>
+  <section class="card">
+    <h2>Last 7 and 30 days</h2>
+    <div class="table-wrap"><table class="period-table">
+      <thead><tr><th scope="col">Activity</th><th scope="col" class="num">7 days</th><th scope="col" class="num">30 days</th></tr></thead>
+      <tbody>${periods.map(([label, week, month, tone]) => `
+        <tr><th scope="row" class="tone-${tone}"><span class="period-name"><span class="period-dot"></span>${label}</span></th>
+          <td class="num">${number(week)}</td><td class="num">${number(month)}</td></tr>`).join("")}
+      </tbody>
+    </table></div>
+  </section>
   <section class="card">
     <h2>Scans per day · last 30 days</h2>
     <p class="muted">
