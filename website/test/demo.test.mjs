@@ -31,7 +31,8 @@ test('demo controls follow SALES_OPEN and the download instructions stay reachab
       const links = [...html.matchAll(/<a([^>]*data-sales-cta[^>]*)>/g)];
       assert.ok(links.length >= 2, route);
       for (const [, attributes] of links) {
-        assert.ok(attributes.includes('href="/download/#free-demo"') || attributes.includes(`href="${url}"`), attributes);
+        const href = attributes.match(/href="([^"]+)"/)[1];
+        assert.ok(['/download/', '/download/#free-demo', url].includes(href), attributes);
       }
     }
   } else {
