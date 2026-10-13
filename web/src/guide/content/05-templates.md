@@ -20,7 +20,7 @@ Think of a template as a transparent overlay laid on top of every scan. It marks
 | Fields (bubble blocks) | Rectangular grids of bubbles and what each bubble means | 50 questions with options A B C D; a 6-digit roll number grid |
 | Zones | Rectangles read by something other than bubble reading | A barcode, a QR code, a row of boxes with a handwritten mobile number, a name written by hand, a photo area |
 | Alignment | How each scan is straightened and lined up before reading | Four printed corner markers |
-| Reading settings | How faint a mark may be and still be read, and how cautious CRATOR is about unclear marks | Light marks Standard and Unclear-mark sensitivity 8 (the defaults) |
+| Reading settings | How faint a mark may be, what happens to a lighter second mark, and how cautious CRATOR is about unclear marks | Light marks Standard, Second mark Flag if strong and Unclear-mark sensitivity 8 (the defaults) |
 | Reference image | A picture of the sheet, aligned, shown in the editor and in previews | The scan you drew the template on |
 
 Templates made in the sheet designer also contain the printable design of the sheet, so you can print more copies.
@@ -321,6 +321,8 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 
 > [!EXAMPLE]
 > Students used light pencils and almost every sheet needs review although the answers look clear: try 6 and run the test again. If wrong answers slip through without a flag, go back to 8 or higher.
+
+The test uses the template's saved [Second mark](guide:drawer-second-mark) value. Change it in [How marks are read](guide:process-reading) on Process or in the drawer's Template settings, then test again. The Calibrate bar changes only Light marks.
 
 ### Light marks while testing {#templates-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, test light marks, marked but blank, re-test -->

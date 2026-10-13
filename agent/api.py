@@ -33,6 +33,7 @@ from src.generic.fields import (
     TemplateModelError,
     compile_template,
     light_marks_level,
+    second_mark,
     output_columns,
     question_columns,
     role_columns,
@@ -462,7 +463,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         """Apply a calibration permanently. Built-ins are copied first (they are read-only)."""
         body = await json_body(request)
         template_or_404(template_id)
-        calibration = {key: body.get(key) for key in ("dx", "dy", "lowConfidenceMargin", "lightMarks") if body.get(key) is not None}
+        keys = ("dx", "dy", "lowConfidenceMargin", "lightMarks", "secondMark")
+        calibration = {key: body.get(key) for key in keys if body.get(key) is not None}
         if not calibration:
             raise _error(400, "Nothing to save: the calibration is empty.")
         try:
@@ -551,6 +553,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except (TypeError, ValueError):
             result["lowConfidenceMargin"] = DEFAULT_LOW_CONFIDENCE_MARGIN
         result["lightMarks"] = light_marks_level(crator)
+        result["secondMark"] = second_mark(crator)
         return result
 
     # ----------------------------------------------------------------- results

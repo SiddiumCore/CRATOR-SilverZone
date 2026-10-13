@@ -137,6 +137,8 @@ DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
 # src/engine/settings.py LIGHT_MARK_LEVELS.
 LIGHT_MARK_LEVELS = ("standard", "sensitive", "very-sensitive")
 LIGHT_MARK_LABELS = {"standard": "Standard", "sensitive": "Sensitive", "very-sensitive": "Very sensitive"}
+SECOND_MARK_VALUES = ("ignore", "strong", "always")
+SECOND_MARK_LABELS = {"ignore": "Ignore it", "strong": "Flag if strong", "always": "Always flag"}
 
 
 class TemplateModelError(ValueError):
@@ -431,6 +433,13 @@ def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
     return level if isinstance(level, str) and level in LIGHT_MARK_LEVELS else "standard"
 
 
+def second_mark(meta: Optional[Dict[str, Any]]) -> str:
+    """The single-answer second-mark rule; unknown, missing or malformed means strong."""
+    review = meta.get("review") if isinstance(meta, dict) else None
+    value = review.get("secondMark") if isinstance(review, dict) else None
+    return value if isinstance(value, str) and value in SECOND_MARK_VALUES else "strong"
+
+
 def same_value_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
     """Columns of ICR zones whose value is the same on every sheet (``same``)."""
     return [zone["name"] for zone in (meta or {}).get("zones") or [] if zone.get("kind") == "icr" and zone.get("same") is True]
@@ -522,7 +531,7 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
             }
         )
     meta["groups"] = groups
-    review = dict(meta.get("review") or {})
+    review = dict(meta["review"]) if isinstance(meta.get("review"), dict) else {}
     review["lowConfidenceMargin"] = float(
         review.get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN)
     )
@@ -531,6 +540,11 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
         review.pop("lightMarks", None)
     else:
         review["lightMarks"] = level
+    mode = second_mark({"review": review})
+    if mode == "strong":
+        review.pop("secondMark", None)
+    else:
+        review["secondMark"] = mode
     meta["review"] = review
     if meta.get("referenceFull") is not None:
         meta["referenceFull"] = _reference_full(meta["referenceFull"])

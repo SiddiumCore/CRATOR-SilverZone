@@ -313,7 +313,10 @@ export function TestDialog({
 									</span>
 								)}
 								<div className="calibrate-light">
-									<span className="xsmall calibrate-light-label" data-tip="Light marks" data-tip-desc="What counts as a mark: how faint a mark may be and still be read. Every change tests the same sheets again.">
+									<span
+										className="xsmall calibrate-light-label" data-tip="Light marks"
+										data-tip-desc="How faint a mark may be and still be read. Every change tests the same sheets again."
+									>
 										Light marks
 									</span>
 									<LightMarksPicker

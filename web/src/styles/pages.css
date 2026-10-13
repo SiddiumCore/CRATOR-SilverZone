@@ -143,6 +143,66 @@
 
 /* ------------------------------------------------------------ process */
 
+.reading-settings {
+	container: reading / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s-4);
+	margin-top: var(--s-5);
+	padding-top: var(--s-4);
+	border-top: 1px solid var(--border);
+}
+
+.process-template .panel-header {
+	flex-wrap: wrap;
+}
+
+.process-template .panel-header > .row {
+	flex-wrap: wrap;
+}
+
+.reading-settings h3 {
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+
+.reading-status {
+	justify-content: flex-end;
+}
+
+.reading-row {
+	display: grid;
+	grid-template-columns: 132px minmax(0, 1fr);
+	gap: var(--s-4);
+}
+
+.reading-label {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.reading-controls {
+	min-width: 0;
+}
+
+@container reading (max-width: 560px) {
+	.reading-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--s-2);
+	}
+}
+
+@container reading (max-width: 480px) {
+	.reading-settings > .section-head {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.reading-status {
+		justify-content: flex-start;
+	}
+}
+
 .start-bar {
 	display: flex;
 	align-items: center;

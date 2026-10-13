@@ -1,0 +1,141 @@
+{
+  "about": "Made by src/tools/make_second_mark_examples.py from a scan the engine read; tests/test_second_mark.py checks it.",
+  "levels": [
+    "standard",
+    "sensitive",
+    "very-sensitive"
+  ],
+  "values": [
+    "ignore",
+    "strong",
+    "always"
+  ],
+  "examples": [
+    {
+      "id": "two-fills",
+      "label": "Two pen fills",
+      "outcomes": {
+        "ignore": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "strong": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "crossed-fill",
+      "label": "Pen fill + crossed-out fill",
+      "outcomes": {
+        "ignore": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "strong": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "half-fill",
+      "label": "Pen fill + half-filled bubble",
+      "outcomes": {
+        "ignore": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "strong": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "light-pencil",
+      "label": "Pen fill + light pencil",
+      "outcomes": {
+        "ignore": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "strong": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "tick",
+      "label": "Pen fill + tick",
+      "outcomes": {
+        "ignore": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "strong": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    },
+    {
+      "id": "dot",
+      "label": "Pen fill + small dot",
+      "outcomes": {
+        "ignore": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "strong": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
+        "always": {
+          "standard": "flagged",
+          "sensitive": "flagged",
+          "very-sensitive": "flagged"
+        }
+      }
+    }
+  ]
+}

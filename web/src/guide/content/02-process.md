@@ -53,6 +53,20 @@ The panel header has two buttons:
 
 Both are unavailable while a run is going ("Wait for the current run to finish"). **Test on samples** is also unavailable when the template has a problem.
 
+### How marks are read {#process-reading}
+<!-- keywords: light marks, second mark, ignore it, flag if strong, always flag, reading settings, defaults -->
+
+Under the current template, **How marks are read** has two settings with pictures from a test scan:
+
+- **Light marks**: "How faint a mark may be and still be read." Choose **Standard**, **Sensitive** or **Very sensitive**. See [Light marks](guide:drawer-light-marks).
+- **Second mark**: "A filled bubble with a lighter mark beside it." Choose **Ignore it**, **Flag if strong** (the default) or **Always flag**. See [Second mark](guide:drawer-second-mark).
+
+A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
+
+For a built-in template, a change is saved as your own copy and that copy is selected for processing. **Use defaults** restores Light marks to **Standard** and Second mark to **Flag if strong**; the message offers **Undo**.
+
+In the Second mark pictures, a teal ring and tick mean **Reads B only**. Two amber rings and a flag mean **Flags the answer for you to check**, whether the reason is Multiple marks or Unclear mark. Ignore it keeps the default value and flags when only one mark is read, including fills that spill beyond the ring or have a pen tail. When two marks are read, it checks for cancellation strokes outside the ring before choosing the darkest answer. Always flag compares each option with the same option in other questions, so the usual printed letter does not count as a second mark.
+
 ### Choose a template {#process-template-change}
 <!-- keywords: change template, choose template, pick template, select template, search templates, template picker, manage templates -->
 

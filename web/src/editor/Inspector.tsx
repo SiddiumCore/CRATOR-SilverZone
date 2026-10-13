@@ -22,6 +22,7 @@ import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, 
 import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel, withLightMarks } from "../components/LightMarks";
+import { DEFAULT_SECOND_MARK, SecondMarkPicker, secondMark, withSecondMark } from "../components/SecondMark";
 import { useApp } from "../lib/store";
 
 /** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
@@ -98,7 +99,9 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "loca
 
 export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "local") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
 
-export const TEMPLATE_DEFAULTS = { lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS };
+export const TEMPLATE_DEFAULTS = {
+	lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS, secondMark: DEFAULT_SECOND_MARK,
+};
 
 /**
  * The box start that keeps a bubble's centre in place when its size changes. Origins are whole pixels, so the centre
@@ -803,7 +806,13 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 	const marker = document.preProcessors.find((item) => item.name === "CropOnMarkers");
 	const margin = meta.review?.lowConfidenceMargin ?? TEMPLATE_DEFAULTS.lowConfidenceMargin;
 	const lightMarks = lightMarksLevel(meta.review?.lightMarks);
-	const readingIsDefault = margin === TEMPLATE_DEFAULTS.lowConfidenceMargin && lightMarks === TEMPLATE_DEFAULTS.lightMarks;
+	const second = secondMark(meta.review?.secondMark);
+	const readingIsDefault = margin === TEMPLATE_DEFAULTS.lowConfidenceMargin
+		&& lightMarks === TEMPLATE_DEFAULTS.lightMarks && second === TEMPLATE_DEFAULTS.secondMark;
+	const readingDefaults = withSecondMark(
+		withLightMarks({ ...(meta.review ?? {}), lowConfidenceMargin: TEMPLATE_DEFAULTS.lowConfidenceMargin }, DEFAULT_LIGHT_MARKS),
+		DEFAULT_SECOND_MARK,
+	);
 	return (
 		<div className="inspector-body">
 			{readOnly && <ReadOnlyNote />}
@@ -818,7 +827,10 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 			<div className="inspector-section">
 				<div className="section-head">
 					<h4>Reading</h4>
-					<DefaultsButton isDefault={readingIsDefault} onClick={() => onChange({ review: withLightMarks({ ...(meta.review ?? {}), lowConfidenceMargin: TEMPLATE_DEFAULTS.lowConfidenceMargin }, TEMPLATE_DEFAULTS.lightMarks) })} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings" />
+					<DefaultsButton
+						isDefault={readingIsDefault} onClick={() => onChange({ review: readingDefaults })}
+						disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings"
+					/>
 				</div>
 				<p className="small secondary-text">
 					Frame {document.pageDimensions[0]} × {document.pageDimensions[1]} px · {marker ? `aligned by corner markers (ratio ${marker.options.sheetToMarkerWidthRatio})` : document.preProcessors.length ? document.preProcessors.map((item) => item.name).join(", ") : "no alignment"}
@@ -826,9 +838,19 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 				<div className="field">
 					<div className="col" style={{ gap: 2 }}>
 						<span className="field-label">Light marks</span>
-						<span className="field-help">What counts as a mark: how faint a mark may be and still be read.</span>
+						<span className="field-help">How faint a mark may be and still be read.</span>
 					</div>
 					<LightMarksPicker value={lightMarks} onChange={(level) => onChange({ review: withLightMarks(meta.review, level) })} disabled={readOnly} />
+				</div>
+				<div className="field">
+					<div className="col" style={{ gap: 2 }}>
+						<span className="field-label">Second mark</span>
+						<span className="field-help">A filled bubble with a lighter mark beside it.</span>
+					</div>
+					<SecondMarkPicker
+						value={second} level={lightMarks}
+						onChange={(value) => onChange({ review: withSecondMark(meta.review, value) })} disabled={readOnly}
+					/>
 				</div>
 				<Field label="Unclear-mark sensitivity" help="Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default 8.">
 					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => lowConfidenceMargin !== margin && onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Unclear-mark sensitivity" disabled={readOnly} />
