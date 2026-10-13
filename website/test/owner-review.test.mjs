@@ -23,15 +23,18 @@ test('all shipped video formats use limited-range YUV420 and BT.709', async () =
   }
 });
 
-test('prices have a single config source and purchase enquiries work while sales are closed', async () => {
+test('prices have a single config source and purchase enquiries go to email and WhatsApp', async () => {
   const config = JSON.parse(await read('../config.json'));
   assert.equal(config.PRICE_INR, '38,000');
   assert.equal(config.PRICE_USD, '499');
-  assert.equal(config.placeholders.PARENT_BUSINESS_NAME, '{{PARENT_BUSINESS_NAME}}');
+  // The owner's names (13 October 2026): Eleway, a venture of the registered company.
+  assert.equal(config.placeholders.BUSINESS_NAME, 'Eleway');
+  assert.equal(config.placeholders.PARENT_BUSINESS_NAME, 'Dauren Princely Global Pvt Ltd');
+  assert.match(await read('../dist/index.html'), /© 2026 Eleway, a venture of Dauren Princely Global Pvt Ltd\./);
   const pricing = await read('../dist/pricing/index.html');
   assert.match(pricing, /₹38,000/);
   assert.match(pricing, /\$499 outside India/);
-  assert.equal(config.SALES_OPEN,false);
+  // Buying is by email or WhatsApp whether or not downloads are open.
   assert.match(pricing, /<button[^>]*data-buy-open[^>]*>Talk to us to buy<\/button>/);
   assert.match(pricing, /href="mailto:shop.eleway@gmail.com"/);
   assert.match(pricing, /href="https:\/\/wa.me\/917838944917"/);

@@ -3,7 +3,7 @@
   "SALES_OPEN": false,
   "SITE_NAME": "CRATOR",
   "placeholders": {
-    "BUSINESS_NAME": "{{BUSINESS_NAME}}",
+    "BUSINESS_NAME": "Eleway",
     "OWNER_NAME": "{{OWNER_NAME}}",
     "POSTAL_ADDRESS": "{{POSTAL_ADDRESS}}",
     "SUPPORT_EMAIL": "{{SUPPORT_EMAIL}}",
@@ -15,7 +15,7 @@
     "SUPPORT_HOURS": "{{SUPPORT_HOURS}}",
     "DOWNLOAD_URL": "{{DOWNLOAD_URL}}",
     "DOWNLOAD_SHA256": "{{DOWNLOAD_SHA256}}",
-    "PARENT_BUSINESS_NAME": "{{PARENT_BUSINESS_NAME}}"
+    "PARENT_BUSINESS_NAME": "Dauren Princely Global Pvt Ltd"
   },
   "PRICE_INR": "38,000",
   "PRICE_USD": "499",

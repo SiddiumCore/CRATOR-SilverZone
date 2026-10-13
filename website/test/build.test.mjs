@@ -35,11 +35,15 @@ test('open-source index is small, with complete lazy text files and binary downl
   assert.ok(Buffer.byteLength(html) < 160_000, 'licences must remain a small index');
   assert.ok(html.includes('Geist OFL licence'));
 });
-test('production rejects unfilled placeholders before deleting a successful preview', async()=>{
+const stillUnfilled = async () => Object.entries(JSON.parse(await readFile(new URL('../config.json',import.meta.url),'utf8'))
+  .placeholders).filter(([, value]) => /\{\{/.test(value)).map(([name]) => name);
+test('production rejects unfilled placeholders before deleting a successful preview', async t=>{
+  const [unfilled] = await stillUnfilled();
+  if (!unfilled) return t.skip('every business detail is filled');
   const before = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
   const result = spawnSync(process.execPath,['build.mjs','--production'],{cwd:website,encoding:'utf8',windowsHide:true});
   assert.notEqual(result.status,0);
-  assert.match(result.stderr,/Production build blocked.*BUSINESS_NAME/);
+  assert.match(result.stderr,new RegExp(`Production build blocked.*${unfilled}`));
   assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });
 test('published rate floors the measured run and supplies the headline and speed band', async()=>{
@@ -123,7 +127,12 @@ test('staging keeps the short preview banner and allows indexing', async()=>{
   execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});
   const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
   assert.match(home,/Launch preview: business details and legal review pending/);
-  assert.match(home,/<mark class="placeholder">\{\{BUSINESS_NAME\}\}<\/mark>/);
+  const [unfilled] = await stillUnfilled();
+  if (unfilled) {
+    const pages = await Promise.all(['about', 'contact', 'terms', 'privacy']
+      .map(page => readFile(new URL(`../dist/${page}/index.html`, import.meta.url), 'utf8')));
+    assert.ok(pages.join('').includes(`<mark class="placeholder">{{${unfilled}}}</mark>`), unfilled);
+  }
   assert.match(home,/<link rel="canonical" href="https:\/\/crator.eleway.in\/">/);
   assert.match(home,/<meta name="crator-api" content="https:\/\/crator-api.eleway.in">/);
   const headers = await readFile(new URL('../dist/_headers',import.meta.url),'utf8');

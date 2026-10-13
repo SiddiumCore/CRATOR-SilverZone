@@ -1,6 +1,6 @@
 ---
 title: Privacy policy
-version: 2026-10-3
+version: 2026-10-4
 effective: 2026-10-13
 review: lawyer-pending
 ---
@@ -10,6 +10,7 @@ review: lawyer-pending
 - Your scans, answers, marks and results stay on your PC during local processing.
 - Google AI is optional. Only selected boxes and their reading details go to Google with your own key.
 - Paid licensing connects once for activation, for release when you move, and for a silent refresh only when your PC is online. No periodic renewal is needed.
+- To start the demo you give your name, mobile number and e-mail; GST and billing details are optional.
 - The demo checks each batch online and sends usage counts without student data.
 - This website has no advertising. It uses Cloudflare Web Analytics without analytics cookies.
 
@@ -34,7 +35,7 @@ When you choose Google's AI reader, images cut from the selected handwriting are
 | Usage statistics | Only a random installation ID identifies the report, with the daily groups listed below and no student data. The server links eligible installations to licence records and adds the country/region derived by Cloudflare, when available. | Planned once a day, sent separately from licence refresh; queued while offline. Reports more than 40 days old cannot be submitted. Helps improve performance, features and reliability. Compulsory for demos, with notice before activation. Paid customers may turn this off. |
 | Update checks and downloads | Requests for release information and, if you choose to update, covered release files. The host sees your IP address and request headers, including the app version. | When checking for updates. CRATOR never downloads or installs an uncovered paid version by itself and first explains what it needs. Covered versions stay available to download. Currently GitHub and its release-download hosts are used. This is separate from usage statistics. IT staff can disable the current updater through its startup configuration; a school-lab setting is planned. |
 | Optional Google AI reading | Images cut from selected handwriting areas, their field names, reading hints and instructions, and the expected answer format. The contact-reading command sends its configured contact area and instructions. Your own Google API key authorises the request. | When you run the AI reader, including a template test or batch using areas already set to AI, or use Read with AI. Check the saved reader choice before starting. Offline handwriting needs neither Google nor a key. |
-| Start free demo in the app | School or institution name typed in the app; random install ID; PC fingerprint (hashed PC parts); computer type and provider details; app version/build/platform; Windows or other operating-system name, version and build; Terms and Privacy versions and acceptance time. | When you press **Start free demo**. Starts or resumes the demo immediately, with no form and no key to enter. The demo also sends the usage statistics listed below. |
+| Start free demo in the app | School or institution name typed in the app; your name, mobile number and e-mail, and, only if you add them, your GSTIN, billing name and billing address; random install ID; PC fingerprint (hashed PC parts); computer type and provider details; app version/build/platform; Windows or other operating-system name, version and build; Terms and Privacy versions and acceptance time. | When you press **Start free demo**. Starts or resumes the demo immediately, with no key to enter. We use your contact details to help with your demo and to answer you about buying, and billing details only for your invoice if you buy. The demo also sends the usage statistics listed below. |
 | Website offline activation | Paid key, installation ID, hashed PC parts, app version/build/platform and an activation request code. | After you press the activation button. Issues a signed licence file for the original PC, valid for the lifetime of the paid licence on that PC, with no renewal required. |
 
 The licence key itself is sent over an encrypted HTTPS connection. The planned app first converts the computer's built-in identity code, system-disk identifier, Windows installation identifier where available, and motherboard identifier into hashes. Raw serial numbers are not part of its intended requests. An installation ID is a random code for this copy of CRATOR. These codes can be linked to a customer's licence, so they are not anonymous. The app's collection and transmission must be checked before release.
@@ -89,6 +90,7 @@ The DPDP Act and Rules 2025 have phased commencement. The principal customer-fac
 | --- | --- |
 | Respond to support correspondence | Information you voluntarily provide for that request; consent where required and, once applicable, a use allowed under DPDP section 7(a) only where its conditions are met. No unrelated marketing. |
 | Activate, release, refresh and administer a licence | Necessary information disclosed before activation; specific informed consent where required, or an applicable statutory permitted use. Having a contract is **not** a standalone DPDP legal basis. Refusal may prevent activation because we cannot allocate a licensed PC. |
+| Demo contact and billing details | Given by you on the demo screen, with notice there and a link to this policy; consent where required. Used to help with your demo, reply about buying and, if you buy, prepare your GST invoice. No unrelated marketing; we do not sell them. Billing details are optional. |
 | Daily usage statistics | The demo's activation screen will state that statistics are compulsory before activation. Paid customers have a separate off switch. If your school does not want demo statistics, contact us to ask for a short trial without the demo. A lawyer must check whether requiring these statistics for a demo allows valid consent under DPDP. |
 | Record acceptance, address complaints, prevent abuse | Limited records needed for the stated service/security purposes, using consent or a specific permitted use as applicable. Legal obligations and claims may require some records to be kept. |
 
