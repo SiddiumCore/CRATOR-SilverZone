@@ -18,9 +18,11 @@ export const openLicenceSettings = () => navigate("settings", { section: "licenc
 const enterKey = () => window.dispatchEvent(new Event("crator-enter-key"));
 const openOffline = () => window.dispatchEvent(new Event("crator-offline"));
 const openTerms = () => window.dispatchEvent(new Event("crator-read-terms"));
+const MOVE_FIRST = "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to "
+	+ "another PC, then activate here. If that PC no longer works, contact us.";
 const LICENCE_ERRORS: Record<string, string> = {
-	release_first: "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
-	no_seats: "This licence is active on another PC. On that PC, open Settings → Licence → Move this licence to another PC, then activate here. If that PC no longer works, contact us.",
+	release_first: MOVE_FIRST,
+	no_seats: MOVE_FIRST,
 	demo_busy: "Free demos are busy right now. Please try again later, or contact us.",
 	demo_used_on_pc: "This PC has already used its free demo. Buy CRATOR or contact us if you need more time.",
 	not_connected: "This copy of CRATOR is not connected to a licence server yet.",
@@ -585,7 +587,9 @@ export function LicenceSettings() {
 					The CRATOR website is not available yet. Contact CRATOR support to buy a full licence.
 				</p>
 			)}
-			{licence.type === "paid" && <p className="small muted">Moving this licence needs the internet once on this PC. Release it here, then activate on the new PC.</p>}
+			{licence.type === "paid" && <p className="small muted">
+				Moving this licence needs the internet once on this PC. Release it here, then activate on the new PC.
+			</p>}
 		</div>}
 	</Panel></div>;
 }
