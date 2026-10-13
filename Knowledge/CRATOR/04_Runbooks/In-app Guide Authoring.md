@@ -157,11 +157,14 @@ Start-Process $omr 'tools\guide\dev_agent.py --log-opens'
 node tools\guide\check_content.mjs
 ```
 
-Shot-specific notes: `drawer-light-marks` is `cap_drawer.py drawer-light-marks`
-(Template settings > Reading, Light marks on Sensitive, scale 2, element crop).
-`drawer-workspace` sets the layers pane to 286 px (`crator-drawer-layers-height`)
-so the properties pane ends just after the Light marks description; re-check it
-if the Reading section grows. Run `prep_data.py` (agent stopped), then with the
+Shot-specific notes: `process-reading` is `cap_process.py process-reading` (the shared
+How marks are read section opened). `drawer-light-marks` is `cap_drawer.py drawer-light-marks`
+(How marks are read opened, Light marks on Sensitive, Second mark on Always flag, scale 2, element crop).
+`drawer-workspace` sets the layers pane to 150 px (`crator-drawer-layers-height`)
+to show the collapsed reading summary and Unclear-mark sensitivity.
+Set `CRATOR_GUIDE_DRAWER_FIXTURE` to a generated Guide demo scan for synthetic-only drawer captures;
+otherwise the capture uses the repository's blurred fixture. `check_reading.py` checks the shared
+section in headless Edge with generated demo sheets and storage blocked. Run `prep_data.py` (agent stopped), then with the
 agent running `agent_client.py corrections`, before any capture, including
 `cap_process.py`, so the Results badge reads 11 in every shot (the Results
 chapter uses this number). `process-finished` shows a run that has just

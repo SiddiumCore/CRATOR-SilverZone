@@ -5,7 +5,9 @@ import { autoCalibrate, pickFolder, sampleFiles, saveCalibration, testTemplate, 
 import { useApp, formatNumber } from "../lib/store";
 import { Button, DefaultsButton, Dialog, EmptyState, Field, IconButton, Notice, NumberStepper, PathPicker, StatusBadge } from "../ui";
 import { useRestoreDefaults } from "./defaults";
-import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel } from "./LightMarks";
+import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "./LightMarks";
+import { DEFAULT_SECOND_MARK, secondMark } from "./SecondMark";
+import { ReadingSettings } from "./ReadingSettings";
 import { SheetViewer, type ViewerFocus } from "./SheetViewer";
 import { ValuesList } from "./ValuesList";
 
@@ -60,7 +62,7 @@ export function TestDialog({
 	const [calibrating, setCalibrating] = useState(false);
 	const [savingCalibration, setSavingCalibration] = useState(false);
 	const [calibrationNote, setCalibrationNote] = useState<string | null>(null);
-	const calibrated = calibration.dx !== 0 || calibration.dy !== 0 || calibration.lowConfidenceMargin !== undefined || calibration.lightMarks !== undefined;
+	const calibrated = calibration.dx !== 0 || calibration.dy !== 0 || calibration.lowConfidenceMargin !== undefined || calibration.lightMarks !== undefined || calibration.secondMark !== undefined;
 	const firstRun = useRef(true);
 	const restoreDefaults = useRestoreDefaults();
 
@@ -159,6 +161,7 @@ export function TestDialog({
 			// The saved template now holds this sensitivity and level; show them until the next test reads them back.
 			if (calibration.lowConfidenceMargin !== undefined) setResult((current) => (current ? { ...current, lowConfidenceMargin: calibration.lowConfidenceMargin } : current));
 			if (calibration.lightMarks !== undefined) setResult((current) => (current ? { ...current, lightMarks: calibration.lightMarks } : current));
+			if (calibration.secondMark !== undefined) setResult((current) => (current ? { ...current, secondMark: calibration.secondMark } : current));
 			setCalibration(NO_CALIBRATION);
 			firstRun.current = true; // the saved template already contains the offset
 			setCalibrationNote(null);
@@ -171,12 +174,14 @@ export function TestDialog({
 		}
 	};
 
-	// "Use defaults" for the calibration: no offset, the default Unclear-mark sensitivity and Light marks Standard.
+	// "Use defaults" restores the offset and all reading choices.
 	const savedSensitivity = result?.lowConfidenceMargin ?? DEFAULT_UNCLEAR_SENSITIVITY;
 	const sensitivity = calibration.lowConfidenceMargin ?? savedSensitivity;
 	const savedLightMarks = lightMarksLevel(result?.lightMarks);
 	const lightMarks = calibration.lightMarks ?? savedLightMarks;
-	const calibrationIsDefault = calibration.dx === 0 && calibration.dy === 0 && sensitivity === DEFAULT_UNCLEAR_SENSITIVITY && lightMarks === DEFAULT_LIGHT_MARKS;
+	const savedSecondMark = secondMark(result?.secondMark);
+	const second = calibration.secondMark ?? savedSecondMark;
+	const calibrationIsDefault = calibration.dx === 0 && calibration.dy === 0 && sensitivity === DEFAULT_UNCLEAR_SENSITIVITY && lightMarks === DEFAULT_LIGHT_MARKS && second === DEFAULT_SECOND_MARK;
 	const restoreCalibrationDefaults = () => {
 		const previous = calibration;
 		const previousNote = calibrationNote;
@@ -186,7 +191,8 @@ export function TestDialog({
 				const defaults: Calibration = { dx: 0, dy: 0 };
 				if (savedSensitivity !== DEFAULT_UNCLEAR_SENSITIVITY) defaults.lowConfidenceMargin = DEFAULT_UNCLEAR_SENSITIVITY;
 				if (savedLightMarks !== DEFAULT_LIGHT_MARKS) defaults.lightMarks = DEFAULT_LIGHT_MARKS;
-				setCalibration(defaults.lowConfidenceMargin === undefined && defaults.lightMarks === undefined ? NO_CALIBRATION : defaults);
+				if (savedSecondMark !== DEFAULT_SECOND_MARK) defaults.secondMark = DEFAULT_SECOND_MARK;
+				setCalibration(defaults.lowConfidenceMargin === undefined && defaults.lightMarks === undefined && defaults.secondMark === undefined ? NO_CALIBRATION : defaults);
 			},
 			() => {
 				setCalibration(previous);
@@ -272,7 +278,7 @@ export function TestDialog({
 										<strong className="small">Calibrate</strong>
 										<span className="xsmall muted">If the boxes sit off the bubbles on every sheet, move them all at once.</span>
 									</div>
-									<DefaultsButton onClick={restoreCalibrationDefaults} isDefault={calibrationIsDefault} what="the box offset, Unclear-mark sensitivity and Light marks" />
+									<DefaultsButton onClick={restoreCalibrationDefaults} isDefault={calibrationIsDefault} what="the box offset and how marks are read" />
 								</div>
 								<Button size="sm" icon={<Crosshair size={14} />} onClick={runAutoCalibrate} loading={calibrating} disabled={running}>
 									Auto-calibrate
@@ -292,7 +298,7 @@ export function TestDialog({
 									</IconButton>
 									<span className="xsmall num muted nudge-value">{describeOffset(calibration.dx, calibration.dy)}</span>
 								</div>
-								<label className="row xsmall" style={{ gap: 6 }} data-tip="Unclear-mark sensitivity" data-tip-desc={`Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default ${DEFAULT_UNCLEAR_SENSITIVITY}.`}>
+								<label className="row xsmall" style={{ gap: 6 }} data-tip="Unclear-mark sensitivity" data-tip-desc={`How often unsure answers are shown to you. Higher means more to check. Default ${DEFAULT_UNCLEAR_SENSITIVITY}.`}>
 									Unclear-mark sensitivity
 									<NumberStepper
 										value={sensitivity}
@@ -312,25 +318,19 @@ export function TestDialog({
 										</Button>
 									</span>
 								)}
-								<div className="calibrate-light">
-									<span
-										className="xsmall calibrate-light-label" data-tip="Light marks"
-										data-tip-desc="How faint a mark may be and still be read. Every change tests the same sheets again."
-									>
-										Light marks
-									</span>
-									<LightMarksPicker
-										layout="bar"
-										value={lightMarks}
-										onChange={(level) =>
-											setCalibration((current) => {
-												// The saved level is stored as no change; the same value again changes nothing (no re-test).
-												const next = level === savedLightMarks ? undefined : level;
-												return current.lightMarks === next ? current : { ...current, lightMarks: next };
-											})
-										}
-									/>
-								</div>
+								<ReadingSettings
+									light={lightMarks} second={second} disabled={running || savingCalibration}
+									onLightChange={(level) =>
+										setCalibration((current) => {
+											// The saved level is stored as no change; the same value again changes nothing (no re-test).
+											const next = level === savedLightMarks ? undefined : level;
+											return current.lightMarks === next ? current : { ...current, lightMarks: next };
+										})
+									}
+									onSecondChange={(value) => setCalibration((current) => ({
+										...current, secondMark: value === savedSecondMark ? undefined : value,
+									}))}
+								/>
 							</div>
 						)}
 						{calibrationNote && <Notice tone="info">{calibrationNote}</Notice>}

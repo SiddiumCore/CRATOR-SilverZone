@@ -19,9 +19,9 @@ type Example = { id: string; label: string; read: Record<LightMarksLevel, boolea
 const EXAMPLES: Example[] = (table.examples as Array<Omit<Example, "src">>).map((example) => ({ ...example, src: swatches[`./light-marks/${example.id}.webp`] }));
 
 export const LIGHT_MARK_LEVELS: Array<{ value: LightMarksLevel; label: string; description: string }> = [
-	{ value: "standard", label: "Standard", description: "Reads filled, half-filled, ticked and crossed bubbles. Right for most sheets." },
-	{ value: "sensitive", label: "Sensitive", description: "Also reads thin pen circles and faint strokes. Each one is flagged for you to check." },
-	{ value: "very-sensitive", label: "Very sensitive", description: "Also reads very faint strokes and light smudges. Expect more sheets to check." },
+	{ value: "standard", label: "Standard", description: "For most sheets. Counts filled, half-filled, ticked and crossed bubbles." },
+	{ value: "sensitive", label: "Sensitive", description: "Also counts lighter pencil marks. Shows you these extra answers to check." },
+	{ value: "very-sensitive", label: "Very sensitive", description: "Counts even very light marks. For students who press lightly. Shows you these extra answers to check." },
 ];
 
 export const DEFAULT_LIGHT_MARKS: LightMarksLevel = "standard";
@@ -41,16 +41,10 @@ export function withLightMarks<T extends { lightMarks?: LightMarksLevel }>(revie
 	return (level === DEFAULT_LIGHT_MARKS ? rest : { ...rest, lightMarks: level }) as T;
 }
 
-/** "Read up to faint scribble (9 of 13 examples from a test scan)." */
+/** Counts come from the examples checked against the reader. */
 function ReadUpTo({ level }: { level: LightMarksLevel }) {
 	const count = EXAMPLES.filter((example) => example.read[level]).length;
-	const last = EXAMPLES[count - 1];
-	if (!last) return <>{`None of the ${EXAMPLES.length} examples is read.`}</>;
-	return (
-		<>
-			Read up to <strong className="lm-last">{last.label.toLowerCase()}</strong> ({count} of {EXAMPLES.length} examples from a test scan).
-		</>
-	);
+	return <>Counts {count} of these {EXAMPLES.length} example marks.</>;
 }
 
 /**
@@ -98,19 +92,22 @@ function ExampleStrip({ level }: { level: LightMarksLevel }) {
 	const label = lightMarksLabel(level);
 	const count = EXAMPLES.filter((example) => example.read[level]).length;
 	return (
-		<ul className="lm-strip" aria-label={`Example marks, strongest to faintest, read at ${label}`}>
+		<ul className="lm-strip" aria-label={`Example marks, darkest to lightest, at ${label}`}>
 			{EXAMPLES.map((example, index) => {
 				const read = example.read[level];
 				return (
 					<Fragment key={example.id}>
 						{index === count && index > 0 && <li className="lm-cut" aria-hidden />}
-						<li className={`lm-item ${read ? "read" : "unread"}`} data-tip={example.label} data-tip-desc={read ? `Read at ${label}.` : `Not read at ${label}.`}>
-							<img src={example.src} alt={`${example.label}: ${read ? "read" : "not read"}`} width={34} height={34} draggable={false} />
-							{read && (
-								<span className="lm-tick" aria-hidden>
-									<Check size={8} weight="bold" />
-								</span>
-							)}
+						<li className={`lm-item ${read ? "read" : "unread"}`} data-tip={example.label} data-tip-desc={`${read ? "Counted" : "Left out"} at ${label}.`}>
+							<span className="lm-picture">
+								<img src={example.src} alt={`${example.label}: ${read ? "Counted" : "Left out"}`} width={34} height={34} draggable={false} />
+								{read && (
+									<span className="lm-tick" aria-hidden>
+										<Check size={8} weight="bold" />
+									</span>
+								)}
+							</span>
+							<span className="mark-outcome">{read ? "Counted" : "Left out"}</span>
 						</li>
 					</Fragment>
 				);

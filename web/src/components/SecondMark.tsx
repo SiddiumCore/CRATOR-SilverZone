@@ -8,24 +8,27 @@ export const DEFAULT_SECOND_MARK: SecondMark = "strong";
 export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; description: string }> = [
 	{
 		value: "ignore", label: "Ignore it",
-		description: "Keeps the usual reading and flags for a single mark, even if it spills beyond the ring. "
-			+ "With two marks, reads the darkest when clearly darker; close darkness or crossing strokes keep a flag.",
+		description: "Keeps the darker answer when the other mark is clearly lighter. "
+			+ "If the marks look alike, or the darker answer looks crossed out, it still shows you the question.",
 	},
 	{
 		value: "strong", label: "Flag if strong",
-		description: "Reads both and flags the answer when the second mark is dark enough to be an answer, "
-			+ "such as a half-filled or badly erased one. Dots, ticks and faint strokes beside a filled bubble are ignored.",
+		description: "Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out.",
 	},
 	{
 		value: "always", label: "Always flag",
-		description: "Flags clear lighter second marks, such as dots or ticks, that stand out from the usual print. "
-			+ "Very small marks or marks over printed letters can be missed.",
+		description: "Shows you questions with a second mark it can see, even a small dot or tick. "
+			+ "More to check, fewer misses. Very small or faint marks can still be missed.",
 	},
 ];
 
 /** Stored defaults match src/generic/fields.py. */
 export function secondMark(value: unknown): SecondMark {
 	return SECOND_MARK_VALUES.some((item) => item.value === value) ? value as SecondMark : DEFAULT_SECOND_MARK;
+}
+
+export function secondMarkLabel(value: SecondMark): string {
+	return SECOND_MARK_VALUES.find((item) => item.value === value)?.label ?? "Flag if strong";
 }
 
 export function withSecondMark<T extends { secondMark?: SecondMark }>(review: T | undefined, value: SecondMark): T {
@@ -35,11 +38,19 @@ export function withSecondMark<T extends { secondMark?: SecondMark }>(review: T 
 
 type Outcome = "one" | "flagged";
 type Example = { id: string; label: string; outcomes: Record<SecondMark, Record<LightMarksLevel, Outcome>> };
-const EXAMPLES = table.examples as Example[];
+const EXAMPLE_LABELS: Record<string, string> = {
+	"two-fills": "Two filled bubbles",
+	"crossed-fill": "Filled bubble and crossed-out answer",
+	"half-fill": "Filled bubble and half-filled bubble",
+	"light-pencil": "Filled bubble and light pencil mark",
+	tick: "Filled bubble and tick",
+	dot: "Filled bubble and small dot",
+};
+const EXAMPLES = (table.examples as Example[]).map((example) => ({ ...example, label: EXAMPLE_LABELS[example.id] }));
 const swatches = import.meta.glob("./second-mark/*.webp", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 const OUTCOME_TEXT: Record<Outcome, string> = {
-	one: "Reads B only.",
-	flagged: "Flags the answer for you to check.",
+	one: "Counted",
+	flagged: "Shown to you",
 };
 
 export function SecondMarkPicker({
@@ -58,7 +69,7 @@ export function SecondMarkPicker({
 			<figure className="lm-examples">
 				<ul
 					className="lm-strip sm-strip"
-					aria-label="Examples, strongest second mark first"
+					aria-label="Examples, darkest second mark first"
 				>
 					{EXAMPLES.map((example, index) => {
 						const outcome = example.outcomes[choice.value][level];
@@ -67,17 +78,20 @@ export function SecondMarkPicker({
 							<Fragment key={example.id}>
 								{index === count && index > 0 && <li className="lm-cut sm-cut" aria-hidden />}
 								<li className={"sm-item " + outcome} data-tip={example.label} data-tip-desc={description}>
-									<img
-										src={swatches["./second-mark/" + example.id + ".webp"]}
-										alt={example.label + ": " + description}
-										width={68} height={34} draggable={false}
-									/>
-									<span className="sm-veil" aria-hidden />
-									<span className="sm-ring b" aria-hidden />
-									{outcome !== "one" && <span className="sm-ring c" aria-hidden />}
-									<span className="lm-tick sm-badge" aria-hidden>
-										{outcome === "one" ? <Check size={8} weight="bold" /> : <Flag size={9} weight="fill" />}
+									<span className="sm-picture">
+										<img
+											src={swatches["./second-mark/" + example.id + ".webp"]}
+											alt={example.label + ": " + description}
+											width={68} height={34} draggable={false}
+										/>
+										<span className="sm-veil" aria-hidden />
+										<span className="sm-ring b" aria-hidden />
+										{outcome !== "one" && <span className="sm-ring c" aria-hidden />}
+										<span className="lm-tick sm-badge" aria-hidden>
+											{outcome === "one" ? <Check size={8} weight="bold" /> : <Flag size={9} weight="fill" />}
+										</span>
 									</span>
+									<span className="mark-outcome">{description}</span>
 								</li>
 							</Fragment>
 						);
@@ -85,9 +99,7 @@ export function SecondMarkPicker({
 					{count === EXAMPLES.length && <li className="lm-cut sm-cut" aria-hidden />}
 				</ul>
 				<figcaption className="xsmall muted">
-					{count === 1
-						? "Flags only: " + EXAMPLES.find((example) => example.outcomes[choice.value][level] === "flagged")?.label + "."
-						: "Flags " + count + " of " + EXAMPLES.length + " examples from a test scan."}
+					Shows you {count} of these {EXAMPLES.length} examples.
 				</figcaption>
 			</figure>
 		</div>

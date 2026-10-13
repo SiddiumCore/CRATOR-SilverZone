@@ -56,16 +56,20 @@ Both are unavailable while a run is going ("Wait for the current run to finish")
 ### How marks are read {#process-reading}
 <!-- keywords: light marks, second mark, ignore it, flag if strong, always flag, reading settings, defaults -->
 
-Under the current template, **How marks are read** has two settings with pictures from a test scan:
+Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices, for example **Light marks: Standard · Second mark: Flag if strong**. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
 
-- **Light marks**: "How faint a mark may be and still be read." Choose **Standard**, **Sensitive** or **Very sensitive**. See [Light marks](guide:drawer-light-marks).
-- **Second mark**: "A filled bubble with a lighter mark beside it." Choose **Ignore it**, **Flag if strong** (the default) or **Always flag**. See [Second mark](guide:drawer-second-mark).
+![How marks are read opened: Light marks and Second mark with word captions under each example](shot:process-reading)
+
+The section has two settings with pictures from a test scan:
+
+- **Light marks**: "How light a mark can be and still count." Choose **Standard**, **Sensitive** or **Very sensitive**. See [Light marks](guide:drawer-light-marks).
+- **Second mark**: "When a student fills one bubble and leaves a lighter mark on another." Choose **Ignore it**, **Flag if strong** (the default) or **Always flag**. See [Second mark](guide:drawer-second-mark).
 
 A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
 
 For a built-in template, a change is saved as your own copy and that copy is selected for processing. **Use defaults** restores Light marks to **Standard** and Second mark to **Flag if strong**; the message offers **Undo**.
 
-In the Second mark pictures, a teal ring and tick mean **Reads B only**. Two amber rings and a flag mean **Flags the answer for you to check**, whether the reason is Multiple marks or Unclear mark. Ignore it keeps the default value and flags when only one mark is read, including fills that spill beyond the ring or have a pen tail. When two marks are read, it checks for cancellation strokes outside the ring before choosing the darkest answer. Always flag compares each option with the same option in other questions, so the usual printed letter does not count as a second mark.
+Each picture says what happens: **Counted**, **Left out** or **Shown to you**. For a pair, **Counted** means the darker answer is kept. **Shown to you** means you check the question. The lines below the pictures show the number counted or shown, for example **Counts 7 of these 13 example marks.** and **Shows you 3 of these 6 examples.**
 
 ### Choose a template {#process-template-change}
 <!-- keywords: change template, choose template, pick template, select template, search templates, template picker, manage templates -->
@@ -207,7 +211,7 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 ### Unclear-mark sensitivity {#process-calibrate-sensitivity}
 <!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, unclear mark threshold, cautious, margin, too many flags, too few flags -->
 
-**Unclear-mark sensitivity** (0 to 40, default 8): "Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 - Raise it if light or half-erased marks slip through without a flag.
 - Lower it if clean sheets are flagged "Unclear mark" too often.
@@ -217,17 +221,19 @@ It changes only which marks are flagged, not which bubble is read as marked. To 
 ### Light marks {#process-calibrate-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, marked but blank, not read -->
 
-**Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**), on its own row of the bar: "What counts as a mark: how faint a mark may be and still be read." The example bubbles next to the buttons show, from the strongest mark to the faintest, which ones the chosen level reads (teal border, up to a teal line). Choose **Sensitive** when you can see a light answer on a sample scan (a thin pen circle, a faint tick) but its value says "blank": the samples are read again and the answer appears, flagged "Light mark: read because Light marks is set to Sensitive". A higher level only fills answers that would be blank and flags each one, so nothing changes unseen. See [Light marks](guide:drawer-light-marks).
+Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**): "How light a mark can be and still count." Each example says **Counted** or **Left out**. The line below says, for example, **Counts 7 of these 13 example marks.** Choose **Sensitive** when you can see a light answer on a sample scan but its value says "blank". The same samples are read again and any extra answers are shown to you to check. See [Light marks](guide:drawer-light-marks).
+
+You can also change **Second mark** here. Its pictures say **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
 
 ### Save, discard or use defaults {#process-calibrate-save}
 <!-- keywords: save calibration, discard, calibrated copy, built-in copy, use defaults calibration -->
 
-As soon as the offset, the Unclear-mark sensitivity or the Light marks level differs from the template, two buttons appear:
+As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark differs from the template, two buttons appear:
 
 - **Discard**: "Goes back to the calibration saved in the template."
-- **Save calibration**: writes the offset, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Silverzone Olympiad (calibrated)" and says "Saved as "Silverzone Olympiad (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
+- **Save calibration**: writes the offset, Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Silverzone Olympiad (calibrated)" and says "Saved as "Silverzone Olympiad (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
-**Use defaults** (top right of the bar) sets the offset back to 0, the Unclear-mark sensitivity to 8 and Light marks to Standard, with **Undo**. If the template's saved Unclear-mark sensitivity is not 8 or its Light marks level is not Standard, this is an unsaved change: click **Save calibration** to keep it.
+**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Flag if strong**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
 
 ## Sheets panel {#process-sheets}
 <!-- keywords: sheets panel, folders, input, output, scans folder -->

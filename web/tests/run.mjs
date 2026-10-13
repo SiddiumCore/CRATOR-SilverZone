@@ -1,0 +1,23 @@
+import { build } from "esbuild";
+import { mkdir } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const output = fileURLToPath(new URL("../node_modules/.cache/reading-tests.mjs", import.meta.url));
+await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
+await build({
+	absWorkingDir: root,
+	entryPoints: ["tests/ReadingSettings.test.tsx"],
+	outfile: output,
+	bundle: true,
+	platform: "node",
+	format: "esm",
+	packages: "external",
+	jsx: "automatic",
+	// The component checks inspect captions and behaviour; Edge checks the real assets.
+	define: { "import.meta.glob": "__exampleAssets" },
+	banner: { js: "const __exampleAssets = () => ({});" },
+});
+const result = spawnSync(process.execPath, ["--test", output], { stdio: "inherit" });
+process.exit(result.status ?? 1);

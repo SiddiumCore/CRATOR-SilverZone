@@ -1,8 +1,9 @@
 """Template drawer screenshots (blurred EBSR fixture)."""
 from common import *
+import os
 
 # The repository's blurred EBSR test fixture (school, student and contact details blurred).
-FIXTURE = str(REPO / "tests" / "fixtures" / "ebsr" / "ebsr_filled.jpg")
+FIXTURE = os.environ.get("CRATOR_GUIDE_DRAWER_FIXTURE") or str(REPO / "tests" / "fixtures" / "ebsr" / "ebsr_filled.jpg")
 P = prefs()
 
 
@@ -80,10 +81,8 @@ def drawer_upload():
 
 
 def drawer_workspace():
-	# The Template panel (nothing selected) is longer than the properties pane since the
-	# Light marks setting: with the default split (280 px of layers) the pane would end
-	# inside its example bubbles. 286 px cuts it cleanly after the level's description.
-	with session(storage={"crator-prefs-v2": P, "crator-drawer-layers-height": "286"}) as page:
+	# Keep the synthetic template panel visible with How marks are read collapsed.
+	with session(storage={"crator-prefs-v2": P, "crator-drawer-layers-height": "150"}) as page:
 		start_drawing(page)
 		fit(page)
 		park_mouse(page, 115, 600)
@@ -91,13 +90,14 @@ def drawer_workspace():
 
 
 def drawer_light_marks():
-	"""Template settings > Reading: Light marks on Sensitive and the Second mark pictures."""
+	"""How marks are read opened, with Light marks on Sensitive and Second mark on Always flag."""
 	storage = {"crator-prefs-v2": P, "crator-drawer-layers-height": "150"}
 	with session(scale=2, height=1500, storage=storage) as page:
 		start_drawing(page, autodetect=False)
 		page.keyboard.press("Escape")
 		section = page.locator(".inspector-section", has=page.locator("h4", has_text="Reading")).first
 		section.scroll_into_view_if_needed()
+		section.locator(".reading-toggle").click()
 		section.locator(".segmented button:text-is('Sensitive')").click()
 		section.locator(".second-mark .segmented button:text-is('Always flag')").click()
 		page.wait_for_timeout(500)

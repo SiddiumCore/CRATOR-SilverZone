@@ -28,8 +28,9 @@ import { GuideLink } from "../guide/GuideLink";
 import { KeepEndName } from "../components/KeepEndName";
 import { TemplateCard, TemplateFactChips, TemplateLightbox, TemplatePickerDialog } from "../components/TemplateGallery";
 import { TestDialog } from "../components/TestDialog";
-import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel } from "../components/LightMarks";
-import { DEFAULT_SECOND_MARK, SecondMarkPicker, secondMark } from "../components/SecondMark";
+import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
+import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
+import { ReadingSettings } from "../components/ReadingSettings";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
@@ -746,10 +747,11 @@ function TemplateReading({
 	};
 
 	return (
-		<section className="reading-settings" aria-labelledby="process-reading-title">
-			<div className="section-head">
-				<h3 id="process-reading-title">How marks are read</h3>
-				<div className="row wrap gap-2 reading-status">
+		<ReadingSettings
+			light={light} second={second} disabled={disabled} disabledReason={reason}
+			onLightChange={(value) => void save({ lightMarks: value })}
+			onSecondChange={(value) => void save({ secondMark: value })}
+			actions={<div className="row wrap gap-2 reading-status">
 					<span className="xsmall muted" role="status" aria-live="polite">
 						{saveState === "saving" ? "Saving..." : saveState === "saved" ? "Saved" : "Saved with this template"}
 					</span>
@@ -757,32 +759,10 @@ function TemplateReading({
 						onClick={() => void defaults()} isDefault={isDefault} disabled={disabled}
 						disabledReason={reason} what="the reading settings"
 					/>
-				</div>
-			</div>
+				</div>}
+		>
 			{template?.builtin && <p className="xsmall muted">Built-in template: a change is saved as your own copy.</p>}
-			<div className="reading-row">
-				<div className="reading-label">
-					<span className="field-label">Light marks</span>
-					<span className="field-help">How faint a mark may be and still be read.</span>
-				</div>
-				<div className="reading-controls" data-tip={reason}>
-					<LightMarksPicker
-						value={light} onChange={(value) => void save({ lightMarks: value })} disabled={disabled}
-					/>
-				</div>
-			</div>
-			<div className="reading-row">
-				<div className="reading-label">
-					<span className="field-label">Second mark</span>
-					<span className="field-help">A filled bubble with a lighter mark beside it.</span>
-				</div>
-				<div className="reading-controls" data-tip={reason}>
-					<SecondMarkPicker
-						value={second} level={light} onChange={(value) => void save({ secondMark: value })} disabled={disabled}
-					/>
-				</div>
-			</div>
-		</section>
+		</ReadingSettings>
 	);
 }
 

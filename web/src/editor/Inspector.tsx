@@ -21,8 +21,9 @@ import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zo
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
 import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
-import { DEFAULT_LIGHT_MARKS, LightMarksPicker, lightMarksLevel, withLightMarks } from "../components/LightMarks";
-import { DEFAULT_SECOND_MARK, SecondMarkPicker, secondMark, withSecondMark } from "../components/SecondMark";
+import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
+import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
+import { ReadingSettings } from "../components/ReadingSettings";
 import { useApp } from "../lib/store";
 
 /** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
@@ -825,34 +826,20 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 				</Field>
 			</div>
 			<div className="inspector-section">
-				<div className="section-head">
-					<h4>Reading</h4>
-					<DefaultsButton
-						isDefault={readingIsDefault} onClick={() => onChange({ review: readingDefaults })}
-						disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings"
-					/>
-				</div>
+				<h4>Reading</h4>
 				<p className="small secondary-text">
 					Frame {document.pageDimensions[0]} × {document.pageDimensions[1]} px · {marker ? `aligned by corner markers (ratio ${marker.options.sheetToMarkerWidthRatio})` : document.preProcessors.length ? document.preProcessors.map((item) => item.name).join(", ") : "no alignment"}
 				</p>
-				<div className="field">
-					<div className="col" style={{ gap: 2 }}>
-						<span className="field-label">Light marks</span>
-						<span className="field-help">How faint a mark may be and still be read.</span>
-					</div>
-					<LightMarksPicker value={lightMarks} onChange={(level) => onChange({ review: withLightMarks(meta.review, level) })} disabled={readOnly} />
-				</div>
-				<div className="field">
-					<div className="col" style={{ gap: 2 }}>
-						<span className="field-label">Second mark</span>
-						<span className="field-help">A filled bubble with a lighter mark beside it.</span>
-					</div>
-					<SecondMarkPicker
-						value={second} level={lightMarks}
-						onChange={(value) => onChange({ review: withSecondMark(meta.review, value) })} disabled={readOnly}
-					/>
-				</div>
-				<Field label="Unclear-mark sensitivity" help="Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious. Default 8.">
+				<ReadingSettings
+					light={lightMarks} second={second} disabled={readOnly} disabledReason={READ_ONLY_REASON}
+					onLightChange={(level) => onChange({ review: withLightMarks(meta.review, level) })}
+					onSecondChange={(value) => onChange({ review: withSecondMark(meta.review, value) })}
+					actions={<DefaultsButton
+						isDefault={readingIsDefault} onClick={() => onChange({ review: readingDefaults })}
+						disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings"
+					/>}
+				/>
+				<Field label="Unclear-mark sensitivity" help="How often unsure answers are shown to you. Higher means more to check. Default 8.">
 					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => lowConfidenceMargin !== margin && onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Unclear-mark sensitivity" disabled={readOnly} />
 				</Field>
 			</div>

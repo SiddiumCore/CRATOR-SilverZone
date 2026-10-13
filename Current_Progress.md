@@ -34,9 +34,9 @@ Read this file first when continuing the project. It contains the current design
   `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
   Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
   disclosed distribution limits.
-- `web/dist/` and `docs/` are byte-identical (90 files; `docs/` also keeps
-  `contact_info_extraction_plan.md`). Active assets (12 October 2026, `df37942`) `index-Bnv2Idwm.js`,
-  `index-BzbaxU0h.css`, lazy `GuidePage-CYpyPs7I.js`.
+- `web/dist/` and `docs/` are byte-identical (91 files; `docs/` also keeps
+  `contact_info_extraction_plan.md`). Active assets (13 October 2026, reading-controls build) `index-FqnSYNbe.js`,
+  `index-2l-oJKma.css`, lazy `GuidePage-DkyTn2ec.js`.
   The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
   `docs/` build still needs committing and uploading with a release; local
   verification does not publish GitHub Pages.
@@ -357,6 +357,12 @@ Challenges, Generic UI and Output Challenges.
   6–7). Final check on the owner's 1,289 scans: default 0 changes at all three levels; Ignore 7 resolutions, all
   correct; Always 218 / 722 extra marks (Standard / Very sensitive), sample all real. 8,569 sensitivity tests;
   branch suite 9,542 passed. Mac item CHG-20261013-03.
+- **Reading controls** (13 October 2026). Process, the sample test dialog and the drawer now share a
+  "How marks are read" disclosure, collapsed by default, with a summary and one browser preference in
+  `localStorage` (works in memory when storage is blocked). Text and example captions use everyday words:
+  Counted, Left out and Shown to you. The test dialog also tests/saves Second mark and restores it with defaults.
+  Guide chapters and synthetic screenshots updated; 12 web component checks, headless Edge checks and the
+  Python settings API suites pass. Mac item CHG-20261013-04.
 - **Ink is counted only inside the printed ring** (12 October 2026, `fbe8aa8`; UI build `df37942`;
   ADR-027, amends ADR-019). The owner saw outlines "flagged" on a drawn template at Very sensitive:
   the drawer's reading boxes (about 1.44x the printed circle, for shift tolerance) let the centre-ink

@@ -584,6 +584,21 @@ process handling and verification.
 - Expected results: same as Windows.
 - Completion evidence:
 
+## CHG-20261013-04 — Collapsible reading controls and everyday wording
+
+- Status: Pending Mac verification.
+- Shared change: Process, the sample test dialog and the drawer use `ReadingSettings.tsx` and
+  `readingDisclosure.ts`: collapsed by default, `aria-expanded`/`aria-controls`, a summary of both choices,
+  and one `localStorage` preference. Failed reads/writes keep the disclosure usable in memory.
+- Example captions now say Counted, Left out or Shown to you; counts still use the reader-checked tables.
+  The test dialog can test/save Second mark; Discard, Use defaults and Undo include that setting.
+- Guide text and synthetic screenshots updated. No Python reading changes or Mac-specific files changed.
+- Verify on Mac: `cd web && npm ci && npm test && npm run build`; open/close in Process, reopen the app,
+  and check the same state in the sample test and drawer, including when storage is unavailable.
+  Test/save Second mark and restore defaults on synthetic sheets.
+- Windows evidence: 12 component tests, headless Edge across all three screens (including storage blocked),
+  settings API Python suites and Guide content checks pass. Actual Mac verification remains pending.
+
 ## Empty item template
 
 ```markdown

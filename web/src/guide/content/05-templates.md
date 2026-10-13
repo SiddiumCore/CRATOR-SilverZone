@@ -317,17 +317,19 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 ### Unclear-mark sensitivity {#templates-flag-sensitivity}
 <!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, too many flags, faint marks -->
 
-**Unclear-mark sensitivity** (0 to 40, default 8): which marks are sent to you for checking. Marks read but closer than this to the darkness threshold are flagged for review as "Unclear mark". Higher numbers are more cautious (more sheets flagged); lower numbers flag fewer sheets. It never changes which bubble is read as marked. It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." Higher numbers show more sheets as **Unclear mark**; lower numbers show fewer. It does not change which answers count. It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 > [!EXAMPLE]
 > Students used light pencils and almost every sheet needs review although the answers look clear: try 6 and run the test again. If wrong answers slip through without a flag, go back to 8 or higher.
 
-The test uses the template's saved [Second mark](guide:drawer-second-mark) value. Change it in [How marks are read](guide:process-reading) on Process or in the drawer's Template settings, then test again. The Calibrate bar changes only Light marks.
+The Calibrate bar has **How marks are read**. Click it to open or close **Light marks** and **Second mark**. It starts closed, showing both choices in one line. Process, this test window and the drawer share its remembered open or closed state. A change to either setting tests the same sheets again. **Save calibration** keeps both choices with the template.
 
 ### Light marks while testing {#templates-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, test light marks, marked but blank, re-test -->
 
-The last row of the Calibrate bar is **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): what counts as a mark. Next to the buttons are example bubbles from the strongest mark to the faintest; the ones the chosen level reads have a teal border, up to a teal line. Choose a level and the same sample sheets are read again: an answer read only because of the level shows "Light mark: read because Light marks is set to Sensitive" in the values list. **Save calibration** writes the level into the template. What each level reads is explained in [Light marks](guide:drawer-light-marks).
+Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): "How light a mark can be and still count." The example pictures say **Counted** or **Left out**, and the line below says, for example, **Counts 7 of these 13 example marks.** Choose a level and the same sample sheets are read again. Extra answers found at a higher level are shown to you to check. **Save calibration** keeps the level with the template. See [Light marks](guide:drawer-light-marks).
+
+**Second mark** is beside it: "When a student fills one bubble and leaves a lighter mark on another." Each pair says **Counted** or **Shown to you**. The line below says, for example, **Shows you 3 of these 6 examples.** See [Second mark](guide:drawer-second-mark).
 
 > [!EXAMPLE]
 > A student drew a thin pen circle inside the bubble for the fourth digit of the roll number, and the test shows the roll number as `004?11` (*Incomplete*). Choose **Sensitive**: the roll number is read as `004311` and flagged as a light mark, so a reviewer confirms it.
@@ -338,9 +340,9 @@ The last row of the Calibrate bar is **Light marks** (**Standard**, **Sensitive*
 As soon as something changed, two buttons appear:
 
 - **Discard** goes back to the calibration saved in the template.
-- **Save calibration** writes the shift, the Unclear-mark sensitivity and the Light marks level into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
+- **Save calibration** writes the shift, the Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
 
-**Use defaults** in the Calibrate bar sets the shift to zero, the Unclear-mark sensitivity back to 8 and Light marks to Standard (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
+**Use defaults** in the Calibrate bar sets the shift to zero, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Flag if strong** (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
 
 ## Where templates are stored {#templates-storage}
 <!-- keywords: folder, location, appdata, where saved, backup, templates folder, user data -->

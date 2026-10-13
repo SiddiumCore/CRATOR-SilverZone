@@ -511,24 +511,25 @@ With the Select tool, click empty space on the sheet (or press [[Esc]] until not
 - **Template name**: shown on the card in the Templates screen. A new drawing is named after the uploaded file. When you save a new template whose name another template already uses, CRATOR adds " (2)" (then " (3)" ...).
 - **Description**: a note for yourself and for search on the Templates screen.
 - **Reading**: the frame size and alignment, for example "Frame 1240 × 1356 px · aligned by corner markers (ratio 21.74)" (the ratio is a technical value used to find the markers).
-- **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How faint a mark may be and still be read." See [Light marks](guide:drawer-light-marks).
-- **Second mark** (**Ignore it**, **Flag if strong** or **Always flag**, default **Flag if strong**): "A filled bubble with a lighter mark beside it." See [Second mark](guide:drawer-second-mark).
-- **Unclear-mark sensitivity** (0 to 40, default 8): "Which marks are sent to you for checking: marks read but closer than this to the darkness threshold are flagged for review. Higher = more cautious." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
+- **How marks are read**: click to open or close **Light marks** and **Second mark**. It starts closed, with one line showing both choices. It shares its remembered open or closed state with Process and the sample test window.
+- **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How light a mark can be and still count." See [Light marks](guide:drawer-light-marks).
+- **Second mark** (**Ignore it**, **Flag if strong** or **Always flag**, default **Flag if strong**): "When a student fills one bubble and leaves a lighter mark on another." See [Second mark](guide:drawer-second-mark).
+- **Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
 
 For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Light marks**, **Second mark**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
 
 ### Light marks {#drawer-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, pen circle, light pen, light pencil, faint tick, detection threshold, darkness threshold, sensitive, very sensitive, marked but blank, not read -->
 
-Some students mark very lightly: a thin pen circle drawn inside the bubble, a faint tick, a light scribble. With **Standard** such an answer can come out blank. **Light marks** decides how faint a mark may be and still be read:
+Some students mark very lightly. With **Standard** such an answer can come out blank. **Light marks** decides how light a mark can be and still count. Open **How marks are read** to choose:
 
-| Level | What it reads | Use it when |
+| Level | What it counts | Use it when |
 |---|---|---|
-| **Standard** (default) | "Reads filled, half-filled, ticked and crossed bubbles. Right for most sheets." Small dots and light pencil fills are read too. | Most batches. |
-| **Sensitive** | "Also reads thin pen circles and faint strokes. Each one is flagged for you to check." | Students marked lightly, or answers you can see on the scan come out blank. |
-| **Very sensitive** | "Also reads very faint strokes and light smudges. Expect more sheets to check." | Only when marks are very faint and Sensitive still misses them. |
+| **Standard** (default) | "For most sheets. Counts filled, half-filled, ticked and crossed bubbles." Small dots and light pencil fills can count too. | Most batches. |
+| **Sensitive** | "Also counts lighter pencil marks. Shows you these extra answers to check." | Students marked lightly, or answers you can see come out blank. |
+| **Very sensitive** | "Counts even very light marks. For students who press lightly. Shows you these extra answers to check." | Marks are very light and Sensitive still misses them. |
 
-Under the buttons, a row of example bubbles runs from the strongest mark to the faintest: pen fill, pencil fill, half filled, tick, cross, small dot, light pencil, thin pen circle, faint scribble, very faint scribble, light smudge, erased mark and an empty bubble. The examples the chosen level reads have a teal border and a tick, a teal line after the last one marks "read up to here", and the rest are dimmed. Hover over an example to see its name and whether it is read. The line under the row says how far the level reads, for example "Read up to faint scribble (9 of 13 examples from a test scan)." The examples are real: they were cut from a scanned test sheet and read by CRATOR at each level.
+The pictures go from dark marks to light marks, ending with an erased mark and an empty bubble. Each picture says **Counted** or **Left out**. Counted marks have a teal border and a tick; the rest are dimmed. Point at a picture to see its name and outcome. The line below says, for example, **Counts 9 of these 13 example marks.** These pictures come from a made-up test sheet that CRATOR has read at each level.
 
 ![Light marks set to Sensitive, and Second mark set to Always flag: all six paired examples are flagged](shot:drawer-light-marks)
 
@@ -555,34 +556,34 @@ A changed level applies to batches processed after you save the template; result
 ### Second mark {#drawer-second-mark}
 <!-- keywords: second mark, erased answer, double mark, ignore it, flag if strong, always flag, strict exams -->
 
-**Second mark** decides what happens to "A filled bubble with a lighter mark beside it."
+**Second mark** decides what happens "When a student fills one bubble and leaves a lighter mark on another." Open **How marks are read** to choose:
 
 | Value | Behaviour |
 |---|---|
-| **Ignore it** | Keeps the usual reading and flags for a single mark, even if it spills beyond the ring. With two marks, reads the darkest when clearly darker; close darkness or crossing strokes keep a flag. |
-| **Flag if strong** (default) | Reads both and flags the answer when the second mark is dark enough to be an answer, such as a half-filled or badly erased one. Dots, ticks and faint strokes beside a filled bubble are ignored. |
-| **Always flag** | Flags clear lighter second marks, such as dots or ticks, that stand out from the usual print. Very small marks or marks over printed letters can be missed. |
+| **Ignore it** | Keeps the darker answer when the other mark is clearly lighter. If the marks look alike, or the darker answer looks crossed out, it still shows you the question. |
+| **Flag if strong** (default) | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
+| **Always flag** | Shows you questions with a second mark it can see, even a small dot or tick. More to check, fewer misses. Very small or faint marks can still be missed. |
 
-The strip shows paired bubbles: B is filled with pen, C has the example mark. A teal ring and tick mean **Reads B only**; C fades on white paper. Two amber rings and a flag mean **Flags the answer for you to check**, as **Multiple marks** or **Unclear mark**. The amber line separates the flagged examples from the rest. Hover over each pair for its name and outcome.
+Each picture shows a filled bubble beside another mark. **Counted** means the darker answer is kept. **Shown to you** means you check the question. The teal tick and amber flag also show these outcomes. Point at a pair for its name and outcome. The line below says, for example, **Shows you 3 of these 6 examples.**
 
-These six pairs are cut from a test scan read by the real engine. Their outcomes are the same at Standard, Sensitive and Very sensitive:
+These six pairs come from a made-up test sheet that CRATOR has read. Their outcomes are the same at Standard, Sensitive and Very sensitive:
 
 | Example | Ignore it | Flag if strong | Always flag |
 |---|---|---|---|
-| Two pen fills | Flagged | Flagged | Flagged |
-| Pen fill + crossed-out fill | Flagged | Flagged | Flagged |
-| Pen fill + half-filled bubble | B only | Flagged | Flagged |
-| Pen fill + light pencil | B only | B only | Flagged |
-| Pen fill + tick | B only | B only | Flagged |
-| Pen fill + small dot | B only | B only | Flagged |
+| Two filled bubbles | Shown to you | Shown to you | Shown to you |
+| Filled bubble and crossed-out answer | Shown to you | Shown to you | Shown to you |
+| Filled bubble and half-filled bubble | Counted | Shown to you | Shown to you |
+| Filled bubble and light pencil mark | Counted | Counted | Shown to you |
+| Filled bubble and tick | Counted | Counted | Shown to you |
+| Filled bubble and small dot | Counted | Counted | Shown to you |
 
-**Always flag** compares each remaining bubble with the middle value for that same option in the block's other questions: B with other Bs, C with other Cs. This cancels the usual printed letter. It needs at least four other questions where none of the reading looks marked that option; otherwise that option is skipped. A clear drop in average brightness or extra centre ink can find a second mark. Sensitive and Very sensitive also check lighter ink against the question's own paper. The extra ink must stand out from the typical variation in that column. Printed centres also need confirmation against their printed picture, allowing for small changes in scan position; letter-free centres retain the usual darkness, centre-ink and Light marks checks without that extra print veto. One odd reference does not set the allowance. When print already covers half the centre, the extra check is skipped. Some very small or faint marks are missed. True/False uses a column of Ts and a column of Fs in the same way.
+**Always flag** looks for extra marks by comparing bubbles with empty ones elsewhere on the sheet. It needs enough empty examples to make that comparison. Very small or faint marks, or marks hidden by the bubble's label, can still be missed. Try it on sample sheets first.
 
-An added second mark gets **Multiple marks**, without a separate **Light mark** issue. If more than half of the remaining options are found (one is allowed), the first answer stays and gets **Unclear mark**.
+A question with an extra second mark is shown as **Multiple marks**. If the marks are too messy to tell apart, it is shown as **Unclear mark** instead.
 
-**Ignore it** keeps exactly the default value and flags when the default reads a single mark. A generous fill, pen tail or crossed fill alone adds no Unclear mark. When the default reads two marks, Ignore it flags **Unclear mark** when the lighter mark is 62% to below 67% as dark as the strongest. At 67% or above it keeps the usual marked options; two answers stay **Multiple marks**. Below 62% it reads the darkest alone when the crossing check permits it. These flags apply even when Unclear-mark sensitivity is zero.
+**Ignore it** keeps the usual answer when only one mark counts. With two marks, it keeps the darker answer only when the other is clearly lighter. Close marks still need your check, even when Unclear-mark sensitivity is zero.
 
-The crossing check runs only when there are at least two marked options to choose between. Before keeping the darkest, CRATOR checks ink clearly beyond normal over-filling of its printed ring against the same option in other questions. Neighbouring bubbles are excluded from this check. This includes a small area around tight reading boxes so the box does not crop off a cancellation's strokes. An X or heavy scribble spilling beyond the strongest ring keeps **Multiple marks**. If the ring cannot be measured reliably, or fewer than four clean exterior references are available, it keeps the usual marked options, like Flag if strong. An X drawn entirely inside a filled ring may look like a heavier fill: **Ignore it** cannot reliably recognise that cancellation. Use **Flag if strong** when students cross out answers instead of erasing them.
+Before keeping the darker answer, CRATOR looks for signs that it was crossed out. A cross hidden inside a filled bubble can look like a darker answer and be missed. If the sheet does not give a clear enough comparison, the usual answers are kept for you to check. Use **Flag if strong** when students cross out answers instead of erasing them.
 
 This setting applies only to single-answer questions with at least two options. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
 
