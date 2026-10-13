@@ -148,8 +148,10 @@ export function LicenceUI() {
 	const problems = contactProblems(cleaned);
 	const contactReady = cleaned.name.length >= 2 && !!cleaned.email && !!cleaned.phone
 		&& !problems.email && !problems.phone && !problems.gstin;
-	const contactField = (name: keyof DemoContact) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-		setContact((old) => ({ ...old, [name]: event.target.value }));
+	const contactField = (name: keyof DemoContact) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+		const value = name === "gstin" ? event.target.value.toUpperCase() : event.target.value;
+		setContact((old) => ({ ...old, [name]: value }));
+	};
 	const [agreed, setAgreed] = useState(false);
 	const [legal, setLegal] = useState<LegalName | null>(null);
 	const [termsDismissed, setTermsDismissed] = useState(false);
@@ -349,7 +351,7 @@ export function LicenceUI() {
 									value={contact.billingName} onChange={contactField("billingName")} />
 							</Field>
 							<Field label="Billing address" htmlFor="demo-billing-address">
-								<textarea id="demo-billing-address" className="input" autoComplete="street-address" rows={3}
+								<textarea id="demo-billing-address" className="textarea" autoComplete="street-address" rows={3}
 									maxLength={300} value={contact.billingAddress} onChange={contactField("billingAddress")} />
 							</Field>
 						</div>

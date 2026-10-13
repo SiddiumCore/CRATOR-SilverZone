@@ -13,4 +13,3 @@
 .legal-body mark { background: #ffe08a; color: #362700; border-radius: 3px; padding: 1px 3px; }
 .demo-billing summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 .demo-billing[open] summary { margin-bottom: 12px; }
-.demo-billing textarea { resize: vertical; }
