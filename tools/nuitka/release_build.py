@@ -136,7 +136,7 @@ def nuitka_arguments(source, assets, output, report, version, build):
         f"--main={source / 'crator.py'}", f"--main={source / 'cratorrunner.py'}",
         f"--output-dir={output}", f"--report={report}", "--force-dll-dependency-cache-update",
         "--enable-plugin=matplotlib", "--disable-plugin=upx", "--windows-console-mode=force",
-        "--include-windows-runtime-dlls=yes", "--company-name=SiddiumCore", "--product-name=CRATOR",
+        "--include-windows-runtime-dlls=yes", "--company-name=Eleway", "--product-name=CRATOR",
         f"--file-version={version}.0", f"--product-version={version}.0",
         f"--file-description=CRATOR {version} {build}", "--python-flag=isolated", "--python-flag=safe_path",
         "--noinclude-dlls=*opencv_videoio_ffmpeg*.dll", f"--nofollow-import-to={EXCLUDED}",
