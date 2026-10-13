@@ -1,6 +1,6 @@
 ---
 title: Contact and support
-version: 2026-10-3
+version: 2026-10-4
 effective: 2026-10-13
 review: lawyer-pending
 ---
@@ -17,7 +17,7 @@ review: lawyer-pending
 | Website | {{WEBSITE_DOMAIN}} |
 | Support hours, including time zone | {{SUPPORT_HOURS}} |
 
-For a free demo, [download CRATOR](/download/#free-demo), then enter your school name, agree to the terms and press **Start free demo** in the app. No form and no key are needed.
+For a free demo, [download CRATOR](/download/#free-demo), then enter your school name, your name, mobile number and e-mail, agree to the terms and press **Start free demo** in the app. No key is needed.
 
 You can also enter a demo key from us. To buy, email or call us. ₹{{PRICE_INR}} one time, including GST, or ${{PRICE_USD}} outside India. One licence for one PC, for life.
 

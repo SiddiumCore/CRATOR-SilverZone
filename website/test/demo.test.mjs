@@ -4,37 +4,59 @@ import {readFile, stat} from 'node:fs/promises';
 
 const built = name => readFile(new URL(`../dist/${name}`, import.meta.url), 'utf8');
 
-test('closed sales keeps demo controls inert and download instructions reachable', async () => {
+test('demo controls follow SALES_OPEN and the download instructions stay reachable', async () => {
+  const config = JSON.parse(await readFile(new URL('../config.json', import.meta.url), 'utf8'));
   const home = await built('index.html');
   const download = await built('download/index.html');
-  assert.doesNotMatch(home, /href="\/download\/#free-demo"/);
-  assert.match(home, /<button type="button" aria-disabled="true" title="Coming soon"[^>]*>Free demo<\/button>/);
   assert.match(home, /<nav[^>]*>[\s\S]*<a href="\/download\/"/);
   assert.match(home, /Download the free demo/);
   assert.doesNotMatch(home, /href="\/demo\/"|review requests|send approved keys/);
-  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
+  assert.match(download, /<div id="free-demo">[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
   assert.ok(download.indexOf('Start your free demo') < download.indexOf('System requirements'));
   assert.doesNotMatch(download, /id="free-demo" class="section"/);
   assert.match(download, /<h2 class="prose-heading">Windows SmartScreen<\/h2>/);
-  assert.match(home, /<footer[\s\S]*<button[^>]*aria-disabled="true"[^>]*>Free demo<\/button>/);
-  assert.match(download, /<button[^>]*aria-disabled="true"[^>]*>Download CRATOR for Windows<\/button>/);
-  for (const route of ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
-    'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/']) {
-    const html = await built(`${route}index.html`);
-    assert.doesNotMatch(html, /<a[^>]*data-sales-cta/);
-    const controls = [...html.matchAll(/<button([^>]*data-sales-cta[^>]*)>/g)];
-    assert.ok(controls.length >= 3,route);
-    for (const [,attributes] of controls) {
-      assert.match(attributes,/type="button"/);
-      assert.match(attributes,/aria-disabled="true"/);
-      assert.match(attributes,/title="Coming soon"/);
-      assert.doesNotMatch(attributes,/href=|onclick=|data-(?:speed|analysis|toggle|detect)/);
+  const routes = ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
+    'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/'];
+  if (config.SALES_OPEN) {
+    // Downloads open: every demo control is a real link and the download button is the published installer.
+    const {DOWNLOAD_URL: url, DOWNLOAD_SHA256: sha256} = config.placeholders;
+    assert.match(url, /^https:\/\/github\.com\/SiddiumCore\/CRATOR-releases\/releases\/download\/v(\d+\.\d+\.\d+)\/CRATOR-Setup-\1-win-x64\.exe$/);
+    assert.match(sha256, /^[a-f0-9]{64}$/);
+    assert.ok(download.includes(`<a data-sales-cta class="button" href="${url}">Download CRATOR for Windows</a>`));
+    assert.ok(download.includes(`<span class="download-code">${sha256}</span>`));
+    assert.match(home, /<a data-sales-cta class="button" href="\/download\/#free-demo">Free demo<\/a>/);
+    for (const route of routes) {
+      const html = await built(`${route}index.html`);
+      assert.doesNotMatch(html, /<button[^>]*data-sales-cta/, route);
+      const links = [...html.matchAll(/<a([^>]*data-sales-cta[^>]*)>/g)];
+      assert.ok(links.length >= 2, route);
+      for (const [, attributes] of links) {
+        assert.ok(attributes.includes('href="/download/#free-demo"') || attributes.includes(`href="${url}"`), attributes);
+      }
+    }
+  } else {
+    assert.doesNotMatch(home, /href="\/download\/#free-demo"/);
+    assert.match(home, /<button type="button" aria-disabled="true" title="Coming soon"[^>]*>Free demo<\/button>/);
+    assert.match(download, /<div id="free-demo">[\s\S]*Installer link:/);
+    assert.match(home, /<footer[\s\S]*<button[^>]*aria-disabled="true"[^>]*>Free demo<\/button>/);
+    assert.match(download, /<button[^>]*aria-disabled="true"[^>]*>Download CRATOR for Windows<\/button>/);
+    for (const route of routes) {
+      const html = await built(`${route}index.html`);
+      assert.doesNotMatch(html, /<a[^>]*data-sales-cta/);
+      const controls = [...html.matchAll(/<button([^>]*data-sales-cta[^>]*)>/g)];
+      assert.ok(controls.length >= 3,route);
+      for (const [,attributes] of controls) {
+        assert.match(attributes,/type="button"/);
+        assert.match(attributes,/aria-disabled="true"/);
+        assert.match(attributes,/title="Coming soon"/);
+        assert.doesNotMatch(attributes,/href=|onclick=|data-(?:speed|analysis|toggle|detect)/);
+      }
     }
   }
   assert.ok(home.includes('No cookies. No advertising.'));
   assert.doesNotMatch(home, /No advertising cookies/);
   for (const phrase of ['Download and install CRATOR', 'Start free demo', '10,000 scans or 7 days',
-    'No form and no key', 'One free demo per PC', 'for each batch']) {
+    'your name, mobile number and e-mail', 'No key needed', 'One free demo per PC', 'for each batch']) {
     assert.ok(download.includes(phrase), phrase);
   }
   assert.doesNotMatch(download, /demo-form/);

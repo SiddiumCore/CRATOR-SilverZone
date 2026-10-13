@@ -1,6 +1,6 @@
 ---
 title: Terms of use and software licence
-version: 2026-10-3
+version: 2026-10-4
 acceptance: 2026-10-3
 effective: 2026-10-13
 review: lawyer-pending
@@ -36,7 +36,7 @@ If the old PC has died, contact {{SUPPORT_EMAIL}} or {{PHONE_WHATSAPP}}. Support
 
 ## 5. The demo
 
-Download and install CRATOR, type your school or institution name, agree to the Terms and Privacy policy and press **Start free demo** in the app. It starts immediately, with no form and no key to enter. A demo key from us can also be entered with **Activate**.
+Download and install CRATOR, type your school or institution name, your name, mobile number and e-mail, agree to the Terms and Privacy policy and press **Start free demo** in the app. It starts immediately, with no key to enter. GST and billing details are optional. A demo key from us can also be entered with **Activate**.
 
 **Daily usage statistics are compulsory for the demo and cannot be switched off.** The demo's activation screen will state this before activation. Statistics contain no student data and use only a random installation ID, not a licence key or hardware identifier. If your school does not want these statistics, [contact us](/contact/) to ask for a short trial without the demo.
 

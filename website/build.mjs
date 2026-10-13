@@ -162,9 +162,9 @@ bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use 
 <div class="prose"><div id="free-demo">${downloadLink}
 <h2>Start your free demo</h2>
 <ol><li>Download and install CRATOR.</li>
-<li>Open it. Enter your school name, agree to the Terms and Privacy policy, and press <strong>Start free demo</strong>.</li>
+<li>Open it. Enter your school name, your name, mobile number and e-mail, agree to the Terms and Privacy policy, and press <strong>Start free demo</strong>.</li>
 <li>10,000 scans or 7 days, whichever comes first.</li></ol>
-<p>No form and no key. One free demo per PC. Needs internet at the start and for each batch.</p>
+<p>No key needed. GST and billing details are optional. One free demo per PC. Needs internet at the start and for each batch.</p>
 <p>Outputs carry a small CRATOR DEMO mark. Saving templates to share needs a licence.</p></div>
 <p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span></p>
 <p>Check that your downloaded file's SHA-256 matches before opening it.</p>
