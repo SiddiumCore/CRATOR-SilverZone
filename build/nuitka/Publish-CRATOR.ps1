@@ -15,6 +15,14 @@ $python = 'C:\Users\Siddh\.conda\envs\omr\python.exe'
 $wrangler = Join-Path $repo 'licensing\worker\node_modules\.bin\wrangler.cmd'
 
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
+function Test-Quiet([scriptblock]$command) {
+    # Windows PowerShell turns a silenced program's error text (e.g. "release not found") into a fatal error
+    # under 'Stop', so these checks run under 'Continue' and look only at the exit code.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & $command *> $null } finally { $ErrorActionPreference = $previous }
+    return $LASTEXITCODE -eq 0
+}
 function Stop-Publish([string]$text) {
     Write-Host ''
     Write-Host "STOPPED: $text" -ForegroundColor Red
@@ -31,10 +39,10 @@ try {
     $state = Get-Content $pending.FullName -Raw | ConvertFrom-Json
     $version = $state.version
     $evidence = $pending.DirectoryName
-    & gh auth status *> $null
-    if ($LASTEXITCODE -ne 0) { Stop-Publish 'GitHub is not signed in on this PC (gh auth login).' }
-    & gh release view "v$version" --repo $releases *> $null
-    if ($LASTEXITCODE -eq 0) { Stop-Publish "CRATOR $version is already published on GitHub. A new version number is needed." }
+    if (-not (Test-Quiet { gh auth status })) { Stop-Publish 'GitHub is not signed in on this PC (gh auth login).' }
+    if (Test-Quiet { gh release view "v$version" --repo $releases }) {
+        Stop-Publish "CRATOR $version is already published on GitHub. A new version number is needed."
+    }
 
     Write-Host "CRATOR $version, build $($state.build)" -ForegroundColor Green
 
@@ -67,8 +75,7 @@ try {
     Read-Host 'Press Enter to upload it and switch on the website download (or close this window to stop)'
 
     Step '4/5  Upload to GitHub'
-    & gh repo view $releases *> $null
-    if ($LASTEXITCODE -ne 0) {
+    if (-not (Test-Quiet { gh repo view $releases })) {
         & gh repo create $releases --public --add-readme --description 'CRATOR for Windows: installers and signed update files'
         if ($LASTEXITCODE -ne 0) { Stop-Publish "Could not create $releases on GitHub." }
     }
@@ -114,6 +121,8 @@ try {
     Write-Host "Done. CRATOR $version is published and the website download is on." -ForegroundColor Green
     Write-Host "Download page: https://crator.eleway.in/download/"
     Write-Host 'Tell Claude "published" so it can commit the website change and check everything.'
+} catch {
+    Stop-Publish "Unexpected error: $($_.Exception.Message)"
 } finally {
     Remove-Item Env:CRATOR_PUBLISHER -ErrorAction SilentlyContinue
 }
