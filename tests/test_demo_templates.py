@@ -106,7 +106,8 @@ def test_licence_state_change_updates_new_template_policy(demo, tmp_path):
     server.kind = "paid"
     assert client.post("/api/licence/refresh", headers={"Origin": "http://127.0.0.1:18789"}).json()["state"] == "licensed"
     assert documents.write_template(tmp_path / "paid", {"test": 1}).name == documents.PLAIN_NAME
-    manager._now = lambda: server.now + 31 * DAY
+    # A paid licence is lifetime (ADR-029): it turns read-only only after its signed expiry.
+    manager._now = lambda: server.now + 36501 * DAY
     assert documents.write_template(tmp_path / "expired", {"test": 1}).name == documents.LOCKED_NAME
     manager._now = lambda: server.now
     # A template created while read-only is converted at the next full activation.

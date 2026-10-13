@@ -325,8 +325,9 @@ def test_raising_bundled_acceptance_requires_new_agreement(app_client, tmp_path,
     try:
         # A text-only version can be published without requiring another agreement.
         assert manager.can_scan()[0] is True
+        # Raising acceptance to the new text's version requires agreement from anyone who accepted an older one.
         path.write_text(path.read_text(encoding="utf-8").replace(f"acceptance: {acceptance}",
-                                                                 f"acceptance: {later(acceptance)}"), encoding="utf-8")
+                                                                 f"acceptance: {later(version)}"), encoding="utf-8")
         legal.versions.cache_clear()
         assert manager.can_scan() == (False, "terms_required")
         assert client.get("/api/runs").status_code == 200
