@@ -1,20 +1,13 @@
 import {readFileSync} from 'node:fs';
 import {icon} from './icons.mjs';
-import {heroStage, klass, sheet} from './hero.mjs';
+import {filmSlot} from './film.mjs';
 
 const json = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 // What the drawer's Auto-detect found on the hero sheet (make_autodetect.py) and the bubble test (measure_accuracy.py).
 const detect = json('./autodetect.json');
-const accuracy = json('../accuracy.json');
+const sheet = json('./hero-sheet.json');
+const klass = json('./class.json');
 const videos = json('../assets/video/videos.json');
-
-// The workflow video's chapters: where each starts, in seconds (checked against the recording).
-export const chapters = [
-  {at: 0, title: 'Choose the sheet', text: 'Pick a ready-made template, or one you designed.'},
-  {at: 8, title: 'Read 300 scans', text: 'Point to the scans folder and start. 296 read clean, 4 flagged.'},
-  {at: 26, title: 'Check what it flags', text: 'See the bubbles up close, keep the right answer, mark it checked.'},
-  {at: 41, title: 'Grade the batch', text: 'The answer key goes in once. Marks, ranks and charts follow.'},
-];
 
 // The designer clips, in the order they build one sheet (record_videos.py designer).
 export const parts = [
@@ -25,34 +18,17 @@ export const parts = [
   {clip: 'designer-handwriting', title: 'Handwriting boxes', icon: 'PencilSimple'},
 ];
 
-const faqs = [
-  ['Do I need an OMR machine?',
-    'No dedicated OMR machine is needed. Use a matching CRATOR template, plain paper and clear scanned images. ' +
-    'Test a small batch first.'],
-  ['What scanner do I need?',
-    'Use a scanner that produces clear JPG, PNG, TIFF, BMP or WebP images. Keep every corner marker visible. No ' +
-    'particular scanner model is required; test your scanner and paper with the demo.'],
-  ['Does it need internet?',
-    'The demo needs internet at activation and each batch. Paid licences need activation and renewal within 30 ' +
-    'days, or an approved offline file, normally valid for one year. Optional Google AI and update downloads ' +
-    'need internet too.'],
-  ['Can it read handwriting?',
-    'Yes. Its own AI models read handwritten numbers in boxes on your computer, and flag any box they are unsure ' +
-    'of. Check important readings. Optional Google AI can read selected handwriting areas with your own key; ' +
-    'those areas and reading instructions go to Google.'],
-  ['Are my students’ sheets uploaded?',
-    'Normal sheet processing keeps scans and results on your computer. Optional Google AI sends selected image ' +
-    'areas directly to Google. Demo usage statistics are compulsory and contain no student data. The privacy ' +
-    'policy lists every connection.'],
-  ['Does it run on Mac?', 'Windows is the first release. A Mac version is planned.'],
-  ['What does it cost?', 'Contact us for a quote. Tell us how many PCs you use and what kinds of sheets you read. ' +
-    'There is no checkout or recurring charge on this website.'],
-  ['What does the demo include?',
-    '10,000 scans or seven days from activation, whichever comes first. A demo on a virtual machine has 1,000 ' +
-    'scans. Internet is needed at activation and each batch. Usage statistics are compulsory, with no student ' +
-    'data. Start it in the app with your school name and agreement to the terms. No form and no key. One free ' +
-    'demo per PC. Demo outputs carry the marks and ' +
-    'restrictions described in the Terms.'],
+const faqs = prices => [
+  ["What's in the free demo?", 'The full CRATOR: design sheets, read scans, check flags, grade and get reports. 10,000 scans or 7 days, whichever comes first. Everything it makes is yours to keep, with a small CRATOR DEMO mark.'],
+  ['Do I need an OMR machine?', 'No. Any printer and scanner will do. Print the sheets on plain paper.'],
+  ['What scanner do I need?', 'Any scanner that saves clear images (JPG, PNG, TIFF, BMP or WebP). Keep the four corner marks in the scan.'],
+  ['Does it need the internet?', 'Only the demo does. Once you buy CRATOR, you activate it once and it never needs the internet again. Extras like Google AI and update downloads go online only when you choose them.'],
+  ['Can it read handwriting?', "Yes. It reads handwritten numbers in boxes, right on your PC, and asks you about any box it isn't sure of. For tricky handwriting, you can switch on Google's AI with your own key."],
+  ["Are my students' sheets uploaded?", 'No. Everything stays on your computer. Only if you switch on Google AI do the boxes you pick go to Google.'],
+  ['What does it cost?', `₹${prices.PRICE_INR}, one time, including GST ($${prices.PRICE_USD} outside India). One licence for one PC, yours for life. No subscription. It includes 1 year of updates. After that, keep using your version forever, or renew updates if you like.`],
+  ['Can I move it to a new PC?', 'Yes. On the old PC, choose Move this licence to another PC (it needs the internet for a minute). Then activate it on the new PC. You can move it twice a year. If the old PC has died, contact us.'],
+  ["What if it's not right for us?", 'Ask for a refund within 48 hours of buying. Keep the PC connected to the internet so we can remove the licence from it.'],
+  ['Does it run on Mac?', 'Windows first. A Mac version is on the way.'],
 ];
 
 const indian = number => Number(number).toLocaleString('en-IN');
@@ -71,25 +47,21 @@ const sources = (assets, name) => [
 ].flatMap(([file, media]) => [['webm', 'video/webm'], ['mp4', 'video/mp4']].map(([ext, type]) =>
   `<source${media ? ` media="${media}"` : ''} src="${assets[`video/${file}.${ext}`]}" type="${type}">`)).join('');
 
+const playButton = () => `<button class="play-toggle" type="button" data-toggle aria-label="Play the video" hidden>${icon('Pause', 'when-playing')}${icon('Play', 'when-paused')}</button>`;
+
 function clip(assets, name, label, extra = '') {
   const {width, height} = videos[name];
-  return `<video class="clip" ${extra} muted playsinline preload="none" controls width="${width}" height="${height}"
-    data-poster="${assets[`video/${name}-poster.webp`]}" aria-label="${label}" data-clip="${name}">
+  const poster = assets[`video/${name}-poster.webp`];
+  return `<video class="clip" ${extra} muted playsinline preload="none" width="${width}" height="${height}"
+    poster="${poster}" data-poster="${poster}" aria-label="${label}" data-clip="${name}">
     ${sources(assets, name)}
-  </video>`;
+  </video><img class="clip-poster" data-clip-poster src="${poster}" width="${width}" height="${height}" alt="" aria-hidden="true">${playButton()}`;
 }
 
-function readTile(shot, name, title, text, chip, extra = '') {
-  const crop = sheet.crops[name];
-  const rings = crop.rings.map(([x, y, r, check]) => `<circle cx="${x}" cy="${y}" r="${(r * 1.34).toFixed(1)}"
-    class="${check ? 'ring check' : 'ring'}"/>`).join('');
-  const rects = crop.rects.map(([x, y, w, h]) => `<rect class="box-hit" x="${x}" y="${y}" width="${w}" height="${h}"
-    rx="6"/>`).join('');
-  return `<article class="read-tile ${extra} reveal">
-    <figure>${shot('read-' + name, '', false, 'tile')}
-      <svg viewBox="0 0 ${crop.width} ${crop.height}" aria-hidden="true">${rects}${rings}</svg>
-    </figure>
-    <div><h3>${title}</h3><p>${text}</p>${chip}</div>
+function readTile(shot, name, title, text, alt) {
+  return `<article class="read-tile reveal">
+    <figure>${shot('read-' + name, alt, false, 'tile')}</figure>
+    <div><h3>${title}</h3><p>${text}</p></div>
   </article>`;
 }
 
@@ -111,38 +83,36 @@ function detectItems() {
 function detectWidget(shot, assets) {
   const items = detectItems();
   const [w, h] = detect.image;
-  const font = 44;
+  const font = 82;
   const shapes = items.map((item, i) => {
     const [x, y, rw, rh] = item.rect;
-    const text = item.label[0];
+    const text = item.kind === 'mcq' ? `Q${item.start}-${item.start + item.rows - 1}` : item.kind === 'icr' ? 'Handwriting' : item.kind === 'id' ? 'Roll number' : item.label[0];
     const tagW = Math.round(text.length * font * 0.56 + 40);
-    // Labels sit above each field; the roll grid's goes below it (its write-in boxes are a field of their own)
-    // and the barcode's to its left, clear of the printed number.
+    // The roll grid's label sits beside it in the blank space, clear of the handwriting and answer labels.
+    // The barcode label sits to its left, clear of the printed number.
     const tall = font + 16;
     const [tagX, tagY] = item.kind === 'barcode' ? [x - tagW - 14, y + (rh - tall) / 2]
-      : item.kind === 'id' ? [x, y + rh + 10] : [Math.min(x, w - tagW - 4), Math.max(4, y - tall - 2)];
-    return `<g class="found ${item.kind}" data-found="${i}">
+      : item.kind === 'id' ? [x + rw + 18, y + rh * 0.72] : [Math.min(x, w - tagW - 4), Math.max(4, y - tall - 2)];
+    return `<g class="found ${item.kind}" data-found="${i}" data-found-y="${y}">
       <rect class="found-box" x="${x}" y="${y}" width="${rw}" height="${rh}" rx="10" pathLength="100"/>
       <g class="found-tag"><rect x="${tagX}" y="${tagY}" width="${tagW}" height="${font + 16}" rx="${(font + 16) / 2}"/>
       <text x="${tagX + 20}" y="${tagY + font * 0.92}" font-size="${font}">${text}</text></g></g>`;
   }).join('');
-  const list = items.map((item, i) => `<li data-found-item="${i}">${icon(item.label[2])}<span><strong>${item.label[0]}</strong>
-    <small>${item.label[1]}</small></span>${icon('Check', 'tick')}</li>`).join('');
+  const list = items.map((item, i) => `<li><button type="button" data-found-item="${i}" aria-pressed="false" disabled>${icon(item.label[2])}<span><strong>${item.label[0]}</strong>
+    <small>${item.label[1]}</small></span>${icon('Check', 'tick')}</button></li>`).join('');
   const bubbles = items.filter(i => !['barcode', 'icr'].includes(i.kind)).length;
   const zones = items.length - bubbles;
   return `<div class="detect" data-detect>
     <div class="detect-copy">
-      <h2>Have an old sheet? Let it find the fields.</h2>
-      <p class="section-lead">Scan any answer sheet, even a filled one, and press Auto-detect. CRATOR finds the bubble
-        blocks, roll number, barcode and handwriting boxes. Check them, name them, save the template.</p>
+      <h2>Already have a sheet? CRATOR finds the fields.</h2>
+      <p class="section-lead">Scan one copy, even a filled one. Press Find the fields. Check them, name them, save. Done.</p>
       <div class="detect-actions">
-        <button class="button" type="button" data-detect-run>${icon('MagicWand')}<span>Auto-detect this sheet</span></button>
+        <button class="button" type="button" data-detect-run>${icon('MagicWand')}<span>Find the fields</span></button>
         <button class="button secondary" type="button" data-detect-reset hidden>${icon('ArrowCounterClockwise')}Reset</button>
       </div>
       <ol class="detect-list" data-detect-list aria-live="polite">${list}</ol>
-      <p class="detect-meta" data-detect-meta>${bubbles} bubble blocks and ${zones} zones, found by the real app in
-        ${fixed(detect.stats.ms / 1000)} seconds on this sheet.</p>
-      <button class="text-link" type="button" data-detect-watch>${icon('Play')}Watch it happen in the app</button>
+      <p class="detect-meta" data-detect-meta role="status">Found ${bubbles} bubble blocks and ${zones} boxes in ${fixed(detect.stats.ms / 1000)} seconds.</p>
+      <p class="detect-hint" data-detect-hint hidden>Tap a field to see it on the sheet.</p>
     </div>
     <div class="detect-stage">
       <div class="window">
@@ -150,10 +120,15 @@ function detectWidget(shot, assets) {
         <div class="detect-view" data-detect-view>
           <div class="detect-sheet">
             ${shot('hero-sheet', 'The unit test sheet, ready for Auto-detect', false, 'half')}
-            <svg class="detect-overlay" viewBox="0 0 ${w} ${h}" aria-hidden="true">${shapes}
-              <rect class="detect-scan" x="0" y="0" width="${w}" height="${Math.round(h * 0.22)}"/></svg>
+            <svg class="detect-overlay" viewBox="0 0 ${w} ${h}" aria-hidden="true" data-detect-height="${h}">${shapes}
+              <defs><linearGradient id="detect-fade" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0d7480" stop-opacity="0"/><stop offset="1" stop-color="#0d7480" stop-opacity="0.28"/>
+              </linearGradient></defs>
+              <g class="detect-scan" data-detect-scan>
+                <rect x="0" y="${-Math.round(h * 0.18)}" width="${w}" height="${Math.round(h * 0.18)}" fill="url(#detect-fade)"/>
+                <line x1="0" x2="${w}" y1="0" y2="0"/>
+              </g></svg>
           </div>
-          <div class="detect-video" hidden>${clip(assets, 'autodetect', 'Auto-detect in the CRATOR template drawer', 'loop')}</div>
         </div>
       </div>
     </div>
@@ -221,19 +196,18 @@ function analysisTemplate(row, shot, assets) {
 
 function analysisSection(shot, assets) {
   const shown = klass.rows.filter(row => row.answers);
-  const rows = shown.map(row => `<tr${row.roll === sheet.roll ? ' class="current"' : ''}>
+  const rows = shown.map((row, index) => `<tr${row.roll === sheet.roll ? ' class="current"' : ''}>
     <td class="num strong">${row.rank}</td><td class="mono">${row.roll}</td><td class="wide-only">${row.set}</td>
     <td class="num strong">${fixed(row.total)}<span class="muted"> / ${row.max}</span></td>
     <td class="num wide-only">${fixed(row.percent)}</td><td class="num wide-only">${fixed(row.percentile, 2)}</td><td class="wide-only">${row.grade}</td>
-    <td class="act"><button class="analysis-button" type="button" data-open="${row.roll}">${icon('ChartBar')}Analysis</button></td>
+    <td class="act"><button class="analysis-button${index === 0 ? ' analysis-invite' : ''}" type="button" data-open="${row.roll}">${icon('ChartBar')}Analysis</button></td>
   </tr>`).join('');
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><strong class="mono">${value}</strong><small>${note}</small></div>`;
   return `<section class="section analysis" id="results">
   <div class="wrap">
     <div class="section-head reveal">
-      <h2>Every student gets their own analysis.</h2>
-      <p>The whole class, marked, ranked and graded. Press <strong>Analysis</strong> on any student to see what the
-        app shows a teacher.</p>
+      <h2>Every student gets a report.</h2>
+      <p>Marks, ranks and grades for the whole class. Tap Analysis next to any student.</p>
     </div>
     <div class="window reveal">
       ${windowBar(`CRATOR · Evaluate · ${klass.group}`, assets)}
@@ -245,6 +219,7 @@ function analysisSection(shot, assets) {
           ${kpi('Highest', fixed(klass.highest), `of ${klass.maxMarks}`)}
           ${kpi('Reliability', klass.reliability.toFixed(2), 'consistent test')}
         </div>
+        <p class="analysis-hint" data-analysis-hint>Click to see a student’s report <span aria-hidden="true">↘</span></p>
         <div class="table-wrap">
           <table class="class-table">
             <caption class="sr-only">${klass.group}: top ${shown.length} of ${klass.students} students</caption>
@@ -253,19 +228,18 @@ function analysisSection(shot, assets) {
             <tbody>${rows}</tbody>
           </table>
         </div>
-        <p class="table-foot">Top ${shown.length} of ${klass.students}. Made-up roll numbers; the sheets were read and graded
-          by CRATOR.</p>
+        <p class="table-foot">Top ${shown.length} of ${klass.students}. Made-up roll numbers.</p>
       </div>
     </div>
     <ul class="output-list reveal">
-      <li><span class="icon-tile">${icon('FileXls')}</span><div><strong>Marks and ranks in Excel</strong>
-        <span>Every answer, score and rank, ready to sort and share.</span></div></li>
-      <li><span class="icon-tile">${icon('FilePdf')}</span><div><strong>Class analysis in PDF</strong>
-        <span>Score bands, averages and the hardest questions at a glance.</span></div></li>
-      <li><span class="icon-tile">${icon('Student')}</span><div><strong>A report card for every student</strong>
-        <span>One page each, with sections, marks, rank and every answer.</span></div></li>
+      <li><span class="icon-tile">${icon('FileXls')}</span><div><strong>Marks in Excel</strong>
+        <span>Every answer, score and rank. Sort it, share it.</span></div></li>
+      <li><span class="icon-tile">${icon('FilePdf')}</span><div><strong>Class report in PDF</strong>
+        <span>Averages, score bands and the hardest questions.</span></div></li>
+      <li><span class="icon-tile">${icon('Student')}</span><div><strong>A report card for each student</strong>
+        <span>One page each, with marks, rank and every answer.</span></div></li>
       <li><span class="icon-tile">${icon('Images')}</span><div><strong>Checked sheets</strong>
-        <span>Each scan marked right and wrong, so students can see their own sheet.</span></div></li>
+        <span>Each student's own scan, marked right and wrong.</span></div></li>
     </ul>
     ${shown.map(row => analysisTemplate(row, shot, assets)).join('')}
     <dialog class="analysis-dialog" data-analysis aria-label="Student analysis"><div class="dialog-card" data-dialog-card></div>
@@ -274,103 +248,59 @@ function analysisSection(shot, assets) {
 </section>`;
 }
 
-export function homePage({shot, assets, rates}) {
+export function homePage({shot, assets, rates, measured, prices, filmReady}) {
   const tiles = [
-    readTile(shot, 'marks', 'Every bubble, including the doubtful ones',
-      `An erased answer, a double mark or a faint mark is flagged for you to check. Here, Q${sheet.crops.checkQ}: B
-      rubbed out, C kept.`, '', 'big'),
-    readTile(shot, 'barcode', 'Barcodes and QR codes', 'Keep every sheet matched to the right student, exam and set.',
-      `<p class="read-value">${icon('Barcode')}<span class="mono">${sheet.sheetNo}</span></p>`),
-    readTile(shot, 'roll', 'Handwritten numbers in boxes', 'Roll numbers, mobile numbers and dates, read by AI on your computer.',
-      `<p class="read-value">${icon('PencilSimple')}<span class="mono">${sheet.roll}</span></p>`),
+    readTile(shot, 'marks', 'Filled bubbles', 'Answers, roll numbers and sets.', 'Filled and erased answer bubbles on a synthetic sheet'),
+    readTile(shot, 'barcode', 'Barcodes', 'Matches every sheet to the right student.', 'The barcode and sheet number on a synthetic sheet'),
+    readTile(shot, 'qr', 'QR codes', 'Exam and student details, read in a blink.', 'The QR code on CRATOR’s synthetic Science exam sheet'),
+    readTile(shot, 'roll', 'Handwritten numbers', 'Roll numbers, phone numbers and dates, written in boxes.', 'Eight handwritten roll-number digits in boxes'),
+    readTile(shot, 'handwriting', 'Handwriting', "Names and words, with Google's AI if you turn it on.", 'Student 001 written in the name field of a synthetic demo sheet'),
   ].join('');
-  const image = shot('hero-sheet', `A filled answer sheet made with CRATOR: roll number ${sheet.roll}, set ${sheet.set},
-    barcode ${sheet.sheetNo} and 40 answered questions; on Q${sheet.crops.checkQ} the student rubbed out B and marked C`,
-    true, 'hero');
-  const chapterList = chapters.map((c, i) => `<li><button type="button" class="chapter" data-seek="${c.at}"
-      data-until="${chapters[i + 1]?.at ?? videos.workflow.duration}">
-      <span class="chapter-num mono">${i + 1}</span><span class="chapter-text"><strong>${c.title}</strong>
-      <span>${c.text}</span></span><span class="chapter-bar" aria-hidden="true"><i></i></span></button></li>`).join('');
+  const image = shot('hero-sheet', 'A synthetic answer sheet with filled bubbles, a barcode, roll number and set', true, 'film');
   const tabs = parts.map((p, i) => `<button type="button" role="tab" class="part" id="part-${p.clip}"
       aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" aria-controls="designer-player" data-clip-name="${p.clip}"
       data-webm="${assets[`video/${p.clip}.webm`]}" data-mp4="${assets[`video/${p.clip}.mp4`]}"
       data-phone-webm="${assets[`video/${p.clip}-m.webm`]}" data-phone-mp4="${assets[`video/${p.clip}-m.mp4`]}"
       data-poster="${assets[`video/${p.clip}-poster.webp`]}">${icon(p.icon)}
       <span>${p.title}</span><i class="part-bar" aria-hidden="true"></i></button>`).join('');
-  const exact = accuracy.answersExact + accuracy.answersFlagged;
 
   return `
 <section class="hero">
   <div class="wrap hero-head">
-    <h1>Thousands of OMR sheets, checked in minutes.</h1>
+    <h1>Over ${indian(Math.floor(rates.minute / 1000) * 1000)} OMR sheets a minute. On just one PC.</h1>
     <div class="hero-side">
-      <p class="lead">Print on plain paper and scan into a folder. CRATOR reads every bubble and barcode, its AI reads
-        the handwritten numbers, all on your own computer, and it asks you about anything it is unsure of.</p>
+      <p class="lead">Scan your answer sheets. CRATOR checks them on your own computer and shows you anything that needs a second look.</p>
       <div class="actions">
-        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
-        <a class="button secondary" href="#see-it">${icon('Play')}Watch it work</a>
+        <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
       </div>
     </div>
   </div>
-  <div class="wrap">${heroStage({image, rates})}</div>
+  <div class="wrap">${filmSlot({ready: filmReady, assets, image})}</div>
 </section>
 
-<section class="section" id="see-it">
-  <div class="wrap">
-    <div class="section-head reveal">
-      <h2>Watch a whole exam go through.</h2>
-      <p>The real app at normal speed, with made-up demo data: 300 scans read, a flagged sheet checked, the batch
-        graded.</p>
-    </div>
-    <div class="player reveal" data-player>
-      <div class="window">
-        ${windowBar('CRATOR', assets)}
-        <div class="screen">${clip(assets, 'workflow', 'CRATOR reading and grading a batch of 300 answer sheets')}
-          <button class="play-toggle" type="button" data-toggle aria-label="Pause the video" hidden>${icon('Pause', 'when-playing')}${icon('Play', 'when-paused')}</button>
-        </div>
-      </div>
-      <ol class="chapters">${chapterList}</ol>
-    </div>
-  </div>
-</section>
+<nav class="home-index" aria-label="Home sections"><div class="wrap">
+  ${[['accuracy','What it reads'],['your-sheet','Your own sheet'],['design','Design a sheet'],['results','Results'],['speed','Speed'],['your-data','Your data'],['faq','FAQ']].map(([id,label]) => `<a href="#${id}">${label}</a>`).join('<span aria-hidden="true">·</span>')}
+</div></nav>
 
 <section class="section ai" id="accuracy">
   <div class="wrap">
     <div class="section-head reveal">
-      <h2>AI that knows when to ask.</h2>
-      <p>Bubbles and barcodes are read with computer vision, handwriting with CRATOR’s own AI models, all on your
-        computer. Anything it is not sure of is flagged for you to check instead of guessed.</p>
-    </div>
-    <div class="ai-figures">
-      <div class="ai-figure reveal"><strong class="mono">99.4%</strong>
-        <span>of 1,420 real handwritten digits read correctly.</span></div>
-      <div class="ai-figure reveal"><strong class="mono">0 of 126</strong>
-        <span>real handwritten mobile numbers came out wrong without a flag. 94.4% were read exactly; the rest went
-          to a quick check.</span></div>
-      <div class="ai-figure reveal"><strong class="mono">${indian(exact)}</strong>
-        <span>answers on ${accuracy.sheets} test scans: ${indian(accuracy.answersExact)} read exactly as marked, the
-          ${accuracy.answersFlagged} double marks flagged, ${accuracy.answersWrongUnflagged === 0 ? 'none' :
-          indian(accuracy.answersWrongUnflagged)} wrong.</span></div>
+      <h2>Reads everything on the sheet.</h2>
+      <p>Bubbles, barcodes, QR codes and handwritten numbers, all on your PC.</p>
     </div>
     <div class="reads">${tiles}</div>
-    <p class="ai-note">Handwriting figures: CRATOR’s shipped digit models on hand-labelled values from real answer sheets.
-      Bubble figures: ${accuracy.sheets} synthetic scans, rotated up to 1.2 degrees, blurred and noised, with roll numbers,
-      sets and barcodes ${accuracy.rollsExact === accuracy.sheets && accuracy.barcodesExact === accuracy.sheets
-        ? 'all read correctly' : 'checked too'}. Your results depend on your scans: check flagged sheets before you
-      publish marks. For difficult handwriting you can also turn on Google’s AI with your own key.</p>
   </div>
 </section>
 
-<section class="section">
+<section class="section" id="your-sheet">
   <div class="wrap">${detectWidget(shot, assets)}</div>
 </section>
 
 <section class="section design" id="design">
   <div class="wrap">
     <div class="section-head center reveal">
-      <h2>Or design your own sheet.</h2>
-      <p>Pick a part to see it added in the sheet designer. Print on plain paper, and CRATOR already knows how to read
-        it.</p>
+      <h2>Or make your own sheet in minutes.</h2>
+      <p>Pick what you need. Print it on plain paper. CRATOR already knows how to read it.</p>
     </div>
     <div class="parts reveal" role="tablist" aria-label="Parts of a sheet">${tabs}</div>
     <div class="window design-window reveal" id="designer-player" role="tabpanel" aria-labelledby="part-${parts[0].clip}"
@@ -378,7 +308,7 @@ export function homePage({shot, assets, rates}) {
       ${windowBar('CRATOR · Sheet designer', assets)}
       <div class="screen">${clip(assets, parts[0].clip, 'Adding a part to a sheet in the CRATOR sheet designer')}</div>
     </div>
-    <p class="design-note">${icon('Printer')}Every sheet prints on plain A4 paper from an ordinary printer.</p>
+    <p class="design-note">${icon('Printer')}Prints on plain A4 from any printer.</p>
   </div>
 </section>
 
@@ -387,53 +317,34 @@ ${analysisSection(shot, assets)}
 <section class="section band" id="speed">
   <div class="wrap speed">
     <div class="section-head">
-      <h2>Measured, not promised.</h2>
-      <p>Speed from a timed run on a desktop PC, start-up and Excel export included.</p>
+      <h2>Fast. Really fast.</h2>
     </div>
     <div class="speed-figures">
       <div class="figure primary reveal"><strong data-count-to="${rates.minute}">${indian(rates.minute)}</strong>
         <span>sheets a minute</span></div>
       <div class="figure reveal"><strong data-count-to="${rates.hour}">${indian(rates.hour)}</strong>
         <span>sheets an hour</span></div>
-      <div class="figure reveal"><strong data-count-to="${rates.fourWorkers}">${indian(rates.fourWorkers)}</strong>
-        <span>sheets a minute with 4 workers</span></div>
     </div>
-    <p class="speed-note">Measured on a desktop PC with an Intel Core i7-14700K (20 cores): the median of three
-      300-sheet runs of a 160-question bubble sheet, including start-up and Excel export. The installed release was
-      checked to be as fast (3.5% faster on a separate 300-sheet test). Scanning and your own checking take extra
-      time, and speed depends on your PC and sheet. <a href="/speed-notes.txt">How it was measured</a>.</p>
+    <p class="speed-note">A faster PC can go even faster. <a href="/speed-notes.txt" data-speed-open aria-haspopup="dialog" aria-controls="timed-pc">See the PC we timed it on</a></p>
   </div>
 </section>
 
-<section class="section">
-  <div class="wrap privacy">
-    <h2 class="reveal">Your students’ sheets stay with you.</h2>
-    <ul class="privacy-points">
-      <li class="reveal">${icon('Desktop')}<strong>Read on your own computer</strong>
-        <span>Scans, answers, marks and results are not uploaded to CRATOR’s servers during normal processing.</span></li>
-      <li class="reveal">${icon('ShieldCheck')}<strong>No student data in licence checks</strong>
-        <span>Licence checks send hashed PC details. Paid licences work offline between renewals.</span></li>
-      <li class="reveal">${icon('Lock')}<strong>Google AI only if you choose it</strong>
-        <span>Optional Google AI reading uses your own key and sends only the areas you select.</span></li>
-    </ul>
-    <div class="disclosures">
-      <p><strong>Demo usage statistics are compulsory.</strong> They contain no student data and use a random
-        installation ID. Paid users will be able to turn statistics off. If your school declines statistics,
-        <a href="/contact/">ask us for a short trial without the demo</a>.</p>
-      <p><strong>Optional Google AI:</strong> selected handwriting images, field names and reading instructions go
-        directly to Google with your own key. A billing-enabled paid key is recommended for student information.
-        <a href="/privacy/">Read the full privacy policy</a>.</p>
-    </div>
-  </div>
-</section>
+<section class="section" id="your-data"><div class="wrap privacy">
+  <h2 class="reveal">Your data is completely yours.</h2>
+  <ul class="privacy-points"><li class="reveal">${icon('Desktop')}<strong>Stays on your computer</strong>
+    <span>Scans, answers, marks and results never leave your PC.</span></li>
+  <li class="reveal">${icon('Lock')}<strong>Google AI only if you want it</strong>
+    <span>Turn it on with your own key. Only the boxes you pick go to Google.</span></li></ul>
+  <a class="text-link" href="/privacy/">Read the privacy policy</a>
+</div></section>
 
-<section class="section">
+<section class="section" id="faq">
   <div class="wrap faq">
     <div class="section-head">
-      <h2>Questions before your first exam.</h2>
+      <h2>FAQ</h2>
       <p>Something else? <a href="/contact/">Talk to us</a>.</p>
     </div>
-    <div class="faq-list">${faqs.map(([q, a]) => `<details class="faq-item"><summary>${q}${icon('Plus')}</summary>
+    <div class="faq-list">${faqs(prices).map(([q, a]) => `<details class="faq-item"><summary>${q}${icon('Plus')}</summary>
       <p>${a}</p></details>`).join('')}</div>
   </div>
 </section>
@@ -442,14 +353,30 @@ ${analysisSection(shot, assets)}
   <div class="wrap">
     <div class="closing reveal">
       <div>
-        <h2>Try it on your own answer sheets.</h2>
-        <p>Print a few sheets, scan a small batch, and see your results in minutes.</p>
-        <a class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
-        <p class="fine">10,000 scans or 7 days, whichever comes first. A demo on a virtual machine has 1,000 scans.
-          Internet is needed at activation and each batch. Start it in the app. No form and no key. One free demo per PC.</p>
+        <h2>Try it on your own sheets.</h2>
+        <p>Print a few, scan them, and see your results in minutes.</p>
+        <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
+        <p class="fine">10,000 scans or 7 days, whichever comes first. One free demo per PC. The demo needs the internet.</p>
       </div>
       <div class="closing-sheet" aria-hidden="true">${shot('hero-sheet', '', false, 'closing')}</div>
     </div>
   </div>
-</section>`;
+</section>
+<dialog class="speed-dialog" id="timed-pc" aria-labelledby="timed-pc-title">
+  <header class="dialog-head"><h2 id="timed-pc-title">The PC we timed it on</h2>
+    <button class="icon-button" type="button" data-speed-close aria-label="Close PC details">${icon('X')}</button></header>
+  <div class="speed-dialog-body">
+    <dl>
+      <div><dt>CPU</dt><dd>${measured.cpu.Name} (${measured.cpu.NumberOfCores} cores / ${measured.cpu.NumberOfLogicalProcessors} threads)</dd></div>
+      <div><dt>RAM</dt><dd>${measured.memoryGB} GB</dd></div>
+      <div><dt>Windows</dt><dd>${measured.os.Caption}, build ${measured.os.BuildNumber}</dd></div>
+      <div><dt>Sheet</dt><dd>${measured.sheetLine}</dd></div>
+      <div><dt>Batch</dt><dd>${indian(measured.sheets)} synthetic sheets</dd></div>
+      <div><dt>Workers</dt><dd>${measured.workers} (Maximum); ${measured.rounds[0].workers.processes} processes × ${measured.rounds[0].workers.threadsPerProcess} threads</dd></div>
+      <div><dt>Timing</dt><dd>${measured.timingLine}</dd></div>
+      <div><dt>Date</dt><dd>${new Date(measured.date + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})}</dd></div>
+    </dl>
+    <a class="text-link" href="/speed-notes.txt">Read the full timing notes ${icon('ArrowRight')}</a>
+  </div>
+</dialog>`;
 }

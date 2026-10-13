@@ -15,10 +15,13 @@ Run it with the CRATOR development Python (the conda "omr" environment); record_
 through CRATOR_PYTHON so the video can grade the batch it has just read.
 """
 import json
+import argparse
+import ctypes
 import os
 import random
 import shutil
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +33,11 @@ COUNT = 300
 DOUBLE = {6: "Q12", 88: "Q47", 171: "Q63", 254: "Q90"}
 FAINT = {40: "Q28", 133: "Q71", 219: "Q9"}
 BLANK_SET = 120
+
+
+def synthetic_rows(count):
+    """Unique eight-digit rolls, matching the standard sheet even for a 5,000-sheet run."""
+    return [{"Roll": f"{26111000 + n * 7:08d}", "Name": "", "Set": "ABCD"[n % 4]} for n in range(count)]
 
 
 def make():
@@ -46,15 +54,21 @@ def make():
     design = PRESETS["designer-standard-exam-100"][0]()
     bmap = bubble_map(design)
     keys = {s: {f"Q{i}": (rng.choice("ABCD"), rng.uniform(-1.2, 1.8)) for i in range(1, 101)} for s in "ABCD"}
-    rows = [{"Roll": f"2611{1000 + n * 7:04d}", "Name": "", "Set": "ABCD"[n % 4]} for n in range(COUNT)]
-    pages = rasterize(render_pdf_bytes(design, rows=rows), dpi=demo.DPI, grayscale=True)
+    rows = synthetic_rows(COUNT)
+    assert len({row['Roll'] for row in rows}) == COUNT and all(len(row['Roll']) == 8 for row in rows)
+    # Render in small chunks: a 5,000-sheet job must not keep every raster in RAM.
+    def pages():
+        for start in range(0, COUNT, 25):
+            yield from rasterize(render_pdf_bytes(design, rows=rows[start:start + 25]), dpi=demo.DPI, grayscale=True)
+    if BATCH.resolve().parent != WORK.resolve():
+        raise ValueError("Unsafe synthetic batch path")
     shutil.rmtree(BATCH, ignore_errors=True)
     BATCH.mkdir(parents=True)
     # Every bubble's centre -> (column, option), to turn the drawn marks back into the truth.
     where = {tuple(xy): (column, value) for column, info in bmap.items() if not info["joined"]
              for value, xy in info["values"].items()}
     truth = {}
-    for n, (page, row) in enumerate(zip(pages, rows)):
+    for n, (page, row) in enumerate(zip(pages(), rows)):
         page = page.copy()
         marks, light = demo.student_marks(rng, bmap, keys[row["Set"]], rng.gauss(0.5, 0.9),
                                           light_q=FAINT.get(n), multi_q=DOUBLE.get(n))
@@ -99,7 +113,21 @@ def save_key(output):
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
-    if sys.argv[1:2] == ["--key"]:
-        save_key(sys.argv[2])
+    if os.name == "nt":
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--count', type=int, default=300)
+    parser.add_argument('--key', type=Path)
+    args = parser.parse_args()
+    if not 1 <= args.count <= 10000:
+        parser.error('count must be between 1 and 10,000')
+    COUNT = args.count
+    BATCH = WORK / f'scans-{COUNT}'
+    KEY = WORK / f'scans-{COUNT}-key.json'
+    TRUTH = WORK / f'scans-{COUNT}-truth.json'
+    if args.key:
+        save_key(args.key)
     else:
+        started = time.perf_counter()
         make()
+        print(f'Generation: {time.perf_counter()-started:.2f} s; {sum(p.stat().st_size for p in BATCH.glob("*.jpg"))} bytes')

@@ -30,13 +30,13 @@ Follow-up, 9 October 2026: Claude's fairness decisions have been applied to lega
 | Privacy “aim to resolve” was weaker than the other policies' one-month complaint promise. | Aligned to acknowledge within 48 hours and resolve within one month, measured in calendar time. Ordinary support still targets one to two working days. Refund decision/initiation timing is separate. |
 | DPDP text gave an inferred day-level commencement date. | Uses “about May 2027”; official notification/publication arithmetic still needs owner/lawyer confirmation. The Rules themselves specify phased intervals. Also clarified immediate Board notification versus the 72-hour detailed report. |
 | “Forms never store anything” needed a browser-autofill qualification. | Scripts use no persistent storage; both forms and contact fields request autocomplete off. Policy recognises user-controlled browser/password-manager history/download/autofill behavior. Activation data and its download exist in memory while the page is open. |
-| Original speed copy displayed an internal sample name, a technical default and confusing review totals. | Replaced with “Measured, not estimated,” a one-page 160-question bubble sheet and two measured figures. Technical method lives in notes. Internal sample paths are replaced by descriptive placeholders in publicly served notes, while exact reproducible commands remain in `SPEED.md`. |
+| Original speed copy displayed an internal sample name, a technical default and confusing review totals. | Replaced with “Measured, not estimated,” a one-page 100-question bubble sheet and two measured figures. Technical method lives in notes. Internal sample paths are replaced by descriptive placeholders in publicly served notes, while exact reproducible commands remain in `SPEED.md`. |
 
 ## Code checks and unchanged server facts
 
 Reviewed `licensing/CONTRACT.md`, `licensing/schema/telemetry.v1.json` and all of `licensing/worker/src/` across public fields, validation, signing, key lookup/encryption, administrative export/access, counters and cleanup. Exact field groups are recorded in C04–C30. Fingerprint input requires four 32-hex-or-empty parts and at least one present; local hashing is not implemented here. Offline activation takes key/install/fp/nonce/app, no OS or VM. The nonce is checked then unused, so no replay-prevention promise was added.
 
-Server defaults remain 30-day online permission, 365-day offline permission, licence-end caps, 10,000 demo scans or seven days (1,000 in a virtual machine), one paid PC and two moves in the preceding 365 days, with order/admin exceptions. Telemetry accepts at most 31 reports per request and rejects future days or days over 40 days old. Renewing a paused/revoked key returns a signed status rather than pretending it remains active.
+This historical server review is superseded by the owner's 13 October decision: one paid PC licence for life, offline forever after one activation, and two moves per rolling year. Claude must verify the parallel app/server change after merge. The demo remains 10,000 scans or seven days, with a neutral computer-dependent allowance in Terms only. Telemetry accepts at most 31 reports per request and rejects future days or days over 40 days old.
 
 The fixed-window rate limits match code and contract:
 
@@ -59,7 +59,7 @@ Network search covered `urllib`, `requests`, `http.client`, `socket`, `fetch(` a
 
 ## Jargon and contradictions
 
-Removed customer-facing seat, Worker, D1, nonce, schema/enumeration and server-sealed terminology. Replaced UUID/MachineGuid/board names with built-in computer, Windows-installation and motherboard identifiers; hashes and the random installation ID are explained. Replaced VM with a defined virtual machine, CPU/GPU/RAM/OS with processor/graphics processor/memory/operating system, and repository/synthetic demo/vault wording with examples and verified requirements. Simplified indemnity, aggregate liability, assignment, retrospective removal and accrued obligations without changing the proposed amount, exceptions or rights. Third-party licence identifiers remain because they name actual licences, with an explanation of their notices.
+Removed customer-facing seat, Worker, D1, nonce, schema/enumeration and server-sealed terminology. Replaced UUID/MachineGuid/board names with built-in computer, Windows-installation and motherboard identifiers; hashes and the random installation ID are explained. Replaced computer terminology, CPU/GPU/RAM/OS with processor/graphics processor/memory/operating system, and repository/synthetic demo/vault wording with examples and verified requirements. Simplified indemnity, aggregate liability, assignment, retrospective removal and accrued obligations without changing the proposed amount, exceptions or rights. Third-party licence identifiers remain because they name actual licences, with an explanation of their notices.
 
 The original texts already agree on 10,000/1,000 scans, seven days, 30-day online and 365-day offline limits, two rolling-year moves, the refund placeholder, electronic delivery and separate support/complaint/refund periods. Fixed the stronger-versus-target complaint wording and the hero's contradiction with disclosed outgoing data. No remaining numeric contradiction was found. Business identities, refund days, contacts, support hours, court city, download/domain/hash and API origin remain owner placeholders.
 
@@ -85,7 +85,7 @@ The fairness framework comes from the supplied `future.md` §5.5; [Consumer Prot
 
 ## Speed and exact commands
 
-The repository probe checked **29 images across 17 existing templates**: 16 ok, 10 review, 3 error. The selected one-page 160-question bubble sheet reads cleanly. Six timed runs each returned 300 ok, zero review/error. Measured on Intel i7-14700K, 20 physical cores, 28 logical processors:
+The repository probe checked **29 images across 17 existing templates**: 16 ok, 10 review, 3 error. The selected one-page 100-question bubble sheet reads cleanly. Six timed runs each returned 300 ok, zero review/error. Measured on Intel i7-14700K, 20 physical cores, 28 logical processors:
 
 | Setting | Median whole-command sheets/min | Published floor |
 | --- | ---: | ---: |

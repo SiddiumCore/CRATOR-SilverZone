@@ -4,22 +4,37 @@ import {readFile, stat} from 'node:fs/promises';
 
 const built = name => readFile(new URL(`../dist/${name}`, import.meta.url), 'utf8');
 
-test('free-demo links lead to download instructions without a request page or form', async () => {
+test('closed sales keeps demo controls inert and download instructions reachable', async () => {
   const home = await built('index.html');
   const download = await built('download/index.html');
-  assert.match(home, /href="\/download\/#free-demo"/);
-  assert.match(home, />Free demo<\/a>/);
+  assert.doesNotMatch(home, /href="\/download\/#free-demo"/);
+  assert.match(home, /<button type="button" aria-disabled="true" title="Coming soon"[^>]*>Free demo<\/button>/);
+  assert.match(home, /<nav[^>]*>[\s\S]*<a href="\/download\/"/);
   assert.match(home, /Download the free demo/);
   assert.doesNotMatch(home, /href="\/demo\/"|review requests|send approved keys/);
-  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*Installer SHA-256:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
+  assert.match(download, /<div id="free-demo">[\s\S]*Installer link:[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
   assert.ok(download.indexOf('Start your free demo') < download.indexOf('System requirements'));
   assert.doesNotMatch(download, /id="free-demo" class="section"/);
   assert.match(download, /<h2 class="prose-heading">Windows SmartScreen<\/h2>/);
-  assert.match(home, /<footer[\s\S]*href="\/download\/#free-demo">Free demo<\/a>/);
+  assert.match(home, /<footer[\s\S]*<button[^>]*aria-disabled="true"[^>]*>Free demo<\/button>/);
+  assert.match(download, /<button[^>]*aria-disabled="true"[^>]*>Download CRATOR for Windows<\/button>/);
+  for (const route of ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
+    'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/']) {
+    const html = await built(`${route}index.html`);
+    assert.doesNotMatch(html, /<a[^>]*data-sales-cta/);
+    const controls = [...html.matchAll(/<button([^>]*data-sales-cta[^>]*)>/g)];
+    assert.ok(controls.length >= 3,route);
+    for (const [,attributes] of controls) {
+      assert.match(attributes,/type="button"/);
+      assert.match(attributes,/aria-disabled="true"/);
+      assert.match(attributes,/title="Coming soon"/);
+      assert.doesNotMatch(attributes,/href=|onclick=|data-(?:speed|analysis|toggle|detect)/);
+    }
+  }
   assert.ok(home.includes('No cookies. No advertising.'));
   assert.doesNotMatch(home, /No advertising cookies/);
   for (const phrase of ['Download and install CRATOR', 'Start free demo', '10,000 scans or 7 days',
-    '1,000 scans on a virtual machine', 'No form and no key', 'One free demo per PC', 'for each batch']) {
+    'No form and no key', 'One free demo per PC', 'for each batch']) {
     assert.ok(download.includes(phrase), phrase);
   }
   assert.doesNotMatch(download, /demo-form/);
@@ -33,7 +48,7 @@ test('free-demo links lead to download instructions without a request page or fo
 
 test('privacy describes app starts and permitted analytics without request data', async () => {
   const privacy = await built('privacy/index.html');
-  for (const phrase of ['School or institution name', 'PC fingerprint', 'VM flag', 'install ID',
+  for (const phrase of ['School or institution name', 'PC fingerprint', 'install ID',
     'Terms and Privacy versions', 'one-way hash', 'within two days', 'daily cleanup',
     'Our pages set no cookies and show no advertising.', 'Our fonts are served from this site.',
     'The only outside script is Cloudflare Web Analytics', 'no cookies or local storage',

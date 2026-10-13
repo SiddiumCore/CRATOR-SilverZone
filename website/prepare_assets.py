@@ -39,6 +39,9 @@ def variants(name, original, widths, quality=76):
 
 
 for name, (source, crop) in SPEC.items():
+    # record_videos.py designer owns these regenerated images and their common-grid sheet.
+    if name in ('designer', 'codes') and manifest[name]['source'].startswith('real app designer:'):
+        continue
     original = Image.open(SHOTS / f"{source}.png").convert("RGB")
     if crop:
         original = original.crop(tuple(n * 2 for n in crop))

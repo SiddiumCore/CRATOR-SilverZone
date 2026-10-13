@@ -4,130 +4,36 @@
     "NumberOfCores": 20,
     "NumberOfLogicalProcessors": 28
   },
-  "sample": "samples/sample3/colored-thick-sheet/rgb-100-gsm.jpg",
-  "template": "samples/sample3/colored-thick-sheet/template.json",
-  "workers": 18,
+  "memoryBytes": 68448137216,
+  "memoryGB": 64,
+  "os": {
+    "Caption": "Windows 11 Pro",
+    "BuildNumber": "26200"
+  },
+  "date": "2026-10-13",
+  "sourceRun": "website/.test-runtime/visual-demo/Final Exam 2026 - 5000 synthetic/.crator/run.json",
+  "templateName": "Final Exam 2026",
+  "sheets": 5000,
+  "workers": 27,
   "rounds": [
     {
-      "sheets": 300,
+      "sheets": 5000,
       "workers": {
-        "processes": 9,
+        "processes": 12,
         "threadsPerProcess": 2
       },
-      "reading": 11955.6,
-      "seconds": 1.506,
-      "whole": 8631.063466053396,
-      "wholeSeconds": 2.0854903999716043,
+      "reading": 6225.4,
+      "seconds": 48.189,
       "counts": {
-        "total": 300,
-        "ok": 300,
-        "review": 0,
-        "error": 0
-      }
-    },
-    {
-      "sheets": 300,
-      "workers": {
-        "processes": 9,
-        "threadsPerProcess": 2
-      },
-      "reading": 12668.8,
-      "seconds": 1.421,
-      "whole": 8942.672995493234,
-      "wholeSeconds": 2.012820999836549,
-      "counts": {
-        "total": 300,
-        "ok": 300,
-        "review": 0,
-        "error": 0
-      }
-    },
-    {
-      "sheets": 300,
-      "workers": {
-        "processes": 9,
-        "threadsPerProcess": 2
-      },
-      "reading": 12842.8,
-      "seconds": 1.402,
-      "whole": 9062.152775444178,
-      "wholeSeconds": 1.9862829998601228,
-      "counts": {
-        "total": 300,
-        "ok": 300,
-        "review": 0,
+        "total": 5000,
+        "ok": 4996,
+        "review": 4,
         "error": 0
       }
     }
   ],
-  "readingMedian": 12668.8,
-  "wholeMedian": 8942.672995493234,
-  "published": 8942,
-  "fourWorkers": {
-    "cpu": {
-      "Name": "Intel(R) Core(TM) i7-14700K",
-      "NumberOfCores": 20,
-      "NumberOfLogicalProcessors": 28
-    },
-    "sample": "samples/sample3/colored-thick-sheet/rgb-100-gsm.jpg",
-    "template": "samples/sample3/colored-thick-sheet/template.json",
-    "workers": 4,
-    "rounds": [
-      {
-        "sheets": 300,
-        "workers": {
-          "processes": 2,
-          "threadsPerProcess": 2
-        },
-        "reading": 6339.1,
-        "seconds": 2.84,
-        "whole": 5245.051119506191,
-        "wholeSeconds": 3.4318063999526203,
-        "counts": {
-          "total": 300,
-          "ok": 300,
-          "review": 0,
-          "error": 0
-        }
-      },
-      {
-        "sheets": 300,
-        "workers": {
-          "processes": 2,
-          "threadsPerProcess": 2
-        },
-        "reading": 7516.1,
-        "seconds": 2.395,
-        "whole": 6002.015076500154,
-        "wholeSeconds": 2.9989928000140935,
-        "counts": {
-          "total": 300,
-          "ok": 300,
-          "review": 0,
-          "error": 0
-        }
-      },
-      {
-        "sheets": 300,
-        "workers": {
-          "processes": 2,
-          "threadsPerProcess": 2
-        },
-        "reading": 7574.6,
-        "seconds": 2.376,
-        "whole": 6061.68410171682,
-        "wholeSeconds": 2.969471799908206,
-        "counts": {
-          "total": 300,
-          "ok": 300,
-          "review": 0,
-          "error": 0
-        }
-      }
-    ],
-    "readingMedian": 7516.1,
-    "wholeMedian": 6002.015076500154,
-    "published": 6002
-  },
-  "sheetDescription": "a one-page, 160-question bubble sheet"
+  "published": 6225,
+  "questions": 100,
+  "sheetLine": "100 questions, with a barcode, roll number and set",
+  "timingLine": "Reading time CRATOR showed in the walkthrough video, recorded while the screen was being captured"
 }
