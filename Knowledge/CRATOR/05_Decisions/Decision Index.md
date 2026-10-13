@@ -38,5 +38,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-028 - Self-serve Free Demo|ADR-028 — Self-serve free demo, no demo request form]] (amends ADR-025)
 - [[Knowledge/CRATOR/05_Decisions/ADR-029 - Lifetime Licence Works Offline|ADR-029 — Lifetime licence: activate once, then no internet]] (amends ADR-025)
 - [[Knowledge/CRATOR/05_Decisions/ADR-030 - Second Mark Setting|ADR-030 — Second mark setting (Ignore it / Flag if strong / Always flag)]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-031 - Demo Contact Details|ADR-031 — The free demo asks for contact details; GST and billing optional]] (amends ADR-028)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

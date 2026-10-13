@@ -84,6 +84,8 @@ Sources: [Workers limits](https://developers.cloudflare.com/workers/platform/lim
 - No owner work per demo, and no waiting for schools.
 - The owner no longer receives a name, email or phone per demo; the admin panel shows the school name
   typed in the app and the PC. (An optional contact field in the app was offered to the owner; not added.)
+  **Amended 13 Oct 2026 by [[Knowledge/CRATOR/05_Decisions/ADR-031 - Demo Contact Details|ADR-031]]:** the demo now asks
+  for name, mobile and e-mail (GST and billing optional), shown in the admin.
 - A person who fakes hardware identifiers could start another demo. The network and daily limits bound
   this; the demo marks and template protection limit its value. Recorded in `licensing/worker/SECURITY_REVIEW.md`.
 - Owner-made demo keys, paid keys, moves, offline licence files, tickets and seals are unchanged.

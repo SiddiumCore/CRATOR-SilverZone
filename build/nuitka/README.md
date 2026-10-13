@@ -182,3 +182,30 @@ All ten requested automatic installer gates pass, with the lab gate limited as a
 Final source JUnit: 2,033 collected = 2,023 passed + 8 skipped + 2 xfailed; zero failures/errors.
 Installer-focused JUnit: 19 passed. No TEST shortcut, uninstall entry, install folder or
 gate application process remains after acceptance.
+
+## Production release in two steps (13 October 2026)
+
+The long compile runs unattended; the owner signs and publishes in one short sitting afterwards.
+
+```powershell
+# 1. Claude (or anyone): compile and stop before signing. No key needed; writes pending-signature.json.
+.\build\nuitka\build_release.ps1 -Production -Unsigned -Entitlement paid -ReleaseKeyId rel-2026a
+# 2. The owner: sign, check, upload and switch on the website download.
+powershell -ExecutionPolicy Bypass -File .\build\release\Publish-CRATOR.ps1
+```
+
+`Publish-CRATOR.ps1` asks for the release-key passphrase **once** (Python `getpass`, hidden; the key file is
+`Documents\CRATOR-secrets\release-keys\rel-2026a.pem`), then runs `build_release.ps1 -SignPending ... -Installer`
+with publisher **Eleway**: the passphrase is checked against the key (three tries), the inventory is signed, the
+whole payload verified, the ZIP and the signed `release.json` written with the build's own release date, and
+the Inno installer built. It then checks the signed feed with the production keys and both hashes
+(`tools/release/publish_checks.py verify`), runs `tools/nuitka/smoke_release.py` on the signed ZIP (self-tests,
+pages, integrity `ok`), and waits for Enter before anything is public. It creates the public
+`SiddiumCore/CRATOR-releases` repository if missing, uploads the installer (+ `.sha256`), the versioned ZIP,
+the `CRATOR.zip` alias, `release.json` and `release.json.sig` as release `v<version>` marked latest, confirms
+GitHub serves the new `release.json` as the latest, then fills the website's `DOWNLOAD_URL`/`DOWNLOAD_SHA256`,
+sets `SALES_OPEN` to true (`publish_checks.py website`), builds, tests and deploys the website and confirms the
+live Download page shows the link. Any failure stops before the next public step and says so.
+
+A production build refuses to start while the app's legal texts have unfilled placeholders (`legal_preflight`):
+fill `website/config.json`, run `node tools/sync_legal.mjs`, commit.
