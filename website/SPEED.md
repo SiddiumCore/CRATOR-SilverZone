@@ -21,8 +21,12 @@ This is the reading time CRATOR showed, rather than a whole-command or end-to-en
 timing; scanning, human review and grading are outside it.
 
 `website/speed.json` keeps this single run, the hardware/date, and the plain Sheet
-and Timing lines printed by the PC panel. The headline floors the published rate
-to the thousand: **Over 6,000 OMR sheets a minute. On just one PC.** The hero's
+and Timing lines printed by the PC panel. The headline uses the published rate:
+**Scan over 6,225 sheets in just a minute. Your work 11X faster.** "11X" compares with
+dedicated OMR scanning machines: the fastest rated model we found reads 15,000 sheets an hour
+(Scantron iNSIGHT 1500c, https://www.scantron.com/product/insight-1500c), which is 250 a minute.
+CRATOR's 6,225 a minute is about 25 times that, so 11 times is conservative. The machine's
+rating includes feeding the paper; CRATOR's timing starts from scanned images. The hero's
 illustrative 5,000-sheet example advances at `5,000 × 60 / 6,225 = 48.19277` seconds,
 about 48 seconds. Its ranking uses deterministic made-up results. The actual
 108-second workflow video also includes interaction, review and grading.

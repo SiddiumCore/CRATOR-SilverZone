@@ -22,7 +22,7 @@ const steps = [
 const closing = (shot, title, text) => `<section class="section"><div class="closing reveal"><div>
   <h2>${title}</h2><p>${text}</p>
   <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
-  <p class="fine">10,000 scans or 7 days, whichever comes first. Internet is needed at activation and each batch.</p>
+  <p class="fine">10,000 scans or 7 days, whichever comes first. The demo needs the internet.</p>
 </div><div class="closing-sheet" aria-hidden="true">${shot('hero-sheet', '', false, 'closing')}</div></div></section>`;
 
 export function featuresPage({shot}) {
@@ -74,7 +74,7 @@ export function howPage({shot}) {
       <li>${icon('Scan')}<strong>A scanner</strong><span>Any scanner that saves clear JPG, PNG, TIFF, BMP or WebP
         images with the corner markers visible.</span></li>
       <li>${icon('Printer')}<strong>A printer</strong><span>Sheets print on plain paper at the correct scale.</span></li>
-      <li>${icon('WifiSlash')}<strong>Activate once</strong><span>After purchase, activate once. Then use CRATOR offline forever. The demo needs internet for each batch.</span></li>
+      <li>${icon('WifiSlash')}<strong>Activate once</strong><span>After purchase, activate once. Then use CRATOR offline forever. The demo needs the internet.</span></li>
     </ul>
   </section>
   ${closing(shot, 'Try it on your next test.', 'Start with one class and a small batch. You will know within minutes.')}`;

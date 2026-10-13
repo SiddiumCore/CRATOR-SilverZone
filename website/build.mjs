@@ -83,6 +83,7 @@ const videos = JSON.parse(await readFile(path.join(root, 'assets/video/videos.js
 const classData = JSON.parse(await readFile(path.join(root, 'src/class.json'), 'utf8'));
 const requiredAssets = new Set([
   'logo.webp', 'favicon.ico', 'social.webp', 'geist-latin.woff2', 'geist-mono-latin.woff2', 'geist-OFL.txt',
+  'caveat-latin-600.woff2', 'caveat-OFL.txt',
   ...Object.values(manifest).flatMap(record => record.variants.map(variant => variant.file)),
   ...Object.keys(videos).flatMap(name => [`video/${name}.mp4`, `video/${name}.webm`,
     ...(name.endsWith('-m') ? [] : [`video/${name}-poster.webp`])]),
@@ -94,7 +95,8 @@ for (const name of requiredAssets) {
 }
 const css = (await readFile(path.join(root, 'src/site.css'), 'utf8'))
   .replaceAll('GEIST_FONT_URL', assets['geist-latin.woff2'])
-  .replaceAll('GEIST_MONO_URL', assets['geist-mono-latin.woff2']);
+  .replaceAll('GEIST_MONO_URL', assets['geist-mono-latin.woff2'])
+  .replaceAll('CAVEAT_FONT_URL', assets['caveat-latin-600.woff2']);
 await asset('site.css', Buffer.from(css));
 await asset('no-script.css', await readFile(path.join(root, 'src/no-script.css')));
 await asset('theme.js', await readFile(path.join(root, 'src/theme.js')));
@@ -164,7 +166,7 @@ bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use 
 <ol><li>Download and install CRATOR.</li>
 <li>Open it. Enter your school name, your name, mobile number and e-mail, agree to the Terms and Privacy policy, and press <strong>Start free demo</strong>.</li>
 <li>10,000 scans or 7 days, whichever comes first.</li></ol>
-<p>No key needed. GST and billing details are optional. One free demo per PC. Needs internet at the start and for each batch.</p>
+<p>No key needed. GST and billing details are optional. One free demo per PC. The demo needs the internet.</p>
 <p>Outputs carry a small CRATOR DEMO mark. Saving templates to share needs a licence.</p></div>
 <p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span></p>
 <p>Check that your downloaded file's SHA-256 matches before opening it.</p>
@@ -172,7 +174,7 @@ bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use 
 <ul><li>A 64-bit Windows PC. Windows first. A Mac version is on the way.</li>
 <li>Clear JPG, PNG, TIFF, BMP or WebP scans. Keep the four corner marks visible.</li>
 <li>Space for your scans, results and backups. Try the demo on your PC before buying.</li></ul>
-<p>The demo needs internet at the start and for every batch. After purchase, activate once. CRATOR then works offline forever.</p>
+<p>The demo needs the internet. After purchase, activate once. CRATOR then works offline forever.</p>
 <p>Google AI and update downloads use the internet only when you choose them.</p>
 <h2>Updates</h2><p>Your purchase includes 1 year of updates. Renew updates later if you want. Your version keeps working forever.</p>
 <h2>Windows download warnings</h2><p>A new app may show a warning. Check that you used our installer link above. These pictures show the steps; Windows may use different words.</p></div>
@@ -341,6 +343,20 @@ bodies['open-source'] = `${head('The components we distribute', 'Open-source lic
 <summary>Geist OFL licence</summary>
       <p>
 <a href="${assets['geist-OFL.txt']}">Read the full Geist licence</a>
+</p>
+      <pre class="notice-text" data-licence-text>
+</pre>
+<p data-licence-status role="status">
+</p>
+</details>
+</section>
+  <section id="caveat-font">
+<h2>Caveat 5.3.0 website font (the handwritten "click me" hints)</h2>
+<p>SIL Open Font License 1.1. Copyright 2014 The Caveat Project Authors.</p>
+    <details class="licence-section" data-licence="${assets['caveat-OFL.txt']}">
+<summary>Caveat OFL licence</summary>
+      <p>
+<a href="${assets['caveat-OFL.txt']}">Read the full Caveat licence</a>
 </p>
       <pre class="notice-text" data-licence-text>
 </pre>

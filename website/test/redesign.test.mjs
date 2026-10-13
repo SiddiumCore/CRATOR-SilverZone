@@ -50,7 +50,7 @@ test('Home uses the owner-approved plain copy, measured speed and exact FAQ orde
   const html = await page('');
   const speed = await json('../speed.json');
   for (const phrase of [speed.published.toLocaleString('en-IN'), (speed.published*60).toLocaleString('en-IN'),
-    `Over ${(Math.floor(speed.published/1000)*1000).toLocaleString('en-IN')} OMR sheets a minute. On just one PC.`,
+    `Scan over ${speed.published.toLocaleString('en-IN')} sheets in just a minute.`, 'Your work 11X faster.',
     'A faster PC can go even faster.', 'See the PC we timed it on',
     'Reads everything on the sheet.', 'Your data is completely yours.', 'Find the fields',
     'Every student gets a report.', 'Fast. Really fast.', '₹38,000', '$499', '48 hours',

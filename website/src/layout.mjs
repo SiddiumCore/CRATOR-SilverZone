@@ -3,10 +3,11 @@ import {icon} from './icons.mjs';
 export function pageLayout({route, title, body, forms, description, config, values, unfilled, production, assets, ph, escape}) {
   const href = route ? `/${route}/` : '/';
   const domain = unfilled.includes('WEBSITE_DOMAIN') ? '' : values.WEBSITE_DOMAIN.replace(/\/$/, '');
-  const nav = [['features', 'Features'], ['how-it-works', 'How it works'], ['pricing', 'Pricing'], ['download', 'Download']];
+  const nav = [['', 'Home'], ['features', 'Features'], ['how-it-works', 'How it works'], ['pricing', 'Pricing'],
+    ['download', 'Download']];
   const columns = [
     ['Product', [['/features/', 'Features'], ['/how-it-works/', 'How it works'], ['/pricing/', 'Pricing'],
-      ['/download/', 'Download'], ['/download/#free-demo', 'Free demo']]],
+      ['/download/', 'Download'], ['/download/#free-demo', 'Free demo'], ['/#faq', 'FAQ']]],
     ['Company', [['/about/', 'About'], ['/contact/', 'Contact'], ['/activate/', 'Activate offline']]],
     ['Legal', [['/privacy/', 'Privacy'], ['/terms/', 'Terms'], ['/refund/', 'Refund policy'],
       ['/open-source/', 'Open-source licences']]],
@@ -41,7 +42,6 @@ export function pageLayout({route, title, body, forms, description, config, valu
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  ${!production ? `<div class="draft">Launch preview: business details and legal review pending.</div>` : ''}
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="/" aria-label="CRATOR home">
@@ -55,7 +55,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
         ${icon('List')}<span>Menu</span>
       </button>
       <nav class="nav" id="main-nav" aria-label="Main">
-        ${nav.map(([r, text]) => `<a href="/${r}/" ${r === route ? 'aria-current="page"' : ''}>${text}</a>`).join('\n')}
+        ${nav.map(([r, text]) => `<a href="${r ? `/${r}/` : '/'}" ${r === route ? 'aria-current="page"' : ''}>${text}</a>`).join('\n')}
         <a data-sales-cta class="button" href="/download/#free-demo">Free demo</a>
       </nav>
     </div>

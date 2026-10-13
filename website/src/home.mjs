@@ -47,6 +47,20 @@ const sources = (assets, name) => [
 ].flatMap(([file, media]) => [['webm', 'video/webm'], ['mp4', 'video/mp4']].map(([ext, type]) =>
   `<source${media ? ` media="${media}"` : ''} src="${assets[`video/${file}.${ext}`]}" type="${type}">`)).join('');
 
+// A handwritten "click me!" with an arrow drawn towards the control it points at (decorative; the controls have
+// their own labels). `left`: the arrow points left at a button; `down`: it curves down to the right.
+const ARROWS = {
+  left: {box: '0 0 96 56', line: 'M90 40 C 70 54, 36 50, 12 24', head: 'M12 24 L 25 22 M12 24 L 16 37'},
+  down: {box: '0 0 72 72', line: 'M6 10 C 38 6, 62 24, 60 62', head: 'M60 62 L 51 52 M60 62 L 67 51'},
+};
+const clickMe = (direction, attributes = '') => {
+  const arrow = ARROWS[direction];
+  return `<span class="click-me click-me-${direction}" aria-hidden="true" ${attributes}>
+    <svg class="click-me-arrow" viewBox="${arrow.box}" focusable="false"><path class="click-me-line" d="${arrow.line}"
+      pathLength="1"/><path class="click-me-head" d="${arrow.head}" pathLength="1"/></svg>
+    <span class="click-me-text">click me!</span></span>`;
+};
+
 const playButton = () => `<button class="play-toggle" type="button" data-toggle aria-label="Play the video" hidden>${icon('Pause', 'when-playing')}${icon('Play', 'when-paused')}</button>`;
 
 function clip(assets, name, label, extra = '') {
@@ -109,6 +123,7 @@ function detectWidget(shot, assets) {
       <div class="detect-actions">
         <button class="button" type="button" data-detect-run>${icon('MagicWand')}<span>Find the fields</span></button>
         <button class="button secondary" type="button" data-detect-reset hidden>${icon('ArrowCounterClockwise')}Reset</button>
+        ${clickMe('left', 'data-click-me hidden')}
       </div>
       <ol class="detect-list" data-detect-list aria-live="polite">${list}</ol>
       <p class="detect-meta" data-detect-meta role="status">Found ${bubbles} bubble blocks and ${zones} boxes in ${fixed(detect.stats.ms / 1000)} seconds.</p>
@@ -159,6 +174,8 @@ function analysisTemplate(row, shot, assets) {
         ${klass.group}</p></div>
       <button class="icon-button" type="button" data-close aria-label="Close">${icon('X')}</button>
     </header>
+    <div class="tab-hints" aria-hidden="true"><span class="tab-hint tab-hint-sheet" data-tab-hint="sheet">click me!</span>
+      <span class="tab-hint tab-hint-report" data-tab-hint="report">click me!</span></div>
     <div class="segmented" role="tablist" aria-label="Show">
       <button type="button" role="tab" aria-selected="true" data-view="answers">${icon('ListChecks')}Answers</button>
       <button type="button" role="tab" aria-selected="false" data-view="sheet">${icon('Exam')}Checked sheet</button>
@@ -219,7 +236,7 @@ function analysisSection(shot, assets) {
           ${kpi('Highest', fixed(klass.highest), `of ${klass.maxMarks}`)}
           ${kpi('Reliability', klass.reliability.toFixed(2), 'consistent test')}
         </div>
-        <p class="analysis-hint" data-analysis-hint>Click to see a student’s report <span aria-hidden="true">↘</span></p>
+        <p class="analysis-hint" data-analysis-hint><span class="sr-only">Press Analysis to see a student’s report.</span>${clickMe('down')}</p>
         <div class="table-wrap">
           <table class="class-table">
             <caption class="sr-only">${klass.group}: top ${shown.length} of ${klass.students} students</caption>
@@ -267,7 +284,7 @@ export function homePage({shot, assets, rates, measured, prices, filmReady}) {
   return `
 <section class="hero">
   <div class="wrap hero-head">
-    <h1>Over ${indian(Math.floor(rates.minute / 1000) * 1000)} OMR sheets a minute. On just one PC.</h1>
+    <h1>Scan over ${indian(rates.minute)} sheets in just a minute. <span class="hero-kicker">Your work 11X faster.</span></h1>
     <div class="hero-side">
       <p class="lead">Scan your answer sheets. CRATOR checks them on your own computer and shows you anything that needs a second look.</p>
       <div class="actions">
@@ -278,9 +295,9 @@ export function homePage({shot, assets, rates, measured, prices, filmReady}) {
   <div class="wrap">${filmSlot({ready: filmReady, assets, image})}</div>
 </section>
 
-<nav class="home-index" aria-label="Home sections"><div class="wrap">
-  ${[['accuracy','What it reads'],['your-sheet','Your own sheet'],['design','Design a sheet'],['results','Results'],['speed','Speed'],['your-data','Your data'],['faq','FAQ']].map(([id,label]) => `<a href="#${id}">${label}</a>`).join('<span aria-hidden="true">·</span>')}
-</div></nav>
+<div class="home-index-slot"><nav class="home-index" aria-label="Home sections"><div class="wrap">
+  ${[['accuracy','What it reads'],['your-sheet','Your own sheet'],['design','Design a sheet'],['results','Results'],['speed','Speed'],['your-data','Your data'],['faq','FAQ']].map(([id,label]) => `<a href="#${id}"><i aria-hidden="true"></i><span>${label}</span></a>`).join('<b aria-hidden="true">·</b>')}
+</div></nav></div>
 
 <section class="section ai" id="accuracy">
   <div class="wrap">

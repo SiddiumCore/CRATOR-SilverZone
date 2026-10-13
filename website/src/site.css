@@ -15,6 +15,14 @@
   font-display: swap;
 }
 
+/* Handwritten "click me!" hints only (Caveat, SIL OFL 1.1; loaded when a hint is shown). */
+@font-face {
+  font-family: "Caveat";
+  src: url("CAVEAT_FONT_URL") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
 :root {
   color-scheme: light;
   --bg: #fafaf9;
@@ -237,7 +245,7 @@ main { display: block; }
 .section { padding-block: clamp(4.5rem, 2.5rem + 6vw, 8.5rem); }
 .hero ~ .section { padding-block: clamp(2.5rem, 1.5rem + 3vw, 4rem); }
 .hero ~ .section .section-head { margin-bottom: clamp(1.5rem, 1rem + 2vw, 2.5rem); }
-.home-index + .section { padding-top: clamp(2rem, 1rem + 2vw, 3rem); }
+.home-index-slot + .section { padding-top: clamp(2rem, 1rem + 2vw, 3rem); }
 
 .section-head { max-width: 760px; margin-bottom: clamp(2.5rem, 1.5rem + 3vw, 4rem); }
 .section-head p { margin-top: 18px; color: var(--ink-2); font-size: 1.15rem; max-width: 58ch; }
@@ -270,8 +278,18 @@ main { display: block; }
 .film-slot { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 20px; background: var(--bed); box-shadow: var(--shadow-2), 0 0 0 1px var(--line); }
 .film-slot > img, .film-slot > video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .film-fallback > img { padding: clamp(10px, 1.5vw, 20px); }
-.film-control { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: clamp(64px, 7vw, 96px); height: clamp(64px, 7vw, 96px); border: 2px solid #fff; border-radius: 50%; background: #0a5d66; color: #fff; cursor: pointer; box-shadow: 0 4px 30px rgb(0 0 0 / 35%); }
-.film-control .icon { width: 40%; height: 40%; }
+.film-control { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: clamp(72px, 8vw, 108px); height: clamp(72px, 8vw, 108px); border: 0; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #2fb3bd, #0a5d66 72%); color: #fff; cursor: pointer; box-shadow: 0 12px 44px rgb(0 0 0 / 45%), inset 0 0 0 1.5px rgb(255 255 255 / 45%); transition: transform 220ms var(--ease-out), box-shadow 220ms ease; }
+.film-control::before, .film-control::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid rgb(255 255 255 / 60%); pointer-events: none; animation: film-ring 2.6s ease-out infinite; }
+.film-control::after { animation-delay: 1.3s; }
+@keyframes film-ring { from { transform: scale(1); opacity: 0.85; } to { transform: scale(1.75); opacity: 0; } }
+.film-control:hover { transform: scale(1.07); box-shadow: 0 16px 52px rgb(0 0 0 / 50%), inset 0 0 0 1.5px rgb(255 255 255 / 70%), 0 0 0 10px rgb(47 179 189 / 18%); }
+.film-control:active { transform: scale(0.97); }
+.film-control .icon { width: 38%; height: 38%; margin-left: 7%; }
+.film-slot.started .film-control .icon { margin-left: 0; }
+.film-slot.started .film-control::before, .film-slot.started .film-control::after { display: none; }
+.film-cta { position: absolute; left: 50%; top: calc(50% + clamp(50px, 5.6vw, 74px)); translate: -50% 0; margin: 0; padding: 7px 16px; border-radius: 999px; background: rgb(6 10 12 / 62%); color: #fff; font-size: 0.98rem; font-weight: 650; letter-spacing: 0.01em; white-space: nowrap; pointer-events: none; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 14%); }
+.film-cta span { margin-left: 8px; color: rgb(255 255 255 / 68%); font-weight: 450; }
+.film-slot.started .film-cta { display: none; }
 .film-control .film-pause, .film-slot.playing .film-play { display: none; }
 .film-slot.playing .film-pause { display: block; }
 .film-slot.started .film-control { left: auto; top: auto; bottom: 16px; right: 16px; translate: none; width: 48px; height: 48px; }
@@ -785,20 +803,21 @@ button.button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
 .theme-toggle svg { fill: none; stroke: currentColor; stroke-width: 1.7; }
 .theme-moon, :root[data-theme="light"] .theme-sun { display: none; }
 :root[data-theme="light"] .theme-moon { display: block; }
-.home-index { position: sticky; top: var(--header); z-index: 19; background: var(--bg); border-block: 1px solid var(--line); }
+.home-index { position: relative; z-index: 19; background: var(--bg); border-block: 1px solid var(--line); }
 .home-index .wrap { display: flex; align-items: center; gap: 14px; overflow-x: auto; white-space: nowrap; padding-block: 11px; }
-.home-index a { color: var(--ink-2); font-size: 0.86rem; flex-shrink: 0; }
-.home-index span { color: var(--ink-3); }
+.home-index a { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 0.86rem; flex-shrink: 0; }
+.home-index a i { display: none; }
+.home-index b { color: var(--ink-3); font-weight: 400; }
 .home-index a[aria-current] { color: var(--teal-text); text-decoration: underline; text-underline-offset: 6px; }
-html { scroll-padding-top: calc(var(--header) + 76px); }
+html { scroll-padding-top: calc(var(--header) + 24px); }
 .detect-list button { width: 100%; text-align: left; border: 1px solid transparent; font: inherit; cursor: pointer; background: transparent; }
 .detect-list button:disabled { cursor: default; }
 .detect-list button[aria-pressed="true"] { border-color: var(--teal); background: var(--teal-soft); color: var(--ink); }
 .js .detect.ready .detect-list button[aria-pressed="true"] { color: var(--ink); background: var(--teal-soft); }
 .detect-hint { color: var(--teal-text); font-size: 0.9rem; }
 @media (max-width: 900px) { .detect-hint { order: 7; margin-top: 0; } }
-.analysis-hint { justify-self: end; display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; margin: 2px 6px -4px 0; border: 1px solid var(--teal); border-radius: 999px; background: var(--teal-soft); color: var(--teal-text); font-size: 0.9rem; font-weight: 600; }
-.analysis-hint span { font-size: 1.35rem; line-height: 1; }
+.analysis-hint { justify-self: end; position: relative; z-index: 2; margin: 0 72px -40px 0; }
+.analysis-hint[hidden] { display: none; }
 .analysis-invite { border-color: var(--teal); box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 30%, transparent); animation: analysis-pulse 3s ease-in-out infinite; }
 @keyframes analysis-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--teal) 16%, transparent), 0 0 18px color-mix(in srgb, var(--teal) 18%, transparent); } }
 @property --tab-angle { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
@@ -828,3 +847,75 @@ html { scroll-padding-top: calc(var(--header) + 76px); }
 .buy-links .icon { width: 24px; height: 24px; flex: none; }
 .buy-links small { display: block; color: var(--ink-3); font-size: 0.78rem; }
 .buy-links svg { fill: currentColor; }
+
+/* Owner review, 13 October 2026: a thinner header, handwritten hints, the film's invitation. */
+.hero-kicker { display: block; margin-top: 0.3em; font-size: 0.48em; letter-spacing: -0.015em; color: var(--teal-text); }
+
+/* The section index docks to the left once the page scrolls (wide screens); elsewhere it scrolls away. */
+@media (min-width: 1320px) {
+  .home-index-slot { min-height: 46px; }
+  .home-index.docked { position: fixed; top: 50%; left: 14px; z-index: 30; translate: 0 -50%; background: none; border: 0;
+    animation: rail-in 460ms var(--ease-out); }
+  .home-index.docked .wrap { flex-direction: column; align-items: flex-start; gap: 2px; width: auto; margin: 0; padding: 8px 6px;
+    overflow: visible; border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow-1);
+    background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .home-index.docked b { display: none; }
+  .home-index.docked a { position: relative; gap: 10px; padding: 6px; border-radius: 8px; font-size: 0.82rem; text-decoration: none; }
+  .home-index.docked a:hover { color: var(--ink); background: var(--surface-2); }
+  .home-index.docked a i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--ink-3);
+    transition: background-color 200ms ease, transform 200ms var(--ease-out); }
+  .home-index.docked a[aria-current] { color: var(--teal-text); text-decoration: none; }
+  .home-index.docked a[aria-current] i { background: var(--teal); transform: scale(1.35); }
+}
+/* Not enough room beside the page for the names: dots, with the name on hover or keyboard focus. */
+@media (min-width: 1320px) and (max-width: 1559px) {
+  .home-index.docked a span { position: absolute; left: calc(100% + 12px); top: 50%; translate: 0 -50%; padding: 5px 11px;
+    border: 1px solid var(--line); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-1); color: var(--ink);
+    white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity 150ms ease; }
+  .home-index.docked a:hover span, .home-index.docked a:focus-visible span { opacity: 1; }
+}
+@keyframes rail-in { from { opacity: 0; translate: -22px -50%; } }
+
+/* Handwritten "click me!" hints, drawn in once and then gently nudging towards their control. */
+.click-me { display: inline-flex; align-items: center; gap: 2px; color: var(--teal-text); font-family: "Caveat", "Segoe Print", cursive;
+  font-weight: 600; font-size: 1.7rem; line-height: 1; pointer-events: none; user-select: none; }
+.click-me[hidden] { display: none; }
+.click-me-arrow { flex: none; width: 66px; height: auto; overflow: visible; fill: none; stroke: currentColor; stroke-width: 2.6;
+  stroke-linecap: round; stroke-linejoin: round; }
+.click-me-line, .click-me-head { stroke-dasharray: 1; stroke-dashoffset: 1; animation: click-draw 640ms var(--ease-out) forwards; }
+.click-me-head { animation-delay: 560ms; animation-duration: 240ms; }
+.click-me-text { display: inline-block; clip-path: inset(0 100% 0 0); transform-origin: 0 60%;
+  animation: click-write 760ms 620ms ease-out forwards, click-bob 2.6s 1.6s ease-in-out infinite; }
+.click-me-left { margin-left: 2px; }
+.click-me-left .click-me-arrow { animation: nudge-left 1.6s 1.4s ease-in-out infinite; }
+.click-me-down { flex-direction: row-reverse; align-items: flex-start; }
+.click-me-down .click-me-arrow { width: 54px; margin-top: 12px; animation: nudge-down 1.6s 1.4s ease-in-out infinite; }
+@keyframes click-draw { to { stroke-dashoffset: 0; } }
+@keyframes click-write { to { clip-path: inset(0 0 0 0); } }
+@keyframes click-bob { 50% { transform: translateY(-3px) rotate(-2.5deg); } }
+@keyframes nudge-left { 50% { transform: translateX(-5px); } }
+@keyframes nudge-down { 50% { transform: translate(2px, 4px); } }
+
+/* "click me!" pop-ups above the Checked sheet and Report card tabs of a student's analysis. */
+.tab-hints { position: relative; z-index: 2; height: 0; margin: 0 22px; }
+.tab-hint { position: absolute; bottom: 9px; translate: -50% 0; padding: 3px 13px 1px; border-radius: 12px; background: #0b6470;
+  color: #fff; font-family: "Caveat", "Segoe Print", cursive; font-weight: 600; font-size: 1.3rem; line-height: 1.15; white-space: nowrap;
+  pointer-events: none; box-shadow: 0 8px 20px rgb(11 100 112 / 35%);
+  animation: hint-pop 380ms 450ms var(--ease-out) both, click-bob 2.4s 1.1s ease-in-out infinite; }
+.tab-hint::after { content: ''; position: absolute; left: 50%; top: 100%; translate: -50% 0; border: 6px solid transparent;
+  border-top-color: #0b6470; }
+.tab-hint-sheet { left: 50%; }
+.tab-hint-report { left: 83.333%; }
+.tab-hint.seen { display: none; }
+@keyframes hint-pop { from { opacity: 0; transform: translateY(8px) scale(0.85); } }
+@media (max-width: 560px) { .tab-hints { margin: 0 16px; } .tab-hint { font-size: 1.1rem; padding: 2px 10px 0; } }
+/* Phones: the status line already says how long the film is; the handwriting shrinks to fit. */
+@media (max-width: 560px) { .film-cta { display: none; } .click-me { font-size: 1.45rem; } .click-me-left .click-me-arrow { width: 54px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .film-control::before, .film-control::after { display: none; }
+  .home-index.docked { animation: none; }
+  .click-me-line, .click-me-head { animation: none; stroke-dashoffset: 0; }
+  .click-me-text { animation: none; clip-path: none; }
+  .click-me .click-me-arrow, .tab-hint { animation: none; }
+}
