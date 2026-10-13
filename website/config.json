@@ -18,5 +18,6 @@
     "PARENT_BUSINESS_NAME": "{{PARENT_BUSINESS_NAME}}"
   },
   "PRICE_INR": "38,000",
-  "PRICE_USD": "499"
+  "PRICE_USD": "499",
+  "FILM_READY": false
 }

@@ -297,5 +297,37 @@
         "height": 437
       }
     ]
+  },
+  "read-qr": {
+    "source": "Science sheet made by CRATOR\u2019s designer; QR crop from codes-1600.webp",
+    "crop": [
+      1160,
+      330,
+      1510,
+      620
+    ],
+    "variants": [
+      {
+        "file": "read-qr.webp",
+        "width": 350,
+        "height": 290
+      }
+    ]
+  },
+  "read-handwriting": {
+    "source": "Existing synthetic demo CT_001.jpg; candidate-name crop, Student 001",
+    "crop": [
+      412,
+      212,
+      1000,
+      322
+    ],
+    "variants": [
+      {
+        "file": "read-handwriting.webp",
+        "width": 588,
+        "height": 110
+      }
+    ]
   }
 }

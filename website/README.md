@@ -24,16 +24,16 @@ The API address is an origin without `/v1` or a trailing slash. Forms POST only 
 For the owner's live test, run `npm run build:staging --prefix website` (or
 `node website/build.mjs --staging`). Config supplies `https://crator-api.eleway.in`
 and `https://crator.eleway.in`; the remaining owner details and installer URL/hash
-stay highlighted, with the launch-preview banner. Staging writes `X-Robots-Tag:
-noindex, nofollow` for every response and `robots.txt` with `Disallow: /`.
-Production remains strict and emits neither staging indexing restriction.
-`SALES_OPEN` is false until the payment gateway works. Demo, installer and purchase
-controls retain their appearance as inert buttons titled “Coming soon”; normal page
-navigation remains available. Set it to true to restore the existing links.
+stay highlighted, with the launch-preview banner. Staging and production allow crawlers. Both emit `robots.txt` with `Allow: /` and a
+`Sitemap:` line, plus `sitemap.xml` with the twelve public pages (excluding the error document).
+Every page has a canonical, title and description; production configuration validation remains strict.
+`SALES_OPEN` is false until the payment gateway works. Demo and installer controls remain
+inert buttons titled “Coming soon”. “Talk to us to buy” always opens the email/WhatsApp panel.
+Normal page navigation remains available. Set `SALES_OPEN` true to restore the download/demo links.
 After building staging, run the short Edge check with
 `& 'C:\Users\Siddh\.conda\envs\omr\python.exe' -B website/check_owner_staging.py`.
 It starts and stops a local preview, blocks outside requests, and checks all 13 pages
-at 1366 and 390 pixels in both themes. Results and screenshots go to `.review/owner-staging/`.
+at 1366 and 390 pixels in both themes. Results and screenshots go to `.review/round4/`.
 
 Fill the real values, then:
 
@@ -59,7 +59,7 @@ self-hosted Geist. `IMAGE_AUDIT.md` records the source and checks of every one; 
 evidence for every marketing claim. Raw captures, frames and review screenshots stay in the git-ignored `.review/` and
 `.test-runtime/`. The build publishes only what the manifest, `videos.json` and `src/class.json` name.
 
-Product screens and the 32-student analysis come from the real app with synthetic data. The hero's 5,000 results are deterministic illustrations; its counter uses speed.json. Re-make it in this order, every app step
+Product screens and the 32-student analysis come from the real app with synthetic data. The hero shows a static sheet in a 16:9 film slot while `FILM_READY` is false. Re-make it in this order, every app step
 against the guide dev agent and Vite on test ports 18831 / 18832 (never 5757), headless:
 
 | Step | Script (Python) | Makes |
@@ -110,8 +110,7 @@ with the supplied Playwright Python, using fresh TEST Worker state and the match
 It captures all 13 pages at 390, 768 and 1440 pixels, light/dark; checks 360 pixels and JavaScript-disabled content;
 checks menu/FAQ keyboard behavior, lazy licence loading, contrast, images, focus and empty storage;
 and checks free-demo download instructions and exercises the real local offline activation endpoint, signature/tamper checks, all 21 public errors and CSP attacks.
-`review_artifacts.py` exercises Home in light and dark on a desktop and at 360, 390 and 430 px: the hero run (frames
-saved) and its final ranking, a chapter jump, every designer tab, Auto-detect and its clip, all eight Analysis dialogs
+`review_artifacts.py` exercises Home in light and dark on a desktop and at 360, 390 and 430 px: the film slot, the designer, Auto-detect and all eight Analysis dialogs
 with their three views, Esc and focus return, phone fit and reduced motion (69 checks, `checks.json`).
 `measure_lighthouse.py` runs the existing pinned 12.8.2 setup on Home, Features and How it works. Every browser is headless.
 The preview server compresses text, honours byte ranges and sends the `_headers` cache rule, as Pages does, so these
@@ -137,8 +136,7 @@ npx wrangler pages deploy website/dist
 
 Run `npm run build`, `npm test`, `node check-links.mjs`, then (with preview.py serving port 18788)
 `C:/Users/Siddh/.conda/envs/omr/python.exe website/check_owner_review.py` from the repository root.
-The Edge run covers every page at desktop/phone sizes and both saved themes, all video sources, the real-time
-5,000 counter, field selection, analysis cues, reduced motion and denied storage. Keep build-mutating Node tests
+The Edge run covers every page at desktop/phone sizes and both saved themes, the film fallback, field selection, analysis cues, purchase contacts and reduced motion. Keep build-mutating Node tests
 separate from the browser run; npm test is sequential because the production-config test replaces dist.
 
 Videos use limited-range YUV420 and BT.709 colour/primaries/transfer, with a decoder-error MP4 fallback.
@@ -150,7 +148,7 @@ The designer also refreshes its paper and code images. `prepare_assets.py` must 
 Claude supplied the completed 5,000-scan workflow and 13 October benchmark for round 2; this review
 does not run that wrapper, any recording or an all-core benchmark. Chapters and poster were checked against
 the kept frames. `speed.json` publishes the median of three whole-command 5,000-copy runs on the verified
-100-question sheet. The headline, hourly figure and example hero timing derive from that file.
+100-question sheet. The headline and hourly figure derive from that file.
 
 `recording_timeline.py` saves every new CDP timestamp in `timeline.json` (with an incremental
 `timestamps.jsonl` during capture). `--encode` rebuilds ffmpeg input from the saved timeline, validates
@@ -161,3 +159,31 @@ to 300 ms are allowed, with p95 ≤40 ms and capture ≥29.5 fps. Adjacent long 
 Round-2 `check_owner_review.py` additionally checks the keyboard-accessible PC dialog from both links,
 actual competition ranks/scores, both tile images, posters with delayed media in both motion modes,
 and manual play/pause under reduced motion. Final screenshots and results are under `.review/round2/owner/`.
+
+## Round 4: film handoff and visual review
+
+`FILM_READY` defaults to false: the hero uses the unchanged static synthetic sheet with no animation.
+Supply `assets/video/crator-film.mp4` and `assets/video/crator-film-poster.webp`, then set `FILM_READY` true.
+The build validates both files before replacing a successful preview. The film is fingerprinted and
+uses `preload="none"`, no autoplay and unmuted playback only after the site's keyboard-accessible play button.
+It has its own play/pause control and accessible playback status. Keep the film below the static-host file limit.
+
+The walkthrough section, chapters, shipped encodes/poster and example-run code/data/tests are retired.
+Recording scripts and the historical benchmark evidence remain in the repository.
+The five read tiles use real synthetic sheet crops; the name example explicitly needs optional Google AI.
+Detection uses the exact `autodetect.json` image coordinates, a visible 3.6-second illustrative sweep,
+eight persistent field outlines and labels, and keyboard-accessible field selection. The published 0.4-second
+app detection measurement describes the real computation, independently of the illustrative scan animation.
+
+After `npm run build:staging`, `npm test` and `node check-links.mjs`, run:
+
+```powershell
+& 'C:/Users/Siddh/.conda/envs/omr/python.exe' -B website/check_round4.py
+```
+
+Run from the repository root. The checker starts/stops an isolated local preview, blocks all outside
+requests, and uses headless Edge at 1366 and 390 pixels in both saved themes. It checks all 13 documents,
+all field highlights, eight students' three analysis tabs, contact links, reduced motion and search metadata.
+The ready-film control uses a six-second local audio/video fixture in the browser only; it does not ship
+and does not switch `FILM_READY` on. Screenshots and results stay under `.review/round4/`.
+Do not rebuild dist concurrently with this browser run.

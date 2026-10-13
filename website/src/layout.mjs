@@ -41,8 +41,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  ${!production ? `<div class="draft">Launch preview: owner details and legal review pending.
-    ${unfilled.includes('API_BASE') ? ` Service address: ${ph('API_BASE')}` : ''}</div>` : ''}
+  ${!production ? `<div class="draft">Launch preview: business details and legal review pending.</div>` : ''}
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="/" aria-label="CRATOR home">
@@ -62,6 +61,14 @@ export function pageLayout({route, title, body, forms, description, config, valu
     </div>
   </header>
   <main id="main" tabindex="-1">${body}</main>
+  ${body.includes('data-buy-open') ? `<dialog class="buy-dialog" id="buy-contact" aria-labelledby="buy-title">
+    <header class="dialog-head"><h2 id="buy-title">Talk to us to buy</h2>
+      <button class="icon-button" type="button" data-buy-close aria-label="Close contact details">${icon('X')}</button></header>
+    <div class="buy-links">
+      <a href="mailto:shop.eleway@gmail.com"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3Z M3 5l9 7 9-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span><small>Email</small>shop.eleway@gmail.com</span></a>
+      <a href="https://wa.me/917838944917"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5a11.8 11.8 0 0 0-18.6 14L.3 23.7l6.4-1.7a11.8 11.8 0 0 0 17.1-10.5c0-3.1-1.2-6-3.3-8ZM12 21.4a9.7 9.7 0 0 1-4.9-1.3l-.4-.2-3.8 1 1-3.7-.3-.4a9.8 9.8 0 1 1 8.4 4.6Zm5.4-7.3c-.3-.2-1.7-.8-2-.9-.2-.1-.4-.2-.6.1l-.9 1.1c-.2.2-.3.2-.6.1-1.7-.8-2.8-1.5-3.9-3.4-.3-.5.3-.5.8-1.6.1-.2 0-.4 0-.6l-.9-2.1c-.2-.5-.5-.4-.6-.4h-.6c-.2 0-.5.1-.7.3-.3.3-.9.9-.9 2.2s.9 2.6 1.1 2.8c.1.2 1.9 2.9 4.6 4.1 1.7.7 2.4.8 3.2.7.5-.1 1.7-.7 1.9-1.4.3-.7.3-1.3.2-1.4-.1-.1-.3-.2-.6-.4Z"/></svg><span><small>WhatsApp</small>+91 78389 44917</span></a>
+    </div>
+  </dialog>` : ''}
   <footer class="footer">
     <div class="wrap">
       <div class="footer-grid">

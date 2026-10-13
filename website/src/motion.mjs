@@ -1,10 +1,7 @@
-import {heroRows, heroCountAt} from './hero-data.mjs';
 // CRATOR website motion. Every animation explains the product or confirms an action; content never waits for it.
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';
 const indian = (number, decimals = 0) => Number(number).toLocaleString('en-IN',
   {minimumFractionDigits: decimals, maximumFractionDigits: decimals});
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 document.documentElement.classList.add('js');
 
@@ -72,7 +69,7 @@ if (indexLinks.length) {
 }
 
 // Some decoders reject a source after selection. Retry the matching MP4 once.
-for (const video of document.querySelectorAll('video')) {
+for (const video of document.querySelectorAll('video[data-clip]')) {
   video.addEventListener('error', () => {
     const sources = [...video.querySelectorAll('source')];
     const mp4 = sources.find(source => source.type === 'video/mp4' && (!source.media || matchMedia(source.media).matches));
@@ -160,217 +157,38 @@ function countUp(element, target, decimals = 0, duration = 1100) {
   requestAnimationFrame(run);
 }
 
-// ---------- Hero: one sheet read slowly, then 5,000 illustrated at the measured rate ----------
-const stage = document.querySelector('[data-hero]');
-if (stage) hero(stage);
-
-function hero(stage) {
-  const height = Number(stage.dataset.height);
-  const total = Number(stage.dataset.class);
-  const max = Number(stage.dataset.max);
-  const visible = Number(stage.dataset.visible);
-  const rate = Number(stage.dataset.rate) / 60;
-  const sheet = stage.querySelector('[data-sheet]');
-  const beam = stage.querySelector('[data-beam]');
-  const marks = [...stage.querySelectorAll('.overlay .ring, .overlay .box-hit')];
-  const chips = [...stage.querySelectorAll('.read-chip')];
-  const checkChip = stage.querySelector('[data-check]');
-  const count = stage.querySelector('[data-count]');
-  const bar = stage.querySelector('[data-progress]');
-  const caption = stage.querySelector('[data-caption]');
-  const status = stage.querySelector('[data-pane-status]');
-  const list = stage.querySelector('[data-results]');
-  const allRows = heroRows({roll: stage.dataset.firstRoll, total: Number(stage.dataset.firstTotal),
-    grade: stage.dataset.firstGrade, max});
-  const student = allRows[0];
-  const ROW = 40;
-  let token = 0;
-  let running = false;
-
-  for (const chip of chips) {
-    chip.style.left = chip.dataset.left;
-    chip.style.top = chip.dataset.top;
-  }
-  if (reduced.matches) {
-    stage.classList.add('static');
-    caption.textContent = 'Example run: 5,000 sheets at the measured speed';
-    for (const element of [...marks, ...chips]) element.style.opacity = '1';
-    checkChip.classList.add('done');
-    return;
-  }
-  const pane = stage.querySelector('.sheet-pane');
-
-  // The live list: one row per student read, placed by rank; ties share a rank, as in CRATOR.
-  const rows = new Map();
-  const rowFor = item => {
-    if (rows.has(item.roll)) return rows.get(item.roll);
-    const li = document.createElement('li');
-    li.dataset.roll = item.roll;
-    li.dataset.total = String(item.total);
-    if (item.roll === student.roll) li.className = 'current';
-    li.innerHTML = `<span class="rank mono"></span><span class="mono">${item.roll}</span>
-      <span class="score mono">${item.total}/${max}</span><span class="grade">${item.grade}</span>`;
-    li.style.opacity = '0';
-    li.style.transform = `translate(18px, ${visible * ROW}px)`;
-    list.append(li);
-    rows.set(item.roll, li);
-    return li;
+// The film starts with sound only after a visitor presses its own control.
+const film = document.querySelector('[data-film]');
+if (film) {
+  const video = film.querySelector('video');
+  const button = film.querySelector('[data-film-toggle]');
+  const status = film.querySelector('[role="status"]');
+  const label = () => {
+    film.classList.toggle('playing', !video.paused);
+    film.classList.toggle('started', video.currentTime > 0 || !video.paused);
+    button.setAttribute('aria-label', video.paused ? 'Play CRATOR film with sound' : 'Pause CRATOR film');
+    status.textContent = video.paused ? (video.ended ? 'Film finished. Press play to watch again.' : '100 seconds · sound on when you press play') : 'Playing with sound';
   };
-  const render = read => {
-    const ranked = read.slice().sort((a, b) => b.total - a.total || a.seq - b.seq);
-    ranked.forEach((item, index) => {
-      item.rank = index && item.total === ranked[index - 1].total ? ranked[index - 1].rank : index + 1;
-    });
-    const top = new Set(ranked.slice(0, visible).map(item => item.roll));
-    for (const [roll, li] of rows) {
-      if (top.has(roll)) continue;
-      li.remove();
-      rows.delete(roll);
-    }
-    for (const item of ranked) {
-      const slot = ranked.indexOf(item);
-      if (!top.has(item.roll)) {
-        if (rows.has(item.roll)) {
-          const li = rows.get(item.roll);
-          li.style.opacity = '0';
-          li.style.transform = `translateY(${visible * ROW}px)`;
-        }
-        continue;
-      }
-      const li = rowFor(item);
-      li.querySelector('.rank').textContent = String(item.rank);
-      li.getBoundingClientRect();
-      li.style.opacity = '1';
-      li.style.transform = `translateY(${slot * ROW}px)`;
-    }
-  };
-  const progress = done => {
-    count.textContent = indian(done);
-    stage.dataset.read = String(done);
-    bar.style.transform = `scaleX(${done / total})`;
-  };
-  const say = text => {
-    caption.textContent = text;
-    caption.animate([{opacity: 0.25}, {opacity: 1}], {duration: 260, fill: 'forwards'});
-  };
-  const show = (element, delay, scale = true) => element.animate(
-    scale ? [{opacity: 0, transform: 'scale(0.7)'}, {opacity: 1, transform: 'scale(1)'}]
-      : [{opacity: 0, transform: 'translateY(6px)'}, {opacity: 1, transform: 'none'}],
-    {duration: 320, delay, easing: EASE, fill: 'forwards'},
-  );
-  // The sheet window follows the light bar down the page, like a camera over the scanner bed.
-  const follow = duration => {
-    const style = getComputedStyle(pane);
-    const view = pane.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const tall = sheet.offsetHeight;
-    const furthest = tall - view;
-    if (furthest <= 0) return;
-    const lead = view * 0.62;
-    const from = Math.min(1, lead / tall);
-    const to = Math.min(1, (furthest + lead) / tall);
-    const shift = Math.min(furthest, to * tall - lead);
-    sheet.animate([
-      {transform: 'translateY(0px)', offset: 0},
-      {transform: 'translateY(0px)', offset: from},
-      {transform: `translateY(${-shift}px)`, offset: to},
-      {transform: `translateY(${-shift}px)`, offset: 1},
-    ], {duration, easing: 'linear', fill: 'forwards'});
-  };
-  const reset = () => {
-    for (const animation of stage.getAnimations({subtree: true})) animation.cancel();
-    for (const element of [...marks, ...chips]) element.style.opacity = '0';
-    checkChip.classList.remove('done');
-    status.classList.remove('on');
-    sheet.classList.remove('dim');
-    list.replaceChildren();
-    rows.clear();
-    progress(0);
-  };
+  for (const event of ['play', 'pause', 'ended']) video.addEventListener(event, label);
+  button.addEventListener('click', async () => {
+    if (!video.paused) { video.pause(); return; }
+    video.muted = false;
+    try { await video.play(); }
+    catch { status.textContent = 'The film could not play. Press play to try again.'; }
+  });
+  video.addEventListener('error', () => { status.textContent = 'The film could not load. Press play to try again.'; });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) video.pause(); });
+}
 
-  async function play(mine) {
-    const alive = () => mine === token;
-    reset();
-    say('First, one sheet, slowed down so you can see it');
-    stage.dataset.phase = 'one';
-    sheet.animate([{opacity: 0, transform: 'translateY(14px)'}, {opacity: 1, transform: 'none'}],
-      {duration: 600, easing: EASE, fill: 'backwards'});
-    await sleep(650);
-    if (!alive()) return;
-
-    // The light bar moves at a steady speed, like a scanner; each mark lights up as the bar reaches it.
-    const sweep = 3200;
-    beam.animate([
-      {transform: 'translateY(0px)', opacity: 0},
-      {transform: `translateY(${height * 0.04}px)`, opacity: 1, offset: 0.04},
-      {transform: `translateY(${height * 0.96}px)`, opacity: 1, offset: 0.96},
-      {transform: `translateY(${height}px)`, opacity: 0},
-    ], {duration: sweep, easing: 'linear', fill: 'both'});
-    follow(sweep);
-    for (const mark of marks) show(mark, Number(mark.dataset.y) / height * sweep);
-    for (const chip of chips) show(chip, Number(chip.dataset.y) / height * sweep + 260, false);
-    await sleep(sweep + 300);
-    if (!alive()) return;
-    progress(1);
-    say('You check the flagged answer');
-    await sleep(1300);
-    if (!alive()) return;
-    checkChip.classList.add('done');
-    await sleep(500);
-    if (!alive()) return;
-    const read = [student];
-    render(read);
-    await sleep(1500);
-    if (!alive()) return;
-
-    // The counter advances at the measured rate, with elapsed time from the animation clock.
-    say('Example run: 5,000 sheets at the measured speed');
-    stage.dataset.phase = 'speed';
-    progress(0);
-    list.replaceChildren();
-    rows.clear();
-    for (const element of [...marks, ...chips]) element.animate([{opacity: 1}, {opacity: 0}], {duration: 300, fill: 'forwards'});
-    sheet.classList.add('dim');
-    status.classList.add('on');
-    let done = 0;
-    let top = [];
-    const started = performance.now();
-    stage.dataset.speedStarted = String(started);
-    await new Promise(resolve => {
-      const tick = now => {
-        if (!alive()) return resolve();
-        const next = heroCountAt(now - started, rate * 60, total);
-        if (next !== done) {
-          for (let i = done; i < next; i++) {
-            top.push(allRows[i]);
-            top.sort((a,b) => b.total - a.total || a.seq - b.seq);
-            top = top.slice(0, visible);
-          }
-          done = next;
-          progress(done);
-          render(top);
-        }
-        if (done === total) resolve();
-        else requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
-    if (!alive()) return;
-    stage.dataset.speedFinished = String(performance.now());
-    stage.dataset.phase = 'done';
-    status.classList.remove('on');
-    running = false;
-  }
-
-  list.classList.add('live');
-  reset();
-  whileVisible(stage, () => {
-    if (running || stage.dataset.phase === 'done') return;
-    running = true;
-    play(++token);
-  }, () => {
-    running = false;
-    token++;
-  }, 0.25);
+// Purchase enquiries work before the payment gateway opens.
+const buyDialog = document.querySelector('#buy-contact');
+if (buyDialog) {
+  for (const button of document.querySelectorAll('[data-buy-open]')) button.addEventListener('click', () => buyDialog.showModal());
+  buyDialog.querySelector('[data-buy-close]').addEventListener('click', () => buyDialog.close());
+  buyDialog.addEventListener('click', event => {
+    const box = buyDialog.getBoundingClientRect();
+    if (event.target === buyDialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) buyDialog.close();
+  });
 }
 
 // ---------- Videos: play while on screen, with a pause button ----------
@@ -424,37 +242,6 @@ function autoplay(video) {
   };
   button.addEventListener('click', () => { control.paused = !video.paused; });
   return control;
-}
-
-const player = document.querySelector('[data-player]');
-if (player) workflow(player);
-
-function workflow(root) {
-  const video = root.querySelector('video');
-  const chapters = [...root.querySelectorAll('[data-seek]')];
-  const control = autoplay(video);
-  video.loop = true;
-  for (const chapter of chapters) {
-    chapter.addEventListener('click', () => {
-      const go = () => {
-        video.currentTime = Number(chapter.dataset.seek) + 0.05;
-      };
-      // Before the video has loaded, the jump waits for its length to be known.
-      if (video.readyState >= 1) go();
-      else video.addEventListener('loadedmetadata', go, {once: true});
-      control.paused = false;
-    });
-  }
-  video.addEventListener('timeupdate', () => {
-    const now = video.currentTime;
-    for (const chapter of chapters) {
-      const from = Number(chapter.dataset.seek);
-      const until = Number(chapter.dataset.until);
-      const done = Math.min(1, Math.max(0, (now - from) / (until - from)));
-      chapter.classList.toggle('active', now >= from && now < until);
-      chapter.querySelector('.chapter-bar i').style.transform = `scaleX(${done})`;
-    }
-  });
 }
 
 // ---------- Designer: each part plays its own clip; the next part follows when one ends ----------
@@ -525,34 +312,62 @@ function detector(root) {
   const found = [...root.querySelectorAll('[data-found]')];
   const items = [...root.querySelectorAll('[data-found-item]')];
   const hint = root.querySelector('[data-detect-hint]');
+  const beam = root.querySelector('[data-detect-scan]');
+  const height = Number(root.querySelector('[data-detect-height]').dataset.detectHeight);
   root.classList.add('ready');
   const select = index => {
     found.forEach((field, i) => field.classList.toggle('on', i === index));
     items.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
     root.classList.toggle('selected', index >= 0);
   };
+  const reveal = index => {
+    found[index].classList.add('visible');
+    items[index].classList.add('found-item');
+    items[index].disabled = false;
+  };
   items.forEach((button, index) => button.addEventListener('click', () => select(index)));
+  found.forEach((field, index) => field.addEventListener('click', () => { if (!items[index].disabled) select(index); }));
   run.addEventListener('click', async () => {
     run.disabled = true;
     run.querySelector('span').textContent = 'Finding the fields…';
-    if (!reduced.matches) await sleep(700);
+    root.setAttribute('aria-busy', 'true');
     select(-1);
-    items.forEach(button => button.disabled = false);
+    if (reduced.matches) found.forEach((_, i) => reveal(i));
+    else {
+      root.classList.add('scanning');
+      const started = performance.now();
+      await new Promise(resolve => {
+        const sweep = now => {
+          const progress = Math.min(1, (now - started) / 3600);
+          beam.setAttribute('transform', `translate(0 ${progress * height})`);
+          root.dataset.scanPosition = String(progress);
+          found.forEach((field, index) => { if (Number(field.dataset.foundY) / height <= progress) reveal(index); });
+          if (progress < 1) requestAnimationFrame(sweep);
+          else resolve();
+        };
+        requestAnimationFrame(sweep);
+      });
+      root.classList.remove('scanning');
+    }
     root.classList.add('done');
+    root.setAttribute('aria-busy', 'false');
     run.hidden = true;
     reset.hidden = false;
     hint.hidden = false;
     run.disabled = false;
     run.querySelector('span').textContent = 'Find the fields';
+    // Keep keyboard users at the result, with the field list next in tab order.
+    if (document.activeElement === run || document.activeElement === document.body) reset.focus({preventScroll: true});
   });
   reset.addEventListener('click', () => {
     select(-1);
     root.classList.remove('done');
-    items.forEach(button => button.disabled = true);
+    found.forEach(field => field.classList.remove('visible'));
+    items.forEach(button => { button.disabled = true; button.classList.remove('found-item'); });
     hint.hidden = true;
     reset.hidden = true;
     run.hidden = false;
-    run.focus();
+    run.focus({preventScroll: true});
   });
 }
 
@@ -614,6 +429,7 @@ function analysis(dialog) {
     card.querySelector('[data-close]').addEventListener('click', close);
     const hint = section.querySelector('[data-analysis-hint]');
     if (hint) hint.hidden = true;
+    section.querySelector('.analysis-invite')?.classList.remove('analysis-invite');
     dialog.showModal();
     animate();
   });

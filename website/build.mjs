@@ -18,6 +18,11 @@ if (production && staging) throw new Error('Choose either --production or --stag
 const configFlag = args.indexOf('--config');
 const configPath = configFlag < 0 ? path.join(root, 'config.json') : path.resolve(args[configFlag + 1]);
 const config = JSON.parse(await readFile(configPath, 'utf8'));
+if (typeof config.FILM_READY !== 'boolean') throw new Error('FILM_READY must be a boolean.');
+if (config.FILM_READY) {
+  // Validate before replacing an existing successful build.
+  for (const name of ['crator-film.mp4', 'crator-film-poster.webp']) await readFile(path.join(root, 'assets/video', name));
+}
 if (typeof config.SALES_OPEN !== 'boolean') throw new Error('SALES_OPEN must be a boolean.');
 if (staging && (config.API_BASE !== 'https://crator-api.eleway.in'
     || config.placeholders.WEBSITE_DOMAIN !== 'https://crator.eleway.in'))
@@ -81,6 +86,7 @@ const requiredAssets = new Set([
   ...Object.values(manifest).flatMap(record => record.variants.map(variant => variant.file)),
   ...Object.keys(videos).flatMap(name => [`video/${name}.mp4`, `video/${name}.webm`,
     ...(name.endsWith('-m') ? [] : [`video/${name}-poster.webp`])]),
+  ...(config.FILM_READY ? ['video/crator-film.mp4', 'video/crator-film-poster.webp'] : []),
   ...classData.rows.flatMap(row => row.checked ? [row.checked.file, row.report.file] : []),
 ]);
 for (const name of requiredAssets) {
@@ -92,15 +98,13 @@ const css = (await readFile(path.join(root, 'src/site.css'), 'utf8'))
 await asset('site.css', Buffer.from(css));
 await asset('no-script.css', await readFile(path.join(root, 'src/no-script.css')));
 await asset('theme.js', await readFile(path.join(root, 'src/theme.js')));
-await asset('hero-data.mjs', await readFile(path.join(root, 'src/hero-data.mjs')));
-await asset('motion.mjs', Buffer.from((await readFile(path.join(root, 'src/motion.mjs'), 'utf8'))
-  .replace('./hero-data.mjs', assets['hero-data.mjs'])));
+await asset('motion.mjs', await readFile(path.join(root, 'src/motion.mjs')));
 await asset('forms.mjs', await readFile(path.join(root, 'src/forms.mjs')));
 function shot(name, alt, eager = false, kind = 'card') {
   const variants = manifest[name].variants;
   const largest = variants.at(-1);
   const sizes = {
-    hero: '(max-width: 980px) calc(100vw - 32px), 700px',
+    film: '(max-width: 860px) 358px, 800px',
     wide: '(max-width: 860px) calc(100vw - 32px), 1180px',
     half: '(max-width: 860px) calc(100vw - 32px), 580px',
     tile: '(max-width: 860px) calc(100vw - 80px), 560px',
@@ -119,8 +123,22 @@ const routes = [
   ['about','About'], ['pricing','Pricing'], ['404','Page not found']
 ];
 const href = route => route ? `/${route}/` : '/';
+const descriptions = {
+  features: 'Read bubbles, barcodes, QR codes and handwritten numbers on your PC. Design sheets, check flagged answers and export marks and student reports with CRATOR.',
+  'how-it-works': 'Choose or design an answer sheet, scan it, check any flags and grade your exam. See how CRATOR takes paper sheets to results on your PC.',
+  download: 'CRATOR for Windows: free demo details, installation steps, system requirements and update information. The installer is being prepared.',
+  activate: 'Activate your paid CRATOR licence on an offline PC using the request code and signed licence file.',
+  privacy: 'How CRATOR handles your information, local answer sheets, optional Google AI, licensing and website privacy.',
+  terms: 'CRATOR licence terms, activation, free demo, updates, licence moves and purchase conditions.',
+  refund: 'CRATOR refund policy: request a refund within 48 hours of purchase, with the PC online to remove the licence.',
+  contact: 'Contact CRATOR for product questions, licence help, support and purchase enquiries.',
+  about: 'CRATOR is made for schools and coaching institutes: read and grade answer sheets on your own computer.',
+  pricing: 'Buy CRATOR with a one-time payment: one PC licence for life, every feature and one year of updates. Contact us by email or WhatsApp.',
+  'open-source': 'Read the licences and notices for the open-source components and self-hosted fonts distributed with CRATOR.',
+  '404': 'This CRATOR page could not be found. Visit Home or contact us for help.',
+};
 function layout(route, title, body, script = false,
-  description = 'Check thousands of OMR sheets in minutes on your own PC. Print on plain paper, scan, and CRATOR ' +
+  description = descriptions[route] ?? 'Check thousands of OMR sheets in minutes on your own PC. Print on plain paper, scan, and CRATOR ' +
     'reads bubbles, barcodes and handwritten numbers.') {
   if (route) body = `<div class="wrap${route === 'open-source' ? ' open-source-notices' : ''}">${body}</div>`;
   return gateSales(pageLayout({route, title, body, forms: script, description, config, values,
@@ -130,10 +148,10 @@ function layout(route, title, body, script = false,
 const head = (_label, title, lead = '') => `<div class="page-head">
 <h1>${title}</h1>${lead ? `<p class="lead">${lead}</p>` : ''}</div>`;
 const bodies = {};
-// The published, measured figures (SPEED.md): the hero counter and the speed band both use these.
+// The published, measured figures (SPEED.md) supply the headline and speed band.
 const measured = JSON.parse(await readFile(path.join(root, 'speed.json'), 'utf8'));
 const rates = {minute: measured.published, hour: measured.published * 60};
-bodies[''] = homePage({shot, assets, rates, measured, prices: values});
+bodies[''] = homePage({shot, assets, rates, measured, prices: values, filmReady: config.FILM_READY});
 bodies.features = featuresPage({shot});
 bodies['how-it-works'] = howPage({shot});
 const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${ph('DOWNLOAD_URL')}</p>${!config.SALES_OPEN
@@ -215,7 +233,7 @@ bodies.pricing = `${head('', 'One price. Yours for life.')}
 <ul class="checklist"><li>One licence for one PC, for life</li><li>Every feature</li>
 <li>Works offline after a one-time activation</li><li>1 year of updates included, renew later if you want</li>
 <li>Move it to a new PC twice a year</li><li>48-hour refund</li><li>No subscription, ever</li></ul>
-<div class="actions"><a data-sales-cta class="button" href="/contact/">Talk to us to buy</a><a data-sales-cta class="button secondary" href="/download/#free-demo">Try the free demo first</a></div>
+<div class="actions"><button class="button" type="button" data-buy-open aria-haspopup="dialog" aria-controls="buy-contact">Talk to us to buy</button><a data-sales-cta class="button secondary" href="/download/#free-demo">Try the free demo first</a></div>
 <p class="fine">Google AI is optional and billed by Google to your own key.</p></div>
 <div class="prose"><p>After the first year, keep using your version forever. Renew updates if you want new versions.</p>
 <p>To move, release the licence on your old PC while it is online. Then activate your new PC. If the old PC has died, contact us.</p>
@@ -352,10 +370,12 @@ await writeFile(path.join(dist, '_headers'), `/*
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   X-Frame-Options: DENY
-${staging ? '  X-Robots-Tag: noindex, nofollow\n' : ''}/assets/*
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 `);
-if (staging) await writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
+const canonicalOrigin = values.WEBSITE_DOMAIN.replace(/\/$/, '');
+await writeFile(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${canonicalOrigin}/sitemap.xml\n`);
+await writeFile(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.filter(([route]) => route !== '404').map(([route]) => `  <url><loc>${escape(canonicalOrigin + href(route))}</loc></url>`).join('\n')}\n</urlset>\n`);
 await writeFile(path.join(dist, '_redirects'), '/demo/ /download/ 301\n/demo /download/ 301\n/request-demo /download/ 301\n');
 const weights = [];
 for (const [route] of routes) {
@@ -372,7 +392,7 @@ for (const [route] of routes) {
     responsive.set(variants.at(-1), variants[0]);
   }
   const resources = new Set([assets['site.css'], assets['no-script.css'], assets['motion.mjs'], assets['theme.js'],
-    assets['hero-data.mjs'], assets['geist-latin.woff2'],
+    assets['geist-latin.woff2'],
     assets['logo.webp'], assets['favicon.ico']]);
   for (const match of html.matchAll(/(?:src|data-timeline|data-poster)="(\/assets\/[^" ]+)"/g)) {
     if (!media.has(match[1])) resources.add(match[1]);
@@ -393,7 +413,8 @@ for (const [route] of routes) {
     if (/\.(css|mjs)$/.test(uri)) codeGzip += gzipSync(bytes).length;
   }
   const heroAssets = (await readFile(path.join(dist, assets['geist-latin.woff2'].slice(1)))).length
-    + (await readFile(path.join(dist, assets['logo.webp'].slice(1)))).length;
+    + (await readFile(path.join(dist, assets['logo.webp'].slice(1)))).length
+    + (route === '' ? (await readFile(path.join(dist, assets[manifest['hero-sheet'].variants[1].file].slice(1)))).length : 0);
   weights.push({page: route || 'home', htmlBytes: Buffer.byteLength(html), htmlCssJsGzipBytes: codeGzip,
     heroImagesAndFontsBytes: heroAssets, maxFullScrollBytes: max, mobileFullScrollBytes: mobile,
     maxInitialBytes: max, mobileInitialBytes: mobile, videoBytes: await sizeOf(media),
@@ -404,5 +425,5 @@ for (const [route] of routes) {
 }
 await writeFile(path.join(dist, 'page-weights.json'), JSON.stringify(weights,null,2)+'\n');
 await checkLinks(dist);
-const buildStatus = production ? 'Production configuration validated.' : `${staging ? 'Staging (noindex)' : 'Preview'}: ${unfilled.length} unfilled settings highlighted.`;
+const buildStatus = production ? 'Production configuration validated.' : `${staging ? 'Staging (indexable)' : 'Preview'}: ${unfilled.length} unfilled settings highlighted.`;
 console.log(`Built ${routes.length} pages. ${buildStatus}`);

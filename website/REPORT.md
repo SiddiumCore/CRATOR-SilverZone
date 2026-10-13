@@ -147,3 +147,56 @@ and TEST-key policy require short standard TEMP data, as in phase 7c; browsers a
 profiles. All are TEST/synthetic data, with no real student data, Google request or owner's running app used.
 The 14 stock preview placeholders and existing publication gates remain. Nothing needs a new owner decision
 for these fixes. No commit, deployment, foreground browser, dialog or console window was opened.
+
+## Website round 4 — 13 October 2026
+
+Completed the owner's nine requests on branch `site`, without committing or deploying.
+Changes are confined to `website/`; app/legal copies and `web/dist` are unchanged.
+The recording scripts are preserved. No Cloudflare, production, Google AI, mail or WhatsApp request was made.
+Browsers used headless Microsoft Edge, Python used the conda `omr` environment, and encodes used two threads.
+
+The example-run component, its deterministic results data and its tests are removed. The hero now has the
+owner's plain lead and a static sheet inside a 16:9 film frame. `FILM_READY` remains false. The ready branch
+expects `assets/video/crator-film.mp4` and `assets/video/crator-film-poster.webp`, uses `preload="none"`,
+starts with sound only on the site's play button, and supplies keyboard-accessible play/pause and status.
+The ready branch was exercised with a short local audio/video fixture; no substitute film ships.
+
+Five read tiles show existing synthetic bubble, barcode, boxed-number, designer QR and demo-name crops.
+Names and words explicitly use optional Google AI. Find the fields now sweeps visibly, progressively reveals
+eight labelled outlines at the actual app-detected coordinates, and supports selecting each field from its
+button or the sheet. The analysis pill and first-button ring disappear on first use; the three dialog tabs
+have a wider, brighter slow glow, with visible static rings under reduced motion.
+
+Home section/index/footer spacing is tighter. The walkthrough section, index link, chapters, five shipped
+video/poster files and manifest records are removed. Staging allows crawling, has a twelve-URL canonical
+sitemap (all public pages, excluding the error document), page titles/descriptions and the short preview
+banner. Search-engine submission and hosting changes were not performed. The buy button opens the supplied
+email and WhatsApp links even while `SALES_OPEN` is false; demo and download controls remain inert.
+
+Validation:
+
+- Staging build: 13 documents; `npm test`: **30/30 passed**.
+- `node check-links.mjs`: **798 references across 13 pages, zero broken**.
+- Headless Edge at **1366×900 and 390×844**, both dark and light: **52 page layouts**, **32 field highlights**,
+  **96 student-analysis views**, **4 sweep runs**, **4 purchase panels**, **4 reduced-motion layouts** and
+  **4 manual film-fixture playback checks** passed.
+- **180 inert clicks and 180 keyboard activations** stayed inert. **710 browser responses** had no indexing
+  restriction. Robots, sitemap, all canonicals/titles/descriptions and contact-link destinations checked.
+- **Zero JavaScript errors, console errors, horizontal page overflow or outside requests**.
+- A final four-layout capture checked the corrected footer gap and refreshed every Home section screenshot.
+
+I opened and inspected the screenshots of every changed section in all four combinations, including the
+five crops, sweep, all field highlights, report cue, all three dialog views, static reduced-motion tabs and
+contact panel, plus every Home section boundary and the footer. This caught and corrected overflowing
+bubble/QR images, small phone field labels and excess space before the footer.
+Evidence: `.review/round4/results.json`, **100 browser screenshots** and **18 inspection comparison sheets**.
+Filename families: `hero-*`, `reads-*`, `detect-sweep-*`, `detect-found-*`, `detect-field-0-*` through
+`detect-field-7-*`, `analysis-cue-*`, `analysis-answers-*`, `analysis-sheet-*`, `analysis-report-*`,
+`buy-panel-*`, `section-*`, `home-full-*`, `reduced-tabs-*` and `film-ready-poster-fixture-*`.
+Each family includes `1366-dark`, `1366-light`, `390-dark` and `390-light`. `inspect-boundaries-*` includes
+every boundary from the film/index through the closing section/footer.
+
+The reproducible current browser pass is `check_round4.py`; `check_owner_staging.py` forwards to it.
+The older detailed designer/accessibility checks remain in `check_owner_review.py` and `review_artifacts.py`,
+with the retired example-run/walkthrough tests removed. Final diff whitespace checks passed using the
+repository's existing CRLF asset-manifest convention. Nothing is staged or committed.

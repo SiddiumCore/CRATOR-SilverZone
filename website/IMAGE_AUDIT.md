@@ -92,3 +92,14 @@ against the isolated app so its rectangles follow the new geometry. The hero stu
 roll 24115307, set B, barcode 40817236, Q23 flagged. The single handwriting crop is shared by every
 viewport and contains all eight digits; phone/desktop tile screenshots verify it. The social preview
 uses the new measured headline and finished ranks. Evidence: `.review/round2/`.
+
+## Round 4 assets
+
+`read-qr.webp` is cropped at (1160,330,1510,620) from the existing native designer's
+`codes-1600.webp`. `read-handwriting.webp` is cropped at (412,212,1000,322) from the existing
+synthetic `CT_001.jpg` demo scan, showing “Student 001”; no real student information.
+The crop rectangles and source descriptions are recorded in `assets/manifest.json`.
+The filled-bubble, barcode and boxed-digit tiles reuse the existing `read-marks`, `read-barcode`, `read-roll` images.
+These five tiles show inputs, without claiming a Google recognition result from the local handwriting scan.
+The walkthrough's five shipped assets and its video-manifest records are removed. Recording scripts are kept.
+The supplied CRATOR film and poster are pending; no substitute film ships while `FILM_READY` is false.

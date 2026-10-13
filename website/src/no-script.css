@@ -1,5 +1,7 @@
-/* Without scripting: show the hero's finished reading and keep the mobile navigation open. */
-.overlay .ring, .overlay .box-hit { opacity: 1; }
+/* Without scripting: keep the mobile navigation open and contact links available. */
+.film-control, .film-status { display: none; }
+.buy-dialog:not([open]) { display: block; position: static; margin: 24px auto; }
+.buy-dialog [data-buy-close] { display: none; }
 .reveal { opacity: 1; transform: none; }
 
 @media (max-width: 860px) {

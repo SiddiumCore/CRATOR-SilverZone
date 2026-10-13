@@ -185,3 +185,18 @@ hand, OMR machines and online services were removed at the owner's request; the 
 | W21 | Demo outputs carry a small CRATOR DEMO mark; saving templates to share needs a licence. | Existing output/template restrictions, detailed exclusions in Terms §5. | Demo needs internet at start and every batch. |
 
 13 October publication gates: owner supplies the exact registered business and parent names, contact details and installer link/hash; lawyer reviews all legal texts; Claude verifies the merged lifetime licence/release/refund implementation. This work does not certify or change the parallel app/server work.
+
+## Round 4 current presentation
+
+W03 now uses the owner's plain lead: “Scan your answer sheets. CRATOR checks them on your own computer
+and shows you anything that needs a second look.” The old example-run illustration and W15 walkthrough
+are removed from the site; their recording scripts and historical speed evidence remain.
+W18's purchase control now opens owner-supplied email `shop.eleway@gmail.com` and WhatsApp
+`+91 78389 44917` while SALES_OPEN is false; demo and download controls remain inert.
+Reading tiles describe bubbles, barcodes, QR details and boxed numbers processed on the PC. Names and
+words explicitly require Google's AI to be enabled. Code-reading evidence: `src/generic/runner.py`,
+`src/generic/zones.py` and barcode/QR tests; number evidence: local digit models and boxed-reader
+tests; optional text evidence: `src/generic/handwriting.py` and Google request-plan handling. No external
+AI request was made for this review. The synthetic name crop is an input example, not an accuracy claim.
+The detection demo's 3.6-second visible sweep is illustrative; the retained 0.4-second measurement comes
+from the actual redesigned-sheet Auto-detect result in `src/autodetect.json`.

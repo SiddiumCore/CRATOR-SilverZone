@@ -1,7 +1,7 @@
 """Owner-review evidence, offline, headless Microsoft Edge, against the CSP preview.
 
 python website/check_owner_review.py [--site http://127.0.0.1:18788] [--out website/.review/owner]
-No external request is allowed. The 5,000-sheet counter is observed in real time; no processing job runs.
+No external request is allowed. The retired example-run and walkthrough tests are removed; designer and accessibility checks remain.
 """
 import argparse
 import json
@@ -31,7 +31,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=True)
     site = args.site.rstrip('/')
     origin = urlsplit(site).netloc
-    results = {'browser': 'headless msedge', 'pages': [], 'videos': [], 'hero': [], 'contrast': [], 'interactions': [], 'posters': [], 'speedPanels': [], 'tiles': [], 'errors': []}
+    results = {'browser': 'headless msedge', 'pages': [], 'videos': [], 'contrast': [], 'interactions': [], 'posters': [], 'speedPanels': [], 'tiles': [], 'errors': []}
     def local_only(route):
         if urlsplit(route.request.url).netloc == origin: route.continue_()
         else: route.abort()
@@ -50,7 +50,7 @@ def main():
                 page.reload(wait_until='networkidle')
                 expect(page.locator('html')).to_have_attribute('data-theme',theme)
                 expect(page.locator('[data-theme-toggle]')).to_have_attribute('aria-pressed', str(theme=='light').lower())
-                # Both previews exist before scrolling or making a media request.
+                # The designer preview exists before scrolling or making a media request.
                 assert page.locator('video').evaluate_all('(els)=>els.every(v=>v.poster && !v.controls && v.paused)')
                 assert page.locator('[data-clip-poster]').evaluate_all('(els)=>els.every(e=>!e.hidden && e.complete && e.naturalWidth>0)')
                 for route in PAGES:
@@ -109,9 +109,9 @@ def main():
                     expect(dialog).to_be_visible()
                     details = dialog.inner_text()
                     for phrase in ['20 cores / 28 threads', '64 GB', 'Windows 11 Pro', '26200',
-                                   '100 questions', 'no barcode or handwriting boxes', '5,000 copies per run, 3 runs',
-                                   '27 (Maximum)', '12 processes × 2 threads', 'Start-up and Excel export included',
-                                   '13 October 2026', 'Sheets with barcodes or handwriting boxes take a little longer.']:
+                                   '100 questions, with a barcode, roll number and set', '5,000 synthetic sheets',
+                                   '27 (Maximum)', '12 processes × 2 threads', 'Reading time CRATOR showed',
+                                   '13 October 2026']:
                         assert phrase in details, phrase
                     assert dialog.evaluate('(d)=>d.scrollWidth<=d.clientWidth')
                     expect(dialog.locator('[data-speed-close]')).to_be_focused()
@@ -127,7 +127,7 @@ def main():
                 for index, tile in enumerate(page.locator('.read-tile').all()):
                     tile.scroll_into_view_if_needed()
                     img = tile.locator('img')
-                    expected_file = 'read-barcode' if index==0 else 'read-roll'
+                    expected_file = ['read-marks', 'read-barcode', 'read-qr', 'read-roll', 'read-handwriting'][index]
                     assert expected_file in img.evaluate('(e)=>e.currentSrc')
                     assert img.evaluate('(e)=>e.complete && e.naturalWidth>0')
                     page.wait_for_timeout(500)
@@ -182,7 +182,6 @@ def main():
                 video = page.locator('[data-designer] video')
                 sources = page.locator('[data-clip-name]').evaluate_all("""(tabs)=>tabs.flatMap(t=>innerWidth<=760?
                   [t.dataset.phoneMp4,t.dataset.phoneWebm]:[t.dataset.mp4,t.dataset.webm])""")
-                sources += page.locator('[data-player] source').evaluate_all('(s)=>s.filter(x=>!x.media || matchMedia(x.media).matches).map(x=>x.src)')
                 video.scroll_into_view_if_needed()
                 page.wait_for_timeout(700)
                 for source in sources:
@@ -199,38 +198,9 @@ def main():
                     ctx.close()
                     print(f'PASS media {width} {theme}',flush=True)
                     continue
-                # Observe a fresh hero run without a fake clock.
-                page.reload(wait_until='networkidle')
-                stage=page.locator('[data-hero]')
-                stage.scroll_into_view_if_needed()
-                page.wait_for_function('()=>document.querySelector("[data-hero]").dataset.phase==="speed"',timeout=20000)
-                before=stage.evaluate('(s)=>({n:Number(s.dataset.read),t:performance.now()})')
-                assert before['n'] >= 0, before
-                page.wait_for_timeout(2200)
-                after=stage.evaluate('(s)=>({n:Number(s.dataset.read),t:performance.now()})')
-                rate=json.loads((ROOT/'website/speed.json').read_text())['published']
-                expected=(after['t']-before['t'])/1000*rate/60
-                assert abs((after['n']-before['n'])-expected)<6,(before,after,expected)
-                page.wait_for_function('()=>document.querySelector("[data-hero]").dataset.phase==="done"',timeout=45000)
-                elapsed=stage.evaluate('(s)=>(Number(s.dataset.speedFinished)-Number(s.dataset.speedStarted))/1000')
-                assert abs(elapsed-5000*60/rate)<.35,elapsed
-                expect(stage.locator('[data-count]')).to_have_text('5,000')
-                assert stage.locator('[data-results] li').count() == 6
-                ranks = stage.locator('.rank').all_text_contents()
-                scores = stage.locator('.score').all_text_contents()
-                assert ranks == ['1','1','3','3','3','6'], ranks
-                assert scores == ['40/40','40/40','39/40','39/40','39/40','38/40'], scores
-                assert stage.locator('.grade').all_text_contents() == ['A1']*6
-                stage.screenshot(path=str(args.out/f'hero-complete-{width}-{theme}.png'))
-                results['hero'].append(dict(width=width,theme=theme,sheets=5000,seconds=elapsed,expectedSeconds=5000*60/rate,ranks=ranks,scores=scores))
-                workflow=page.locator('[data-player] video')
-                workflow.scroll_into_view_if_needed()
-                page.wait_for_function('()=>!document.querySelector("[data-player] video").paused')
-                page.locator('h1').scroll_into_view_if_needed()
-                page.wait_for_function('()=>document.querySelector("[data-player] video").paused')
                 results['interactions'].append(dict(width=width,theme=theme,themePersistence=True,index=True,fields=True,hint=True,orbit=True,fallback=True,autoplayAndPause=True))
                 ctx.close()
-                print(f'PASS {width} {theme}: pages, videos, interactions, real-time hero',flush=True)
+                print(f'PASS {width} {theme}: pages, designer videos and interactions',flush=True)
                 (args.out/'results.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
         # Delayed media must keep the poster visible in both motion modes and palettes.
         for width,height in [(1366,900),(390,844)]:
@@ -242,7 +212,7 @@ def main():
                     page = ctx.new_page()
                     page.add_init_script(f"localStorage.setItem('crator-site-theme','{theme}')")
                     page.goto(site+'/',wait_until='networkidle')
-                    for selector in ['[data-designer]','[data-player]']:
+                    for selector in ['[data-designer]']:
                         root = page.locator(selector)
                         root.scroll_into_view_if_needed()
                         page.wait_for_timeout(750)
@@ -250,20 +220,19 @@ def main():
                         expect(poster).to_be_visible()
                         assert poster.evaluate('(e)=>e.complete && e.naturalWidth>0')
                         assert root.locator('video').evaluate('(v)=>!!v.poster && !v.controls')
-                        name = 'designer' if selector=='[data-designer]' else 'workflow'
+                        name = 'designer'
                         root.screenshot(path=str(args.out/f'poster-{name}-{width}-{theme}-{motion}.png'))
                         results['posters'].append(dict(width=width,theme=theme,motion=motion,player=name,delayedMedia=True))
                     ctx.close()
-        # Reduced motion keeps both videos stopped and their manual play/pause controls usable.
+        # Reduced motion keeps the designer video stopped and their manual play/pause controls usable.
         ctx=browser.new_context(viewport={'width':390,'height':844},reduced_motion='reduce')
         ctx.route('**/*',local_only)
         page=ctx.new_page()
         page.goto(site+'/',wait_until='networkidle')
-        page.locator('[data-player] video').scroll_into_view_if_needed()
+        page.locator('[data-designer] video').scroll_into_view_if_needed()
         page.wait_for_timeout(600)
         assert page.locator('video').evaluate_all('(els)=>els.every(v=>v.paused && !v.controls && !!v.poster)')
-        expect(page.locator('[data-player] [data-toggle]')).to_have_attribute('aria-label','Play the video')
-        for selector in ['[data-designer]','[data-player]']:
+        for selector in ['[data-designer]']:
             root = page.locator(selector)
             root.scroll_into_view_if_needed()
             expect(root.locator('[data-clip-poster]')).to_be_visible()

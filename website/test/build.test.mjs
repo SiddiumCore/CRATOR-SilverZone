@@ -42,7 +42,7 @@ test('production rejects unfilled placeholders before deleting a successful prev
   assert.match(result.stderr,/Production build blocked.*BUSINESS_NAME/);
   assert.equal(await readFile(new URL('../dist/index.html',import.meta.url),'utf8'),before);
 });
-test('published rate floors the recorded walkthrough rate and drives every site figure', async()=>{
+test('published rate floors the measured run and supplies the headline and speed band', async()=>{
   const speed = JSON.parse(await readFile(new URL('../speed.json',import.meta.url),'utf8'));
   for (const result of [speed]) {
     assert.equal(result.rounds.length,1);
@@ -61,8 +61,8 @@ test('published rate floors the recorded walkthrough rate and drives every site 
   const html = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
   for (const text of [speed.published.toLocaleString('en-IN'), (speed.published*60).toLocaleString('en-IN'),
     `Over ${(Math.floor(speed.published/1000)*1000).toLocaleString('en-IN')} OMR sheets a minute. On just one PC.`,
-    speed.sheetLine, speed.timingLine, '5,000 sheets (the walkthrough video)',
-    '27 (Maximum); 12 processes × 2 threads', '13 October 2026', `data-rate="${speed.published}"`]) assert.ok(html.includes(text),text);
+    speed.sheetLine, speed.timingLine, '5,000 synthetic sheets',
+    '27 (Maximum); 12 processes × 2 threads', '13 October 2026']) assert.ok(html.includes(text),text);
   assert.ok(Math.abs(5000*60/speed.published - 48) < 0.2);
   assert.doesNotMatch(html,/13,666|13,000|8,19,960|Sheets with barcodes or handwriting boxes take a little longer|Start-up and Excel export included/);
   const notes = await readFile(new URL('../dist/speed-notes.txt',import.meta.url),'utf8');
@@ -93,12 +93,12 @@ test('a filled production config builds, escapes identity text, and restricts co
     assert.match(headers,/frame-ancestors 'none'/);
     assert.ok(!headers.includes('unsafe-inline'));
     assert.ok(!headers.includes('X-Robots-Tag'));
-    await assert.rejects(stat(new URL('../dist/robots.txt',import.meta.url)),{code:'ENOENT'});
+    assert.match(await readFile(new URL('../dist/robots.txt',import.meta.url),'utf8'), /Allow: \/\nSitemap: https:\/\/site.test\/sitemap.xml/);
     const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
     const pricing = await readFile(new URL('../dist/pricing/index.html',import.meta.url),'utf8');
     const download = await readFile(new URL('../dist/download/index.html',import.meta.url),'utf8');
     assert.match(home,/<a data-sales-cta class="button" href="\/download\/#free-demo">Free demo<\/a>/);
-    assert.match(pricing,/href="\/contact\/">Talk to us to buy<\/a>/);
+    assert.match(pricing,/<button[^>]*data-buy-open[^>]*>Talk to us to buy<\/button>/);
     assert.match(pricing,/href="\/download\/#free-demo">Try the free demo first<\/a>/);
     assert.match(download,/href="https:\/\/download.test\/CRATOR.exe">Download CRATOR for Windows<\/a>/);
     assert.doesNotMatch(home+pricing+download,/aria-disabled="true"/);
@@ -119,16 +119,16 @@ test('a filled production config builds, escapes identity text, and restricts co
   } finally {execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});}
 });
 
-test('staging permits highlighted owner details and blocks indexing on every response', async()=>{
+test('staging keeps the short preview banner and allows indexing', async()=>{
   execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});
   const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-  assert.match(home,/Launch preview: owner details and legal review pending/);
+  assert.match(home,/Launch preview: business details and legal review pending/);
   assert.match(home,/<mark class="placeholder">\{\{BUSINESS_NAME\}\}<\/mark>/);
   assert.match(home,/<link rel="canonical" href="https:\/\/crator.eleway.in\/">/);
   assert.match(home,/<meta name="crator-api" content="https:\/\/crator-api.eleway.in">/);
   const headers = await readFile(new URL('../dist/_headers',import.meta.url),'utf8');
-  assert.match(headers,/^\/\*[\s\S]*\n  X-Robots-Tag: noindex, nofollow\n\/assets\/\*/);
-  assert.equal(await readFile(new URL('../dist/robots.txt',import.meta.url),'utf8'),'User-agent: *\nDisallow: /\n');
+  assert.doesNotMatch(headers,/X-Robots-Tag/i);
+  assert.equal(await readFile(new URL('../dist/robots.txt',import.meta.url),'utf8'),'User-agent: *\nAllow: /\nSitemap: https://crator.eleway.in/sitemap.xml\n');
   const before = home;
   const invalid = spawnSync(process.execPath,['build.mjs','--staging','--production'],{cwd:website,encoding:'utf8',windowsHide:true});
   assert.notEqual(invalid.status,0);

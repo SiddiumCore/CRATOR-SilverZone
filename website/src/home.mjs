@@ -1,19 +1,13 @@
 import {readFileSync} from 'node:fs';
 import {icon} from './icons.mjs';
-import {heroStage, klass, sheet} from './hero.mjs';
+import {filmSlot} from './film.mjs';
 
 const json = file => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 // What the drawer's Auto-detect found on the hero sheet (make_autodetect.py) and the bubble test (measure_accuracy.py).
 const detect = json('./autodetect.json');
+const sheet = json('./hero-sheet.json');
+const klass = json('./class.json');
 const videos = json('../assets/video/videos.json');
-
-// The workflow video's chapters: where each starts, in seconds (checked against the recording).
-export const chapters = [
-  {at: 0, title: 'Pick the sheet', text: 'Choose a ready sheet or one you made.'},
-  {at: 12.5, title: 'Read 5,000 scans', text: 'Point to the folder and press Start.'},
-  {at: 73.5, title: 'Check the flags', text: 'Look closely and keep the right answer.'},
-  {at: 90.5, title: 'Grade', text: 'Add the answer key once. Marks, ranks and charts follow.'},
-];
 
 // The designer clips, in the order they build one sheet (record_videos.py designer).
 export const parts = [
@@ -64,17 +58,10 @@ function clip(assets, name, label, extra = '') {
   </video><img class="clip-poster" data-clip-poster src="${poster}" width="${width}" height="${height}" alt="" aria-hidden="true">${playButton()}`;
 }
 
-function readTile(shot, name, title, text, chip, extra = '') {
-  const crop = sheet.crops[name];
-  const rings = crop.rings.map(([x, y, r, check]) => `<circle cx="${x}" cy="${y}" r="${(r * 1.34).toFixed(1)}"
-    class="${check ? 'ring check' : 'ring'}"/>`).join('');
-  const rects = crop.rects.map(([x, y, w, h]) => `<rect class="box-hit" x="${x}" y="${y}" width="${w}" height="${h}"
-    rx="6"/>`).join('');
-  return `<article class="read-tile ${extra} reveal">
-    <figure>${shot('read-' + name, '', false, 'tile')}
-      <svg viewBox="0 0 ${crop.width} ${crop.height}" aria-hidden="true">${rects}${rings}</svg>
-    </figure>
-    <div><h3>${title}</h3><p>${text}</p>${chip}</div>
+function readTile(shot, name, title, text, alt) {
+  return `<article class="read-tile reveal">
+    <figure>${shot('read-' + name, alt, false, 'tile')}</figure>
+    <div><h3>${title}</h3><p>${text}</p></div>
   </article>`;
 }
 
@@ -96,17 +83,17 @@ function detectItems() {
 function detectWidget(shot, assets) {
   const items = detectItems();
   const [w, h] = detect.image;
-  const font = 44;
+  const font = 82;
   const shapes = items.map((item, i) => {
     const [x, y, rw, rh] = item.rect;
-    const text = item.label[0];
+    const text = item.kind === 'mcq' ? `Q${item.start}-${item.start + item.rows - 1}` : item.kind === 'icr' ? 'Handwriting' : item.kind === 'id' ? 'Roll number' : item.label[0];
     const tagW = Math.round(text.length * font * 0.56 + 40);
-    // Labels sit above each field; the roll grid's goes below it (its write-in boxes are a field of their own)
-    // and the barcode's to its left, clear of the printed number.
+    // The roll grid's label sits beside it in the blank space, clear of the handwriting and answer labels.
+    // The barcode label sits to its left, clear of the printed number.
     const tall = font + 16;
     const [tagX, tagY] = item.kind === 'barcode' ? [x - tagW - 14, y + (rh - tall) / 2]
-      : item.kind === 'id' ? [x, y + rh + 10] : [Math.min(x, w - tagW - 4), Math.max(4, y - tall - 2)];
-    return `<g class="found ${item.kind}" data-found="${i}">
+      : item.kind === 'id' ? [x + rw + 18, y + rh * 0.72] : [Math.min(x, w - tagW - 4), Math.max(4, y - tall - 2)];
+    return `<g class="found ${item.kind}" data-found="${i}" data-found-y="${y}">
       <rect class="found-box" x="${x}" y="${y}" width="${rw}" height="${rh}" rx="10" pathLength="100"/>
       <g class="found-tag"><rect x="${tagX}" y="${tagY}" width="${tagW}" height="${font + 16}" rx="${(font + 16) / 2}"/>
       <text x="${tagX + 20}" y="${tagY + font * 0.92}" font-size="${font}">${text}</text></g></g>`;
@@ -133,8 +120,14 @@ function detectWidget(shot, assets) {
         <div class="detect-view" data-detect-view>
           <div class="detect-sheet">
             ${shot('hero-sheet', 'The unit test sheet, ready for Auto-detect', false, 'half')}
-            <svg class="detect-overlay" viewBox="0 0 ${w} ${h}" aria-hidden="true">${shapes}
-              <rect class="detect-scan" x="0" y="0" width="${w}" height="${Math.round(h * 0.22)}"/></svg>
+            <svg class="detect-overlay" viewBox="0 0 ${w} ${h}" aria-hidden="true" data-detect-height="${h}">${shapes}
+              <defs><linearGradient id="detect-fade" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#0d7480" stop-opacity="0"/><stop offset="1" stop-color="#0d7480" stop-opacity="0.28"/>
+              </linearGradient></defs>
+              <g class="detect-scan" data-detect-scan>
+                <rect x="0" y="${-Math.round(h * 0.18)}" width="${w}" height="${Math.round(h * 0.18)}" fill="url(#detect-fade)"/>
+                <line x1="0" x2="${w}" y1="0" y2="0"/>
+              </g></svg>
           </div>
         </div>
       </div>
@@ -207,7 +200,7 @@ function analysisSection(shot, assets) {
     <td class="num strong">${row.rank}</td><td class="mono">${row.roll}</td><td class="wide-only">${row.set}</td>
     <td class="num strong">${fixed(row.total)}<span class="muted"> / ${row.max}</span></td>
     <td class="num wide-only">${fixed(row.percent)}</td><td class="num wide-only">${fixed(row.percentile, 2)}</td><td class="wide-only">${row.grade}</td>
-    <td class="act"><button class="analysis-button" type="button" data-open="${row.roll}">${icon('ChartBar')}Analysis</button>${index === 0 ? '<span class="analysis-hint" data-analysis-hint>Click me ↗</span>' : ''}</td>
+    <td class="act"><button class="analysis-button${index === 0 ? ' analysis-invite' : ''}" type="button" data-open="${row.roll}">${icon('ChartBar')}Analysis</button></td>
   </tr>`).join('');
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><strong class="mono">${value}</strong><small>${note}</small></div>`;
   return `<section class="section analysis" id="results">
@@ -226,6 +219,7 @@ function analysisSection(shot, assets) {
           ${kpi('Highest', fixed(klass.highest), `of ${klass.maxMarks}`)}
           ${kpi('Reliability', klass.reliability.toFixed(2), 'consistent test')}
         </div>
+        <p class="analysis-hint" data-analysis-hint>Click to see a student’s report <span aria-hidden="true">↘</span></p>
         <div class="table-wrap">
           <table class="class-table">
             <caption class="sr-only">${klass.group}: top ${shown.length} of ${klass.students} students</caption>
@@ -254,18 +248,15 @@ function analysisSection(shot, assets) {
 </section>`;
 }
 
-export function homePage({shot, assets, rates, measured, prices}) {
+export function homePage({shot, assets, rates, measured, prices, filmReady}) {
   const tiles = [
-    readTile(shot, 'barcode', 'Barcodes and QR codes', 'Every sheet stays matched to the right student and exam.', ''),
-    readTile(shot, 'roll', 'Handwritten numbers', 'Roll numbers, phone numbers and dates, read right on your PC.', ''),
+    readTile(shot, 'marks', 'Filled bubbles', 'Answers, roll numbers and sets.', 'Filled and erased answer bubbles on a synthetic sheet'),
+    readTile(shot, 'barcode', 'Barcodes', 'Matches every sheet to the right student.', 'The barcode and sheet number on a synthetic sheet'),
+    readTile(shot, 'qr', 'QR codes', 'Exam and student details, read in a blink.', 'The QR code on CRATOR’s synthetic Science exam sheet'),
+    readTile(shot, 'roll', 'Handwritten numbers', 'Roll numbers, phone numbers and dates, written in boxes.', 'Eight handwritten roll-number digits in boxes'),
+    readTile(shot, 'handwriting', 'Handwriting', "Names and words, with Google's AI if you turn it on.", 'Student 001 written in the name field of a synthetic demo sheet'),
   ].join('');
-  const image = shot('hero-sheet', `A filled answer sheet made with CRATOR: roll number ${sheet.roll}, set ${sheet.set},
-    barcode ${sheet.sheetNo} and 40 answered questions; on Q${sheet.crops.checkQ} the student rubbed out B and marked C`,
-    true, 'hero');
-  const chapterList = chapters.map((c, i) => `<li><button type="button" class="chapter" data-seek="${c.at}"
-      data-until="${chapters[i + 1]?.at ?? videos.workflow.duration}">
-      <span class="chapter-num mono">${i + 1}</span><span class="chapter-text"><strong>${c.title}</strong>
-      <span>${c.text}</span></span><span class="chapter-bar" aria-hidden="true"><i></i></span></button></li>`).join('');
+  const image = shot('hero-sheet', 'A synthetic answer sheet with filled bubbles, a barcode, roll number and set', true, 'film');
   const tabs = parts.map((p, i) => `<button type="button" role="tab" class="part" id="part-${p.clip}"
       aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" aria-controls="designer-player" data-clip-name="${p.clip}"
       data-webm="${assets[`video/${p.clip}.webm`]}" data-mp4="${assets[`video/${p.clip}.mp4`]}"
@@ -278,25 +269,24 @@ export function homePage({shot, assets, rates, measured, prices}) {
   <div class="wrap hero-head">
     <h1>Over ${indian(Math.floor(rates.minute / 1000) * 1000)} OMR sheets a minute. On just one PC.</h1>
     <div class="hero-side">
-      <p class="lead">Scan your answer sheets into a folder. CRATOR reads every bubble, barcode and handwritten number, right on your computer. Not sure about a mark? It asks you.</p>
+      <p class="lead">Scan your answer sheets. CRATOR checks them on your own computer and shows you anything that needs a second look.</p>
       <div class="actions">
         <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
-        <a class="button secondary" href="#see-it">${icon('Play')}Watch it work</a>
       </div>
     </div>
   </div>
-  <div class="wrap">${heroStage({image, rates})}</div>
+  <div class="wrap">${filmSlot({ready: filmReady, assets, image})}</div>
 </section>
 
 <nav class="home-index" aria-label="Home sections"><div class="wrap">
-  ${[['accuracy','What it reads'],['your-sheet','Your own sheet'],['design','Design a sheet'],['results','Results'],['speed','Speed'],['your-data','Your data'],['faq','FAQ'],['see-it','Watch it work']].map(([id,label]) => `<a href="#${id}">${label}</a>`).join('<span aria-hidden="true">·</span>')}
+  ${[['accuracy','What it reads'],['your-sheet','Your own sheet'],['design','Design a sheet'],['results','Results'],['speed','Speed'],['your-data','Your data'],['faq','FAQ']].map(([id,label]) => `<a href="#${id}">${label}</a>`).join('<span aria-hidden="true">·</span>')}
 </div></nav>
 
 <section class="section ai" id="accuracy">
   <div class="wrap">
     <div class="section-head reveal">
-      <h2>It asks when it isn't sure.</h2>
-      <p>CRATOR doesn't guess. A faint mark, a rubbed-out answer, two marks on one question: it shows you the sheet, and you decide.</p>
+      <h2>Reads everything on the sheet.</h2>
+      <p>Bubbles, barcodes, QR codes and handwritten numbers, all on your PC.</p>
     </div>
     <div class="reads">${tiles}</div>
   </div>
@@ -359,23 +349,6 @@ ${analysisSection(shot, assets)}
   </div>
 </section>
 
-<section class="section" id="see-it">
-  <div class="wrap">
-    <div class="section-head reveal">
-      <h2>Watch a whole exam go through.</h2>
-      <p>The real app, made-up students: 5,000 scans read, a flagged sheet checked, the class graded.</p>
-    </div>
-    <div class="player reveal" data-player>
-      <div class="window">
-        ${windowBar('CRATOR', assets)}
-        <div class="screen">${clip(assets, 'workflow', 'CRATOR reading and grading a batch of 5,000 answer sheets')}
-        </div>
-      </div>
-      <ol class="chapters">${chapterList}</ol>
-    </div>
-  </div>
-</section>
-
 <section class="section">
   <div class="wrap">
     <div class="closing reveal">
@@ -398,7 +371,7 @@ ${analysisSection(shot, assets)}
       <div><dt>RAM</dt><dd>${measured.memoryGB} GB</dd></div>
       <div><dt>Windows</dt><dd>${measured.os.Caption}, build ${measured.os.BuildNumber}</dd></div>
       <div><dt>Sheet</dt><dd>${measured.sheetLine}</dd></div>
-      <div><dt>Batch</dt><dd>${indian(measured.sheets)} sheets (the walkthrough video)</dd></div>
+      <div><dt>Batch</dt><dd>${indian(measured.sheets)} synthetic sheets</dd></div>
       <div><dt>Workers</dt><dd>${measured.workers} (Maximum); ${measured.rounds[0].workers.processes} processes × ${measured.rounds[0].workers.threadsPerProcess} threads</dd></div>
       <div><dt>Timing</dt><dd>${measured.timingLine}</dd></div>
       <div><dt>Date</dt><dd>${new Date(measured.date + 'T00:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})}</dd></div>
