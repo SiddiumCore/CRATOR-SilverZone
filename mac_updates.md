@@ -808,6 +808,52 @@ replacement and clean-machine verification remain pending.
   settings API Python suites and Guide content checks pass. Actual Mac verification remains pending.
 
 
+## CHG-20261013-05 — The free demo asks for name, mobile and e-mail (GST and billing optional)
+
+- Status: Pending Mac verification
+- Source commits: `1391796`, `88f827b` (source), `17ac478` (UI build) on `launch`, 13 October 2026 (ADR-031).
+- Windows/shared change: the "Start using CRATOR" dialog has a "Start your free demo" section: Your name, Mobile
+  number and E-mail (required) and a collapsed "GST and billing details (optional)" section (GSTIN, billing name,
+  billing address). Start free demo stays disabled until the required details are valid. `start_demo(terms,
+  contact)` checks the contact (`src/licensing/contact.py`) and sends it to `/v1/demo/start`, which now requires it
+  and stores it on the demo's key (migration 0006 adds the GSTIN and billing columns; deployed 13 October 2026).
+- Behavioral contract: name 2–80 characters; e-mail with a domain; mobile 7–15 digits, optionally `+` and the
+  country code; GSTIN optional, standard 15-character format, shown in capitals; billing address may have line
+  breaks; the licence-key path needs none of these.
+- Shared files changed: `src/licensing/{contact,manager}.py`, `agent/licence.py`, `web/src/api/licence.ts`,
+  `web/src/components/Licence.tsx`, `web/src/styles/licence.css`, worker (`contact.ts`, `public.ts`, `admin.ts`,
+  admin UI), `legal/*.md` (2026-10-4).
+- Mac files likely affected: none. Shared Python and web only.
+- Platform guards required: none.
+- UI/docs/release impact: rebuild `web/`.
+- Mac commands and tests: `python -m pytest -q tests/test_demo_contact.py tests/test_licence_manager.py`;
+  `cd web && npm ci && npm run build`; open the first-run dialog and check the errors under each field and that
+  Start free demo enables only when everything required is valid.
+- Expected results: same as Windows.
+- Risks and rollback: an older app cannot start a demo against the new server (`contact` required); none was
+  published.
+- Completion evidence:
+
+## CHG-20261013-06 — The app's legal pages show the business details; production build split
+
+- Status: Pending Mac verification
+- Source commits: `aaa688a`, `29104af` (legal values), `6201223`, `1ef4a0a` (release build), `8a84435`
+  (publish script) on `launch`, 13 October 2026.
+- Windows/shared change: `tools/sync_legal.mjs` writes `web/src/legal/values.json` from `website/config.json`; the
+  app fills `{{NAME}}` in its legal pages from it (Eleway, a venture of Dauren Princely Global Pvt Ltd; address,
+  contacts, GSTIN, courts, support hours). A production build refuses blanks (`legal_preflight`). Production builds
+  can compile unattended (`-Unsigned`) and be signed later with one passphrase prompt (`-SignPending`);
+  `build/nuitka/Publish-CRATOR.ps1` signs, checks, uploads to GitHub and switches on the website download.
+  Program files carry the company name Eleway; the installer's publisher is Eleway.
+- Mac files likely affected: the Mac release build should also fill the legal values (run `node
+  tools/sync_legal.mjs` before building) and use the publisher name Eleway.
+- Platform guards required: none for the legal values; the publish script is Windows-only.
+- Mac commands and tests: `python -m pytest -q tests/test_legal_values.py tests/test_nuitka_build.py`.
+- Expected results: the legal pages show no `{{...}}` placeholders.
+- Risks and rollback: none at runtime; values come from a checked-in JSON file.
+- Completion evidence:
+
+
 ## Empty item template
 
 ```markdown
