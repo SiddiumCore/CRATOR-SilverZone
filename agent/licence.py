@@ -94,7 +94,7 @@ def build_licence_router(get_manager) -> APIRouter:
             from src.licensing.legal import current_terms
 
             current_terms(body.get("terms"))
-        return await run_in_threadpool(get_manager().start_demo, body.get("terms"))
+        return await run_in_threadpool(get_manager().start_demo, body.get("terms"), body.get("contact"))
 
     @router.post("/activate")
     async def activate(request: Request):

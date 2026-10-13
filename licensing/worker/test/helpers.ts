@@ -81,6 +81,7 @@ export const VALID_REPORT = {
 };
 
 export const TERMS = { version: "2026-10-2", privacyVersion: "2026-10-2", acceptedAt: NOW, institution: "TEST School" };
+export const CONTACT = { name: "TEST Person", email: "person@school.test", phone: "+91 98765 43210" };
 export function demoBody(fp = FP_A, install = INSTALL_A): Record<string, unknown> {
-  return { install, fp, vm: VM, app: APP, os: OS, terms: TERMS };
+  return { install, fp, vm: VM, app: APP, os: OS, terms: TERMS, contact: CONTACT };
 }

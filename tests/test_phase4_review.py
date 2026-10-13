@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from licence_helpers import key
-from telemetry_helpers import terms
+from telemetry_helpers import shipped_legal, terms
 from test_privacy_acceptance import ORIGIN, ROOT, app_client
 from test_licence_worker_e2e import real_worker
 
@@ -317,18 +317,20 @@ def test_raising_bundled_acceptance_requires_new_agreement(app_client, tmp_path,
         shutil.copyfile(ROOT / "legal" / f"{name}.md", bundle / "legal" / f"{name}.md")
     path = bundle / "legal/terms.md"
     content = path.read_text(encoding="utf-8")
-    path.write_text(content.replace("version: 2026-10-2", "version: 2026-10-3"), encoding="utf-8")
+    version, acceptance = shipped_legal("terms"), shipped_legal("terms", "acceptance")
+    later = lambda value: re.sub(r"[0-9]+$", lambda number: str(int(number.group()) + 1), value)  # noqa: E731
+    path.write_text(content.replace(f"version: {version}", f"version: {later(version)}"), encoding="utf-8")
     monkeypatch.setattr(legal, "resource_root", lambda: bundle)
     legal.versions.cache_clear()
     try:
         # A text-only version can be published without requiring another agreement.
         assert manager.can_scan()[0] is True
-        path.write_text(path.read_text(encoding="utf-8").replace("acceptance: 2026-10-2", "acceptance: 2026-10-3"),
-                        encoding="utf-8")
+        path.write_text(path.read_text(encoding="utf-8").replace(f"acceptance: {acceptance}",
+                                                                 f"acceptance: {later(acceptance)}"), encoding="utf-8")
         legal.versions.cache_clear()
         assert manager.can_scan() == (False, "terms_required")
         assert client.get("/api/runs").status_code == 200
-        accepted = {**terms(), "version": "2026-10-3"}
+        accepted = {**terms(), "version": later(version)}
         assert client.post("/api/licence/terms", json=accepted, headers=ORIGIN).status_code == 200
         manager.refresh()
         manager.refresh()

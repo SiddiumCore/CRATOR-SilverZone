@@ -557,17 +557,19 @@ class LicenceManager:
                         except OSError:
                             pass
 
-    def start_demo(self, terms=None) -> dict:
+    def start_demo(self, terms=None, contact=None) -> dict:
         if not self.enforced:
             return self.status()
         if not api_base():
             raise LicenceError("not_connected")
+        from .contact import checked_contact
         from .legal import current_terms
 
         terms = current_terms(terms)
+        contact = checked_contact(contact)
         self._ensure_ready()
         with self._operation:
-            body = {**self._common(""), "terms": terms}
+            body = {**self._common(""), "terms": terms, "contact": contact}
             body.pop("key")
             response = self._client.post("demo/start", body)
             try:

@@ -3,6 +3,7 @@ import { deactivateSeat, findKeyById, movesLeft } from "./db";
 import { scanTotals, usageJson } from "./aggregates";
 import { ApiError, json, jsonText, readJson } from "./http";
 import type { AdminPrincipal, Env, KeyRow } from "./types";
+import { GSTIN } from "./contact";
 import { bad, boolean, integer, object, string } from "./validation";
 
 interface NewKeyOptions {
@@ -12,6 +13,9 @@ interface NewKeyOptions {
     school: string;
     email: string;
     phone: string;
+    gstin: string;
+    billingName: string;
+    billingAddress: string;
   };
   seats: number;
   movesPerYear: number;
@@ -42,6 +46,9 @@ interface NewKeyRecord {
   customerSchool: string;
   customerEmail: string;
   customerPhone: string;
+  customerGstin: string;
+  customerBillingName: string;
+  customerBillingAddress: string;
   notes: string;
   demoScans: number | null;
   demoDays: number;
@@ -95,11 +102,16 @@ function queryInteger(url: URL, field: string, fallback: number, min: number, ma
 
 function customerFrom(value: unknown): NewKeyOptions["customer"] {
   const source = value === undefined ? {} : object(value, "customer");
+  const gstin = string(source, "gstin", 15, { optional: true });
+  if (gstin && !GSTIN.test(gstin)) bad("customer.gstin");
   return {
     name: string(source, "name", 80, { optional: true }),
     school: string(source, "school", 80, { optional: true }),
     email: string(source, "email", 254, { optional: true }),
-    phone: string(source, "phone", 40, { optional: true })
+    phone: string(source, "phone", 40, { optional: true }),
+    gstin,
+    billingName: string(source, "billing_name", 80, { optional: true }),
+    billingAddress: string(source, "billing_address", 300, { optional: true })
   };
 }
 
@@ -133,30 +145,35 @@ function parseNewKey(source: Record<string, unknown>, env: Env, now: number): { 
 export function insertKeyStatement(env: Env, record: NewKeyRecord, start?: { pcId: string; cap: number }): D1PreparedStatement {
   return env.DB.prepare(`INSERT INTO keys
     (id,key_hash,key_enc,type,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
-     customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at,origin)
-    SELECT ?1,?2,?3,?4,'active',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,0,?16,?17,?17,?18
-    ${start ? `WHERE EXISTS(SELECT 1 FROM pcs WHERE id=?19 AND (demo_used=0 OR allow_demo_again=1))
-      AND NOT EXISTS(SELECT 1 FROM seats s JOIN keys k ON k.id=s.key_id WHERE s.pc_id=?19 AND s.active=1
+     customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at,origin,
+     customer_gstin,customer_billing_name,customer_billing_address)
+    SELECT ?1,?2,?3,?4,'active',?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,0,?16,?17,?17,?18,?19,?20,?21
+    ${start ? `WHERE EXISTS(SELECT 1 FROM pcs WHERE id=?22 AND (demo_used=0 OR allow_demo_again=1))
+      AND NOT EXISTS(SELECT 1 FROM seats s JOIN keys k ON k.id=s.key_id WHERE s.pc_id=?22 AND s.active=1
         AND k.type='demo' AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?17)
         AND ?17<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total)
-      AND (SELECT COUNT(*) FROM keys WHERE origin='app' AND created_at>?17-86400)<?20` : ""}`)
+      AND (SELECT COUNT(*) FROM keys WHERE origin='app' AND created_at>?17-86400)<?23` : ""}`)
     .bind(record.id, record.hash, record.encrypted, record.type, record.seats, record.movesPerYear,
       record.updatesUntil, record.validUntil, record.allowOffline, record.customerName, record.customerSchool,
       record.customerEmail, record.customerPhone, record.notes, record.demoScans, record.demoDays, record.now, start ? "app" : "admin",
+      record.customerGstin, record.customerBillingName, record.customerBillingAddress,
       ...(start ? [start.pcId, start.cap] : []));
 }
 
 function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[]): D1PreparedStatement {
   const statement = env.DB.prepare(`INSERT INTO keys
     (id,key_hash,key_enc,type,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
-     customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at)
+     customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at,
+     customer_gstin,customer_billing_name,customer_billing_address)
     SELECT
       json_extract(value,'$.id'),json_extract(value,'$.hash'),json_extract(value,'$.encrypted'),json_extract(value,'$.type'),'active',
       json_extract(value,'$.seats'),json_extract(value,'$.movesPerYear'),json_extract(value,'$.updatesUntil'),
         json_extract(value,'$.validUntil'),
       json_extract(value,'$.allowOffline'),json_extract(value,'$.customerName'),json_extract(value,'$.customerSchool'),
       json_extract(value,'$.customerEmail'),json_extract(value,'$.customerPhone'),json_extract(value,'$.notes'),
-      json_extract(value,'$.demoScans'),0,json_extract(value,'$.demoDays'),json_extract(value,'$.now'),json_extract(value,'$.now')
+      json_extract(value,'$.demoScans'),0,json_extract(value,'$.demoDays'),json_extract(value,'$.now'),json_extract(value,'$.now'),
+      json_extract(value,'$.customerGstin'),json_extract(value,'$.customerBillingName'),
+      json_extract(value,'$.customerBillingAddress')
     FROM json_each(?1)`);
   return statement.bind(JSON.stringify(records));
 }
@@ -171,7 +188,8 @@ export async function makeKey(env: Env, options: NewKeyOptions,
     id, hash, encrypted, type: options.type, seats: options.seats, movesPerYear: options.movesPerYear,
     updatesUntil: options.updatesUntil, validUntil: options.validUntil, allowOffline: options.allowOffline ? 1 : 0,
     customerName: options.customer.name, customerSchool: options.customer.school,
-    customerEmail: options.customer.email, customerPhone: options.customer.phone, notes: options.notes,
+    customerEmail: options.customer.email, customerPhone: options.customer.phone, customerGstin: options.customer.gstin,
+    customerBillingName: options.customer.billingName, customerBillingAddress: options.customer.billingAddress, notes: options.notes,
     demoScans: options.demoScans, demoDays: options.demoDays, now
   };
   return { result: { id, key: generated.display, type: options.type }, record };
@@ -244,8 +262,9 @@ async function listKeys(request: Request, env: Env, now: number): Promise<Respon
   if (q) {
     values.push(`%${q.replace(/[\\%_]/g, "\\$&")}%`);
     conditions.push(`(id LIKE ? ESCAPE '\\' OR customer_name LIKE ? ESCAPE '\\' OR customer_school LIKE ? ESCAPE '\\'
-      OR customer_email LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\')`);
-    values.push(values[0], values[0], values[0], values[0], values[0]);
+      OR customer_email LIKE ? ESCAPE '\\' OR customer_phone LIKE ? ESCAPE '\\' OR customer_gstin LIKE ? ESCAPE '\\'
+      OR customer_billing_name LIKE ? ESCAPE '\\' OR notes LIKE ? ESCAPE '\\')`);
+    values.push(values[0], values[0], values[0], values[0], values[0], values[0], values[0]);
   }
   if (type === "demo" || type === "paid") {
     conditions.push("type=?");
@@ -338,8 +357,12 @@ async function patchKey(request: Request, env: Env, principal: AdminPrincipal, i
   if (source.notes !== undefined) add("notes", string(source, "notes", 2000));
   if (source.customer !== undefined) {
     const customer = object(source.customer, "customer");
-    for (const [field, max] of Object.entries({ name: 80, school: 80, email: 254, phone: 40 })) {
-      if (Object.hasOwn(customer, field)) add(`customer_${field}` as keyof KeyRow, string(customer, field, max), `customer.${field}`);
+    const fields = { name: 80, school: 80, email: 254, phone: 40, gstin: 15, billing_name: 80, billing_address: 300 };
+    for (const [field, max] of Object.entries(fields)) {
+      if (!Object.hasOwn(customer, field)) continue;
+      const value = string(customer, field, max);
+      if (field === "gstin" && value && !GSTIN.test(value)) bad("customer.gstin");
+      add(`customer_${field}` as keyof KeyRow, value, `customer.${field}`);
     }
   }
   if (source.resetMoves === true) add("moves_reset_at", now, "movesResetAt");
@@ -378,7 +401,8 @@ async function replaceKey(env: Env, principal: AdminPrincipal, id: string, now: 
     type: old.type, seats: old.seats, movesPerYear: old.moves_per_year, updatesUntil: old.updates_until,
     validUntil: old.valid_until, demoScans: old.demo_scans_total, demoDays: old.demo_days ?? Number(env.DEMO_DAYS),
     allowOffline: old.allow_offline === 1, notes: old.notes,
-    customer: { name: old.customer_name, school: old.customer_school, email: old.customer_email, phone: old.customer_phone }
+    customer: { name: old.customer_name, school: old.customer_school, email: old.customer_email, phone: old.customer_phone,
+      gstin: old.customer_gstin, billingName: old.customer_billing_name, billingAddress: old.customer_billing_address }
   };
   const made = await makeKey(env, options, now);
   await env.DB.batch([
@@ -419,7 +443,8 @@ async function exportTable(request: Request, env: Env, now: number): Promise<Res
   let rows: Record<string, unknown>[];
   if (table === "keys") {
     const result = await env.DB.prepare(`SELECT id,type,origin,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
-      allow_repeat_demo,moves_reset_at,customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,
+      allow_repeat_demo,moves_reset_at,customer_name,customer_school,customer_email,customer_phone,customer_gstin,
+      customer_billing_name,customer_billing_address,notes,demo_scans_total,
       demo_scans_used,demo_days,demo_started_at,created_at,updated_at,
       CASE WHEN type='paid' THEN MAX(0,moves_per_year-(SELECT COUNT(*) FROM seat_events WHERE key_id=keys.id
         AND event IN ('move','deactivation') AND at>MAX(?1,COALESCE(keys.moves_reset_at,?1)))) ELSE NULL END AS moves_left

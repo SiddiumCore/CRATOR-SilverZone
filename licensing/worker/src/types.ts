@@ -67,6 +67,9 @@ export interface KeyRow {
   customer_school: string;
   customer_email: string;
   customer_phone: string;
+  customer_gstin: string;
+  customer_billing_name: string;
+  customer_billing_address: string;
   notes: string;
   demo_scans_total: number | null;
   demo_scans_used: number;

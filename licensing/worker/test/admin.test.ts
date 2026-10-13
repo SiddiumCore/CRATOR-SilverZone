@@ -59,6 +59,27 @@ describe("admin keys", () => {
     expect(key.moves_reset_at).toBe(NOW);
   });
 
+  it("creates, edits, searches, exports and carries over GST and billing details", async () => {
+    const refused = await admin("/admin/api/keys", { type: "paid", customer: { gstin: "NOT-A-GSTIN" } });
+    expect(refused.status).toBe(400);
+    const created = await createKey("paid", { customer: { gstin: "29ABCDE1234F1Z5", billing_name: "TEST First" } });
+    expect(await env.DB.prepare("SELECT customer_gstin,customer_billing_name FROM keys WHERE id=?1").bind(created.id).first())
+      .toEqual({ customer_gstin: "29ABCDE1234F1Z5", customer_billing_name: "TEST First" });
+    const bad = await admin(`/admin/api/keys/${created.id}`, { customer: { gstin: "NOT-A-GSTIN" } }, "PATCH");
+    expect(bad.status).toBe(400);
+    const billing = { gstin: "07ABCDE1234F1Z5", billing_name: "TEST Trust", billing_address: "1 TEST Road\nNew Delhi" };
+    const patched = await admin(`/admin/api/keys/${created.id}`, { customer: billing }, "PATCH");
+    expect((await patched.json<any>()).key).toMatchObject({ customer_gstin: billing.gstin,
+      customer_billing_name: billing.billing_name, customer_billing_address: billing.billing_address });
+    const found = await (await admin("/admin/api/keys?q=1234F1Z5", undefined, "GET")).json<any>();
+    expect(found.keys.map((key: any) => key.id)).toEqual([created.id]);
+    const exported = await (await admin("/admin/api/export?table=keys", undefined, "GET")).json<any>();
+    expect(exported.rows[0]).toMatchObject({ customer_gstin: billing.gstin, customer_billing_name: billing.billing_name });
+    const replaced = await (await admin(`/admin/api/keys/${created.id}/replace`, {})).json<any>();
+    expect(await env.DB.prepare("SELECT customer_gstin,customer_billing_address FROM keys WHERE id=?1")
+      .bind(replaced.id).first()).toEqual({ customer_gstin: billing.gstin, customer_billing_address: billing.billing_address });
+  });
+
   it("converts a demo in place and keeps its PC seat", async () => {
     const created = await createKey("demo");
     await request("/v1/activate", onlineBody(created.key));

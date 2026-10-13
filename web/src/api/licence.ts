@@ -39,4 +39,15 @@ export async function loadLicenceFile(file: File) {
 	return response.json() as Promise<LicenceStatus>;
 }
 
-export const startDemo = (terms: TermsAcceptance) => sendJson<LicenceStatus>("/api/licence/demo/start", { terms });
+/** The free demo's contact form: name, e-mail and mobile are required; GST and billing details are optional. */
+export interface DemoContact {
+	name: string;
+	email: string;
+	phone: string;
+	gstin: string;
+	billingName: string;
+	billingAddress: string;
+}
+
+export const startDemo = (terms: TermsAcceptance, contact: DemoContact) =>
+	sendJson<LicenceStatus>("/api/licence/demo/start", { terms, contact });

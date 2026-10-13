@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import qrcode from "qrcode-generator";
 import { ApiError } from "../api/http";
 import {
 	acceptTerms, activateLicence, startDemo, deactivateLicence, loadLicenceFile, offlineRequest, refreshLicence, type OfflineRequest,
+	type DemoContact,
 } from "../api/licence";
 import { formatLicenceKey, validLicenceKey } from "../lib/licenceKey";
 import { navigate, useRoute } from "../lib/router";
@@ -114,10 +115,41 @@ function QrCode({ url }: { url: string }) {
 	);
 }
 
+const EMPTY_CONTACT: DemoContact = { name: "", email: "", phone: "", gstin: "", billingName: "", billingAddress: "" };
+// The same rules as the licence server (licensing/worker/src/contact.ts).
+const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/;
+const PHONE = /^\+?[0-9][0-9 ()-]*[0-9]$/;
+const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+
+function cleanContact(contact: DemoContact): DemoContact {
+	return {
+		name: contact.name.trim(), email: contact.email.trim(), phone: contact.phone.trim(),
+		gstin: contact.gstin.replace(/\s/g, "").toUpperCase(), billingName: contact.billingName.trim(),
+		billingAddress: contact.billingAddress.trim(),
+	};
+}
+
+function contactProblems(contact: DemoContact) {
+	const digits = contact.phone.replace(/\D/g, "").length;
+	return {
+		email: contact.email && !EMAIL.test(contact.email) ? "Check the e-mail address." : null,
+		phone: contact.phone && (!PHONE.test(contact.phone) || digits < 7 || digits > 15)
+			? "Use digits only, with the country code if you like (+91 98765 43210)." : null,
+		gstin: contact.gstin && !GSTIN.test(contact.gstin) ? "A GSTIN has 15 characters, like 07ABCDE1234F1Z5." : null,
+	};
+}
+
 export function LicenceUI() {
 	const { licence, refreshLicenceStatus, toast } = useApp();
 	const [lookAround, setLookAround] = useState(false);
 	const [institution, setInstitution] = useState("");
+	const [contact, setContact] = useState<DemoContact>(EMPTY_CONTACT);
+	const cleaned = cleanContact(contact);
+	const problems = contactProblems(cleaned);
+	const contactReady = cleaned.name.length >= 2 && !!cleaned.email && !!cleaned.phone
+		&& !problems.email && !problems.phone && !problems.gstin;
+	const contactField = (name: keyof DemoContact) => (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+		setContact((old) => ({ ...old, [name]: event.target.value }));
 	const [agreed, setAgreed] = useState(false);
 	const [legal, setLegal] = useState<LegalName | null>(null);
 	const [termsDismissed, setTermsDismissed] = useState(false);
@@ -213,11 +245,11 @@ export function LicenceUI() {
 		}
 	};
 	const beginDemo = async () => {
-		if (busy || !agreed || !institution.trim()) return;
+		if (busy || !agreed || !institution.trim() || !contactReady) return;
 		setBusy(true);
 		setDemoError(null);
 		try {
-			await startDemo(termsAcceptance(institution));
+			await startDemo(termsAcceptance(institution), cleaned);
 			setKey("");
 			setForceKey(false);
 			setLookAround(false);
@@ -290,7 +322,42 @@ export function LicenceUI() {
 					Enter your school name and agree to the Terms and Privacy policy to continue.
 				</p>}
 				<div className="col gap-3">
-					<Button variant="primary" loading={busy} disabled={busy || !agreed || !institution.trim()}
+					<h3 className="field-label">Start your free demo</h3>
+					<div className="grid-2">
+						<Field label="Your name" htmlFor="demo-name">
+							<input id="demo-name" className="input" autoComplete="name" maxLength={80}
+								value={contact.name} onChange={contactField("name")} />
+						</Field>
+						<Field label="Mobile number" htmlFor="demo-phone" error={problems.phone}>
+							<input id="demo-phone" className="input" type="tel" autoComplete="tel" maxLength={40}
+								value={contact.phone} onChange={contactField("phone")} />
+						</Field>
+					</div>
+					<Field label="E-mail" htmlFor="demo-email" error={problems.email}>
+						<input id="demo-email" className="input" type="email" autoComplete="email" maxLength={254}
+							value={contact.email} onChange={contactField("email")} />
+					</Field>
+					<details className="demo-billing">
+						<summary>GST and billing details (optional)</summary>
+						<div className="col gap-3">
+							<Field label="GSTIN" htmlFor="demo-gstin" error={problems.gstin}>
+								<input id="demo-gstin" className="input" autoComplete="off" spellCheck={false} maxLength={20}
+									placeholder="07ABCDE1234F1Z5" value={contact.gstin} onChange={contactField("gstin")} />
+							</Field>
+							<Field label="Billing name" htmlFor="demo-billing-name">
+								<input id="demo-billing-name" className="input" autoComplete="organization" maxLength={80}
+									value={contact.billingName} onChange={contactField("billingName")} />
+							</Field>
+							<Field label="Billing address" htmlFor="demo-billing-address">
+								<textarea id="demo-billing-address" className="input" autoComplete="street-address" rows={3}
+									maxLength={300} value={contact.billingAddress} onChange={contactField("billingAddress")} />
+							</Field>
+						</div>
+					</details>
+					<p className="small muted">We use these details to help with your demo and, if you buy, for your invoice.{" "}
+						<button className="legal-link" onClick={() => openLegal("privacy")}>Privacy policy</button></p>
+					{!contactReady && <p className="small muted">Enter your name, mobile number and e-mail to start the free demo.</p>}
+					<Button variant="primary" loading={busy} disabled={busy || !agreed || !institution.trim() || !contactReady}
 						onClick={() => void beginDemo()}>Start free demo</Button>
 					<p className="small muted">10,000 scans or 7 days, whichever comes first.
 						One free demo per PC. Needs internet.</p>

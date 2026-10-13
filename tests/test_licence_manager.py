@@ -1,4 +1,4 @@
-from telemetry_helpers import terms as terms_for_test
+from telemetry_helpers import contact, terms as terms_for_test
 import json
 import sys
 import threading
@@ -421,7 +421,7 @@ def test_start_demo_stores_protected_key_lease_and_resumes(tmp_path, server):
     client = manager(tmp_path)
     accepted = terms_for_test()
     client._failures, client._next_attempt = 3, NOW + 1000
-    assert client.start_demo(accepted)["state"] == "demo"
+    assert client.start_demo(accepted, contact())["state"] == "demo"
     assert client._key == key()
     assert client._failures == client._next_attempt == 0
     state = LicenceStore(tmp_path).load_state(FP_A)
@@ -430,12 +430,12 @@ def test_start_demo_stores_protected_key_lease_and_resumes(tmp_path, server):
     assert LicenceStore(tmp_path).read_lease()
     route, body, _ = server.calls[-1]
     assert route == "/v1/demo/start"
-    assert set(body) == {"install", "fp", "vm", "app", "os", "terms"}
-    assert body["terms"] == accepted
+    assert set(body) == {"install", "fp", "vm", "app", "os", "terms", "contact"}
+    assert body["terms"] == accepted and body["contact"] == {**contact(), "gstin": "", "billingName": "", "billingAddress": ""}
     client.close()
     resumed = manager(tmp_path)
     assert resumed._key == key()
-    assert resumed.start_demo(accepted)["state"] == "demo"
+    assert resumed.start_demo(accepted, contact())["state"] == "demo"
     assert resumed.refresh()["state"] == "demo"
     assert server.calls[-1][1]["key"] == key()
     resumed.close()
@@ -446,7 +446,7 @@ def test_start_demo_errors_preserve_state(tmp_path, server, code):
     server.error = code
     client = manager(tmp_path)
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms_for_test())
+        client.start_demo(terms_for_test(), contact())
     assert caught.value.code == code
     assert caught.value.retryAfter == 12
     assert key() not in str(caught.value)
@@ -459,7 +459,7 @@ def test_start_demo_errors_preserve_state(tmp_path, server, code):
 def test_start_demo_requires_terms_before_network(tmp_path, server, terms):
     client = manager(tmp_path)
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms)
+        client.start_demo(terms, contact())
     assert caught.value.code == "bad_request"
     assert server.calls == []
     client.close()
@@ -469,11 +469,11 @@ def test_start_demo_not_connected_and_offline(tmp_path, server, monkeypatch):
     client = manager(tmp_path)
     monkeypatch.delenv("CRATOR_LICENCE_API")
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms_for_test())
+        client.start_demo(terms_for_test(), contact())
     assert caught.value.code == "not_connected"
     monkeypatch.setenv("CRATOR_LICENCE_API", "http://127.0.0.1:1")
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms_for_test())
+        client.start_demo(terms_for_test(), contact())
     assert caught.value.code == "offline"
     assert client._key is None
     client.close()
@@ -484,7 +484,7 @@ def test_start_demo_rejects_invalid_returned_key(tmp_path, server, returned):
     server.demo_key = returned
     client = manager(tmp_path)
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms_for_test())
+        client.start_demo(terms_for_test(), contact())
     assert caught.value.code == "server_error"
     assert client._key is None
     client.close()
@@ -494,7 +494,7 @@ def test_start_demo_rejects_bad_lease(tmp_path, server):
     server.bad = True
     client = manager(tmp_path)
     with pytest.raises(LicenceError) as caught:
-        client.start_demo(terms_for_test())
+        client.start_demo(terms_for_test(), contact())
     assert caught.value.code == "bad_lease"
     assert client._key is None
     client.close()
@@ -504,7 +504,9 @@ def test_agent_demo_start_checks_body_terms_origin_and_size(agent, server):
     for content in [b"null", b"[]", b"broken", b"{}", b'{"terms": null}']:
         assert agent.post("/api/licence/demo/start", content=content).json()["code"] == "bad_request"
     assert not server.calls
-    accepted = {"terms": terms_for_test()}
+    assert agent.post("/api/licence/demo/start", json={"terms": terms_for_test()}).json()["code"] == "bad_request"
+    assert not server.calls
+    accepted = {"terms": terms_for_test(), "contact": contact()}
     assert agent.post("/api/licence/demo/start", json=accepted,
         headers={"Origin": "https://untrusted.test"}).status_code == 403
     assert agent.post("/api/licence/demo/start", content=b"x" * 65537).json()["code"] == "payload_too_large"
@@ -520,7 +522,7 @@ def test_agent_demo_start_maps_errors(agent, server, code):
     if code == "offline":
         from src.licensing.client import OfflineError
         agent.app.state.licence_manager._client.post = lambda *args: (_ for _ in ()).throw(OfflineError())
-    response = agent.post("/api/licence/demo/start", json={"terms": terms_for_test()})
+    response = agent.post("/api/licence/demo/start", json={"terms": terms_for_test(), "contact": contact()})
     assert response.status_code >= 400
     assert response.json()["code"] == code
     assert key() not in response.text

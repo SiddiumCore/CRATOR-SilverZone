@@ -8,6 +8,7 @@ import { ApiError, json, readJson } from "./http";
 import { issueLease } from "./lease";
 import { validateTelemetry } from "./telemetry";
 import { parseTerms, recordTerms, type TermsAcceptance } from "./acceptance";
+import { parseContact } from "./contact";
 import type { AppInfo, Env, Fingerprint, KeyRow, OsInfo, PcRow, VmInfo } from "./types";
 import { appInfo, bad, boolean, fingerprint, integer, object, osInfo, string, uuid } from "./validation";
 
@@ -328,8 +329,10 @@ async function resumableDemo(env: Env, pcId: string, now: number): Promise<KeyRo
 
 export async function startDemo(request: Request, env: Env, now: number): Promise<Response> {
   await ensureSigningAvailable(env);
-  const parsed = parseCommon(object(await readJson(request)));
+  const body = object(await readJson(request));
+  const parsed = parseCommon(body);
   if (!parsed.terms) bad("terms");
+  const contact = parseContact(body.contact);
   await checkRateLimit(env, "demo-start-ip-day", clientIp(request), 10, 86400, now);
   let pc = await findOrCreatePc(env, parsed.fp, parsed.vm, now, parsed.app, parsed.os);
   let key = await resumableDemo(env, pc.id, now);
@@ -347,7 +350,8 @@ export async function startDemo(request: Request, env: Env, now: number): Promis
       const made = await makeKey(env, {
         type: "demo", seats: 1, movesPerYear: 0, updatesUntil: null, validUntil: null,
         demoScans: null, demoDays: Number(env.DEMO_DAYS), allowOffline: false, notes: "",
-        customer: { name: "", school: parsed.terms.institution.slice(0, 80), email: "", phone: "" }
+        customer: { name: contact.name, school: parsed.terms.institution.slice(0, 80), email: contact.email,
+          phone: contact.phone, gstin: contact.gstin, billingName: contact.billingName, billingAddress: contact.billingAddress }
       }, now);
       // Key insertion, eligibility, allowance consumption and seating share one
       // serialized D1 transaction. A competing request resumes its winner.
@@ -366,8 +370,15 @@ export async function startDemo(request: Request, env: Env, now: number): Promis
     }
   }
   pc = await updatePc(env, pc, parsed.fp, now, parsed.vm, parsed.app, parsed.os);
-  await env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1")
-    .bind(key.id, pc.id, parsed.install, now).run();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE seats SET install=?3,last_seen=?4 WHERE key_id=?1 AND pc_id=?2 AND active=1")
+      .bind(key.id, pc.id, parsed.install, now),
+    // The latest details from the demo form (a resumed demo keeps the newest ones).
+    env.DB.prepare(`UPDATE keys SET customer_name=?2,customer_school=?3,customer_email=?4,customer_phone=?5,
+      customer_gstin=?6,customer_billing_name=?7,customer_billing_address=?8,updated_at=?9 WHERE id=?1`)
+      .bind(key.id, contact.name, parsed.terms.institution.slice(0, 80), contact.email, contact.phone, contact.gstin,
+        contact.billingName, contact.billingAddress, now)
+  ]);
   const normalized = await decryptKey(key.key_enc, env);
   const display = displayKey(normalized);
   const lease = await issueLease(env, key, pc, parsed.install, now, false);

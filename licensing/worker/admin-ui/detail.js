@@ -55,6 +55,9 @@ export async function detailPage(id, settings) {
         ["School", k.customer_school || "\u2014"],
         ["E-mail", k.customer_email || "\u2014"],
         ["Phone", k.customer_phone || "\u2014"],
+        ["GSTIN", k.customer_gstin || "\u2014"],
+        ["Billing name", k.customer_billing_name || "\u2014"],
+        ["Billing address", k.customer_billing_address || "\u2014"],
         ["Notes", k.notes || "\u2014"]
       ])}
     </section>

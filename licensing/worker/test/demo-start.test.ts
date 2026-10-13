@@ -4,7 +4,7 @@ import worker from "../src/index";
 import { fromB64 } from "../src/crypto";
 import keyFixture from "../../../tests/fixtures/licensing/keys_TEST_licence.json";
 import type { Env } from "../src/types";
-import { FP_A, FP_B, INSTALL_A, INSTALL_B, NOW, RUN_A, TERMS, admin, clearDatabase,
+import { CONTACT, FP_A, FP_B, INSTALL_A, INSTALL_B, NOW, RUN_A, TERMS, admin, clearDatabase,
   createKey, decodeEnvelope, demoBody, onlineBody, request } from "./helpers";
 
 beforeEach(clearDatabase);
@@ -30,6 +30,37 @@ async function count(table = "keys") {
 }
 
 describe("self-serve demo", () => {
+  it("needs the contact details and keeps the optional GST and billing details", async () => {
+    const refused = async (contact: unknown, field: string) => {
+      const body: Record<string, unknown> = { ...demoBody(), contact };
+      if (contact === undefined) delete body.contact;
+      const response = await start(body);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: "bad_request", field });
+    };
+    await refused(undefined, "contact");
+    await refused({ ...CONTACT, name: "" }, "name");
+    await refused({ ...CONTACT, name: "A" }, "contact.name");
+    await refused({ ...CONTACT, name: " TEST" }, "contact.name");
+    await refused({ ...CONTACT, email: "person@school" }, "contact.email");
+    await refused({ ...CONTACT, phone: "12345" }, "contact.phone");
+    await refused({ ...CONTACT, phone: "+91 98765 43210 ext" }, "contact.phone");
+    await refused({ ...CONTACT, gstin: "07ABCDE1234F1A5" }, "contact.gstin");
+    await refused({ ...CONTACT, gstin: "07abcde1234f1z5" }, "contact.gstin");
+    await refused({ ...CONTACT, billingName: "TEST\tCo" }, "contact.billingName");
+    await refused({ ...CONTACT, school: "extra" }, "contact.additionalProperties");
+    expect(await count()).toBe(0);
+    const billing = { gstin: "07ABCDE1234F1Z5", billingName: "TEST Trust", billingAddress: "1 TEST Road\nNew Delhi 110001" };
+    expect((await start({ ...demoBody(), contact: { ...CONTACT, ...billing } })).status).toBe(200);
+    expect(await env.DB.prepare(`SELECT customer_name,customer_gstin,customer_billing_name,customer_billing_address
+      FROM keys`).first()).toEqual({ customer_name: "TEST Person", customer_gstin: billing.gstin,
+      customer_billing_name: billing.billingName, customer_billing_address: billing.billingAddress });
+    // A resumed demo (reinstall) keeps the newest details.
+    expect((await start({ ...demoBody(FP_A, INSTALL_B), contact: { ...CONTACT, phone: "011 2345 6789" } })).status).toBe(200);
+    expect(await env.DB.prepare("SELECT customer_phone,customer_gstin FROM keys").first())
+      .toEqual({ customer_phone: "011 2345 6789", customer_gstin: "" });
+  });
+
   it.each([false, true])("starts a signed demo with the correct VM allowance (%s)", async isVm => {
     const response = await start({ ...demoBody(), vm: { is: isVm, vendor: isVm ? "TEST VM" : "" },
       terms: { ...TERMS, institution: "S".repeat(120) } });
@@ -39,8 +70,9 @@ describe("self-serve demo", () => {
     expect(await verifyEnvelope(result.lease)).toMatchObject({ type: "demo", offline: false,
       licensee: "S".repeat(80), demo: { scansLeft: isVm ? 1000 : 10000, endsAt: NOW + 7 * 86400 } });
     expect(await env.DB.prepare("SELECT * FROM keys").first()).toMatchObject({ origin: "app", seats: 1,
-      moves_per_year: 0, allow_offline: 0, updates_until: null, valid_until: null, customer_name: "",
-      customer_email: "", customer_phone: "", notes: "" });
+      moves_per_year: 0, allow_offline: 0, updates_until: null, valid_until: null, customer_name: "TEST Person",
+      customer_school: "S".repeat(80), customer_email: "person@school.test", customer_phone: "+91 98765 43210",
+      customer_gstin: "", customer_billing_name: "", customer_billing_address: "", notes: "" });
     expect(await env.DB.prepare("SELECT * FROM pcs").first()).toMatchObject({ demo_used: 1, allow_demo_again: 0 });
     expect(await count("acceptances")).toBe(1);
   });
