@@ -10,6 +10,7 @@ export function filmSlot({ready, assets, image}) {
     <button class="film-control" type="button" data-film-toggle aria-controls="crator-film" aria-label="Play CRATOR film with sound">
       ${icon('Play', 'film-play')}${icon('Pause', 'film-pause')}
     </button>
+    <p class="film-cta" aria-hidden="true">Watch the film <span>97 s</span></p>
     <p class="film-status" id="film-status" role="status">97 seconds · sound on when you press play</p>
     <noscript><p class="film-no-script">Enable JavaScript to play the film.</p></noscript>
   </div>`;

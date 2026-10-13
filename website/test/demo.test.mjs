@@ -57,7 +57,7 @@ test('demo controls follow SALES_OPEN and the download instructions stay reachab
   assert.ok(home.includes('No cookies. No advertising.'));
   assert.doesNotMatch(home, /No advertising cookies/);
   for (const phrase of ['Download and install CRATOR', 'Start free demo', '10,000 scans or 7 days',
-    'your name, mobile number and e-mail', 'No key needed', 'One free demo per PC', 'for each batch']) {
+    'your name, mobile number and e-mail', 'No key needed', 'One free demo per PC', 'The demo needs the internet.']) {
     assert.ok(download.includes(phrase), phrase);
   }
   assert.doesNotMatch(download, /demo-form/);

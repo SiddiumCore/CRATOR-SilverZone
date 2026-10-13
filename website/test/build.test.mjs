@@ -64,7 +64,7 @@ test('published rate floors the measured run and supplies the headline and speed
   assert.equal(speed.sheetLine,'100 questions, with a barcode, roll number and set');
   const html = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
   for (const text of [speed.published.toLocaleString('en-IN'), (speed.published*60).toLocaleString('en-IN'),
-    `Over ${(Math.floor(speed.published/1000)*1000).toLocaleString('en-IN')} OMR sheets a minute. On just one PC.`,
+    `Scan over ${speed.published.toLocaleString('en-IN')} sheets in just a minute.`, 'Your work 11X faster.',
     speed.sheetLine, speed.timingLine, '5,000 synthetic sheets',
     '27 (Maximum); 12 processes × 2 threads', '13 October 2026']) assert.ok(html.includes(text),text);
   assert.ok(Math.abs(5000*60/speed.published - 48) < 0.2);
@@ -123,10 +123,11 @@ test('a filled production config builds, escapes identity text, and restricts co
   } finally {execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});}
 });
 
-test('staging keeps the short preview banner and allows indexing', async()=>{
+test('staging has no preview banner and allows indexing', async()=>{
   execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});
   const home = await readFile(new URL('../dist/index.html',import.meta.url),'utf8');
-  assert.match(home,/Launch preview: business details and legal review pending/);
+  // The owner removed the yellow launch-preview bar once every business detail was in (13 October 2026).
+  assert.doesNotMatch(home,/Launch preview|class="draft"/);
   const [unfilled] = await stillUnfilled();
   if (unfilled) {
     const pages = await Promise.all(['about', 'contact', 'terms', 'privacy', 'download']

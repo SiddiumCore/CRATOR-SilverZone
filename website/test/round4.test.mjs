@@ -76,6 +76,6 @@ test('sitemap covers all twelve public canonicals; titles and descriptions are p
     assert.ok(html.includes(`<link rel="canonical" href="${canonical}">`));
     assert.match(html, /<title>[^<]+<\/title>/);
     assert.match(html, /<meta name="description" content="[^"]+">/);
-    assert.match(html, /<div class="draft">Launch preview: business details and legal review pending\.<\/div>/);
+    assert.doesNotMatch(html, /Launch preview/);
   }
 });

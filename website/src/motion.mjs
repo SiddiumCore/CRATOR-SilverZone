@@ -42,16 +42,25 @@ themeToggle?.addEventListener('click', () => {
   showTheme();
 });
 
+const indexNav = document.querySelector('.home-index');
 const indexLinks = [...document.querySelectorAll('.home-index a')];
 if (indexLinks.length) {
   const sections = indexLinks.map(link => document.querySelector(link.getAttribute('href')));
+  const wide = matchMedia('(min-width: 1320px)');
+  const headerHeight = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header'));
+  // Once its bar has scrolled under the header, the index docks to the left (wide screens), so the header stays thin.
+  const dock = () => indexNav.classList.toggle('docked',
+    wide.matches && indexNav.parentElement.getBoundingClientRect().bottom < headerHeight());
+  addEventListener('scroll', dock, {passive: true});
+  wide.addEventListener('change', dock);
+  dock();
   const highlight = () => {
-    const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header')) + 80;
+    const top = headerHeight() + 80;
     let current = sections[0];
     for (const section of sections) if (section.getBoundingClientRect().top <= top + 20) current = section;
     for (const link of indexLinks) {
       if (link.hash === `#${current.id}`) {
-        if (!link.hasAttribute('aria-current')) {
+        if (!link.hasAttribute('aria-current') && !indexNav.classList.contains('docked')) {
           const row = link.parentElement;
           const box = link.getBoundingClientRect();
           const bounds = row.getBoundingClientRect();
@@ -313,7 +322,11 @@ function detector(root) {
   const items = [...root.querySelectorAll('[data-found-item]')];
   const hint = root.querySelector('[data-detect-hint]');
   const beam = root.querySelector('[data-detect-scan]');
+  const invite = root.querySelector('[data-click-me]');
   const height = Number(root.querySelector('[data-detect-height]').dataset.detectHeight);
+  // The first look runs by itself; once the visitor uses the widget, nothing happens without them.
+  let touched = false;
+  let autoReset = 0;
   root.classList.add('ready');
   const select = index => {
     found.forEach((field, i) => field.classList.toggle('on', i === index));
@@ -325,9 +338,15 @@ function detector(root) {
     items[index].classList.add('found-item');
     items[index].disabled = false;
   };
-  items.forEach((button, index) => button.addEventListener('click', () => select(index)));
-  found.forEach((field, index) => field.addEventListener('click', () => { if (!items[index].disabled) select(index); }));
-  run.addEventListener('click', async () => {
+  const use = () => {
+    touched = true;
+    clearTimeout(autoReset);
+  };
+  items.forEach((button, index) => button.addEventListener('click', () => { use(); select(index); }));
+  found.forEach((field, index) => field.addEventListener('click', () => { if (!items[index].disabled) { use(); select(index); } }));
+  const find = async ({auto = false} = {}) => {
+    clearTimeout(autoReset);
+    if (invite) invite.hidden = true;
     run.disabled = true;
     run.querySelector('span').textContent = 'Finding the fields…';
     root.setAttribute('aria-busy', 'true');
@@ -356,10 +375,13 @@ function detector(root) {
     hint.hidden = false;
     run.disabled = false;
     run.querySelector('span').textContent = 'Find the fields';
-    // Keep keyboard users at the result, with the field list next in tab order.
-    if (document.activeElement === run || document.activeElement === document.body) reset.focus({preventScroll: true});
-  });
-  reset.addEventListener('click', () => {
+    // Keep keyboard users at the result, with the field list next in tab order. An automatic run moves no focus.
+    if (!auto && (document.activeElement === run || document.activeElement === document.body)) reset.focus({preventScroll: true});
+    // After the automatic run, put the sheet back and invite the visitor to press the button themselves.
+    if (auto) autoReset = setTimeout(() => { if (!touched) clear(); }, 4200);
+  };
+  const clear = ({focus = false} = {}) => {
+    clearTimeout(autoReset);
     select(-1);
     root.classList.remove('done');
     found.forEach(field => field.classList.remove('visible'));
@@ -367,8 +389,18 @@ function detector(root) {
     hint.hidden = true;
     reset.hidden = true;
     run.hidden = false;
-    run.focus({preventScroll: true});
-  });
+    if (focus) run.focus({preventScroll: true});
+    // Un-hiding restarts the hand-drawn animation.
+    if (invite) invite.hidden = false;
+  };
+  run.addEventListener('click', () => { use(); find(); });
+  reset.addEventListener('click', () => { use(); clear({focus: true}); });
+  const firstLook = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    firstLook.disconnect();
+    if (!touched) find({auto: true});
+  }, {threshold: 0.35});
+  firstLook.observe(root);
 }
 
 // ---------- Student analysis: the dialog the app shows for one student ----------
@@ -378,6 +410,11 @@ if (analysisRoot) analysis(analysisRoot);
 function analysis(dialog) {
   const card = dialog.querySelector('[data-dialog-card]');
   const section = dialog.closest('section');
+  // Each "click me!" above a tab goes once that tab has been opened, in this and every later student's dialog.
+  const opened = new Set();
+  const hideHints = () => {
+    for (const view of opened) card.querySelector(`[data-tab-hint="${view}"]`)?.classList.add('seen');
+  };
   const close = () => {
     dialog.classList.add('closing');
     setTimeout(() => {
@@ -394,6 +431,8 @@ function analysis(dialog) {
     });
     card.querySelector('.segmented-thumb').style.transform = `translateX(${index * 100}%)`;
     for (const panel of card.querySelectorAll('[data-panel]')) panel.hidden = panel.dataset.panel !== view;
+    opened.add(view);
+    hideHints();
   };
   const animate = () => {
     for (const element of card.querySelectorAll('[data-count-to]')) {
@@ -412,6 +451,7 @@ function analysis(dialog) {
     const template = section.querySelector(`template[data-student="${opener.dataset.open}"]`);
     card.classList.remove('shown');
     card.replaceChildren(template.content.cloneNode(true));
+    hideHints();
     const tabs = [...card.querySelectorAll('[data-view]')];
     tabs.forEach((tab, index) => {
       tab.tabIndex = index === 0 ? 0 : -1;
