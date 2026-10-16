@@ -21,6 +21,7 @@ ISSUE_TEXT = {
     "low_conf": "Unclear mark",
     "light_mark": "Light mark",
     "centre_mark": "Read from the bubble's centre",
+    "frame_check": "Alignment unsure",
     "incomplete": "Incomplete",
     "invalid": "Invalid value",
     "unread": "Code not read",

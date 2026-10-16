@@ -284,7 +284,7 @@ Searching ignores upper and lower case and finds the text anywhere in the value:
 The search works together with the filter: with **Errors** on and `room-3` typed, you see only the sheets with errors whose file name contains `room-3`. Click the **x** in the box to clear the search.
 
 ## Filters {#results-filters}
-<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, read from centre, absent, unclear handwriting, invalid dates, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
+<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, read from centre, alignment unsure, absent, unclear handwriting, invalid dates, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
 
 The chips next to the search box show only the sheets with a certain kind of problem. Each chip counts sheets, not problems: a sheet with three double-marked questions counts once under **Multiple marks**. A sheet with several kinds of problem counts under each of their chips, so the issue chips can add up to more than **Needs attention**. Hover over a chip to see what it means: for example **Multiple marks** says *Sheets with more than one bubble marked in a question* and **Errors** says *Sheets that could not be read*.
 
@@ -299,7 +299,8 @@ The chips next to the search box show only the sheets with a certain kind of pro
 |---|---|---|
 | **All** | *Every sheet in this batch* | Always. |
 | **Needs attention** | *Sheets to check* | Its status is *Needs review* or *Error*. This is the list to work through. |
-| **Errors** | *Sheets that could not be read* | The corner markers were not found, or the image could not be opened. |
+| **Errors** | *Sheets that could not be read* | The corner markers were not found (or the marks found clearly do not line up the sheet with its template), or the image could not be opened. |
+| **Alignment unsure** | *Sheets whose corner marks leave the alignment unsure: check that the answers line up* | The corner marks are far from square and the page only partly matches the template, or there is no template picture to compare. Answers are kept; check them against the sheet. See [Alignment unsure](guide:troubleshooting-alignment-unsure). |
 | **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). **Always flag** also looks for lighter second marks. **Ignore it** keeps the darker answer only when the other is clearly lighter and it finds no sign that the darker answer was crossed out. |
 | **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is close to the line between marked and not marked. **Ignore it** also flags marks at 62% to below 67% of the strongest mark's darkness, and visible outside-ring cancellation when only one option was read. Without enough clean references or a reliable ring, it keeps the usual marked options. **Always flag** flags a remaining row too messy to separate. The Second mark pictures show either Multiple marks or Unclear mark with the same amber flag. |
 | **Light marks** | *Sheets with a faint mark that is read only because the template's Light marks setting is above Standard* | The template's [Light marks](guide:drawer-light-marks) is **Sensitive** or **Very sensitive**, and an answer was read only because of it (**Standard** would have left it blank). The reason says the level, for example *Light mark, read because Light marks is set to Sensitive*. Check the scan: confirm a real answer, or clear a smudge. |

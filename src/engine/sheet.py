@@ -52,6 +52,7 @@ class Straightened:
     matrix: np.ndarray  # 3x3: original scan pixels -> page pixels
     source_shape: Tuple[int, int]  # (rows, cols) of the original scan
     marker_centres: Optional[List[List[float]]] = None  # corner markers found, page pixels
+    marker_centres_original: Optional[List[List[float]]] = None  # same markers, original scan pixels
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -297,7 +298,9 @@ class SheetTemplate:
 
         Returns None when a step cannot find what it needs (markers, page edges).
         """
-        from src.engine.imaging import scale_to, scaling_matrix
+        import cv2
+
+        from src.engine.imaging import corners_in_order, scale_to, scaling_matrix
 
         rows, cols = image.shape[:2]
         width = self.settings.dimensions.processing_width
@@ -305,15 +308,23 @@ class SheetTemplate:
         page = scale_to(image, width, height)
         matrix = scaling_matrix(cols, rows, width, height)
         centres = None
+        centres_original = None
         for step in self.steps:
             outcome = step.apply(page, source)
             if outcome is None:
                 return None
             page, transform, found = outcome
+            if found:
+                # The prefix can stretch x and y differently; angles must be measured on the scan.
+                points = corners_in_order(np.asarray(found, dtype=np.float32))
+                centres_original = cv2.perspectiveTransform(
+                    points.reshape(1, -1, 2), np.linalg.inv(matrix),
+                ).reshape(-1, 2).tolist()
             if transform is not None:
                 matrix = np.asarray(transform, dtype=np.float64) @ matrix
             centres = found or centres
-        return Straightened(page=page, matrix=matrix, source_shape=(rows, cols), marker_centres=centres)
+        return Straightened(page=page, matrix=matrix, source_shape=(rows, cols), marker_centres=centres,
+                            marker_centres_original=centres_original)
 
     def read(self, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None) -> Tuple[Dict[str, str], bool]:
         """Read every field on a straightened page: ``(answers, any_field_multi_marked)``.

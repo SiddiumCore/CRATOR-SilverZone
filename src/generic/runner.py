@@ -39,6 +39,7 @@ from src.engine.template_documents import (
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, output_columns
+from src.generic.frame_check import LazyReference, check_frame
 from src.generic.zones import read_code_zone
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
@@ -273,6 +274,7 @@ class SheetProcessor:
             hw_stage,
         )
         self.snapshot_path = Path(snapshot_path)
+        self._frame_reference = LazyReference(self.snapshot_path.parent, Path(template_source_dir))
         self.input_dir = Path(input_dir)
         self.output_dir = Path(output_dir)
         self.read_zones = read_zones
@@ -394,6 +396,7 @@ class SheetProcessor:
 
         mark = time.perf_counter()
         straightened = template.straighten(image, path)
+        frame_action, frame_detail = "ok", ""
         if straightened is not None and self.uses_markers:
             if self.legacy_validation:
                 from src.generic.crop_check import is_valid_crop
@@ -403,11 +406,15 @@ class SheetProcessor:
                 valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
             if not valid:
                 straightened = None
+            else:
+                frame_action, frame_detail = check_frame(straightened, self._frame_reference)
+                if frame_action == "refuse":
+                    straightened = None
         if self.profile:
             timings["align"] = time.perf_counter() - mark
         if straightened is None:
             self._stage(path)
-            problems = [issue("", "no_markers")]
+            problems = [issue("", "no_markers", frame_detail if frame_action == "refuse" else "")]
             return self._record(
                 index, path, status="error", issues=problems, values=self._blank_values(),
                 stats={}, zones={}, M=None, size=[int(image.shape[1]), int(image.shape[0])],
@@ -455,6 +462,8 @@ class SheetProcessor:
             problems += [issue(label, "centre_mark") for label, v in stats.items() if len(v) > 5 and v[5] and v[0]]
             light = []
             raw = {}
+        if frame_action == "flag":
+            problems.append(issue("", "frame_check", frame_detail))
         record = self._record(
             index,
             path,

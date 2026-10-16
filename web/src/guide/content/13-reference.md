@@ -58,7 +58,7 @@ The words used across CRATOR and this guide.
 A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
 
 ## Review issue codes {#reference-issue-codes}
-<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, centre_mark, icr_low, icr_date, icr_differs, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, centre_mark, frame_check, icr_low, icr_date, icr_differs, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
 
 Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
 
@@ -66,6 +66,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 |---|---|---|---|
 | `no_markers` | *Corner markers not found (sheet not read)* (short: *Markers not found*) | *Alignment markers not found* | **Errors** |
 | `unreadable` | *Image could not be opened* (short: *Image not opened*) | *Image could not be read* | **Errors** |
+| `frame_check` | *Alignment unsure*, with the reason in the field editor | *Alignment unsure: the corner marks are far from square and the page only partly matches the template; check that the answers line up* (or *…the template has no picture to compare…*) | **Alignment unsure** |
 | `duplicate` | *Same ID as another sheet* (short: *Duplicate ID*) | *Duplicate ID: 21045789 also on scan_0412.jpg* | **Duplicate IDs** |
 | `multi` | *More than one bubble marked* (short: *Multiple marks*) | *Multiple marks: AB* (or *position 3* in a roll number grid) | **Multiple marks** |
 | `unread` | *Barcode or QR code not read* (short: *Code not read*) | *Code not read* | **Codes not read** |
@@ -86,8 +87,9 @@ The rows are in the order the Results screen ranks them, most important first.
 
 | Code | When it is raised | How to fix |
 |---|---|---|
-| `no_markers` | The four corner markers could not be found on the scan (status *Error*). | Rescan, or type the values by hand and verify. See [Corner markers not found](guide:troubleshooting-markers). |
+| `no_markers` | The four corner markers could not be found, or the marks found clearly do not line up the sheet with its template (status *Error*). | Rescan, or type the values by hand and verify. See [Corner markers not found](guide:troubleshooting-markers). |
 | `unreadable` | The file could not be opened as an image (status *Error*). | Check, re-copy or rescan the file. |
+| `frame_check` | The corner marks are far from square (more than 5° at a corner, or opposite edges more than 8% different), and the page only partly matches the template or there is no template picture to compare. Answers are kept for checking. | Check the answers against the sheet; rescan flat and straight. See [Alignment unsure](guide:troubleshooting-alignment-unsure). |
 | `duplicate` | The same value in a **Student ID** field on two or more sheets (up to three other files are named). Values with `?` or `*` are not compared. Verified sheets are not flagged. | Correct the misread ID (both flags then go), or verify both sheets if it is genuine. |
 | `multi` | Two or more bubbles marked in an answer that allows one (**Several marks allowed** off). In a roll number or name grid, a column with two marks. **Always flag** can add a lighter second mark. | Click the right bubble, or type the right value. If several marks are allowed on purpose, turn on **Several marks allowed** in the template. |
 | `unread` | A barcode or QR code could not be read and the zone has **Flag sheets where the code cannot be read** on (the default). | Type the code; improve the zone or the scan quality for future batches. See [A barcode or QR code is not read](guide:troubleshooting-barcode). |
@@ -99,6 +101,7 @@ The rows are in the order the Results screen ranks them, most important first.
 | `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline handwriting reader flags anything under 90% sure; for the ICR thresholds see [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting)), or the AI reader marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
 | `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). When the default reads two marks, **Ignore it** also flags a second mark at 62% to below 67% of the strongest mark's darkness. Crossing ink beyond the strongest ring keeps Multiple marks. A single default mark keeps exactly its usual value and flags under Ignore it. With too few clean exterior references or an unreliable ring, it keeps the usual marked options. **Always flag** flags a remaining row too messy to separate. Those flags apply even at sensitivity 0. Not raised with *Multiple marks*. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
 | `light_mark` | An answer was read only because the template's **Light marks** is **Sensitive** or **Very sensitive**: **Standard** would have left it blank. With Second mark **Flag if strong**, a higher level never changes an answer Standard reads. **Always flag** can add a lighter second mark as *Multiple marks*. | Check the scan: if the faint mark is a real answer, verify the sheet; if it is a smudge or an erased answer, correct the value. If most of them are wrong, set **Light marks** back to a lower level. |
+| `frame_check` | The corner marks are far from square, and the page only partly matches the template or there is no template picture to compare. Answers are kept for checking. | Check the answers against the sheet; rescan flat and straight. See [Alignment unsure](guide:troubleshooting-alignment-unsure). |
 | `centre_mark` | A question with only one or two bubbles (such as **Absent**, or a two-choice stream) was blank to every other look, but the centre of its bubble is almost completely filled (95% or more). With one or two bubbles there is no unmarked neighbour to compare with, and a reading box larger than the printed bubble dilutes a fill, so such a fill used to read blank. Two filled centres give *Multiple marks* too. Bold printed letters, ticks, dots and thin crosses are never read this way. | Check the scan: if the bubble is filled, verify the sheet; otherwise clear the value. Drawing one- and two-bubble fields tight around the printed bubble (the field's size fields) lets the usual look read them. |
 
 The **Edited** filter is not a flag: it lists sheets a reviewer corrected or verified.

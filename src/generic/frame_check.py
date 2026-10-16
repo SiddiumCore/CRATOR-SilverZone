@@ -1,0 +1,109 @@
+"""Check unusual marker frames against the template's printed layout."""
+
+from __future__ import annotations
+
+import math
+import threading
+from pathlib import Path
+from typing import Optional, Sequence, Tuple
+
+import cv2
+import numpy as np
+
+from src.engine.imaging import corners_in_order
+from src.engine.sheet import Straightened
+
+FRAME_ANGLE_LIMIT = 5.0  # Worst corner off square: correct scans <= 0.81 degrees, harsh synthetic <= 3.42.
+FRAME_EDGE_LIMIT = 0.08  # Opposite-edge |log ratio|: correct scans <= 0.011, harsh synthetic <= 0.049.
+PAGE_REFUSE_BELOW = 0.38  # Correct frames at any angle >= 0.447; real wrong frames have a gap at 0.360..0.406.
+PAGE_FLAG_BELOW = 0.59  # Between real wrong frames past the gate (<= 0.541) and correct ones (>= 0.640).
+
+REFUSAL_DETAIL = "the marks found in the corners do not line up the sheet with its template"
+FLAG_DETAIL = ("the corner marks are far from square and the page only partly matches the template; "
+               "check that the answers line up")
+NO_REFERENCE_DETAIL = ("the corner marks are far from square and the template has no picture to compare; "
+                       "check that the answers line up")
+
+
+def frame_geometry(points: Sequence[Sequence[float]]) -> Tuple[float, float]:
+    """Worst angle off square (degrees), and largest opposite-edge |log ratio|, in scan pixels."""
+    pts = [(float(x), float(y)) for x, y in corners_in_order(np.asarray(points))]
+    edges = [math.hypot(pts[(i + 1) % 4][0] - pts[i][0], pts[(i + 1) % 4][1] - pts[i][1])
+             for i in range(4)]
+    if min(edges) <= 1e-9:
+        return 90.0, abs(math.log(1e-12))
+    maxcos = 0.0
+    for i in range(4):
+        x, y = pts[i]
+        px, py = pts[i - 1]
+        nx, ny = pts[(i + 1) % 4]
+        cosine = ((px - x) * (nx - x) + (py - y) * (ny - y)) / (edges[i - 1] * edges[i])
+        maxcos = max(maxcos, min(1.0, abs(cosine)))
+    return (math.degrees(math.asin(maxcos)),
+            max(abs(math.log(edges[0] / edges[2])), abs(math.log(edges[3] / edges[1]))))
+
+
+def _ink(image: np.ndarray) -> np.ndarray:
+    small = cv2.resize(image, (384, 384), interpolation=cv2.INTER_AREA)
+    return cv2.GaussianBlur(small.astype(np.float32), (0, 0), 5) - small > 12
+
+
+def prepare_reference(image: Optional[np.ndarray]) -> Optional[np.ndarray]:
+    """The reference's interior print; a blank or unreadable picture cannot refuse a sheet."""
+    if image is None or image.size == 0:
+        return None
+    ink = _ink(image)
+    ink[:8] = False
+    ink[-8:] = False
+    ink[:, :8] = False
+    ink[:, -8:] = False
+    return ink if np.count_nonzero(ink) >= 200 else None
+
+
+def print_support_1(page: np.ndarray, reference_ink: np.ndarray) -> float:
+    distance = cv2.distanceTransform((~_ink(page)).astype(np.uint8), cv2.DIST_L2, 3)
+    return float(np.mean(distance[reference_ink] <= 1))
+
+
+class LazyReference:
+    """Prepare a template picture only when needed, once per reader (one per worker process), shared by its threads.
+
+    Kept on the reader, not the process: the agent tests templates in-process, each time in a new folder.
+    """
+
+    def __init__(self, snapshot_dir: Path, source_dir: Path):
+        self.paths = tuple(dict.fromkeys((Path(snapshot_dir).resolve() / "reference.jpg",
+                                         Path(source_dir).resolve() / "reference.jpg")))
+        self._lock = threading.Lock()
+        self._loaded = False
+        self._ink: Optional[np.ndarray] = None
+
+    def get(self) -> Optional[np.ndarray]:
+        with self._lock:
+            if not self._loaded:
+                for path in self.paths:
+                    if path.is_file():
+                        image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+                        if image is not None:
+                            self._ink = prepare_reference(image)
+                            break
+                self._loaded = True
+            return self._ink
+
+
+def check_frame(sheet: Straightened, reference: LazyReference) -> Tuple[str, str]:
+    """Return (ok / flag / refuse, detail), after the existing marker-crop validity check."""
+    if sheet.marker_centres_original is None:
+        return "ok", ""
+    angle, edge = frame_geometry(sheet.marker_centres_original)
+    if angle <= FRAME_ANGLE_LIMIT and edge <= FRAME_EDGE_LIMIT:
+        return "ok", ""
+    ink = reference.get()
+    if ink is None:
+        return "flag", NO_REFERENCE_DETAIL
+    score = print_support_1(sheet.page, ink)
+    if score < PAGE_REFUSE_BELOW:
+        return "refuse", REFUSAL_DETAIL
+    if score < PAGE_FLAG_BELOW:
+        return "flag", FLAG_DETAIL
+    return "ok", ""

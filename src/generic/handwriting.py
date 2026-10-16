@@ -733,6 +733,9 @@ class _Aligner:
 
     def __init__(self, snapshot_path: Path, template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path]):
         self.snapshot_path = snapshot_path
+        from src.generic.frame_check import LazyReference
+
+        self._frame_reference = LazyReference(snapshot_path.parent, template_dir)
         self.config = build_tuning_config(template_dir, document, resource_config)
         self.page_dimensions = [int(document["pageDimensions"][0]), int(document["pageDimensions"][1])]
         self.meta = document.get("crator") or {}
@@ -771,6 +774,12 @@ class _Aligner:
                 valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
             if not valid:
                 straightened = None
+            else:
+                from src.generic.frame_check import check_frame
+
+                action, detail = check_frame(straightened, self._frame_reference)
+                if action == "refuse":
+                    raise HandwritingError("Alignment markers not found: " + detail)
         if straightened is None:
             raise HandwritingError("Alignment markers not found")
         page_matrix = geometry.original_to_page(straightened.matrix, straightened.shape, self.page_dimensions)

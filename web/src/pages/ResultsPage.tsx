@@ -70,13 +70,14 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, Dialog, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
 	{ key: "all", label: "All", tip: "Every sheet in this batch" },
 	{ key: "attention", label: "Needs attention", status: "review,error", tip: "Sheets to check", tipDesc: "Every sheet with at least one issue, plus the sheets that could not be read. Open a sheet to see why it is listed." },
 	{ key: "error", label: "Errors", status: "error", tip: "Sheets that could not be read", tipDesc: "The corner markers were not found or the image could not be opened. Type the values by hand, or scan the sheet again." },
+	{ key: "frame_check", label: "Alignment unsure", issue: "frame_check" },
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
 	{ key: "light_mark", label: "Light marks", issue: "light_mark" },
@@ -113,6 +114,8 @@ type IssueKind = { text: string; one: string; many: string; sheets?: string };
 const ISSUE_KINDS: Record<string, IssueKind> = {
 	no_markers: { text: "Corner markers not found (sheet not read)", one: "Markers not found", many: "Markers not found" },
 	unreadable: { text: "Image could not be opened", one: "Image not opened", many: "Image not opened" },
+	// A whole-sheet doubt: every answer on the sheet may be misplaced.
+	frame_check: { text: "Alignment unsure", one: "Alignment unsure", many: "Alignment unsure", sheets: "Sheets whose corner marks leave the alignment unsure: check that the answers line up" },
 	duplicate: { text: "Same ID as another sheet", one: "Duplicate ID", many: "duplicate IDs", sheets: "Sheets whose ID is also on another sheet" },
 	multi: { text: "More than one bubble marked", one: "Multiple marks", many: "multiple marks", sheets: "Sheets with more than one bubble marked in a question" },
 	unread: { text: "Barcode or QR code not read", one: "Code not read", many: "codes not read", sheets: "Sheets with a barcode or QR code that was not read" },
@@ -1872,7 +1875,7 @@ function SheetReasons({ detail, column, lead, onSelectColumn }: { detail: SheetD
 			<h3 className="reasons-title">Needs review because</h3>
 			<ul className="reasons-list">
 				{groupIssues(fieldIssues, lead).map((group) => (
-					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "centre_mark" || group.code === "icr_low" || group.code === "hw_crossed" ? "unclear" : ""}`}>
+					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "centre_mark" || group.code === "frame_check" || group.code === "icr_low" || group.code === "hw_crossed" ? "unclear" : ""}`}>
 						<span className="reason-text">{group.kind.text}</span>
 						<span className="reason-fields">
 							{group.items.map((item, index) => {

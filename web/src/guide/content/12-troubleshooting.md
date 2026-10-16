@@ -154,10 +154,17 @@ If every sheet is flagged, check the order: a date written DD MM YYYY needs **Da
 ## Scans and alignment {#troubleshooting-scans}
 <!-- keywords: scans, scanning, alignment, markers, image problems -->
 
+### Alignment unsure {#troubleshooting-alignment-unsure}
+<!-- keywords: alignment unsure, frame_check, skewed sheet, wrong corner marks -->
+
+The corner marks are far from square, and the page only partly matches the template or there is no template picture to compare. The answers are kept for you to check.
+
+Usual causes are a phone photo taken at a steep angle, a curled or folded sheet, a sheet of another design, or a dark square near a corner. Check the answers against the sheet; rescan flat and straight. A sheet that clearly does not match is not read at all and shows *Alignment markers not found*.
+
 ### Corner markers not found {#troubleshooting-markers}
 <!-- keywords: corner markers not found, alignment markers not found, markers missing, error sheets, could not find four corner markers, unaligned -->
 
-CRATOR lines every scan up with the template using the printed corner markers. When it cannot find all four, the sheet is an **Error**: the Status column says *Markers not found*, the sheet panel says *Corner markers not found (sheet not read)*, the result files say *Alignment markers not found*, and the sheet is listed under **Errors**. Nothing can be read from it, and the viewer shows it unaligned.
+CRATOR lines every scan up with the template using the printed corner markers. When it cannot find all four, or the marks found clearly do not line up the sheet with its template, the sheet is an **Error**: the Status column says *Markers not found*, the sheet panel says *Corner markers not found (sheet not read)*, the result files say *Alignment markers not found*, and the sheet is listed under **Errors**. Nothing can be read from it, and the viewer shows it unaligned.
 
 Common causes:
 
