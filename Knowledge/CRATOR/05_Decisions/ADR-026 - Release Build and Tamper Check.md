@@ -288,9 +288,10 @@ Frozen Windows uses `local_data_dir()` (`%LOCALAPPDATA%/CRATOR`) for `agent_work
 `cache/matplotlib/`. Select paths before config/handlers and before lazy Matplotlib import.
 Gemini settings live in `settings/gemini_config.json`: copy an old installed file once without
 deleting it, or generate a blank default in code. Ship no Gemini config. Installed precedence is
-environment, Credential Manager, settings file. Windows source retains its actual environment,
-repository file, Credential Manager order; the brief's claimed existing credential-first order
-did not match the inspected implementation. Never use the developer's live file as build/test input.
+environment, settings file, Credential Manager (corrected 16 October 2026 from the code,
+`agent/app.py` `get_gemini_api_key`: the settings file comes before Credential Manager so a rotated key
+file is never shadowed by an old stored value), the same order as Windows source with its repository
+file; the brief's claimed existing credential-first order did not match the inspected implementation. Never use the developer's live file as build/test input.
 Mac's existing Application Support/UserData, resource-cache, Logs, Matplotlib-cache and Keychain
 paths remain in place; check them on real Mac hardware before the Mac release.
 

@@ -20,7 +20,11 @@ Read this file first when continuing the project. It contains the current design
   **Published 16 October 2026** in the public v2.0.0 (`CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`,
   271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`), with the re-signed two-platform `release.json`.
   The website's Mac button is still to add (`macos/WEBSITE.md`).
-- **For Windows:** `macos/WINDOWS_HANDOFF.md` (adopt the 22 Mac corrections, decide FINDINGS F23/F24/F27/F33).
+- **For Windows:** `macos/WINDOWS_HANDOFF.md`. Task 1 done on 16 October 2026: the 22 Mac corrections are in the
+  shared source exactly as written (`9aeda0a`, UI build `ff3fbb8`; F13, F15, F18–F22), plus a follow-up so Tab
+  no longer stops at a closed section of a dialog in Edge/Chrome (`71f0b5d`, `e4fc176`); the Mac build reports all
+  22 "already in the shared source" ([[mac_updates]] CHG-20261016-01/02). Full suite 10,708 tests, 0 failures.
+  Still to decide with the owner: F23, F24, F27, F33 (they change results) and the smaller findings.
 - **Windows checkout made standalone (16 October 2026):** `OMR_launch` was a git worktree of `OMR`; its `.git` is now
   a full copy of `OMR\.git` (the old pointer file kept as `.git/worktree-pointer.backup`), every branch tracks
   `origin`. The owner's local-only files from `OMR` and `OMR_site` were copied in; they are git-ignored, so GitHub
@@ -45,8 +49,8 @@ Read this file first when continuing the project. It contains the current design
     `2.0.0-17ac478-20261013T101214Z`). The owner decided to publish; the earlier TEST-candidate gate record,
     including the whole-command speed gate, stays in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]].
   - The installed Windows 2.0.0 legal pages give the grievance e-mail `shop.eleway@gmail.com`. From `97cf8b1` the
-    source, the website and the Mac 2.0.0 build use `abhinavbhardwaj.work@gmail.com`; the next Windows release
-    brings it to Windows.
+    source, the website and the Mac 2.0.0 build use `abhinavbhardwaj.work@gmail.com` (the committed `web/dist` too
+    since `ff3fbb8`); the next Windows release brings it to Windows.
 - **Next Windows release:** `build/nuitka/build_release.ps1 -Production -Unsigned` compiles unattended, then the owner
   runs `build/nuitka/Publish-CRATOR.ps1` (one hidden passphrase prompt: sign, check, upload, switch on the website
   download, deploy the website). Steps in `build/nuitka/README.md`. Never replace bytes under a published version.
@@ -453,11 +457,13 @@ Challenges, Generic UI and Output Challenges.
 ## What CRATOR is
 
 CRATOR is a local Windows and macOS OMR application with a React browser UI and
-a Python/FastAPI agent on `127.0.0.1:5757`. The Windows distributable has two
-executables:
+a Python/FastAPI agent on `127.0.0.1:5757`. The Windows 2.0 installation (Inno Setup installer, per user by
+default) has a small stable native launcher `CRATOR.exe` at its root, which starts the payload that
+`current.json` names: one folder per version under `versions/<version>-<build>/`, compiled with Nuitka and
+listed in a signed integrity inventory ([[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]):
 
-- `CRATOR.exe`: starts the local agent, serves the UI, opens the browser, manages jobs, and handles updates.
-- `CRATOR_Files/CRATORRunner.exe`: performs OMR, Gemini contact extraction, and supporting worker operations without requiring a Python installation.
+- payload `CRATOR.exe`: the local agent; serves the UI, opens the browser, manages jobs, and handles updates.
+- payload `CRATORRunner.exe`: performs OMR, handwriting reading and the other worker operations without requiring a Python installation.
 
 The Mac distributable (2.0.0) is `OMR CRATOR.app`: a native launcher plus the same Nuitka-compiled
 `CRATOR`/`CRATORRunner` payload ([[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]);
@@ -557,10 +563,10 @@ The UI (generic platform source) has seven sidebar entries:
 - Gemini progress must remain visible even when its speed differs from OMR. The UI reports waiting/cropping/requests/finalizing as well as completed, remaining, and failed/skipped counts.
 - Standalone extraction uses checkpoint/resume behavior so completed Gemini work is not unnecessarily repeated after interruption.
 - Request concurrency ("AI requests at once") is independent of OMR CPU worker count: 1–268 (`src/utils/ai_rate.py`; 268 at once is about 7,000 requests a minute at 2.3 s per request), and each reading process sends at most 7,000 requests a minute (owner's limit, 6 October 2026; two readings at the same time are not added together). Sheets are aligned on at most 24 threads (`ALIGN_THREADS` in `src/utils/ai_rate.py`), so only the small crops wait for the AI. One request per sheet carries all of its AI boxes.
-- On Windows, runtime credentials come from root `gemini_config.json` in
-  source/development and `CRATOR_Files/gemini_config.json` in the package. The
-  Windows UI does not expose or edit the key, and the config file takes
-  precedence over any legacy Credential Manager entry.
+- On Windows, runtime credentials come from the `GEMINI_API_KEY`/`GOOGLE_API_KEY` environment variable, then
+  the key file (root `gemini_config.json` in source/development; `%APPDATA%\CRATOR\settings\gemini_config.json`
+  in an installed 2.0 copy), then a legacy Credential Manager entry (`agent/app.py` `get_gemini_api_key`). The
+  Windows UI does not expose or edit the key; Settings shows the key file's path.
 - On macOS, environment credentials have highest priority, followed by the
   login Keychain; the packaged JSON seed is deliberately blank. Keychain
   controls appear only in the Mac UI.
@@ -570,6 +576,9 @@ The UI (generic platform source) has seven sidebar entries:
   The Mac bundle is the explicit exception: it must contain only the exact
   blank seed and use environment/Keychain credentials. Never print the key in
   logs, chat, hashes-with-values, or audit output.
+  Note (16 October 2026): the 2.0 release build, the installer builder and the updater all refuse a
+  `gemini_config.json` in a package (ADR-026), so the published Windows 2.0.0 ships no key; an installed copy
+  starts with a blank `settings\gemini_config.json`. Raised with the owner on 16 October 2026.
 
 ### CPU/work scheduling
 
@@ -582,20 +591,27 @@ The UI (generic platform source) has seven sidebar entries:
 
 ## Updater contract
 
-The updater is implemented in `agent/updater.py` and exposed through
-`agent/app.py`. Windows checks the latest stable release from `SiddiumCore/OMR`
-and accepts only the exact asset name `CRATOR.zip`.
+The updater is implemented in `agent/updater.py` (version folders: `agent/versioned_update.py`) and exposed
+through `agent/app.py`. Since 2.0 both platforms read the signed feed of the public
+`SiddiumCore/CRATOR-releases` latest release: `release.json` and `release.json.sig` (release keys
+`rel-2026a`/`rel-2026b`), which list each platform's file with its size and SHA-256 (Windows `win-x64`:
+`CRATOR.zip`; Mac `mac-arm64`: `CRATOR-macOS-arm64.zip`).
 
-Required checks include:
+Required checks (Windows) include:
 
-- stable, non-draft, non-prerelease GitHub Release;
-- strict three-part semantic tag newer than the installed version;
-- approved HTTPS GitHub API/download hosts;
-- exact asset name and exactly one matching asset;
-- declared size, streamed size, and GitHub SHA-256 digest agreement;
-- archive entry-count, expansion-size, compression-ratio, path traversal, absolute/drive path, malformed path, and symlink checks;
-- package-root and `update-manifest.json` identity/version/managed-file validation;
-- staged replacement, exact-version health check, and rollback/restart of the old installation on failure.
+- a valid signature on `release.json`; a version strictly newer than the installed one and never older than one
+  already seen (a saved receipt); approved HTTPS GitHub hosts only;
+- the feed's `minVersion` (an older or source/v1 copy is told to download from the website), paused versions,
+  and paid-updates coverage of the licence (`updatesUntil`) for a paid release;
+- streamed size and SHA-256 equal to the signed feed's, within a total download deadline;
+- archive entry-count, expansion-size, compression-ratio, path and symlink checks; the exact roots `CRATOR.exe`,
+  `versions/<version>-<build>/` and `update-manifest.json`; the payload's signed integrity inventory (no unlisted
+  file, no `gemini_config.json`); a changed stable launcher requires the website installer;
+- staging and a verified incoming copy, then a journaled switch of `current.json`, a health check of the new
+  payload (app, version, build, nonce, `integrity: ok`) and rollback to the previous known-good version on failure;
+  the current and the previous version are kept.
+- IT-managed installs (administrative install mode writes `HKLM\Software\CRATOR\DisableUpdates=1`) never update
+  in the app ("Updates are managed by your IT team.").
 
 Update checks and installation are blocked while CRATOR work is active. The UI updater dialog is intentionally blocking while an update is running and now reports:
 
@@ -606,24 +622,15 @@ Update checks and installation are blocked while CRATOR work is active. The UI u
 
 `/updater/status` stays responsive during downloads because updater operation locking and short status locking are separate. Terminal success/rollback state is persisted atomically under the per-user update directory so the reconnected UI can show the outcome after restart. Failure to write UI status is best-effort and must never prevent rollback.
 
-Managed files in the current Windows manifest are:
-
-- `CRATOR.exe`
-- `CRATOR_Files/CRATORRunner.exe`
-- `CRATOR_Files/ui`
-- `CRATOR_Files/templates`
-- `update-manifest.json`
-
-`CRATOR_Files/gemini_config.json` is a seeded, unmanaged file. Fresh extraction receives the config included in the ZIP, but an in-app update preserves the installed user's existing config/key.
-
-Versions before the updater-enabled release need one manual ZIP replacement.
-Users on updater-enabled `v1.1.0` or `v1.1.1` can install `v1.1.2` from the UI
-after `v1.1.2` is published correctly.
+The Gemini key file is user state, never part of a release: an installed Windows 2.0 copy reads
+`%APPDATA%\CRATOR\settings\gemini_config.json` (copied once from an older installed copy's file, else created
+blank; ADR-026), so updates never touch it. Windows 1.x copies (the private `SiddiumCore/OMR` feed) and source
+copies cannot update in the app to 2.x: they install 2.x from the website.
 
 macOS uses a separate assisted update contract because a signed `.app` bundle,
 its required symlinks, Gatekeeper, and installation permissions are not
 compatible with the Windows file-replacement helper. It selects the exact asset
-`CRATOR-macOS-arm64.zip`, verifies GitHub's declared size and SHA-256 during
+`CRATOR-macOS-arm64.zip`, verifies the signed feed's size and SHA-256 during
 download, atomically saves a versioned copy to `~/Downloads`, and opens it. The
 user then quits CRATOR, opens it, and replaces OMR CRATOR in Applications (2.0: verified with a signed TEST
 feed by the Mac updates gate). The known-good
@@ -635,9 +642,9 @@ cycle was not run because no newer release or private test channel was published
 Fully automatic Mac replacement should use Sparkle 2 after Developer ID
 signing/notarization is established.
 
-Every future latest stable shared-version GitHub Release must contain both
-fixed-name assets: `CRATOR.zip` and `CRATOR-macOS-arm64.zip`. If either platform
-is not ready, do not publish that shared tag as latest.
+A shared version's release in `SiddiumCore/CRATOR-releases` lists both platforms in its `release.json`
+(`CRATOR.zip` and `CRATOR-macOS-arm64.zip` plus the versioned names). If a platform joins later, only
+`release.json` and its signature are replaced; the other platform's entry stays byte for byte.
 
 ## Important source map
 
@@ -660,8 +667,10 @@ is not ready, do not publish that shared tag as latest.
 - `web/src/App.tsx` (shell, tabs), `web/src/pages/*` (screens), `web/src/editor/*` (drawer), `web/src/designer/*`, `web/src/evaluate/*`, `web/src/guide/*` (in-app Guide: chapters `content/*.md`, screenshots `shots/*.webp`, parser, search), `web/src/ui` (UI kit), `web/src/api/*` (typed clients), `web/src/styles/*` (tokens and styles).
 - `tools/guide/` — synthetic demo data and screenshot capture for the Guide (runbook `Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring.md`); `src/tools/make_light_mark_examples.py` — the Light marks example bubbles and their engine table.
 - `docs/` — GitHub Pages remote UI. It must be synchronized from the same `web/dist/` build whenever the UI changes.
-- `CRATOR.spec` and `CRATORRunner.spec` — PyInstaller builds.
-- `agent/build_with_ui.bat` — canonical release build.
+- `build/nuitka/build_release.ps1` (with `tools/nuitka/`) — the Windows 2.0 release build (Nuitka payload, stable
+  launcher, signed inventory and feed, `-Installer` Inno Setup); `build/nuitka/Publish-CRATOR.ps1` — the owner's
+  sign-and-publish step. Steps: `build/nuitka/README.md`.
+- `CRATOR.spec`, `CRATORRunner.spec` and `agent/build_with_ui.bat` — the retired 1.x PyInstaller build.
 - `agent/safe_cleanup.ps1` — mandatory bounded generated-file cleanup.
 - `agent/smoke_release.ps1` — packaged agent/UI/updater/config smoke test.
 - `agent/smoke_omr_release.ps1` — packaged two-sheet CSV/Access OMR smoke test.
@@ -718,7 +727,9 @@ After intentionally running the broad upstream sample suite, add
 (`outputs/answer-key`, `outputs/community`, and `outputs/src/tests`). This switch
 is off by default so ordinary cleanup never guesses about user output.
 
-`agent/build_with_ui.bat` calls this cleanup automatically as step `0/5`. Keep that call in all future release builds. After validation, run the cleanup once more to remove PyInstaller/cache residue while preserving the finished ZIP.
+The retired 1.x `agent/build_with_ui.bat` called this cleanup as step `0/5`. The 2.0 build
+(`build/nuitka/build_release.ps1`) stages and compiles in its own `CRATOR-nuitka` work folder and does not call
+it, so run the cleanup yourself before a requested build (owner rule).
 
 ### 3. Validate source before packaging
 
@@ -730,11 +741,9 @@ conda run -n omr python -m compileall -q agent src
 conda run -n omr python -c "from pathlib import Path; from src.engine import SheetTemplate, load_settings; SheetTemplate(Path('templates/main/template.json'), load_settings(Path('templates/config.json'))); print('template ok')"
 ```
 
-For a Windows release, also verify without revealing the key that root
-`gemini_config.json` is configured and `gemini_config.example.json` remains
-blank. For a Mac build, verify instead that the dedicated Mac seed is exactly
-`{"gemini_api_key": ""}` and that no Windows/source credential enters the app
-or either ZIP.
+For a Windows 2.0 release, no Gemini config may be packaged (the build, the installer builder and the updater
+refuse one; ADR-026) and `gemini_config.example.json` stays blank. For a Mac build, verify that the dedicated
+Mac seed is exactly `{"gemini_api_key": ""}` and that no Windows/source credential enters the app or either ZIP.
 
 Generic platform gate (in addition to the above): the whole `tests/` folder
 (`python -m pytest -q tests`), which includes the real-subprocess runs,
@@ -768,10 +777,10 @@ The fresh-install pointer is separate. TEST artifacts must never be published.
 
 Before publishing, audit that:
 
-- the ZIP contains only the three allowed roots;
-- the manifest app ID/version and managed/seeded lists are exact;
-- no `inputs`, `outputs`, `agent_work`, caches, or build folders are present;
-- the packaged real Gemini config matches the current root config without displaying the key;
+- the ZIP contains only the three allowed roots (`CRATOR.exe`, `versions/`, `update-manifest.json`);
+- the schema-2 manifest's app ID, version, build and launcher hash are exact and the payload verifies against
+  its signed inventory;
+- no `inputs`, `outputs`, `agent_work`, caches, build folders or `gemini_config.json` are present;
 - the packaged template ratio is 18;
 - UI and required updater/shutdown endpoints respond;
 - both sample images, run with the built-in `olympiad-50` template, produce two CSV rows with status OK in the generic output contract (67 columns: `File`, the template's 62 columns, `Status`, `Review Notes`, `Folder`, `File Path`), 50 populated answer fields each and blank contact fields when Gemini is off (`smoke_omr_release.ps1` since v1.2.0; before the generic platform it checked the 65-column legacy `Main` CSV);
@@ -786,35 +795,25 @@ Before publishing, audit that:
 
 ## GitHub publication contract for the next release
 
-Repository: `https://github.com/SiddiumCore/OMR`
+Releases are published in the public `https://github.com/SiddiumCore/CRATOR-releases` (since 2.0.0; the
+private `SiddiumCore/OMR` keeps the source and its old v1.x releases). Steps: `build/nuitka/README.md`
+("Production release in two steps") and [[Knowledge/CRATOR/04_Runbooks/GitHub Releases and Pages|GitHub Releases and Pages]].
 
-1. Choose a tag strictly newer than the public latest stable release, update
-   `agent/version.py`, and use the same version in both packages.
-2. Run the mandatory bounded cleanup and full Windows gate, then build and smoke
-   `dist/CRATOR.zip`. On a real Mac, complete every item in `mac_updates.md`, run
-   the full Mac gate, and build/verify the app and both Mac archive names. Keep
-   the recorded evidence until the owner accepts the Mac work; only then reset
-   the completed queue.
-3. Commit/push the canonical shared source, `macos/`, current handoff/vault
-   documentation, and the complete synchronized `docs/` folder. Never upload
-   only `docs/index.html`; hashed assets and icons are one unit.
-4. Open **Releases -> Draft a new release**, create exact tag `vX.Y.Z` from that
-   commit, and use title `CRATOR vX.Y.Z`.
-5. Upload exact fixed-name assets `CRATOR.zip` and
-   `CRATOR-macOS-arm64.zip`. Keep the versioned Mac ZIP as local evidence; the
-   fixed name is required by the website and updater.
-6. Recheck each uploaded byte size and SHA-256 against the local validation
-   record. Confirm the Windows manifest version and Mac bundle version match the
-   tag. Do not publish if either platform asset is missing.
-7. Publish as stable/latest only after both clean-download smoke tests pass.
-   Do not mark it prerelease unless intentionally using a separate test channel.
-8. Ensure GitHub Pages serves the committed `/docs`, hard-refresh privately,
-   test both download links, connect each platform to the local UI, and exercise
-   the Windows automatic and Mac assisted update paths from the prior version.
+1. Only on the owner's instruction: set a version strictly newer than the latest release in `agent/version.py`
+   (the same version on both platforms); never replace bytes under a published version.
+2. Run the safe cleanup and the full source gate (tests, `tsc`, UI build, `web/dist` = `docs`, Guide check).
+3. Compile unattended: `build/nuitka/build_release.ps1 -Production -Unsigned -Entitlement paid -ReleaseKeyId
+   rel-2026a` (writes `pending-signature.json`; no key needed).
+4. The owner runs `build/nuitka/Publish-CRATOR.ps1` (one hidden passphrase prompt): it signs the inventory,
+   writes the ZIP, the signed `release.json` and the installer (publisher Eleway), verifies the feed and both
+   hashes, smoke-tests the signed ZIP, waits for Enter, uploads release `v<version>` as latest (installer +
+   `.sha256`, versioned ZIP, the `CRATOR.zip` alias, `release.json`, `.sig`), and switches the website download.
+5. The Mac build adds its entry to the same version's `release.json` (Windows entry byte for byte,
+   `macos/release/feed.py`) and uploads its ZIPs; a release with both platforms then lists both.
+6. Record the version, file names, sizes, SHA-256 and checks in this file and in the Status Dashboard.
 
-Every future EXE/ZIP/version handoff must include the matching GitHub tag, exact
-asset names, hashes/sizes, Pages/docs instructions, platform-specific updater
-test, and any first-time/manual-update warning.
+Every future version handoff must include the release tag, exact file names, hashes and sizes, the website
+step, the platform-specific update test, and any first-time or manual-update warning.
 
 ## v1.2.0 Windows candidate rebuild validation record (5 October 2026, owner review round 4)
 

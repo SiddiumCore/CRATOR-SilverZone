@@ -19,8 +19,13 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   (ADR-028, ADR-031), the business details in the legal pages, the second mark setting (ADR-030).
 - The website `https://crator.eleway.in` has downloads on (the v2.0.0 installer) and the licence server runs on
   `crator-api.eleway.in` with migrations 0001–0006.
-- Open: the installer is not Authenticode-signed (SmartScreen may warn); the next Windows release brings the new
-  grievance e-mail to the app's legal pages and the Mac corrections from `macos/WINDOWS_HANDOFF.md`.
+- Open: the installer is not Authenticode-signed (SmartScreen may warn). In source since 16 October 2026, for the
+  next Windows release: the new grievance e-mail in the app's legal pages and the 22 Mac corrections of
+  `macos/WINDOWS_HANDOFF.md` task 1 (`9aeda0a`, `ff3fbb8`), plus Tab in dialogs with a closed section
+  (`71f0b5d`, `e4fc176`).
+- The 2.0 packages carry no Gemini key (ADR-026): an installed copy reads
+  `%APPDATA%\CRATOR\settings\gemini_config.json`, which starts blank. The Owner Rules still describe the 1.x
+  practice of shipping the owner's key; raised with the owner on 16 October 2026.
 
 ## macOS 2.0.0 (16 October 2026)
 
@@ -37,9 +42,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   Still to do: the website's Mac button (`macos/WEBSITE.md`).
 - Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
   Finder actions and folder-access prompts still need one manual check on the Mac.
-- Shared-code findings for Windows, most important first: F15 (Mac licence requests, corrected in the Mac
-  build), F23/F24 (two reading-accuracy cases), F27 (Question Analysis with an empty set), F33 (bulk Undo):
-  `macos/FINDINGS.md`, `macos/WINDOWS_HANDOFF.md`.
+- Shared-code findings (`macos/FINDINGS.md`, `macos/WINDOWS_HANDOFF.md`): F13, F15 (Mac licence requests) and
+  F18–F22 are in the shared source since 16 October 2026 (`9aeda0a`); F23/F24 (two reading-accuracy cases),
+  F27 (Question Analysis with an empty set), F33 (bulk Undo) and the smaller items await the owner's decision.
 
 ## Generic platform (source: 3 October 2026, owner review rounds 2 and 3 on 4 October 2026)
 
@@ -106,8 +111,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   2026, one signed two-platform `release.json`. Exact sizes and hashes: [[Current_Progress]].
 - Windows: stable launcher, versioned payloads and an automatic signed updater with verified staged installation
   and rollback ([[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]).
-- macOS: assisted updater, verified download and checking, then the user replaces `CRATOR.app`. Automatic bundle
-  replacement is not claimed.
+- macOS: assisted updater, verified download and checking, then the user replaces OMR CRATOR in Applications.
+  Automatic bundle replacement is not claimed.
 - Licensing is live on `crator-api.eleway.in`; the admin panel `crator-admin.eleway.in` sits behind Cloudflare Access.
 - The website `https://crator.eleway.in` offers the Windows installer; the Mac button is still to add.
 - The UI is progress-first: logs are not streamed; the user asks for a bounded 20-line snapshot only for
@@ -119,9 +124,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - Windows tests can validate imports, platform guards, UI production build, API behavior, and Windows packages.
 - The Mac 2.0.0 app is arm64-only, needs macOS 14, and is ad-hoc signed with the hardened runtime: Gatekeeper
   asks once ("Open Anyway"); there is no notarization ticket until a Developer ID exists. Disclosed, not passed.
-- The available Gemini credential returned `API_KEY_INVALID`; partial-failure,
-  checkpoint, concurrency, and final-output behavior passed, but a successful
-  live-provider extraction is not claimed.
+- Windows: live Gemini reading worked in the owner-approved paid tests of 6 and 7 October 2026 (50 hand-labelled
+  sheets each; [[Current_Progress]]). Mac: the credential available in September returned `API_KEY_INVALID`, so a
+  live reading on a Mac is not claimed until the pending manual check with a real key.
 - Mac 2.0 keeps the licence key in the Keychain through `/usr/bin/security` (an Apple tool, so app updates never
   re-ask for it); an AI key saved by an older CRATOR may ask once ("Always Allow") after the app is replaced.
 - The Mac 2.0 assisted updater downloaded and verified a newer version from a signed TEST feed (updates gate);
