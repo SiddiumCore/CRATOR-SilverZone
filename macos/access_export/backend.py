@@ -110,6 +110,7 @@ def _default_search_roots() -> Tuple[Path, ...]:
 
 def _bundled_java_candidates(roots: Iterable[Path]) -> Iterable[Path]:
     relative_paths = (
+        Path("CRATOR_Files/access/runtime/bin/java"),  # OMR CRATOR.app payload (macos/release)
         Path("runtime/Contents/Home/bin/java"),
         Path("runtime/bin/java"),
         Path("jre/Contents/Home/bin/java"),
@@ -213,6 +214,7 @@ def resolve_java_executable(
 
 def _helper_jar_candidates(roots: Iterable[Path]) -> Iterable[Path]:
     relative_paths = (
+        Path("CRATOR_Files/access") / HELPER_JAR_NAME,  # OMR CRATOR.app payload (macos/release)
         Path("lib") / HELPER_JAR_NAME,
         Path("java/target") / HELPER_JAR_NAME,
         Path("access_export/lib") / HELPER_JAR_NAME,

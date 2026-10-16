@@ -429,11 +429,59 @@ class _SecurityFrameworkKeychain:
 _keychain_backend: _SecurityFrameworkKeychain | None = None
 _keychain_lock = threading.RLock()
 
+TEST_KEYCHAIN_ENV = "CRATOR_TEST_KEYCHAIN_DIR"
+
+
+class _TestFileKeychain:
+    """Folder-backed stand-in for the login Keychain, for source test runs only.
+
+    The shared test suite builds the agent many times; each build asks the Keychain
+    for the Gemini key. Against the real login Keychain that shows a macOS access
+    prompt for every test (and could change the owner's real items), so
+    ``macos/run_tests.sh`` points ``CRATOR_TEST_KEYCHAIN_DIR`` at a temporary folder.
+    A packaged app ignores the variable (see ``_get_keychain_backend``).
+    """
+
+    def __init__(self, folder: Path) -> None:
+        self.folder = folder
+
+    def _path(self, service: str, account: str) -> Path:
+        import hashlib
+
+        name = hashlib.sha256(f"{service}\0{account}".encode("utf-8")).hexdigest()
+        return self.folder / f"{name}.secret"
+
+    def read(self, service: str, account: str) -> str:
+        try:
+            return self._path(service, account).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return ""
+
+    def save(self, secret: str, service: str, account: str) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._path(service, account).write_text(secret, encoding="utf-8")
+
+    def delete(self, service: str, account: str) -> None:
+        self._path(service, account).unlink(missing_ok=True)
+
+
+def _test_keychain_folder() -> Path | None:
+    folder = os.environ.get(TEST_KEYCHAIN_ENV, "").strip()
+    if not folder:
+        return None
+    from src.runtime_paths import is_packaged
+
+    # Only source and test runs may swap the Keychain for a folder; an app never does.
+    return None if is_packaged() else Path(folder)
+
 
 def _get_keychain_backend() -> _SecurityFrameworkKeychain:
     global _keychain_backend
     if sys.platform != "darwin":
         raise RuntimeError("macOS Keychain is unavailable on this platform.")
+    test_folder = _test_keychain_folder()
+    if test_folder is not None:
+        return _TestFileKeychain(test_folder)  # type: ignore[return-value]
     with _keychain_lock:
         if _keychain_backend is None:
             _keychain_backend = _SecurityFrameworkKeychain()

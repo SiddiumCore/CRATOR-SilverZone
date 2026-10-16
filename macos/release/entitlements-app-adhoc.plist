@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Hardened runtime for ad-hoc builds of payload/CRATOR and payload/CRATORRunner.
+     Ad-hoc signatures have no Team ID, so library validation would refuse CRATOR's own libraries
+     ("different Team IDs"); this one exemption lets them load. The hardened runtime still ignores
+     DYLD_INSERT_LIBRARIES / DYLD_LIBRARY_PATH (verified 15 October 2026), so nobody can inject code
+     into CRATOR at launch to get around the licence checks. Developer ID builds use entitlements-app.plist. -->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

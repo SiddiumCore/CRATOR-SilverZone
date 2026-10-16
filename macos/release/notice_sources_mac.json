@@ -1,0 +1,9 @@
+{
+  "comment": "Upstream licence files for Mac-only component versions whose packages carry none (the Mac counterpart of tools/notices/sources.json 'upstream'). Fetched once, committed under notice_upstream/<component>/, SHA-256 checked at every build; builds never download.",
+  "upstream": {
+    "libsqlite-3.54.0": [
+      {"file": "upstream/LICENSE.md", "url": "https://raw.githubusercontent.com/sqlite/sqlite/version-3.54.0/LICENSE.md",
+       "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7"}
+    ]
+  }
+}

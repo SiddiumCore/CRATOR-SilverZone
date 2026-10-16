@@ -1,0 +1,4158 @@
+{
+  "schemaVersion": 1,
+  "components": [
+    {
+      "name": "annotated-doc",
+      "version": "0.0.4",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/fastapi/annotated-doc",
+      "id": "annotated-doc-0.0.4",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/annotated_doc-0.0.4.dist-info/licenses/LICENSE",
+          "sha256": "fff170779a6acbf65abdb405c087f1cee1786691e4a96a4034517e4a504a0cdf"
+        }
+      }
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.7.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/annotated-types/annotated-types",
+      "id": "annotated-types-0.7.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/annotated_types-0.7.0.dist-info/licenses/LICENSE",
+          "sha256": "fe1049884b1a0d9342901e88e07f32925d24b3121d9972b6a6805fb9824b095d"
+        }
+      }
+    },
+    {
+      "name": "anyio",
+      "version": "4.12.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://anyio.readthedocs.io/en/latest/",
+      "id": "anyio-4.12.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/anyio-4.12.0.dist-info/licenses/LICENSE",
+          "sha256": "5361ac9dc58f2ef5fd2e9b09c68297c17f04950909bbc8023bdb82eacf22c2b0"
+        }
+      }
+    },
+    {
+      "name": "bzip2",
+      "version": "1.0.8",
+      "kind": "conda",
+      "licence": "bzip2-1.0.6",
+      "homepage": "https://gitlab.com/bzip2/bzip2",
+      "build": "h4e30115_10",
+      "id": "bzip2-1.0.8",
+      "shippedPaths": [
+        "libbz2.dylib"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "/opt/miniconda3/pkgs/bzip2-1.0.8-h4e30115_10/info/licenses/LICENSE",
+          "sha256": "c6dbbf828498be844a89eaa3b84adbab3199e342eb5cb2ed2f0d4ba7ec0f38a3"
+        }
+      }
+    },
+    {
+      "name": "certifi",
+      "version": "2026.7.22",
+      "kind": "pip",
+      "licence": "MPL-2.0",
+      "homepage": "https://github.com/certifi/python-certifi",
+      "id": "certifi-2026.7.22",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "certifi/cacert.pem"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/certifi-2026.7.22.dist-info/licenses/LICENSE",
+          "sha256": "e93716da6b9c0d5a4a1df60fe695b370f0695603d21f6f83f053e42cfc10caf7"
+        }
+      }
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "kind": "pip",
+      "licence": "MIT-0",
+      "homepage": "https://cffi.readthedocs.io/",
+      "id": "cffi-2.1.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "_cffi_backend.so"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/cffi-2.1.1.dist-info/licenses/LICENSE",
+          "sha256": "5ba24ddc57067f9249add644c3afc41a5d6dc37e23433ef759d95df370b0af63"
+        }
+      }
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.4.4",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/jawah/charset_normalizer/blob/master/CHANGELOG.md",
+      "id": "charset-normalizer-3.4.4",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "charset_normalizer/md.so",
+        "charset_normalizer/md__mypyc.so"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/charset_normalizer-3.4.4.dist-info/licenses/LICENSE",
+          "sha256": "6d0d41bfe170ac6c7dc248c9a63e254d0fb45a60d50a8257d0af92c6e249b887"
+        }
+      }
+    },
+    {
+      "name": "click",
+      "version": "8.3.1",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://click.palletsprojects.com/page/changes/",
+      "id": "click-8.3.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/click-8.3.1.dist-info/licenses/LICENSE.txt",
+          "sha256": "9a8ad106a394e853bfe21f42f4e72d592819a22805d991b5f3275029292b658d"
+        }
+      }
+    },
+    {
+      "name": "com.healthmarketscience.jackcess:jackcess",
+      "version": "4.0.11",
+      "kind": "maven",
+      "licence": "Apache-2.0",
+      "homepage": "https://central.sonatype.com/artifact/com.healthmarketscience.jackcess/jackcess/4.0.11",
+      "id": "com-healthmarketscience-jackcess-jackcess-4.0.11",
+      "shippedPaths": [
+        "CRATOR_Files/access/crator-access-export.jar"
+      ],
+      "files": [
+        "jar/NOTICE",
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt"
+      ],
+      "sources": {
+        "jar/NOTICE": {
+          "origin": "crator-access-export.jar!/META-INF/NOTICE",
+          "sha256": "6ab91a74019ef8f3dcf58d39535693d313d60608d6b4f2d5d3aa01adcab6bbeb"
+        },
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt": {
+          "origin": "crator-access-export.jar!/META-INF/crator-access-export-licenses/LICENSE-APACHE-2.0.txt",
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        }
+      }
+    },
+    {
+      "name": "commons-logging:commons-logging",
+      "version": "1.2",
+      "kind": "maven",
+      "licence": "Apache-2.0",
+      "homepage": "https://central.sonatype.com/artifact/commons-logging/commons-logging/1.2",
+      "id": "commons-logging-commons-logging-1.2",
+      "shippedPaths": [
+        "CRATOR_Files/access/crator-access-export.jar"
+      ],
+      "files": [
+        "jar/NOTICE",
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt"
+      ],
+      "sources": {
+        "jar/NOTICE": {
+          "origin": "crator-access-export.jar!/META-INF/NOTICE",
+          "sha256": "6ab91a74019ef8f3dcf58d39535693d313d60608d6b4f2d5d3aa01adcab6bbeb"
+        },
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt": {
+          "origin": "crator-access-export.jar!/META-INF/crator-access-export-licenses/LICENSE-APACHE-2.0.txt",
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        }
+      }
+    },
+    {
+      "name": "contourpy",
+      "version": "1.3.2",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/contourpy/contourpy",
+      "id": "contourpy-1.3.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "contourpy/_contourpy.so"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/contourpy-1.3.2.dist-info/LICENSE",
+          "sha256": "34170979fc64f4f5e6dfa66ef27dec314ffffc5852000c60f4836ec1dfbf156e"
+        }
+      }
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.2",
+      "kind": "pip",
+      "licence": "Apache-2.0 OR BSD-3-Clause; OpenSSL and Rust dependency licences",
+      "homepage": "https://cryptography.io/en/latest/changelog/",
+      "id": "cryptography-50.0.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "cryptography/hazmat/bindings/_rust.so"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE",
+        "dist-info/licenses/LICENSE.APACHE",
+        "dist-info/licenses/LICENSE.BSD",
+        "native/openssl-4.0.3/LICENSE.txt",
+        "native/rust/asn1-0.24.1/LICENSE",
+        "native/rust/base64-0.23.0/LICENSE-APACHE",
+        "native/rust/base64-0.23.0/LICENSE-MIT",
+        "native/rust/bitflags-2.13.1/LICENSE-APACHE",
+        "native/rust/bitflags-2.13.1/LICENSE-MIT",
+        "native/rust/cfg-if-1.0.4/LICENSE-APACHE",
+        "native/rust/cfg-if-1.0.4/LICENSE-MIT",
+        "native/rust/foreign-types-0.3.2/LICENSE-APACHE",
+        "native/rust/foreign-types-0.3.2/LICENSE-MIT",
+        "native/rust/itoa-1.0.18/LICENSE-APACHE",
+        "native/rust/itoa-1.0.18/LICENSE-MIT",
+        "native/rust/libc-0.2.189/LICENSE-APACHE",
+        "native/rust/libc-0.2.189/LICENSE-MIT",
+        "native/rust/once_cell-1.21.4/LICENSE-APACHE",
+        "native/rust/once_cell-1.21.4/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-APACHE",
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-APACHE",
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl-sys/LICENSE-MIT",
+        "native/rust/openssl-0.10.81/openssl/LICENSE",
+        "native/rust/openssl-0.10.81/openssl/LICENSE-APACHE",
+        "native/rust/pem-4.0.0/LICENSE.md",
+        "native/rust/portable-atomic-1.14.0/LICENSE-APACHE",
+        "native/rust/portable-atomic-1.14.0/LICENSE-MIT",
+        "native/rust/pyo3-0.29.2/LICENSE-APACHE",
+        "native/rust/pyo3-0.29.2/LICENSE-MIT",
+        "native/rust/self_cell-1.3.0/LICENSE-APACHE",
+        "native/rust/self_cell-1.3.0/LICENSE-GPLv2",
+        "native/rust/rust-stdlib/COPYRIGHT",
+        "native/rust/rust-stdlib/LICENSE-APACHE",
+        "native/rust/rust-stdlib/LICENSE-MIT",
+        "native/rust/rust-stdlib/license-metadata.json",
+        "native/rust/Cargo.lock",
+        "native/OpenSSL-AUTHORS.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE",
+          "sha256": "3e0c7c091a948b82533ba98fd7cbb40432d6f1a9acbf85f5922d2f99a93ae6bb"
+        },
+        "dist-info/licenses/LICENSE.APACHE": {
+          "origin": "lib/python3.10/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE",
+          "sha256": "aac73b3148f6d1d7111dbca32099f68d26c644c6813ae1e4f05f6579aa2663fe"
+        },
+        "dist-info/licenses/LICENSE.BSD": {
+          "origin": "lib/python3.10/site-packages/cryptography-50.0.2.dist-info/licenses/LICENSE.BSD",
+          "sha256": "602c4c7482de6479dd2e9793cda275e5e63d773dacd1eca689232ab7008fb4fb"
+        },
+        "native/openssl-4.0.3/LICENSE.txt": {
+          "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/LICENSE.txt",
+          "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a",
+          "outsideEnvironment": true
+        },
+        "native/rust/asn1-0.24.1/LICENSE": {
+          "url": "https://raw.githubusercontent.com/alex/rust-asn1/0.24.1/LICENSE",
+          "sha256": "c6deb2d156619439e147f8b62e1b3928598c8e3652ec8b56cc039490696b3985",
+          "outsideEnvironment": true
+        },
+        "native/rust/base64-0.23.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/base64-0.23.0/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/marshallpierce/rust-base64/v0.23.0/LICENSE-MIT",
+          "sha256": "ab499c75a0f0da8e0fe83bf9ba3a27e5c39705310f07107c6c66b69958d2401c",
+          "outsideEnvironment": true
+        },
+        "native/rust/bitflags-2.13.1/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/bitflags-2.13.1/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/bitflags/bitflags/2.13.1/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb",
+          "outsideEnvironment": true
+        },
+        "native/rust/cfg-if-1.0.4/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/cfg-if-1.0.4/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/cfg-if/v1.0.4/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "outsideEnvironment": true
+        },
+        "native/rust/foreign-types-0.3.2/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/foreign-types-0.3.2/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/foreign-types/v0.3.2/LICENSE-MIT",
+          "sha256": "333ea3aaa3cadb819f4acd9f9153f9feee060a995ca8710f32bc5bd9a4b91734",
+          "outsideEnvironment": true
+        },
+        "native/rust/itoa-1.0.18/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/itoa-1.0.18/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/dtolnay/itoa/1.0.18/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/libc-0.2.189/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/libc-0.2.189/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/libc/0.2.189/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e",
+          "outsideEnvironment": true
+        },
+        "native/rust/once_cell-1.21.4/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2",
+          "outsideEnvironment": true
+        },
+        "native/rust/once_cell-1.21.4/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/matklad/once_cell/v1.21.4/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-errors/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-errors/LICENSE-MIT",
+          "sha256": "6b58c74f2a44423ff23050f886133a74238ec161398a3539394746e6c303adab",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-macros/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-macros/LICENSE-MIT",
+          "sha256": "ea5ab440900ab271811d5c2dc02a9de6e03a6956ac5727e85c11d76df5883d30",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl-sys/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl-sys/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl/LICENSE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE",
+          "sha256": "f3d4287b4a21c5176fea2f9bd4ae800696004e2fb8e05cbc818be513f188a941",
+          "outsideEnvironment": true
+        },
+        "native/rust/openssl-0.10.81/openssl/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/sfackler/rust-openssl/openssl-v0.10.81/openssl/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/rust/pem-4.0.0/LICENSE.md": {
+          "url": "https://raw.githubusercontent.com/jcreekmore/pem-rs/v4.0.0/LICENSE.md",
+          "sha256": "b7c76ff4466a3aeb6a7d903e81b651335e97d64ecb857e2ee9812a36c6fd1acf",
+          "outsideEnvironment": true
+        },
+        "native/rust/portable-atomic-1.14.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+          "outsideEnvironment": true
+        },
+        "native/rust/portable-atomic-1.14.0/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/taiki-e/portable-atomic/v1.14.0/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+          "outsideEnvironment": true
+        },
+        "native/rust/pyo3-0.29.2/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-APACHE",
+          "sha256": "32c76dbe0e73d79100d5ece77c158399f2e2541bc5c78548a4ba45c1cb53c5c9",
+          "outsideEnvironment": true
+        },
+        "native/rust/pyo3-0.29.2/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/PyO3/pyo3/v0.29.2/LICENSE-MIT",
+          "sha256": "afcbe3b2e6b37172b5a9ca869ee4c0b8cdc09316e5d4384864154482c33e5af6",
+          "outsideEnvironment": true
+        },
+        "native/rust/self_cell-1.3.0/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-APACHE",
+          "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "outsideEnvironment": true
+        },
+        "native/rust/self_cell-1.3.0/LICENSE-GPLv2": {
+          "url": "https://raw.githubusercontent.com/Voultapher/self_cell/v1.3.0/LICENSE-GPLv2",
+          "sha256": "f9c375a1be4a41f7b70301dd83c91cb89e41567478859b77eef375a52d782505",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/COPYRIGHT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/COPYRIGHT",
+          "sha256": "172020dbfd5b53a226dfde77616190a48dcff519b0bc0e6deb91a8450782c4af",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/LICENSE-APACHE": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/LICENSE-MIT": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/LICENSE-MIT",
+          "sha256": "b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1",
+          "outsideEnvironment": true
+        },
+        "native/rust/rust-stdlib/license-metadata.json": {
+          "url": "https://raw.githubusercontent.com/rust-lang/rust/48a229ceaefd4985c50990b14116b6d856af0985/license-metadata.json",
+          "sha256": "7bed295fb8d5ddc54ef9e7c795b18207d8da747513ae83fce9748e840200b40c",
+          "outsideEnvironment": true
+        },
+        "native/rust/Cargo.lock": {
+          "url": "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock",
+          "sha256": "98778208027ce05bfff0db88c290f28355eb20e685f0c728775359fb91a1a4c4",
+          "outsideEnvironment": true
+        },
+        "native/OpenSSL-AUTHORS.md": {
+          "url": "https://raw.githubusercontent.com/openssl/openssl/openssl-4.0.3/AUTHORS.md",
+          "sha256": "b9f638dfc06b59c2d3b808186c3b30f713805a5db390f5b77b1703ac58acb83e",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "cycler",
+      "version": "0.12.1",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://matplotlib.org/cycler/",
+      "id": "cycler-0.12.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/cycler-0.12.1.dist-info/LICENSE",
+          "sha256": "f1218143d766da3fea66f13396b7f15df46a83303f29bf96ba6e98eb4d42f408"
+        }
+      }
+    },
+    {
+      "name": "Eclipse Temurin OpenJDK runtime",
+      "version": "17",
+      "kind": "java",
+      "licence": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "homepage": "https://adoptium.net",
+      "vendor": "Eclipse Adoptium",
+      "id": "eclipse-temurin-openjdk-runtime-17",
+      "shippedPaths": [
+        "CRATOR_Files/access/runtime/bin/jar",
+        "CRATOR_Files/access/runtime/bin/jarsigner",
+        "CRATOR_Files/access/runtime/bin/java",
+        "CRATOR_Files/access/runtime/bin/javac",
+        "CRATOR_Files/access/runtime/bin/javadoc",
+        "CRATOR_Files/access/runtime/bin/javap",
+        "CRATOR_Files/access/runtime/bin/jdeprscan",
+        "CRATOR_Files/access/runtime/bin/jdeps",
+        "CRATOR_Files/access/runtime/bin/jfr",
+        "CRATOR_Files/access/runtime/bin/jimage",
+        "CRATOR_Files/access/runtime/bin/jlink",
+        "CRATOR_Files/access/runtime/bin/jmod",
+        "CRATOR_Files/access/runtime/bin/jpackage",
+        "CRATOR_Files/access/runtime/bin/jrunscript",
+        "CRATOR_Files/access/runtime/bin/keytool",
+        "CRATOR_Files/access/runtime/bin/rmiregistry",
+        "CRATOR_Files/access/runtime/bin/serialver",
+        "CRATOR_Files/access/runtime/conf/logging.properties",
+        "CRATOR_Files/access/runtime/conf/net.properties",
+        "CRATOR_Files/access/runtime/conf/security/java.policy",
+        "CRATOR_Files/access/runtime/conf/security/java.security",
+        "CRATOR_Files/access/runtime/conf/security/policy/README.txt",
+        "CRATOR_Files/access/runtime/conf/security/policy/limited/default_US_export.policy",
+        "CRATOR_Files/access/runtime/conf/security/policy/limited/default_local.policy",
+        "CRATOR_Files/access/runtime/conf/security/policy/limited/exempt_local.policy",
+        "CRATOR_Files/access/runtime/conf/security/policy/unlimited/default_US_export.policy",
+        "CRATOR_Files/access/runtime/conf/security/policy/unlimited/default_local.policy",
+        "CRATOR_Files/access/runtime/conf/sound.properties",
+        "CRATOR_Files/access/runtime/legal/java.base/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.base/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.base/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.base/aes.md",
+        "CRATOR_Files/access/runtime/legal/java.base/asm.md",
+        "CRATOR_Files/access/runtime/legal/java.base/c-libutl.md",
+        "CRATOR_Files/access/runtime/legal/java.base/cldr.md",
+        "CRATOR_Files/access/runtime/legal/java.base/icu.md",
+        "CRATOR_Files/access/runtime/legal/java.base/public_suffix.md",
+        "CRATOR_Files/access/runtime/legal/java.base/siphash.md",
+        "CRATOR_Files/access/runtime/legal/java.base/unicode.md",
+        "CRATOR_Files/access/runtime/legal/java.base/zlib.md",
+        "CRATOR_Files/access/runtime/legal/java.compiler/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.compiler/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.compiler/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.datatransfer/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.datatransfer/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.datatransfer/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.desktop/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.desktop/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.desktop/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.desktop/colorimaging.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/freetype.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/giflib.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/harfbuzz.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/jpeg.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/lcms.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/libpng.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/mesa3d.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/pipewire.md",
+        "CRATOR_Files/access/runtime/legal/java.desktop/xwd.md",
+        "CRATOR_Files/access/runtime/legal/java.logging/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.logging/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.logging/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.management.rmi/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.management.rmi/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.management.rmi/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.management/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.management/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.management/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.naming/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.naming/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.naming/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.prefs/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.prefs/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.prefs/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.rmi/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.rmi/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.rmi/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.scripting/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.scripting/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.scripting/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.security.jgss/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.security.jgss/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.security.jgss/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.security.sasl/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.security.sasl/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.security.sasl/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.smartcardio/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.smartcardio/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.smartcardio/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.smartcardio/pcsclite.md",
+        "CRATOR_Files/access/runtime/legal/java.sql/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.sql/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.sql/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.transaction.xa/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.transaction.xa/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.xml.crypto/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.xml.crypto/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.xml.crypto/santuario.md",
+        "CRATOR_Files/access/runtime/legal/java.xml/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/java.xml/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/java.xml/LICENSE",
+        "CRATOR_Files/access/runtime/legal/java.xml/bcel.md",
+        "CRATOR_Files/access/runtime/legal/java.xml/dom.md",
+        "CRATOR_Files/access/runtime/legal/java.xml/jcup.md",
+        "CRATOR_Files/access/runtime/legal/java.xml/xalan.md",
+        "CRATOR_Files/access/runtime/legal/java.xml/xerces.md",
+        "CRATOR_Files/access/runtime/legal/jdk.charsets/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.charsets/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.charsets/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.compiler/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.compiler/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.compiler/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.cryptoki/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.cryptoki/pkcs11wrapper.md",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.crypto.ec/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.internal.opt/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.internal.opt/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.internal.opt/jopt-simple.md",
+        "CRATOR_Files/access/runtime/legal/jdk.jartool/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.jartool/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.jartool/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.javadoc/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.javadoc/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.javadoc/jquery.md",
+        "CRATOR_Files/access/runtime/legal/jdk.javadoc/jqueryUI.md",
+        "CRATOR_Files/access/runtime/legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.jdeps/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.jdeps/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.jfr/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.jfr/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.jfr/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.jlink/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.jlink/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.jlink/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.jpackage/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.jpackage/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.localedata/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.localedata/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.localedata/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.localedata/cldr.md",
+        "CRATOR_Files/access/runtime/legal/jdk.localedata/thaidict.md",
+        "CRATOR_Files/access/runtime/legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.management.jfr/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.management.jfr/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.management/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.management/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.management/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.dns/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.dns/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.naming.rmi/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.random/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.random/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.random/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.security.auth/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.security.auth/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.security.jgss/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.security.jgss/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.unsupported.desktop/LICENSE",
+        "CRATOR_Files/access/runtime/legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO",
+        "CRATOR_Files/access/runtime/legal/jdk.zipfs/ASSEMBLY_EXCEPTION",
+        "CRATOR_Files/access/runtime/legal/jdk.zipfs/LICENSE",
+        "CRATOR_Files/access/runtime/lib/classlist",
+        "CRATOR_Files/access/runtime/lib/ct.sym",
+        "CRATOR_Files/access/runtime/lib/fontconfig.bfc",
+        "CRATOR_Files/access/runtime/lib/fontconfig.properties.src",
+        "CRATOR_Files/access/runtime/lib/jfr/default.jfc",
+        "CRATOR_Files/access/runtime/lib/jfr/profile.jfc",
+        "CRATOR_Files/access/runtime/lib/jrt-fs.jar",
+        "CRATOR_Files/access/runtime/lib/jspawnhelper",
+        "CRATOR_Files/access/runtime/lib/jvm.cfg",
+        "CRATOR_Files/access/runtime/lib/libawt.dylib",
+        "CRATOR_Files/access/runtime/lib/libawt_lwawt.dylib",
+        "CRATOR_Files/access/runtime/lib/libfontmanager.dylib",
+        "CRATOR_Files/access/runtime/lib/libfreetype.dylib",
+        "CRATOR_Files/access/runtime/lib/libj2gss.dylib",
+        "CRATOR_Files/access/runtime/lib/libj2pcsc.dylib",
+        "CRATOR_Files/access/runtime/lib/libj2pkcs11.dylib",
+        "CRATOR_Files/access/runtime/lib/libjaas.dylib",
+        "CRATOR_Files/access/runtime/lib/libjava.dylib",
+        "CRATOR_Files/access/runtime/lib/libjavajpeg.dylib",
+        "CRATOR_Files/access/runtime/lib/libjawt.dylib",
+        "CRATOR_Files/access/runtime/lib/libjimage.dylib",
+        "CRATOR_Files/access/runtime/lib/libjli.dylib",
+        "CRATOR_Files/access/runtime/lib/libjsig.dylib",
+        "CRATOR_Files/access/runtime/lib/libjsound.dylib",
+        "CRATOR_Files/access/runtime/lib/liblcms.dylib",
+        "CRATOR_Files/access/runtime/lib/libmanagement.dylib",
+        "CRATOR_Files/access/runtime/lib/libmanagement_ext.dylib",
+        "CRATOR_Files/access/runtime/lib/libmlib_image.dylib",
+        "CRATOR_Files/access/runtime/lib/libnet.dylib",
+        "CRATOR_Files/access/runtime/lib/libnio.dylib",
+        "CRATOR_Files/access/runtime/lib/libosx.dylib",
+        "CRATOR_Files/access/runtime/lib/libosxapp.dylib",
+        "CRATOR_Files/access/runtime/lib/libosxkrb5.dylib",
+        "CRATOR_Files/access/runtime/lib/libosxsecurity.dylib",
+        "CRATOR_Files/access/runtime/lib/libosxui.dylib",
+        "CRATOR_Files/access/runtime/lib/libprefs.dylib",
+        "CRATOR_Files/access/runtime/lib/librmi.dylib",
+        "CRATOR_Files/access/runtime/lib/libsplashscreen.dylib",
+        "CRATOR_Files/access/runtime/lib/libverify.dylib",
+        "CRATOR_Files/access/runtime/lib/libzip.dylib",
+        "CRATOR_Files/access/runtime/lib/modules",
+        "CRATOR_Files/access/runtime/lib/psfont.properties.ja",
+        "CRATOR_Files/access/runtime/lib/psfontj2d.properties",
+        "CRATOR_Files/access/runtime/lib/security/blocked.certs",
+        "CRATOR_Files/access/runtime/lib/security/cacerts",
+        "CRATOR_Files/access/runtime/lib/security/default.policy",
+        "CRATOR_Files/access/runtime/lib/security/public_suffix_list.dat",
+        "CRATOR_Files/access/runtime/lib/server/libjsig.dylib",
+        "CRATOR_Files/access/runtime/lib/server/libjvm.dylib",
+        "CRATOR_Files/access/runtime/lib/shaders.metallib",
+        "CRATOR_Files/access/runtime/lib/tzdb.dat",
+        "CRATOR_Files/access/runtime/release"
+      ],
+      "files": [
+        "legal/java.base/ADDITIONAL_LICENSE_INFO",
+        "legal/java.base/ASSEMBLY_EXCEPTION",
+        "legal/java.base/LICENSE",
+        "legal/java.base/aes.md",
+        "legal/java.base/asm.md",
+        "legal/java.base/c-libutl.md",
+        "legal/java.base/cldr.md",
+        "legal/java.base/icu.md",
+        "legal/java.base/public_suffix.md",
+        "legal/java.base/siphash.md",
+        "legal/java.base/unicode.md",
+        "legal/java.base/zlib.md",
+        "legal/java.compiler/ADDITIONAL_LICENSE_INFO",
+        "legal/java.compiler/ASSEMBLY_EXCEPTION",
+        "legal/java.compiler/LICENSE",
+        "legal/java.datatransfer/ADDITIONAL_LICENSE_INFO",
+        "legal/java.datatransfer/ASSEMBLY_EXCEPTION",
+        "legal/java.datatransfer/LICENSE",
+        "legal/java.desktop/ADDITIONAL_LICENSE_INFO",
+        "legal/java.desktop/ASSEMBLY_EXCEPTION",
+        "legal/java.desktop/LICENSE",
+        "legal/java.desktop/colorimaging.md",
+        "legal/java.desktop/freetype.md",
+        "legal/java.desktop/giflib.md",
+        "legal/java.desktop/harfbuzz.md",
+        "legal/java.desktop/jpeg.md",
+        "legal/java.desktop/lcms.md",
+        "legal/java.desktop/libpng.md",
+        "legal/java.desktop/mesa3d.md",
+        "legal/java.desktop/pipewire.md",
+        "legal/java.desktop/xwd.md",
+        "legal/java.logging/ADDITIONAL_LICENSE_INFO",
+        "legal/java.logging/ASSEMBLY_EXCEPTION",
+        "legal/java.logging/LICENSE",
+        "legal/java.management.rmi/ADDITIONAL_LICENSE_INFO",
+        "legal/java.management.rmi/ASSEMBLY_EXCEPTION",
+        "legal/java.management.rmi/LICENSE",
+        "legal/java.management/ADDITIONAL_LICENSE_INFO",
+        "legal/java.management/ASSEMBLY_EXCEPTION",
+        "legal/java.management/LICENSE",
+        "legal/java.naming/ADDITIONAL_LICENSE_INFO",
+        "legal/java.naming/ASSEMBLY_EXCEPTION",
+        "legal/java.naming/LICENSE",
+        "legal/java.prefs/ADDITIONAL_LICENSE_INFO",
+        "legal/java.prefs/ASSEMBLY_EXCEPTION",
+        "legal/java.prefs/LICENSE",
+        "legal/java.rmi/ADDITIONAL_LICENSE_INFO",
+        "legal/java.rmi/ASSEMBLY_EXCEPTION",
+        "legal/java.rmi/LICENSE",
+        "legal/java.scripting/ADDITIONAL_LICENSE_INFO",
+        "legal/java.scripting/ASSEMBLY_EXCEPTION",
+        "legal/java.scripting/LICENSE",
+        "legal/java.security.jgss/ADDITIONAL_LICENSE_INFO",
+        "legal/java.security.jgss/ASSEMBLY_EXCEPTION",
+        "legal/java.security.jgss/LICENSE",
+        "legal/java.security.sasl/ADDITIONAL_LICENSE_INFO",
+        "legal/java.security.sasl/ASSEMBLY_EXCEPTION",
+        "legal/java.security.sasl/LICENSE",
+        "legal/java.smartcardio/ADDITIONAL_LICENSE_INFO",
+        "legal/java.smartcardio/ASSEMBLY_EXCEPTION",
+        "legal/java.smartcardio/LICENSE",
+        "legal/java.smartcardio/pcsclite.md",
+        "legal/java.sql/ADDITIONAL_LICENSE_INFO",
+        "legal/java.sql/ASSEMBLY_EXCEPTION",
+        "legal/java.sql/LICENSE",
+        "legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO",
+        "legal/java.transaction.xa/ASSEMBLY_EXCEPTION",
+        "legal/java.transaction.xa/LICENSE",
+        "legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO",
+        "legal/java.xml.crypto/ASSEMBLY_EXCEPTION",
+        "legal/java.xml.crypto/LICENSE",
+        "legal/java.xml.crypto/santuario.md",
+        "legal/java.xml/ADDITIONAL_LICENSE_INFO",
+        "legal/java.xml/ASSEMBLY_EXCEPTION",
+        "legal/java.xml/LICENSE",
+        "legal/java.xml/bcel.md",
+        "legal/java.xml/dom.md",
+        "legal/java.xml/jcup.md",
+        "legal/java.xml/xalan.md",
+        "legal/java.xml/xerces.md",
+        "legal/jdk.charsets/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.charsets/ASSEMBLY_EXCEPTION",
+        "legal/jdk.charsets/LICENSE",
+        "legal/jdk.compiler/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.compiler/ASSEMBLY_EXCEPTION",
+        "legal/jdk.compiler/LICENSE",
+        "legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION",
+        "legal/jdk.crypto.cryptoki/LICENSE",
+        "legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md",
+        "legal/jdk.crypto.cryptoki/pkcs11wrapper.md",
+        "legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION",
+        "legal/jdk.crypto.ec/LICENSE",
+        "legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.internal.opt/ASSEMBLY_EXCEPTION",
+        "legal/jdk.internal.opt/LICENSE",
+        "legal/jdk.internal.opt/jopt-simple.md",
+        "legal/jdk.jartool/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.jartool/ASSEMBLY_EXCEPTION",
+        "legal/jdk.jartool/LICENSE",
+        "legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.javadoc/ASSEMBLY_EXCEPTION",
+        "legal/jdk.javadoc/LICENSE",
+        "legal/jdk.javadoc/jquery.md",
+        "legal/jdk.javadoc/jqueryUI.md",
+        "legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.jdeps/ASSEMBLY_EXCEPTION",
+        "legal/jdk.jdeps/LICENSE",
+        "legal/jdk.jfr/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.jfr/ASSEMBLY_EXCEPTION",
+        "legal/jdk.jfr/LICENSE",
+        "legal/jdk.jlink/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.jlink/ASSEMBLY_EXCEPTION",
+        "legal/jdk.jlink/LICENSE",
+        "legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.jpackage/ASSEMBLY_EXCEPTION",
+        "legal/jdk.jpackage/LICENSE",
+        "legal/jdk.localedata/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.localedata/ASSEMBLY_EXCEPTION",
+        "legal/jdk.localedata/LICENSE",
+        "legal/jdk.localedata/cldr.md",
+        "legal/jdk.localedata/thaidict.md",
+        "legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.management.jfr/ASSEMBLY_EXCEPTION",
+        "legal/jdk.management.jfr/LICENSE",
+        "legal/jdk.management/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.management/ASSEMBLY_EXCEPTION",
+        "legal/jdk.management/LICENSE",
+        "legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.naming.dns/ASSEMBLY_EXCEPTION",
+        "legal/jdk.naming.dns/LICENSE",
+        "legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION",
+        "legal/jdk.naming.rmi/LICENSE",
+        "legal/jdk.random/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.random/ASSEMBLY_EXCEPTION",
+        "legal/jdk.random/LICENSE",
+        "legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.security.auth/ASSEMBLY_EXCEPTION",
+        "legal/jdk.security.auth/LICENSE",
+        "legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.security.jgss/ASSEMBLY_EXCEPTION",
+        "legal/jdk.security.jgss/LICENSE",
+        "legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION",
+        "legal/jdk.unsupported.desktop/LICENSE",
+        "legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO",
+        "legal/jdk.zipfs/ASSEMBLY_EXCEPTION",
+        "legal/jdk.zipfs/LICENSE"
+      ],
+      "sources": {
+        "legal/java.base/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.base/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.base/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.base/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.base/LICENSE": {
+          "origin": "jlink runtime legal/java.base/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.base/aes.md": {
+          "origin": "jlink runtime legal/java.base/aes.md",
+          "sha256": "45c6d4da48325edfbff3dcf71c704e504c057904435ed23c6d57046d551eb69d"
+        },
+        "legal/java.base/asm.md": {
+          "origin": "jlink runtime legal/java.base/asm.md",
+          "sha256": "1ff912740e84e024711def5fa482ffbb46eff64559760c467352dfa7c39a3307"
+        },
+        "legal/java.base/c-libutl.md": {
+          "origin": "jlink runtime legal/java.base/c-libutl.md",
+          "sha256": "bef40679922d6fdfb7e4ddb223ad6722300f6054ba737bbf6188d60fcec517f9"
+        },
+        "legal/java.base/cldr.md": {
+          "origin": "jlink runtime legal/java.base/cldr.md",
+          "sha256": "f2bd33ded550a05d59e8f659416ef382490504548d846e6388b1dffd273aa077"
+        },
+        "legal/java.base/icu.md": {
+          "origin": "jlink runtime legal/java.base/icu.md",
+          "sha256": "af0057e8553906083f69c2fb9fe9ed4ae8bc2340a0b1e376a424702f00300b29"
+        },
+        "legal/java.base/public_suffix.md": {
+          "origin": "jlink runtime legal/java.base/public_suffix.md",
+          "sha256": "e7705b408e894e91c93968640773b1532cd9927f8a7f178020aa3c3f38c8b363"
+        },
+        "legal/java.base/siphash.md": {
+          "origin": "jlink runtime legal/java.base/siphash.md",
+          "sha256": "5a792b5a74ad2a5f3d6a7ad8b7a841116e58a772c18bc6e392320a365b222c76"
+        },
+        "legal/java.base/unicode.md": {
+          "origin": "jlink runtime legal/java.base/unicode.md",
+          "sha256": "5e4e6623a21a63f9bc16ea54af4133b8038e490c0d499a74676f9e5a61b9c5b2"
+        },
+        "legal/java.base/zlib.md": {
+          "origin": "jlink runtime legal/java.base/zlib.md",
+          "sha256": "c9c70c36a1f0325e8788771906202d42ba6ab4205caca44ec0f665707e83226b"
+        },
+        "legal/java.compiler/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.compiler/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.compiler/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.compiler/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.compiler/LICENSE": {
+          "origin": "jlink runtime legal/java.compiler/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.datatransfer/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.datatransfer/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.datatransfer/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.datatransfer/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.datatransfer/LICENSE": {
+          "origin": "jlink runtime legal/java.datatransfer/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.desktop/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.desktop/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.desktop/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.desktop/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.desktop/LICENSE": {
+          "origin": "jlink runtime legal/java.desktop/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.desktop/colorimaging.md": {
+          "origin": "jlink runtime legal/java.desktop/colorimaging.md",
+          "sha256": "04d61e3e8e71dd452ebe52008af5378d9f6640d14578aeb515dc5375973b0189"
+        },
+        "legal/java.desktop/freetype.md": {
+          "origin": "jlink runtime legal/java.desktop/freetype.md",
+          "sha256": "553e804baecb7de7129d77c7259a6b70037d1893f1c600b41b35201695fb7758"
+        },
+        "legal/java.desktop/giflib.md": {
+          "origin": "jlink runtime legal/java.desktop/giflib.md",
+          "sha256": "206aab89ec75968e48a6a1ed6df7d8b9bfb7aea12cbe4c9345d93e5d97460a25"
+        },
+        "legal/java.desktop/harfbuzz.md": {
+          "origin": "jlink runtime legal/java.desktop/harfbuzz.md",
+          "sha256": "5ec7cba7f8e7fc3a089213140aab6fa1b3bd5bf8a91bf8bddb3b8d315fc5f7d0"
+        },
+        "legal/java.desktop/jpeg.md": {
+          "origin": "jlink runtime legal/java.desktop/jpeg.md",
+          "sha256": "580be596216ee11e2554b24ce944973acaede2ebf5ffba34a6bd8cc441c05043"
+        },
+        "legal/java.desktop/lcms.md": {
+          "origin": "jlink runtime legal/java.desktop/lcms.md",
+          "sha256": "843f9f6fa9c3f8109fcf4d5fe74caf7f2ae8e9bcd92238e4aff2d428c932b24b"
+        },
+        "legal/java.desktop/libpng.md": {
+          "origin": "jlink runtime legal/java.desktop/libpng.md",
+          "sha256": "f73afb394792f3aeecd959e89487603677a430e56b44eba596d8b572accfd540"
+        },
+        "legal/java.desktop/mesa3d.md": {
+          "origin": "jlink runtime legal/java.desktop/mesa3d.md",
+          "sha256": "63f4e6f75caebbccb95d903fb43e46ac7111b3624d0a34f146b276d7d9e7b152"
+        },
+        "legal/java.desktop/pipewire.md": {
+          "origin": "jlink runtime legal/java.desktop/pipewire.md",
+          "sha256": "56a8fb1652c70ac204d13bb52ca4d678162e7d21a97d10209c2a633de8082de0"
+        },
+        "legal/java.desktop/xwd.md": {
+          "origin": "jlink runtime legal/java.desktop/xwd.md",
+          "sha256": "1d4ffa93c87f35084b02a7aa90a21084b4019db4fe1003c2e5ce775b4a384f59"
+        },
+        "legal/java.logging/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.logging/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.logging/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.logging/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.logging/LICENSE": {
+          "origin": "jlink runtime legal/java.logging/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.management.rmi/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.management.rmi/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.management.rmi/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.management.rmi/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.management.rmi/LICENSE": {
+          "origin": "jlink runtime legal/java.management.rmi/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.management/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.management/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.management/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.management/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.management/LICENSE": {
+          "origin": "jlink runtime legal/java.management/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.naming/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.naming/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.naming/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.naming/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.naming/LICENSE": {
+          "origin": "jlink runtime legal/java.naming/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.prefs/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.prefs/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.prefs/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.prefs/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.prefs/LICENSE": {
+          "origin": "jlink runtime legal/java.prefs/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.rmi/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.rmi/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.rmi/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.rmi/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.rmi/LICENSE": {
+          "origin": "jlink runtime legal/java.rmi/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.scripting/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.scripting/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.scripting/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.scripting/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.scripting/LICENSE": {
+          "origin": "jlink runtime legal/java.scripting/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.security.jgss/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.security.jgss/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.security.jgss/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.security.jgss/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.security.jgss/LICENSE": {
+          "origin": "jlink runtime legal/java.security.jgss/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.security.sasl/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.security.sasl/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.security.sasl/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.security.sasl/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.security.sasl/LICENSE": {
+          "origin": "jlink runtime legal/java.security.sasl/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.smartcardio/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.smartcardio/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.smartcardio/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.smartcardio/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.smartcardio/LICENSE": {
+          "origin": "jlink runtime legal/java.smartcardio/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.smartcardio/pcsclite.md": {
+          "origin": "jlink runtime legal/java.smartcardio/pcsclite.md",
+          "sha256": "b39ce363c281ed36e937f9e6c03311d7dbf0b20d3614dde084130c2a10909692"
+        },
+        "legal/java.sql/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.sql/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.sql/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.sql/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.sql/LICENSE": {
+          "origin": "jlink runtime legal/java.sql/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.transaction.xa/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.transaction.xa/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.transaction.xa/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.transaction.xa/LICENSE": {
+          "origin": "jlink runtime legal/java.transaction.xa/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.xml.crypto/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.xml.crypto/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.xml.crypto/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.xml.crypto/LICENSE": {
+          "origin": "jlink runtime legal/java.xml.crypto/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.xml.crypto/santuario.md": {
+          "origin": "jlink runtime legal/java.xml.crypto/santuario.md",
+          "sha256": "d08690d25f660f145c73365d260ed522cd0aace8a0e1396706551b7a1ae8c9a3"
+        },
+        "legal/java.xml/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/java.xml/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/java.xml/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/java.xml/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/java.xml/LICENSE": {
+          "origin": "jlink runtime legal/java.xml/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/java.xml/bcel.md": {
+          "origin": "jlink runtime legal/java.xml/bcel.md",
+          "sha256": "cd578186ad93de46cca29ec8ace2b11f9da751987f3f140e6095c528596cc8c1"
+        },
+        "legal/java.xml/dom.md": {
+          "origin": "jlink runtime legal/java.xml/dom.md",
+          "sha256": "6686e8877667584a3a7c07344baadca1a03e29f677162d87c3c0811e990d1148"
+        },
+        "legal/java.xml/jcup.md": {
+          "origin": "jlink runtime legal/java.xml/jcup.md",
+          "sha256": "8d5dcfdf50455a3c34c753a98f21e953248af200415a9084e3f102cb6c43b8bf"
+        },
+        "legal/java.xml/xalan.md": {
+          "origin": "jlink runtime legal/java.xml/xalan.md",
+          "sha256": "ea67226be5cfe19c7e79725c2c24a16676323264d69f9747c528de0b44541b03"
+        },
+        "legal/java.xml/xerces.md": {
+          "origin": "jlink runtime legal/java.xml/xerces.md",
+          "sha256": "472224f99de833f4f4c19f2f8a0317f22114e1c641f5d77ffa3a4280a1b80176"
+        },
+        "legal/jdk.charsets/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.charsets/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.charsets/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.charsets/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.charsets/LICENSE": {
+          "origin": "jlink runtime legal/jdk.charsets/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.compiler/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.compiler/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.compiler/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.compiler/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.compiler/LICENSE": {
+          "origin": "jlink runtime legal/jdk.compiler/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.crypto.cryptoki/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.crypto.cryptoki/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.crypto.cryptoki/LICENSE": {
+          "origin": "jlink runtime legal/jdk.crypto.cryptoki/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md": {
+          "origin": "jlink runtime legal/jdk.crypto.cryptoki/pkcs11cryptotoken.md",
+          "sha256": "1f36ff1342a581142c858f90064e20633d43529ac82adb85345bd902a14e18b2"
+        },
+        "legal/jdk.crypto.cryptoki/pkcs11wrapper.md": {
+          "origin": "jlink runtime legal/jdk.crypto.cryptoki/pkcs11wrapper.md",
+          "sha256": "371974b1fca3744a3892c7ee1fcc593b8b4281fc218f4cafd2f709e9df5fd81d"
+        },
+        "legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.crypto.ec/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.crypto.ec/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.crypto.ec/LICENSE": {
+          "origin": "jlink runtime legal/jdk.crypto.ec/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.internal.opt/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.internal.opt/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.internal.opt/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.internal.opt/LICENSE": {
+          "origin": "jlink runtime legal/jdk.internal.opt/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.internal.opt/jopt-simple.md": {
+          "origin": "jlink runtime legal/jdk.internal.opt/jopt-simple.md",
+          "sha256": "99bc67f93cf57d6d20e6047731c93fbb267d70fbdd4115d119e0f85c6efe5c05"
+        },
+        "legal/jdk.jartool/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.jartool/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.jartool/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.jartool/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.jartool/LICENSE": {
+          "origin": "jlink runtime legal/jdk.jartool/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.javadoc/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.javadoc/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.javadoc/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.javadoc/LICENSE": {
+          "origin": "jlink runtime legal/jdk.javadoc/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.javadoc/jquery.md": {
+          "origin": "jlink runtime legal/jdk.javadoc/jquery.md",
+          "sha256": "b68f454c2bd58959c862d94bf0f16c3f78a2d537388ca060d354344db80ee695"
+        },
+        "legal/jdk.javadoc/jqueryUI.md": {
+          "origin": "jlink runtime legal/jdk.javadoc/jqueryUI.md",
+          "sha256": "7854d2d568992ae25ff65867bd9021d655f70670142f0796b29a3b0621f19530"
+        },
+        "legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.jdeps/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.jdeps/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.jdeps/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.jdeps/LICENSE": {
+          "origin": "jlink runtime legal/jdk.jdeps/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.jfr/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.jfr/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.jfr/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.jfr/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.jfr/LICENSE": {
+          "origin": "jlink runtime legal/jdk.jfr/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.jlink/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.jlink/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.jlink/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.jlink/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.jlink/LICENSE": {
+          "origin": "jlink runtime legal/jdk.jlink/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.jpackage/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.jpackage/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.jpackage/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.jpackage/LICENSE": {
+          "origin": "jlink runtime legal/jdk.jpackage/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.localedata/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.localedata/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.localedata/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.localedata/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.localedata/LICENSE": {
+          "origin": "jlink runtime legal/jdk.localedata/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.localedata/cldr.md": {
+          "origin": "jlink runtime legal/jdk.localedata/cldr.md",
+          "sha256": "f2bd33ded550a05d59e8f659416ef382490504548d846e6388b1dffd273aa077"
+        },
+        "legal/jdk.localedata/thaidict.md": {
+          "origin": "jlink runtime legal/jdk.localedata/thaidict.md",
+          "sha256": "c326144a2351c9608fa708b5d7d3c5a3da03e82b66479b128e9db4969539824a"
+        },
+        "legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.management.jfr/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.management.jfr/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.management.jfr/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.management.jfr/LICENSE": {
+          "origin": "jlink runtime legal/jdk.management.jfr/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.management/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.management/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.management/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.management/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.management/LICENSE": {
+          "origin": "jlink runtime legal/jdk.management/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.naming.dns/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.naming.dns/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.naming.dns/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.naming.dns/LICENSE": {
+          "origin": "jlink runtime legal/jdk.naming.dns/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.naming.rmi/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.naming.rmi/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.naming.rmi/LICENSE": {
+          "origin": "jlink runtime legal/jdk.naming.rmi/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.random/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.random/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.random/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.random/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.random/LICENSE": {
+          "origin": "jlink runtime legal/jdk.random/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.security.auth/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.security.auth/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.security.auth/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.security.auth/LICENSE": {
+          "origin": "jlink runtime legal/jdk.security.auth/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.security.jgss/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.security.jgss/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.security.jgss/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.security.jgss/LICENSE": {
+          "origin": "jlink runtime legal/jdk.security.jgss/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.unsupported.desktop/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.unsupported.desktop/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.unsupported.desktop/LICENSE": {
+          "origin": "jlink runtime legal/jdk.unsupported.desktop/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        },
+        "legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO": {
+          "origin": "jlink runtime legal/jdk.zipfs/ADDITIONAL_LICENSE_INFO",
+          "sha256": "a69bce275ba7a3570af6579cb0f55682cd75fedfcd49e0e8e9022270c447c916"
+        },
+        "legal/jdk.zipfs/ASSEMBLY_EXCEPTION": {
+          "origin": "jlink runtime legal/jdk.zipfs/ASSEMBLY_EXCEPTION",
+          "sha256": "a44eb7b5caf5534c6ef536b21edb40b4d6babf91bf97d9d45596868618b2c6fb"
+        },
+        "legal/jdk.zipfs/LICENSE": {
+          "origin": "jlink runtime legal/jdk.zipfs/LICENSE",
+          "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
+        }
+      }
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://foss.heptapod.net/openpyxl/et_xmlfile",
+      "id": "et-xmlfile-2.0.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/AUTHORS.txt",
+        "dist-info/LICENCE.python",
+        "dist-info/LICENCE.rst"
+      ],
+      "sources": {
+        "dist-info/AUTHORS.txt": {
+          "origin": "lib/python3.10/site-packages/et_xmlfile-2.0.0.dist-info/AUTHORS.txt",
+          "sha256": "7f038029ea5463605dd2278d300099a381bce9e90dda83ccab2042346b6c8107"
+        },
+        "dist-info/LICENCE.python": {
+          "origin": "lib/python3.10/site-packages/et_xmlfile-2.0.0.dist-info/LICENCE.python",
+          "sha256": "4ccdaaebc0f44b83720ec0399bb7ab329adce067dd62f73c5535a2dc05628ab2"
+        },
+        "dist-info/LICENCE.rst": {
+          "origin": "lib/python3.10/site-packages/et_xmlfile-2.0.0.dist-info/LICENCE.rst",
+          "sha256": "0c84bb42f5d367e5ebf9fc2dde35b16141df5ee0fdc189250858bc6c5560f69e"
+        }
+      }
+    },
+    {
+      "name": "exceptiongroup",
+      "version": "1.3.1",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/agronholm/exceptiongroup/blob/main/CHANGES.rst",
+      "id": "exceptiongroup-1.3.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/exceptiongroup-1.3.1.dist-info/licenses/LICENSE",
+          "sha256": "6e5070d765031e0ad403a1cbf90ae6d19a0228f802e320b7acff460aa72ed47c"
+        }
+      }
+    },
+    {
+      "name": "fastapi",
+      "version": "0.123.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/fastapi/fastapi",
+      "id": "fastapi-0.123.5",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/fastapi-0.123.5.dist-info/licenses/LICENSE",
+          "sha256": "4ec89ffc81485b97fec584b2d4a961032eeffe834453894fd9c1274906cc744e"
+        }
+      }
+    },
+    {
+      "name": "@fontsource-variable/geist",
+      "version": "5.3.0",
+      "kind": "npm",
+      "licence": "OFL-1.1",
+      "homepage": "https://fontsource.org/fonts/geist",
+      "location": "node_modules/@fontsource-variable/geist",
+      "id": "fontsource-variable-geist-5.3.0",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+        "CRATOR_Files/ui/assets/geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+        "CRATOR_Files/ui/assets/geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+        "CRATOR_Files/ui/assets/geist-latin-wght-normal-BgDaEnEv.woff2",
+        "CRATOR_Files/ui/assets/geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js",
+        "CRATOR_Files/ui/assets/index-UwN8Y2og.css"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/@fontsource-variable/geist/LICENSE",
+          "sha256": "71609cbb5c78b5870d712eab73a31d76622635c6ed034ab5cee3b9ecbda8685f"
+        }
+      }
+    },
+    {
+      "name": "@fontsource-variable/geist-mono",
+      "version": "5.3.0",
+      "kind": "npm",
+      "licence": "OFL-1.1",
+      "homepage": "https://fontsource.org/fonts/geist-mono",
+      "location": "node_modules/@fontsource-variable/geist-mono",
+      "id": "fontsource-variable-geist-mono-5.3.0",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/geist-mono-cyrillic-ext-wght-normal-X_5orZeX.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-cyrillic-wght-normal-DiZS0aHC.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-latin-ext-wght-normal-Bwz-egvJ.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-latin-wght-normal-XN7g48iV.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-symbols2-wght-normal-CO5SzqOn.woff2",
+        "CRATOR_Files/ui/assets/geist-mono-vietnamese-wght-normal-DadHysG0.woff2",
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js",
+        "CRATOR_Files/ui/assets/index-UwN8Y2og.css"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/@fontsource-variable/geist-mono/LICENSE",
+          "sha256": "cc815ed4fc045f0e991abb10395b7932bd028c6a067deb13316d6002105074e6"
+        }
+      }
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/python-hyper/h11",
+      "id": "h11-0.16.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/h11-0.16.0.dist-info/licenses/LICENSE.txt",
+          "sha256": "37db5bb85926db28a427a25867f10b1232003aea1be69ccb851138adb8e6f361"
+        }
+      }
+    },
+    {
+      "name": "idna",
+      "version": "3.11",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/kjd/idna/blob/master/HISTORY.rst",
+      "id": "idna-3.11",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "lib/python3.10/site-packages/idna-3.11.dist-info/licenses/LICENSE.md",
+          "sha256": "b7a336abf3b04e180ec065cdd16e705d079e1cc7a14f910aa6e9187f36b9cd87"
+        }
+      }
+    },
+    {
+      "name": "kiwisolver",
+      "version": "1.4.9",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/nucleic/kiwi",
+      "id": "kiwisolver-1.4.9",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "kiwisolver/_cext.cpython-310-darwin.so",
+        "kiwisolver/_cext.so"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/kiwisolver-1.4.9.dist-info/licenses/LICENSE",
+          "sha256": "cf20799d32de0eefa2ea904e3ac5122f47aed5d352930751eb61724762c49d90"
+        }
+      }
+    },
+    {
+      "name": "libexpat",
+      "version": "2.8.5",
+      "kind": "conda",
+      "licence": "MIT",
+      "homepage": "https://libexpat.github.io",
+      "build": "h6111c0a_0",
+      "id": "libexpat-2.8.5",
+      "shippedPaths": [
+        "libexpat.1.dylib"
+      ],
+      "files": [
+        "info/licenses/COPYING"
+      ],
+      "sources": {
+        "info/licenses/COPYING": {
+          "origin": "/opt/miniconda3/pkgs/libexpat-2.8.5-h6111c0a_0/info/licenses/COPYING",
+          "sha256": "31b15de82aa19a845156169a17a5488bf597e561b2c318d159ed583139b25e87"
+        }
+      }
+    },
+    {
+      "name": "libffi",
+      "version": "3.7.0",
+      "kind": "conda",
+      "licence": "MIT",
+      "homepage": "https://sourceware.org/libffi/",
+      "build": "h47dc5ef_1",
+      "id": "libffi-3.7.0",
+      "shippedPaths": [
+        "libffi.8.dylib"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "/opt/miniconda3/pkgs/libffi-3.7.0-h47dc5ef_1/info/licenses/LICENSE",
+          "sha256": "17b64dc60f3b6897a60f971e288b973f655c2edcdf08b25f3c3dd5549857881c"
+        }
+      }
+    },
+    {
+      "name": "liblzma",
+      "version": "5.8.3",
+      "kind": "conda",
+      "licence": "0BSD",
+      "homepage": "http://tukaani.org/xz/",
+      "build": "h8088a28_1",
+      "id": "liblzma-5.8.3",
+      "shippedPaths": [
+        "liblzma.5.dylib"
+      ],
+      "files": [
+        "info/licenses/COPYING",
+        "info/licenses/COPYING.0BSD"
+      ],
+      "sources": {
+        "info/licenses/COPYING": {
+          "origin": "/opt/miniconda3/pkgs/liblzma-5.8.3-h8088a28_1/info/licenses/COPYING",
+          "sha256": "616a3ad264ce29b8f1cb97e53037b139d406899ca8d1f799651e17bfa09830b8"
+        },
+        "info/licenses/COPYING.0BSD": {
+          "origin": "/opt/miniconda3/pkgs/liblzma-5.8.3-h8088a28_1/info/licenses/COPYING.0BSD",
+          "sha256": "0b01625d853911cd0e2e088dcfb743261034a091bb379246cb25a14cc4c74bf1"
+        }
+      }
+    },
+    {
+      "name": "libsqlite",
+      "version": "3.54.0",
+      "kind": "conda",
+      "licence": "blessing",
+      "homepage": "http://www.sqlite.org/",
+      "build": "h34a968b_101",
+      "id": "libsqlite-3.54.0",
+      "shippedPaths": [
+        "libsqlite3.dylib"
+      ],
+      "files": [
+        "upstream/LICENSE.md"
+      ],
+      "sources": {
+        "upstream/LICENSE.md": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/macos/release/notice_upstream/libsqlite-3.54.0/upstream/LICENSE.md",
+          "sha256": "ee6af51062b30d532991face5164136ae6f84e265ecf8abe89dc69dac45ca1e7"
+        }
+      }
+    },
+    {
+      "name": "libzlib",
+      "version": "1.3.2",
+      "kind": "conda",
+      "licence": "Zlib",
+      "homepage": "http://zlib.net/",
+      "build": "h8088a28_3",
+      "id": "libzlib-1.3.2",
+      "shippedPaths": [
+        "libz.1.dylib"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "/opt/miniconda3/pkgs/libzlib-1.3.2-h8088a28_3/info/licenses/LICENSE",
+          "sha256": "e32ff4e00d9d94930537635291da39e7e612703334bf6fde8c7f1686fe8a45a2"
+        }
+      }
+    },
+    {
+      "name": "matplotlib",
+      "version": "3.10.7",
+      "kind": "pip",
+      "licence": "Matplotlib licence; bundled font and native licences",
+      "homepage": "https://matplotlib.org",
+      "id": "matplotlib-3.10.7",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "matplotlib/_c_internal_utils.so",
+        "matplotlib/_image.so",
+        "matplotlib/_path.so",
+        "matplotlib/_qhull.so",
+        "matplotlib/_tri.so",
+        "matplotlib/backends/_backend_agg.so",
+        "matplotlib/backends/_macosx.so",
+        "matplotlib/ft2font.so",
+        "matplotlib/mpl-data/fonts/afm/cmex10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmmi10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmr10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmsy10.afm",
+        "matplotlib/mpl-data/fonts/afm/cmtt10.afm",
+        "matplotlib/mpl-data/fonts/afm/pagd8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagdo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagk8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pagko8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkd8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkdi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkl8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pbkli8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrbo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pcrro8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvb8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvbo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvbo8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvl8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvlo8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvr8an.afm",
+        "matplotlib/mpl-data/fonts/afm/phvro8a.afm",
+        "matplotlib/mpl-data/fonts/afm/phvro8an.afm",
+        "matplotlib/mpl-data/fonts/afm/pncb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pncri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pplri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/psyr.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/ptmri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putb8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putbi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putr8a.afm",
+        "matplotlib/mpl-data/fonts/afm/putri8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pzcmi8a.afm",
+        "matplotlib/mpl-data/fonts/afm/pzdr.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-BoldOblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier-Oblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Courier.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-BoldOblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica-Oblique.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Helvetica.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Symbol.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Bold.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-BoldItalic.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Italic.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/Times-Roman.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/ZapfDingbats.afm",
+        "matplotlib/mpl-data/fonts/pdfcorefonts/readme.txt",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-BoldOblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans-Oblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansDisplay.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-BoldOblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono-Oblique.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSansMono.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-Bold.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-BoldItalic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif-Italic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerif.ttf",
+        "matplotlib/mpl-data/fonts/ttf/DejaVuSerifDisplay.ttf",
+        "matplotlib/mpl-data/fonts/ttf/LICENSE_DEJAVU",
+        "matplotlib/mpl-data/fonts/ttf/LICENSE_STIX",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneral.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralBolIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXGeneralItalic.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUni.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniBolIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXNonUniIta.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFiveSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFourSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizFourSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizOneSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizOneSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizThreeSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizThreeSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizTwoSymBol.ttf",
+        "matplotlib/mpl-data/fonts/ttf/STIXSizTwoSymReg.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmb10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmex10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmmi10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmr10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmss10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmsy10.ttf",
+        "matplotlib/mpl-data/fonts/ttf/cmtt10.ttf",
+        "matplotlib/mpl-data/images/back-symbolic.svg",
+        "matplotlib/mpl-data/images/back.pdf",
+        "matplotlib/mpl-data/images/back.png",
+        "matplotlib/mpl-data/images/back.svg",
+        "matplotlib/mpl-data/images/back_large.png",
+        "matplotlib/mpl-data/images/filesave-symbolic.svg",
+        "matplotlib/mpl-data/images/filesave.pdf",
+        "matplotlib/mpl-data/images/filesave.png",
+        "matplotlib/mpl-data/images/filesave.svg",
+        "matplotlib/mpl-data/images/filesave_large.png",
+        "matplotlib/mpl-data/images/forward-symbolic.svg",
+        "matplotlib/mpl-data/images/forward.pdf",
+        "matplotlib/mpl-data/images/forward.png",
+        "matplotlib/mpl-data/images/forward.svg",
+        "matplotlib/mpl-data/images/forward_large.png",
+        "matplotlib/mpl-data/images/hand.pdf",
+        "matplotlib/mpl-data/images/hand.png",
+        "matplotlib/mpl-data/images/hand.svg",
+        "matplotlib/mpl-data/images/help-symbolic.svg",
+        "matplotlib/mpl-data/images/help.pdf",
+        "matplotlib/mpl-data/images/help.png",
+        "matplotlib/mpl-data/images/help.svg",
+        "matplotlib/mpl-data/images/help_large.png",
+        "matplotlib/mpl-data/images/home-symbolic.svg",
+        "matplotlib/mpl-data/images/home.pdf",
+        "matplotlib/mpl-data/images/home.png",
+        "matplotlib/mpl-data/images/home.svg",
+        "matplotlib/mpl-data/images/home_large.png",
+        "matplotlib/mpl-data/images/matplotlib.pdf",
+        "matplotlib/mpl-data/images/matplotlib.png",
+        "matplotlib/mpl-data/images/matplotlib.svg",
+        "matplotlib/mpl-data/images/matplotlib_large.png",
+        "matplotlib/mpl-data/images/move-symbolic.svg",
+        "matplotlib/mpl-data/images/move.pdf",
+        "matplotlib/mpl-data/images/move.png",
+        "matplotlib/mpl-data/images/move.svg",
+        "matplotlib/mpl-data/images/move_large.png",
+        "matplotlib/mpl-data/images/qt4_editor_options.pdf",
+        "matplotlib/mpl-data/images/qt4_editor_options.png",
+        "matplotlib/mpl-data/images/qt4_editor_options.svg",
+        "matplotlib/mpl-data/images/qt4_editor_options_large.png",
+        "matplotlib/mpl-data/images/subplots-symbolic.svg",
+        "matplotlib/mpl-data/images/subplots.pdf",
+        "matplotlib/mpl-data/images/subplots.png",
+        "matplotlib/mpl-data/images/subplots.svg",
+        "matplotlib/mpl-data/images/subplots_large.png",
+        "matplotlib/mpl-data/images/zoom_to_rect-symbolic.svg",
+        "matplotlib/mpl-data/images/zoom_to_rect.pdf",
+        "matplotlib/mpl-data/images/zoom_to_rect.png",
+        "matplotlib/mpl-data/images/zoom_to_rect.svg",
+        "matplotlib/mpl-data/images/zoom_to_rect_large.png",
+        "matplotlib/mpl-data/kpsewhich.lua",
+        "matplotlib/mpl-data/matplotlibrc",
+        "matplotlib/mpl-data/plot_directive/plot_directive.css",
+        "matplotlib/mpl-data/stylelib/Solarize_Light2.mplstyle",
+        "matplotlib/mpl-data/stylelib/_classic_test_patch.mplstyle",
+        "matplotlib/mpl-data/stylelib/_mpl-gallery-nogrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/_mpl-gallery.mplstyle",
+        "matplotlib/mpl-data/stylelib/bmh.mplstyle",
+        "matplotlib/mpl-data/stylelib/classic.mplstyle",
+        "matplotlib/mpl-data/stylelib/dark_background.mplstyle",
+        "matplotlib/mpl-data/stylelib/fast.mplstyle",
+        "matplotlib/mpl-data/stylelib/fivethirtyeight.mplstyle",
+        "matplotlib/mpl-data/stylelib/ggplot.mplstyle",
+        "matplotlib/mpl-data/stylelib/grayscale.mplstyle",
+        "matplotlib/mpl-data/stylelib/petroff10.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-bright.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-colorblind.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-dark-palette.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-dark.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-darkgrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-deep.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-muted.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-notebook.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-paper.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-pastel.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-poster.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-talk.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-ticks.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-white.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8-whitegrid.mplstyle",
+        "matplotlib/mpl-data/stylelib/seaborn-v0_8.mplstyle",
+        "matplotlib/mpl-data/stylelib/tableau-colorblind10.mplstyle"
+      ],
+      "files": [
+        "dist-info/LICENSE",
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu",
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_stix",
+        "upstream/LICENSE_AMSFONTS",
+        "upstream/LICENSE_BAKOMA",
+        "upstream/LICENSE_CARLOGO",
+        "upstream/LICENSE_COLORBREWER",
+        "upstream/LICENSE_COURIERTEN",
+        "upstream/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+        "upstream/LICENSE_QT4_EDITOR",
+        "upstream/LICENSE_SOLARIZED",
+        "upstream/LICENSE_STIX",
+        "upstream/LICENSE_YORICK",
+        "native/agg24/copying",
+        "native/qhull-8.0.2/COPYING.txt",
+        "native/freetype-2.6.1/LICENSE.TXT",
+        "native/freetype-2.6.1/FTL.TXT",
+        "native/freetype-2.6.1/GPLv2.TXT"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/matplotlib-3.10.7.dist-info/LICENSE",
+          "sha256": "5a1a81ea301728c8bba2933da832c0cd62229daf20893a024ab3d53244468dbc"
+        },
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu": {
+          "origin": "lib/python3.10/site-packages/matplotlib/mpl-data/fonts/ttf/license_dejavu",
+          "sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e"
+        },
+        "site-packages/matplotlib/mpl-data/fonts/ttf/license_stix": {
+          "origin": "lib/python3.10/site-packages/matplotlib/mpl-data/fonts/ttf/license_stix",
+          "sha256": "bab3d31dfef07f483624f2f65f2711e76065b8e7273278b1c071ede1041c9959"
+        },
+        "upstream/LICENSE_AMSFONTS": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_AMSFONTS",
+          "sha256": "155141d59877f338f6e1c0805de9b79964dce71fe5d2a56c44e38b2c0f7e35ee",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_BAKOMA": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_BAKOMA",
+          "sha256": "93adb2b53c02b7ce06b26bff41358c21248f42fed287b633ec4c31038377cdbb",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_CARLOGO": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_CARLOGO",
+          "sha256": "61902d5eef34dd24870b7287a96260d3328233b96f7202bf70ad6e2a0da2de3f",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_COLORBREWER": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COLORBREWER",
+          "sha256": "01173653fe745ce2124ec156d78b460582d2a719d2d9212804267e95fd2c97e7",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_COURIERTEN": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_COURIERTEN",
+          "sha256": "ac81f717aaff9456b88010fc55382a8dff199e4c4bcc5d61e040c3f7063beb43",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_JSXTOOLS_RESIZE_OBSERVER": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_JSXTOOLS_RESIZE_OBSERVER",
+          "sha256": "597756adcb51f243ef4fb386920377f61d012ace0904364e1a8ee9aaec6afc84",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_QT4_EDITOR": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_QT4_EDITOR",
+          "sha256": "b2b50ca8b6172aca23095adf15db89d3727e9ef2d6ef0178e427234011bed3cd",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_SOLARIZED": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_SOLARIZED",
+          "sha256": "12d5327fbc4df845a86883de99ed5fdf4198445d56dbacdf5fad8f0efdc97513",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_STIX": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_STIX",
+          "sha256": "bab3d31dfef07f483624f2f65f2711e76065b8e7273278b1c071ede1041c9959",
+          "outsideEnvironment": true
+        },
+        "upstream/LICENSE_YORICK": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/LICENSE/LICENSE_YORICK",
+          "sha256": "cab753d38c093651e8deb5abb684e3ed68020e0e418034f94d79e890dc7ae84d",
+          "outsideEnvironment": true
+        },
+        "native/agg24/copying": {
+          "url": "https://raw.githubusercontent.com/matplotlib/matplotlib/v3.10.7/extern/agg24-svn/src/copying",
+          "sha256": "8142eedcb45844b6d082766cb02caef344ae444b806607d50d0f2bb8b5e8719c",
+          "outsideEnvironment": true
+        },
+        "native/qhull-8.0.2/COPYING.txt": {
+          "url": "https://raw.githubusercontent.com/qhull/qhull/v8.0.2/COPYING.txt",
+          "sha256": "106d55c931fd6a84822e5345d900273d059f1c27310d02567ccb313c5d18c55d",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/LICENSE.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/LICENSE.TXT",
+          "sha256": "f6333b3a9106f10190e96d9f994f934deb7a5632851a1aaf846b94651a80f4da",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/FTL.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/FTL.TXT",
+          "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8",
+          "outsideEnvironment": true
+        },
+        "native/freetype-2.6.1/GPLv2.TXT": {
+          "url": "https://raw.githubusercontent.com/freetype/freetype/VER-2-6-1/docs/GPLv2.TXT",
+          "sha256": "c4120c6752c910c299e3bd9cb3a46ff262c268303ca2069b61f92f10a5656c18",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "Nuitka",
+      "version": "4.2.2",
+      "kind": "pip",
+      "licence": "AGPL-3.0 with Nuitka Runtime Library Exception v1; NOTICE",
+      "homepage": "https://nuitka.net",
+      "id": "nuitka-4.2.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE-RUNTIME.txt",
+        "dist-info/licenses/LICENSE.txt",
+        "dist-info/licenses/NOTICE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE-RUNTIME.txt": {
+          "origin": "lib/python3.10/site-packages/nuitka-4.2.2.dist-info/licenses/LICENSE-RUNTIME.txt",
+          "sha256": "20ff0ae581adf436a7b06e50e67a6c8913aec1ea4e60dba138d0a0bee7ee520c"
+        },
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/nuitka-4.2.2.dist-info/licenses/LICENSE.txt",
+          "sha256": "0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0"
+        },
+        "dist-info/licenses/NOTICE.txt": {
+          "origin": "lib/python3.10/site-packages/nuitka-4.2.2.dist-info/licenses/NOTICE.txt",
+          "sha256": "b6ba5212864ec9f98842220e01b2485a2ebeb8eafa192b016b36032355c8a98d"
+        }
+      }
+    },
+    {
+      "name": "numpy",
+      "version": "2.2.6",
+      "kind": "pip",
+      "licence": "BSD-3-Clause; bundled OpenBLAS/LAPACK and runtime licences",
+      "homepage": "https://numpy.org",
+      "id": "numpy-2.2.6",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "numpy/_core/_multiarray_tests.so",
+        "numpy/_core/_multiarray_umath.so",
+        "numpy/fft/_pocketfft_umath.so",
+        "numpy/linalg/_umath_linalg.so",
+        "numpy/random/_bounded_integers.so",
+        "numpy/random/_common.so",
+        "numpy/random/_generator.so",
+        "numpy/random/_mt19937.so",
+        "numpy/random/_pcg64.so",
+        "numpy/random/_philox.so",
+        "numpy/random/_sfc64.so",
+        "numpy/random/bit_generator.so",
+        "numpy/random/mtrand.so"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt",
+        "site-packages/numpy/_core/include/numpy/random/license.txt",
+        "site-packages/numpy/ma/license",
+        "site-packages/numpy/random/license.md"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/numpy-2.2.6.dist-info/LICENSE.txt",
+          "sha256": "b4ae62887f4dd6e9430b1a8d7017a3ba84c5d7aa630b9d17ed6f25c21b0ec5b4"
+        },
+        "site-packages/numpy/_core/include/numpy/random/license.txt": {
+          "origin": "lib/python3.10/site-packages/numpy/_core/include/numpy/random/license.txt",
+          "sha256": "fbc539f47d0cf83bc61378080fb873d5c14630126cacbfe754035c3926daa5ec"
+        },
+        "site-packages/numpy/ma/license": {
+          "origin": "lib/python3.10/site-packages/numpy/ma/license",
+          "sha256": "05f3b88351988ecfad10abe92c0c50e5875c6452d5009a0084cc291551ffcca6"
+        },
+        "site-packages/numpy/random/license.md": {
+          "origin": "lib/python3.10/site-packages/numpy/random/license.md",
+          "sha256": "103166b62b80443afb9eb3488e052ea06be0cff566b908f199e561fde49af19f"
+        }
+      }
+    },
+    {
+      "name": "onnxruntime",
+      "version": "1.23.2",
+      "kind": "pip",
+      "licence": "MIT License",
+      "homepage": "https://onnxruntime.ai",
+      "id": "onnxruntime-1.23.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "libonnxruntime.1.23.2.dylib",
+        "onnxruntime/capi/onnxruntime_pybind11_state.so"
+      ],
+      "files": [
+        "site-packages/onnxruntime/license",
+        "site-packages/onnxruntime/thirdpartynotices.txt"
+      ],
+      "sources": {
+        "site-packages/onnxruntime/license": {
+          "origin": "lib/python3.10/site-packages/onnxruntime/license",
+          "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+        },
+        "site-packages/onnxruntime/thirdpartynotices.txt": {
+          "origin": "lib/python3.10/site-packages/onnxruntime/thirdpartynotices.txt",
+          "sha256": "e9e90971a8e75a9a8ac0c6412e29c1202d079998389915aa485f46c816c3b4cc"
+        }
+      }
+    },
+    {
+      "name": "opencv-python",
+      "version": "4.12.0.88",
+      "kind": "pip",
+      "licence": "Apache 2.0",
+      "homepage": "https://github.com/opencv/opencv-python",
+      "id": "opencv-python-4.12.0.88",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "cv2/cv2.so"
+      ],
+      "files": [
+        "dist-info/LICENSE-3RD-PARTY.txt",
+        "dist-info/LICENSE.txt",
+        "site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml",
+        "site-packages/cv2/license-3rd-party.txt",
+        "site-packages/cv2/license.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE-3RD-PARTY.txt": {
+          "origin": "lib/python3.10/site-packages/opencv_python-4.12.0.88.dist-info/LICENSE-3RD-PARTY.txt",
+          "sha256": "6b5966035d16c82b012e120aebff3346c8f0d3e15af1bc5ad9e8be930d8850bf"
+        },
+        "dist-info/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/opencv_python-4.12.0.88.dist-info/LICENSE.txt",
+          "sha256": "09d719058e782ac7bc71ba21c944e1136cde2bb957c0e888121f0218d6b5f02c"
+        },
+        "site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml": {
+          "origin": "lib/python3.10/site-packages/cv2/data/haarcascade_license_plate_rus_16stages.xml",
+          "sha256": "4d1c44bf7a1bc4e204fa25b046ed0acffd7f713cc13fe2958b6977125c60ddea"
+        },
+        "site-packages/cv2/license-3rd-party.txt": {
+          "origin": "lib/python3.10/site-packages/cv2/license-3rd-party.txt",
+          "sha256": "6b5966035d16c82b012e120aebff3346c8f0d3e15af1bc5ad9e8be930d8850bf"
+        },
+        "site-packages/cv2/license.txt": {
+          "origin": "lib/python3.10/site-packages/cv2/license.txt",
+          "sha256": "09d719058e782ac7bc71ba21c944e1136cde2bb957c0e888121f0218d6b5f02c"
+        }
+      }
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://openpyxl.readthedocs.io",
+      "id": "openpyxl-3.1.5",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENCE.rst"
+      ],
+      "sources": {
+        "dist-info/LICENCE.rst": {
+          "origin": "lib/python3.10/site-packages/openpyxl-3.1.5.dist-info/LICENCE.rst",
+          "sha256": "0c84bb42f5d367e5ebf9fc2dde35b16141df5ee0fdc189250858bc6c5560f69e"
+        }
+      }
+    },
+    {
+      "name": "openssl",
+      "version": "3.6.5",
+      "kind": "conda",
+      "licence": "Apache-2.0",
+      "homepage": "https://www.openssl.org/",
+      "build": "h55eecbc_0",
+      "id": "openssl-3.6.5",
+      "shippedPaths": [
+        "libcrypto.3.dylib",
+        "libssl.3.dylib"
+      ],
+      "files": [
+        "info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "info/licenses/LICENSE.txt": {
+          "origin": "/opt/miniconda3/pkgs/openssl-3.6.5-h55eecbc_0/info/licenses/LICENSE.txt",
+          "sha256": "7d5450cb2d142651b8afa315b5f238efc805dad827d91ba367d8516bc9d49e7a"
+        }
+      }
+    },
+    {
+      "name": "org.apache.commons:commons-lang3",
+      "version": "3.18.0",
+      "kind": "maven",
+      "licence": "Apache-2.0",
+      "homepage": "https://central.sonatype.com/artifact/org.apache.commons/commons-lang3/3.18.0",
+      "id": "org-apache-commons-commons-lang3-3.18.0",
+      "shippedPaths": [
+        "CRATOR_Files/access/crator-access-export.jar"
+      ],
+      "files": [
+        "jar/NOTICE",
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt"
+      ],
+      "sources": {
+        "jar/NOTICE": {
+          "origin": "crator-access-export.jar!/META-INF/NOTICE",
+          "sha256": "6ab91a74019ef8f3dcf58d39535693d313d60608d6b4f2d5d3aa01adcab6bbeb"
+        },
+        "jar/crator-access-export-licenses/LICENSE-APACHE-2.0.txt": {
+          "origin": "crator-access-export.jar!/META-INF/crator-access-export-licenses/LICENSE-APACHE-2.0.txt",
+          "sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c"
+        }
+      }
+    },
+    {
+      "name": "packaging",
+      "version": "25.0",
+      "kind": "pip",
+      "licence": "Apache-2.0 OR BSD-2-Clause",
+      "homepage": "https://packaging.pypa.io/",
+      "id": "packaging-25.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE",
+        "dist-info/licenses/LICENSE.APACHE",
+        "dist-info/licenses/LICENSE.BSD"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/packaging-25.0.dist-info/licenses/LICENSE",
+          "sha256": "cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48"
+        },
+        "dist-info/licenses/LICENSE.APACHE": {
+          "origin": "lib/python3.10/site-packages/packaging-25.0.dist-info/licenses/LICENSE.APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        "dist-info/licenses/LICENSE.BSD": {
+          "origin": "lib/python3.10/site-packages/packaging-25.0.dist-info/licenses/LICENSE.BSD",
+          "sha256": "b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5"
+        }
+      }
+    },
+    {
+      "name": "pandas",
+      "version": "2.3.3",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://pandas.pydata.org",
+      "id": "pandas-2.3.3",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "pandas/_libs/algos.so",
+        "pandas/_libs/arrays.so",
+        "pandas/_libs/byteswap.so",
+        "pandas/_libs/groupby.so",
+        "pandas/_libs/hashing.so",
+        "pandas/_libs/hashtable.so",
+        "pandas/_libs/index.so",
+        "pandas/_libs/indexing.so",
+        "pandas/_libs/internals.so",
+        "pandas/_libs/interval.so",
+        "pandas/_libs/join.so",
+        "pandas/_libs/json.so",
+        "pandas/_libs/lib.so",
+        "pandas/_libs/missing.so",
+        "pandas/_libs/ops.so",
+        "pandas/_libs/ops_dispatch.so",
+        "pandas/_libs/pandas_datetime.so",
+        "pandas/_libs/pandas_parser.so",
+        "pandas/_libs/parsers.so",
+        "pandas/_libs/properties.so",
+        "pandas/_libs/reshape.so",
+        "pandas/_libs/sas.so",
+        "pandas/_libs/sparse.so",
+        "pandas/_libs/tslib.so",
+        "pandas/_libs/tslibs/base.so",
+        "pandas/_libs/tslibs/ccalendar.so",
+        "pandas/_libs/tslibs/conversion.so",
+        "pandas/_libs/tslibs/dtypes.so",
+        "pandas/_libs/tslibs/fields.so",
+        "pandas/_libs/tslibs/nattype.so",
+        "pandas/_libs/tslibs/np_datetime.so",
+        "pandas/_libs/tslibs/offsets.so",
+        "pandas/_libs/tslibs/parsing.so",
+        "pandas/_libs/tslibs/period.so",
+        "pandas/_libs/tslibs/strptime.so",
+        "pandas/_libs/tslibs/timedeltas.so",
+        "pandas/_libs/tslibs/timestamps.so",
+        "pandas/_libs/tslibs/timezones.so",
+        "pandas/_libs/tslibs/tzconversion.so",
+        "pandas/_libs/tslibs/vectorized.so",
+        "pandas/_libs/window/aggregations.so",
+        "pandas/_libs/window/indexers.so",
+        "pandas/_libs/writers.so",
+        "pandas/io/formats/templates/html.tpl",
+        "pandas/io/formats/templates/html_style.tpl",
+        "pandas/io/formats/templates/html_table.tpl",
+        "pandas/io/formats/templates/latex.tpl",
+        "pandas/io/formats/templates/latex_longtable.tpl",
+        "pandas/io/formats/templates/latex_table.tpl",
+        "pandas/io/formats/templates/string.tpl"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pandas-2.3.3.dist-info/LICENSE",
+          "sha256": "1dea2e80ed1cbd0233f84cee4486b29689f133babaccf4d295e51c43051f3216"
+        }
+      }
+    },
+    {
+      "name": "@phosphor-icons/react",
+      "version": "2.1.10",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://phosphoricons.com",
+      "location": "node_modules/@phosphor-icons/react",
+      "id": "phosphor-icons-react-2.1.10",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/GuidePage-B3KkGSDX.js",
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/@phosphor-icons/react/LICENSE",
+          "sha256": "6918b72504641180600cbbd4a86b0dfa9dfccf788775694325b71b9a029f6eb4"
+        }
+      }
+    },
+    {
+      "name": "pillow",
+      "version": "12.0.0",
+      "kind": "pip",
+      "licence": "MIT-CMU",
+      "homepage": "https://github.com/python-pillow/Pillow/releases",
+      "id": "pillow-12.0.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "PIL/_avif.so",
+        "PIL/_imaging.so",
+        "PIL/_imagingcms.so",
+        "PIL/_imagingft.so",
+        "PIL/_imagingmath.so",
+        "PIL/_webp.so",
+        "libXau.6.dylib",
+        "libavif.16.3.0.dylib",
+        "libbrotlicommon.1.1.0.dylib",
+        "libbrotlidec.1.1.0.dylib",
+        "libfreetype.6.dylib",
+        "libharfbuzz.0.dylib",
+        "libjpeg.62.4.0.dylib",
+        "liblcms2.2.dylib",
+        "libopenjp2.2.5.4.dylib",
+        "libpng16.16.dylib",
+        "libsharpyuv.0.dylib",
+        "libtiff.6.dylib",
+        "libwebp.7.dylib",
+        "libwebpdemux.2.dylib",
+        "libwebpmux.3.dylib",
+        "libxcb.1.1.0.dylib",
+        "libz.1.3.1.zlib-ng.dylib"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pillow-12.0.0.dist-info/licenses/LICENSE",
+          "sha256": "30178bf7aff9f8dc82afed35086cd378a9064e77fcb4380485f38b5da3377052"
+        }
+      }
+    },
+    {
+      "name": "PP-OCRv6-small-rec-onnx",
+      "version": "b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+      "kind": "model",
+      "licence": "Apache-2.0",
+      "homepage": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx",
+      "id": "pp-ocrv6-small-rec-onnx-b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+      "shippedPaths": [
+        "CRATOR_Files/src/generic/models/ppocr/PP-OCRv6_small_rec.dict.txt",
+        "CRATOR_Files/src/generic/models/ppocr/PP-OCRv6_small_rec.onnx.enc"
+      ],
+      "files": [
+        "upstream/LICENSE",
+        "upstream/README.md"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/PaddlePaddle/PaddleOCR/v3.3.2/LICENSE",
+          "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+          "outsideEnvironment": true
+        },
+        "upstream/README.md": {
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/raw/b8f84f0b80c529de40b4fbb3544b84fa7233a513/README.md",
+          "sha256": "7d46dbd183ac09bd5a2e6b4577dcb29240751b1c00eb6813eca308d529f86806",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "pydantic",
+      "version": "2.12.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/pydantic",
+      "id": "pydantic-2.12.5",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pydantic-2.12.5.dist-info/licenses/LICENSE",
+          "sha256": "a9e186f3ca16b5eef84318e7a701721351a00cb7b8ae3a4394b67b49e3529ef3"
+        }
+      }
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.41.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/pydantic-core",
+      "id": "pydantic-core-2.41.5",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "pydantic_core/_pydantic_core.so"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pydantic_core-2.41.5.dist-info/licenses/LICENSE",
+          "sha256": "2afdd30d54b4d62b6f488a6bcc1546e84ec5061f13f4209c03d012348783795a"
+        }
+      }
+    },
+    {
+      "name": "Pygments",
+      "version": "2.19.2",
+      "kind": "pip",
+      "licence": "BSD-2-Clause",
+      "homepage": "https://pygments.org",
+      "id": "pygments-2.19.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/AUTHORS",
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/AUTHORS": {
+          "origin": "lib/python3.10/site-packages/pygments-2.19.2.dist-info/licenses/AUTHORS",
+          "sha256": "0660e318a6f215802adc8731ab85d0c65ff27cfcca3f5d28597f306476195bd9"
+        },
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pygments-2.19.2.dist-info/licenses/LICENSE",
+          "sha256": "a9d66f1d526df02e29dce73436d34e56e8632f46c275bbdffc70569e882f9f17"
+        }
+      }
+    },
+    {
+      "name": "pyparsing",
+      "version": "3.2.5",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pyparsing/pyparsing/",
+      "id": "pyparsing-3.2.5",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/pyparsing-3.2.5.dist-info/licenses/LICENSE",
+          "sha256": "10d5120a16805804ffda8b688c220bfb4e8f39741b57320604d455a309e01972"
+        }
+      }
+    },
+    {
+      "name": "pypdfium2",
+      "version": "5.1.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause, Apache-2.0, dependency licenses",
+      "homepage": "https://github.com/pypdfium2-team/pypdfium2",
+      "id": "pypdfium2-5.1.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "pypdfium2/version.json",
+        "pypdfium2_raw/libpdfium.dylib",
+        "pypdfium2_raw/version.json"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSES/Apache-2.0.txt",
+        "dist-info/licenses/LICENSES/BSD-3-Clause.txt",
+        "dist-info/licenses/LICENSES/CC-BY-4.0.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/abseil.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/agg23.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/fast_float.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/freetype.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/icu.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/lcms.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.ijg",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.md",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libopenjpeg.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libpng.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libtiff.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/llvm-libc.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium-binaries.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium.txt",
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/zlib.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSES/Apache-2.0.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/Apache-2.0.txt",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        },
+        "dist-info/licenses/LICENSES/BSD-3-Clause.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/BSD-3-Clause.txt",
+          "sha256": "a6d11f0694c0137e9b02924b9d33a159f6c72f220fa4655bb2e1ea3654377d39"
+        },
+        "dist-info/licenses/LICENSES/CC-BY-4.0.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/LICENSES/CC-BY-4.0.txt",
+          "sha256": "419896aea50c15d6e40c5b4baf4bd346f78223b9a354c7357ad00262afdc08ec"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/abseil.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/abseil.txt",
+          "sha256": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/agg23.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/agg23.txt",
+          "sha256": "c110d3ea2ad77467ce0dcff7d3337e6c8be8049a5103f4b9bd5fd911a77972e5"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/fast_float.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/fast_float.txt",
+          "sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/freetype.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/freetype.txt",
+          "sha256": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/icu.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/icu.txt",
+          "sha256": "451167c55c0fa447cc2d5632714f5e3c567fe4f1e1badefab2c1333852198aca"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/lcms.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/lcms.txt",
+          "sha256": "5132b7530ae5acab7058634da86470d3d38bb01d70c2b67ba10c96bc62ced1af"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.ijg": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.ijg",
+          "sha256": "75815e3bf6484201a3c3d17a1bbf10f2e8e3237f84df10a2357ea896db2a81d6"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.md": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libjpeg_turbo.md",
+          "sha256": "96f5b328adbb78eeaaec6980d73fd558cb1e4d62560ed615646bc3cf5e532430"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libopenjpeg.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libopenjpeg.txt",
+          "sha256": "c5ab0890a737c2dfa7ba675036554f6d17741d98629b0c2a145354d00617e6b2"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libpng.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libpng.txt",
+          "sha256": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libtiff.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/libtiff.txt",
+          "sha256": "92b72ba97e6c2749c2a94bc0ef646b47080217f1e772a482b33cf5a5f98a6506"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/llvm-libc.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/llvm-libc.txt",
+          "sha256": "ebcd9bbf783a73d05c53ba4d586b8d5813dcdf3bbec50265860ccc885e606f47"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium-binaries.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium-binaries.txt",
+          "sha256": "ba26c1263131696b86c10496b5066b918a20b7161822a80c274d0080105f6c93"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/pdfium.txt",
+          "sha256": "1fe9dea718fbd75cf149adaf4d8a22a4335604d964ddb76d1b45383dec8668c9"
+        },
+        "dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/zlib.txt": {
+          "origin": "lib/python3.10/site-packages/pypdfium2-5.1.0.dist-info/licenses/data/darwin_arm64/BUILD_LICENSES/zlib.txt",
+          "sha256": "02421fcfbfb1d656ef0b6ff4cd3c39f2946f08c3219fa42db482add7ce1f53ea"
+        }
+      }
+    },
+    {
+      "name": "python",
+      "version": "3.10.22",
+      "kind": "conda",
+      "licence": "Python-2.0",
+      "homepage": "https://www.python.org/",
+      "build": "hac0b6dc_0_cpython",
+      "id": "python-3.10.22",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "_asyncio.so",
+        "_blake2.so",
+        "_bz2.so",
+        "_codecs_cn.so",
+        "_codecs_hk.so",
+        "_codecs_iso2022.so",
+        "_codecs_jp.so",
+        "_codecs_kr.so",
+        "_codecs_tw.so",
+        "_contextvars.so",
+        "_csv.so",
+        "_ctypes.so",
+        "_datetime.so",
+        "_decimal.so",
+        "_elementtree.so",
+        "_hashlib.so",
+        "_heapq.so",
+        "_lzma.so",
+        "_md5.so",
+        "_multibytecodec.so",
+        "_multiprocessing.so",
+        "_opcode.so",
+        "_pickle.so",
+        "_posixshmem.so",
+        "_posixsubprocess.so",
+        "_queue.so",
+        "_random.so",
+        "_scproxy.so",
+        "_sha1.so",
+        "_sha256.so",
+        "_sha3.so",
+        "_sha512.so",
+        "_socket.so",
+        "_sqlite3.so",
+        "_ssl.so",
+        "_statistics.so",
+        "_struct.so",
+        "_uuid.so",
+        "_zoneinfo.so",
+        "array.so",
+        "binascii.so",
+        "fcntl.so",
+        "grp.so",
+        "libpython3.10.dylib",
+        "math.so",
+        "mmap.so",
+        "pyexpat.so",
+        "resource.so",
+        "select.so",
+        "termios.so",
+        "unicodedata.so",
+        "zlib.so"
+      ],
+      "files": [
+        "info/licenses/LICENSE"
+      ],
+      "sources": {
+        "info/licenses/LICENSE": {
+          "origin": "/opt/miniconda3/pkgs/python-3.10.22-hac0b6dc_0_cpython/info/licenses/LICENSE",
+          "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
+        }
+      }
+    },
+    {
+      "name": "python-dateutil",
+      "version": "2.9.0.post0",
+      "kind": "pip",
+      "licence": "Dual License",
+      "homepage": "https://github.com/dateutil/dateutil",
+      "id": "python-dateutil-2.9.0.post0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/python_dateutil-2.9.0.post0.dist-info/LICENSE",
+          "sha256": "ba00f51a0d92823b5a1cde27d8b5b9d2321e67ed8da9bc163eff96d5e17e577e"
+        }
+      }
+    },
+    {
+      "name": "python-multipart",
+      "version": "0.0.20",
+      "kind": "pip",
+      "licence": "Apache-2.0",
+      "homepage": "https://github.com/Kludex/python-multipart",
+      "id": "python-multipart-0.0.20",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/python_multipart-0.0.20.dist-info/licenses/LICENSE.txt",
+          "sha256": "a8e833176cd617daf00b9d6d39fa15ca8edebc6d1643079cd2f4893c0c289be2"
+        }
+      }
+    },
+    {
+      "name": "pytz",
+      "version": "2025.2",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "http://pythonhosted.org/pytz",
+      "id": "pytz-2025.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "pytz/zoneinfo/Africa/Abidjan",
+        "pytz/zoneinfo/Africa/Accra",
+        "pytz/zoneinfo/Africa/Addis_Ababa",
+        "pytz/zoneinfo/Africa/Algiers",
+        "pytz/zoneinfo/Africa/Asmara",
+        "pytz/zoneinfo/Africa/Asmera",
+        "pytz/zoneinfo/Africa/Bamako",
+        "pytz/zoneinfo/Africa/Bangui",
+        "pytz/zoneinfo/Africa/Banjul",
+        "pytz/zoneinfo/Africa/Bissau",
+        "pytz/zoneinfo/Africa/Blantyre",
+        "pytz/zoneinfo/Africa/Brazzaville",
+        "pytz/zoneinfo/Africa/Bujumbura",
+        "pytz/zoneinfo/Africa/Cairo",
+        "pytz/zoneinfo/Africa/Casablanca",
+        "pytz/zoneinfo/Africa/Ceuta",
+        "pytz/zoneinfo/Africa/Conakry",
+        "pytz/zoneinfo/Africa/Dakar",
+        "pytz/zoneinfo/Africa/Dar_es_Salaam",
+        "pytz/zoneinfo/Africa/Djibouti",
+        "pytz/zoneinfo/Africa/Douala",
+        "pytz/zoneinfo/Africa/El_Aaiun",
+        "pytz/zoneinfo/Africa/Freetown",
+        "pytz/zoneinfo/Africa/Gaborone",
+        "pytz/zoneinfo/Africa/Harare",
+        "pytz/zoneinfo/Africa/Johannesburg",
+        "pytz/zoneinfo/Africa/Juba",
+        "pytz/zoneinfo/Africa/Kampala",
+        "pytz/zoneinfo/Africa/Khartoum",
+        "pytz/zoneinfo/Africa/Kigali",
+        "pytz/zoneinfo/Africa/Kinshasa",
+        "pytz/zoneinfo/Africa/Lagos",
+        "pytz/zoneinfo/Africa/Libreville",
+        "pytz/zoneinfo/Africa/Lome",
+        "pytz/zoneinfo/Africa/Luanda",
+        "pytz/zoneinfo/Africa/Lubumbashi",
+        "pytz/zoneinfo/Africa/Lusaka",
+        "pytz/zoneinfo/Africa/Malabo",
+        "pytz/zoneinfo/Africa/Maputo",
+        "pytz/zoneinfo/Africa/Maseru",
+        "pytz/zoneinfo/Africa/Mbabane",
+        "pytz/zoneinfo/Africa/Mogadishu",
+        "pytz/zoneinfo/Africa/Monrovia",
+        "pytz/zoneinfo/Africa/Nairobi",
+        "pytz/zoneinfo/Africa/Ndjamena",
+        "pytz/zoneinfo/Africa/Niamey",
+        "pytz/zoneinfo/Africa/Nouakchott",
+        "pytz/zoneinfo/Africa/Ouagadougou",
+        "pytz/zoneinfo/Africa/Porto-Novo",
+        "pytz/zoneinfo/Africa/Sao_Tome",
+        "pytz/zoneinfo/Africa/Timbuktu",
+        "pytz/zoneinfo/Africa/Tripoli",
+        "pytz/zoneinfo/Africa/Tunis",
+        "pytz/zoneinfo/Africa/Windhoek",
+        "pytz/zoneinfo/America/Adak",
+        "pytz/zoneinfo/America/Anchorage",
+        "pytz/zoneinfo/America/Anguilla",
+        "pytz/zoneinfo/America/Antigua",
+        "pytz/zoneinfo/America/Araguaina",
+        "pytz/zoneinfo/America/Argentina/Buenos_Aires",
+        "pytz/zoneinfo/America/Argentina/Catamarca",
+        "pytz/zoneinfo/America/Argentina/ComodRivadavia",
+        "pytz/zoneinfo/America/Argentina/Cordoba",
+        "pytz/zoneinfo/America/Argentina/Jujuy",
+        "pytz/zoneinfo/America/Argentina/La_Rioja",
+        "pytz/zoneinfo/America/Argentina/Mendoza",
+        "pytz/zoneinfo/America/Argentina/Rio_Gallegos",
+        "pytz/zoneinfo/America/Argentina/Salta",
+        "pytz/zoneinfo/America/Argentina/San_Juan",
+        "pytz/zoneinfo/America/Argentina/San_Luis",
+        "pytz/zoneinfo/America/Argentina/Tucuman",
+        "pytz/zoneinfo/America/Argentina/Ushuaia",
+        "pytz/zoneinfo/America/Aruba",
+        "pytz/zoneinfo/America/Asuncion",
+        "pytz/zoneinfo/America/Atikokan",
+        "pytz/zoneinfo/America/Atka",
+        "pytz/zoneinfo/America/Bahia",
+        "pytz/zoneinfo/America/Bahia_Banderas",
+        "pytz/zoneinfo/America/Barbados",
+        "pytz/zoneinfo/America/Belem",
+        "pytz/zoneinfo/America/Belize",
+        "pytz/zoneinfo/America/Blanc-Sablon",
+        "pytz/zoneinfo/America/Boa_Vista",
+        "pytz/zoneinfo/America/Bogota",
+        "pytz/zoneinfo/America/Boise",
+        "pytz/zoneinfo/America/Buenos_Aires",
+        "pytz/zoneinfo/America/Cambridge_Bay",
+        "pytz/zoneinfo/America/Campo_Grande",
+        "pytz/zoneinfo/America/Cancun",
+        "pytz/zoneinfo/America/Caracas",
+        "pytz/zoneinfo/America/Catamarca",
+        "pytz/zoneinfo/America/Cayenne",
+        "pytz/zoneinfo/America/Cayman",
+        "pytz/zoneinfo/America/Chicago",
+        "pytz/zoneinfo/America/Chihuahua",
+        "pytz/zoneinfo/America/Ciudad_Juarez",
+        "pytz/zoneinfo/America/Coral_Harbour",
+        "pytz/zoneinfo/America/Cordoba",
+        "pytz/zoneinfo/America/Costa_Rica",
+        "pytz/zoneinfo/America/Coyhaique",
+        "pytz/zoneinfo/America/Creston",
+        "pytz/zoneinfo/America/Cuiaba",
+        "pytz/zoneinfo/America/Curacao",
+        "pytz/zoneinfo/America/Danmarkshavn",
+        "pytz/zoneinfo/America/Dawson",
+        "pytz/zoneinfo/America/Dawson_Creek",
+        "pytz/zoneinfo/America/Denver",
+        "pytz/zoneinfo/America/Detroit",
+        "pytz/zoneinfo/America/Dominica",
+        "pytz/zoneinfo/America/Edmonton",
+        "pytz/zoneinfo/America/Eirunepe",
+        "pytz/zoneinfo/America/El_Salvador",
+        "pytz/zoneinfo/America/Ensenada",
+        "pytz/zoneinfo/America/Fort_Nelson",
+        "pytz/zoneinfo/America/Fort_Wayne",
+        "pytz/zoneinfo/America/Fortaleza",
+        "pytz/zoneinfo/America/Glace_Bay",
+        "pytz/zoneinfo/America/Godthab",
+        "pytz/zoneinfo/America/Goose_Bay",
+        "pytz/zoneinfo/America/Grand_Turk",
+        "pytz/zoneinfo/America/Grenada",
+        "pytz/zoneinfo/America/Guadeloupe",
+        "pytz/zoneinfo/America/Guatemala",
+        "pytz/zoneinfo/America/Guayaquil",
+        "pytz/zoneinfo/America/Guyana",
+        "pytz/zoneinfo/America/Halifax",
+        "pytz/zoneinfo/America/Havana",
+        "pytz/zoneinfo/America/Hermosillo",
+        "pytz/zoneinfo/America/Indiana/Indianapolis",
+        "pytz/zoneinfo/America/Indiana/Knox",
+        "pytz/zoneinfo/America/Indiana/Marengo",
+        "pytz/zoneinfo/America/Indiana/Petersburg",
+        "pytz/zoneinfo/America/Indiana/Tell_City",
+        "pytz/zoneinfo/America/Indiana/Vevay",
+        "pytz/zoneinfo/America/Indiana/Vincennes",
+        "pytz/zoneinfo/America/Indiana/Winamac",
+        "pytz/zoneinfo/America/Indianapolis",
+        "pytz/zoneinfo/America/Inuvik",
+        "pytz/zoneinfo/America/Iqaluit",
+        "pytz/zoneinfo/America/Jamaica",
+        "pytz/zoneinfo/America/Jujuy",
+        "pytz/zoneinfo/America/Juneau",
+        "pytz/zoneinfo/America/Kentucky/Louisville",
+        "pytz/zoneinfo/America/Kentucky/Monticello",
+        "pytz/zoneinfo/America/Knox_IN",
+        "pytz/zoneinfo/America/Kralendijk",
+        "pytz/zoneinfo/America/La_Paz",
+        "pytz/zoneinfo/America/Lima",
+        "pytz/zoneinfo/America/Los_Angeles",
+        "pytz/zoneinfo/America/Louisville",
+        "pytz/zoneinfo/America/Lower_Princes",
+        "pytz/zoneinfo/America/Maceio",
+        "pytz/zoneinfo/America/Managua",
+        "pytz/zoneinfo/America/Manaus",
+        "pytz/zoneinfo/America/Marigot",
+        "pytz/zoneinfo/America/Martinique",
+        "pytz/zoneinfo/America/Matamoros",
+        "pytz/zoneinfo/America/Mazatlan",
+        "pytz/zoneinfo/America/Mendoza",
+        "pytz/zoneinfo/America/Menominee",
+        "pytz/zoneinfo/America/Merida",
+        "pytz/zoneinfo/America/Metlakatla",
+        "pytz/zoneinfo/America/Mexico_City",
+        "pytz/zoneinfo/America/Miquelon",
+        "pytz/zoneinfo/America/Moncton",
+        "pytz/zoneinfo/America/Monterrey",
+        "pytz/zoneinfo/America/Montevideo",
+        "pytz/zoneinfo/America/Montreal",
+        "pytz/zoneinfo/America/Montserrat",
+        "pytz/zoneinfo/America/Nassau",
+        "pytz/zoneinfo/America/New_York",
+        "pytz/zoneinfo/America/Nipigon",
+        "pytz/zoneinfo/America/Nome",
+        "pytz/zoneinfo/America/Noronha",
+        "pytz/zoneinfo/America/North_Dakota/Beulah",
+        "pytz/zoneinfo/America/North_Dakota/Center",
+        "pytz/zoneinfo/America/North_Dakota/New_Salem",
+        "pytz/zoneinfo/America/Nuuk",
+        "pytz/zoneinfo/America/Ojinaga",
+        "pytz/zoneinfo/America/Panama",
+        "pytz/zoneinfo/America/Pangnirtung",
+        "pytz/zoneinfo/America/Paramaribo",
+        "pytz/zoneinfo/America/Phoenix",
+        "pytz/zoneinfo/America/Port-au-Prince",
+        "pytz/zoneinfo/America/Port_of_Spain",
+        "pytz/zoneinfo/America/Porto_Acre",
+        "pytz/zoneinfo/America/Porto_Velho",
+        "pytz/zoneinfo/America/Puerto_Rico",
+        "pytz/zoneinfo/America/Punta_Arenas",
+        "pytz/zoneinfo/America/Rainy_River",
+        "pytz/zoneinfo/America/Rankin_Inlet",
+        "pytz/zoneinfo/America/Recife",
+        "pytz/zoneinfo/America/Regina",
+        "pytz/zoneinfo/America/Resolute",
+        "pytz/zoneinfo/America/Rio_Branco",
+        "pytz/zoneinfo/America/Rosario",
+        "pytz/zoneinfo/America/Santa_Isabel",
+        "pytz/zoneinfo/America/Santarem",
+        "pytz/zoneinfo/America/Santiago",
+        "pytz/zoneinfo/America/Santo_Domingo",
+        "pytz/zoneinfo/America/Sao_Paulo",
+        "pytz/zoneinfo/America/Scoresbysund",
+        "pytz/zoneinfo/America/Shiprock",
+        "pytz/zoneinfo/America/Sitka",
+        "pytz/zoneinfo/America/St_Barthelemy",
+        "pytz/zoneinfo/America/St_Johns",
+        "pytz/zoneinfo/America/St_Kitts",
+        "pytz/zoneinfo/America/St_Lucia",
+        "pytz/zoneinfo/America/St_Thomas",
+        "pytz/zoneinfo/America/St_Vincent",
+        "pytz/zoneinfo/America/Swift_Current",
+        "pytz/zoneinfo/America/Tegucigalpa",
+        "pytz/zoneinfo/America/Thule",
+        "pytz/zoneinfo/America/Thunder_Bay",
+        "pytz/zoneinfo/America/Tijuana",
+        "pytz/zoneinfo/America/Toronto",
+        "pytz/zoneinfo/America/Tortola",
+        "pytz/zoneinfo/America/Vancouver",
+        "pytz/zoneinfo/America/Virgin",
+        "pytz/zoneinfo/America/Whitehorse",
+        "pytz/zoneinfo/America/Winnipeg",
+        "pytz/zoneinfo/America/Yakutat",
+        "pytz/zoneinfo/America/Yellowknife",
+        "pytz/zoneinfo/Antarctica/Casey",
+        "pytz/zoneinfo/Antarctica/Davis",
+        "pytz/zoneinfo/Antarctica/DumontDUrville",
+        "pytz/zoneinfo/Antarctica/Macquarie",
+        "pytz/zoneinfo/Antarctica/Mawson",
+        "pytz/zoneinfo/Antarctica/McMurdo",
+        "pytz/zoneinfo/Antarctica/Palmer",
+        "pytz/zoneinfo/Antarctica/Rothera",
+        "pytz/zoneinfo/Antarctica/South_Pole",
+        "pytz/zoneinfo/Antarctica/Syowa",
+        "pytz/zoneinfo/Antarctica/Troll",
+        "pytz/zoneinfo/Antarctica/Vostok",
+        "pytz/zoneinfo/Arctic/Longyearbyen",
+        "pytz/zoneinfo/Asia/Aden",
+        "pytz/zoneinfo/Asia/Almaty",
+        "pytz/zoneinfo/Asia/Amman",
+        "pytz/zoneinfo/Asia/Anadyr",
+        "pytz/zoneinfo/Asia/Aqtau",
+        "pytz/zoneinfo/Asia/Aqtobe",
+        "pytz/zoneinfo/Asia/Ashgabat",
+        "pytz/zoneinfo/Asia/Ashkhabad",
+        "pytz/zoneinfo/Asia/Atyrau",
+        "pytz/zoneinfo/Asia/Baghdad",
+        "pytz/zoneinfo/Asia/Bahrain",
+        "pytz/zoneinfo/Asia/Baku",
+        "pytz/zoneinfo/Asia/Bangkok",
+        "pytz/zoneinfo/Asia/Barnaul",
+        "pytz/zoneinfo/Asia/Beirut",
+        "pytz/zoneinfo/Asia/Bishkek",
+        "pytz/zoneinfo/Asia/Brunei",
+        "pytz/zoneinfo/Asia/Calcutta",
+        "pytz/zoneinfo/Asia/Chita",
+        "pytz/zoneinfo/Asia/Choibalsan",
+        "pytz/zoneinfo/Asia/Chongqing",
+        "pytz/zoneinfo/Asia/Chungking",
+        "pytz/zoneinfo/Asia/Colombo",
+        "pytz/zoneinfo/Asia/Dacca",
+        "pytz/zoneinfo/Asia/Damascus",
+        "pytz/zoneinfo/Asia/Dhaka",
+        "pytz/zoneinfo/Asia/Dili",
+        "pytz/zoneinfo/Asia/Dubai",
+        "pytz/zoneinfo/Asia/Dushanbe",
+        "pytz/zoneinfo/Asia/Famagusta",
+        "pytz/zoneinfo/Asia/Gaza",
+        "pytz/zoneinfo/Asia/Harbin",
+        "pytz/zoneinfo/Asia/Hebron",
+        "pytz/zoneinfo/Asia/Ho_Chi_Minh",
+        "pytz/zoneinfo/Asia/Hong_Kong",
+        "pytz/zoneinfo/Asia/Hovd",
+        "pytz/zoneinfo/Asia/Irkutsk",
+        "pytz/zoneinfo/Asia/Istanbul",
+        "pytz/zoneinfo/Asia/Jakarta",
+        "pytz/zoneinfo/Asia/Jayapura",
+        "pytz/zoneinfo/Asia/Jerusalem",
+        "pytz/zoneinfo/Asia/Kabul",
+        "pytz/zoneinfo/Asia/Kamchatka",
+        "pytz/zoneinfo/Asia/Karachi",
+        "pytz/zoneinfo/Asia/Kashgar",
+        "pytz/zoneinfo/Asia/Kathmandu",
+        "pytz/zoneinfo/Asia/Katmandu",
+        "pytz/zoneinfo/Asia/Khandyga",
+        "pytz/zoneinfo/Asia/Kolkata",
+        "pytz/zoneinfo/Asia/Krasnoyarsk",
+        "pytz/zoneinfo/Asia/Kuala_Lumpur",
+        "pytz/zoneinfo/Asia/Kuching",
+        "pytz/zoneinfo/Asia/Kuwait",
+        "pytz/zoneinfo/Asia/Macao",
+        "pytz/zoneinfo/Asia/Macau",
+        "pytz/zoneinfo/Asia/Magadan",
+        "pytz/zoneinfo/Asia/Makassar",
+        "pytz/zoneinfo/Asia/Manila",
+        "pytz/zoneinfo/Asia/Muscat",
+        "pytz/zoneinfo/Asia/Nicosia",
+        "pytz/zoneinfo/Asia/Novokuznetsk",
+        "pytz/zoneinfo/Asia/Novosibirsk",
+        "pytz/zoneinfo/Asia/Omsk",
+        "pytz/zoneinfo/Asia/Oral",
+        "pytz/zoneinfo/Asia/Phnom_Penh",
+        "pytz/zoneinfo/Asia/Pontianak",
+        "pytz/zoneinfo/Asia/Pyongyang",
+        "pytz/zoneinfo/Asia/Qatar",
+        "pytz/zoneinfo/Asia/Qostanay",
+        "pytz/zoneinfo/Asia/Qyzylorda",
+        "pytz/zoneinfo/Asia/Rangoon",
+        "pytz/zoneinfo/Asia/Riyadh",
+        "pytz/zoneinfo/Asia/Saigon",
+        "pytz/zoneinfo/Asia/Sakhalin",
+        "pytz/zoneinfo/Asia/Samarkand",
+        "pytz/zoneinfo/Asia/Seoul",
+        "pytz/zoneinfo/Asia/Shanghai",
+        "pytz/zoneinfo/Asia/Singapore",
+        "pytz/zoneinfo/Asia/Srednekolymsk",
+        "pytz/zoneinfo/Asia/Taipei",
+        "pytz/zoneinfo/Asia/Tashkent",
+        "pytz/zoneinfo/Asia/Tbilisi",
+        "pytz/zoneinfo/Asia/Tehran",
+        "pytz/zoneinfo/Asia/Tel_Aviv",
+        "pytz/zoneinfo/Asia/Thimbu",
+        "pytz/zoneinfo/Asia/Thimphu",
+        "pytz/zoneinfo/Asia/Tokyo",
+        "pytz/zoneinfo/Asia/Tomsk",
+        "pytz/zoneinfo/Asia/Ujung_Pandang",
+        "pytz/zoneinfo/Asia/Ulaanbaatar",
+        "pytz/zoneinfo/Asia/Ulan_Bator",
+        "pytz/zoneinfo/Asia/Urumqi",
+        "pytz/zoneinfo/Asia/Ust-Nera",
+        "pytz/zoneinfo/Asia/Vientiane",
+        "pytz/zoneinfo/Asia/Vladivostok",
+        "pytz/zoneinfo/Asia/Yakutsk",
+        "pytz/zoneinfo/Asia/Yangon",
+        "pytz/zoneinfo/Asia/Yekaterinburg",
+        "pytz/zoneinfo/Asia/Yerevan",
+        "pytz/zoneinfo/Atlantic/Azores",
+        "pytz/zoneinfo/Atlantic/Bermuda",
+        "pytz/zoneinfo/Atlantic/Canary",
+        "pytz/zoneinfo/Atlantic/Cape_Verde",
+        "pytz/zoneinfo/Atlantic/Faeroe",
+        "pytz/zoneinfo/Atlantic/Faroe",
+        "pytz/zoneinfo/Atlantic/Jan_Mayen",
+        "pytz/zoneinfo/Atlantic/Madeira",
+        "pytz/zoneinfo/Atlantic/Reykjavik",
+        "pytz/zoneinfo/Atlantic/South_Georgia",
+        "pytz/zoneinfo/Atlantic/St_Helena",
+        "pytz/zoneinfo/Atlantic/Stanley",
+        "pytz/zoneinfo/Australia/ACT",
+        "pytz/zoneinfo/Australia/Adelaide",
+        "pytz/zoneinfo/Australia/Brisbane",
+        "pytz/zoneinfo/Australia/Broken_Hill",
+        "pytz/zoneinfo/Australia/Canberra",
+        "pytz/zoneinfo/Australia/Currie",
+        "pytz/zoneinfo/Australia/Darwin",
+        "pytz/zoneinfo/Australia/Eucla",
+        "pytz/zoneinfo/Australia/Hobart",
+        "pytz/zoneinfo/Australia/LHI",
+        "pytz/zoneinfo/Australia/Lindeman",
+        "pytz/zoneinfo/Australia/Lord_Howe",
+        "pytz/zoneinfo/Australia/Melbourne",
+        "pytz/zoneinfo/Australia/NSW",
+        "pytz/zoneinfo/Australia/North",
+        "pytz/zoneinfo/Australia/Perth",
+        "pytz/zoneinfo/Australia/Queensland",
+        "pytz/zoneinfo/Australia/South",
+        "pytz/zoneinfo/Australia/Sydney",
+        "pytz/zoneinfo/Australia/Tasmania",
+        "pytz/zoneinfo/Australia/Victoria",
+        "pytz/zoneinfo/Australia/West",
+        "pytz/zoneinfo/Australia/Yancowinna",
+        "pytz/zoneinfo/Brazil/Acre",
+        "pytz/zoneinfo/Brazil/DeNoronha",
+        "pytz/zoneinfo/Brazil/East",
+        "pytz/zoneinfo/Brazil/West",
+        "pytz/zoneinfo/CET",
+        "pytz/zoneinfo/CST6CDT",
+        "pytz/zoneinfo/Canada/Atlantic",
+        "pytz/zoneinfo/Canada/Central",
+        "pytz/zoneinfo/Canada/Eastern",
+        "pytz/zoneinfo/Canada/Mountain",
+        "pytz/zoneinfo/Canada/Newfoundland",
+        "pytz/zoneinfo/Canada/Pacific",
+        "pytz/zoneinfo/Canada/Saskatchewan",
+        "pytz/zoneinfo/Canada/Yukon",
+        "pytz/zoneinfo/Chile/Continental",
+        "pytz/zoneinfo/Chile/EasterIsland",
+        "pytz/zoneinfo/Cuba",
+        "pytz/zoneinfo/EET",
+        "pytz/zoneinfo/EST",
+        "pytz/zoneinfo/EST5EDT",
+        "pytz/zoneinfo/Egypt",
+        "pytz/zoneinfo/Eire",
+        "pytz/zoneinfo/Etc/GMT",
+        "pytz/zoneinfo/Etc/GMT+0",
+        "pytz/zoneinfo/Etc/GMT+1",
+        "pytz/zoneinfo/Etc/GMT+10",
+        "pytz/zoneinfo/Etc/GMT+11",
+        "pytz/zoneinfo/Etc/GMT+12",
+        "pytz/zoneinfo/Etc/GMT+2",
+        "pytz/zoneinfo/Etc/GMT+3",
+        "pytz/zoneinfo/Etc/GMT+4",
+        "pytz/zoneinfo/Etc/GMT+5",
+        "pytz/zoneinfo/Etc/GMT+6",
+        "pytz/zoneinfo/Etc/GMT+7",
+        "pytz/zoneinfo/Etc/GMT+8",
+        "pytz/zoneinfo/Etc/GMT+9",
+        "pytz/zoneinfo/Etc/GMT-0",
+        "pytz/zoneinfo/Etc/GMT-1",
+        "pytz/zoneinfo/Etc/GMT-10",
+        "pytz/zoneinfo/Etc/GMT-11",
+        "pytz/zoneinfo/Etc/GMT-12",
+        "pytz/zoneinfo/Etc/GMT-13",
+        "pytz/zoneinfo/Etc/GMT-14",
+        "pytz/zoneinfo/Etc/GMT-2",
+        "pytz/zoneinfo/Etc/GMT-3",
+        "pytz/zoneinfo/Etc/GMT-4",
+        "pytz/zoneinfo/Etc/GMT-5",
+        "pytz/zoneinfo/Etc/GMT-6",
+        "pytz/zoneinfo/Etc/GMT-7",
+        "pytz/zoneinfo/Etc/GMT-8",
+        "pytz/zoneinfo/Etc/GMT-9",
+        "pytz/zoneinfo/Etc/GMT0",
+        "pytz/zoneinfo/Etc/Greenwich",
+        "pytz/zoneinfo/Etc/UCT",
+        "pytz/zoneinfo/Etc/UTC",
+        "pytz/zoneinfo/Etc/Universal",
+        "pytz/zoneinfo/Etc/Zulu",
+        "pytz/zoneinfo/Europe/Amsterdam",
+        "pytz/zoneinfo/Europe/Andorra",
+        "pytz/zoneinfo/Europe/Astrakhan",
+        "pytz/zoneinfo/Europe/Athens",
+        "pytz/zoneinfo/Europe/Belfast",
+        "pytz/zoneinfo/Europe/Belgrade",
+        "pytz/zoneinfo/Europe/Berlin",
+        "pytz/zoneinfo/Europe/Bratislava",
+        "pytz/zoneinfo/Europe/Brussels",
+        "pytz/zoneinfo/Europe/Bucharest",
+        "pytz/zoneinfo/Europe/Budapest",
+        "pytz/zoneinfo/Europe/Busingen",
+        "pytz/zoneinfo/Europe/Chisinau",
+        "pytz/zoneinfo/Europe/Copenhagen",
+        "pytz/zoneinfo/Europe/Dublin",
+        "pytz/zoneinfo/Europe/Gibraltar",
+        "pytz/zoneinfo/Europe/Guernsey",
+        "pytz/zoneinfo/Europe/Helsinki",
+        "pytz/zoneinfo/Europe/Isle_of_Man",
+        "pytz/zoneinfo/Europe/Istanbul",
+        "pytz/zoneinfo/Europe/Jersey",
+        "pytz/zoneinfo/Europe/Kaliningrad",
+        "pytz/zoneinfo/Europe/Kiev",
+        "pytz/zoneinfo/Europe/Kirov",
+        "pytz/zoneinfo/Europe/Kyiv",
+        "pytz/zoneinfo/Europe/Lisbon",
+        "pytz/zoneinfo/Europe/Ljubljana",
+        "pytz/zoneinfo/Europe/London",
+        "pytz/zoneinfo/Europe/Luxembourg",
+        "pytz/zoneinfo/Europe/Madrid",
+        "pytz/zoneinfo/Europe/Malta",
+        "pytz/zoneinfo/Europe/Mariehamn",
+        "pytz/zoneinfo/Europe/Minsk",
+        "pytz/zoneinfo/Europe/Monaco",
+        "pytz/zoneinfo/Europe/Moscow",
+        "pytz/zoneinfo/Europe/Nicosia",
+        "pytz/zoneinfo/Europe/Oslo",
+        "pytz/zoneinfo/Europe/Paris",
+        "pytz/zoneinfo/Europe/Podgorica",
+        "pytz/zoneinfo/Europe/Prague",
+        "pytz/zoneinfo/Europe/Riga",
+        "pytz/zoneinfo/Europe/Rome",
+        "pytz/zoneinfo/Europe/Samara",
+        "pytz/zoneinfo/Europe/San_Marino",
+        "pytz/zoneinfo/Europe/Sarajevo",
+        "pytz/zoneinfo/Europe/Saratov",
+        "pytz/zoneinfo/Europe/Simferopol",
+        "pytz/zoneinfo/Europe/Skopje",
+        "pytz/zoneinfo/Europe/Sofia",
+        "pytz/zoneinfo/Europe/Stockholm",
+        "pytz/zoneinfo/Europe/Tallinn",
+        "pytz/zoneinfo/Europe/Tirane",
+        "pytz/zoneinfo/Europe/Tiraspol",
+        "pytz/zoneinfo/Europe/Ulyanovsk",
+        "pytz/zoneinfo/Europe/Uzhgorod",
+        "pytz/zoneinfo/Europe/Vaduz",
+        "pytz/zoneinfo/Europe/Vatican",
+        "pytz/zoneinfo/Europe/Vienna",
+        "pytz/zoneinfo/Europe/Vilnius",
+        "pytz/zoneinfo/Europe/Volgograd",
+        "pytz/zoneinfo/Europe/Warsaw",
+        "pytz/zoneinfo/Europe/Zagreb",
+        "pytz/zoneinfo/Europe/Zaporozhye",
+        "pytz/zoneinfo/Europe/Zurich",
+        "pytz/zoneinfo/Factory",
+        "pytz/zoneinfo/GB",
+        "pytz/zoneinfo/GB-Eire",
+        "pytz/zoneinfo/GMT",
+        "pytz/zoneinfo/GMT+0",
+        "pytz/zoneinfo/GMT-0",
+        "pytz/zoneinfo/GMT0",
+        "pytz/zoneinfo/Greenwich",
+        "pytz/zoneinfo/HST",
+        "pytz/zoneinfo/Hongkong",
+        "pytz/zoneinfo/Iceland",
+        "pytz/zoneinfo/Indian/Antananarivo",
+        "pytz/zoneinfo/Indian/Chagos",
+        "pytz/zoneinfo/Indian/Christmas",
+        "pytz/zoneinfo/Indian/Cocos",
+        "pytz/zoneinfo/Indian/Comoro",
+        "pytz/zoneinfo/Indian/Kerguelen",
+        "pytz/zoneinfo/Indian/Mahe",
+        "pytz/zoneinfo/Indian/Maldives",
+        "pytz/zoneinfo/Indian/Mauritius",
+        "pytz/zoneinfo/Indian/Mayotte",
+        "pytz/zoneinfo/Indian/Reunion",
+        "pytz/zoneinfo/Iran",
+        "pytz/zoneinfo/Israel",
+        "pytz/zoneinfo/Jamaica",
+        "pytz/zoneinfo/Japan",
+        "pytz/zoneinfo/Kwajalein",
+        "pytz/zoneinfo/Libya",
+        "pytz/zoneinfo/MET",
+        "pytz/zoneinfo/MST",
+        "pytz/zoneinfo/MST7MDT",
+        "pytz/zoneinfo/Mexico/BajaNorte",
+        "pytz/zoneinfo/Mexico/BajaSur",
+        "pytz/zoneinfo/Mexico/General",
+        "pytz/zoneinfo/NZ",
+        "pytz/zoneinfo/NZ-CHAT",
+        "pytz/zoneinfo/Navajo",
+        "pytz/zoneinfo/PRC",
+        "pytz/zoneinfo/PST8PDT",
+        "pytz/zoneinfo/Pacific/Apia",
+        "pytz/zoneinfo/Pacific/Auckland",
+        "pytz/zoneinfo/Pacific/Bougainville",
+        "pytz/zoneinfo/Pacific/Chatham",
+        "pytz/zoneinfo/Pacific/Chuuk",
+        "pytz/zoneinfo/Pacific/Easter",
+        "pytz/zoneinfo/Pacific/Efate",
+        "pytz/zoneinfo/Pacific/Enderbury",
+        "pytz/zoneinfo/Pacific/Fakaofo",
+        "pytz/zoneinfo/Pacific/Fiji",
+        "pytz/zoneinfo/Pacific/Funafuti",
+        "pytz/zoneinfo/Pacific/Galapagos",
+        "pytz/zoneinfo/Pacific/Gambier",
+        "pytz/zoneinfo/Pacific/Guadalcanal",
+        "pytz/zoneinfo/Pacific/Guam",
+        "pytz/zoneinfo/Pacific/Honolulu",
+        "pytz/zoneinfo/Pacific/Johnston",
+        "pytz/zoneinfo/Pacific/Kanton",
+        "pytz/zoneinfo/Pacific/Kiritimati",
+        "pytz/zoneinfo/Pacific/Kosrae",
+        "pytz/zoneinfo/Pacific/Kwajalein",
+        "pytz/zoneinfo/Pacific/Majuro",
+        "pytz/zoneinfo/Pacific/Marquesas",
+        "pytz/zoneinfo/Pacific/Midway",
+        "pytz/zoneinfo/Pacific/Nauru",
+        "pytz/zoneinfo/Pacific/Niue",
+        "pytz/zoneinfo/Pacific/Norfolk",
+        "pytz/zoneinfo/Pacific/Noumea",
+        "pytz/zoneinfo/Pacific/Pago_Pago",
+        "pytz/zoneinfo/Pacific/Palau",
+        "pytz/zoneinfo/Pacific/Pitcairn",
+        "pytz/zoneinfo/Pacific/Pohnpei",
+        "pytz/zoneinfo/Pacific/Ponape",
+        "pytz/zoneinfo/Pacific/Port_Moresby",
+        "pytz/zoneinfo/Pacific/Rarotonga",
+        "pytz/zoneinfo/Pacific/Saipan",
+        "pytz/zoneinfo/Pacific/Samoa",
+        "pytz/zoneinfo/Pacific/Tahiti",
+        "pytz/zoneinfo/Pacific/Tarawa",
+        "pytz/zoneinfo/Pacific/Tongatapu",
+        "pytz/zoneinfo/Pacific/Truk",
+        "pytz/zoneinfo/Pacific/Wake",
+        "pytz/zoneinfo/Pacific/Wallis",
+        "pytz/zoneinfo/Pacific/Yap",
+        "pytz/zoneinfo/Poland",
+        "pytz/zoneinfo/Portugal",
+        "pytz/zoneinfo/ROC",
+        "pytz/zoneinfo/ROK",
+        "pytz/zoneinfo/Singapore",
+        "pytz/zoneinfo/Turkey",
+        "pytz/zoneinfo/UCT",
+        "pytz/zoneinfo/US/Alaska",
+        "pytz/zoneinfo/US/Aleutian",
+        "pytz/zoneinfo/US/Arizona",
+        "pytz/zoneinfo/US/Central",
+        "pytz/zoneinfo/US/East-Indiana",
+        "pytz/zoneinfo/US/Eastern",
+        "pytz/zoneinfo/US/Hawaii",
+        "pytz/zoneinfo/US/Indiana-Starke",
+        "pytz/zoneinfo/US/Michigan",
+        "pytz/zoneinfo/US/Mountain",
+        "pytz/zoneinfo/US/Pacific",
+        "pytz/zoneinfo/US/Samoa",
+        "pytz/zoneinfo/UTC",
+        "pytz/zoneinfo/Universal",
+        "pytz/zoneinfo/W-SU",
+        "pytz/zoneinfo/WET",
+        "pytz/zoneinfo/Zulu",
+        "pytz/zoneinfo/iso3166.tab",
+        "pytz/zoneinfo/leapseconds",
+        "pytz/zoneinfo/tzdata.zi",
+        "pytz/zoneinfo/zone.tab",
+        "pytz/zoneinfo/zone1970.tab",
+        "pytz/zoneinfo/zonenow.tab"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/pytz-2025.2.dist-info/LICENSE.txt",
+          "sha256": "be8b1a37ebe26c592a90f6c0eb33103a7f383ce2f4d7498c0af9a526990a07b8"
+        }
+      }
+    },
+    {
+      "name": "qrcode-generator",
+      "version": "1.4.4",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://github.com/kazuhikoarase/qrcode-generator",
+      "location": "node_modules/qrcode-generator",
+      "id": "qrcode-generator-1.4.4",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "upstream/LICENSE"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/kazuhikoarase/qrcode-generator/js1.4.4/LICENSE",
+          "sha256": "3a850fa5f08101db6f40676c2786e10bd2cd5fff7b12ffdf1e0c434d4e49d90c",
+          "outsideEnvironment": true
+        }
+      }
+    },
+    {
+      "name": "react",
+      "version": "18.3.1",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/react",
+      "id": "react-18.3.1",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/react/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "react-dom",
+      "version": "18.3.1",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/react-dom",
+      "id": "react-dom-18.3.1",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/react-dom/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "reportlab",
+      "version": "5.0.1",
+      "kind": "pip",
+      "licence": "BSD license (see license.txt for details), Copyright (c) 2000-2025, ReportLab Inc.",
+      "homepage": "https://www.reportlab.com/",
+      "id": "reportlab-5.0.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/reportlab-5.0.1.dist-info/licenses/LICENSE",
+          "sha256": "ef831761646313921375fc2cb888e8eeaf7da213d0b92852c10c42f3a0b4d138"
+        }
+      }
+    },
+    {
+      "name": "rich",
+      "version": "14.2.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://rich.readthedocs.io/en/latest/",
+      "id": "rich-14.2.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/rich-14.2.0.dist-info/LICENSE",
+          "sha256": "deed7c17a4318158190a3ea239cc879a5a50271cebb98ae7025f48fbe58dca15"
+        }
+      }
+    },
+    {
+      "name": "scheduler",
+      "version": "0.23.2",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://reactjs.org/",
+      "location": "node_modules/scheduler",
+      "id": "scheduler-0.23.2",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "sources": {
+        "LICENSE": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/scheduler/LICENSE",
+          "sha256": "52412d7bc7ce4157ea628bbaacb8829e0a9cb3c58f57f99176126bc8cf2bfc85"
+        }
+      }
+    },
+    {
+      "name": "six",
+      "version": "1.17.0",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/benjaminp/six",
+      "id": "six-1.17.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENSE"
+      ],
+      "sources": {
+        "dist-info/LICENSE": {
+          "origin": "lib/python3.10/site-packages/six-1.17.0.dist-info/LICENSE",
+          "sha256": "4375ba20e2b9c6c4e7cad2940a628fd90e95cc3d50ee92aae755715d8ba1fbd0"
+        }
+      }
+    },
+    {
+      "name": "starlette",
+      "version": "0.50.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://github.com/Kludex/starlette",
+      "id": "starlette-0.50.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "lib/python3.10/site-packages/starlette-0.50.0.dist-info/licenses/LICENSE.md",
+          "sha256": "dcb95677a02240243187e964f941847d19b17821cf99e5afae684fab328c19bf"
+        }
+      }
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.15.0",
+      "kind": "pip",
+      "licence": "PSF-2.0",
+      "homepage": "https://github.com/python/typing_extensions/issues",
+      "id": "typing-extensions-4.15.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/typing_extensions-4.15.0.dist-info/licenses/LICENSE",
+          "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf"
+        }
+      }
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.2",
+      "kind": "pip",
+      "licence": "MIT",
+      "homepage": "https://github.com/pydantic/typing-inspection",
+      "id": "typing-inspection-0.4.2",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE": {
+          "origin": "lib/python3.10/site-packages/typing_inspection-0.4.2.dist-info/licenses/LICENSE",
+          "sha256": "804b59b25f2c31bd278f9202a19ae49a3945aa2664387e2d0a128c7cacc61ec3"
+        }
+      }
+    },
+    {
+      "name": "uvicorn",
+      "version": "0.38.0",
+      "kind": "pip",
+      "licence": "BSD-3-Clause",
+      "homepage": "https://uvicorn.dev/release-notes",
+      "id": "uvicorn-0.38.0",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/licenses/LICENSE.md"
+      ],
+      "sources": {
+        "dist-info/licenses/LICENSE.md": {
+          "origin": "lib/python3.10/site-packages/uvicorn-0.38.0.dist-info/licenses/LICENSE.md",
+          "sha256": "efe1acf3e62fb99c288b0ec73e5a773b7268ef4320fe757ea994214e4b63c371"
+        }
+      }
+    },
+    {
+      "name": "vite",
+      "version": "5.4.21",
+      "kind": "npm",
+      "licence": "MIT",
+      "homepage": "https://vite.dev",
+      "location": "node_modules/vite",
+      "id": "vite-5.4.21",
+      "shippedPaths": [
+        "CRATOR_Files/ui/assets/index-B-D98eZr.js"
+      ],
+      "files": [
+        "LICENSE.md"
+      ],
+      "sources": {
+        "LICENSE.md": {
+          "origin": "/Users/siddharth/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch/web/node_modules/vite/LICENSE.md",
+          "sha256": "04d9940b3b8b372bff74437c3b153eda8a89642669c4209a4f67135eb3132bc9"
+        }
+      }
+    },
+    {
+      "name": "xlsxwriter",
+      "version": "3.2.9",
+      "kind": "pip",
+      "licence": "BSD-2-Clause",
+      "homepage": "https://github.com/jmcnamara/XlsxWriter",
+      "id": "xlsxwriter-3.2.9",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner"
+      ],
+      "files": [
+        "dist-info/LICENSE.txt"
+      ],
+      "sources": {
+        "dist-info/LICENSE.txt": {
+          "origin": "lib/python3.10/site-packages/xlsxwriter-3.2.9.dist-info/LICENSE.txt",
+          "sha256": "cf08b60a4ded986b58a617cb8304373bda5c4eff42fb4e30d7597b616e116e87"
+        }
+      }
+    },
+    {
+      "name": "zxing-cpp",
+      "version": "3.1.1",
+      "kind": "pip",
+      "licence": "Apache-2.0; bundled BSD-3-Clause, MIT and OCR-B unrestricted font grant",
+      "homepage": "https://github.com/zxing-cpp/zxing-cpp",
+      "id": "zxing-cpp-3.1.1",
+      "shippedPaths": [
+        "CRATOR",
+        "CRATORRunner",
+        "zxingcpp/zxingcpp.so"
+      ],
+      "files": [
+        "upstream/LICENSE",
+        "native/libzueci/zueci.c",
+        "native/librscpp/field.h",
+        "native/libzint/backend/2of5inter.c",
+        "native/libzint/backend/2of5inter_based.c",
+        "native/libzint/backend/aztec.c",
+        "native/libzint/backend/aztec.h",
+        "native/libzint/backend/big5.h",
+        "native/libzint/backend/codabar.c",
+        "native/libzint/backend/code.c",
+        "native/libzint/backend/code128.c",
+        "native/libzint/backend/code128.h",
+        "native/libzint/backend/common.c",
+        "native/libzint/backend/common.h",
+        "native/libzint/backend/dmatrix.c",
+        "native/libzint/backend/dmatrix.h",
+        "native/libzint/backend/dxfilmedge.c",
+        "native/libzint/backend/eci.c",
+        "native/libzint/backend/eci.h",
+        "native/libzint/backend/eci_sb.h",
+        "native/libzint/backend/filemem.c",
+        "native/libzint/backend/filemem.h",
+        "native/libzint/backend/fonts/normal_woff2.h",
+        "native/libzint/backend/fonts/upcean_woff2.h",
+        "native/libzint/backend/gb18030.h",
+        "native/libzint/backend/gb2312.h",
+        "native/libzint/backend/gbk.h",
+        "native/libzint/backend/general_field.c",
+        "native/libzint/backend/general_field.h",
+        "native/libzint/backend/gs1.c",
+        "native/libzint/backend/gs1.h",
+        "native/libzint/backend/gs1_lint.h",
+        "native/libzint/backend/iso3166.h",
+        "native/libzint/backend/iso4217.h",
+        "native/libzint/backend/ksx1001.h",
+        "native/libzint/backend/large.c",
+        "native/libzint/backend/large.h",
+        "native/libzint/backend/library.c",
+        "native/libzint/backend/maxicode.c",
+        "native/libzint/backend/maxicode.h",
+        "native/libzint/backend/medical.c",
+        "native/libzint/backend/output.c",
+        "native/libzint/backend/output.h",
+        "native/libzint/backend/pdf417.c",
+        "native/libzint/backend/pdf417.h",
+        "native/libzint/backend/pdf417_tabs.h",
+        "native/libzint/backend/qr.c",
+        "native/libzint/backend/qr.h",
+        "native/libzint/backend/raster.c",
+        "native/libzint/backend/raster_font.h",
+        "native/libzint/backend/reedsol.c",
+        "native/libzint/backend/reedsol.h",
+        "native/libzint/backend/reedsol_logs.h",
+        "native/libzint/backend/rss.c",
+        "native/libzint/backend/rss.h",
+        "native/libzint/backend/sjis.h",
+        "native/libzint/backend/svg.c",
+        "native/libzint/backend/telepen.c",
+        "native/libzint/backend/upcean.c",
+        "native/libzint/backend/vector.c",
+        "native/libzint/backend/zfiletypes.h",
+        "native/libzint/backend/zint.h",
+        "native/libzint/backend/zintconfig.h",
+        "native/libzint/LICENSE"
+      ],
+      "sources": {
+        "upstream/LICENSE": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/LICENSE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+          "outsideEnvironment": true
+        },
+        "native/libzueci/zueci.c": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/libzueci/zueci.c",
+          "sha256": "55871f5d8f1fedf2422912515f01223b404833bcd9c7cbaedfd890fc05aedd12",
+          "outsideEnvironment": true
+        },
+        "native/librscpp/field.h": {
+          "url": "https://raw.githubusercontent.com/zxing-cpp/zxing-cpp/v3.1.1/core/src/librscpp/field.h",
+          "sha256": "c54b47efb4b1a1d382489aa671db51187dc2af6d1d59d79fa49152a1e02988f7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/2of5inter.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter.c",
+          "sha256": "c429a08a59dc9adf806421ed9db3f30c697ddb6edd4fbf74af89f8016bd2aae6",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/2of5inter_based.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/2of5inter_based.c",
+          "sha256": "d84e5f8d449cc3ae4b434315182360528b8c78a226541bde3e873ab64366d882",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/aztec.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.c",
+          "sha256": "f3434dc6ae0865b7b034055cd2e054d10171bb79f2e8f1f5c702de55019fb206",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/aztec.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/aztec.h",
+          "sha256": "ae9b0393b26e502c6ffd11ecb94d1c7a37de5081afa3ff175e65df6982d24e41",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/big5.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/big5.h",
+          "sha256": "f1cd792bf0affce20357a71daa086c791eee63bc2d7ebd684d6ef80c1f76011b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/codabar.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/codabar.c",
+          "sha256": "1545bee5c3a2488a64a04c0f248ad5a9bfbc8e48e2e46b9cac5e4e2d19707232",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code.c",
+          "sha256": "4322c4421a4af7a355a64dc34a2128c22eac1c52671784e21411872ac652d89c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code128.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.c",
+          "sha256": "1683fe0487024724c38eb7112a50e97be46370f309d7f1df6259e27f28b916de",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/code128.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/code128.h",
+          "sha256": "8dfc7bf8dc2e4131ef0581b4c32bea7293d42629d567b33c33a91ace86a9250c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/common.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.c",
+          "sha256": "55b79e450cbfc660bdfe8951d6c1f7e5cddae1b2f5c60f22465838392642406f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/common.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/common.h",
+          "sha256": "1dbdcd3c93b5fda3af58a80cc83fcb27c6b0e278ed8735dd49a92b504a10d4a5",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dmatrix.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.c",
+          "sha256": "7f57943e1aea4a6ba320250d33290d3d86781e8927ce7d8a1479fc1d1ebce9de",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dmatrix.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dmatrix.h",
+          "sha256": "67749833ef4d0fad3c701dd3092eb3181a4244f8e5a410dca9dda16b40616ee3",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/dxfilmedge.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/dxfilmedge.c",
+          "sha256": "3c8e8b48efca78b14fe3b905a8c4b21e9ba4d2417cdb7f0cd25a9dd8d4aa3fbe",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.c",
+          "sha256": "f3bb4ec5de53be82b0a576300bc5c1829486fe428148738721a59e7040b7a471",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci.h",
+          "sha256": "69ce023c72b17d4dbae1a695066d3942c312581b1d8ab85af1fbe78d3d4c91bb",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/eci_sb.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/eci_sb.h",
+          "sha256": "07c25ab1b5b55b4e35c839af4941258d2b79717d87d424dc4b073504f0d5d25a",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/filemem.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.c",
+          "sha256": "a24f1b1f212811aa4560e2dd11204cbdf0b7dd69da40730e7d055bfd6ed2c28b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/filemem.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/filemem.h",
+          "sha256": "54a4ac3bd706c719b70949c177047a60c812d0a3e1baec23944a7d7792cc167c",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/fonts/normal_woff2.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/normal_woff2.h",
+          "sha256": "2d7e60eed320b70700d8bd569822468bbc1f0503c410ee5d96419a43a4845c71",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/fonts/upcean_woff2.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/fonts/upcean_woff2.h",
+          "sha256": "9dc1d0ed5975c7061da1d903b42869f9520c4075a22e3bfe46b69ac977673a8e",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gb18030.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb18030.h",
+          "sha256": "fa1b12f3c4571e846a18f94c0d6c9ec601476f08f9614ced9330eadae9dbc6a5",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gb2312.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gb2312.h",
+          "sha256": "3ba71b32da3ba18a1aaa570ba0dd95518eb681bd70ba3021aa3726f35b313a95",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gbk.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gbk.h",
+          "sha256": "58d8dca104ca50c30cf93db70f8c6282f5ab5c68a289ab67c7d98c9b8b393e98",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/general_field.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.c",
+          "sha256": "b2d13b589d41fa57b425d155e59e7e746cf2f1e7de3f83e7e0b3fe0f6c3f252d",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/general_field.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/general_field.h",
+          "sha256": "f0299fe66d4d1ca082ff006c1c4fc737e1b1a52516e52d1780567a1bc891d179",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.c",
+          "sha256": "95926c53f96be38e56479b5c90e151127c56ff7e6e72a4c88e382a4a012de339",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1.h",
+          "sha256": "a421b1b2e869260d6774b34822aed21387cf488a399d33cf553e28305711f934",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/gs1_lint.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/gs1_lint.h",
+          "sha256": "d1862c07b50295037e1f0684dbb616d926b9ec66ed9ab4e0c292feea9eaf9471",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/iso3166.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso3166.h",
+          "sha256": "88833b019eb95f97f9fa84d322d4bd585d314bd76a76777b9173df8d7a7d6ac0",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/iso4217.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/iso4217.h",
+          "sha256": "f5e607b3ddb4134cebe75ad42be5b0b8d3cc93719684bfd9f47dd6604ffdbcd2",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/ksx1001.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/ksx1001.h",
+          "sha256": "34bc080bfd1d7741e914ab295ff5fc90087f6e27b871151e3b4a3cf8e53c22d7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/large.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.c",
+          "sha256": "eb2e4eececcb765dd6b3a4b58eefab05650842daea16cc1c074baf9f6f042573",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/large.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/large.h",
+          "sha256": "d35b8687a52323e27f6cad6e1eb38cdfc1a788b613357f29cf818ae55c036ad4",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/library.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/library.c",
+          "sha256": "9966a1fe50bc7d8684597da36e15f2fe7e3413905190ef886f8c38787672544f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/maxicode.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.c",
+          "sha256": "960f76965fa079c2bbde32bcf794c5998a14ff4ad12d2478da4ad12f2034ae21",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/maxicode.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/maxicode.h",
+          "sha256": "fe095a15eb914a4c90ad883e3d0c11e0df71ffed59f58b0508d727f1b86c0525",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/medical.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/medical.c",
+          "sha256": "fc0795cfdae96ea56c745adf89909cc2efbf9648b58ffda8c261fa04145747e3",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/output.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.c",
+          "sha256": "ee920a33a856e49143dc0c14ec899012027cdd0b6fc483a8e68f732e6b247b02",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/output.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/output.h",
+          "sha256": "204f4d0d7cdc1253485f84f2aad4bd6cd274f7d38097715d7d233747571bd6da",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.c",
+          "sha256": "35639f227413d801e9e90446114a77829c0c73f014d9893ec8759bf54b327763",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417.h",
+          "sha256": "7b562aa37900aec735d0b27cea92d919b1390730be8a5761e19e25817e22bd8e",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/pdf417_tabs.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/pdf417_tabs.h",
+          "sha256": "c24284a3ba7855eb08c3f24eddb164520539cc3dd0ff54851ae41951a9545c7d",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/qr.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.c",
+          "sha256": "b0817fa0e0a43aec091db403c41b578bd4d4c7d6d2dc7eaef34de3fbe3459fd9",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/qr.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/qr.h",
+          "sha256": "69059ec0526755684264000dfae21fe1876148024dfdc4c9a689596728089652",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/raster.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster.c",
+          "sha256": "8657484517f0de8243643d4ca573a274a66c454ad4576c2389705846cada0870",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/raster_font.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/raster_font.h",
+          "sha256": "7a10b5d26ac5c97a4a493b2eab0d43e04dcec1ccf04da31113d1f26191333781",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.c",
+          "sha256": "566a3c68e5de7b82282cdcbe03dea31b76768d14e71d079747f9c27cac8b5039",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol.h",
+          "sha256": "dfb5d6b4663ffca831d8db8ada9d7eac21f836bd4865a939ed4d57a267a647e7",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/reedsol_logs.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/reedsol_logs.h",
+          "sha256": "2bd2e6fddb8f5007608f2fdd6f1b13fb16868813433504582b5042e0f6e2a788",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/rss.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.c",
+          "sha256": "00d4dd78711aac8d703aa8fc4c33052573394228006ee71832c7746eba1de212",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/rss.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/rss.h",
+          "sha256": "6c5541390dbe35f237ffd4c57648adcf42c57bb59bd699c4dc361fc3a6440a5f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/sjis.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/sjis.h",
+          "sha256": "3f9e49c623c0d2750e98119f94c855631a2d08cb92e2dbe87859417c21f569e9",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/svg.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/svg.c",
+          "sha256": "2cbc834d7e4b83d3be90599fef66d126126ffa6289e601e75efc86e48f4ff40f",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/telepen.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/telepen.c",
+          "sha256": "fb7d386ad12a42ed9aa2f86483c212ed538dca4b89285b4729ebcca5e1cb0301",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/upcean.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/upcean.c",
+          "sha256": "ad9cbbdefa8125443afe7bab6299346b437c4318eb865195fbc7b0778ec73afb",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/vector.c": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/vector.c",
+          "sha256": "9be078bb3a9d904d45b00bfe6a1dabef0a9bda4f63df83d269fcde3cf1004e50",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zfiletypes.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zfiletypes.h",
+          "sha256": "b9e40a51b9a7a503ac56a8cfd7747cf2a870d2a16ccaebea7169dcbb2801f04a",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zint.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zint.h",
+          "sha256": "678853fd1eb3d0c5109095347a227b5f9b3622f3bcfc3b054d59e5b3aab8997b",
+          "outsideEnvironment": true
+        },
+        "native/libzint/backend/zintconfig.h": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/backend/zintconfig.h",
+          "sha256": "be0032b93298a349ae95f8af488129ff160567edd19ea430ac224485d9db9bfd",
+          "outsideEnvironment": true
+        },
+        "native/libzint/LICENSE": {
+          "url": "https://raw.githubusercontent.com/zint/zint/55541e139e62b9209b71cd9b0ba9010cec28b1d9/LICENSE",
+          "sha256": "d69af7f2442fcde1c3372cbbb43907fa1f4b3a91ef3899be69dd3a726dc255a4",
+          "outsideEnvironment": true
+        }
+      }
+    }
+  ]
+}
