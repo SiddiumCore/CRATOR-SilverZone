@@ -493,7 +493,12 @@ def oracle_evaluate(sheets: List[Dict[str, Any]], raw: Dict[str, Any], meta: Lis
                    for q in questions} for name in set_names}
     default_raw = raw.get("defaultSet")
     default_set = next((n for n in set_names if default_raw and n.lower() == str(default_raw).strip().lower()), None)
-    reference = default_set if default_set is not None else set_names[0]
+    # The analysis set: the default when it has answers, else the first set with answers (FINDINGS F27).
+    with_answers = [name for name in set_names if answers[name]]
+    if default_set is not None and (default_set in with_answers or not with_answers):
+        reference = default_set
+    else:
+        reference = with_answers[0] if with_answers else set_names[0]
     position = {q: i for i, q in enumerate(questions)}
 
     def section_max(name: str, section) -> F:

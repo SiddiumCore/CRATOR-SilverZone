@@ -1031,7 +1031,7 @@ The selected question shows: "More strong students chose B than the key. Check t
 ### Answer strips {#evaluate-results-option-strips}
 <!-- keywords: answer strip, option strip, answers column, option shares -->
 
-The **Answers** column shows each question as one strip split by how many students chose each option. Options chosen by at least 12% carry their letter; the key's part is green; an empty part at the end is blank answers. Point at a strip for every option's share. Numeric questions show their two most common values with their shares instead. With several sets whose keys differ, the strip mixes all sets and the highlighted key is that of the default set (or the first set).
+The **Answers** column shows each question as one strip split by how many students chose each option. Options chosen by at least 12% carry their letter; the key's part is green; an empty part at the end is blank answers. Point at a strip for every option's share. Numeric questions show their two most common values with their shares instead. With several sets whose keys differ, the strip mixes all sets and the highlighted key is that of the default set (or the first set that has answers). An unused set without answers never sets the questions' maximum.
 
 ### Students panel {#evaluate-results-students}
 <!-- keywords: students, student list, ranks, search student, passed, failed, flagged, percentile column -->

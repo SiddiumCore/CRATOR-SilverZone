@@ -536,8 +536,15 @@ def _build_plan(config: Dict[str, Any], questions_meta: Sequence[Mapping[str, An
     keys.append([None] * len(questions))
     physical_order.append([(question.column, question.index) for question in questions])
 
+    # Question Analysis, reliability and the batch maximum follow one set: the default set when it has answers,
+    # else the first set that has answers, so an unused empty set cannot give every question a maximum of 0.
     default_set = config.get("defaultSet")
-    reference = set_names.index(default_set) if default_set in set_names else 0
+    default_index = set_names.index(default_set) if default_set in set_names else None
+    keyed = [index for index, name in enumerate(set_names) if config["sets"][name].get("answers")]
+    if default_index is not None and (default_index in keyed or not keyed):
+        reference = default_index
+    else:
+        reference = keyed[0] if keyed else 0
     return _Plan(config, questions, sections, set_names, column_of, keys, physical_order, qmax, reference)
 
 
@@ -771,7 +778,7 @@ def _split_sheets(sheets: Sequence[Mapping[str, Any]], plan: _Plan, warnings: Li
     if len(plan.set_names) > 1 and not set_column:
         warnings.append(
             f"There are {len(plan.set_names)} answer-key sets but no set column; set "
-            f"{plan.set_names[plan.reference_set]} is used for every sheet"
+            f"{plan.set_names[default_index if default_index is not None else 0]} is used for every sheet"
         )
     for name, count in unkeyed_counts.items():
         warnings.append(f"{count} sheet{'' if count == 1 else 's'} {'uses' if count == 1 else 'use'} set {name}, which has no answer key yet; "

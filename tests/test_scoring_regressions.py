@@ -276,3 +276,27 @@ def test_result_is_the_same_whatever_the_hash_seed(tmp_path):
                        env={**os.environ, "PYTHONHASHSEED": seed}, capture_output=True)
         outputs.add(target.read_text(encoding="utf-8"))
     assert len(outputs) == 1
+
+
+def test_an_unused_empty_set_does_not_empty_the_question_analysis():
+    """FINDINGS F27: a batch keyed in sets AA and BB that still lists an empty set A first had Max 0 for every
+    question, a batch maximum of 0 and no reliability; the students' marks were right all along."""
+    key = {"Q1": "A", "Q2": "B", "Q3": "C", "Q4": "D"}
+    sheets = [_sheet(i, answers, "AA" if i % 2 else "BB")
+              for i, answers in enumerate([list("ABCD"), list("ABCA"), list("ABAA"), list("AAAA"), list("DCBA"), list("ABDD")])]
+    keyed = {"AA": {"answers": dict(key)}, "BB": {"answers": dict(key)}}
+
+    def run(sets, **changes):
+        return evaluate(sheets, _config(sets=sets, setColumn="Set", **changes), QUESTIONS)
+
+    plain = run(keyed)
+    for result in (run({"A": {"answers": {}}, **keyed}), run({"A": {"answers": {}}, **keyed}, defaultSet="A")):
+        assert [item["max"] for item in result["items"]] == [item["max"] for item in plain["items"]] == [1, 1, 1, 1]
+        assert result["summary"]["maxMarks"] == plain["summary"]["maxMarks"] == 4
+        assert result["summary"]["reliability"] == plain["summary"]["reliability"]
+        assert result["summary"]["scoredQuestions"] == 4
+        assert [s["total"] for s in result["students"]] == [s["total"] for s in plain["students"]]
+    # A default set with answers stays the analysis set; without a set column every sheet uses the default.
+    assert run(keyed, defaultSet="BB")["summary"]["maxMarks"] == 4
+    lone = evaluate(sheets, _config(sets={"A": {"answers": {}}, **keyed}), QUESTIONS)
+    assert any("set A is used for every sheet" in warning for warning in lone["warnings"])
