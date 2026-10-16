@@ -852,6 +852,47 @@ replacement and clean-machine verification remain pending.
 - Risks and rollback: none at runtime; values come from a checked-in JSON file.
 - Completion evidence:
 
+## CHG-20261016-01 — The 22 Mac text corrections are in the shared source
+
+- Status: Pending Mac verification
+- Source commits: `9aeda0a` (source), `ff3fbb8` (UI build) on `launch`, 16 October 2026.
+- Windows/shared change: every `new` text of `macos/release/mac_text_patches.json` applied exactly (FINDINGS F13,
+  F15, F18–F22): Mac licence requests send the macOS version and build; OMR CRATOR / macOS 14 wording; collapsed
+  sidebar footer stacked and nav labels hidden visually only; dialogs and the lightbox move focus on Tab; the Mac
+  key panel's environment-variable text; Evaluate writes no workbook when Excel is unticked.
+- Behavioral contract: Windows behaves as before except the real fixes (F18, F19, F22; F20 now moves every Tab
+  itself in all browsers). The Mac build now reports all 22 entries "already in the shared source"; the entries may
+  be deleted from the JSON (its comment allows it) or kept as a check.
+- Shared files changed: `agent/{api_eval,updater}.py`, `src/licensing/client.py`, `web/src/{App.tsx,
+  components/{ImageLightbox,Updater}.tsx, pages/SettingsPage.tsx, styles/layout.css, ui/index.tsx}`, Guide chapters
+  01 and 12; tests `tests/test_licence_os_info.py` and one in `tests/test_eval_round3.py`.
+- Mac files likely affected: none (the staged copy is no longer corrected).
+- Mac commands and tests: `python -m pytest -q tests/test_licence_os_info.py tests/test_eval_round3.py`; the Mac
+  release build's `ui` gate.
+- Expected results: the same as the published Mac 2.0.0, whose staged copy already had these texts.
+- Risks and rollback: none beyond the Mac app's own; Windows: full suite 10,708 tests, 0 failures.
+- Completion evidence:
+
+## CHG-20261016-02 — Tab no longer stops at a closed section of a dialog
+
+- Status: Pending Mac verification
+- Source commits: `71f0b5d` (source), `e4fc176` (UI build) on `launch`, 16 October 2026.
+- Windows/shared change: with the F20 focus handling, Chromium browsers stopped Tab in a dialog at a closed
+  `<details>` (its fields report a layout box but cannot take focus): in "Start using CRATOR" after E-mail, in
+  Open-source licences on every press, and the GST section and licence components could not be opened by
+  keyboard. Now the content of a closed `<details>` in a dialog is `display: none` (`web/src/styles/components.css`)
+  and the dialog summaries have `tabIndex={0}` (`Licence.tsx`, `OpenSourceLicences.tsx`). The F20 text is unchanged,
+  so `mac_text_patches.json` still fits.
+- Behavioral contract: Tab and Shift+Tab visit every control of a dialog, including section toggles; Enter on a
+  toggle opens it and the next Tab enters its first field.
+- Mac files likely affected: none. The published Mac 2.0.0 has the same code, so Chrome on a Mac should show the
+  stop; in Safari the dialog's Tab handling skips the section toggles (both not checked on a Mac).
+- Mac commands and tests: rebuild `web/`; in Safari (Tab and Option-Tab) and Chrome, Tab through "Start using
+  CRATOR" and Settings → Open-source licences; open the GST section and a component from the keyboard.
+- Expected results: as on Windows (headless Chromium, light and dark: 26 of 26 checks; the build before: 14 of 26).
+- Risks and rollback: CSS and two attributes only; revert the two commits.
+- Completion evidence:
+
 
 ## Empty item template
 
