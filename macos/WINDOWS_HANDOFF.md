@@ -40,8 +40,8 @@ then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `
 5. **Builds between computers:** release files in the private repository, never commits.
    `macos/release/share_build.sh` does it for the Mac; make the Windows equivalent if the owner wants Windows
    builds on the Mac.
-6. **Website (only when the owner says the Mac ZIP is uploaded):** apply `macos/WEBSITE.md` in
-   `website/` of `OMR_launch` (the `site` branch is merged into `launch`; no separate folder) with the Mac ZIP's SHA-256 the owner gives you, build, deploy.
+6. **Website (the Mac ZIP is published since 16 October 2026; do it when the owner asks):** apply `macos/WEBSITE.md` in
+   `website/` of `OMR_launch` (the `site` branch is merged into `launch`; no separate folder) with the SHA-256 already filled in there, build, deploy.
 
 ## Afterwards
 

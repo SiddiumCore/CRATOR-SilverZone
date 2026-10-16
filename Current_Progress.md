@@ -17,8 +17,9 @@ Read this file first when continuing the project. It contains the current design
 - **Mac app OMR CRATOR 2.0.0** (Apple silicon, macOS 14+), built on the Mac from `launch` (`b30ee06`): all 14 Mac
   gates, 10,695 tests, five UI campaigns and the owner's 990 sheets pass
   ([[macos/Mac_Progress|Mac Progress]], [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]).
-  The production build waits for the owner's release-key signature; then its ZIP is added to the published
-  v2.0.0 release with a re-signed two-platform `release.json`.
+  **Published 16 October 2026** in the public v2.0.0 (`CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`,
+  271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`), with the re-signed two-platform `release.json`.
+  The website's Mac button is still to add (`macos/WEBSITE.md`).
 - **For Windows:** `macos/WINDOWS_HANDOFF.md` (adopt the 22 Mac corrections, decide FINDINGS F23/F24/F27/F33).
 
 ## Current release state

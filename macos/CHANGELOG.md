@@ -3,7 +3,7 @@
 Newest first. App versions follow the shared `agent/version.py`; tooling changes are listed with
 the release they first shipped in.
 
-## 2.0.0 for macOS (15 October 2026)
+## 2.0.0 for macOS (published 16 October 2026)
 
 The first Mac build of CRATOR 2.0 (the version sold on the website), named **OMR CRATOR**.
 

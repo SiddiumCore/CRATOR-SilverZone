@@ -8,7 +8,7 @@ changed. These are the exact edits for the Mac launch, after the signed Mac rele
 
 ```json
 "MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-2.0.0-mac-arm64.zip",
-"MAC_DOWNLOAD_SHA256": "<the 64-character SHA-256 from CRATOR-2.0.0-mac-arm64.zip.sha256>"
+"MAC_DOWNLOAD_SHA256": "361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e"
 ```
 
 In `build.mjs`, add both names to the list of placeholders (line 32) and validate them like

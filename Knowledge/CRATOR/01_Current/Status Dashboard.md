@@ -20,8 +20,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   corrections in WebKit and Chromium), 10,695 shared + Mac tests, five UI campaigns, and the owner's 990
   EBSR/RBSR sheets at 99.9 % agreement with 1.1 when each print variant has its template
   ([[macos/Mac_Progress|Mac Progress]]).
-- Release: the production build waits only for the owner's `rel-2026a` signature; then the Mac ZIP joins the
-  published v2.0.0 with a re-signed two-platform feed, and the website gets its Mac button (`macos/WEBSITE.md`).
+- **Published 16 October 2026:** the owner signed it; `CRATOR-2.0.0-mac-arm64.zip` (= `CRATOR-macOS-arm64.zip`,
+  SHA-256 `361fa12f…507cd00e`) is in the public v2.0.0 with the re-signed two-platform `release.json`.
+  Still to do: the website's Mac button (`macos/WEBSITE.md`).
 - Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
   Finder actions and folder-access prompts still need one manual check on the Mac.
 - Shared-code findings for Windows, most important first: F15 (Mac licence requests, corrected in the Mac

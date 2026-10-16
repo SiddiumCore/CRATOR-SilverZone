@@ -9,9 +9,8 @@ This file records what was actually run on a Mac and what it showed. Plans and p
 
 > **Status:** the final TEST build passes all 14 Mac gates below, five UI campaigns covered every
 > screen, and on the owner's 990 sheets it agrees with the 1.1 app in 99.9 % of 54,450 answer cells when
-> each form variant has its own template; the rest are explained cell by cell (section 6). The production
-> build is compiled and waits only for the owner's release-key signature (`release/sign_release.sh`),
-> proven by a dry run with a throwaway key on that exact build. Nothing has been uploaded or published.
+> each form variant has its own template; the rest are explained cell by cell (section 6). **Published
+> 16 October 2026** in the public v2.0.0 release (owner signed with `rel-2026a`; section 9).
 
 ## 1. Environments
 
@@ -132,7 +131,7 @@ with causes and fixes in `FINDINGS.md`.
 
 | Build | What | State |
 | --- | --- | --- |
-| `2.0.0-b30ee06-20261016T112316Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; commit `b30ee06` with all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Waiting for the owner's release-key signature**: `macos/release/sign_release.sh "macos/dist/2.0.0-b30ee06-20261016T112316Z/pending-signature.json"`. Dry run with a throwaway key passed on this exact build (`signing-dry-run.json`: signed inventory, Apple signature, ZIP ≈ 271 MB re-verified after extraction, merged feed `win-x64` + `mac-arm64` with the Windows entry byte-for-byte unchanged). The ZIP's SHA-256 is known only after the real signature (it signs the inventory inside the ZIP). |
+| `2.0.0-b30ee06-20261016T112316Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; commit `b30ee06` with all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Signed by the owner and published 16 October 2026** in `SiddiumCore/CRATOR-releases` v2.0.0: `CRATOR-2.0.0-mac-arm64.zip` and `CRATOR-macOS-arm64.zip` (identical), **271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`**, plus `.sha256`; `release.json`(+`.sig`) replaced by the re-signed two-platform feed (589 bytes; Windows entry byte-for-byte the published one). Checked from the public URLs: both ZIP addresses give that SHA-256, `latest/download/release.json` verifies with the built-in key and lists `win-x64` + `mac-arm64`, Windows assets unchanged. Before signing: self-tests on the signed app ok, extracted copy codesign valid and integrity ok, signing dry run passed. Also shared in the private repository (`mac-build-2.0.0-b30ee06-20261016T112316Z`). |
 | `2.0.0-b30ee06-20261016T111738Z` | TEST build (TEST keys, loopback licence server and feed): **NEVER PUBLISH**. ZIP 271,036,285 bytes, SHA-256 `05c1b6c7…3aa1c82` | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
 
 Both are compiled from commit `b30ee06` (shared 2.0.0 source + this folder) with the 22 corrections;
