@@ -288,7 +288,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		}
 		const point = toPage(event.clientX, event.clientY);
 		const handle = target.getAttribute("data-handle") as Handle | null;
-		if (handle && selection.length === 1 && !readOnly) {
+		if (handle && tool === "select" && selection.length === 1 && !readOnly) {
 			const rect = rectOf(selection[0], fields, zones);
 			if (rect) setInteraction({ mode: "resize", ref: selection[0], handle, rect, others: snapTargets(new Set([refKey(selection[0])])) });
 			return;
@@ -449,7 +449,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 
 	return (
 		<div
-			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""}`}
+			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""} ${tool !== "select" && tool !== "hand" ? "creating" : ""}`}
 			ref={containerRef}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}

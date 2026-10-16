@@ -833,7 +833,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 				<div className="col gap-4">
 					<div className="run-figure">
 						<span className="num">{formatNumber(processed)}</span>
-						<span className="muted">of {formatNumber(total)} sheets</span>
+						<span className="muted">of {plural(total, "sheet")}</span>
 					</div>
 					<ProgressBar value={processed} max={Math.max(1, total)} indeterminate={!total} label="OMR progress" />
 					<div className="grid-3">
@@ -878,7 +878,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 						<Stat value={formatNumber(counts.error)} label="Errors" tone={counts.error ? "error" : undefined} />
 					</div>
 					<p className="small muted">
-						{formatNumber(counts.total)} sheets in {status.seconds !== undefined && status.seconds < 1 ? "under a second" : formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
+						{plural(counts.total, "sheet")} in {status.seconds !== undefined && status.seconds < 1 ? "under a second" : formatDuration(status.seconds)} at about {formatNumber(status.rate ?? 0)} sheets per minute
 						{status.workers ? (
 							<span style={{ whiteSpace: "nowrap" }}>
 								{" "}

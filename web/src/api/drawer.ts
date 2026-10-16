@@ -37,7 +37,7 @@ export const proposeField = (body: SourceRef & { rect: [number, number, number, 
 export const autodetectPage = (body: SourceRef & { startLabel?: number }) => sendJson<{ fields: Proposal[]; zones: Zone[]; stats?: Record<string, unknown> }>("/api/drawer/autodetect", body);
 /** What the editor may offer: ``offlineHandwriting`` is true when this computer has the offline handwriting reader. */
 export const getDrawerCapabilities = () => getJson<{ offlineHandwriting: boolean }>("/api/drawer/capabilities");
-export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string }) =>
+export const snapZone = (body: SourceRef & { rect: [number, number, number, number]; kind: string; symbology?: string }) =>
 	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null; found?: boolean; message?: string | null }>("/api/drawer/snap", body);
 export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>
 	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/drawer/save", { document, draftId });

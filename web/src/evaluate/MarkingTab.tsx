@@ -204,7 +204,7 @@ export function MarkingTab({ context, config, update }: { context: EvalContext; 
 									]}
 								/>
 								{config.totals.grace.mode !== "none" && (
-									<DecimalInput value={config.totals.grace.marks} onChange={(marks) => update((current) => ({ ...current, totals: { ...current.totals, grace: { ...current.totals.grace, marks: Math.max(0, marks ?? 0) } } }))} ariaLabel="Grace marks" />
+									<DecimalInput value={config.totals.grace.marks} normalize={(marks) => Math.max(0, marks)} onChange={(marks) => update((current) => ({ ...current, totals: { ...current.totals, grace: { ...current.totals.grace, marks: marks ?? 0 } } }))} ariaLabel="Grace marks" />
 								)}
 							</div>
 						</Field>
@@ -222,7 +222,7 @@ export function MarksEditor({ marks, onChange, compact }: { marks: Marks; onChan
 				<DecimalInput value={marks.correct} min={0} onChange={(value) => onChange({ ...marks, correct: value ?? marks.correct })} ariaLabel="Marks for a correct answer" tone="ok" />
 			</Field>
 			<Field label="Wrong">
-				<DecimalInput value={marks.wrong} onChange={(value) => onChange({ ...marks, wrong: value === null ? 0 : -Math.abs(value) })} ariaLabel="Marks for a wrong answer" tone="bad" />
+				<DecimalInput value={marks.wrong} normalize={(value) => -Math.abs(value)} onChange={(value) => onChange({ ...marks, wrong: value ?? 0 })} ariaLabel="Marks for a wrong answer" tone="bad" />
 			</Field>
 			<Field label="Left blank">
 				<DecimalInput value={marks.blank} onChange={(value) => onChange({ ...marks, blank: value ?? 0 })} ariaLabel="Marks for a blank answer" />
@@ -242,8 +242,9 @@ export function MarksEditor({ marks, onChange, compact }: { marks: Marks; onChan
 	);
 }
 
-/** A free numeric input that accepts decimals and negatives, committing on blur/Enter. */
-export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty, min, max, disabled }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean; min?: number; max?: number; disabled?: boolean }) {
+/** A free numeric input that accepts decimals and negatives, committing on blur/Enter. ``normalize`` turns a typed
+ * number into the value stored (a weight of 0 becomes 1), and the box then shows that value. */
+export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, allowEmpty, min, max, disabled, normalize }: { value: number | null; onChange: (value: number | null) => void; ariaLabel: string; tone?: "ok" | "bad"; placeholder?: string; allowEmpty?: boolean; min?: number; max?: number; disabled?: boolean; normalize?: (value: number) => number | null }) {
 	const shown = (next: number | null) => (next === null ? "" : String(next));
 	const [text, setText] = useState(shown(value));
 	useEffect(() => setText(shown(value)), [value]);
@@ -261,9 +262,10 @@ export function DecimalInput({ value, onChange, ariaLabel, tone, placeholder, al
 			return;
 		}
 		const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, parsed));
-		onChange(clamped);
+		const stored = normalize ? normalize(clamped) : clamped;
+		onChange(stored);
 		// Show what is stored, even when the parent's value does not change.
-		setText(shown(clamped));
+		setText(shown(stored));
 	};
 	return (
 		<input
@@ -324,7 +326,7 @@ function SectionCard({ section, questions, defaultMarks, showPartial, onChange, 
 						</Field>
 					)}
 					<Field label="Attempt limit" help={section.attemptLimit ? `Only the first ${section.attemptLimit} attempted questions count.` : "Students may attempt every question."}>
-						<DecimalInput value={section.attemptLimit} allowEmpty min={1} placeholder="No limit" ariaLabel="Attempt limit" onChange={(value) => onChange({ attemptLimit: value && value > 0 ? Math.round(value) : null })} />
+						<DecimalInput value={section.attemptLimit} allowEmpty min={1} placeholder="No limit" ariaLabel="Attempt limit" normalize={(value) => (value > 0 ? Math.round(value) : null)} onChange={(value) => onChange({ attemptLimit: value })} />
 					</Field>
 				</div>
 			</div>
@@ -362,7 +364,7 @@ function OverridesPanel({ config, update, defaultsAction }: { config: EvalConfig
 								{/* A dropped question is not scored: its weight and own marks do not apply. */}
 								<label className="row small" style={{ gap: 6 }}>
 									Weight
-									<DecimalInput value={override.weight ?? 1} ariaLabel="Weight" disabled={override.drop} onChange={(weight) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, weight: weight && weight > 0 ? weight : 1 } } }))} />
+									<DecimalInput value={override.weight ?? 1} ariaLabel="Weight" disabled={override.drop} normalize={(weight) => (weight > 0 ? weight : 1)} onChange={(weight) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, weight: weight ?? 1 } } }))} />
 								</label>
 								<Switch checked={hasMarks(override.marks)} disabled={override.drop} onChange={(on) => update((current) => ({ ...current, overrides: { ...current.overrides, [column]: { ...override, marks: on ? { ...marksFor(current, column) } : null } } }))} label="Own marks" />
 								<IconButton

@@ -238,6 +238,11 @@
 	cursor: ew-resize;
 }
 
+/* With a drawing tool active a drag that starts on a handle draws the new box (FINDINGS F30). */
+.ed-canvas.creating .ed-handle {
+	pointer-events: none;
+}
+
 .ed-draw {
 	fill: rgba(13, 116, 128, 0.1);
 	stroke: var(--accent);

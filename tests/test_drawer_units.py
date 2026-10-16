@@ -53,6 +53,15 @@ def draw_grid(page, origin, rows, cols, row_gap, col_gap, radius, color=(40, 40,
 # ---------------------------------------------------------------------------
 
 
+def test_read_code_uses_the_zone_barcode_type():
+    # FINDINGS F31: the Drawer's Read code sends the zone's Barcode type now; Code 39 Extended then reads its value.
+    page = blank_page()
+    x, y, w, h = paste_code(page, "Q+A-+X", zxingcpp.BarcodeFormat.Code39, 300, 300, 3)
+    rect = [x - 30, y - 30, w + 60, h + 60]
+    assert snap_zone(page, rect, "barcode")["value"] == "Q+A-+X"
+    assert snap_zone(page, rect, "barcode", symbology="code39ext")["value"] == "Qa-x"
+
+
 def test_qr_zone_found_and_snapped():
     page = blank_page()
     cv2.putText(page, "SCAN ME", (880, 90), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (20, 20, 20), 2)

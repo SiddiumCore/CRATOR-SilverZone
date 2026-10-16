@@ -1716,7 +1716,8 @@ function ReviewView({
 				onClose={() => setSetValueOpen(false)}
 				summary={summary}
 				count={selectionCount}
-				initialColumn={selectedColumn}
+				// The field the editor shows (FieldEditor falls back to the first column when none is selected).
+				initialColumn={detail && !(selectedColumn && summary.summary.columns.includes(selectedColumn)) ? summary.summary.columns[0] ?? null : selectedColumn}
 				onApply={(column, value) => runBulk("set", { [column]: value })}
 			/>
 		</div>
@@ -1954,8 +1955,10 @@ function FieldEditor({
 		const next = normalizeEntry(job.raw, job.options, job.upper);
 		if (next === null) {
 			const hint = job.options ? optionHint(job.options) : "This value cannot be used.";
-			if (stillHere) setInputError(hint);
-			else live.current.onInvalid(job.column, `“${job.raw.trim()}” is not a valid answer. ${hint}`);
+			if (stillHere) {
+				setInputError(hint);
+				typed.current = job; // still not saved: leaving the field later says so (FINDINGS F35)
+			} else live.current.onInvalid(job.column, `“${job.raw.trim()}” is not a valid answer. ${hint}`);
 			return false;
 		}
 		if (stillHere) setDraft(next);

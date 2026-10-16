@@ -1025,7 +1025,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		if (!singleZone || snapping) return;
 		setSnapping(true);
 		try {
-			const snapped = await snapZone({ ...source, rect: singleZone.rect, kind: singleZone.kind });
+			// The zone's Barcode type, as processing uses it (Code 39 Extended reads "Qa-x", not "Q+A-+X"; F31).
+			const snapped = await snapZone({ ...source, rect: singleZone.rect, kind: singleZone.kind, symbology: singleZone.symbology });
 			changeZone({ rect: snapped.rect ?? singleZone.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) });
 			if (snapped.value || snapped.boxes) toast("success", snapped.value ? `Read: ${snapped.value}` : `${snapped.boxes} box${snapped.boxes === 1 ? "" : "es"} found`);
 			else toast("info", "Nothing to read here", snapped.message ?? undefined);
@@ -1089,6 +1090,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const savingRef = useRef(false);
 	const save = async () => {
+		// A box still being typed in commits on blur (into docRef at once): Ctrl+S saves what is on screen (F25).
+		const active = window.document.activeElement as HTMLElement | null;
+		if (active?.closest("input, textarea, select")) active.blur();
 		// One save at a time: repeated Ctrl+S must not create duplicate templates.
 		const current = docRef.current;
 		if (!current || savingRef.current) return;

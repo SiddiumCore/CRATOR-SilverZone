@@ -629,7 +629,7 @@ You can also select in the layers list, see [The layers list](guide:drawer-layer
 - **Move straight**: hold [[Shift]] to keep the move horizontal or vertical.
 - **Move without smart guides**: hold [[Ctrl]] (see [Smart guides](guide:drawer-smart-guides)).
 - **Nudge**: arrow keys move the selection 1 px, [[Shift]]+arrow keys 10 px.
-- **Resize**: when one unlocked item is selected, eight square handles appear around it. Drag a handle. For a bubble block, resizing changes the spacing between bubbles (rows, columns and bubble size stay the same); for a zone it changes the rectangle.
+- **Resize**: when one unlocked item is selected, eight square handles appear around it. Drag a handle with the **Select** tool (while a drawing tool is active, a drag that starts on a handle draws a new box). For a bubble block, resizing changes the spacing between bubbles (rows, columns and bubble size stay the same); for a zone it changes the rectangle.
 
 Bubble blocks cannot be moved or resized beyond the marker frame; zones cannot go beyond the shown scan (half a page around the frame at most).
 
@@ -896,7 +896,7 @@ Use the quick setup **Paper type / set (AA, BB …)** on a block that covers bot
 ### A barcode is not read {#drawer-trouble-barcode}
 <!-- keywords: barcode not read, no code read here yet, nothing to read here, code not read -->
 
-"No code read here yet" is normal on a blank sheet without a printed code. Otherwise make the zone a little larger than the code, with some white space around it, and click **Read code**. Setting the exact **Barcode type** helps during processing, because similar barcode types can no longer be confused. Very small or blurry codes need a better scan.
+"No code read here yet" is normal on a blank sheet without a printed code. Otherwise make the zone a little larger than the code, with some white space around it, and click **Read code**. Setting the exact **Barcode type** helps **Read code** and processing alike (both use it), because similar barcode types can no longer be confused; a **Code 39 Extended** value such as `Qa-x` is then shown as such, not as its raw `Q+A-+X` pairs. Very small or blurry codes need a better scan.
 
 ### Test or Save is disabled {#drawer-trouble-disabled}
 <!-- keywords: save disabled, test disabled, cannot save, greyed out -->

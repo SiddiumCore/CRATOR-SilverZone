@@ -157,7 +157,13 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 		setHistoryState(next);
 	}, []);
 	const [name, setName] = useState(start.name || "Untitled sheet");
-	const [description, setDescription] = useState(start.description || "");
+	const [description, setDescriptionState] = useState(start.description || "");
+	// save() runs right after flushInputs() committed a typed Description: it reads this ref, not the state (F25).
+	const descriptionRef = useRef(description);
+	const setDescription = useCallback((next: string) => {
+		descriptionRef.current = next;
+		setDescriptionState(next);
+	}, []);
 	const [templateId, setTemplateId] = useState<string | null>(start.templateId);
 	const [starter, setStarter] = useState(!start.templateId && Boolean(start.sourceId));
 	const [baseline, setBaseline] = useState({ design: start.design, name: start.name || "Untitled sheet", description: start.description || "" });
@@ -997,15 +1003,16 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			return null;
 		}
 		const finalName = name.trim() || "Untitled sheet";
+		const finalDescription = descriptionRef.current;
 		savingRef.current = true;
 		setSaving(true);
 		try {
-			const response = await saveDesign({ design: { ...current, name: finalName, description }, name: finalName, description, templateId });
+			const response = await saveDesign({ design: { ...current, name: finalName, description: finalDescription }, name: finalName, description: finalDescription, templateId });
 			const id = response.template.id;
 			setTemplateId(id);
 			setStarter(false);
 			setName(finalName);
-			setBaseline({ design: current, name: finalName, description });
+			setBaseline({ design: current, name: finalName, description: finalDescription });
 			const target = href(`templates/design/${id}`);
 			if (window.location.hash !== target) {
 				window.history.replaceState(null, "", target);
@@ -1022,7 +1029,7 @@ function Designer({ schema, start }: { schema: DesignSchema; start: DesignStart 
 			savingRef.current = false;
 			setSaving(false);
 		}
-	}, [layoutState.source, lint, name, description, templateId, toast]);
+	}, [layoutState.source, lint, name, templateId, toast]);
 
 	const previewPdf = useCallback(async () => {
 		flushInputs();
