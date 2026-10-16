@@ -74,7 +74,8 @@ def main() -> None:
             plan = best["workers"]
             tries = ", ".join(format(item["reading"], ",.0f") for item in attempts)
             print(
-                f"workers {workers:>2} ({plan['processes']} processes x {plan['threadsPerProcess']} threads): "
+                f"workers {workers:>2} ({plan.get('threads', plan['processes'] * plan['threadsPerProcess'])} threads "
+                f"in {plan['processes']} processes): "
                 f"{best['sheets']} sheets, reading {best['seconds']:.1f} s = {best['reading']:,.0f}/min; "
                 f"whole command {best['wholeSeconds']:.1f} s = {best['whole']:,.0f}/min (attempts: {tries})",
                 flush=True,

@@ -503,7 +503,7 @@ The run continues if you open another screen, reload the page or close the brows
 
 When the run ends, the panel shows **Finished** with the template name, three counts, a summary line and buttons:
 
-- "400 sheets in 6s at about 3,900 sheets per minute (5 × 2 workers)." (a run shorter than a second says "in under a second"). The workers part shows how CRATOR split the workers into processes × threads per process (batches of fewer than 48 sheets, or fewer than 4 workers, run in one process).
+- "400 sheets in 6s at about 3,900 sheets per minute (5 × 2 workers)." (a run shorter than a second says "in under a second"). The workers part shows how CRATOR split the workers into processes × threads per process (batches of fewer than 48 sheets, or fewer than 4 workers, run in one process). When the workers do not divide evenly it says, for example, "(9 workers in 4 processes)": every worker is used, and some processes read with one thread more.
 
 | Button | What it does |
 |---|---|

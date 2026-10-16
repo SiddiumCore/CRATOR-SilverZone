@@ -882,7 +882,10 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 						{status.workers ? (
 							<span style={{ whiteSpace: "nowrap" }}>
 								{" "}
-								({status.workers.processes} × {status.workers.threadsPerProcess} workers)
+								{/* Some processes read with one thread more when the workers do not divide evenly. */}
+								{status.workers.threads !== undefined && status.workers.threads !== status.workers.processes * status.workers.threadsPerProcess
+									? `(${status.workers.threads} workers in ${status.workers.processes} processes)`
+									: `(${status.workers.processes} × ${status.workers.threadsPerProcess} workers)`}
 							</span>
 						) : (
 							""

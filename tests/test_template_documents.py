@@ -338,7 +338,7 @@ def test_locked_batch_works_in_spawned_workers(tmp_path):
         (inputs / f"sheet_{index:02d}.png").write_bytes(encoded.tobytes())
     output = tmp_path / "output"
     summary = GenericRun(inputs, output, path, num_threads=4, progress=lambda *_: None).run()
-    assert summary["workers"] == {"processes": 2, "threadsPerProcess": 2}
+    assert summary["workers"] == {"processes": 2, "threadsPerProcess": 2, "threads": 4}
     assert summary["counts"] == {"total": 50, "ok": 50, "review": 0, "error": 0}
     assert all(record["sha256"] == hashlib.sha256(encoded.tobytes()).hexdigest() for record in _records(output))
     assert documents.template_file(output / ".crator/template").name == documents.LOCKED_NAME

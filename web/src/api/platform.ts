@@ -262,7 +262,7 @@ export type RunSummary = {
 		columns: string[];
 		pageDimensions: [number, number];
 		counts: { total: number; ok: number; review: number; error: number };
-		workers?: { processes: number; threadsPerProcess: number };
+		workers?: { processes: number; threadsPerProcess: number; threads?: number };
 		seconds: number;
 		sheetsPerMinute: number | null;
 	};

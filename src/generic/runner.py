@@ -28,7 +28,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import cv2
 import numpy as np
@@ -489,10 +489,22 @@ _WORKER_PROCESSOR: Optional[SheetProcessor] = None
 _WORKER_POOL: Optional[ThreadPoolExecutor] = None
 
 
-def _worker_init(processor_args: Tuple[Any, ...], threads: int, codec: Optional[TemplateCodec] = None) -> None:
+def _worker_init(
+    processor_args: Tuple[Any, ...],
+    threads: Union[int, Sequence[int]],
+    codec: Optional[TemplateCodec] = None,
+    slot: Optional[Any] = None,
+) -> None:
+    """Set up one worker process. ``threads`` is its thread count, or every process's share (``thread_shares``)
+    with ``slot``, a shared counter that gives each process the next share as it starts."""
     global _WORKER_PROCESSOR, _WORKER_POOL
     from src.utils.power import keep_full_speed
 
+    if not isinstance(threads, int):
+        with slot.get_lock():
+            index = slot.value
+            slot.value += 1
+        threads = threads[index] if index < len(threads) else min(threads)  # a replaced worker gets the smallest
     register_codec(codec)
     keep_full_speed()  # Windows: not throttled onto the efficiency cores (src/utils/power.py)
     try:
@@ -548,7 +560,8 @@ class _ImageHashAhead:
 
 
 def plan_parallelism(workers: int, total: int, override: Optional[str] = None) -> Tuple[int, int]:
-    """Return ``(processes, threads_per_process)`` for a worker budget."""
+    """Return ``(processes, threads)`` for a worker budget: ``threads`` in all, spread over the processes by
+    ``thread_shares``, so an odd budget or one above ``2 * MAX_PROCESSES`` is used whole."""
     workers = max(1, int(workers))
     if override is not None and override.strip():
         try:
@@ -558,11 +571,16 @@ def plan_parallelism(workers: int, total: int, override: Optional[str] = None) -
         if forced == 0 or forced == 1:
             return 1, workers
         if forced > 1:
-            return forced, max(1, workers // forced)
+            return forced, max(forced, workers)
     if workers < 4 or total < MIN_SHEETS_FOR_PROCESSES:
         return 1, workers
-    processes = min(MAX_PROCESSES, max(2, workers // 2))
-    return processes, max(1, workers // processes)
+    return min(MAX_PROCESSES, max(2, workers // 2)), workers
+
+
+def thread_shares(processes: int, threads: int) -> List[int]:
+    """Threads of each worker process: ``threads`` in all (at least one each), the first ones one more."""
+    base, extra = divmod(max(threads, processes), processes)
+    return [base + 1] * extra + [base] * (processes - extra)
 
 
 # ---------------------------------------------------------------------------
@@ -694,7 +712,9 @@ class GenericRun:
         processed = 0
         last_emit = 0.0
         context = multiprocessing.get_context("spawn")
-        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, threads, registered_codec())) as pool:
+        shares = thread_shares(processes, threads)
+        slot = context.Value("i", 0)
+        with context.Pool(processes, initializer=_worker_init, initargs=(processor.args, shares, registered_codec(), slot)) as pool:
             for chunk_result in pool.imap_unordered(_worker_chunk, chunks):
                 for record in chunk_result:
                     results[record["i"]] = record
@@ -815,6 +835,7 @@ class GenericRun:
                 handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
 
         zones = (processor.meta or {}).get("zones", [])
+        shares = thread_shares(processes, threads)
         summary = {
             "format": RUN_FORMAT_VERSION,
             "app": "CRATOR",
@@ -828,7 +849,8 @@ class GenericRun:
             "columns": processor.columns,
             "pageDimensions": processor.page_dimensions,
             "counts": {"total": len(records), **counts},
-            "workers": {"processes": processes, "threadsPerProcess": threads},
+            # threadsPerProcess: the smallest share (some processes may have one more); threads: all of them.
+            "workers": {"processes": processes, "threadsPerProcess": min(shares), "threads": sum(shares)},
             "seconds": round(elapsed, 3),
             "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],

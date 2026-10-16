@@ -102,7 +102,7 @@ export type Status = {
 	counts?: { total: number; ok: number; review: number; error: number };
 	rate?: number | null;
 	seconds?: number;
-	workers?: { processes: number; threadsPerProcess: number };
+	workers?: { processes: number; threadsPerProcess: number; threads?: number };
 	numThreads?: number;
 	handwriting?: HandwritingRecord;
 };
