@@ -168,7 +168,8 @@ When a problem concerns rows, the row numbers are listed (the first eight, then 
 | "Text placeholder {X} needs a data list; it prints empty" | Warning | Same, for text. |
 | "Text placeholder {X} is not a column in the data list; it prints empty" | Warning | Check the column name. |
 | "... empty 'X' value, the code will be left blank" / "the grid prints unfilled" | Warning | Some rows have no value in that column. |
-| "Barcode '...': value 'X' appears more than once" | Warning | Two rows have the same value; usually a mistake in the list. |
+| "Barcode '...': value 'X' appears more than once" | Warning | Two rows have the same value; usually a mistake in the list. Each repeated value has its own line with all its rows. |
+| "Barcode '...': more values appear more than once" | Warning | More than ten values repeat (the rest are listed together); often the wrong column is chosen for the code. |
 | "Serial numbers outgrow N digits (last is ...)" | Warning | Raise **Digits** so every number has the same length. |
 | "QR code '...': '...' makes very small modules; enlarge the code" | Warning | Make the QR code larger in the designer. |
 | "N pages is a very large print job; consider splitting it" | Warning | More than 20,000 pages: split the list. |

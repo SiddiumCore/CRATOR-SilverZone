@@ -187,6 +187,9 @@ def load_rows(source: Union[str, os.PathLike, bytes, bytearray, io.IOBase], file
 # ---------------------------------------------------------------------------
 
 
+DUPLICATE_GROUPS = 10  # repeated barcode values listed one by one (FINDINGS F32)
+
+
 class _Collector:
     def __init__(self) -> None:
         self.items: "OrderedDict[Tuple[str, Optional[str], str], Dict[str, Any]]" = OrderedDict()
@@ -263,16 +266,28 @@ def plan_print(
                     if not has_column(column):
                         out.add("error", el["id"], f"{label} '{el.get('name')}': column '{column}' is not in the data list")
                         continue
-                    seen: Dict[str, int] = {}
+                    seen: Dict[str, int] = {}  # value -> its first row, -1 once that row is listed
+                    repeated: Dict[str, int] = {}  # value -> order of its first repeat
                     for index, row in enumerate(rows):
                         value = _row_get(row, column) or ""
                         if not value:
                             out.add("warning", el["id"], f"{label} '{el.get('name')}': empty '{column}' value, the code will be left blank", index + 1, key="empty")
                             continue
                         _check_code(out, el, var, value, index + 1)
-                        if value in seen:
-                            out.add("warning", el["id"], f"{label} '{el.get('name')}': value '{value}' appears more than once", index + 1, key="duplicate")
-                        seen[value] = index
+                        if value not in seen:
+                            seen[value] = index
+                            continue
+                        # One warning per repeated value with all its rows; past DUPLICATE_GROUPS values (often the
+                        # wrong column) one more warning gathers the rest.
+                        order = repeated.setdefault(value, len(repeated))
+                        if order < DUPLICATE_GROUPS:
+                            key, message = f"duplicate:{value}", f"{label} '{el.get('name')}': value '{value}' appears more than once"
+                        else:
+                            key, message = "duplicate:more", f"{label} '{el.get('name')}': more values appear more than once"
+                        if seen[value] >= 0:
+                            out.add("warning", el["id"], message, seen[value] + 1, key=key)
+                            seen[value] = -1
+                        out.add("warning", el["id"], message, index + 1, key=key)
                 elif source["type"] == "serial":
                     first = serial_value(source, 0, serial)
                     last = serial_value(source, max(0, pages - 1), serial)

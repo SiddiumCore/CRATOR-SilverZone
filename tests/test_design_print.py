@@ -110,6 +110,21 @@ def test_plan_reports_data_problems():
     assert invalid["rows"] == [4]
 
 
+def test_each_repeated_barcode_value_has_its_own_warning_with_all_its_rows():
+    # FINDINGS F32: two repeated values were one warning naming only the first value.
+    design = standard_exam_100()
+    rows = [{"Roll": roll} for roll in ("00004233", "00104202", "00004233", "00104202", "00000007", "00104202")]
+    duplicates = [w for w in plan_print(design, rows=rows)["warnings"] if "more than once" in w["message"]]
+    assert [(w["message"].split(": ", 1)[1], w["rows"]) for w in duplicates] == [
+        ("value '00004233' appears more than once (2 rows)", [1, 3]),
+        ("value '00104202' appears more than once (3 rows)", [2, 4, 6]),
+    ]
+    # A wrong column repeats everything: ten values one by one, then one warning for the rest.
+    rows = [{"Roll": f"{n % 15:08d}"} for n in range(30)]
+    duplicates = [w for w in plan_print(design, rows=rows)["warnings"] if "more than once" in w["message"]]
+    assert len(duplicates) == 11 and duplicates[-1]["message"].endswith("more values appear more than once (10 rows)")
+
+
 def test_plan_ean13_and_prefill_checks():
     design = {"elements": [
         {"id": "ean", "type": "barcode", "x": 30, "y": 30, "w": 50, "h": 18, "symbology": "ean13", "name": "EAN",
