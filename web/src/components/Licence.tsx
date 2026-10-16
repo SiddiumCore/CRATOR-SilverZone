@@ -342,7 +342,7 @@ export function LicenceUI() {
 							value={contact.email} onChange={contactField("email")} />
 					</Field>
 					<details className="demo-billing">
-						<summary>GST and billing details (optional)</summary>
+						<summary tabIndex={0}>GST and billing details (optional)</summary>
 						<div className="col gap-3">
 							<Field label="GSTIN" htmlFor="demo-gstin" error={problems.gstin}>
 								<input id="demo-gstin" className="input" autoComplete="off" spellCheck={false} maxLength={20}

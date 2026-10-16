@@ -772,6 +772,12 @@
 	overflow: auto;
 }
 
+/* A closed section's fields are hidden. Chromium still gives them a layout box, so the dialog's
+   Tab handling (ui/index.tsx) would move to a field that cannot take focus and Tab would stop. */
+[role="dialog"] details:not([open]) > :not(summary) {
+	display: none;
+}
+
 .dialog-footer {
 	display: flex;
 	justify-content: flex-end;

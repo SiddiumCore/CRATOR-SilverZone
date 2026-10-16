@@ -324,6 +324,8 @@ export function Spinner({ size = 16 }: { size?: number }) {
 
 // ----------------------------------------------------------------- dialogs
 
+// Tab in a dialog visits buttons, links, fields and [tabindex] only: give a <summary> tabIndex={0}.
+// Fields of a closed <details> are display: none in a dialog (components.css).
 /** Open dialogs, newest last: only the newest one moves focus on Tab. */
 const openDialogs: HTMLElement[] = [];
 

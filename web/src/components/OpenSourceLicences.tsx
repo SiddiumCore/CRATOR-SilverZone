@@ -55,7 +55,7 @@ export function OpenSourceLicences() {
     <ul>
       {filtered.map((component) => <li key={component.id}>
         <details>
-          <summary>{component.name} {component.version} · {component.licence}</summary>
+          <summary tabIndex={0}>{component.name} {component.version} · {component.licence}</summary>
           <ul>{component.files.map((file) => <li key={file}>
             {/\.(docx|rtf)$/i.test(file)
               ? <a href={url("/api/notices/text", { component: component.id, file })} download>Download {file}</a>
