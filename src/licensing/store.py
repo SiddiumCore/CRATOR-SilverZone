@@ -49,10 +49,14 @@ def protect_key(key: str, install: str) -> dict:
         protected = win32crypt.CryptProtectData(key.encode("utf-8"), "CRATOR licence", None, None, None, 1)
         return {"method": "dpapi", "data": base64.b64encode(protected).decode("ascii")}
     if sys.platform == "darwin":
+        # The command goes in on standard input: on the command line any process of the user could read the key
+        # with ps while it runs (FINDINGS F3). `security` stays the item's owner, so app updates never re-ask.
         subprocess.run(
-            ["security", "add-generic-password", "-U", "-s", "CRATOR/Licence", "-a", install, "-w", key],
-            check=True, capture_output=True, timeout=10,
+            ["security", "-i"], input=f"add-generic-password -U -s CRATOR/Licence -a {install} -w {key}\n",
+            text=True, check=True, capture_output=True, timeout=10,
         )
+        if unprotect_key({"method": "keychain"}, install) != key:  # `security -i` need not fail with a command
+            raise OSError("The licence key could not be stored in the Keychain")
         return {"method": "keychain"}
     # Source/test platforms without DPAPI or Keychain use a plain key. These
     # platforms are not supported release targets; this is not encryption.
@@ -102,7 +106,9 @@ class LicenceStore:
         key = hashlib.sha256(b"crator-state-v1|" + canonical(material)).digest()
         return hmac.new(key, canonical({k: v for k, v in state.items() if k != "hmac"}), hashlib.sha256).hexdigest()
 
-    def load_state(self, fp: dict, issued: int = 0) -> dict:
+    def load_state(self, fp: dict, issued: int = 0, previous: tuple | list = ()) -> dict:
+        """The state, authentic when signed with ``fp`` or one of ``previous`` (older fingerprints of this PC:
+        a Mac's disk part moved to the Data volume); the next ``write_state`` signs it with ``fp``."""
         # Pending reservations can cover all 10,000 demo scans as small batches.
         state = read_json(self.folder / "state.json", limit=128 * 1024 * 1024) or {}
         try:
@@ -110,7 +116,8 @@ class LicenceStore:
         except (KeyError, ValueError, TypeError, AttributeError):
             install = str(uuid.uuid4())
         state["installId"] = install
-        authentic = isinstance(state.get("hmac"), str) and hmac.compare_digest(state["hmac"], self._hmac(state, fp))
+        authentic = isinstance(state.get("hmac"), str) and any(
+            hmac.compare_digest(state["hmac"], self._hmac(state, candidate)) for candidate in (fp, *previous))
         self.state_authentic = authentic and type(state.get("lastSeen")) is int and state["lastSeen"] >= 0
         if not authentic or type(state.get("lastSeen")) is not int or state["lastSeen"] < 0:
             state.pop("terms", None)

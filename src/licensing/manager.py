@@ -131,7 +131,8 @@ class LicenceManager:
                     except LicenceVerificationError:
                         self._bad = True
                 issued = self._lease["issued"] if self._lease else 0
-                self._state = self._store.load_state(self._fp["fp"], issued)
+                # A state signed with a previous fingerprint is re-signed by _save_clock below.
+                self._state = self._store.load_state(self._fp["fp"], issued, self._fp.get("previous", ()))
                 self._clock_untrusted = bool(self._lease) and (not self._store.state_authentic or bool(self._state.get("clockUntrusted")))
                 if self._clock_untrusted:
                     self._state["clockUntrusted"] = True

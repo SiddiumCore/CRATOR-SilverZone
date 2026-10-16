@@ -239,9 +239,12 @@ def fingerprint() -> dict:
                 except Exception:
                     pass  # A missing identifier is allowed; fabricated identifiers are not.
         elif sys.platform == "darwin":
+            # The disk part is the Data volume's UUID. "/" is the sealed system snapshot, whose UUID changes with
+            # macOS updates (FINDINGS F2); it is still read once as the previous disk part (below).
             for command, parser in (
                 (["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], parse_ioreg),
-                (["diskutil", "info", "/"], parse_diskutil),
+                (["diskutil", "info", "/System/Volumes/Data"], parse_diskutil),
+                (["diskutil", "info", "/"], lambda text: {"previous_disk": parse_diskutil(text)}),
             ):
                 try:
                     value = parser(subprocess.check_output(command, text=True, timeout=5))
@@ -250,4 +253,9 @@ def fingerprint() -> dict:
                     pass
         parts = {p: hash_part(p, raw[p]) for p in PARTS}
         vm = vm_verdict(raw.get("manufacturer", ""), raw.get("product", ""), raw.get("bios", ""))
+        previous = hash_part("disk", raw.get("previous_disk", ""))
+        if previous and previous != parts["disk"]:
+            # A licence state signed before CRATOR read the Data volume still opens once (LicenceStore.load_state).
+            return {"fp": parts, "vm": vm, "elapsedMs": (time.perf_counter() - started) * 1000,
+                    "previous": [dict(parts, disk=previous)]}
     return {"fp": parts, "vm": vm, "elapsedMs": (time.perf_counter() - started) * 1000}

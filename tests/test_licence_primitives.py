@@ -160,6 +160,75 @@ def test_store_hmac_and_corruption(tmp_path):
     assert not list(store.folder.glob("*.json.*"))
 
 
+@pytest.mark.parametrize("snapshot,expect_previous", [("SNAPSHOT-UUID-AFTER-UPDATE", True), ("DATA-VOLUME-UUID", False)])
+def test_mac_disk_part_is_the_data_volume_and_the_old_one_is_previous(monkeypatch, snapshot, expect_previous):
+    # FINDINGS F2: "/" is the sealed system snapshot, whose Volume UUID changes with macOS updates.
+    from src.licensing import fingerprint as module
+
+    outputs = {
+        ("ioreg", "-rd1", "-c", "IOPlatformExpertDevice"):
+            '"IOPlatformUUID" = "TEST-PLATFORM-UUID"\n"IOPlatformSerialNumber" = "TESTSERIAL1"\n',
+        ("diskutil", "info", "/System/Volumes/Data"): "Volume UUID: DATA-VOLUME-UUID\n",
+        ("diskutil", "info", "/"): f"Volume UUID: {snapshot}\n",
+    }
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.delenv("CRATOR_FAKE_FINGERPRINT", raising=False)
+    monkeypatch.setattr(module.subprocess, "check_output", lambda command, **kwargs: outputs[tuple(command)])
+    result = module.fingerprint()
+    assert result["fp"]["disk"] == hash_part("disk", "DATA-VOLUME-UUID")
+    assert result["fp"]["uuid"] == hash_part("uuid", "TEST-PLATFORM-UUID") and result["fp"]["guid"] == ""
+    if expect_previous:
+        assert result["previous"] == [dict(result["fp"], disk=hash_part("disk", snapshot))]
+    else:
+        assert "previous" not in result
+
+
+def test_state_signed_with_a_previous_fingerprint_opens_once_and_is_resigned(tmp_path):
+    previous = dict(FP_A, disk=hash_part("disk", "OLD-SNAPSHOT"))
+    store = LicenceStore(tmp_path)
+    state = store.load_state(previous, 100)
+    state.update(lastSeen=200, terms={"version": "TEST"})
+    store.write_state(state, previous)
+    # The Terms and the clock survive the move of the disk part; the next write signs with the new fingerprint.
+    loaded = store.load_state(FP_A, 100, [previous])
+    assert store.state_authentic and loaded["terms"] == {"version": "TEST"} and loaded["lastSeen"] == 200
+    store.write_state(loaded, FP_A)
+    assert store.load_state(FP_A, 100)["terms"] == {"version": "TEST"} and store.state_authentic
+    # A different PC's fingerprint never opens it, previous or not.
+    assert "terms" not in store.load_state(FP_B, 100, [FP_B]) and not store.state_authentic
+
+
+@pytest.mark.parametrize("stored", [True, False])
+def test_mac_keychain_key_goes_through_standard_input(monkeypatch, stored):
+    # FINDINGS F3: the key was an argument of /usr/bin/security, readable by other processes with ps.
+    from src.licensing import store as module
+
+    calls = []
+    keychain = {}
+
+    def run(command, **kwargs):
+        calls.append((command, kwargs.get("input")))
+        if stored:
+            keychain["key"] = kwargs["input"].split(" -w ", 1)[1].strip()
+        return None
+
+    def check_output(command, **kwargs):
+        calls.append((command, None))
+        return keychain.get("key", "") + "\n"
+
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.setattr(module.subprocess, "run", run)
+    monkeypatch.setattr(module.subprocess, "check_output", check_output)
+    licence = key()
+    if stored:
+        assert protect_key(licence, "test-install") == {"method": "keychain"}
+    else:
+        with pytest.raises(OSError, match="could not be stored"):
+            protect_key(licence, "test-install")
+    assert all(licence not in " ".join(command) for command, _ in calls)
+    assert calls[0] == (["security", "-i"], f"add-generic-password -U -s CRATOR/Licence -a test-install -w {licence}\n")
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows DPAPI only")
 def test_dpapi_round_trip():
     protected = protect_key(key(), "test-install")
