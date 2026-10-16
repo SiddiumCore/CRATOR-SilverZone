@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
-import { IconButton } from "../ui";
+import { IconButton, moveFocus, tabTargets } from "../ui";
 import { ZoomableImage, type ZoomHandle } from "./ZoomableImage";
 
 export type LightboxItem = { id: string; src: string; fallbackSrc?: string; title: string };
@@ -58,13 +58,11 @@ export function ImageLightbox<T extends LightboxItem>({
 			if (event.key === "Tab") {
 				const box = boxRef.current;
 				if (!box) return;
-				const focusable = Array.from(box.querySelectorAll<HTMLElement>("button:not(:disabled), [href], input, [tabindex]:not([tabindex='-1'])"));
+				const focusable = tabTargets(box);
 				if (!focusable.length) return;
 				// Move focus here: Safari's default Tab order skips buttons and would leave the lightbox.
 				event.preventDefault();
-				const at = focusable.indexOf(document.activeElement as HTMLElement);
-				const next = event.shiftKey ? (at <= 0 ? focusable.length - 1 : at - 1) : at < 0 || at === focusable.length - 1 ? 0 : at + 1;
-				focusable[next].focus();
+				moveFocus(focusable, event.shiftKey);
 				return;
 			}
 			if (event.altKey) return;

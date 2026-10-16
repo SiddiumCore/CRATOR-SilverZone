@@ -324,8 +324,29 @@ export function Spinner({ size = 16 }: { size?: number }) {
 
 // ----------------------------------------------------------------- dialogs
 
-// Tab in a dialog visits buttons, links, fields and [tabindex] only: give a <summary> tabIndex={0}.
-// Fields of a closed <details> are display: none in a dialog (components.css).
+/** The controls Tab visits inside ``root``: buttons, links, fields, section toggles and [tabindex]. A closed
+ * section's fields are left out (Chromium and WebKit still give them a box, but they cannot take focus). */
+export function tabTargets(root: HTMLElement): HTMLElement[] {
+	return Array.from(root.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, summary, [tabindex]:not([tabindex='-1'])")).filter((item) => {
+		if (item.hasAttribute("disabled") || item.tabIndex < 0 || !item.getClientRects().length || getComputedStyle(item).visibility === "hidden") return false;
+		const closed = item.closest("details:not([open])");
+		return !closed || (item.tagName === "SUMMARY" && item.parentElement === closed);
+	});
+}
+
+/** Move focus one control on (back with ``backwards``), wrapping. Tab moves through the controls in every browser:
+ * Safari's default order skips buttons. A control that does not take focus is skipped, so none can stop Tab. */
+export function moveFocus(items: HTMLElement[], backwards: boolean): void {
+	const count = items.length;
+	const at = items.indexOf(document.activeElement as HTMLElement);
+	const start = at >= 0 ? at : backwards ? count : -1;
+	for (let step = 1; step <= count; step++) {
+		const item = items[(((start + (backwards ? -step : step)) % count) + count) % count];
+		item.focus();
+		if (document.activeElement === item) return;
+	}
+}
+
 /** Open dialogs, newest last: only the newest one moves focus on Tab. */
 const openDialogs: HTMLElement[] = [];
 
@@ -356,15 +377,12 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 				event.stopPropagation();
 				onCloseRef.current();
 			}
-			// Tab moves through the dialog's own controls in every browser. Safari's default Tab order skips
-			// buttons, so waiting for focus to reach the first or last control let it leave the dialog.
+			// Tab stays among the dialog's own controls (moveFocus); a lightbox above it handles Tab first.
 			if (event.key === "Tab" && node && !event.defaultPrevented && openDialogs[openDialogs.length - 1] === node) {
-				const items = Array.from(node.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((item) => !item.hasAttribute("disabled") && item.tabIndex >= 0 && item.getClientRects().length > 0 && getComputedStyle(item).visibility !== "hidden");
+				const items = tabTargets(node);
 				if (!items.length) return;
 				event.preventDefault();
-				const at = items.indexOf(document.activeElement as HTMLElement);
-				const next = event.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : at < 0 || at === items.length - 1 ? 0 : at + 1;
-				items[next].focus();
+				moveFocus(items, event.shiftKey);
 			}
 		};
 		document.addEventListener("keydown", onKey, true);
