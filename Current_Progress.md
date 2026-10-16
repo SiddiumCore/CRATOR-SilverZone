@@ -570,15 +570,11 @@ The UI (generic platform source) has seven sidebar entries:
 - On macOS, environment credentials have highest priority, followed by the
   login Keychain; the packaged JSON seed is deliberately blank. Keychain
   controls appear only in the Mac UI.
-- Owner decision for Windows only: every freshly distributed Windows ZIP must
-  contain the real current `gemini_config.json`, including its key. The owner
-  rotates it daily and explicitly does not want this choice second-guessed.
-  The Mac bundle is the explicit exception: it must contain only the exact
-  blank seed and use environment/Keychain credentials. Never print the key in
-  logs, chat, hashes-with-values, or audit output.
-  Note (16 October 2026): the 2.0 release build, the installer builder and the updater all refuse a
-  `gemini_config.json` in a package (ADR-026), so the published Windows 2.0.0 ships no key; an installed copy
-  starts with a blank `settings\gemini_config.json`. Raised with the owner on 16 October 2026.
+- Owner decision (17 October 2026, replacing the 1.x rule that every Windows ZIP carried the owner's key): no
+  Windows package contains a Gemini key, as the 2.0 build already does (the release build, the installer builder
+  and the updater refuse a `gemini_config.json`, ADR-026). Customers add their own key; an installed copy starts
+  with a blank `settings\gemini_config.json`. The Mac bundle contains only the exact blank seed and uses
+  environment/Keychain credentials. Never print a key in logs, chat, hashes-with-values, or audit output.
 
 ### CPU/work scheduling
 

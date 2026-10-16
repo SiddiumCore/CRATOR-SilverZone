@@ -28,7 +28,10 @@ tags: [crator, governance/rules]
 - Any change to a screen, button, option, label, shortcut or message updates its in-app Guide chapter (and its screenshot, captured with synthetic demo data only) in the same change ([[Knowledge/CRATOR/04_Runbooks/In-app Guide Authoring|In-app Guide Authoring]]).
 - Real student data never appears in documentation, Guide screenshots or demo data; screenshots use the synthetic `tools/guide` demo (the drawer chapter uses the blurred EBSR test fixture).
 - Do not reveal, print, log, hash-with-value, or copy a Gemini secret into documentation.
-- A fresh Windows ZIP deliberately contains the owner’s current `gemini_config.json`; the updater must preserve the installed config as unmanaged user state.
+- No Windows package contains a Gemini key (owner, 17 October 2026, keeping 2.0 as built): the release build, the
+  installer builder and the updater refuse a `gemini_config.json` ([[Knowledge/CRATOR/05_Decisions/ADR-026 - Release Build and Tamper Check|ADR-026]]).
+  Customers add their own key; an installed copy reads `%APPDATA%\CRATOR\settings\gemini_config.json`, which
+  updates never touch. (Until 1.x every Windows ZIP carried the owner's key.)
 - A Mac bundle has a blank seed and uses environment/Keychain credentials. Never copy the Windows/source key into the Mac artifact.
 - OMR and Gemini remain independent, equal-priority processes. Do not lower Gemini CPU priority.
 - Per-sheet Gemini failure leaves four blank contact fields but does not prevent final CSV/Access creation for successful OMR work.
@@ -52,7 +55,7 @@ tags: [crator, governance/rules]
 
 - Version is strictly newer and consistent in package metadata.
 - Safe cleanup, source tests, build, archive audit, packaged smoke tests, and shutdown/port-release checks pass.
-- Windows config inclusion is verified without exposing the key; Mac blank-seed/Keychain policy is verified.
+- No Windows package contains a Gemini config (the build and installer refuse one); Mac blank-seed/Keychain policy is verified.
 - Both required platform assets are ready before publishing a shared stable tag, or the release explicitly remains unpublished.
 - Exact hashes, sizes, validation evidence, and GitHub instructions are recorded.
 - Actual-Mac claims come only from a Mac run, never inference from Windows.

@@ -34,7 +34,10 @@ Consult generated OpenAPI/source for exact payloads; do not duplicate volatile s
 
 ## Windows package
 
-Allowed roots are `CRATOR.exe`, `CRATOR_Files/`, and `update-manifest.json`. Managed paths include launcher, runner, UI, templates, and manifest. `CRATOR_Files/gemini_config.json` is seeded/unmanaged.
+2.0: the ZIP roots are exactly `CRATOR.exe` (the stable launcher), `versions/<version>-<build>/` (the payload with
+its signed integrity inventory) and `update-manifest.json` (schema 2); the installer writes `current.json`. No
+package contains a `gemini_config.json` ([[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]). The 1.x
+roots were `CRATOR.exe`, `CRATOR_Files/` and `update-manifest.json`, with a seeded key file.
 
 ## Mac package
 

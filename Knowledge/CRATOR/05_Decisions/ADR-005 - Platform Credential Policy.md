@@ -8,7 +8,10 @@ tags: [crator, decision/adr, security]
 
 # ADR-005 — Platform credential policy
 
-Fresh Windows distribution includes the owner-authorized current `gemini_config.json`; it is seeded but updater-unmanaged so an installed daily-rotated key survives updates. Windows UI does not expose/edit it. Since round 3, `GET /gemini/settings` also returns `configPath`: on Windows the path of the `gemini_config.json` the agent reads, which Settings shows with "replace the file" guidance; on macOS (`sys.platform == "darwin"`) it is `null`. The response carries `configured`, `source` and `model`, never the key.
+**Amended 17 October 2026 (owner):** no Windows package contains a Gemini key, as the 2.0 build already does (ADR-026);
+customers add their own key, which an installed copy keeps in `%APPDATA%\CRATOR\settings\gemini_config.json` and
+updates never touch. Until 1.x a fresh Windows distribution included the owner-authorized current `gemini_config.json`
+(seeded, updater-unmanaged). Windows UI does not expose/edit it. Since round 3, `GET /gemini/settings` also returns `configPath`: on Windows the path of the `gemini_config.json` the agent reads, which Settings shows with "replace the file" guidance; on macOS (`sys.platform == "darwin"`) it is `null`. The response carries `configured`, `source` and `model`, never the key.
 
 Mac distribution contains a blank seed. Environment credentials take precedence
 and the login Keychain provides native managed storage; if neither exists,

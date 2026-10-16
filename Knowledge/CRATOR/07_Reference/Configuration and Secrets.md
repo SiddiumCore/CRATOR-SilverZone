@@ -10,13 +10,14 @@ tags: [crator, reference/config, security]
 
 ## Windows
 
-- Development reads root `gemini_config.json`; package reads `CRATOR_Files/gemini_config.json`.
+- Development reads root `gemini_config.json`; an installed 2.0 copy reads `%APPDATA%\CRATOR\settings\gemini_config.json`
+  (copied once from an older installed copy's file, else created blank; ADR-026).
 - Key lookup order: `GEMINI_API_KEY` / `GOOGLE_API_KEY` environment variable,
   then `gemini_config.json`, then the Windows Credential Manager entry
   `CRATOR/GeminiAPIKey`. The file is read each time handwriting is read, so a
   replaced file needs no restart.
-- Owner authorizes including the real current config in each fresh Windows ZIP.
-- Manifest treats it as seeded/unmanaged, so automatic updates preserve the installed file.
+- No package contains a key (owner, 17 October 2026; the build, installer builder and updater refuse a
+  `gemini_config.json`): customers add their own. Updates never touch the settings file.
 - Example config stays blank.
 - Settings shows configuration state, source and the path of the file it reads
   (`GET /gemini/settings` → `configPath`), with "replace the file" guidance; it

@@ -23,9 +23,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   next Windows release: the new grievance e-mail in the app's legal pages and the 22 Mac corrections of
   `macos/WINDOWS_HANDOFF.md` task 1 (`9aeda0a`, `ff3fbb8`), plus Tab in dialogs with a closed section
   (`71f0b5d`, `e4fc176`).
-- The 2.0 packages carry no Gemini key (ADR-026): an installed copy reads
-  `%APPDATA%\CRATOR\settings\gemini_config.json`, which starts blank. The Owner Rules still describe the 1.x
-  practice of shipping the owner's key; raised with the owner on 16 October 2026.
+- The 2.0 packages carry no Gemini key (ADR-026; the owner's rule since 17 October 2026): customers add their own
+  key; an installed copy reads `%APPDATA%\CRATOR\settings\gemini_config.json`, which starts blank.
 
 ## macOS 2.0.0 (16 October 2026)
 
