@@ -67,6 +67,43 @@ def test_staged_constants_replace_annotations(tmp_path):
     assert build.constants(path)["KEYS"] == {"test-key": "public"}
 
 
+def test_staged_constants_replace_multi_line_values_whole(tmp_path):
+    # FINDINGS F12: only the first line was replaced, leaving the rest of a multi-line dict behind.
+    path = tmp_path / "module.py"
+    path.write_text('"""Doc."""\nA: dict[str, str] = {\n    "x": "1",\n    "y": "2",\n}\nB = 3\n\n\ndef f():\n    return A\n')
+    build.replace_constants(path, {"A": {"z": "9"}, "B": 4})
+    assert path.read_text() == '"""Doc."""\nA = {\'z\': \'9\'}\nB = 4\n\n\ndef f():\n    return A\n'
+    with pytest.raises(ValueError, match="Expected one staged C constant"):
+        build.replace_constants(path, {"C": 1})
+
+
+def test_staged_test_keys_keep_the_real_keys_module_valid(tmp_path):
+    path = tmp_path / "keys.py"
+    path.write_bytes((build.ROOT / "src/licensing/keys.py").read_bytes())
+    public = {}
+    for kind, constant in (("licence", "LICENCE_PUBLIC_KEYS"), ("release", "RELEASE_PUBLIC_KEYS")):
+        fixture = json.loads((build.ROOT / f"tests/fixtures/licensing/keys_TEST_{kind}.json").read_text())
+        public[constant] = {kid: value["public_raw_b64"] for kid, value in fixture.items()}
+    build.replace_constants(path, public)
+    staged = build.constants(path)
+    assert {name: staged[name] for name in public} == public
+    production = build.constants(build.ROOT / "src/licensing/keys.py")
+    text = path.read_text()
+    assert "def release_public_keys" in text
+    assert not any(value in text for name in public for value in production[name].values())
+
+
+def test_nuitka_log_names_left_out_crator_modules():
+    log = "\n".join([
+        "Nuitka-Imports:WARNING: Cannot follow import to module 'src.licensing.keys' because of 'IndentationError'",
+        "Nuitka-Imports:WARNING: Cannot follow import to module 'src.tools.train_icr' because of 'SyntaxError'",
+        "Nuitka-Imports:WARNING: Cannot follow import to module 'yaml' because of 'ImportError'",
+        "Nuitka: Completed.",
+    ])
+    assert build.dropped_modules(log) == [("src.licensing.keys", "IndentationError")]
+    assert build.dropped_modules("Nuitka: Completed.") == []
+
+
 def test_staged_notices_are_part_of_signed_inventory(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     licence = repo / "legal/third_party/widget-1.0/LICENSE"

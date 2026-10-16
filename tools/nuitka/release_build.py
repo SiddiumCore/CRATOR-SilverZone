@@ -110,12 +110,37 @@ def json_file(path, data):
 
 
 def replace_constants(path, values):
+    """Replace each whole top-level assignment ``NAME = ...`` with ``NAME = repr(value)``.
+
+    The statement's full span is replaced, so a multi-line value (the key tables of src/licensing/keys.py) cannot
+    leave its continuation lines behind; a line-based rewrite did, and Nuitka then silently left the module out of
+    TEST builds (FINDINGS F12). The staged module must still parse.
+    """
     source = path.read_text(encoding="utf-8")
-    for name, value in values.items():
-        source, count = re.subn(rf"^{name}(?:\s*:[^=\n]+)?\s*=.*$", f"{name} = {value!r}", source, flags=re.M)
-        if count != 1:
+    lines = source.splitlines(keepends=True)
+    spans = {}
+    for node in ast.parse(source).body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        for target in targets:
+            if isinstance(target, ast.Name) and target.id in values:
+                if target.id in spans:
+                    raise ValueError(f"Expected one staged {target.id} constant")
+                spans[target.id] = (node.lineno, node.end_lineno)
+    for name in values:
+        if name not in spans:
             raise ValueError(f"Expected one staged {name} constant")
-    path.write_text(source, encoding="utf-8", newline="\n")
+    for name, (first, last) in sorted(spans.items(), key=lambda item: -item[1][0]):
+        lines[first - 1:last] = [f"{name} = {values[name]!r}\n"]
+    text = "".join(lines)
+    ast.parse(text)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def dropped_modules(log):
+    """CRATOR modules Nuitka could not compile: it only warns, which for CRATOR's own code is fatal."""
+    excluded = tuple(EXCLUDED.split(","))
+    found = re.findall(r"Cannot follow import to module '((?:agent|src|main)\b[^']*)' because of '([^']+)'", log)
+    return [(module, why) for module, why in found if not module.startswith(excluded)]
 
 
 def stage(source, assets, *, notice_prefix="CRATOR_Files/legal/third_party"):
@@ -415,6 +440,9 @@ def build(options):
                                     evidence / "compilation-report.xml", version, build_id)
             json_file(evidence / "compile-command.json", {"argv": args, "priority": "BELOW_NORMAL", "jobs": 12})
             builder.run("nuitka", args, Path("R:/stage/source"), compile=True)
+            dropped = dropped_modules((evidence / "nuitka.log").read_text(encoding="utf-8", errors="replace"))
+            if dropped:
+                raise ValueError("Nuitka left out CRATOR modules: " + ", ".join(f"{m} ({why})" for m, why in dropped))
         with builder.step("07-assemble-sign-v2"):
             reference = f"versions/{version}-{build_id}"
             payload = package / reference
