@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [windows]
-last_verified: 2026-10-09
+last_verified: 2026-10-16
 tags: [crator, runbook/windows]
 ---
 
@@ -11,6 +11,16 @@ tags: [crator, runbook/windows]
 Source development uses the untouched `omr` environment. Release compilation uses
 `crator_build`, created/verified by `build/nuitka/make_build_env.ps1`. The v2 application
 version is 2.0.0. Never use the legacy PyInstaller batch script for a v2 release.
+
+## Publish a production release
+
+Two steps (since 13 October 2026; CRATOR 2.0.0 was published this way). First, unattended:
+`.\build\nuitka\build_release.ps1 -Production -Unsigned` (it writes `pending-signature.json` in the evidence folder).
+Then the owner runs `build\nuitka\Publish-CRATOR.ps1` in their own PowerShell window: one hidden passphrase prompt
+for `rel-2026a`, then signing and the installer, `tools/release/publish_checks.py verify`, the packaged smoke test,
+a pause before upload, the GitHub release in `SiddiumCore/CRATOR-releases`, a check that GitHub serves the new
+`release.json`, and the website download switch, build, tests and deploy from `website/`. The passphrase is never
+written to a file or given to Claude. Details: `build/nuitka/README.md`.
 
 ## Build a TEST release
 

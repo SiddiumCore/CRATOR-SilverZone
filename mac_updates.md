@@ -34,24 +34,19 @@ Keychain, encrypted-model and assisted-update gates before publication.
 
 ## Sync point and how to bring the source to the Mac
 
-- Mac baseline: commit `2511d0a` (CRATOR v1.1.2 source, last Mac verification 17 September 2026). Every file under
-  `macos/` is unchanged since then. All items below are pending; each names the Windows commit(s) it describes.
-- The repository has no remote. Move the source with git only, never by copying the working folder (a folder copy
-  carries the git-ignored root `gemini_config.json`, which holds the Windows key):
-  - Windows: `git bundle create crator.bundle master`
-  - Mac, first time: `git clone -b master crator.bundle OMR`; later: `git pull <path>/crator.bundle master`
-- Version: `agent/version.py` is now `2.0.0`, the first Windows v2-layout release. The
-  earlier Windows 1.2.0 candidate was never published. The next Mac candidate must carry 2.0.0 and pass
-  the Mac gate before any GitHub release (both fixed-name assets are required).
-- Then on the Mac: `cd web && npm ci && npm run build` (the UI build is also committed in `web/dist` and `docs/`),
-  apply the items below in order, run the Mac gate, and record the completion evidence per item.
-- Expected Windows test numbers to compare with: `pytest -q tests` collects 690 tests after CHG-20261004-04 (687 after CHG-20261004-03)
-  (674 after round 3, 580 after round 2): 0 failures, 3 skipped on Windows. Extra skips expected on a Mac until the
-  items are applied: the 4 tests in `tests/test_scoring_pipeline.py` (their `REAL_RUN` sample run is a Windows
-  temp path, `tests/test_scoring_pipeline.py:18`), the process-tree test in `tests/test_followups_round3.py` when
-  `psutil` is not installed (it is in `requirements.dev.txt` since CHG-20261004-02; add it to the Mac test
-  environment), and the onnxruntime tests until CHG-20261003-01/07 are applied. `src/tests` no longer exists
-  (CHG-20261007-04).
+- Mac baseline: `launch` `b30ee06`, the source of the published Mac 2.0.0 (built and verified 15–16 October 2026);
+  every item below through CHG-20261013-06 was verified on that app (`macos/PARITY.md`).
+- Sync (since 16 October 2026): both computers work in `OMR_launch`, a complete git repository with the private
+  remote `https://github.com/SiddiumCore/OMR`; pull before work, push after
+  ([[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]]). Never copy the working folder
+  between the computers: it carries git-ignored local files such as the root `gemini_config.json`, which holds the
+  Windows key ([[Knowledge/CRATOR/07_Reference/Workspace and Local Files|Workspace and Local Files]]).
+- Version: 2.0.0 is published for both platforms (Windows 13 October, Mac 16 October 2026). A Windows release that
+  changes shared code needs a new Mac build of the same version before both are announced.
+- On the Mac after pulling Windows changes: `macos/README.md`, "Updating the Mac app after Windows changes"; then
+  record the completion evidence per item.
+- Windows changes after `b30ee06` without Mac impact (no item needed): `147af15` (Claude Code settings),
+  16 October 2026 records and `build/nuitka/Publish-CRATOR.ps1` (Windows-only) now using `website/` in `OMR_launch`.
 
 ## Phase 6b-2a ? Mac unchanged (9 October 2026)
 

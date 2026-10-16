@@ -1,8 +1,8 @@
 # CRATOR current handoff
 
-Last updated: 13 October 2026  
-Canonical version: `2.0.0` (first Windows v2-layout TEST candidate, never publish); last published release `v1.1.2`
-Source state: generic platform plus licensing, integrity and v2 launcher/updater; Nuitka TEST artifacts built, seven gates passed, whole-command speed gate failed (+11.153%). Release acceptance is blocked. See [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]] for artifact evidence. Older Windows 1.2.0 and Mac parity records below are historical.
+Last updated: 16 October 2026  
+Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
+Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
@@ -21,41 +21,43 @@ Read this file first when continuing the project. It contains the current design
   271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`), with the re-signed two-platform `release.json`.
   The website's Mac button is still to add (`macos/WEBSITE.md`).
 - **For Windows:** `macos/WINDOWS_HANDOFF.md` (adopt the 22 Mac corrections, decide FINDINGS F23/F24/F27/F33).
+- **Windows checkout made standalone (16 October 2026):** `OMR_launch` was a git worktree of `OMR`; its `.git` is now
+  a full copy of `OMR\.git` (the old pointer file kept as `.git/worktree-pointer.backup`), every branch tracks
+  `origin`. The owner's local-only files from `OMR` and `OMR_site` were copied in; they are git-ignored, so GitHub
+  does not carry them. Folder layout, local-only files and the sibling film/tutorial projects:
+  [[Knowledge/CRATOR/07_Reference/Workspace and Local Files|Workspace and Local Files]].
 
 ## Current release state
 
-- **v1.2.0 Windows candidate (rebuilt 5 October 2026), built and verified locally,
-  not published.** It contains the generic platform, owner review rounds 2, 3 and 4
-  (checked sheets, packaged self-test and the reportlab barcode fix, ICR review rule,
-  offline-first handwriting), the in-app Guide, the Light marks setting and the
-  Windows throttling opt-out (round 4: `f307b36` source, `2d3be16` UI build).
-  - `dist/CRATOR.zip`: `310,290,524` bytes, SHA-256
-    `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`.
-    Earlier v1.2.0 builds were replaced and never published: from `af8f04c`
-    (305,519,812 bytes, `4EDE1979…ED721B564`; it lacked six reportlab barcode modules,
-    the designer-layout failure the owner saw on another PC) and from `a801d14`
-    (305,514,010 bytes, `5DA40BB7…160CD3E2`, without the throttling fix).
-  - Roots exactly `CRATOR.exe`, `CRATOR_Files/`, `update-manifest.json`
-    (121 entries). Validation record below.
-  - Not publishable yet: the GitHub contract needs `CRATOR-macOS-arm64.zip` for
-    the same version, and the Mac side has not applied the generic-platform queue
-    (`mac_updates.md`). The owner chose not to publish.
-- The previous canonical ZIP (v1.1.2 Windows candidate, 212,365,195 bytes,
-  SHA-256 `78C0204969EBD21B4389819B10E0A39FB93AE125EF49906D1234FD831F68D739`)
-  was moved out of `dist/` to
-  `D:\AI_Models\OMR_CRATOR_GENERIC_MODE\release_archive\CRATOR-v1.1.2-windows.zip`
-  before the v1.2.0 build. `v1.1.2` is the latest published GitHub release (both
-  platforms). The verified v1.1.2 Mac ZIP (`153,249,402` bytes, SHA-256
-  `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`) is
-  Apple-silicon only, needs macOS 26.0, and is ad-hoc signed (not notarized):
-  disclosed distribution limits.
-- On `launch`, `web/dist/` is rebuilt with each change. `docs/` here holds master's build; it is synchronised with
-  `web/dist/` when `launch` is merged into master (on master the two are byte-identical, `docs/` also keeping
+- **CRATOR 2.0.0 for Windows, published 13 October 2026** (16:12 IST) in the public `SiddiumCore/CRATOR-releases`
+  v2.0.0, from `launch` `17ac478` (production build `2.0.0-17ac478-20261013T101214Z`, publisher Eleway), signed by the
+  owner with `rel-2026a` through `build/nuitka/Publish-CRATOR.ps1`:
+  - `CRATOR-Setup-2.0.0-win-x64.exe`: 199,763,625 bytes, SHA-256
+    `9d53aa4d74df8c3621014598101d47a12b921b8f9e78ce7e64283fc96d6dfab1`. Not Authenticode-signed (checked), so
+    Windows SmartScreen may warn until a code-signing certificate exists.
+  - `CRATOR-2.0.0-win-x64.zip` (= `CRATOR.zip`, the updater's asset): 230,688,450 bytes, SHA-256
+    `d75ac05d963edc715a6d4ba799db0f32b6a366bd126cdc47f7f5a68d1bc4d7f0`.
+  - Before the upload the script verified the signed `release.json` against the files
+    (`tools/release/publish_checks.py verify`) and ran the packaged smoke test (agent and runner self-tests passed);
+    afterwards GitHub served the same `release.json` as the latest. Since 16 October that release's `release.json`
+    lists both platforms (Mac entry added, Windows entry byte for byte).
+  - Local copies: `dist/installer/` and `dist/nuitka/` (ZIP, package, evidence folder
+    `2.0.0-17ac478-20261013T101214Z`). The owner decided to publish; the earlier TEST-candidate gate record,
+    including the whole-command speed gate, stays in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]].
+  - The installed Windows 2.0.0 legal pages give the grievance e-mail `shop.eleway@gmail.com`. From `97cf8b1` the
+    source, the website and the Mac 2.0.0 build use `abhinavbhardwaj.work@gmail.com`; the next Windows release
+    brings it to Windows.
+- **Next Windows release:** `build/nuitka/build_release.ps1 -Production -Unsigned` compiles unattended, then the owner
+  runs `build/nuitka/Publish-CRATOR.ps1` (one hidden passphrase prompt: sign, check, upload, switch on the website
+  download, deploy the website). Steps in `build/nuitka/README.md`. Never replace bytes under a published version.
+- The v1.2.0 Windows candidate (5 October 2026) was never published; its ZIP was deleted in the owner's cleanup on
+  15 October 2026 (validation records below). The v1.x releases stay on the private repository's GitHub releases.
+- On `launch`, `web/dist/` and `docs/` are synchronised with each UI change (`docs/` also keeps
   `contact_info_extraction_plan.md`).
 - **Licence server live on the owner's domain `eleway.in`** (first deploy 12 October 2026). Worker `crator-licence`
   answers only on `crator-api.eleway.in` (app API) and `crator-admin.eleway.in` (admin panel) as Workers Custom
   Domains; its `workers.dev` and preview addresses are off (checked: Cloudflare error 1042). D1 `crator-licence` has
-  migrations 0001–0005; the daily cleanup runs at 02:17 UTC. The admin host sits behind Cloudflare Access (Google
+  migrations 0001–0006; the daily cleanup runs at 02:17 UTC. The admin host sits behind Cloudflare Access (Google
   login or one-time PIN, owner email only); the Worker also checks the Access token, and the Google Sheet export
   uses its own export-only service token. Licence signing key `lic-2026a` is active (`lic-2026b` is the offline
   spare); release keys `rel-2026a`/`rel-2026b` are passphrase-protected and kept by the owner. Secrets exist only
@@ -67,17 +69,18 @@ Read this file first when continuing the project. It contains the current design
   never needs the internet again (36,500-day leases, no renewal, no reminder, no clock lock; signed expiry still
   respected); no remote "Move here" (`release_first`); reset or released PCs get a signed cancellation when they
   next connect; offline files renew and release with public-key verification (`LEASE_VERIFY_KEYS`). Live.
-- **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028). Live on the server; the
-  website's demo and download buttons stay inert until the first signed installer exists.
-- **Website live in staging on `https://crator.eleway.in`** (13 October 2026) from branch `site` (worktree
-  `OMR_site`, not yet merged into `launch`): a static Worker `crator-site` (Workers static assets, custom domain,
-  no workers.dev) whose only code answers video byte-range requests for iPhone/iPad Safari. Staging build: owner
-  placeholders still highlighted, demo/download buttons inert (`SALES_OPEN` false), the buy button shows the sales
-  email and WhatsApp. Waiting for: the owner's registered business names, the first signed installer
-  (`DOWNLOAD_URL`, `DOWNLOAD_SHA256`) and the new film (v2, "over six thousand sheets a minute").
-  The v1.2.0 ZIP's `CRATOR_Files/ui` holds the round-4 build (`2d3be16`); rounds 5 and 6 are source only. The complete
-  `docs/` build still needs committing and uploading with a release; local
-  verification does not publish GitHub Pages.
+- **Self-serve free demo** (13 October 2026, `a9002e9` source, `b3f6824` UI build, ADR-028). Live. Since 13 October
+  (in 2.0.0) the demo asks for name, mobile and e-mail, with GST and billing details optional; they are stored on
+  the demo's key and the admin panel shows, edits, searches and exports them
+  ([[Knowledge/CRATOR/05_Decisions/ADR-031 - Demo Contact Details|ADR-031]], migration 0006 deployed 13 October 2026).
+- **Website live on `https://crator.eleway.in` with downloads on** (13 October 2026): a static Worker `crator-site`
+  (Workers static assets, custom domain, no workers.dev) whose only code answers video byte-range requests for
+  iPhone/iPad Safari. `SALES_OPEN` is true and the download is the v2.0.0 installer with its SHA-256. Headline "Scan
+  over 6,225 sheets in just a minute. Your work 11X faster" (basis `website/SPEED.md`, claims W01/W23 in
+  `website/LEGAL_CLAIMS.md`), the v2 film (W22), Eleway's business details with the GSTIN, footer FAQ link (checked
+  live 16 October 2026). Built and deployed from `website/` in `OMR_launch` (branch `site` is merged into `launch`;
+  no separate folder); the publish script switches the download for each new release. Still to add when the owner
+  asks: the Mac button (`macos/WEBSITE.md`).
 
 ## Generic platform update (3 October 2026, source only)
 
@@ -371,6 +374,8 @@ Challenges, Generic UI and Output Challenges.
   worse (86.3 -> 80.8 %). Owner's rule "better everywhere or revert": the shipped models stay. The
   cause is the training images (low-resolution thumbnails of one form); the next step is the original
   full-resolution scans of the same sheets (labels already prepared) plus other forms.
+  **15 October 2026:** the owner deleted the `Training data/` folder and its scripts (owner's cleanup). Retraining is
+  not planned for a long time (many updates come first); the data preparation will be written again then.
 - **Read only the unsure handwriting with AI, on request** (8 October 2026, `5c547c3`; UI build `b2346d8`; ADR-023 amendment). The
   offline reader adds a "Possibly crossed out or overwritten" hint (`hw_crossed`); Results offers
   **Read with AI** for the unsure and possibly crossed-out boxes: a key dialog when AI is not set up,

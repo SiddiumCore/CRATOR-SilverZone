@@ -71,6 +71,13 @@ tags: [crator, history/releases]
   `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`; packaged
   self-tests, both smoke tests, a packaged checked-sheet grading and packaged speed
   (5,392/min) verified. Mac items CHG-20261005-01…04. Not published.
+- **13 October 2026 — CRATOR 2.0.0 for Windows, published:** first v2 release (Nuitka payload, stable launcher,
+  signed updates, licensing with the lifetime licence and the self-serve demo with contact details). Production
+  build from `launch` `17ac478`, compiled unattended, then signed by the owner with `Publish-CRATOR.ps1`, which
+  verified the signed feed and files, ran the packaged smoke test, uploaded the public v2.0.0 to
+  `SiddiumCore/CRATOR-releases` (installer 199,763,625 bytes, SHA-256 `9d53aa4d…6dfab1`; ZIP 230,688,450 bytes,
+  SHA-256 `d75ac05d…bc4d7f0`) and switched on the download of `https://crator.eleway.in`. Publisher Eleway; not
+  Authenticode-signed.
 - **15–16 October 2026 — OMR CRATOR 2.0.0 for Mac:** first Mac build of 2.0 (Nuitka payload, native
   launcher, hardened runtime, FFmpeg-free OpenCV), from `launch` `b30ee06`; 14 Mac gates, 10,695 tests,
   five UI campaigns and the owner's 990 sheets passed ([[macos/Mac_Progress|Mac Progress]],

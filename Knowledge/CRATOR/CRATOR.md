@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-16
 tags: [crator, map/home]
 ---
 
@@ -16,8 +16,9 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 - [[Knowledge/CRATOR/01_Current/Status Dashboard|Status Dashboard]] — current cross-platform state.
 - [[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules and Definition of Done]].
 - [[Knowledge/CRATOR/01_Current/Platform Parity Matrix|Platform Parity Matrix]].
-- [[mac_updates]] — pending actual-Mac parity queue: the October generic-platform items (CHG-20261003-01…08, CHG-20261004-01/02) await a real Mac. The 17 September queue was owner-accepted and reset.
-- [[macos/Mac_Progress|Mac Progress]] — last actual-Mac build and validation evidence (17 September 2026; predates the generic platform).
+- [[mac_updates]] — Mac parity queue: every item through CHG-20261013-06 was verified on the Mac 2.0.0 app (15 October 2026) and awaits the owner's acceptance; new Windows changes go below.
+- [[macos/Mac_Progress|Mac Progress]] — actual-Mac build and validation evidence (latest: OMR CRATOR 2.0.0, 15–16 October 2026).
+- [[Knowledge/CRATOR/07_Reference/Workspace and Local Files|Workspace and Local Files]] — the one project folder, local-only files that GitHub does not carry, and the sibling film and tutorial projects.
 
 ## Understand the product
 

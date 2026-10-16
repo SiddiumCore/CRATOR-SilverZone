@@ -10,6 +10,18 @@ tags: [crator, status/current]
 
 For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
 
+## Windows 2.0.0 (13 October 2026)
+
+- **CRATOR 2.0.0 for Windows is published** (13 October 2026) in the public `SiddiumCore/CRATOR-releases` v2.0.0:
+  the installer `CRATOR-Setup-2.0.0-win-x64.exe` (publisher Eleway) and the updater ZIP, from `launch` `17ac478`,
+  signed by the owner through `build/nuitka/Publish-CRATOR.ps1`. Sizes and hashes: [[Current_Progress]].
+- Contents beyond the October source work: lifetime licence (ADR-029), self-serve demo with name, mobile and e-mail
+  (ADR-028, ADR-031), the business details in the legal pages, the second mark setting (ADR-030).
+- The website `https://crator.eleway.in` has downloads on (the v2.0.0 installer) and the licence server runs on
+  `crator-api.eleway.in` with migrations 0001–0006.
+- Open: the installer is not Authenticode-signed (SmartScreen may warn); the next Windows release brings the new
+  grievance e-mail to the app's legal pages and the Mac corrections from `macos/WINDOWS_HANDOFF.md`.
+
 ## macOS 2.0.0 (16 October 2026)
 
 - **OMR CRATOR 2.0.0 for Mac** (Apple silicon, macOS 14+) is built from `launch` `b30ee06`, the same source as
@@ -82,37 +94,25 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - **v1.2.0 Windows candidate** rebuilt and smoke-tested locally on 5 October 2026
   with round 4 (`dist/CRATOR.zip` 310,290,524 bytes, SHA-256 `07EC7360…C898D494`;
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full
-  record in [[Current_Progress]]). Not published: the Mac v1.2.0 package needs the
-  parity queue first.
+  record in [[Current_Progress]]). Never published: superseded by 2.0.0, and its ZIP was
+  deleted in the owner's cleanup on 15 October 2026.
 - Mac parity: every [[mac_updates]] item through CHG-20261013-06 was verified on the 2.0.0 Mac app on
   15 October 2026 (item by item in `macos/PARITY.md`); see "macOS 2.0.0" above.
 
 ## Current product baseline
 
-- Shared release-candidate version is `1.1.2`; the public latest remains
-  `v1.1.1` until both platform assets are published.
-- The Windows `v1.1.2` candidate passed source and packaged gates. Its fixed-name
-  ZIP is 212,365,195 bytes with SHA-256
-  `78C0204969EBD21B4389819B10E0A39FB93AE125EF49906D1234FD831F68D739`.
-- The Mac `v1.1.2` candidate also passed its actual-Mac source, bundle, and
-  packaged gates. Its stable ZIP is 153,249,402 bytes with SHA-256
-  `F886AEDDCF845A5D4D1E121A6BB9233B98EFA41969FADEA7976FCC4F5CE9E8DE`.
-- Windows has an automatic manifest-based updater with verified staged installation and rollback.
-- macOS has an assisted updater: verified download/checking followed by manual replacement of `CRATOR.app`. Automatic bundle replacement is not claimed.
-- Shared source now contains the full Mac portability layer rather than keeping newer behavior only in a Mac snapshot.
-- Normal OMR startup uses lazy Matplotlib loading; level-6 diagnostics still load plotting on demand.
-- The published website now provides working direct Windows and Apple Silicon Mac download buttons.
-- Canonical Mac release asset name is `CRATOR-macOS-arm64.zip` for a stable latest-release URL.
-- The byte-identical stable-name v1.1.1 Mac ZIP is attached to the current
-  GitHub Release and the owner verified the website download.
-- The merged source passed the local Apple-silicon functional gate: 131 focused
-  tests passed, packaged one/multiple-worker OMR and Access output matched, and
-  lifecycle, cancellation, Keychain CRUD, templates, Finder filtering, JPG,
-  lazy diagnostics, updater guards, and bundle verification passed.
-- The release-candidate source uses a progress-first UI: logs are not continuously
-  streamed/buffered, and the user requests a bounded 20-line snapshot only for
-  troubleshooting. Browser network behavior passed on Mac. `web/dist` and
-  `docs` are byte-identical; the complete Pages build still needs uploading.
+- Published version **2.0.0** on both platforms, in the public `SiddiumCore/CRATOR-releases` v2.0.0: Windows
+  installer and ZIP since 13 October 2026, Mac ZIP (and its stable name `CRATOR-macOS-arm64.zip`) since 16 October
+  2026, one signed two-platform `release.json`. Exact sizes and hashes: [[Current_Progress]].
+- Windows: stable launcher, versioned payloads and an automatic signed updater with verified staged installation
+  and rollback ([[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]).
+- macOS: assisted updater, verified download and checking, then the user replaces `CRATOR.app`. Automatic bundle
+  replacement is not claimed.
+- Licensing is live on `crator-api.eleway.in`; the admin panel `crator-admin.eleway.in` sits behind Cloudflare Access.
+- The website `https://crator.eleway.in` offers the Windows installer; the Mac button is still to add.
+- The UI is progress-first: logs are not streamed; the user asks for a bounded 20-line snapshot only for
+  troubleshooting. `web/dist` and `docs` are synchronised on `launch`.
+- Earlier releases (to v1.1.2, 17 September 2026, both platforms) stay on the private repository's GitHub releases.
 
 ## Verification boundary
 
@@ -126,9 +126,10 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   re-ask for it); an AI key saved by an older CRATOR may ask once ("Always Allow") after the app is replaced.
 - The Mac 2.0 assisted updater downloaded and verified a newer version from a signed TEST feed (updates gate);
   replacing the app in Applications stays a user step.
-- The owner accepted the shared Mac implementation of 17 September and both
-  `v1.1.2` candidates passed; that queue was reset. The October generic-platform
-  items listed above are pending in [[mac_updates]]. Detailed Mac verification
+- The Windows 2.0.0 installer is not Authenticode-signed, so SmartScreen may warn until a code-signing
+  certificate exists. Disclosed, not passed.
+- The 17 September Mac queue was accepted and reset. Every [[mac_updates]] item through CHG-20261013-06 was
+  verified on the Mac 2.0.0 app on 15 October 2026 and awaits the owner's acceptance. Detailed Mac verification
   remains in [[macos/Mac_Progress|Mac Progress]].
 
 ## Watch items
@@ -137,9 +138,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - Keep the Mac template-folder route unavailable on Windows.
 - Do not publish a shared latest tag until the intended Windows and Mac assets for that tag are present.
 - Rebuild and synchronize `web/dist` and `docs` after every UI change.
-- Upload both verified fixed-name `v1.1.2` assets together. Record the known
-  live-Gemini, Developer-ID/notarization, Gatekeeper, Keychain-replacement, and
-  post-publication assisted-update limitations truthfully; do not reopen
-  completed implementation work merely because those distribution capabilities
-  are not available.
-- No `v1.1.2` release asset or Pages update has been uploaded yet.
+- Never replace bytes under a published version; a fix is a new version. Adding one platform's files to a published
+  version later replaces only its `release.json`/`.sig` ([[Knowledge/CRATOR/04_Runbooks/GitHub Releases and Pages|GitHub Releases and Pages]]).
+- Record the known live-Gemini, Developer-ID/notarization, Gatekeeper, Authenticode, Keychain-replacement and
+  assisted-update limitations truthfully; do not reopen completed implementation work merely because those
+  distribution capabilities are not available.
