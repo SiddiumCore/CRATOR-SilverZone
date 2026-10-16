@@ -780,6 +780,15 @@ def gate_ui(app: App, evidence: Path, work: Path):
                 json_file(folder / f"{engine}-first-run-tab.json", walk)
                 report.setdefault(engine, {})["firstRunTabNeverStuck"] = (
                     walk["inDialog"] and walk["stuck"] == 0 and any("GST" in label for label in walk["labels"]))
+                # Enter on the closed GST section opens it; the next Tab reaches its first field.
+                for _ in range(30):
+                    if "GST" in page.evaluate(stop)["label"]:
+                        break
+                    page.keyboard.press("Tab")
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(200)
+                page.keyboard.press("Tab")
+                report[engine]["gstSectionOpensByKeyboard"] = page.evaluate(stop)["label"] == "demo-gstin"
                 browser.close()
         activate(base, new_key("paid"))
         output = work / "ui" / "run"
@@ -866,6 +875,16 @@ def gate_ui(app: App, evidence: Path, work: Path):
                 walk = tab_walk(page, 12)
                 json_file(folder / f"{engine}-open-source-tab.json", walk)
                 result["openSourceTabNeverStuck"] = walk["inDialog"] and walk["stuck"] == 0 and walk["distinct"] >= 3
+                # Enter on a component opens it; the next Tab goes inside it.
+                for _ in range(12):
+                    if page.evaluate("!!document.activeElement.closest('details') && document.activeElement.tagName === 'SUMMARY'"):
+                        break
+                    page.keyboard.press("Tab")
+                page.keyboard.press("Enter")
+                page.wait_for_timeout(300)
+                page.keyboard.press("Tab")
+                result["licenceComponentOpensByKeyboard"] = page.evaluate(
+                    "(()=>{const a=document.activeElement;return !!(a&&a.tagName!=='SUMMARY'&&a.closest('details[open]'))})()")
                 page.keyboard.press("Escape")
                 browser.close()
                 report.setdefault(engine, {}).update(result)
