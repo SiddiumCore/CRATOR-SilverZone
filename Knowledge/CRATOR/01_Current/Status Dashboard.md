@@ -28,16 +28,17 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 
 ## macOS 2.0.0 (16 October 2026)
 
-- **OMR CRATOR 2.0.0 for Mac** (Apple silicon, macOS 14+) is built from `launch` `b30ee06`, the same source as
+- **OMR CRATOR 2.0.0 for Mac** (Apple silicon, macOS 14+) is built from `launch` `a3ca2e2`, the same source as
   the published Windows 2.0.0: Nuitka payload, native launcher, signed tamper check, encrypted models, hardened
   runtime ([[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]).
-- Verified on the built app: 14 Mac gates (licensing, demo, tamper, speed 10,476 sheets/min vs 7,513 from
+- Verified on the built app: 14 Mac gates (licensing, demo, tamper, speed 10,489 sheets/min vs 7,527 from
   source, identical reading on 1,023 sheets, Quit stops every worker, Keychain, signed update download, UI
   corrections in WebKit and Chromium), 10,695 shared + Mac tests, five UI campaigns, and the owner's 990
   EBSR/RBSR sheets at 99.9 % agreement with 1.1 when each print variant has its template
   ([[macos/Mac_Progress|Mac Progress]]).
 - **Published 16 October 2026:** the owner signed it; `CRATOR-2.0.0-mac-arm64.zip` (= `CRATOR-macOS-arm64.zip`,
-  SHA-256 `361fa12f…507cd00e`) is in the public v2.0.0 with the re-signed two-platform `release.json`.
+  SHA-256 `9db8f9a1…9eae9bbe` since 17 October, which replaced the first file because of a Tab regression) is in
+  the public v2.0.0 with the re-signed two-platform `release.json`.
   Still to do: the website's Mac button (`macos/WEBSITE.md`).
 - Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
   Finder actions and folder-access prompts still need one manual check on the Mac.

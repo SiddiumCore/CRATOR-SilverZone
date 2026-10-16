@@ -14,11 +14,12 @@ Read this file first when continuing the project. It contains the current design
   alone). Pull before work, push after. The old `OMR` (master, 1.2.0, an ancestor of `launch`) and `OMR_site`
   (branch `site`, merged into `launch`) folders are retired; never create a new folder for work, use a branch
   ([[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]]).
-- **Mac app OMR CRATOR 2.0.0** (Apple silicon, macOS 14+), built on the Mac from `launch` (`b30ee06`): all 14 Mac
+- **Mac app OMR CRATOR 2.0.0** (Apple silicon, macOS 14+), built on the Mac from `launch` (`a3ca2e2`): all 14 Mac
   gates, 10,695 tests, five UI campaigns and the owner's 990 sheets pass
   ([[macos/Mac_Progress|Mac Progress]], [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]).
   **Published 16 October 2026** in the public v2.0.0 (`CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`,
-  271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`), with the re-signed two-platform `release.json`.
+  271,040,027 bytes, SHA-256 `9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe`; files replaced 17 October with the shared Tab fix), with the re-signed
+  two-platform `release.json`.
   The website's Mac button is still to add (`macos/WEBSITE.md`).
 - **For Windows:** `macos/WINDOWS_HANDOFF.md`. Task 1 done on 16 October 2026: the 22 Mac corrections are in the
   shared source exactly as written (`9aeda0a`, UI build `ff3fbb8`; F13, F15, F18–F22), plus a follow-up so Tab

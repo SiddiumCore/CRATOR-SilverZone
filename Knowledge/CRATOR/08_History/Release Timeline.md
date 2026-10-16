@@ -82,7 +82,8 @@ tags: [crator, history/releases]
   launcher, hardened runtime, FFmpeg-free OpenCV), from `launch` `b30ee06`; 14 Mac gates, 10,695 tests,
   five UI campaigns and the owner's 990 sheets passed ([[macos/Mac_Progress|Mac Progress]],
   [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]). Signed by the owner and published on
-  16 October 2026 in the public v2.0.0 (Mac ZIP SHA-256 `361fa12f…507cd00e`, two-platform `release.json`). The project moved to one folder
+  16 October 2026 in the public v2.0.0 (two-platform `release.json`); on 17 October its Mac files were replaced by build `a3ca2e2` (SHA-256 `9db8f9a1…9eae9bbe`)
+  because Tab stopped in the first-run dialog (a regression of the Mac F20 correction), before the website linked them. The project moved to one folder
   (`OMR_launch`) synced through the private GitHub repository `SiddiumCore/OMR`.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
