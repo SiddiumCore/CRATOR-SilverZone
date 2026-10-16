@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-16
 tags: [crator, map/challenges]
 ---
 
@@ -13,7 +13,7 @@ tags: [crator, map/challenges]
 - [[Knowledge/CRATOR/06_Challenges/Handwriting Reading Challenges|Handwriting: separator false flags, partial results on Stop, reader process tree, half-written checkpoint lines]]
 - [[Knowledge/CRATOR/06_Challenges/Generic UI and Output Challenges|Generic UI and outputs: non-Latin download names, marking-example numbering, grading temp files, zoom clicks and clipped tooltips]]
 - [[Knowledge/CRATOR/06_Challenges/Updater Safety Challenges|Updater file locks, paths, validation, and rollback]]
-- [[Knowledge/CRATOR/06_Challenges/macOS Portability Challenges|macOS workers, Keychain, Access, resources, metadata]]
+- [[Knowledge/CRATOR/06_Challenges/macOS Portability Challenges|macOS 2.0: licence requests, GPL OpenCV, codesign layout, hardened runtime, test isolation, Safari Tab, workers, Access]]
 - [[Knowledge/CRATOR/06_Challenges/Build UI and Cleanup Challenges|Build/UI drift and cleanup safety]]
 
 Each solution should identify symptom, root cause, rejected fixes, final fix, regression test, and a do-not-regress rule. Use [[Knowledge/CRATOR/99_Templates/Challenge Solution Template|Challenge Solution Template]].

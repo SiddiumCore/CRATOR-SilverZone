@@ -1,6 +1,6 @@
 # Adding the Mac download to the website (crator.eleway.in)
 
-The website source is the `site` branch (`OMR_site/website/`), outside this folder; nothing there was
+The website source is `website/` in this repository (the `site` branch is merged into `launch`); nothing there was
 changed. These are the exact edits for the Mac launch, after the signed Mac release is uploaded
 (`PACKAGING.md` section 5). Line numbers are from the `site` branch on 13 October 2026.
 

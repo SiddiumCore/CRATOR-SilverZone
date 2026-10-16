@@ -8,6 +8,10 @@ tags: [crator, architecture/release, nuitka, updater, licensing]
 
 # Release build
 
+> **macOS (since 15 October 2026):** the Mac app uses the same Nuitka approach from `macos/` (payload,
+> native launcher, owner-signed release): [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]].
+> The Mac rows in the call-site table below describe the retired 1.1 PyInstaller build.
+
 ## Windows installer (phase 6c)
 
 `build/installer/crator.iss` uses Inno Setup **7.1.0**, explicitly `SetupArchitecture=x64`,
@@ -644,8 +648,8 @@ The live repository scan used `sys.executable`, `_MEIPASS`, `getattr(..., "froze
 | `src/scoring/checked_sheets.py:952-954` | Font candidates under `_MEIPASS`, EXE/CRATOR_Files/Mac Resources | Canonical packaged resource/font lookup; retain Mac/PyInstaller compatibility. |
 | `src/utils/self_test.py:116,364` | Template root and packaged-report flag | Helper-based paths/reporting; fail if a required shipped template is absent, instead of silently skipping it. Validate required compiled module inventory, since filesystem walking alone can undercount embedded modules. |
 | `barcode_utils.py:28` | Mac zbar `_MEIPASS` lookup | Excluded from this Windows release; retain source/Mac behavior until that separate migration. |
-| `macos/launcher.py:172-173` | Frozen bundle and EXE path | Keep PyInstaller Mac flow now; use platform-aware helper if shared packaged detection is changed. No Windows version-folder inference in a Mac bundle. |
-| `macos/runtime_hook.py:24,35` | `_MEIPASS`/EXE bundle for native libs/certificates | PyInstaller-only hook; not a Nuitka Windows hook. |
+| `macos/launcher.py:172-173` | Frozen bundle and EXE path | (1.1) Superseded: since 2.0 `macos/launcher.py` has compiled entry points for the Nuitka payload (ADR-032). Still no Windows version-folder inference in a Mac bundle. |
+| `macos/runtime_hook.py:24,35` | `_MEIPASS`/EXE bundle for native libs/certificates | (1.1) Retired to `macos/legacy_pyinstaller/`; the 2.0 launcher builds the certificate store itself. |
 | `macos/access_export/backend.py:92,96` | Bundle root and executable for Java helper | Preserve current Mac root branches; do not move the JAR/JRE to the Windows payload. |
 
 `main.py:217-221` and `agent/run_server.py:146-151` call freeze support; they do not test `sys.frozen`,

@@ -2,58 +2,56 @@
 type: runbook
 status: current
 platforms: [macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-16
 tags: [crator, runbook/macos]
 ---
 
 # macOS development and release
 
-The Mac release must be built and validated on actual Apple Silicon macOS. Windows review can prepare source and tests but cannot certify bundle architecture, process groups, Keychain, Gatekeeper, Java runtime, signature, or Finder behavior.
+The Mac app (**OMR CRATOR**, 2.0.0 and later) is built, tested and signed on an Apple-silicon Mac from
+the same source as Windows. Why it is built this way: [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]].
+The exact commands are canonical in `macos/PACKAGING.md`; what every file in `macos/` is: `macos/README.md`;
+the evidence of the current build: [[macos/Mac_Progress|Mac Progress]]. A Windows machine can prepare shared
+source but cannot certify anything about the Mac app.
 
-## Before building on Mac
+## Every time shared code changed on Windows
 
-1. Read [[mac_updates]] and apply every pending item by behavior/symbol, not blind whole-file replacement.
-2. Confirm shared version and source match the intended release commit.
-3. Run the `omr` Conda environment checks from `macos/README.md`, `macos/PACKAGING.md`, and `macos/Mac_Progress.md`.
-4. Confirm the dedicated Gemini seed is exactly `{"gemini_api_key": ""}` and
-   no development credential enters the app or either ZIP.
-5. Move or copy the last known-good app and both Mac ZIP names to a resolved,
-   explicit backup directory outside `macos/dist`; record their sizes and hashes
-   before any cleanup or build.
-6. Run safe platform-specific cleanup without touching the preserved artifacts,
-   Application Support data, Keychain items, inputs, outputs, or Windows ZIP.
+1. Sync the checkout (GitHub), read [[mac_updates]] and `macos/PARITY.md`; anything marked as affecting Mac
+   files is applied inside `macos/`.
+2. `macos/release/make_build_env.sh` only if a `requirements*.txt` changed (pins equal the Windows release;
+   OpenCV comes from `build_opencv.sh`, [[Knowledge/CRATOR/05_Decisions/ADR-033 - OpenCV Without FFmpeg on macOS|ADR-033]]).
+3. `macos/run_tests.sh`: shared + Mac suites, never touching the real Keychain, Finder, folder chooser or browser
+   (plain `pytest` on a Mac would; see the challenges note).
+4. If a Mac build-time correction (`macos/release/mac_text_patches.json`) no longer fits, the build stops and
+   names it: the shared source changed there. Re-check it; delete entries Windows has adopted.
 
-## Build and validate
+## Build and gate a candidate
 
-- Use `macos/build_app.sh`; it rebuilds the UI and synchronizes `docs`. The
-  script builds and verifies in a bounded private candidate directory, checks
-  both extracted archives, then publishes the app and two ZIP names as a
-  three-file transaction with rollback.
-- Run the full focused Mac gate, compilation/static checks, shell syntax checks, and `macos/verify_bundle.sh`.
-- Exercise source and packaged startup, `--crator-worker`, OMR at one and multiple workers, combined/standalone Gemini, Access round trip, JPG, file matching, template persistence/open-folder action, stop/quit, duplicate-start prevention, output finalization, updater assistance, and port release.
-- Verify all Mach-O architecture/dependencies, CA/SSL, zbar, Java, symlinks, bundle contents, signature, ZIP integrity, and clean extraction.
-- Confirm normal startup creates no Matplotlib font cache; run one level-6 diagnostic to confirm on-demand plotting.
-- On macOS, diagnostic display levels 2–6 must use one OMR worker even when the
-  user requests more. OpenCV diagnostic windows are not thread-safe; ordinary
-  levels 0–1 retain the requested safe worker count.
-- Verify the progress-first log behavior: no log request while collapsed, one
-  bounded snapshot on open, explicit refresh, no live following while open,
-  access after success/failure, and no loss of packaged diagnostic files.
+1. `macos/release/build.sh --mode test --entitlement paid` (TEST keys, loopback services: **never publish**).
+2. `macos/release/gates/test_licence_server.sh start`, then
+   `macos/release/gates/run_gates.sh --app "macos/dist/<build>/OMR CRATOR.app" --mode all --owner-scans <folders>`.
+   The 14 gates: static, hardening, selftests, startup, licensing, samples, speed, tamper, readonly,
+   lifecycle, keychain, updates, launcher, ui. All must pass; stop the licence server afterwards.
+3. New or changed runtime packages stop the build at the notices gate: rebuild once with `--refresh-notices`,
+   review the licences in `macos/release/legal_third_party` (must allow a closed-source paid app).
 
-## Artifact
+## Release
 
-Publish the stable-name asset `CRATOR-macOS-arm64.zip`. It must be clearly described as Apple Silicon and must state its actual minimum supported macOS version. Keep local versioned archives only as internal evidence if desired.
+1. `macos/release/build.sh --mode production --entitlement paid --unsigned` (anyone).
+2. Optional proof: `python -m macos.release.gates.dry_run_signing <build>/pending-signature.json`.
+3. **Owner:** `macos/release/sign_release.sh <build>/pending-signature.json` (key
+   `~/Documents/CRATOR-secrets/release-keys/rel-2026a.pem`, passphrase typed only in the Terminal).
+4. Upload as `UPLOAD-STEPS.txt` says to the existing `vX.Y.Z` in `SiddiumCore/CRATOR-releases`: the Mac ZIP,
+   the stable alias `CRATOR-macOS-arm64.zip`, the `.sha256`, and the re-signed two-platform `release.json`(+`.sig`).
+   Only while that release is not immutable; later versions publish both platforms together.
+5. Website Mac download: `macos/WEBSITE.md`. Then record evidence in Mac Progress and `macos/CHANGELOG.md`.
 
-Ad-hoc signing supports local testing, not a promise of smooth public installation. Developer-ID signing, hardened runtime, notarization, and stapling require the owner’s Apple credentials and a clean-Mac test.
+## Rules
 
-When the installed and available versions are equal, record that the live
-packaged current-version and busy-work checks passed, but do not call the
-assisted updater complete solely from mocked download tests. Before release,
-exercise a true newer-version verified download/open/manual replacement and
-prove that Application Support and the production Keychain credential survive.
-
-After a local gate, update [[macos/Mac_Progress|Mac Progress]], append exact
-evidence to every [[mac_updates]] item, and record the candidate in the release
-timeline. Do not clear/reset `mac_updates.md` until the owner explicitly accepts
-the Mac work. Do not upload Pages or publish a release without separate owner
-instruction.
+- Never copy the Windows `gemini_config.json` (or any key) into the Mac app; Mac keys live in the Keychain.
+- TEST builds stay in their own `macos/dist/<build>/` folder; only a signed production build becomes
+  `macos/dist/OMR CRATOR.app` and the release ZIP names.
+- Copy built apps with `ditto` (keeps the extended attributes that hold data-file signatures).
+- UI test agents must not press buttons that open native Finder windows or folder choosers on the owner's
+  screen; intercept `/api/pick/*`, `/session/*/pick_*`, `/api/runs/open` and the open-in-Finder routes.
+- Do not upload, publish or deploy without the owner's instruction.

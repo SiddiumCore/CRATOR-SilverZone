@@ -2,15 +2,16 @@
 
 For the Claude session working on the Windows checkout (`OMR_launch`, branch `launch`). Read this first,
 then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `launch` source
-(97cf8b1) plus this folder; the evidence is in `macos/Mac_Progress.md`.
+(`b30ee06`); the evidence is in `macos/Mac_Progress.md`. Both computers now work in one folder,
+`OMR_launch`, synced through the private repository `https://github.com/SiddiumCore/OMR`.
 
 ## Ground rules
 
-- `macos/` belongs to the Mac side. Do not edit it on Windows; the owner replaces the whole folder
-  when the Mac side sends a new one. Commit it on `launch` as it is (`.gitignore` already ignores
-  `macos/dist/`, `macos/build/` and the Access helper's build folders).
-- The previous `macos/` (1.1 PyInstaller files at its top level) is replaced, not merged: those files
-  now live in `macos/legacy_pyinstaller/`.
+- Pull before you start, push when you finish. Never create a new folder (worktree, copy, clone) for a
+  piece of work: use a branch in `OMR_launch` and merge it back.
+- `macos/` belongs to the Mac side and arrives through git. Do not edit it on Windows (`.gitignore`
+  already ignores `macos/dist/`, `macos/build/` and the Access helper's build folders). The 1.1
+  PyInstaller files now live in `macos/legacy_pyinstaller/`.
 - Do not change `APP_VERSION`, publish releases or deploy the website without the owner's instruction.
 - Do not touch the Mac's release entry in the feed by hand: from now on a release's `release.json` lists
   `win-x64` and `mac-arm64`; the Mac build keeps the Windows entry byte for byte (`macos/release/feed.py`).
@@ -30,10 +31,17 @@ then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `
    Changes to reading (F23, F24) need the accuracy suite and the owner's sheets before any release.
 3. **Smaller items:** F1–F6, F8, F10–F12, F14, F16, F17, F25, F26, F28–F32, F34–F36 (each is one
    paragraph with the file and the fix). F10/F11 make plain `pytest` safe on a Mac.
-4. **Records:** fold the Mac results into the vault notes FINDINGS lists under "Old knowledge notes",
-   and into `mac_updates.md` (each CHG item's Mac status is in `macos/PARITY.md`).
-5. **Website (only when the owner says the Mac ZIP is uploaded):** apply `macos/WEBSITE.md` in the
-   `site` worktree (`OMR_site/website`) with the Mac ZIP's SHA-256 the owner gives you, build, deploy.
+4. **Records:** the Mac side already updated the Mac facts in the vault (ADR-032/033, the Mac runbook, parity
+   matrix, challenges, Status Dashboard "macOS 2.0.0", Current_Progress "Project folder, GitHub and the Mac
+   app", release timeline, retired behaviour, `mac_updates.md` status). Refresh the **Windows** facts that are
+   still from before the 2.0.0 release: Status Dashboard "Current product baseline" (says 1.1.2) and the top of
+   `Current_Progress.md` (says "never publish", last published v1.1.2). Accept or reset the verified
+   `mac_updates.md` items when the owner agrees.
+5. **Builds between computers:** release files in the private repository, never commits.
+   `macos/release/share_build.sh` does it for the Mac; make the Windows equivalent if the owner wants Windows
+   builds on the Mac.
+6. **Website (only when the owner says the Mac ZIP is uploaded):** apply `macos/WEBSITE.md` in
+   `website/` of `OMR_launch` (the `site` branch is merged into `launch`; no separate folder) with the Mac ZIP's SHA-256 the owner gives you, build, deploy.
 
 ## Afterwards
 

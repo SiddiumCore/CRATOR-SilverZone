@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-16
 tags: [crator, reference/config, security]
 ---
 
@@ -33,12 +33,17 @@ tags: [crator, reference/config, security]
 
 ## macOS
 
-- Package seed is exactly `{"gemini_api_key": ""}`; pre-build and post-build
-  verification reject any other schema.
+- 2.0 Mac app: ships **no** Gemini file at all (the payload check refuses one). The AI key comes from the
+  environment, else the login Keychain item `CRATOR/GeminiAPIKey` (Settings → AI handwriting). The licence key is
+  the Keychain item `CRATOR/Licence`, written through `/usr/bin/security` so app updates never re-ask for it.
+- The release key `rel-2026a.pem` (passphrase-protected) sits only on the owner's computers
+  (`Documents/CRATOR-secrets/release-keys/`); the passphrase is typed only into the signing command.
+- Tests and TEST builds never touch the real Keychain: `macos/run_tests.sh` and the gates use a stand-in.
 - Environment credential has highest priority; the login Keychain is native managed storage; if neither is configured, Gemini remains disabled.
 - macOS never reads the Windows root/package `gemini_config.json` as a credential fallback; `GET /gemini/settings` returns `configPath: null`.
 - User data (templates, drafts, design assets, print lists, run registry) lives in `~/Library/Application Support/CRATOR/UserData`; **Open folder** opens its `templates` folder in Finder through the same cross-platform route.
-- Application Support resources are external to the app bundle. Keychain CRUD passed locally; a cross-ad-hoc replacement retained the item but waited for authorization. Seamless access after replacement of the final Developer-ID-signed/notarized app remains a release acceptance test.
+- Nothing is written inside the app. An AI key saved in the Keychain by an older CRATOR may ask once
+  ("Always Allow") after the app is replaced, until the app has a stable Developer ID signature.
 
 ## Universal rules
 

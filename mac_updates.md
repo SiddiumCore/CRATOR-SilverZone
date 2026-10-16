@@ -1,6 +1,10 @@
 # CRATOR macOS parity queue
 
-Status: **Pending — generic platform (October 2026) needs Mac replication and verification**
+Status: **Verified on the Mac, awaiting the owner's acceptance (16 October 2026).** Every item below through
+CHG-20261013-06 was replicated and verified on the built OMR CRATOR 2.0.0 Mac app on 15 October 2026; the
+per-item Mac result and evidence is in `macos/PARITY.md`, the full record in `macos/Mac_Progress.md`. The Mac
+side found shared-code issues while doing it (`macos/FINDINGS.md`, handoff in `macos/WINDOWS_HANDOFF.md`).
+When the owner accepts, reset the verified items here. New Windows changes after `b30ee06` go below as before.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts

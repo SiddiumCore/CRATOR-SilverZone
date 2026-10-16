@@ -2,13 +2,31 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-12
+last_verified: 2026-10-16
 tags: [crator, status/current]
 ---
 
 # Status dashboard
 
 For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
+
+## macOS 2.0.0 (16 October 2026)
+
+- **OMR CRATOR 2.0.0 for Mac** (Apple silicon, macOS 14+) is built from `launch` `b30ee06`, the same source as
+  the published Windows 2.0.0: Nuitka payload, native launcher, signed tamper check, encrypted models, hardened
+  runtime ([[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]).
+- Verified on the built app: 14 Mac gates (licensing, demo, tamper, speed 10,476 sheets/min vs 7,513 from
+  source, identical reading on 1,023 sheets, Quit stops every worker, Keychain, signed update download, UI
+  corrections in WebKit and Chromium), 10,695 shared + Mac tests, five UI campaigns, and the owner's 990
+  EBSR/RBSR sheets at 99.9 % agreement with 1.1 when each print variant has its template
+  ([[macos/Mac_Progress|Mac Progress]]).
+- Release: the production build waits only for the owner's `rel-2026a` signature; then the Mac ZIP joins the
+  published v2.0.0 with a re-signed two-platform feed, and the website gets its Mac button (`macos/WEBSITE.md`).
+- Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
+  Finder actions and folder-access prompts still need one manual check on the Mac.
+- Shared-code findings for Windows, most important first: F15 (Mac licence requests, corrected in the Mac
+  build), F23/F24 (two reading-accuracy cases), F27 (Question Analysis with an empty set), F33 (bulk Undo):
+  `macos/FINDINGS.md`, `macos/WINDOWS_HANDOFF.md`.
 
 ## Generic platform (source: 3 October 2026, owner review rounds 2 and 3 on 4 October 2026)
 
@@ -65,14 +83,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   packaged self-tests ok; packaged speed 5,392/min on the owner's 1,289 scans; full
   record in [[Current_Progress]]). Not published: the Mac v1.2.0 package needs the
   parity queue first.
-- Mac parity: [[mac_updates]] CHG-20261003-01…08 (dependencies, frozen process
-  pool, user data, outputs, UI build, PDF fonts, offline ICR, worker count),
-  CHG-20261004-01 (editor workspace, Cmd/Option shortcuts, results bulk actions,
-  review outside the frame), CHG-20261004-02 (Guide, F1, handwriting states,
-  Evaluate and designer fixes), CHG-20261004-03 (Light marks) and
-  CHG-20261005-01…04 (self-test and barcode bundling, checked sheets, ICR, offline-first
-  handwriting) are all pending a real Mac. The Mac was last verified on 17 September
-  2026, before the generic platform.
+- Mac parity: every [[mac_updates]] item through CHG-20261013-06 was verified on the 2.0.0 Mac app on
+  15 October 2026 (item by item in `macos/PARITY.md`); see "macOS 2.0.0" above.
 
 ## Current product baseline
 
@@ -104,19 +116,15 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 ## Verification boundary
 
 - Windows tests can validate imports, platform guards, UI production build, API behavior, and Windows packages.
-- The matching Mac release candidate is version `1.1.2`, arm64-only, and
-  requires macOS 26.0. It uses an ad-hoc signature, is rejected by Gatekeeper,
-  and has no notarization ticket; these limitations are disclosed rather than
-  treated as passed checks.
+- The Mac 2.0.0 app is arm64-only, needs macOS 14, and is ad-hoc signed with the hardened runtime: Gatekeeper
+  asks once ("Open Anyway"); there is no notarization ticket until a Developer ID exists. Disclosed, not passed.
 - The available Gemini credential returned `API_KEY_INVALID`; partial-failure,
   checkpoint, concurrency, and final-output behavior passed, but a successful
   live-provider extraction is not claimed.
-- Keychain CRUD passed in the final app. A cross-build ad-hoc replacement kept
-  the disposable item but the new signature waited for macOS authorization;
-  stable Developer-ID identity and seamless replacement access remain open.
-- The assisted updater passed packaged current-version/busy/failure checks and
-  tested verified-download logic, but a true newer-version download, open, and
-  signed-app replacement cycle has not run.
+- Mac 2.0 keeps the licence key in the Keychain through `/usr/bin/security` (an Apple tool, so app updates never
+  re-ask for it); an AI key saved by an older CRATOR may ask once ("Always Allow") after the app is replaced.
+- The Mac 2.0 assisted updater downloaded and verified a newer version from a signed TEST feed (updates gate);
+  replacing the app in Applications stays a user step.
 - The owner accepted the shared Mac implementation of 17 September and both
   `v1.1.2` candidates passed; that queue was reset. The October generic-platform
   items listed above are pending in [[mac_updates]]. Detailed Mac verification

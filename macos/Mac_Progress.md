@@ -1,7 +1,7 @@
 # OMR CRATOR for macOS: verified evidence
 
-Last Mac verification: **15 October 2026** · Version **2.0.0** (source `launch` 97cf8b1 + this `macos/`
-folder) · Build host: Apple M1 Pro (8 performance + 2 efficiency cores, 16 GB), macOS 27.0.1 (26A434),
+Last Mac verification: **16 October 2026** · Version **2.0.0** (source: `launch` commit `b30ee06`, which
+includes this `macos/` folder) · Build host: Apple M1 Pro (8 performance + 2 efficiency cores, 16 GB), macOS 27.0.1 (26A434),
 Xcode Command Line Tools clang 21 · Target: Apple silicon (arm64), **macOS 14.0 or newer**.
 
 This file records what was actually run on a Mac and what it showed. Plans and procedures are in
@@ -37,9 +37,9 @@ The resulting `cv2.abi3.so` links only macOS system frameworks.
 
 ## 3. Test suites (Keychain-isolated, `macos/run_tests.sh`)
 
-- Shared + Mac suites (`macos/run_tests.sh tests macos/tests`), final source and environments,
-  15 October 2026: **10,695 passed, 0 failed**, 85 skipped (Windows-only or opt-in Worker tests; listed
-  with reasons in `tests/mac_guard.py`), 2 xfailed (expected), 9 min 50 s. Mac suite alone: **78 passed,
+- Shared + Mac suites (`macos/run_tests.sh tests macos/tests`) on commit `b30ee06`, 16 October 2026:
+  **10,695 passed, 0 failed**, 85 skipped (Windows-only or opt-in Worker tests; listed with reasons in
+  `tests/mac_guard.py`), 2 xfailed (expected), 9 min 56 s (the same on 15 October). Mac suite alone: **78 passed,
   0 skipped** (including the real Java/Jackcess `.accdb` round trip and the release-tool checks).
 - The login Keychain's CRATOR items are counted before and after every run: unchanged.
 
@@ -54,8 +54,9 @@ Exception; Nuitka runtime exception; FreeType licence credit shipped). Compiled-
 
 ## 5. Release gates on the final TEST app (`release/gates/run_gates.sh --mode all`)
 
-Build `2.0.0-97cf8b1m-20261015T180346Z` (all 22 Mac corrections applied), 15 October 2026 23:40,
-`--owner-scans Crator_Test/Input`. **14 of 14 gates passed** (evidence in `<build>/gates/`).
+Build `2.0.0-b30ee06-20261016T111738Z` (commit `b30ee06`, all 22 Mac corrections applied), 16 October 2026,
+`--owner-scans Crator_Test/Input`. **14 of 14 gates passed** (evidence in `<build>/gates/`). The same gates
+also passed on the previous build of the same source (`97cf8b1m-20261015T180346Z`, 15 October, since removed).
 
 | Gate | Result |
 | --- | --- |
@@ -65,13 +66,13 @@ Build `2.0.0-97cf8b1m-20261015T180346Z` (all 22 Mac corrections applied), 15 Oct
 | startup | 5 warm starts: health in **0.64 s** (median), signed tamper check of all 1,551 files done in ≈ 0.9 s |
 | licensing | paid activation → licensed batch (2 rows, 67 columns, 50 answers, CSV/XLSX/ACCDB) → licence kept after restart; free demo with contact details → sealed batch → evaluation with DEMO marks in Excel, analysis PDF, report cards; checked sheets; runner without ticket exits 24 |
 | samples | built app == source on **20 sample sets / 1,023 sheets** (records, CSV, Excel), including the owner's 990 |
-| speed | 8 workers (the app's recommendation, 4 processes × 2 threads), median of 3: 300-sheet benchmark **10,228 sheets/min** built vs 7,452 source; 1,200 full-size olympiad sheets **3,685/min** vs 3,563 (an earlier idle run: 10,554 vs 7,485 and 4,126 vs 3,718) |
+| speed | 8 workers (the app's recommendation, 4 processes × 2 threads), median of 3: 300-sheet benchmark **10,476 sheets/min** built vs 7,513 source; 1,200 full-size olympiad sheets **4,017/min** vs 3,409 (earlier runs: 10,228 vs 7,452 and 3,685 vs 3,563; 10,554 vs 7,485 and 4,126 vs 3,718) |
 | tamper | one changed byte in a shipped template → `tampered`, licence read-only; exact restore → `ok` |
 | readonly | runs from a read-only disk image; integrity ok |
-| lifecycle | duplicate start 409; Stop mid-batch → 0 processes; **Quit (SIGTERM) during a 4,000-sheet batch → all 5 runner processes gone in 0.22 s**; a second launch leaves the first running |
+| lifecycle | duplicate start 409; Stop mid-batch → 0 processes; **Quit (SIGTERM) during a 4,000-sheet batch → all 5 runner processes gone in 0.23 s**; a second launch leaves the first running |
 | keychain | licence key stored only in the login Keychain (`/usr/bin/security`), never in clear in any file; read back after restart; test item removed |
 | updates | signed TEST feed → newer version offered → verified download into Downloads → app bundle byte-identical |
-| launcher | opened through LaunchServices (`open -g`, in the background): 1,200-sheet batch at **4,041 sheets/min** vs 3,685 for the runner started directly (no App Nap slowdown); Quit via Apple Event stops agent and launcher |
+| launcher | opened through LaunchServices (`open -g`, in the background): 1,200-sheet batch at **4,009 sheets/min** vs 4,017 for the runner started directly (99.8 %: no App Nap slowdown); Quit via Apple Event stops agent and launcher |
 | ui | WebKit and Chromium: Expand sidebar works at its centre, 7 named icon buttons, Tab/Shift+Tab stay in dialogs (also in a dialog opened on top) and in the screenshot viewer, AI key panel explains an environment key; Evaluate with no file ticked writes no workbook (a request without `formats` still writes Excel). The same gate on the previous build fails all of these as expected |
 
 ## 6. Accuracy on the owner's sheets
@@ -131,10 +132,10 @@ with causes and fixes in `FINDINGS.md`.
 
 | Build | What | State |
 | --- | --- | --- |
-| `2.0.0-97cf8b1m-20261015T181907Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; contains all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Waiting for the owner's release-key signature**: `macos/release/sign_release.sh "macos/dist/2.0.0-97cf8b1m-20261015T181907Z/pending-signature.json"`. Dry run with a throwaway key passed on this exact build (`signing-dry-run.json`: signed inventory, Apple signature, ZIP ≈ 271 MB re-verified after extraction, merged feed `win-x64` + `mac-arm64` with the Windows entry byte-for-byte unchanged). The ZIP's SHA-256 is known only after the real signature (it signs the inventory inside the ZIP). |
-| `2.0.0-97cf8b1m-20261015T180346Z` | TEST build (TEST keys, loopback licence server and feed): **NEVER PUBLISH**. ZIP 271,036,273 bytes, SHA-256 `02ff93a6…1505f` | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
+| `2.0.0-b30ee06-20261016T112316Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; commit `b30ee06` with all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Waiting for the owner's release-key signature**: `macos/release/sign_release.sh "macos/dist/2.0.0-b30ee06-20261016T112316Z/pending-signature.json"`. Dry run with a throwaway key passed on this exact build (`signing-dry-run.json`: signed inventory, Apple signature, ZIP ≈ 271 MB re-verified after extraction, merged feed `win-x64` + `mac-arm64` with the Windows entry byte-for-byte unchanged). The ZIP's SHA-256 is known only after the real signature (it signs the inventory inside the ZIP). |
+| `2.0.0-b30ee06-20261016T111738Z` | TEST build (TEST keys, loopback licence server and feed): **NEVER PUBLISH**. ZIP 271,036,285 bytes, SHA-256 `05c1b6c7…3aa1c82` | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
 
-Both are compiled from the same staged source (shared `launch` 97cf8b1 + this folder + the 22 corrections);
+Both are compiled from commit `b30ee06` (shared 2.0.0 source + this folder) with the 22 corrections;
 only the keys, endpoints and build metadata differ (TEST vs production, as on Windows).
 After signing, `macos/dist/OMR CRATOR.app`, `CRATOR-2.0.0-mac-arm64.zip` (+ `.sha256`) and
 `CRATOR-macOS-arm64.zip` are the release; `feed/` and `UPLOAD-STEPS.txt` in the build folder say what to
