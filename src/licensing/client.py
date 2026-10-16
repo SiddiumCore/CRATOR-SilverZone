@@ -39,7 +39,19 @@ def app_info() -> dict:
 
 
 def os_info() -> dict:
-    return {"name": "macos" if sys.platform == "darwin" else "windows", "version": platform.release(), "build": platform.version()}
+    if sys.platform == "darwin":
+        # macOS: platform.version() is the ~100-character Darwin kernel banner, longer than the 40 characters
+        # the licence server accepts (every activation failed); send the macOS version and build instead.
+        import subprocess
+
+        try:
+            build = subprocess.run(["/usr/bin/sw_vers", "-buildVersion"], capture_output=True, text=True,
+                                   timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            build = ""
+        return {"name": "macos", "version": (platform.mac_ver()[0] or platform.release())[:40],
+                "build": (build or platform.release())[:40]}
+    return {"name": "windows", "version": platform.release(), "build": platform.version()}
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):

@@ -340,6 +340,25 @@ def test_api_grades_into_the_chosen_folder_and_opens_only_recorded_files(client,
     assert Path(folder_open.json()["path"]) == folder.resolve()
 
 
+def test_api_writes_no_workbook_when_no_file_is_ticked(client, graded_run, monkeypatch):
+    # FINDINGS F22: an empty "formats" list is a choice; only a request without it means Excel.
+    folder, config = graded_run
+    monkeypatch.setenv("CRATOR_EVAL_INPROCESS", "1")
+    assert client.post("/api/runs/open", json={"dir": str(folder)}, headers=ORIGIN).status_code == 200
+    workbook, table = folder / "Unit test 4_Results.xlsx", folder / "Unit test 4_Results.csv"
+    job = client.post("/api/eval/run", json={"dir": str(folder), "config": config, "formats": [], "report": False}, headers=ORIGIN).json()
+    done = _wait_job(client, job)
+    assert done["state"] == "done", done
+    assert "xlsx" not in done["result"]["paths"] and "csv" not in done["result"]["paths"]
+    assert not workbook.exists() and not table.exists()
+    assert (folder / ".crator" / RESULT_FILE).is_file()  # the dashboard still has its record
+
+    job = client.post("/api/eval/run", json={"dir": str(folder), "config": config, "report": False}, headers=ORIGIN).json()
+    done = _wait_job(client, job)
+    assert done["state"] == "done", done
+    assert Path(done["result"]["paths"]["xlsx"]) == workbook.resolve() and workbook.is_file() and not table.exists()
+
+
 def test_key_template_is_filled_from_the_key_on_screen(client, graded_run):
     folder, config = graded_run
     assert client.post("/api/runs/open", json={"dir": str(folder)}, headers=ORIGIN).status_code == 200

@@ -180,7 +180,6 @@
 }
 
 .app.collapsed .brand-text,
-.app.collapsed .nav-label,
 .app.collapsed .nav-section-label,
 .app.collapsed .nav-count,
 .app.collapsed .nav-key,
@@ -197,6 +196,26 @@
 .app.collapsed .brand {
 	justify-content: center;
 	padding: 0;
+}
+
+/* The footer's status dot and two buttons do not fit side by side in 64 px: stack them. */
+.app.collapsed .sidebar-footer .row.between,
+.app.collapsed .sidebar-footer .row.between > .row {
+	flex-direction: column;
+	gap: var(--s-2);
+}
+
+/* Hidden labels still name the icon buttons for screen readers (as .sr-only). */
+.app.collapsed .nav-label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
 }
 
 /* --------------------------------------------------------------- main */
@@ -335,7 +354,6 @@
 		--sidebar-width: 64px;
 	}
 	.app .brand-text,
-	.app .nav-label,
 	.app .nav-section-label,
 	.app .nav-count,
 	.app .nav-key,
@@ -346,6 +364,22 @@
 	.app .nav-item {
 		justify-content: center;
 		padding: 0;
+	}
+	.app .sidebar-footer .row.between,
+	.app .sidebar-footer .row.between > .row {
+		flex-direction: column;
+		gap: var(--s-2);
+	}
+	.app .nav-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		padding: 0;
+		margin: -1px;
+		overflow: hidden;
+		clip: rect(0, 0, 0, 0);
+		white-space: nowrap;
+		border: 0;
 	}
 	.grid-2,
 	.grid-3 {

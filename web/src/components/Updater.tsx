@@ -54,7 +54,7 @@ function dialogCopy(status: UpdaterStatus) {
 				stage: status.archiveOpened
 					? "The verified macOS ZIP was saved in Downloads and opened."
 					: "The verified macOS ZIP was saved in Downloads.",
-				detail: status.message || "Quit CRATOR, extract the ZIP, and replace CRATOR.app in Applications.",
+				detail: status.message || "Quit CRATOR, open the ZIP, and replace OMR CRATOR in Applications.",
 			};
 		case "installing":
 			return {
@@ -175,7 +175,7 @@ export function UpdaterControl({ onConnectionLost }: { onConnectionLost: () => v
 			const ok = window.confirm(
 				assisted
 					? `Download and verify CRATOR ${current.latestVersion} for Apple silicon? The ZIP will open after download. `
-						+ "Quit CRATOR, extract it, and replace CRATOR.app in Applications."
+						+ "Quit CRATOR, open it, and replace OMR CRATOR in Applications."
 					: `Install CRATOR ${current.latestVersion}? CRATOR will verify the release, restart, `
 						+ "and roll back automatically if its health check fails.",
 			);

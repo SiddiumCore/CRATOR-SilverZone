@@ -24,11 +24,11 @@ CRATOR also lets you make your own sheets: draw a template on a scan of an exist
 > Everything runs on your computer. Scans and results never leave it. The only exceptions are handwriting boxes you choose to read with AI (only those small box images are sent to the AI service; see [Set up AI (optional)](guide:settings-gemini)) and the update check, which asks GitHub whether a newer version exists.
 
 ## How CRATOR runs on your computer {#getting-started-how-it-runs}
-<!-- keywords: agent, local agent, browser, CRATOR.exe, CRATOR.app, start, launch, 127.0.0.1, 5757, offline -->
+<!-- keywords: agent, local agent, browser, CRATOR.exe, OMR CRATOR, CRATOR.app, start, launch, 127.0.0.1, 5757, offline -->
 
 CRATOR has two parts:
 
-- **The local agent.** `CRATOR.exe` on Windows (keep its `CRATOR_Files` folder next to it) or `CRATOR.app` on a Mac. It does the reading, grading and file work.
+- **The local agent.** `CRATOR.exe` on Windows (keep its `CRATOR_Files` folder next to it) or **OMR CRATOR** on a Mac (in Applications). It does the reading, grading and file work.
 - **The CRATOR window.** A page in your web browser that the agent opens for you. This is where you work.
 
 The agent only listens to your own computer (address `127.0.0.1`, port `5757`), so nobody else on the network can use it. You can close and reopen the browser tab at any time; the agent keeps running until you click **Exit CRATOR** in the sidebar.
@@ -157,7 +157,7 @@ While this message is shown, the page behind it does not react to clicks or keys
 
 ![The reconnecting message over the screen while the agent is not answering](shot:getting-started-reconnect)
 
-If it does not come back, start CRATOR again (`CRATOR.exe` or `CRATOR.app`); the page reconnects by itself.
+If it does not come back, start CRATOR again (`CRATOR.exe`, or **OMR CRATOR** on a Mac); the page reconnects by itself.
 
 ### Start CRATOR page {#getting-started-offline-page}
 <!-- keywords: start CRATOR on this computer, download, offline, agent not running, install, Windows download, macOS download -->
@@ -167,7 +167,7 @@ If you open the CRATOR page while the agent is not running at all (or after **Ex
 | Card | Text | Button |
 |---|---|---|
 | **Windows** | Extract the ZIP, then run CRATOR.exe. | **Download for Windows** |
-| **macOS** | Apple silicon only, macOS 26 or later. Extract, then open CRATOR.app. | **Download for macOS** |
+| **macOS** | Apple silicon (M1 or newer), macOS 14 or later. Open the ZIP, move OMR CRATOR to Applications and open it. The first time, allow it in System Settings → Privacy & Security → Open Anyway. | **Download for macOS** |
 
 The card for your system is highlighted. If CRATOR is already installed, you do not need to download it again: just start it and keep the page open.
 
@@ -184,7 +184,7 @@ CRATOR also checks once by itself when the window opens.
 
 **On Windows**, after you confirm ("Install CRATOR 1.2.3? CRATOR will verify the release, restart, and roll back automatically if its health check fails.") a window shows each stage: **Downloading update** with the percentage and size, **Verifying the downloaded update**, **Download verified. Preparing installation**, then **Installing update and restarting CRATOR**. Keep the window open. CRATOR closes, installs, restarts and the page reloads by itself (**Update complete**). If the new version does not start correctly, CRATOR puts the previous version back (**Update rolled back safely**). If the update cannot be installed you see **Update could not be installed** and CRATOR is not changed.
 
-**On a Mac**, CRATOR downloads and checks the new ZIP, saves it in your Downloads folder and opens it. Quit CRATOR, extract the ZIP, and replace CRATOR.app in Applications.
+**On a Mac**, CRATOR downloads and checks the new ZIP, saves it in your Downloads folder and opens it. Quit CRATOR, open the ZIP, and replace OMR CRATOR in Applications.
 
 Your templates, settings, scans, results and AI key file are kept by every update.
 

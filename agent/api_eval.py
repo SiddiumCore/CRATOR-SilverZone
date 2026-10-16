@@ -349,7 +349,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder)
-        formats = [str(item).lower() for item in body.get("formats") or ["xlsx"]]
+        # An empty list is a choice (no workbook, no CSV); only a request without "formats" means Excel.
+        formats = [str(item).lower() for item in (body["formats"] if isinstance(body.get("formats"), list) else ["xlsx"])]
         report = bool(body.get("report", True))
         student_reports = bool(body.get("studentReports", False))
         # One image per student with the marking drawn on the scan (checked_sheets.py).

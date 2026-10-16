@@ -324,6 +324,9 @@ export function Spinner({ size = 16 }: { size?: number }) {
 
 // ----------------------------------------------------------------- dialogs
 
+/** Open dialogs, newest last: only the newest one moves focus on Tab. */
+const openDialogs: HTMLElement[] = [];
+
 export function Dialog({ open, onClose, title, description, children, footer, size, dismissable = true }: { open: boolean; onClose: () => void; title: ReactNode; description?: ReactNode; children?: ReactNode; footer?: ReactNode; size?: "wide" | "xwide"; dismissable?: boolean }) {
 	const ref = useRef<HTMLDivElement>(null);
 	const titleId = useId();
@@ -341,6 +344,7 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 		if (!open) return;
 		const previous = returnFocus.current;
 		const node = ref.current;
+		if (node) openDialogs.push(node);
 		// A control marked data-autofocus wins; otherwise keep a child's own autoFocus, else the first field or button.
 		const marked = node?.querySelector<HTMLElement>("[data-autofocus]");
 		if (marked) marked.focus();
@@ -350,23 +354,21 @@ export function Dialog({ open, onClose, title, description, children, footer, si
 				event.stopPropagation();
 				onCloseRef.current();
 			}
-			if (event.key === "Tab" && node) {
+			// Tab moves through the dialog's own controls in every browser. Safari's default Tab order skips
+			// buttons, so waiting for focus to reach the first or last control let it leave the dialog.
+			if (event.key === "Tab" && node && !event.defaultPrevented && openDialogs[openDialogs.length - 1] === node) {
 				const items = Array.from(node.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).filter((item) => !item.hasAttribute("disabled") && item.tabIndex >= 0 && item.getClientRects().length > 0 && getComputedStyle(item).visibility !== "hidden");
 				if (!items.length) return;
-				const first = items[0];
-				const last = items[items.length - 1];
-				if (event.shiftKey && document.activeElement === first) {
-					event.preventDefault();
-					last.focus();
-				} else if (!event.shiftKey && document.activeElement === last) {
-					event.preventDefault();
-					first.focus();
-				}
+				event.preventDefault();
+				const at = items.indexOf(document.activeElement as HTMLElement);
+				const next = event.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : at < 0 || at === items.length - 1 ? 0 : at + 1;
+				items[next].focus();
 			}
 		};
 		document.addEventListener("keydown", onKey, true);
 		return () => {
 			document.removeEventListener("keydown", onKey, true);
+			if (node && openDialogs.includes(node)) openDialogs.splice(openDialogs.lastIndexOf(node), 1);
 			previous?.focus?.();
 		};
 	}, [open, dismissable]);

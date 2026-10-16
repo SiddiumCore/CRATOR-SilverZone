@@ -60,16 +60,11 @@ export function ImageLightbox<T extends LightboxItem>({
 				if (!box) return;
 				const focusable = Array.from(box.querySelectorAll<HTMLElement>("button:not(:disabled), [href], input, [tabindex]:not([tabindex='-1'])"));
 				if (!focusable.length) return;
-				const first = focusable[0];
-				const last = focusable[focusable.length - 1];
-				const active = document.activeElement;
-				if (event.shiftKey && (active === first || active === box)) {
-					event.preventDefault();
-					last.focus();
-				} else if (!event.shiftKey && (active === last || !box.contains(active))) {
-					event.preventDefault();
-					first.focus();
-				}
+				// Move focus here: Safari's default Tab order skips buttons and would leave the lightbox.
+				event.preventDefault();
+				const at = focusable.indexOf(document.activeElement as HTMLElement);
+				const next = event.shiftKey ? (at <= 0 ? focusable.length - 1 : at - 1) : at < 0 || at === focusable.length - 1 ? 0 : at + 1;
+				focusable[next].focus();
 				return;
 			}
 			if (event.altKey) return;

@@ -364,7 +364,7 @@ CRATOR runs as a small program on your computer (the *agent*) with the screens i
 - If CRATOR is busy with something large (a big export or report), wait: it reconnects by itself.
 - If you closed CRATOR, or the computer went to sleep, start CRATOR again. The page reconnects automatically and your unsaved work on the page is still there.
 
-If the agent was not running when the page was first opened, or after **Exit CRATOR**, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, CRATOR.app on a Mac) and keep the page open. See also [The connection to CRATOR](guide:getting-started-connection).
+If the agent was not running when the page was first opened, or after **Exit CRATOR**, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, OMR CRATOR on a Mac) and keep the page open. See also [The connection to CRATOR](guide:getting-started-connection).
 
 ### "This screen ran into a problem" {#troubleshooting-screen-error}
 <!-- keywords: screen ran into a problem, crash, reload, blank screen -->

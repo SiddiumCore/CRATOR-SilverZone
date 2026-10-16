@@ -204,7 +204,7 @@ export function SettingsPage() {
 							</Field>
 							{platform === "macos" ? (
 								<>
-									<Field label="Replace key" help="Stored in your login Keychain. CRATOR never shows a stored key.">
+									<Field label="Replace key" help={gemini?.source === "environment" ? "CRATOR uses the key in the GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, which always comes first: a key saved here is used only after that variable is removed and CRATOR is restarted." : "Stored in your login Keychain. CRATOR never shows a stored key."}>
 										<div className="row">
 											<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a new Google Gemini API key" aria-label="New Google Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
 											<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < 16}>

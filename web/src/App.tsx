@@ -371,7 +371,7 @@ function Offline() {
 					</div>
 					<div className={`download-card ${platform === "macos" ? "suggested" : ""}`}>
 						<h2>macOS</h2>
-						<p className="small muted">Apple silicon only, macOS 26 or later. Extract, then open CRATOR.app.</p>
+						<p className="small muted">Apple silicon (M1 or newer), macOS 14 or later. Open the ZIP, move OMR CRATOR to Applications, then open it.</p>
 						<a className="btn primary" href={MAC_ZIP_URL} download>
 							Download for macOS
 						</a>
