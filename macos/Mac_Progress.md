@@ -10,7 +10,8 @@ This file records what was actually run on a Mac and what it showed. Plans and p
 > **Status:** the final TEST build passes all 14 Mac gates below, five UI campaigns covered every
 > screen, and on the owner's 990 sheets it agrees with the 1.1 app in 99.9 % of 54,450 answer cells when
 > each form variant has its own template; the rest are explained cell by cell (section 6). **Published
-> 16 October 2026** in the public v2.0.0 release (owner signed with `rel-2026a`; section 9).
+> 16 October 2026** in the public v2.0.0 release and **replaced 17 October 2026** with the Tab fix (owner signed
+> with `rel-2026a` both times; section 9).
 
 ## 1. Environments
 
@@ -36,7 +37,8 @@ The resulting `cv2.abi3.so` links only macOS system frameworks.
 
 ## 3. Test suites (Keychain-isolated, `macos/run_tests.sh`)
 
-- Shared + Mac suites (`macos/run_tests.sh tests macos/tests`) on commit `b30ee06`, 16 October 2026:
+- Shared + Mac suites (`macos/run_tests.sh tests macos/tests`) on commit `a3ca2e2`, 17 October 2026: **10,698 passed**, 1
+  failed (a Mac test that still expected to apply the F15 correction itself; fixed in `3c498ec`, the Mac suite then 78 of 78). On `b30ee06`, 16 October:
   **10,695 passed, 0 failed**, 85 skipped (Windows-only or opt-in Worker tests; listed with reasons in
   `tests/mac_guard.py`), 2 xfailed (expected), 9 min 56 s (the same on 15 October). Mac suite alone: **78 passed,
   0 skipped** (including the real Java/Jackcess `.accdb` round trip and the release-tool checks).
@@ -53,9 +55,9 @@ Exception; Nuitka runtime exception; FreeType licence credit shipped). Compiled-
 
 ## 5. Release gates on the final TEST app (`release/gates/run_gates.sh --mode all`)
 
-Build `2.0.0-b30ee06-20261016T111738Z` (commit `b30ee06`, all 22 Mac corrections applied), 16 October 2026,
+Build `2.0.0-ec168ca-20261016T184308Z` (commit `ec168ca`, shared source with the 22 corrections and the Tab fix), 17 October 2026,
 `--owner-scans Crator_Test/Input`. **14 of 14 gates passed** (evidence in `<build>/gates/`). The same gates
-also passed on the previous build of the same source (`97cf8b1m-20261015T180346Z`, 15 October, since removed).
+also passed on the earlier builds `b30ee06` (16 October) and `97cf8b1m` (15 October), both removed.
 
 | Gate | Result |
 | --- | --- |
@@ -65,14 +67,14 @@ also passed on the previous build of the same source (`97cf8b1m-20261015T180346Z
 | startup | 5 warm starts: health in **0.64 s** (median), signed tamper check of all 1,551 files done in ≈ 0.9 s |
 | licensing | paid activation → licensed batch (2 rows, 67 columns, 50 answers, CSV/XLSX/ACCDB) → licence kept after restart; free demo with contact details → sealed batch → evaluation with DEMO marks in Excel, analysis PDF, report cards; checked sheets; runner without ticket exits 24 |
 | samples | built app == source on **20 sample sets / 1,023 sheets** (records, CSV, Excel), including the owner's 990 |
-| speed | 8 workers (the app's recommendation, 4 processes × 2 threads), median of 3: 300-sheet benchmark **10,476 sheets/min** built vs 7,513 source; 1,200 full-size olympiad sheets **4,017/min** vs 3,409 (earlier runs: 10,228 vs 7,452 and 3,685 vs 3,563; 10,554 vs 7,485 and 4,126 vs 3,718) |
+| speed | 8 workers (the app's recommendation, 4 processes × 2 threads), median of 3: 300-sheet benchmark **10,489 sheets/min** built vs 7,527 source; 1,200 full-size olympiad sheets **4,085/min** vs 3,749 (earlier runs: 10,476 vs 7,513 and 4,017 vs 3,409; 10,228 vs 7,452 and 3,685 vs 3,563; 10,554 vs 7,485 and 4,126 vs 3,718) |
 | tamper | one changed byte in a shipped template → `tampered`, licence read-only; exact restore → `ok` |
 | readonly | runs from a read-only disk image; integrity ok |
-| lifecycle | duplicate start 409; Stop mid-batch → 0 processes; **Quit (SIGTERM) during a 4,000-sheet batch → all 5 runner processes gone in 0.23 s**; a second launch leaves the first running |
+| lifecycle | duplicate start 409; Stop mid-batch → 0 processes; **Quit (SIGTERM) during a 4,000-sheet batch → all 5 runner processes gone in 0.22 s**; a second launch leaves the first running |
 | keychain | licence key stored only in the login Keychain (`/usr/bin/security`), never in clear in any file; read back after restart; test item removed |
 | updates | signed TEST feed → newer version offered → verified download into Downloads → app bundle byte-identical |
-| launcher | opened through LaunchServices (`open -g`, in the background): 1,200-sheet batch at **4,009 sheets/min** vs 4,017 for the runner started directly (99.8 %: no App Nap slowdown); Quit via Apple Event stops agent and launcher |
-| ui | WebKit and Chromium: Expand sidebar works at its centre, 7 named icon buttons, Tab/Shift+Tab stay in dialogs (also in a dialog opened on top) and in the screenshot viewer, AI key panel explains an environment key; Evaluate with no file ticked writes no workbook (a request without `formats` still writes Excel). The same gate on the previous build fails all of these as expected |
+| launcher | opened through LaunchServices (`open -g`, in the background): 1,200-sheet batch at **4,129 sheets/min** vs 4,085 for the runner started directly (no App Nap slowdown); Quit via Apple Event stops agent and launcher |
+| ui | WebKit and Chromium: Tab walks through the first-run dialog and Open-source licences never stand still, Enter opens a closed section and the next Tab enters it; Expand sidebar works at its centre, 7 named icon buttons, Tab/Shift+Tab stay in dialogs (also in a dialog opened on top) and in the screenshot viewer, AI key panel explains an environment key; Evaluate with no file ticked writes no workbook (a request without `formats` still writes Excel). The same gate on the previous build fails all of these as expected |
 
 ## 6. Accuracy on the owner's sheets
 
@@ -131,11 +133,16 @@ with causes and fixes in `FINDINGS.md`.
 
 | Build | What | State |
 | --- | --- | --- |
-| `2.0.0-b30ee06-20261016T112316Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; commit `b30ee06` with all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Signed by the owner and published 16 October 2026** in `SiddiumCore/CRATOR-releases` v2.0.0: `CRATOR-2.0.0-mac-arm64.zip` and `CRATOR-macOS-arm64.zip` (identical), **271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`**, plus `.sha256`; `release.json`(+`.sig`) replaced by the re-signed two-platform feed (589 bytes; Windows entry byte-for-byte the published one). Checked from the public URLs: both ZIP addresses give that SHA-256, `latest/download/release.json` verifies with the built-in key and lists `win-x64` + `mac-arm64`, Windows assets unchanged. Before signing: self-tests on the signed app ok, extracted copy codesign valid and integrity ok, signing dry run passed. Also shared in the private repository (`mac-build-2.0.0-b30ee06-20261016T112316Z`). |
-| `2.0.0-b30ee06-20261016T111738Z` | TEST build (TEST keys, loopback licence server and feed): **NEVER PUBLISH**. ZIP 271,036,285 bytes, SHA-256 `05c1b6c7…3aa1c82` | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
+| `2.0.0-a3ca2e2-20261016T185615Z` | **Production**, paid, release date 2026-10-13, minimum macOS 14.0, ad-hoc Apple signature; commit `a3ca2e2`, built purely from the shared source (all 22 former Mac corrections adopted there in `9aeda0a`) plus the Tab fix (`71f0b5d`) | **Published, owner-signed, 17 October 2026** in `SiddiumCore/CRATOR-releases` v2.0.0: `CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`, **271,040,027 bytes, SHA-256 `9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe`**, `.sha256`, and the re-signed two-platform `release.json`(+`.sig`; Windows entry byte for byte). Checked from the public URLs (both ZIP addresses, `latest/download/release.json` verified with the built-in key). Signed app self-tests 14/14 and 10/10, extracted copy codesign valid and integrity ok, signing dry run passed. Shared privately as `mac-build-2.0.0-a3ca2e2-20261016T185615Z`. |
+| `2.0.0-ec168ca-20261016T184308Z` | TEST build of the same app source (TEST keys, loopback services): **NEVER PUBLISH** | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
 
-Both are compiled from commit `b30ee06` (shared 2.0.0 source + this folder) with the 22 corrections;
-only the keys, endpoints and build metadata differ (TEST vs production, as on Windows).
-After signing, `macos/dist/OMR CRATOR.app`, `CRATOR-2.0.0-mac-arm64.zip` (+ `.sha256`) and
-`CRATOR-macOS-arm64.zip` are the release; `feed/` and `UPLOAD-STEPS.txt` in the build folder say what to
-upload (`PACKAGING.md` section 5), and `WEBSITE.md` has the website edits.
+**Replaced the same day:** the first published Mac file (build `b30ee06-20261016T112316Z`, SHA-256 `361fa12f…507cd00e`,
+16 October) had a Tab regression from the Mac F20 correction: in "Start using CRATOR" and Open-source licences, Tab
+stopped at a closed section (Chromium and WebKit; mouse unaffected). Found by the Windows session, reproduced on the Mac
+(34 of 40 presses stuck), fixed in the shared source, and the Mac files of v2.0.0 were replaced on 17 October before
+the website linked them (downloads until then: the owner's and the checks'). The `ui` gate now walks Tab through both
+dialogs and fails on the old build.
+
+After signing, `macos/dist/OMR CRATOR.app`, `CRATOR-2.0.0-mac-arm64.zip` (+ `.sha256`) and `CRATOR-macOS-arm64.zip`
+are the release; `feed/` and `UPLOAD-STEPS.txt` in the build folder say what was uploaded (`PACKAGING.md` section 5),
+and `WEBSITE.md` has the website edits.

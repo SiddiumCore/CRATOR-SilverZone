@@ -854,7 +854,7 @@ replacement and clean-machine verification remain pending.
 
 ## CHG-20261016-01 — The 22 Mac text corrections are in the shared source
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (17 October 2026)**
 - Source commits: `9aeda0a` (source), `ff3fbb8` (UI build) on `launch`, 16 October 2026.
 - Windows/shared change: every `new` text of `macos/release/mac_text_patches.json` applied exactly (FINDINGS F13,
   F15, F18–F22): Mac licence requests send the macOS version and build; OMR CRATOR / macOS 14 wording; collapsed
@@ -871,11 +871,14 @@ replacement and clean-machine verification remain pending.
   release build's `ui` gate.
 - Expected results: the same as the published Mac 2.0.0, whose staged copy already had these texts.
 - Risks and rollback: none beyond the Mac app's own; Windows: full suite 10,708 tests, 0 failures.
-- Completion evidence:
+- Completion evidence: Mac build `ec168ca` (17 October): all 22 entries reported "already in the shared source"; 14 of
+  14 gates incl. `ui` (WebKit + Chromium), samples identical on 1,023 sheets; full suite 10,698 passed (one Mac test
+  updated in `3c498ec`). Production `a3ca2e2` published in v2.0.0. The JSON was emptied on 17 October because
+  `179a4d8` reworked the F20 text (two entries no longer fitted).
 
 ## CHG-20261016-02 — Tab no longer stops at a closed section of a dialog
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (17 October 2026)**
 - Source commits: `71f0b5d` (source), `e4fc176` (UI build) on `launch`, 16 October 2026.
 - Windows/shared change: with the F20 focus handling, Chromium browsers stopped Tab in a dialog at a closed
   `<details>` (its fields report a layout box but cannot take focus): in "Start using CRATOR" after E-mail, in
@@ -891,7 +894,10 @@ replacement and clean-machine verification remain pending.
   CRATOR" and Settings → Open-source licences; open the GST section and a component from the keyboard.
 - Expected results: as on Windows (headless Chromium, light and dark: 26 of 26 checks; the build before: 14 of 26).
 - Risks and rollback: CSS and two attributes only; revert the two commits.
-- Completion evidence:
+- Completion evidence: reproduced on the published Mac build in WebKit **and** Chromium (Tab stuck 34 of 40 at E-mail;
+  Open-source licences on every press). Fixed build `ec168ca`: Tab never stands still in either dialog, Enter opens the
+  GST section and a licence component and the next Tab enters them (new checks in the `ui` gate, which fail on the old
+  build). Mac files of v2.0.0 replaced with `a3ca2e2` on 17 October.
 
 
 ## Empty item template

@@ -5,6 +5,10 @@ then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `
 (`b30ee06`); the evidence is in `macos/Mac_Progress.md`. Both computers now work in one folder,
 `OMR_launch`, synced through the private repository `https://github.com/SiddiumCore/OMR`.
 
+> **Status 17 October 2026:** task 1 done (`9aeda0a`, plus the Tab follow-up `71f0b5d`/`179a4d8`), tasks 3 and 4
+> done, task 2: F27 and F33 done, **F23 and F24 in progress**. Task 6 (website) waits for the owner; `WEBSITE.md`
+> carries the SHA-256 of the Mac file published on 17 October (`9db8f9a1…`), which replaced the 16 October file.
+
 ## Ground rules
 
 - Pull before you start, push when you finish. Never create a new folder (worktree, copy, clone) for a

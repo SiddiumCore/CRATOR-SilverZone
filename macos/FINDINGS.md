@@ -5,6 +5,11 @@ outside `macos/`, so they were **not changed** here (the Mac folder is the only 
 between the machines). Each has the evidence and a recommendation; nothing here blocks the Mac
 release unless it says so. Where the Mac needed a workaround, it is inside `macos/` and named.
 
+> **Status 17 October 2026.** Windows adopted F13, F15 and F18–F22 (`9aeda0a`) and fixed F2–F8, F10–F12, F14, F16,
+> F17 and F25–F36 (commits of 16–17 October; `git log` names each F number). F1 stays as it is (decided), F9 is
+> Mac-only (done here). **F23 and F24 are in progress.** The Mac side verifies F2/F3 (Mac licensing) on the next
+> Mac build. The 22 Mac build-time corrections were removed from `release/mac_text_patches.json`.
+
 **In order of importance:**
 
 | # | What | Where | Mac build |

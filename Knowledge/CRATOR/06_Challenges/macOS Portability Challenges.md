@@ -62,6 +62,11 @@ rule that keeps it fixed. Evidence: [[macos/Mac_Progress|Mac Progress]]; shared-
 - Safari tabs only between text fields by default. Focus traps that act at the first/last focusable element
   (often a button) never trigger, so Tab reached background fields. The Mac build moves focus itself within
   the newest dialog and the lightbox; the `ui` gate checks it in WebKit and Chromium.
+- **Follow-up (17 October):** that correction moved focus to fields of a *closed* `<details>`, which report a layout
+  box but cannot take focus, so Tab stood still (first-run dialog after E-mail; Open-source licences), in Chromium and
+  WebKit. It shipped in the first published Mac file. Fixed in the shared source (`71f0b5d`, then `179a4d8`: Tab tries
+  the next control when one refuses focus); the Mac files were replaced. **Do not regress:** the `ui` gate walks Tab
+  through every dialog with closed sections and opens them with Enter.
 
 ## Shared-code text replacement broke a TEST build (F12)
 

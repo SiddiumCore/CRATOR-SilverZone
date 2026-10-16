@@ -130,7 +130,8 @@ def test_corrected_licence_client_meets_the_server_limits_on_a_mac(tmp_path):
     staged.parent.mkdir(parents=True)
     staged.write_text((ROOT / "src/licensing/client.py").read_text(encoding="utf-8"), encoding="utf-8")
     applied = builder.apply_text_patches(tmp_path, ("src/",))
-    assert {"file": "src/licensing/client.py", "result": "corrected"} in applied
+    # The build corrected it until 16 October 2026; since then the shared source has it (9aeda0a). Either way:
+    assert all(item["result"] in ("corrected", "already in the shared source") for item in applied), applied
     source = staged.read_text(encoding="utf-8")
     function = next(node for node in ast.parse(source).body if isinstance(node, ast.FunctionDef) and node.name == "os_info")
     namespace = {}

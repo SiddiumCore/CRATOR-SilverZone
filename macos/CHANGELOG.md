@@ -3,7 +3,11 @@
 Newest first. App versions follow the shared `agent/version.py`; tooling changes are listed with
 the release they first shipped in.
 
-## 2.0.0 for macOS (published 16 October 2026)
+## 2.0.0 for macOS (published 16 October 2026, Mac files replaced 17 October 2026)
+
+- 17 October: the Mac files of v2.0.0 were replaced, before the website linked them, by a build with the shared Tab
+  fix: in the first-run dialog Tab stopped at the E-mail field (a regression of the Mac F20 correction). The Mac
+  build now uses the shared source without corrections (Windows adopted all 22).
 
 The first Mac build of CRATOR 2.0 (the version sold on the website), named **OMR CRATOR**.
 
