@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-17
 tags: [crator, status/current]
 ---
 
@@ -22,7 +22,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - Open: the installer is not Authenticode-signed (SmartScreen may warn). In source since 16 October 2026, for the
   next Windows release: the new grievance e-mail in the app's legal pages and the 22 Mac corrections of
   `macos/WINDOWS_HANDOFF.md` task 1 (`9aeda0a`, `ff3fbb8`), plus Tab in dialogs with a closed section
-  (`71f0b5d`, `e4fc176`).
+  (`71f0b5d`, `e4fc176`); since 17 October the owner-approved Mac findings (F23, F24, F27, F33, F36 and the
+  smaller ones; see "macOS 2.0.0" below).
 - The 2.0 packages carry no Gemini key (ADR-026; the owner's rule since 17 October 2026): customers add their own
   key; an installed copy reads `%APPDATA%\CRATOR\settings\gemini_config.json`, which starts blank.
 
@@ -43,8 +44,11 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
   Finder actions and folder-access prompts still need one manual check on the Mac.
 - Shared-code findings (`macos/FINDINGS.md`, `macos/WINDOWS_HANDOFF.md`): F13, F15 (Mac licence requests) and
-  F18–F22 are in the shared source since 16 October 2026 (`9aeda0a`); F23/F24 (two reading-accuracy cases),
-  F27 (Question Analysis with an empty set), F33 (bulk Undo) and the smaller items await the owner's decision.
+  F18–F22 are in the shared source since 16 October 2026 (`9aeda0a`). Owner-approved and in source on 17 October
+  2026: F23 (centre look, ADR-034), F24 (wrong marker frames refused or flagged **Alignment unsure**, ADR-035), F27,
+  F33, F36 and F2–F6, F8, F10–F12, F14, F16, F17, F25, F26, F28–F32, F34, F35 (UI build `f4e8c82`; Mac checks in
+  [[mac_updates]] CHG-20261017-01 to -06). Reading speed old against new within ±1.4% at 18 workers on the owner's
+  batches and 0.0% on 5,000 sheets ([[Current_Progress]]). Full suite 11,290 tests, 0 failures.
 
 ## Generic platform (source: 3 October 2026, owner review rounds 2 and 3 on 4 October 2026)
 
@@ -102,7 +106,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   record in [[Current_Progress]]). Never published: superseded by 2.0.0, and its ZIP was
   deleted in the owner's cleanup on 15 October 2026.
 - Mac parity: every [[mac_updates]] item through CHG-20261013-06 was verified on the 2.0.0 Mac app on
-  15 October 2026 (item by item in `macos/PARITY.md`); see "macOS 2.0.0" above.
+  15 October 2026 (item by item in `macos/PARITY.md`) and accepted by the owner on 17 October 2026 (cleared from
+  the queue); see "macOS 2.0.0" above.
 
 ## Current product baseline
 
@@ -134,8 +139,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - The Windows 2.0.0 installer is not Authenticode-signed, so SmartScreen may warn until a code-signing
   certificate exists. Disclosed, not passed.
 - The 17 September Mac queue was accepted and reset. Every [[mac_updates]] item through CHG-20261013-06 was
-  verified on the Mac 2.0.0 app on 15 October 2026 and awaits the owner's acceptance. Detailed Mac verification
-  remains in [[macos/Mac_Progress|Mac Progress]].
+  verified on the Mac 2.0.0 app on 15 October 2026 and accepted by the owner on 17 October 2026; CHG-20261016-01/02
+  are verified on the rebuilt Mac app and await acceptance. Detailed Mac verification remains in
+  [[macos/Mac_Progress|Mac Progress]].
 
 ## Watch items
 

@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 16 October 2026  
+Last updated: 17 October 2026  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -24,8 +24,35 @@ Read this file first when continuing the project. It contains the current design
 - **For Windows:** `macos/WINDOWS_HANDOFF.md`. Task 1 done on 16 October 2026: the 22 Mac corrections are in the
   shared source exactly as written (`9aeda0a`, UI build `ff3fbb8`; F13, F15, F18–F22), plus a follow-up so Tab
   no longer stops at a closed section of a dialog in Edge/Chrome (`71f0b5d`, `e4fc176`); the Mac build reports all
-  22 "already in the shared source" ([[mac_updates]] CHG-20261016-01/02). Full suite 10,708 tests, 0 failures.
-  Still to decide with the owner: F23, F24, F27, F33 (they change results) and the smaller findings.
+  22 "already in the shared source" ([[mac_updates]] CHG-20261016-01/02).
+- **Mac findings, owner-approved on 17 October 2026, all in source** (UI build `f4e8c82`; for the next release of
+  both platforms; Mac checks [[mac_updates]] CHG-20261017-01 to -06):
+  - F23: a filled one- or two-bubble question is read from its centre and flagged (`d910ae6`,
+    [[Knowledge/CRATOR/05_Decisions/ADR-034 - Centre Look for One- and Two-bubble Questions|ADR-034]]).
+  - F24: a sheet lined up by wrong corner marks is refused, or flagged **Alignment unsure** (`ea7a549`,
+    [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035]]): on the owner's batches
+    23 wrong frames refused and 8 flagged, no correct sheet refused in any measurement.
+  - F27 Question Analysis with an empty set (`7bfffdd`), F33 bulk Undo (`2f1786e`), F36 every worker used
+    (`b50323e`), Tab in dialogs that can never stop (`179a4d8`), and F2–F6, F8, F10–F12, F14, F16, F17, F25, F26,
+    F28–F32, F34, F35 (commits of 16–17 October; `git log` names each). F1 stays as decided, F9 is Mac-only, F7 is
+    settled by the UI build. The 2.0 packages keep carrying no Gemini key (owner rule since 17 October).
+  - Full suite after F24: 11,290 tests, 0 failures (11 known skips).
+  - **Reading speed** (owner: a reading change may cost at most 2%), sheets per minute on the idle i7-14700K, median of
+    6 alternating rounds, before these changes (`b50323e~1`) → now (`ea7a549`):
+
+    | Batch | 18 workers (Balanced) | 27 workers (Maximum) |
+    | --- | --- | --- |
+    | EBSR002 (1,289) | 11,934 → 11,895 (−0.3%) | 12,338 → 12,433 (+0.8%) |
+    | EBSR125 (447) | 9,322 → 9,375 (+0.6%) | 9,593 → 9,489 (−1.1%) |
+    | RBSR018 (543) | 10,546 → 10,403 (−1.4%) | 10,518 → 10,204 (−3.0%) |
+    | EBJR002 (403) | 9,455 → 9,386 (−0.7%) | 9,214 → 9,470 (+2.8%) |
+    | 5,000 benchmark sheets | 7,198 → 7,198 (0.0%) | 7,285 → 7,285 (0.0%) |
+
+    At 18 workers the worker split is unchanged, so the difference is F23 + F24 alone. Measured step by step
+    (8 rounds each), F23 + F24 cost 0.0% / −0.2% on RBSR018 and −0.4% / +0.5% on EBJR002 (18 / 27 workers); the
+    27-worker swings of the short batches come from F36's uneven split alone (RBSR018 −2.8%, EBJR002 +2.9%), which
+    gains nothing on long batches on this 20-core PC (5,000 sheets: 7,285 both ways). CPU per sheet, one thread:
+    F23 at most +0.7%, F24 +0.10% to +0.25%.
 - **Windows checkout made standalone (16 October 2026):** `OMR_launch` was a git worktree of `OMR`; its `.git` is now
   a full copy of `OMR\.git` (the old pointer file kept as `.git/worktree-pointer.backup`), every branch tracks
   `origin`. The owner's local-only files from `OMR` and `OMR_site` were copied in; they are git-ignored, so GitHub
