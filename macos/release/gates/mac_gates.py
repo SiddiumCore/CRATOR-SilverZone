@@ -737,8 +737,30 @@ def gate_launcher(app: App, evidence: Path, work: Path):
 
 
 def gate_ui(app: App, evidence: Path, work: Path):
-    """The Mac build's UI corrections (FINDINGS F18-F22) in WebKit (Safari's engine) and Chromium."""
+    """The Mac build's UI corrections (FINDINGS F18-F22) in WebKit (Safari's engine) and Chromium, and Tab never
+    standing still in a dialog (a closed section once stopped it: CHG-20261016-02)."""
     from playwright.sync_api import sync_playwright
+
+    stop = ("(()=>{const a=document.activeElement;return {inDialog:!!(a&&a.closest('[role=dialog]')),"
+            "label:a?(a.id||a.getAttribute('aria-label')||(a.innerText||'').trim()||a.tagName).slice(0,40):''}})()")
+
+    def tab_walk(page, presses):
+        stops = []
+        for _ in range(presses):
+            page.keyboard.press("Tab")
+            stops.append(page.evaluate(stop))
+        labels = [item["label"] for item in stops]
+        return {"inDialog": all(item["inDialog"] for item in stops), "labels": labels,
+                "stuck": sum(1 for a, b in zip(labels, labels[1:]) if a == b), "distinct": len(set(labels))}
+
+    def guarded_page(browser):
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.set_default_timeout(15000)
+        # Never let the page reach a native chooser or Finder.
+        page.route("**/api/pick/**", lambda route: route.fulfill(status=200, json={"path": ""}))
+        page.route("**/api/**/open*", lambda route: route.abort())
+        page.route("**/session/*/pick_*", lambda route: route.abort())
+        return page
 
     folder = evidence / "ui"
     folder.mkdir(parents=True, exist_ok=True)
@@ -746,6 +768,19 @@ def gate_ui(app: App, evidence: Path, work: Path):
     active = ("(()=>{const a=document.activeElement;const d=a&&a.closest('[role=dialog]');"
               "return {inDialog:!!d,dialog:d?(d.querySelector('h2')||{}).textContent||'':null,tag:a?a.tagName:null}})()")
     with running(app, work / "ui-user", folder) as (base, health, timing, _):
+        port = base.rsplit(":", 1)[1]
+        with sync_playwright() as playwright:
+            # The first-run dialog (unlicensed): Tab must move every time and reach the closed GST section.
+            for engine in ("webkit", "chromium"):
+                browser = getattr(playwright, engine).launch()
+                page = guarded_page(browser)
+                page.goto(f"{base}/?agent={port}")
+                page.wait_for_timeout(2000)
+                walk = tab_walk(page, 30)
+                json_file(folder / f"{engine}-first-run-tab.json", walk)
+                report.setdefault(engine, {})["firstRunTabNeverStuck"] = (
+                    walk["inDialog"] and walk["stuck"] == 0 and any("GST" in label for label in walk["labels"]))
+                browser.close()
         activate(base, new_key("paid"))
         output = work / "ui" / "run"
         batch(base, ROOT / "inputs", output, workers=2, formats="csv")
@@ -764,16 +799,10 @@ def gate_ui(app: App, evidence: Path, work: Path):
             report[f"evaluate-{name}"] = {"xlsx": written, "pdf": Path(paths["pdf"]).name if paths.get("pdf") else None,
                                          "passed": bool(paths.get("xlsx")) == want_xlsx == bool(written)
                                          and bool(paths.get("pdf"))}
-        port = base.rsplit(":", 1)[1]
         with sync_playwright() as playwright:
             for engine in ("webkit", "chromium"):
                 browser = getattr(playwright, engine).launch()
-                page = browser.new_page(viewport={"width": 1440, "height": 900})
-                page.set_default_timeout(15000)
-                # Never let the page reach a native chooser or Finder.
-                page.route("**/api/pick/**", lambda route: route.fulfill(status=200, json={"path": ""}))
-                page.route("**/api/**/open*", lambda route: route.abort())
-                page.route("**/session/*/pick_*", lambda route: route.abort())
+                page = guarded_page(browser)
                 result = {}
                 page.goto(f"{base}/?agent={port}#/settings")
                 page.wait_for_timeout(1500)
@@ -829,8 +858,17 @@ def gate_ui(app: App, evidence: Path, work: Path):
                     inside.append(page.evaluate("!!document.activeElement.closest('.lightbox-backdrop')"))
                 result["lightboxTabStaysInside"] = all(inside)
                 page.keyboard.press("Escape")
+                # Open-source licences: a dialog made of closed sections; Tab must move through them.
+                page.goto(f"{base}/?agent={port}#/settings")
+                page.wait_for_timeout(1500)
+                page.get_by_role("button", name="Open-source licences").first.click()
+                page.wait_for_timeout(1000)
+                walk = tab_walk(page, 12)
+                json_file(folder / f"{engine}-open-source-tab.json", walk)
+                result["openSourceTabNeverStuck"] = walk["inDialog"] and walk["stuck"] == 0 and walk["distinct"] >= 3
+                page.keyboard.press("Escape")
                 browser.close()
-                report[engine] = result
+                report.setdefault(engine, {}).update(result)
     json_file(folder / "ui.json", report)
     failed = [f"{name}: {key}={value}" for name, values in report.items() for key, value in values.items()
               if key not in ("xlsx", "pdf") and value is not True and not (key == "namedNavButtons" and value == 7)]
