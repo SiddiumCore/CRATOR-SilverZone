@@ -302,6 +302,37 @@ def test_undo_puts_back_only_what_the_action_changed(client, tmp_path, edits_wri
     assert restored["values"]["Q2"] == "C" and restored["verified"] is True
 
 
+def test_undo_keeps_a_newer_correction_of_the_same_cell(client, tmp_path):
+    """FINDINGS F33: set Q1 = D on two sheets, correct one of them to B, then Undo: the B stays."""
+    out = _seed_run(tmp_path)
+    run = _open(client, out)
+    client.post("/api/runs/sheet/edit", json={"dir": run, "i": 2, "values": {"Q1": "C"}}, headers=ORIGIN)
+    token = _bulk(client, run, "set", items=[0, 1, 2], values={"Q1": "D"}).json()["undo"]
+    client.post("/api/runs/sheet/edit", json={"dir": run, "i": 0, "values": {"Q1": "B"}}, headers=ORIGIN)
+    # The same letter typed again later is a newer correction too.
+    client.post("/api/runs/sheet/edit", json={"dir": run, "i": 1, "values": {"Q1": "C"}}, headers=ORIGIN)
+    client.post("/api/runs/sheet/edit", json={"dir": run, "i": 1, "values": {"Q1": "D"}}, headers=ORIGIN)
+
+    undone = _bulk(client, run, "undo", undo=token)
+    assert undone.status_code == 200 and undone.json()["changed"] == 1
+    sheets = _sheets(client, run)
+    assert sheets[0]["values"]["Q1"] == "B" and sheets[1]["values"]["Q1"] == "D"
+    assert sheets[2]["values"]["Q1"] == "C"  # untouched since the bulk action: its earlier correction is back
+    assert [(row["sheet"], row["from"], row["to"]) for row in _audit(out) if row.get("via") == "undo"] == [
+        ("S002.jpg", "D", "C"),
+    ]
+
+
+def test_an_undo_record_without_what_was_written_puts_every_column_back(tmp_path):
+    out = _seed_run(tmp_path)
+    keys = [sheet["rel"] for sheet in runstore.load_run(out)[1][:2]]
+    result = runstore.bulk_edit(out, keys, "set", {"Q1": "D"})
+    assert set(result["after"]) == set(keys) and all(entry["values"]["Q1"]["v"] == "D" for entry in result["after"].values())
+    runstore.save_edit(out, keys[0], values={"Q1": "B"})
+    runstore.undo_bulk_edit(out, {"action": "set", "before": result["before"], "columns": ["Q1"]})
+    assert [sheet["values"]["Q1"] for sheet in runstore.load_run(out)[1][:2]] == ["A", "A"]
+
+
 # ----------------------------------------------------------- validation
 
 

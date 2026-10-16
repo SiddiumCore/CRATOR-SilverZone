@@ -869,10 +869,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     undo_lock = threading.Lock()
     UNDO_KEEP = 20
 
-    def remember_undo(folder: Path, action: str, before: Dict[str, Any], columns: List[str]) -> str:
+    def remember_undo(folder: Path, action: str, result: Dict[str, Any], columns: List[str]) -> str:
+        """Keep what a bulk action replaced and what it wrote (Undo leaves newer corrections alone)."""
         token = secrets.token_urlsafe(12)
         with undo_lock:
-            undo_log[token] = {"dir": str(folder), "action": action, "before": before, "columns": columns}
+            undo_log[token] = {"dir": str(folder), "action": action, "before": result["before"],
+                               "after": result["after"], "columns": columns}
             while len(undo_log) > UNDO_KEEP:
                 undo_log.popitem(last=False)
         return token
@@ -947,7 +949,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         cache.prime(folder, result["summary"], sheets, before, result["editsStat"])
         runstore.write_current_counts(folder, sheets)
         metrics.count("use.reviewCorrections", int(result["changed"]))
-        token = remember_undo(folder, action, result["before"], list(values)) if action != "undo" and result["changed"] else None
+        token = remember_undo(folder, action, result, list(values)) if action != "undo" and result["changed"] else None
         return {
             "ok": True,
             "action": action,

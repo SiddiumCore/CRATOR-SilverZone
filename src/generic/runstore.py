@@ -603,8 +603,9 @@ def bulk_edit(
     reviewer correction and verified flag). Each change gets its own audit line
     (``"via": "bulk"`` or ``"revert"``). Nothing is written when validation
     fails. Returns ``{"summary", "sheets", "matched", "changed", "keys",
-    "before", "editsStat"}``; ``before`` is the previous entry (or None) of each
-    changed sheet, which ``undo_bulk_edit`` uses.
+    "before", "after", "editsStat"}``; ``before`` is the previous entry (or None)
+    and ``after`` the entry this action wrote of each changed sheet, which
+    ``undo_bulk_edit`` uses.
     """
     output_dir = Path(output_dir)
     folder = run_dir(output_dir)
@@ -628,6 +629,7 @@ def bulk_edit(
         edits = read_edits(output_dir)
         audit_rows: List[Dict[str, Any]] = []
         before: Dict[str, Optional[Dict[str, Any]]] = {}
+        after: Dict[str, Dict[str, Any]] = {}
         for key, row in targets.items():
             previous = edits.get(key)
             base_values = base.values(row)
@@ -642,6 +644,7 @@ def bulk_edit(
                 changed = _store_entry(edits, key, entry)
             if changed:
                 before[key] = previous  # replaced in ``edits``, never mutated
+                after[key] = copy.deepcopy(edits.get(key) or {})
                 audit_rows.extend(sheet_audit)
         stat = _commit_edits(folder, edits, audit_rows) if before else _edits_stat(folder)
         summary, sheets = load_run(output_dir)
@@ -652,15 +655,23 @@ def bulk_edit(
         "changed": len(before),
         "keys": list(before),
         "before": before,
+        "after": after,
         "editsStat": stat,
     }
 
 
-def _undo_target(action: str, current: Dict[str, Any], previous: Dict[str, Any], columns: Sequence[str]) -> Dict[str, Any]:
+def _undo_target(
+    action: str,
+    current: Dict[str, Any],
+    previous: Dict[str, Any],
+    columns: Sequence[str],
+    written: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     """What a sheet's entry becomes when a bulk action is undone.
 
     Only what that action touched is put back, so corrections made on the same
-    sheets afterwards survive the undo.
+    sheets afterwards survive the undo: a value the action set (``written``, the
+    entry it stored) comes back only while the cell still holds that write.
     """
     if action in ("verify", "unverify"):
         target = copy.deepcopy(current)
@@ -673,7 +684,10 @@ def _undo_target(action: str, current: Dict[str, Any], previous: Dict[str, Any],
         target = copy.deepcopy(current)
         target_values = target.setdefault("values", {})
         previous_values = previous.get("values") or {}
+        written_values = (written or {}).get("values") or {}
         for column in columns:
+            if written is not None and target_values.get(column) != written_values.get(column):
+                continue  # changed again since the bulk action: keep the newer correction
             if column in previous_values:
                 target_values[column] = copy.deepcopy(previous_values[column])
             else:
@@ -692,9 +706,10 @@ def _undo_target(action: str, current: Dict[str, Any], previous: Dict[str, Any],
 def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "reviewer") -> Dict[str, Any]:
     """Put back what one ``bulk_edit`` changed, with ONE write and an audit line per change.
 
-    ``record`` is ``{"action", "before", "columns"}`` from that ``bulk_edit``
-    call (``columns``: the columns a ``set`` changed). Returns the same shape
-    as ``bulk_edit`` (``before`` is empty: an undo cannot be undone).
+    ``record`` is ``{"action", "before", "after", "columns"}`` from that
+    ``bulk_edit`` call (``columns``: the columns a ``set`` changed; a record
+    without ``after`` puts every such column back). Returns the same shape as
+    ``bulk_edit`` (``before`` is empty: an undo cannot be undone).
     """
     output_dir = Path(output_dir)
     folder = run_dir(output_dir)
@@ -702,6 +717,7 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
     if action not in BULK_ACTIONS:
         raise ValueError("This change cannot be undone.")
     before: Dict[str, Optional[Dict[str, Any]]] = record.get("before") or {}
+    after: Optional[Dict[str, Dict[str, Any]]] = record.get("after")
     columns = [str(column) for column in record.get("columns") or []]
     base = _BaseView(output_dir)
     now = datetime.now(timezone.utc).isoformat()
@@ -713,7 +729,8 @@ def undo_bulk_edit(output_dir: Path, record: Dict[str, Any], user: str = "review
             row = base.find(key)
             if row is None:  # the sheet is no longer part of this run
                 continue
-            target = _undo_target(action, edits.get(key) or {}, previous or {}, columns)
+            written = (after.get(key) or {}) if after is not None else None
+            target = _undo_target(action, edits.get(key) or {}, previous or {}, columns, written)
             sheet_audit, changed = _restore_entry(edits, key, base.values(row), target, now, user, "undo")
             if changed:
                 changed_keys.append(key)
