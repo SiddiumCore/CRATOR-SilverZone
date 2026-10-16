@@ -39,5 +39,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-029 - Lifetime Licence Works Offline|ADR-029 — Lifetime licence: activate once, then no internet]] (amends ADR-025)
 - [[Knowledge/CRATOR/05_Decisions/ADR-030 - Second Mark Setting|ADR-030 — Second mark setting (Ignore it / Flag if strong / Always flag)]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-031 - Demo Contact Details|ADR-031 — The free demo asks for contact details; GST and billing optional]] (amends ADR-028)
+- [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032 — macOS 2.0: Nuitka payload, native launcher, owner-signed release]] (supersedes the 1.1 PyInstaller Mac build)
+- [[Knowledge/CRATOR/05_Decisions/ADR-033 - OpenCV Without FFmpeg on macOS|ADR-033 — The Mac app uses OpenCV built without FFmpeg]]
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

@@ -7,6 +7,21 @@ Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
 
+## Project folder, GitHub and the Mac app (16 October 2026)
+
+- **One folder:** the whole project is `OMR_launch` on both computers, a complete git repository synced with
+  the private `https://github.com/SiddiumCore/OMR` (default branch `launch`; old `main` and v1.x releases left
+  alone). Pull before work, push after. The old `OMR` (master, 1.2.0, an ancestor of `launch`) and `OMR_site`
+  (branch `site`, merged into `launch`) folders are retired; never create a new folder for work, use a branch
+  ([[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]]).
+- **Mac app OMR CRATOR 2.0.0** (Apple silicon, macOS 14+), built on the Mac from `launch` (`b30ee06`): all 14 Mac
+  gates, 10,695 tests, five UI campaigns and the owner's 990 sheets pass
+  ([[macos/Mac_Progress|Mac Progress]], [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]).
+  **Published 16 October 2026** in the public v2.0.0 (`CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`,
+  271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`), with the re-signed two-platform `release.json`.
+  The website's Mac button is still to add (`macos/WEBSITE.md`).
+- **For Windows:** `macos/WINDOWS_HANDOFF.md` (adopt the 22 Mac corrections, decide FINDINGS F23/F24/F27/F33).
+
 ## Current release state
 
 - **v1.2.0 Windows candidate (rebuilt 5 October 2026), built and verified locally,
@@ -439,9 +454,10 @@ executables:
 - `CRATOR.exe`: starts the local agent, serves the UI, opens the browser, manages jobs, and handles updates.
 - `CRATOR_Files/CRATORRunner.exe`: performs OMR, Gemini contact extraction, and supporting worker operations without requiring a Python installation.
 
-The Mac distributable is `CRATOR.app`. Packaged workers re-enter the same signed
-executable with `--crator-worker`; writable resources live in Application
-Support, credentials in Keychain, and Access output uses bundled Java/Jackcess.
+The Mac distributable (2.0.0) is `OMR CRATOR.app`: a native launcher plus the same Nuitka-compiled
+`CRATOR`/`CRATORRunner` payload ([[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]);
+user data lives in Application Support, the licence and AI keys in the login Keychain, and Access output uses
+bundled Java/Jackcess.
 
 The UI (generic platform source) has seven sidebar entries:
 
@@ -481,8 +497,8 @@ The UI (generic platform source) has seven sidebar entries:
   Custom (a stepper up to the maximum).
 - The header shows the installed version and the updater action.
 - When the agent is offline, the web page shows separate Windows and macOS
-  download buttons. The current Mac download is explicitly Apple silicon,
-  macOS 26+.
+  download buttons. The Mac download is Apple silicon, macOS 14 or later (the Mac build corrects the
+  shared "macOS 26" wording; `macos/release/mac_text_patches.json`).
 - Progress cards and top-level error notices are the normal live view. Logs are
   not streamed, replayed, or buffered in the browser while collapsed. **Show
   recent logs** requests one labeled tail of at most 20 OMR/Gemini/JPG lines;
@@ -604,7 +620,8 @@ its required symlinks, Gatekeeper, and installation permissions are not
 compatible with the Windows file-replacement helper. It selects the exact asset
 `CRATOR-macOS-arm64.zip`, verifies GitHub's declared size and SHA-256 during
 download, atomically saves a versioned copy to `~/Downloads`, and opens it. The
-user then quits CRATOR, extracts it, and replaces `CRATOR.app`. The known-good
+user then quits CRATOR, opens it, and replaces OMR CRATOR in Applications (2.0: verified with a signed TEST
+feed by the Mac updates gate). The known-good
 running app is never modified. The packaged Mac verified current-version checks,
 busy-work rejection, asset selection, failure state, and unchanged-app behavior;
 unit/integration tests cover verified download, open-result reporting, and
@@ -644,9 +661,10 @@ is not ready, do not publish that shared tag as latest.
 - `agent/smoke_release.ps1` — packaged agent/UI/updater/config smoke test.
 - `agent/smoke_omr_release.ps1` — packaged two-sheet CSV/Access OMR smoke test.
 - `Updater.md` — detailed reusable updater design inherited from ZODO; CRATOR-specific current truth is this file and CRATOR source.
-- `macos/` — Mac launcher/platform adapter, PyInstaller spec, Java Access
-  helper, build/verifier scripts, Mac tests, packaging docs, and verified Mac
-  progress evidence.
+- `macos/` — everything Mac-specific: launcher and platform adapter, Mac self-test, Java Access helper,
+  the 2.0 release build and owner signing (`release/`), release gates, Mac tests, and the docs
+  (`README.md`, `PACKAGING.md`, `Mac_Progress.md`, `FINDINGS.md`, `WINDOWS_HANDOFF.md`). The 1.1
+  PyInstaller files are in `macos/legacy_pyinstaller/`.
 - `mac_updates.md` — temporary detailed queue for changes not yet replicated
   and verified on a real Mac. It now holds the generic-platform items
   CHG-20261003-01…08 (packages/spec, hybrid runner in a frozen app, user data

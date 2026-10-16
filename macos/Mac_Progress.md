@@ -1,375 +1,141 @@
-# CRATOR macOS port progress
+# OMR CRATOR for macOS: verified evidence
 
-Last Mac verification: **17 September 2026**  
-Shared application version: **`1.1.1` (unchanged)**  
-Verified build host/target: Apple silicon (`arm64`), macOS 26.0+
+Last Mac verification: **16 October 2026** · Version **2.0.0** (source: `launch` commit `b30ee06`, which
+includes this `macos/` folder) · Build host: Apple M1 Pro (8 performance + 2 efficiency cores, 16 GB), macOS 27.0.1 (26A434),
+Xcode Command Line Tools clang 21 · Target: Apple silicon (arm64), **macOS 14.0 or newer**.
 
-> This record describes the locally rebuilt candidate in `macos/dist`. It is
-> not a published release. No GitHub Release was created or modified, and the
-> public stable Mac download still serves the previously verified build.
-> This local Mac verification was handed back for owner review on 17 September
-> 2026. It has not yet been explicitly accepted, and `mac_updates.md` must retain
-> that pending state. Review does not authorize an `APP_VERSION` change or a
-> release upload/publication.
+This file records what was actually run on a Mac and what it showed. Plans and procedures are in
+`PACKAGING.md`; open issues for the shared code are in `FINDINGS.md`.
 
-## Gate result
+> **Status:** the final TEST build passes all 14 Mac gates below, five UI campaigns covered every
+> screen, and on the owner's 990 sheets it agrees with the 1.1 app in 99.9 % of 54,450 answer cells when
+> each form variant has its own template; the rest are explained cell by cell (section 6). **Published
+> 16 October 2026** in the public v2.0.0 release (owner signed with `rel-2026a`; section 9).
 
-The canonical shared source, React UI, Mac launcher, bundled Java/Jackcess
-exporter, and local ad-hoc candidate passed the current-product source gate and
-the local packaged feature gate. The candidate is suitable for continued local
-testing, but it is **not yet an externally distributable dual-platform release**:
+## 1. Environments
 
-- the app is ad-hoc signed, rejected by Gatekeeper assessment, not notarized,
-  and has no stapled ticket;
-- replacing the old ad-hoc build with the newly ad-hoc-signed build caused
-  access to the existing Keychain item to wait for macOS authorization;
-- the available Gemini key is invalid, so a successful live Gemini response
-  could not be reverified in this build; and
-- production `latest` is still version 1.1.1, so a real newer-version assisted
-  updater download could not be run without publishing or temporarily using a
-  separate test channel.
+| Env | Contents | Check |
+| --- | --- | --- |
+| `crator_mac` (release builds) | conda-forge Python 3.10.22 + `release/requirements-mac-build.txt` (runtime versions = Windows release) + Nuitka 4.2.2 + OpenCV 4.12.0.88 built without FFmpeg | `pip check` clean; no test package |
+| `crator_mac_test` (tests, gates) | the same + `release/requirements-mac-test.txt` (pytest, scikit-image, SciPy 1.14.1, jsonschema, Playwright 1.64) | `pip check` clean |
 
-Do not upload or publish this candidate without the owner's instruction. A
-public candidate should be Developer-ID signed with a stable identity, hardened,
-notarized, stapled, and retested on a clean Mac before release.
+## 2. OpenCV without the GPL FFmpeg
 
-## Preserved known-good build
+The PyPI macOS wheel of opencv-python 4.12.0.88 links Homebrew FFmpeg configured `--enable-gpl
+--enable-version3` with x264/x265 (libavutil: "GPL version 3 or later"). `release/build_opencv.sh`
+builds the official source package (SHA-256 `8b738389…d2994d`) with only `WITH_FFMPEG=OFF` and
+`WITH_AVIF=OFF`; everything else equals the official wheel's build information (bundled libjpeg-turbo
+3.1.0, libpng 1.6.43, libtiff 4.6.0, WebP, OpenJPEG, zlib, OpenEXR; NEON; Accelerate; Carotene; GCD).
+The resulting `cv2.abi3.so` links only macOS system frameworks.
 
-Before building, the complete previous `macos/dist` was moved out of the
-working tree and retained at:
+- `release/check_opencv_equivalence.py`: **2,059 images** (all repository inputs and samples and the
+  owner's test folder) decode bit-identically in 7 read modes; JPEG/PNG/WebP encoders byte-identical
+  on 83 images.
+- Full reading results (records, CSV, Excel) with each OpenCV: **identical on 20 sample sets, 1,023
+  sheets**, including the owner's 990 EBSR/RBSR sheets.
 
-`/Users/siddharth/Documents/OMR_CRATOR_26_08_2026/CRATOR_macOS_known_good_20260916`
+## 3. Test suites (Keychain-isolated, `macos/run_tests.sh`)
 
-Preserved evidence:
+- Shared + Mac suites (`macos/run_tests.sh tests macos/tests`) on commit `b30ee06`, 16 October 2026:
+  **10,695 passed, 0 failed**, 85 skipped (Windows-only or opt-in Worker tests; listed with reasons in
+  `tests/mac_guard.py`), 2 xfailed (expected), 9 min 56 s (the same on 15 October). Mac suite alone: **78 passed,
+  0 skipped** (including the real Java/Jackcess `.accdb` round trip and the release-tool checks).
+- The login Keychain's CRATOR items are counted before and after every run: unchanged.
 
-- `CRATOR.app`: 309,731,822 regular-file bytes; payload-tree SHA-256
-  `d1e862189a13ef54382d269e4e4a49411caa355027cf636222dc633c73071ee1`.
-- `CRATOR-macOS-1.1.1-arm64.zip`: 154,014,629 bytes; SHA-256
-  `0bc0dc8d1163d92b6d4a160b45faebf90cce36d0c460b37e03c9d2e02e2eefc4`.
-- `CRATOR-macOS-arm64.zip`: 154,014,629 bytes; the same SHA-256 as the
-  versioned archive.
-- The preserved app passed strict deep code-signature verification before the
-  new build began.
+## 4. Build
 
-The retained Windows `dist/CRATOR.zip` was not rebuilt or changed during this
-Mac gate: 212,315,602 bytes, SHA-256
-`246ec7dab13cfe5e8ed970fbf74321bf5522d67e2bb0df12757968f654650fa2`.
+`release/build.sh --mode test --entitlement paid` (TEST keys, never publishable): build steps and
+timings (ccache warm) — compile 264 s, whole build about 5.5 minutes. Notices gate: every payload
+file accounted for (**1,424 third-party files mapped to 63 components, 0 unmapped**, the rest CRATOR's
+own), licences reviewed (all permissive; Java runtime GPL-2.0 with Classpath
+Exception; Nuitka runtime exception; FreeType licence credit shipped). Compiled-code gate: every
+`agent`/`src`/`main`/`macos` module is a compiled module; no `.py`/`.pyc` of CRATOR ships.
 
-## Architecture and platform behavior
+## 5. Release gates on the final TEST app (`release/gates/run_gates.sh --mode all`)
 
-The Mac app keeps the shared product architecture: a FastAPI agent bound to
-`127.0.0.1:5757`, the compiled React UI, and independent child processes for
-OMR and Gemini work. Frozen workers re-enter the same executable with
-`--crator-worker`; `multiprocessing.freeze_support()` runs before dispatch.
-macOS worker processes use independent process groups so Stop, Quit, SIGTERM,
-and shutdown can terminate descendants as a unit.
+Build `2.0.0-b30ee06-20261016T111738Z` (commit `b30ee06`, all 22 Mac corrections applied), 16 October 2026,
+`--owner-scans Crator_Test/Input`. **14 of 14 gates passed** (evidence in `<build>/gates/`). The same gates
+also passed on the previous build of the same source (`97cf8b1m-20261015T180346Z`, 15 October, since removed).
 
-macOS-specific implementation remains under `macos/`:
+| Gate | Result |
+| --- | --- |
+| static | codesign `--verify --deep --strict` valid; 214 Mach-O files, all arm64; **0 dependencies outside the app or macOS**; tamper check `ok`; 1,551 files, 709 MB; minimum macOS 14.0 |
+| hardening | hardened runtime on the launcher, CRATOR, CRATORRunner and Java; a real `DYLD_INSERT_LIBRARIES` injection into CRATOR and CRATORRunner is **refused** (without the hardened runtime it ran); `DYLD_LIBRARY_PATH` ignored |
+| selftests | agent 14/14, runner 8/8, Mac 12/12 (incl. real TLS to crator-api.eleway.in and api.github.com, a Keychain round trip on a disposable item, Java/Jackcess `.accdb`) |
+| startup | 5 warm starts: health in **0.64 s** (median), signed tamper check of all 1,551 files done in ≈ 0.9 s |
+| licensing | paid activation → licensed batch (2 rows, 67 columns, 50 answers, CSV/XLSX/ACCDB) → licence kept after restart; free demo with contact details → sealed batch → evaluation with DEMO marks in Excel, analysis PDF, report cards; checked sheets; runner without ticket exits 24 |
+| samples | built app == source on **20 sample sets / 1,023 sheets** (records, CSV, Excel), including the owner's 990 |
+| speed | 8 workers (the app's recommendation, 4 processes × 2 threads), median of 3: 300-sheet benchmark **10,476 sheets/min** built vs 7,513 source; 1,200 full-size olympiad sheets **4,017/min** vs 3,409 (earlier runs: 10,228 vs 7,452 and 3,685 vs 3,563; 10,554 vs 7,485 and 4,126 vs 3,718) |
+| tamper | one changed byte in a shipped template → `tampered`, licence read-only; exact restore → `ok` |
+| readonly | runs from a read-only disk image; integrity ok |
+| lifecycle | duplicate start 409; Stop mid-batch → 0 processes; **Quit (SIGTERM) during a 4,000-sheet batch → all 5 runner processes gone in 0.23 s**; a second launch leaves the first running |
+| keychain | licence key stored only in the login Keychain (`/usr/bin/security`), never in clear in any file; read back after restart; test item removed |
+| updates | signed TEST feed → newer version offered → verified download into Downloads → app bundle byte-identical |
+| launcher | opened through LaunchServices (`open -g`, in the background): 1,200-sheet batch at **4,009 sheets/min** vs 4,017 for the runner started directly (99.8 %: no App Nap slowdown); Quit via Apple Event stops agent and launcher |
+| ui | WebKit and Chromium: Expand sidebar works at its centre, 7 named icon buttons, Tab/Shift+Tab stay in dialogs (also in a dialog opened on top) and in the screenshot viewer, AI key panel explains an environment key; Evaluate with no file ticked writes no workbook (a request without `formats` still writes Excel). The same gate on the previous build fails all of these as expected |
 
-- `launcher.py` seeds UI/templates into writable Application Support and sets
-  the persistent Matplotlib cache;
-- `platform.py` provides Finder operations and native Security.framework
-  Keychain access;
-- `access_export/` supplies bundled Java/Jackcess `.accdb` creation and
-  verification;
-- `CRATOR-macOS.spec`, `build_app.sh`, and `verify_bundle.sh` package and gate
-  the `.app` and ZIPs; and
-- `smoke_candidate.py` exercises an already-built app with an isolated `HOME`.
+## 6. Accuracy on the owner's sheets
 
-Platform-specific contracts verified in source and package:
+`Crator_Test/Input` holds 990 Silverzone "classes 3rd onwards" sheets (EBSR125: 447, RBSR018: 543),
+a different form from the built-in olympiad-50 template; the old Main template is refused by 2.0
+(FINDINGS F1). Campaign E drew a template for this form in the app's Drawer (Auto-detect plus one
+hand-drawn paper-type column, 55 output columns named like the 1.1 CSV), processed all 990 sheets
+in the built Mac app, and compared every cell with the 1.1 results (`Output/Output.csv`). Every one of
+the 1,481 disagreeing cells was cropped from the original scan and judged by eye.
 
-- macOS Gemini credentials resolve only from `GEMINI_API_KEY` /
-  `GOOGLE_API_KEY` or the login Keychain. The Mac does not fall through to the
-  Windows/root `gemini_config.json`.
-- The bundled Mac seed is exactly `{"gemini_api_key": ""}`. Both pre-build and
-  post-build gates now reject any other schema. A byte scan using the configured
-  Windows development credential found zero occurrences in the app and both
-  new ZIPs.
-- Templates and UI live in
-  `~/Library/Application Support/CRATOR/resources/`; user-edited templates are
-  preserved while untouched vendor templates can refresh.
-- **Open Templates Folder** is exposed only on macOS and reveals that writable
-  templates directory in Finder.
-- Access output uses the bundled Java 17 runtime and shaded Jackcess helper;
-  Microsoft Access/ACE is not required on macOS.
-- OMR, standalone Gemini, JPG, preview, and file-match scans filter known Finder
-  metadata while retaining legitimate dot-prefixed user content.
-- Normal imports and OMR runs do not import `matplotlib.pyplot`; interactive
-  diagnostics load it only when needed.
-- Diagnostic display levels 2-6 use one OMR worker, avoiding unsafe concurrent
-  macOS OpenCV window operations. Normal level-0/1 processing retains the
-  requested worker count.
+| Run | Cells | Agree with 1.1 | Notes |
+| --- | ---: | ---: | --- |
+| One drawn template for all 990 | 54,450 | **97.28 %** | 1,476 of 1,481 differences are form compatibility: 39 RBSR scans are a print variant without the bullseye targets (30 refused, 9 wrongly "aligned", FINDINGS F24) and 1 sheet with an inked-over target |
+| Right template per variant (+ tight 1-/2-bubble boxes) | 54,450 | **99.906 %** | 51 differences: 45 on the inked-over sheet (refused, correct), 1 ambiguous correction ring, 1 light pencil left out at Standard, **4 where 2.0 is right and 1.1 was wrong** |
 
-## Development environment and source gate
+- Speed of these runs in the app: about 4,000 full-size sheets per minute (8 workers).
+- WebKit and Chromium gave identical values and review flags for all 990 sheets.
+- Two shared-engine accuracy issues found here are in FINDINGS: F23 (a solid mark in an over-sized
+  one-bubble box reads blank with status OK; reproduced by Claude with the plain source engine) and F24.
 
-`./macos/setup.sh` completed twice against the named Conda environment `omr` at
-`/opt/miniconda3/envs/omr`. The verified environment was Python 3.11.16
-`arm64`, OpenSSL 3.5.8 with 121 trusted CA certificates, PyInstaller 6.22.3,
-Homebrew OpenJDK 17.0.20.1 for the app runtime, and Maven 3.9.16. `pip check`
-reported **No broken requirements found**.
+## 7. UI campaigns (Codex GPT-6.1-Sol, xhigh; every finding re-checked by Claude)
 
-Latest source-test evidence:
+Five independent Codex agents drove the built TEST app through its own UI in WebKit (Safari's
+engine) and repeated key flows in Chromium, each against its own isolated app instance (own user
+data, TEST licence server, Keychain stand-in), 15 October 2026 22:05–23:25. Native folder choosers
+were intercepted (one chooser reached the screen via Results → "Open a CRATOR results folder" and was
+closed; a guard closed two more instantly).
 
-```bash
-python -m pytest -o addopts='' -q tests src/tests macos/tests \
-  --ignore=src/tests/test_all_samples.py \
-  --deselect=src/tests/test_edge_cases.py::test_different_bubble_dimensions
-python -m pytest -o addopts='' -q tests src/tests macos/tests --tb=no
-```
+| Area | Covered (examples) | Findings |
+| --- | --- | --- |
+| A Process + Results | every Process option, 29 runs / 1,672 rows reconciled CSV = XLSX = review records, ACCDB, Stop, handwriting stop/continue/retry, review editor, bulk actions, filters, exports, Unicode paths | 5 (F26, F33–F36) |
+| B Templates | gallery, import/export, Drawer (every tool, alignment mode, auto-detect, 13 barcode types + QR), Designer (127 number controls, 49 toggles), Print (17 PDFs checked; printed → scanned → read back exactly) | 3 (F30–F32) |
+| C Evaluate | keys (typed, pasted, imported), sets, 5 partial-marking modes, 5 ranking methods, every tie-break, grace, sections; totals, ranks, percentiles and all 50 item statistics recomputed independently and matched; report cards, checked sheets | 4 (F22, F27–F29) |
+| D Licence, Settings, Guide, Tools, shell | demo and paid activation, offline licence file, privacy and legal pages, all Settings, 16 Guide chapters (72 screenshots), search and keyboard, JPG compression, file-name check | 4 (F18–F21) |
+| E Owner's sheets | section 6 | 4 (F23–F26) |
 
-- Focused current-product gate: **131 passed, 1 deselected, 1 warning in
-  6.09s**.
-- Broad `tests src/tests macos/tests` gate: **15 failed, 131 passed, 1 warning
-  in 12.39s**. The 15 expected historical failures are the 14 obsolete
-  `src/tests/test_all_samples.py` snapshots and the documented legacy
-  `src/tests/test_edge_cases.py::test_different_bubble_dimensions`; no new
-  current-product failure was present.
-- `src/tests/test_matplotlib_lazy_import.py`: all 4 tests passed, covering lazy
-  import, the historical figure size, the macOS diagnostic single-worker rule,
-  and unchanged Windows diagnostic worker counts.
-- Python compilation, Bash syntax checks, changed-file Pyflakes checks, Maven
-  Jackcess build/round-trip verification, `npm run build`, and TypeScript/Vite
-  production compilation passed. Vite reported only its non-blocking stale
-  browser-data notices.
+The 20 reports are 19 distinct issues, FINDINGS F18–F36 (A-005 and E-004 are the same), none in the
+Mac-only code. Claude confirmed 12 directly: D-001…D-003 reproduced in WebKit/Chromium,
+D-004, C-001, C-002, C-004, B-003, A-001 and A-003 by their cause in the code, E-001 with the plain source
+engine, E-002 from its saved aligned image. The other 8 (A-002, A-004, A-005, B-001, B-002, C-003, E-003,
+E-004; all minor UI behaviour) rest on the agents' reproductions in both browsers with screenshots.
+**Corrected in the Mac build** (`release/mac_text_patches.json`,
+verified in WebKit and Chromium on the rebuilt app): F18 Expand sidebar button, F19 button names, F20
+Safari Tab leaving dialogs and the lightbox, F21 AI key panel with an environment key, F22 Excel
+written although unticked. The other 14 (F23–F36) are shared behaviour, identical on Windows, documented
+with causes and fixes in `FINDINGS.md`.
 
-This working copy has no `.git` metadata, so a literal clean-clone build was
-not available to prove here. The documented setup/build path did recreate the
-generated Jackcess helper and Java runtime in the existing tree.
+## 8. Not automated (owner checks on a Mac)
 
-## Packaged application verification
+1. First open of the downloaded ZIP: "Open Anyway" in Privacy & Security.
+2. Browse… on the Process screen: the native folder chooser opens and returns the folder.
+3. The first batch from Downloads/Documents/Desktop: macOS asks for folder access; allow.
+4. Optional: Settings → AI handwriting with a real Gemini key, then a run with AI boxes.
 
-`./macos/build_app.sh` built in a private release-candidate directory, verified
-the app and both ZIPs before publication into `macos/dist`, extracted the
-versioned ZIP, compared every regular-file digest and symlink target with the
-candidate, verified the extracted app, and then transactionally published the
-three local artifacts. A separate final `./macos/verify_bundle.sh` run also
-passed.
+## 9. Artifacts (in `macos/dist/`)
 
-Identity and binary evidence:
+| Build | What | State |
+| --- | --- | --- |
+| `2.0.0-b30ee06-20261016T112316Z` | **Production**, paid entitlement, release date 2026-10-13 (the published v2.0.0 feed), minimum macOS 14.0, ad-hoc Apple signature; commit `b30ee06` with all 22 Mac corrections; real licence server address and production keys only, no TEST strings, 6 encrypted models | **Signed by the owner and published 16 October 2026** in `SiddiumCore/CRATOR-releases` v2.0.0: `CRATOR-2.0.0-mac-arm64.zip` and `CRATOR-macOS-arm64.zip` (identical), **271,039,988 bytes, SHA-256 `361fa12f4629d1652bf1261e2602853448187f37deaca5b7295f7467507cd00e`**, plus `.sha256`; `release.json`(+`.sig`) replaced by the re-signed two-platform feed (589 bytes; Windows entry byte-for-byte the published one). Checked from the public URLs: both ZIP addresses give that SHA-256, `latest/download/release.json` verifies with the built-in key and lists `win-x64` + `mac-arm64`, Windows assets unchanged. Before signing: self-tests on the signed app ok, extracted copy codesign valid and integrity ok, signing dry run passed. Also shared in the private repository (`mac-build-2.0.0-b30ee06-20261016T112316Z`). |
+| `2.0.0-b30ee06-20261016T111738Z` | TEST build (TEST keys, loopback licence server and feed): **NEVER PUBLISH**. ZIP 271,036,285 bytes, SHA-256 `05c1b6c7…3aa1c82` | Passed all 14 gates (section 5); holds the gate evidence in `gates/` |
 
-- Bundle identifier: `org.crator.omr`.
-- `CFBundleShortVersionString`: `1.1.1`.
-- `CFBundleVersion`: `1.1.1`.
-- `LSMinimumSystemVersion`: `26.0`.
-- 341 Mach-O files checked; **341/341 are `arm64`**.
-- Observed Mach-O deployment targets range from 11.0 through 26.0; none exceeds
-  the declared 26.0 bundle minimum.
-- No Homebrew, Conda, user-directory, prohibited rpath, or unexpected external
-  dependency escaped the application/system boundary.
-- Bundled Java `-version`, SSL/CA self-test, same-executable worker re-entry,
-  and normal worker startup all passed.
-
-Signature/distribution evidence:
-
-- `codesign --verify --deep --strict --verbose=2`: passed.
-- Signature class: **ad-hoc**; `TeamIdentifier=not set`.
-- `spctl --assess --type execute --verbose=4`: rejected (exit 3).
-- `xcrun stapler validate`: no ticket stapled (exit 65).
-- Notarization: not performed.
-
-ZIP verification:
-
-- Both archives passed `unzip -t` and safe-root/path validation.
-- The stable-name and versioned archives are byte-identical.
-- Clean extraction retained 803 regular files, 519 symlinks, and 187
-  directories, with zero missing, extra, or changed payload entries.
-- The extracted app again passed bundle identity, architecture, dependency,
-  signature, Java, SSL/CA, lazy-Matplotlib, and UI-parity verification.
-
-## Packaged feature results
-
-The final app was launched directly with disposable `HOME`, Application
-Support, logs, inputs, and outputs. Unless explicitly described below, tests did
-not touch the real user's application data.
-
-### Lifecycle, OMR, Access, JPG, templates, and metadata
-
-- Startup reached `/health` with `status=ok`, the expected app ID, and version
-  1.1.1. API shutdown exited with status 0 and released port 5757. A second
-  launch while the first was healthy exited without disturbing the first app.
-  A final true simultaneous-launch stress passed 3/3 iterations: exactly one
-  packaged server survived each race, the duplicate exited (observed loser
-  codes 1 and 3), shutdown completed, and port 5757 was released; normal
-  sequential duplicates exit cleanly, while the OS bind safely arbitrates the
-  sub-second pre-health race.
-- Nested test input contained real `Input_1.jpeg` and `Input_2.jpeg` plus real
-  JPEG decoys under AppleDouble, `__MACOSX`, `.Spotlight-V100`, and `.Trashes`,
-  and a `.DS_Store`. Exactly the two intended sheets were processed.
-- One-worker and four-worker OMR runs each produced 2 rows, 65 ordered columns,
-  `Template Used=Main`, and all 50 answer fields. Their CSV bytes were identical
-  within the final smoke run: SHA-256
-  `634e58cf90bd104484fc73641f982d5875b8f6bcfca082cee1c36ba2e00eaaf2`.
-  This run-specific digest changes when the disposable absolute input/output
-  roots change; byte equality between worker counts is the durable assertion.
-- Both `.accdb` files reopened through the Java runtime/JAR inside the app and
-  matched the CSV schema, field mapping, row count, row order, and values; no
-  Access warning file was emitted.
-- JPG compression processed exactly the two intended images, produced two
-  valid non-empty JPEGs, ignored metadata decoys, and left no temporary output.
-  A separate cancellation run ended `stopped`, processed 0 of 240 queued
-  images, and left no temporary files.
-- File-match verification reported one real folder, one real file, and one JPG
-  after filtering metadata. Nested-folder reporting remained available.
-- The main template was writable under isolated Application Support, a marker
-  edit survived full shutdown/relaunch, and the path remained the same.
-  **Open Templates Folder** returned and opened the active isolated Application
-  Support templates path in Finder.
-- OMR cancellation reached `stopped` and the worker PID exited. Duplicate start
-  during active work returned HTTP 409. Updater checks during active work also
-  returned HTTP 409. Shutdown/finalizer and process-group cleanup regression
-  tests passed.
-
-The reusable `macos/smoke_candidate.py` result therefore covered two OMR rows,
-65 columns, two Java-verified Access databases, byte-identical 1/4-worker CSVs,
-two verified JPGs, a bounded recent-log response of at most 20 lines, template
-persistence, assisted-updater contract, duplicate launch, graceful relaunch,
-and final port release.
-
-### Gemini and partial-result behavior
-
-- In combined packaged mode, OMR and Gemini ran as independent equal-priority
-  children in distinct process groups. OMR completed while Gemini was still
-  active, so Gemini did not serialize or block OMR. Finalization still produced
-  a 2-row/65-column CSV and a Java-verified Access database.
-- The configured development Gemini credential was rejected by Google's live
-  API with HTTP 400 `API_KEY_INVALID`. Consequently that run correctly reported
-  two missing contacts, but this gate **does not claim a new successful live
-  Gemini extraction**.
-- Standalone packaged checkpoint/resume was exercised with one seeded successful
-  checkpoint row and one retry that failed with the invalid live credential.
-  It resumed one row, retried one row, produced the final ordered 2-row,
-  5-column CSV and a two-row Java-verified Access database, removed the
-  checkpoint, and reported one failure.
-- Partial Gemini failure therefore retained completed data, left failed fields
-  blank, and still finalized CSV/Access output as required. Source tests also
-  cover successful mocked extraction, row association, blank successes, and
-  checkpoint retry semantics.
-
-A valid owner-provided test key is still required to reverify successful live
-combined and standalone extraction against the current Google service. No key
-was printed or copied into an artifact.
-
-### Keychain and replacement boundary
-
-- Against the final app alone, native packaged API create, read, replace,
-  delete, and repeated-delete operations passed using Security.framework and
-  the real login Keychain. The former misleading “Keychain Not Found” behavior
-  did not occur.
-- A cross-build replacement test then used the preserved old app to create a
-  disposable Keychain item, a template marker, and JPG output, stopped it, and
-  launched the final candidate with the same isolated `HOME`. The filesystem
-  data and Keychain item persisted, but the new app's Keychain access blocked
-  awaiting a macOS authorization prompt because the two builds use different
-  ad-hoc code signatures.
-- Both apps were stopped. The preserved old app was relaunched to delete the
-  disposable Keychain item and template marker. The real Keychain was restored
-  to its original absent state and port 5757 was free.
-
-This is not data loss, but it prevents claiming seamless credential persistence
-across public ad-hoc replacements. A stable Developer-ID signature must be used
-and this migration test repeated before external distribution.
-
-### Matplotlib and diagnostic plotting
-
-- Fresh isolated normal startup and normal OMR created no
-  `fontlist-*.json` and emitted no “Matplotlib is building the font cache”
-  warning.
-- A final packaged level-6 diagnostic run requested four workers and was
-  deliberately reduced to one with the expected safety warning. The sheet
-  completed without an OpenCV processing error.
-- The first diagnostic run created `fontlist-v390.json`, 145,138 bytes,
-  SHA-256 `04e7cef2bd0b75288f558132ba456f4809e06856e9771417d4d739a48c85b7b9`.
-- A second run with the same `HOME` completed in about two seconds, emitted no
-  cache-build warning, and left both the font-list hash and modification time
-  unchanged.
-- Both diagnostic processes were deliberately stopped with Ctrl-C only after
-  reaching the final interactive OpenCV “Press Q” wait. The verification set
-  `MPLBACKEND=Agg` so the plotting code and cache behavior could run without
-  opening dozens of blocking Matplotlib windows.
-
-### UI, recent logs, downloads, and updater
-
-- Connected-browser verification displayed version 1.1.1, the macOS Keychain
-  editor, and **Open Templates Folder**.
-- With the log drawer collapsed, no `/logs/stream` or `/logs/tail` request was
-  made while normal progress polling continued. **Show recent logs** made one
-  bounded tail request; **Refresh recent logs** made one additional request;
-  the snapshot did not live-follow and no further log request occurred. The
-  browser's **Hide logs** click was not repeated after the active Chrome tab
-  changed; its no-fetch behavior is source/test evidence rather than claimed
-  as a second browser action here.
-- Static source/bundle inspection confirmed that the offline page contains
-  separate Windows and Apple-silicon/macOS 26+ download cards with the stable
-  URLs:
-  - `https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR.zip`
-  - `https://github.com/SiddiumCore/OMR/releases/latest/download/CRATOR-macOS-arm64.zip`
-- Both public stable URLs returned HTTP 200. No new asset was uploaded; the Mac
-  URL still resolves to the previous known-good public build.
-- The packaged updater reported `platform=macos`, `installMode=assisted`, exact
-  asset `CRATOR-macOS-arm64.zip`, and current version 1.1.1. A live check
-  reported the production release as current; install correctly refused because
-  no newer stable version exists, and the installed executable remained
-  unchanged.
-- Unit/integration coverage verifies exact asset selection, GitHub-declared
-  size/SHA-256 validation, bounded progress status, atomic `.part` publication,
-  partial-file cleanup on size/digest failure, versioned Downloads path, Finder
-  opening, truthful `archiveOpened`, open failure messaging, active-work
-  refusal, terminal-state persistence, and no app-bundle mutation.
-
-A real newer-version packaged download/open could not be performed without
-changing `APP_VERSION`, publishing a release, or temporarily pointing at a
-separate draft/test channel. None of those actions was authorized, so the
-production assisted-update path remains limited to live current-version checks
-plus regression-tested download behavior.
-
-## UI parity and hashes
-
-The production files in `web/dist`, `docs`, and the app's bundled UI match
-byte-for-byte. `docs` may additionally contain Markdown documentation.
-
-- `web/dist` production tree SHA-256:  
-  `525d94ef5fff9e18257ce7b086af274a7c574741035619acc70eca0c0a10fea8`
-- Bundled `Contents/Resources/ui` production tree SHA-256:  
-  `525d94ef5fff9e18257ce7b086af274a7c574741035619acc70eca0c0a10fea8`
-- Active JavaScript: `assets/index-4z1FiQMs.js`, SHA-256  
-  `2287b3e2cc33c49187a76009c376876bd0643c59d0369aa3b2dc6e4f3e468bd8`
-- Active CSS: `assets/index-TQ4iD48S.css`, SHA-256  
-  `afabba8022c3221772805d9ed6660c0db5eeb2eb6c6475b60cc21ecacd3a8fda`
-- `index.html` SHA-256:  
-  `9b66a1fdfd636ac73f620074d65db731e647cedc81bfed115f483aaaad643534`
-
-The UI tree digest is the launcher-compatible deterministic digest over each
-sorted relative file path and its content, not a filesystem metadata hash.
-
-## Final local artifact fingerprints
-
-- `CRATOR.app`: 803 regular files, 519 symlinks, 187 directories;
-  **303,608,872 regular-file bytes**. Deterministic payload-manifest SHA-256:  
-  `df334c1e24d938c5af524704cb2843de2f9a4303c4a2d2d8410d504f31041b4a`
-- Main executable `Contents/MacOS/CRATOR` SHA-256:  
-  `52a739009e88e9b9a38ae0ce9ce4eed1772e6881e15e482bc942534953f593c7`
-- `CRATOR-macOS-1.1.1-arm64.zip`: **153,249,175 bytes**; SHA-256  
-  `c562f149abc35c6080b447972fb96cd125b42c491e3a2f763b6139219ce86add`
-- `CRATOR-macOS-arm64.zip`: **153,249,175 bytes**; byte-identical SHA-256  
-  `c562f149abc35c6080b447972fb96cd125b42c491e3a2f763b6139219ce86add`
-
-The app payload digest is not a direct hash of a directory (directories have no
-portable byte representation). It is SHA-256 over a deterministic, sorted
-manifest that records each entry as `F` or `L` plus its relative path, with
-regular-file size and content SHA-256 or the exact symlink target.
-
-## Remaining release actions
-
-1. Sign the candidate and every nested executable with a stable Developer-ID
-   identity and hardened runtime, notarize it, and staple the ticket.
-2. Repeat strict signature, `spctl`, clean ZIP extraction, clean-Mac launch, and
-   old-to-new Keychain persistence tests using that stable signature.
-3. Reverify successful live combined and standalone Gemini extraction with a
-   valid test credential.
-4. Exercise a real newer-version assisted update through an isolated test
-   channel or the next authorized release candidate, including visible progress,
-   digest, Downloads publication, Finder opening, cancellation/failure UX, and
-   preservation after manual replacement.
-5. Obtain explicit owner acceptance of this local Mac gate before clearing the
-   pending state in `mac_updates.md`. Changing `APP_VERSION` or
-   publishing/uploading a release still requires separate owner instruction.
+Both are compiled from commit `b30ee06` (shared 2.0.0 source + this folder) with the 22 corrections;
+only the keys, endpoints and build metadata differ (TEST vs production, as on Windows).
+After signing, `macos/dist/OMR CRATOR.app`, `CRATOR-2.0.0-mac-arm64.zip` (+ `.sha256`) and
+`CRATOR-macOS-arm64.zip` are the release; `feed/` and `UPLOAD-STEPS.txt` in the build folder say what to
+upload (`PACKAGING.md` section 5), and `WEBSITE.md` has the website edits.

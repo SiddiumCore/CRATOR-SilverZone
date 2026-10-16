@@ -2,7 +2,7 @@
 type: history
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-16
 tags: [crator, history/releases]
 ---
 
@@ -71,5 +71,11 @@ tags: [crator, history/releases]
   `07EC7360A55D6BB3C37F70CD019FD937626E816B6F74E0BC0D48BEF7C898D494`; packaged
   self-tests, both smoke tests, a packaged checked-sheet grading and packaged speed
   (5,392/min) verified. Mac items CHG-20261005-01…04. Not published.
+- **15–16 October 2026 — OMR CRATOR 2.0.0 for Mac:** first Mac build of 2.0 (Nuitka payload, native
+  launcher, hardened runtime, FFmpeg-free OpenCV), from `launch` `b30ee06`; 14 Mac gates, 10,695 tests,
+  five UI campaigns and the owner's 990 sheets passed ([[macos/Mac_Progress|Mac Progress]],
+  [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]). Signed by the owner and published on
+  16 October 2026 in the public v2.0.0 (Mac ZIP SHA-256 `361fa12f…507cd00e`, two-platform `release.json`). The project moved to one folder
+  (`OMR_launch`) synced through the private GitHub repository `SiddiumCore/OMR`.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

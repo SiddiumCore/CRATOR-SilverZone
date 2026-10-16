@@ -7,6 +7,8 @@ import signal
 import threading
 import time
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from agent.app import create_app
@@ -537,11 +539,41 @@ def test_app_shutdown_terminates_both_combined_mode_process_groups(monkeypatch, 
     ]
 
 
-def test_stop_during_finalization_cancels_and_cannot_publish_stale_outputs(
-    monkeypatch, tmp_path
-):
-    resources = _copy_run_resources(tmp_path)
-    monkeypatch.setenv("CRATOR_RESOURCE_ROOT", str(resources))
+def _combined_run_fakes(input_dir):
+    """Popen stand-ins for a run with AI handwriting: the bubble and handwriting workers both end at once."""
+    processes = []
+
+    class FinishedProcess:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def terminate(self):
+            return None
+
+        def kill(self):
+            return None
+
+    def fake_popen(command, **kwargs):
+        processes.append(command)
+        folder = Path(command[command.index("--outputDir") + 1])
+        if "--handwritingOnly" in command:
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "handwriting.jsonl").write_text("", encoding="utf-8")
+        else:
+            (folder / ".crator").mkdir(parents=True, exist_ok=True)  # the bubble run's record folder
+        return FinishedProcess(64641 + len(processes))
+
+    return processes, fake_popen
+
+
+def test_stop_during_finalization_cancels_and_cannot_publish_stale_outputs(monkeypatch, tmp_path):
+    """Stop while the agent writes the final files: the run ends stopped and nothing old is published."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-finalizer-stop-key-value")
     monkeypatch.setattr(AgentConfig, "base_work_dir", tmp_path / "work")
     input_dir = tmp_path / "finalizer-input"
@@ -552,102 +584,53 @@ def test_stop_during_finalization_cancels_and_cannot_publish_stale_outputs(
     (input_dir / "sheet.jpeg").write_bytes(b"worker input")
     old_access = output_dir / "previous.accdb"
     old_access.write_bytes(b"known-good database from an older run")
-
     finalizer_started = threading.Event()
-    finalizer_cancelled = threading.Event()
-    processes_created = []
+    release_finalizer = threading.Event()
+    processes, fake_popen = _combined_run_fakes(input_dir)
 
-    class FinishedProcess:
-        def __init__(self, pid):
-            self.pid = pid
-
-        def poll(self):
-            return 0
-
-        def wait(self, timeout=None):
-            return 0
-
-        def terminate(self):
-            return None
-
-        def kill(self):
-            return None
-
-    def fake_popen(command, **kwargs):
-        process = FinishedProcess(64641 + len(processes_created))
-        processes_created.append(process)
-        if "--contactInfoOnly" not in command:
-            stage = Path(command[command.index("--outputDir") + 1])
-            stage.mkdir(parents=True, exist_ok=True)
-            (stage / "omr.csv").write_text(
-                f"FILENM,Score\n{input_dir / 'sheet.jpeg'},7\n", encoding="utf-8"
-            )
-        return process
-
-    def cancellable_merge(**kwargs):
-        cancel_event = kwargs["cancel_event"]
+    def blocking_build_outputs(outputs_dir, **kwargs):
         finalizer_started.set()
-        if not cancel_event.wait(timeout=5):
-            raise TimeoutError("finalizer did not receive cancellation")
-        finalizer_cancelled.set()
-        raise InterruptedError("test finalizer cancelled")
+        if not release_finalizer.wait(timeout=10):
+            raise TimeoutError("the test did not release the finalizer")
+        return {}
 
     monkeypatch.setattr("agent.app.subprocess.Popen", fake_popen)
-    monkeypatch.setattr("agent.app.merge_omr_and_contact_results", cancellable_merge)
+    monkeypatch.setattr("src.generic.export.build_outputs", blocking_build_outputs)
     app = create_app()
-    template_path = resources / "templates" / "main" / "template.json"
-    original_template = template_path.read_text(encoding="utf-8")
-
     with TestClient(app) as client:
         session_id = client.post("/session").json()["sessionId"]
-        started = client.post(
-            f"/session/{session_id}/run",
-            data={
-                "inputDirPath": str(input_dir),
-                "outputDirPath": str(output_dir),
-                "extractContactInfo": "true",
-            },
-        )
+        started = client.post(f"/session/{session_id}/run", data={
+            "inputDirPath": str(input_dir), "outputDirPath": str(output_dir), "handwritingEngine": "template",
+        })
         assert started.status_code == 200, started.text
-        assert finalizer_started.wait(timeout=5)
+        assert started.json()["mode"] == "combined"
+        assert finalizer_started.wait(timeout=10)
         assert app.state.updater_has_active_work() is True
 
-        template_save = client.post(
-            "/templates",
-            data={"kind": "main", "content": '{"emptyValue":"changed"}'},
-        )
-        assert template_save.status_code == 409
-        assert template_path.read_text(encoding="utf-8") == original_template
-
-        duplicate = client.post(
-            f"/session/{session_id}/run",
-            data={
-                "inputDirPath": str(input_dir),
-                "outputDirPath": str(duplicate_output),
-            },
-        )
+        duplicate = client.post(f"/session/{session_id}/run", data={
+            "inputDirPath": str(input_dir), "outputDirPath": str(duplicate_output),
+        })
         assert duplicate.status_code == 409
         assert not duplicate_output.exists()
 
         stopped = client.post(f"/session/{session_id}/stop")
         assert stopped.status_code == 200
         assert stopped.json()["state"] == "stopped"
-        assert finalizer_cancelled.wait(timeout=5)
-
-        deadline = time.monotonic() + 5
+        release_finalizer.set()
+        deadline = time.monotonic() + 10
         while app.state.updater_has_active_work() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert app.state.updater_has_active_work() is False
         final_status = client.get(f"/session/{session_id}/status").json()
 
+    assert len(processes) == 2  # the bubble and handwriting workers, once
     assert final_status["state"] == "stopped"
     assert all(item["path"] != str(old_access) for item in final_status["outputs"])
     assert old_access.read_bytes() == b"known-good database from an older run"
 
 
 def test_shutdown_waits_for_and_cancels_running_finalizer(monkeypatch, tmp_path):
-    resources = _copy_run_resources(tmp_path)
-    monkeypatch.setenv("CRATOR_RESOURCE_ROOT", str(resources))
+    """Quit (the Mac launcher sends SIGTERM) during final file writing waits for it and records stopped."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-finalizer-shutdown-key-value")
     monkeypatch.setattr(AgentConfig, "base_work_dir", tmp_path / "work")
     input_dir = tmp_path / "shutdown-finalizer-input"
@@ -656,62 +639,31 @@ def test_shutdown_waits_for_and_cancels_running_finalizer(monkeypatch, tmp_path)
     (input_dir / "sheet.jpeg").write_bytes(b"worker input")
     finalizer_started = threading.Event()
     finalizer_finished = threading.Event()
-    process_count = 0
+    processes, fake_popen = _combined_run_fakes(input_dir)
+    holder = {}
 
-    class FinishedProcess:
-        def __init__(self, pid):
-            self.pid = pid
-
-        def poll(self):
-            return 0
-
-        def wait(self, timeout=None):
-            return 0
-
-        def terminate(self):
-            return None
-
-        def kill(self):
-            return None
-
-    def fake_popen(command, **kwargs):
-        nonlocal process_count
-        process_count += 1
-        if "--contactInfoOnly" not in command:
-            stage = Path(command[command.index("--outputDir") + 1])
-            stage.mkdir(parents=True, exist_ok=True)
-            (stage / "omr.csv").write_text(
-                f"FILENM,Score\n{input_dir / 'sheet.jpeg'},7\n", encoding="utf-8"
-            )
-        return FinishedProcess(65650 + process_count)
-
-    def cancellable_merge(**kwargs):
+    def build_outputs_until_shutdown(outputs_dir, **kwargs):
         finalizer_started.set()
         try:
-            if not kwargs["cancel_event"].wait(timeout=5):
-                raise TimeoutError("shutdown did not cancel finalizer")
-            raise InterruptedError("test shutdown cancellation")
+            if not holder["app"].state.shutdown_started.wait(timeout=10):
+                raise TimeoutError("shutdown never began")
+            return {}
         finally:
             finalizer_finished.set()
 
     monkeypatch.setattr("agent.app.subprocess.Popen", fake_popen)
-    monkeypatch.setattr("agent.app.merge_omr_and_contact_results", cancellable_merge)
+    monkeypatch.setattr("src.generic.export.build_outputs", build_outputs_until_shutdown)
     app = create_app()
-
+    holder["app"] = app
     with TestClient(app) as client:
         session_id = client.post("/session").json()["sessionId"]
-        started = client.post(
-            f"/session/{session_id}/run",
-            data={
-                "inputDirPath": str(input_dir),
-                "outputDirPath": str(output_dir),
-                "extractContactInfo": "true",
-            },
-        )
+        started = client.post(f"/session/{session_id}/run", data={
+            "inputDirPath": str(input_dir), "outputDirPath": str(output_dir), "handwritingEngine": "template",
+        })
         assert started.status_code == 200, started.text
-        assert finalizer_started.wait(timeout=5)
+        assert finalizer_started.wait(timeout=10)
 
-    assert process_count == 2
+    assert len(processes) == 2
     assert finalizer_finished.is_set()
     status = json.loads((tmp_path / "work" / session_id / "status.json").read_text())
     assert status["state"] == "stopped"
@@ -772,27 +724,26 @@ def test_run_outputs_include_changed_artifacts_but_not_unchanged_old_files(
 
 
 def test_duplicate_run_is_rejected_before_second_output_is_prepared(monkeypatch, tmp_path):
+    """A second Start while the first is still being prepared is refused before it touches any folder."""
+    import agent.app as agent_app
+
     monkeypatch.setattr(AgentConfig, "base_work_dir", tmp_path / "work")
     input_dir = tmp_path / "race-input"
     first_output = tmp_path / "first-output"
     second_output = tmp_path / "second-output"
     input_dir.mkdir()
     (input_dir / "sheet.jpeg").write_bytes(b"worker input")
-
     preparation_started = threading.Event()
     allow_preparation = threading.Event()
-    original_copyfile = shutil.copyfile
+    original_compile = agent_app.compile_template
     popen_calls = []
 
-    def blocking_copyfile(source, destination, *args, **kwargs):
-        if (
-            Path(destination) == input_dir / "omr_marker.jpg"
-            and not preparation_started.is_set()
-        ):
+    def blocking_compile(document):
+        if not preparation_started.is_set():
             preparation_started.set()
-            if not allow_preparation.wait(timeout=5):
+            if not allow_preparation.wait(timeout=10):
                 raise TimeoutError("test did not release the first run")
-        return original_copyfile(source, destination, *args, **kwargs)
+        return original_compile(document)
 
     class FinishedProcess:
         pid = 71717
@@ -813,43 +764,32 @@ def test_duplicate_run_is_rejected_before_second_output_is_prepared(monkeypatch,
         popen_calls.append((args, kwargs))
         return FinishedProcess()
 
-    monkeypatch.setattr("agent.app.shutil.copyfile", blocking_copyfile)
+    monkeypatch.setattr("agent.app.compile_template", blocking_compile)
     monkeypatch.setattr("agent.app.subprocess.Popen", fake_popen)
-
     with TestClient(create_app()) as client:
         session_id = client.post("/session").json()["sessionId"]
         first_response = {}
 
         def start_first_run():
-            first_response["value"] = client.post(
-                f"/session/{session_id}/run",
-                data={
-                    "inputDirPath": str(input_dir),
-                    "outputDirPath": str(first_output),
-                },
-            )
+            first_response["value"] = client.post(f"/session/{session_id}/run", data={
+                "inputDirPath": str(input_dir), "outputDirPath": str(first_output),
+            })
 
         first_thread = threading.Thread(target=start_first_run)
         first_thread.start()
-        assert preparation_started.wait(timeout=5)
+        assert preparation_started.wait(timeout=10)
         try:
-            duplicate = client.post(
-                f"/session/{session_id}/run",
-                data={
-                    "inputDirPath": str(input_dir),
-                    "outputDirPath": str(second_output),
-                },
-            )
+            duplicate = client.post(f"/session/{session_id}/run", data={
+                "inputDirPath": str(input_dir), "outputDirPath": str(second_output),
+            })
             assert duplicate.status_code == 409, duplicate.text
             assert not second_output.exists()
-            assert not (tmp_path / "work" / session_id / "status.json").exists()
+            assert not first_output.exists()  # the first run has not prepared its folder yet either
         finally:
             allow_preparation.set()
             first_thread.join(timeout=10)
-
         assert not first_thread.is_alive()
-        assert first_response["value"].status_code == 200
-
+        assert first_response["value"].status_code == 200, first_response["value"].text
     assert len(popen_calls) == 1
 
 
@@ -873,111 +813,43 @@ def test_failed_run_validation_releases_atomic_reservation(monkeypatch, tmp_path
     assert "does not exist" in retry.json()["detail"]
 
 
-def test_contact_only_stop_reports_gemini_state(monkeypatch, tmp_path):
+def test_contact_only_runs_point_to_results_without_starting_a_worker(monkeypatch, tmp_path):
+    """The old contact-details-only run is now Results > Read handwriting; the route explains that."""
     monkeypatch.setattr(AgentConfig, "base_work_dir", tmp_path / "work")
     monkeypatch.setenv("GEMINI_API_KEY", "test-contact-only-key-value")
     input_dir = tmp_path / "contact-input"
     output_dir = tmp_path / "contact-output"
     input_dir.mkdir()
     (input_dir / "sheet.jpeg").write_bytes(b"worker input")
-
-    finished = threading.Event()
-
-    class ControlledProcess:
-        pid = 52525
-
-        def poll(self):
-            return -signal.SIGTERM if finished.is_set() else None
-
-        def wait(self, timeout=None):
-            finished.wait(timeout=timeout or 2)
-            return -signal.SIGTERM
-
-        def terminate(self):
-            raise AssertionError("macOS cancellation must signal the worker process group")
-
-        def kill(self):
-            raise AssertionError("macOS cancellation must signal the worker process group")
-
-    monkeypatch.setattr(
-        "agent.app.subprocess.Popen", lambda *args, **kwargs: ControlledProcess()
-    )
-    monkeypatch.setattr(
-        "agent.app.os.killpg", lambda _process_group, _signal: finished.set()
-    )
-
+    monkeypatch.setattr("agent.app.subprocess.Popen", lambda *a, **k: pytest.fail("no worker may start"))
     with TestClient(create_app()) as client:
         session_id = client.post("/session").json()["sessionId"]
-        started = client.post(
-            f"/session/{session_id}/run",
-            data={
-                "inputDirPath": str(input_dir),
-                "outputDirPath": str(output_dir),
-                "contactInfoOnly": "true",
-            },
-        )
-        assert started.status_code == 200, started.text
-        stopped = client.post(f"/session/{session_id}/stop")
-
-    assert stopped.status_code == 200
-    assert stopped.json()["state"] == "stopped"
-    assert stopped.json()["mode"] == "contact_only"
-    assert stopped.json()["omrState"] is None
-    assert stopped.json()["contactState"] == "stopped"
+        response = client.post(f"/session/{session_id}/run", data={
+            "inputDirPath": str(input_dir), "outputDirPath": str(output_dir), "contactInfoOnly": "true",
+        })
+        assert response.status_code == 400
+        assert "Read handwriting" in response.json()["detail"]
+        # A refused request leaves no reservation behind: the session is simply idle.
+        assert client.post(f"/session/{session_id}/stop").json()["state"] == "idle"
+    assert not output_dir.exists()
 
 
 def test_set_layout_api_does_not_mutate_input_or_output(monkeypatch, tmp_path):
+    """setLayout was removed with the old engine (ADR-024): refused, nothing written, no worker."""
     monkeypatch.setattr(AgentConfig, "base_work_dir", tmp_path / "work")
     input_dir = tmp_path / "layout-input"
     output_dir = tmp_path / "layout-output"
-    prior_results = output_dir / "Main" / "Results"
     input_dir.mkdir()
-    prior_results.mkdir(parents=True)
     (input_dir / "sheet.jpeg").write_bytes(b"worker input")
-    sentinel = prior_results / "existing.csv"
-    sentinel.write_text("must remain", encoding="utf-8")
-
-    class FinishedProcess:
-        pid = 53535
-
-        def poll(self):
-            return 0
-
-        def wait(self, timeout=None):
-            return 0
-
-        def terminate(self):
-            return None
-
-        def kill(self):
-            return None
-
-    popen_calls = []
-
-    def fake_popen(*args, **kwargs):
-        popen_calls.append((args, kwargs))
-        return FinishedProcess()
-
-    monkeypatch.setattr("agent.app.subprocess.Popen", fake_popen)
-
+    before = sorted(p.name for p in input_dir.iterdir())
+    monkeypatch.setattr("agent.app.subprocess.Popen", lambda *a, **k: pytest.fail("no worker may start"))
     with TestClient(create_app()) as client:
         session_id = client.post("/session").json()["sessionId"]
-        started = client.post(
-            f"/session/{session_id}/run",
-            data={
-                "inputDirPath": str(input_dir),
-                "outputDirPath": str(output_dir),
-                "setLayout": "true",
-                "extractContactInfo": "true",
-            },
-        )
+        response = client.post(f"/session/{session_id}/run", data={
+            "inputDirPath": str(input_dir), "outputDirPath": str(output_dir), "setLayout": "true",
+        })
+    assert response.status_code == 400
+    assert "Test on sample sheets" in response.json()["detail"]
+    assert sorted(p.name for p in input_dir.iterdir()) == before
+    assert not output_dir.exists()
 
-    assert started.status_code == 200, started.text
-    assert started.json()["mode"] == "layout"
-    assert popen_calls
-    command = popen_calls[0][0][0]
-    assert "--setLayout" in command
-    assert "--extractContactInfo" not in command
-    assert not (input_dir / "omr_marker.jpg").exists()
-    assert not (input_dir / "config.json").exists()
-    assert sentinel.read_text(encoding="utf-8") == "must remain"

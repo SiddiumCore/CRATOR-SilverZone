@@ -2,7 +2,7 @@
 type: governance
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-10-16
 tags: [crator, governance/rules]
 ---
 
@@ -10,6 +10,16 @@ tags: [crator, governance/rules]
 
 ## Non-negotiable working rules
 
+- **One project folder, synced through GitHub (owner, 16 October 2026).** The whole project lives in one
+  folder, `OMR_launch` (Windows `D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch`, Mac
+  `~/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch`), a complete git repository whose remote is the private
+  `https://github.com/SiddiumCore/OMR` (default branch `launch`; its old `main` and v1.x releases are left
+  alone). Pull before starting work and push when done, on both computers. The old `OMR` and `OMR_site`
+  folders are retired. Builds are not committed: they go to GitHub release files or stay in `dist/`.
+- **Never create a new folder (worktree, copy or clone) for a piece of work.** Use a git branch in the same
+  folder and merge it back; GitHub now carries everything between the computers.
+- Things the owner keeps local only (never committed): `Motion_as_kit/` (Mac), `gemini_config.json`,
+  `outputs/`, `.obsidian/` and other ignored files.
 - Implement and test requested source work, but do not build a release EXE, app, or ZIP unless explicitly requested.
 - Run bounded [[Knowledge/CRATOR/04_Runbooks/Safe Cleanup|safe cleanup]] before every requested build. Preserve the previous known-good release until the replacement passes.
 - Do not delete uncertain files. Present a review list to the owner instead.
