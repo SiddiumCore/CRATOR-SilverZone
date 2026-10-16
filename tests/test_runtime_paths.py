@@ -39,6 +39,7 @@ def test_source_work_dir_resolves_current_directory_lazily(tmp_path, monkeypatch
     assert AgentConfig().base_work_dir == second / "agent_work"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows Local AppData cache; Mac: macos/tests/test_launcher.py (Library/Caches)")
 def test_frozen_logging_and_cache_are_selected_before_handler(tmp_path, monkeypatch):
     from agent import run_server
 
@@ -70,6 +71,7 @@ def test_source_log_and_cache_behavior_unchanged(tmp_path, monkeypatch):
     assert paths.log_dir == tmp_path / "source-logs"
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows settings-file migration; a Mac keeps the key in the Keychain")
 def test_gemini_settings_copy_once_keeps_old_file(tmp_path):
     paths = frozen_paths(tmp_path)
     old = paths.resources / "gemini_config.json"
@@ -83,6 +85,7 @@ def test_gemini_settings_copy_once_keeps_old_file(tmp_path):
     assert old.read_bytes() == b'{"gemini_api_key":"TEST later old"}\n'
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows settings-file migration; a Mac keeps the key in the Keychain")
 def test_blank_default_generated_without_old_config(tmp_path):
     paths = frozen_paths(tmp_path)
     assert json.loads(paths.gemini_settings().read_bytes()) == {"gemini_api_key": ""}
@@ -165,9 +168,11 @@ def test_macos_user_data_and_keychain_remain_the_same(tmp_path, monkeypatch):
     assert not (paths.user_data / "settings/gemini_config.json").exists()
 
 
-def test_packaged_detection_and_resource_paths_without_sys_frozen(tmp_path, monkeypatch):
+@pytest.mark.parametrize("platform", ["win32", "darwin"])
+def test_packaged_detection_and_resource_paths_without_sys_frozen(tmp_path, monkeypatch, platform):
     from src import runtime_paths
 
+    monkeypatch.setattr(sys, "platform", platform)  # a packaged Mac app ignores the override too (F5)
     monkeypatch.setattr(runtime_paths, "is_packaged", lambda: True)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "versions/TEST/CRATOR.exe"))
     internal = tmp_path / "versions/TEST/CRATOR_Files"

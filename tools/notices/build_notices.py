@@ -178,10 +178,12 @@ class Mapper:
     def _environment(self):
         for folder in sorted(self.site.glob("*.dist-info")):
             metadata = message_from_bytes((folder / "METADATA").read_bytes())
-            name, version = metadata["Name"], metadata["Version"]
-            links = metadata.get_all("Project-URL", [])
-            homepage = metadata.get("Home-page", "") or next((v.split(",", 1)[-1].strip() for v in links), "")
-            licence = metadata.get("License-Expression") or metadata.get("License") or "See upstream files"
+            # A value with non-ASCII bytes comes back as an email Header, not a str (FINDINGS F8).
+            field = lambda key: str(metadata.get(key) or "")  # noqa: E731
+            name, version = field("Name"), field("Version")
+            links = [str(link) for link in metadata.get_all("Project-URL", [])]
+            homepage = field("Home-page") or next((v.split(",", 1)[-1].strip() for v in links), "")
+            licence = field("License-Expression") or field("License") or "See upstream files"
             if len(licence) > 180 or "\n" in licence:
                 licence = "See upstream files"
             key = self.component(name, version, "pip", licence, homepage)

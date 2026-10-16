@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import json
+import sys
 import pytest
 
 from tools.nuitka import release_build as build
@@ -41,6 +42,7 @@ def test_production_refuses_unprovisioned_or_test_settings(tmp_path, monkeypatch
         build.production_preflight()
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows Nuitka command (MSVC, R: drive); Mac: macos/tests/test_release_build_mac.py")
 def test_compile_resource_and_dependency_contract():
     args = build.nuitka_arguments(Path("R:/src"), Path("R:/assets"), Path("R:/out"), Path("R:/report.xml"),
                                   "2.0.0", "sha-TEST")

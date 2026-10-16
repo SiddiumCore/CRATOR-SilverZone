@@ -4,6 +4,10 @@ from pathlib import Path
 
 import pytest
 
+# On a Mac, a plain `pytest` isolates the Keychain, Finder, the folder chooser and the browser like
+# macos/run_tests.sh does (FINDINGS F10); on Windows the guard does nothing.
+pytest_plugins = ["macos.tests.mac_guard"]
+
 
 @pytest.fixture(autouse=True)
 def isolate_app_data(tmp_path, monkeypatch):

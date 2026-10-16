@@ -63,6 +63,17 @@ def test_mapper_known_file_and_notice_pass(mapped):
     assert {path.name for path in files.values()} == {"LICENSE.txt", "LICENSE-RUNTIME.txt", "NOTICE.txt"}
 
 
+def test_metadata_with_non_ascii_values_is_read_as_text(mapped, tmp_path):
+    # FINDINGS F8: a non-ASCII License (as in a macOS pandas wheel) came back as an email Header and len() failed.
+    dist = tmp_path / "env/Lib/site-packages/gadget-2.0.dist-info"
+    dist.mkdir()
+    (dist / "METADATA").write_bytes("Name: gadget\nVersion: 2.0\nLicense: BSD – © Ünïcode authors\n".encode("utf-8"))
+    (dist / "RECORD").write_text("")
+    mapper = Mapper(tmp_path / "env", tmp_path / "report.xml", tmp_path / "repo")
+    licence = mapper.components["gadget-2.0"]["licence"]
+    assert isinstance(licence, str) and "BSD" in licence
+
+
 def test_compact_notices_preserve_upstream_names_bytes_and_fail_on_damage(mapped):
     mapper, notices, payload = mapped
     destination = payload / "CRATOR_Files/legal/third_party"

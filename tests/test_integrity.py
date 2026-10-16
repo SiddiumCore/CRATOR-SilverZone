@@ -77,7 +77,7 @@ def test_parallel_verification_rechecks_every_file_after_a_success(payload, monk
 
 @pytest.mark.parametrize("attack,reason", [
     ("byte", "hash_mismatch"), ("size", "size_mismatch"), ("missing", "missing_file"),
-    ("dll", "extra_code"), ("exe", "extra_code"), ("pyd", "extra_code"),
+    ("dll", "extra_code"), ("exe", "extra_code"), ("pyd", "extra_code"), ("so", "extra_code"), ("dylib", "extra_code"),
     ("signature", "bad_signature"), ("missing_signature", "missing_file"),
 ])
 def test_payload_tamper_is_read_only(payload, attack, reason):
@@ -88,7 +88,7 @@ def test_payload_tamper_is_read_only(payload, attack, reason):
         agent.write_bytes(b"extra")
     elif attack == "missing":
         agent.unlink()
-    elif attack in {"dll", "exe", "pyd"}:
+    elif attack in {"dll", "exe", "pyd", "so", "dylib"}:
         folder = payload / "unexpected" / "nested"
         folder.mkdir(parents=True)
         (folder / ("extra." + attack.upper())).write_bytes(b"TEST code")

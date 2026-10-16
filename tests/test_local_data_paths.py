@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -40,6 +41,7 @@ def test_other_platforms_share_user_folder(tmp_path, monkeypatch, platform):
     assert library.local_data_dir() == library.user_data_dir()
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows Local\\logs; a Mac logs to ~/Library/Logs/CRATOR (src/runtime_paths.py)")
 def test_all_moved_and_retained_data_paths_with_split_folders(tmp_path, monkeypatch):
     from agent.api_drawer import drafts_root
     from agent.api_design import build_design_router

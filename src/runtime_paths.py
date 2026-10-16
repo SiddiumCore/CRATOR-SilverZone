@@ -14,8 +14,9 @@ def payload_root() -> Path:
 
 
 def resource_root() -> Path:
+    # Source runs only: a packaged app (Windows or Mac 2.0) reads its own signed payload (FINDINGS F5).
     override = os.environ.get("CRATOR_RESOURCE_ROOT", "").strip()
-    if override and (not is_packaged() or sys.platform == "darwin"):
+    if override and not is_packaged():
         return Path(override).expanduser().resolve()
     if not is_packaged():
         return payload_root()

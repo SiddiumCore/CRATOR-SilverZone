@@ -14,7 +14,7 @@ from .releases import ReleaseVerificationError, verify_signed_manifest, version_
 INTEGRITY_PATH = "CRATOR_Files/integrity.json"
 MAX_BYTES = 16 * 1024 * 1024
 MAX_FILES = 100000
-CODE_SUFFIXES = {".exe", ".dll", ".pyd"}
+CODE_SUFFIXES = {".exe", ".dll", ".pyd", ".so", ".dylib"}  # unlisted code; .so/.dylib on a Mac (FINDINGS F6)
 
 
 @dataclass(frozen=True)

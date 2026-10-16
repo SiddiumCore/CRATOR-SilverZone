@@ -239,6 +239,7 @@ def test_unwritable_newest_does_not_block_updates_or_lose_memory_floor(feed, tmp
     ({"state": "unlicensed"}, "paid", False),
     ({"state": "unlicensed"}, "free", True),
 ])
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: patches the Windows UpdateManager; Mac: test_mac_updater_counterparts.py")
 def test_entitlement_direct_install_endpoint_has_no_uncovered_zip(feed, tmp_path, monkeypatch, rights, kind, allowed):
     from agent.app import create_app
 
@@ -256,6 +257,7 @@ def test_entitlement_direct_install_endpoint_has_no_uncovered_zip(feed, tmp_path
 
 
 @pytest.mark.parametrize("hive", ["HKLM", "HKCU", "setting"])
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: registry/Windows UpdateManager; Mac: test_mac_it_managed_setting_blocks_every_update_request")
 def test_lab_mode_start_status_manual_and_install_have_empty_log(feed, tmp_path, monkeypatch, hive):
     from agent.app import create_app
 
@@ -298,6 +300,7 @@ def test_friendly_date_reports_last_fully_covered_utc_day(offset, date):
 
 @pytest.mark.parametrize("hive", ["HKLM", "HKCU"])
 @pytest.mark.parametrize("view", [64, 32])
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows registry policy; a Mac has no registry")
 def test_registry_reader_visits_each_hive_and_view_without_real_registry(monkeypatch, hive, view):
     from agent.update_policy import registry_disables_updates
 

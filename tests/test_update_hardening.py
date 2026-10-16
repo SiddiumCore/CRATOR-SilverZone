@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from types import SimpleNamespace
 import zipfile
@@ -183,6 +184,7 @@ def test_stale_cleanup_selects_only_work_folders_and_unreferenced_incoming(tmp_p
 
 
 @pytest.mark.parametrize("kind", ["junction", "symlink"])
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows versioned-update cleanup (never started on macOS, agent/run_server.py)")
 def test_cleanup_skips_links_in_roots_and_inside_work(tmp_path, monkeypatch, kind):
     install = create_install(tmp_path / "install")
     base = tmp_path / "updates"
@@ -314,6 +316,7 @@ def test_unavailable_update_drive_stops_without_waiting(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("layout", ["versioned", "already_running", "legacy"])
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows versioned-update cleanup (never started on macOS, agent/run_server.py)")
 def test_agent_start_schedules_cleanup_once_without_waiting(tmp_path, monkeypatch, layout):
     from agent import run_server
     install = create_install(tmp_path / "install")
@@ -453,6 +456,7 @@ def test_python_and_native_install_limits_match():
     assert MAX_INSTALL_ROOT + 1 + 116 == 247
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="Windows-only: Windows release-gate environment (SystemRoot)")
 def test_gate_storage_checks_and_environment_are_exercised_with_fakes(tmp_path):
     from tools.nuitka.release_gates import update_storage_report, observed_update_path
     from tools.nuitka.smoke_release import child_environment

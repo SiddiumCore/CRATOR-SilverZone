@@ -858,7 +858,7 @@ class MacUpdateManager(UpdateManager):
                 latestVersion=release.version,
                 updateAvailable=True,
                 message=(
-                    "The verified macOS ZIP is in Downloads. Quit CRATOR, extract the ZIP, "
+                    "The verified macOS ZIP is in Downloads. Quit CRATOR, open the ZIP, "
                     "and replace OMR CRATOR in Applications." + open_warning
                 ),
                 error="",
