@@ -404,7 +404,7 @@ English first. Pages:
 
 ## 8. Phases, owners and gates
 
-Every phase: Codex builds on the branch `launch` in the worktree
+Every phase: Codex builds on the branch `launch` in the folder
 `D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch` (master stays clean and runnable). A **fresh Codex
 tester** then attacks and tests it; Claude reviews the diff, runs the gates and commits. A phase merges
 into master only when every gate passes. Nothing is deployed or published without the owner.

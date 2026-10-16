@@ -8,7 +8,7 @@
 #  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\build\nuitka\Publish-CRATOR.ps1"
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$site = 'D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_site\website'
+$site = Join-Path $repo 'website'
 $key = Join-Path $env:USERPROFILE 'Documents\CRATOR-secrets\release-keys\rel-2026a.pem'
 $releases = 'SiddiumCore/CRATOR-releases'
 $python = 'C:\Users\Siddh\.conda\envs\omr\python.exe'

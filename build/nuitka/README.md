@@ -1,6 +1,6 @@
 # Windows v2 release builds
 
-Run from the `launch` worktree with conda, Node/npm and MSVC 2022 installed:
+Run from `OMR_launch` (branch `launch`) with conda, Node/npm and MSVC 2022 installed:
 
 ```powershell
 .\build\nuitka\make_build_env.ps1

@@ -15,7 +15,7 @@ Use the per-user compiler at `%LOCALAPPDATA%\Programs\Inno Setup 7\ISCC.exe`, or
 `CRATOR_ISCC`. Do not change input packages. The default release builder still produces only
 the ZIP; `-Installer` adds setup after it. Production publisher placeholders are a hard refusal.
 
-Run from `OMR_launch_upd`, using the normal `omr` Python:
+Run from `OMR_launch`, using the normal `omr` Python:
 
 ```powershell
 python tools/nuitka/release_gates.py --mode installer `

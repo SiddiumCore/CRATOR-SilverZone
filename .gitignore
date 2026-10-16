@@ -46,6 +46,9 @@ CRATOR.log*
 ._*
 /.obsidian/
 
+# The owner's motion-graphics reference kit: kept locally on each computer, never committed
+/Motion_as_kit/
+
 # Owner's real sheets, spreadsheets and training crops: never in the repository
 /Training data/
 /2025_26_Math.xlsx
