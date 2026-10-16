@@ -70,7 +70,7 @@ import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, Dialog, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -80,6 +80,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
 	{ key: "light_mark", label: "Light marks", issue: "light_mark" },
+	{ key: "centre_mark", label: "Read from centre", issue: "centre_mark" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "hw_crossed", label: "Possibly crossed out", issue: "hw_crossed" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
@@ -129,6 +130,12 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	hw_crossed: { text: "Possibly crossed out or overwritten", one: "Possibly crossed out or overwritten", many: "possibly crossed-out or overwritten handwriting boxes", sheets: "Sheets with handwriting that may be crossed out or overwritten" },
 	low_conf: { text: "Unclear mark (light or partly filled)", one: "Unclear mark", many: "unclear marks", sheets: "Sheets with a bubble marked lightly or only partly filled" },
 	light_mark: { text: "Light mark, read because of the template's Light marks setting", one: "Light mark", many: "light marks", sheets: "Sheets with a faint mark that is read only because the template's Light marks setting is above Standard" },
+	centre_mark: {
+		text: "Read from the bubble's centre (a filled bubble in a one- or two-bubble question)",
+		one: "Read from centre",
+		many: "marks read from the centre",
+		sheets: "Sheets with a one- or two-bubble question (such as Absent) read only because its bubble's centre is filled: check it",
+	},
 };
 const ISSUE_ORDER = Object.keys(ISSUE_KINDS);
 
@@ -1865,7 +1872,7 @@ function SheetReasons({ detail, column, lead, onSelectColumn }: { detail: SheetD
 			<h3 className="reasons-title">Needs review because</h3>
 			<ul className="reasons-list">
 				{groupIssues(fieldIssues, lead).map((group) => (
-					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "icr_low" || group.code === "hw_crossed" ? "unclear" : ""}`}>
+					<li key={group.code} className={`reason ${group.code === "low_conf" || group.code === "light_mark" || group.code === "centre_mark" || group.code === "icr_low" || group.code === "hw_crossed" ? "unclear" : ""}`}>
 						<span className="reason-text">{group.kind.text}</span>
 						<span className="reason-fields">
 							{group.items.map((item, index) => {

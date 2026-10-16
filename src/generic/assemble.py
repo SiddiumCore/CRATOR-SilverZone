@@ -20,6 +20,7 @@ ISSUE_TEXT = {
     "blank": "Required but blank",
     "low_conf": "Unclear mark",
     "light_mark": "Light mark",
+    "centre_mark": "Read from the bubble's centre",
     "incomplete": "Incomplete",
     "invalid": "Invalid value",
     "unread": "Code not read",
@@ -44,19 +45,19 @@ def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
     return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
 
 
-def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool]:
-    """(marked, margin, stroke, light, unsure) of a field label.
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool]:
+    """(marked, margin, stroke, light, unsure, centre) of a field label.
 
-    The engine gives ``(marked, margin, stroke_fallback, light_mark, unsure)``; the
-    missing light/unsure values in older stats are False.
+    Missing light/unsure/centre values in older stats are False.
     """
     value = stats.get(label)
     if not value:
-        return 0, 999.0, False, False, False
+        return 0, 999.0, False, False, False, False
     marked, margin, stroke = value[0], value[1], value[2]
     light = len(value) > 3 and bool(value[3])
     unsure = len(value) > 4 and bool(value[4])
-    return int(marked), float(margin), bool(stroke), light, unsure
+    centre = len(value) > 5 and bool(value[5])
+    return int(marked), float(margin), bool(stroke), light, unsure, centre
 
 
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
@@ -82,10 +83,11 @@ def _assemble_joined(
     unclear = False
     multi_positions = []
     light_positions = []
+    centre_positions = []
     for index, label in enumerate(labels):
         if index in literals:
             parts.append(("lit", literals[index]))
-        marked, margin, _stroke, light, unsure = _stat(stats, label)
+        marked, margin, _stroke, light, unsure, centre = _stat(stats, label)
         if marked == 0:
             parts.append(("val", _BLANK))
         elif marked > 1 and not field.get("multi"):
@@ -93,7 +95,9 @@ def _assemble_joined(
             multi_positions.append(index + 1)
         else:
             parts.append(("val", str(response.get(label, ""))))
-        if light and marked > 0:
+        if centre and marked > 0:
+            centre_positions.append(index + 1)
+        elif light and marked > 0:
             light_positions.append(index + 1)
         elif margin < low_margin:
             unclear = True
@@ -142,6 +146,8 @@ def _assemble_joined(
         issues.append(issue(column, "low_conf"))
     if light_positions:
         issues.append(issue(column, "light_mark", _light_detail(level_label, light_positions)))
+    if centre_positions:
+        issues.append(issue(column, "centre_mark", "position " + ", ".join(map(str, centre_positions))))
     pattern = field.get("pattern")
     if pattern and value and not multi_positions and not re.fullmatch(pattern, value):
         issues.append(issue(column, "invalid", f"'{value}' does not match the expected format"))
@@ -205,15 +211,18 @@ def assemble_values(
             continue
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
-            marked, margin, stroke, light_mark, unsure = _stat(stats, label)
+            marked, margin, stroke, light_mark, unsure, centre_mark = _stat(stats, label)
             light_mark = light_mark and marked > 0
+            centre_mark = centre_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))
             elif marked == 0 and field.get("required"):
                 issues.append(issue(label, "blank"))
-            if light_mark:
+            if centre_mark:
+                issues.append(issue(label, "centre_mark"))
+            elif light_mark:
                 issues.append(issue(label, "light_mark", _light_detail(level_label)))
             elif margin < low_margin and not (marked > 1 and not field.get("multi")):
                 issues.append(issue(label, "low_conf"))

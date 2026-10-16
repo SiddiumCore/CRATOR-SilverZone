@@ -243,8 +243,8 @@ def test_reading_filled_blank_double_and_thin_marks(tmp_path):
     answers, multi_marked = template.read(page, stats)
     assert answers == {"q1": "B", "q2": "", "q3": "AC", "q4": "D", "q5": "C"}
     assert multi_marked
-    assert stats["q1"][0] == 1 and stats["q1"][2:] == (False, False, False)
-    assert stats["q2"][0] == 0 and stats["q2"][2:] == (False, False, False)
+    assert stats["q1"][0] == 1 and stats["q1"][2:] == (False, False, False, False)
+    assert stats["q2"][0] == 0 and stats["q2"][2:] == (False, False, False, False)
     assert stats["q3"][0] == 2
     assert stats["q5"][0] == 1 and stats["q5"][2] is True  # read by the centre-ink look
     assert all(stats[label][1] >= 0 for label in stats)

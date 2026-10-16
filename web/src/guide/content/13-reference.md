@@ -58,7 +58,7 @@ The words used across CRATOR and this guide.
 A sheet with an error that a reviewer has typed values into, but not verified, becomes *Needs review* (the *Alignment markers not found* reason stays until it is verified).
 
 ## Review issue codes {#reference-issue-codes}
-<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, icr_low, icr_date, icr_differs, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
+<!-- keywords: issue codes, flags, reasons, multi, low_conf, light_mark, centre_mark, icr_low, icr_date, icr_differs, incomplete, invalid, unread, duplicate, blank, no_markers, unreadable, review notes -->
 
 Every flag has a code (used in links, for example `filter=multi`), a wording on the Results screen (in the reasons list and the Status tooltip, with a short form in the Status column) and a text written to the *Review Notes* column of the result files.
 
@@ -77,6 +77,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `icr_low` | *Unclear handwriting* | *Handwriting unclear* (ICR boxes name the box: *Handwriting unclear: box 7 is 7 or 1*) | **Unclear handwriting** |
 | `low_conf` | *Unclear mark (light or partly filled)* (short: *Unclear mark*) | *Unclear mark* | **Unclear marks** |
 | `light_mark` | *Light mark, read because Light marks is set to Sensitive* (short: *Light mark*) | *Light mark: read because Light marks is set to Sensitive* (in a roll number grid with *position 4,* first) | **Light marks** |
+| `centre_mark` | *Read from the bubble's centre (a filled bubble in a one- or two-bubble question)* (short: *Read from centre*) | *Read from the bubble's centre* (in a joined grid: *Read from the bubble's centre: position 1*) | **Read from centre** |
 
 The rows are in the order the Results screen ranks them, most important first.
 
@@ -98,6 +99,7 @@ The rows are in the order the Results screen ranks them, most important first.
 | `icr_low` | The handwriting or ICR reader was not sure of some letters or digits (the offline handwriting reader flags anything under 90% sure; for the ICR thresholds see [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting)), or the AI reader marked the box as hard to read. Not raised for zones with **Flag unclear handwriting for review** off. | Check and type the text, or verify. See [Many sheets are under Unclear handwriting](guide:troubleshooting-unclear-handwriting). |
 | `low_conf` | A bubble's darkness is close to the line between marked and empty (closer than the **Unclear-mark sensitivity**, default 8). When the default reads two marks, **Ignore it** also flags a second mark at 62% to below 67% of the strongest mark's darkness. Crossing ink beyond the strongest ring keeps Multiple marks. A single default mark keeps exactly its usual value and flags under Ignore it. With too few clean exterior references or an unreliable ring, it keeps the usual marked options. **Always flag** flags a remaining row too messy to separate. Those flags apply even at sensitivity 0. Not raised with *Multiple marks*. | Check the scan; correct it or verify the sheet. If most sheets have it, calibrate the template or adjust the sensitivity. |
 | `light_mark` | An answer was read only because the template's **Light marks** is **Sensitive** or **Very sensitive**: **Standard** would have left it blank. With Second mark **Flag if strong**, a higher level never changes an answer Standard reads. **Always flag** can add a lighter second mark as *Multiple marks*. | Check the scan: if the faint mark is a real answer, verify the sheet; if it is a smudge or an erased answer, correct the value. If most of them are wrong, set **Light marks** back to a lower level. |
+| `centre_mark` | A question with only one or two bubbles (such as **Absent**, or a two-choice stream) was blank to every other look, but the centre of its bubble is almost completely filled (95% or more). With one or two bubbles there is no unmarked neighbour to compare with, and a reading box larger than the printed bubble dilutes a fill, so such a fill used to read blank. Two filled centres give *Multiple marks* too. Bold printed letters, ticks, dots and thin crosses are never read this way. | Check the scan: if the bubble is filled, verify the sheet; otherwise clear the value. Drawing one- and two-bubble fields tight around the printed bubble (the field's size fields) lets the usual look read them. |
 
 The **Edited** filter is not a flag: it lists sheets a reviewer corrected or verified.
 

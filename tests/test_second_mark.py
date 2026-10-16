@@ -97,7 +97,7 @@ def test_ignore_erased_fill_removes_the_near_threshold_margin(square_boxes):
     t, page, meta = _question(mode="ignore")
     _fill(page, t, 1, 80)
     _fill(page, t, 2, 160)
-    assert _read(t, page, meta) == ("B", [], (1, 87.5, False, False, False))
+    assert _read(t, page, meta) == ("B", [], (1, 87.5, False, False, False, False))
     meta["review"]["lowConfidenceMargin"] = 8
     assert _read(t, page, meta)[1] == []
     t.settings.second_mark.MODE = "strong"
@@ -147,7 +147,7 @@ def test_ignore_compares_inside_ink_in_both_fallback_looks(grey, level, used_ink
         patch.flat[:count] = grey
     value, issues, stat = _read(t, page, meta)
     assert value == "B" and "low_conf" in issues
-    assert stat[2:] == (used_ink, used_light, True)
+    assert stat[2:] == (used_ink, used_light, True, False)
 
 
 @pytest.mark.parametrize("score,expected", ((61, []), (62, ["low_conf"]), (66, ["low_conf"]), (67, ["multi"])))
@@ -168,7 +168,7 @@ def test_always_rereads_a_dot_and_gives_only_multi():
     _fill(page, t, 1, 80)
     _dot(page, t, 2)
     assert _read(t, page, meta)[:2] == ("BC", ["multi"])
-    assert _read(t, page, meta)[2][3:] == (False, False)
+    assert _read(t, page, meta)[2][3:] == (False, False, False)
 
 
 def test_always_column_darkness_alone_can_find_a_second_mark():
@@ -209,7 +209,7 @@ def test_always_letter_free_mark_near_ring_keeps_standalone_sensitivity(level, g
     t.settings.second_mark.MODE = "always"
     value, issues, stat = _read(t, page, meta)
     assert (value, issues) == ("BC", ["multi"])
-    assert stat[3:] == (False, False)
+    assert stat[3:] == (False, False, False)
 
 
 def test_ignore_without_enough_references_keeps_the_default_marks(square_boxes):

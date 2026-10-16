@@ -319,7 +319,8 @@ class SheetTemplate:
         """Read every field on a straightened page: ``(answers, any_field_multi_marked)``.
 
         ``field_stats`` (optional) receives per label ``(marks found, margin to
-        the threshold, centre-ink look used, Light marks look used, unsure)``.
+        the threshold, centre-ink look used, Light marks look used, unsure,
+        solid-centre look used)``.
         """
         from src.engine.marks import read_marks
 

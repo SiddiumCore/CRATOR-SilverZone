@@ -11,7 +11,8 @@
 4. A bubble darker than its question's threshold is marked. When no option is
    that dark, deliberate centre ink counts (thin slashes, crosses, loops); with
    the template's Light marks level on, a still-blank question gets one more
-   look relative to its own paper.
+   look relative to its own paper. After Second mark handling, a still-blank
+   one/two-option question can read a solid centre, always flagged for review.
 
 The ink looks exclude the printed ring when a block has clear outlines.
 Darkness arithmetic and ink regions already inside the ring stay unchanged.
@@ -32,6 +33,14 @@ from src.engine.imaging import scale_to, stretch_contrast
 PAPER_PERCENTILE = 90
 PAGE_THRESHOLD = {"white": 200, "black": 100}  # used when no clear jump exists
 STROKE_DEFAULTS = {"DARK_PIXEL_THRESHOLD": 180, "MIN_INK_RATIO": 0.04, "MIN_CONTRAST": 0.03, "INNER_MARGIN_RATIO": 0.22}
+
+# A blank one/two-option question has no clean option to compare with. Require
+# solid ink: harsh synthetic fills reached 96.6%, bold print at most 94.2%.
+CENTRE_SOLID_SHARE = 0.95
+CENTRE_RADIUS_RATIO = 0.17
+CENTRE_MIN_RADIUS = 6.25  # Smaller centres can be covered entirely by one bold glyph.
+CENTRE_BOX_SCALE = 1.44
+CENTRE_SHIFT_TOLERANCE = 3.0
 
 # 60b2c3e, 24 synthetic scan/box/ring cells: lowest full/full ratio
 # 0.703927; minus 0.03, rounded down to a hundredth.
@@ -258,6 +267,34 @@ def _box_sums(integral: np.ndarray, top: np.ndarray, left: np.ndarray, bottom: n
         - integral[bottom, left]
         + integral[top, left]
     )
+
+
+def _centre_mask(size: Sequence[int], ring: Optional[RingInside]) -> np.ndarray:
+    """Printed-ring interior, or a conservative ellipse in the reading box."""
+    w, h = map(int, size)
+    cx, cy = (w - 1) / 2, (h - 1) / 2
+    if ring is None:
+        rx, ry = max(CENTRE_MIN_RADIUS, w * CENTRE_RADIUS_RATIO), max(CENTRE_MIN_RADIUS, h * CENTRE_RADIUS_RATIO)
+        # Allow three pixels on both axes and the same soft-edge clearance
+        # as the ring finder. A small unknown ring cannot support a safe core.
+        clearance = 2 ** 0.5 * CENTRE_SHIFT_TOLERANCE + RING_CLEARANCE_PIXELS
+        if rx > w / (2 * CENTRE_BOX_SCALE) - clearance or ry > h / (2 * CENTRE_BOX_SCALE) - clearance:
+            return np.zeros((h, w), dtype=bool)
+    else:
+        cx, cy, rx, ry = cx + ring.dx, cy + ring.dy, ring.rx, ring.ry
+    if min(rx, ry) < CENTRE_MIN_RADIUS:
+        return np.zeros((h, w), dtype=bool)
+    yy, xx = np.ogrid[:h, :w]
+    return ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
+
+
+def _centre_marks(crops: Sequence[np.ndarray], mask: np.ndarray, dark_below: float) -> List[bool]:
+    """Only mostly ink counts; a clipped or empty centre declines."""
+    return [
+        bool(crop.shape == mask.shape and np.any(mask)
+             and np.mean(crop[mask] < dark_below) >= CENTRE_SOLID_SHARE)
+        for crop in crops
+    ]
 
 
 def _measure_block(page: np.ndarray, totals: np.ndarray, dark: np.ndarray, xs: np.ndarray, ys: np.ndarray, size: Sequence[int], margin_ratio: float):
@@ -971,8 +1008,17 @@ def read_marks(
             else:
                 for index, marked in zip(remaining, found):
                     marks[index] = marks[index] or marked
+        used_centre = False
+        if len(row) <= 2 and not any(marks):
+            key = (id(block), "centre")
+            if key not in masks:
+                region_mask(block, margin_ratio)
+                masks[key] = _centre_mask(block.bubble_size, rings[id(block)])
+            marks = _centre_marks(row_crops(), masks[key], dark_below)
+            used_centre = any(marks)
         if field_stats is not None:
-            field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1), used_ink, used_light, bool(unsure))
+            field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1),
+                                  used_ink, used_light, bool(unsure), used_centre)
         chosen = [bubble.value for bubble, mark in zip(row, marks) if mark]
         if chosen:
             answers[label] = "".join(chosen)

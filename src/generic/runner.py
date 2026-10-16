@@ -451,6 +451,8 @@ class SheetProcessor:
         else:
             values = legacy_values(template, response)
             problems = [issue("", "multi")] if multi_marked else []
+            # A solid centre read in a one/two-option question is shown for checking here too (F23).
+            problems += [issue(label, "centre_mark") for label, v in stats.items() if len(v) > 5 and v[5] and v[0]]
             light = []
             raw = {}
         record = self._record(

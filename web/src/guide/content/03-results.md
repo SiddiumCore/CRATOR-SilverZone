@@ -284,7 +284,7 @@ Searching ignores upper and lower case and finds the text anywhere in the value:
 The search works together with the filter: with **Errors** on and `room-3` typed, you see only the sheets with errors whose file name contains `room-3`. Click the **x** in the box to clear the search.
 
 ## Filters {#results-filters}
-<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, unclear handwriting, invalid dates, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
+<!-- keywords: filter, chips, needs attention, errors, multiple marks, unclear marks, light marks, read from centre, absent, unclear handwriting, invalid dates, incomplete ids, wrong format, invalid value, codes not read, duplicate ids, required blanks, edited, chip count -->
 
 The chips next to the search box show only the sheets with a certain kind of problem. Each chip counts sheets, not problems: a sheet with three double-marked questions counts once under **Multiple marks**. A sheet with several kinds of problem counts under each of their chips, so the issue chips can add up to more than **Needs attention**. Hover over a chip to see what it means: for example **Multiple marks** says *Sheets with more than one bubble marked in a question* and **Errors** says *Sheets that could not be read*.
 
@@ -303,6 +303,7 @@ The chips next to the search box show only the sheets with a certain kind of pro
 | **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). **Always flag** also looks for lighter second marks. **Ignore it** keeps the darker answer only when the other is clearly lighter and it finds no sign that the darker answer was crossed out. |
 | **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is close to the line between marked and not marked. **Ignore it** also flags marks at 62% to below 67% of the strongest mark's darkness, and visible outside-ring cancellation when only one option was read. Without enough clean references or a reliable ring, it keeps the usual marked options. **Always flag** flags a remaining row too messy to separate. The Second mark pictures show either Multiple marks or Unclear mark with the same amber flag. |
 | **Light marks** | *Sheets with a faint mark that is read only because the template's Light marks setting is above Standard* | The template's [Light marks](guide:drawer-light-marks) is **Sensitive** or **Very sensitive**, and an answer was read only because of it (**Standard** would have left it blank). The reason says the level, for example *Light mark, read because Light marks is set to Sensitive*. Check the scan: confirm a real answer, or clear a smudge. |
+| **Read from centre** | *Sheets with a one- or two-bubble question (such as Absent) read only because its bubble's centre is filled: check it* | A question with only one or two bubbles was blank to every other look, but its bubble's centre is almost completely filled. Such a question has no unmarked neighbour to compare with, so a fill in a reading box larger than the printed bubble could read blank before. Check the scan and verify the sheet. |
 | **Unclear handwriting** | *Sheets with handwriting the reader was unsure of* | The handwriting or ICR reader was not sure of some letters or digits in a box. For ICR boxes the reason names the box and what else it could be, for example *box 7 is 7 or 1*. |
 | **Invalid dates** | *Sheets with a handwritten date that does not exist or has an empty box* | An ICR zone whose **Expected value** is a date holds a date that does not exist (*month 17*, *day 31 in April*), a year before 1900 or after next year, or has an empty box (see [Expected value](guide:drawer-zone-icr)). |
 | **Differs from other sheets** | *Sheets whose value differs from the one most sheets have, in a box set to Same on every sheet (misread, or the student wrote something else)* | An ICR zone with **Same on every sheet** (an exam date, a centre code) reads a value that most other sheets do not, for example *13112023; most sheets have 13112025*. Either the reader misread it or the student wrote something else (see [Same on every sheet](guide:drawer-icr-same)). |
@@ -439,7 +440,7 @@ Selecting a field (in the table, the editor or the scan) zooms to it automatical
 | Filled teal circle | A bubble that was read as marked. |
 | Faint teal circle | A bubble that was read as empty. |
 | Amber box | A field or zone with a problem. |
-| Dashed amber box | A field with an unclear mark, or with a light mark read because of the template's Light marks setting. |
+| Dashed amber box | A field with an unclear mark, a light mark read because of the template's Light marks setting, or a one- or two-bubble question read from its bubble's centre. |
 | Blue box | A field or zone a reviewer corrected. |
 | Thick teal box | The selected field or zone. |
 | Blue outline | A barcode zone. |
