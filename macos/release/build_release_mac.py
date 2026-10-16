@@ -159,8 +159,12 @@ def git_short_head():
     """The source commit for the build id: git's, or CRATOR_SOURCE_ID for a checkout copied without git
     (set it only after checking the shared files equal that commit), else "nogit"."""
     try:
-        return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
+        head = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
                                        stderr=subprocess.DEVNULL).strip()
+        # Edited tracked files make it "<commit>m": the build is not exactly that commit.
+        edited = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT,
+                                         text=True, stderr=subprocess.DEVNULL).strip()
+        return head + ("m" if edited else "")
     except (OSError, subprocess.CalledProcessError):
         source = os.environ.get("CRATOR_SOURCE_ID", "").strip()
         if source and not re.fullmatch(r"[0-9a-f]{7,12}m?", source):
