@@ -419,7 +419,7 @@ Without a **Set** column the rows are named A, B, C … (CRATOR notes this).
 
 **The CRATOR template** - one row per question, with the columns **Question**, **Options**, **Answer** (or **Answer AA**, **Answer BB** … for several sets), **Marks Correct**, **Marks Wrong**, **Marks Blank**, **Section**, **Bonus**, **Drop**. See [Download Excel template](guide:evaluate-import-template).
 
-**Answers only** - a row of answers without question labels, read in question order. Several such rows (up to 26) are read as sets A, B, C ….
+**Answers only** - a row of answers without question labels, read in question order. Several such rows (up to 26) are read as sets A, B, C … when the longest row has answers for at least half of the template's questions (a short table of letters is otherwise not taken for a key: "The answer key layout was not recognised")..
 
 Column names are recognised with common variations: for the question **Question**, **Q**, **Q No**, **Item**, **No**, **Sr No**; for the answer **Answer**, **Ans**, **Key**, **Correct**, **Correct answer**, **Correct option**, **Solution**; for the set **Set**, **Series**, **Version**, **Booklet**, **Booklet code**, **Paper set**, **Paper code**, **Test code**. A header like **Answer AA**, **Set B** or **Key (C)** is read as the answer column of that set.
 

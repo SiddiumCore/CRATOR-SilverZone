@@ -15,7 +15,7 @@ and no waiting. Connect this PC to the internet; a phone hotspot works.
 The free demo sends daily usage statistics with no student data. If you prefer
 a trial without them, use the **Contact us** link on the activation screen.
 
-### Have a licence key?
+### Have a licence key? {#licence-have-key}
 
 Enter your paid licence key or a demo key from us and choose **Activate**.
 The school name and terms agreement are required for this path too. You can type or paste
@@ -115,7 +115,7 @@ A paid licence file works offline forever on its intended PC, unless we set
 a licence end date. Moving it needs internet once on that PC, or an owner reset.
 Demos need internet for activation and every batch.
 
-## What needs the internet
+## What needs the internet {#licence-internet}
 
 - Activation once. The QR route uses a phone or another connected device.
 - Releasing a licence to move it or receive a refund.
