@@ -81,6 +81,46 @@ def test_smoke_start_does_not_open_a_browser(monkeypatch, tmp_path):
     assert opened == []
 
 
+def test_logging_setup_keeps_loggers_made_at_import(monkeypatch, tmp_path):
+    # FINDINGS F16: dictConfig switched off uvicorn.error and CRATOR's own "crator" engine log.
+    from src.runtime_paths import RuntimePaths
+
+    seen = []
+    monkeypatch.setenv("CRATOR_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.setattr(run_server.logging.config, "dictConfig", seen.append)
+    run_server.setup_environment(paths=RuntimePaths(packaged=False, payload=tmp_path))
+    assert seen and seen[0]["disable_existing_loggers"] is False
+
+
+@pytest.mark.parametrize("ui,no_browser,expected", [
+    (True, "1", "UI available at http://127.0.0.1:5757 (browser not opened: CRATOR_NO_BROWSER=1)"),
+    (False, "1", "UI not found. Agent API available at http://127.0.0.1:5757"),
+    (True, "", "UI available. Opening browser to http://127.0.0.1:5757"),
+])
+def test_start_log_says_why_no_browser_opened(monkeypatch, tmp_path, caplog, ui, no_browser, expected):
+    # FINDINGS F17: with CRATOR_NO_BROWSER=1 the log said "UI not found" although the UI was there.
+    monkeypatch.setenv("CRATOR_NO_BROWSER", no_browser)
+    monkeypatch.setattr(run_server.sys, "argv", ["CRATOR.exe"])
+    monkeypatch.setattr(run_server, "setup_environment", lambda: tmp_path)
+    monkeypatch.setattr(run_server, "existing_agent_is_running", lambda url: False)
+    monkeypatch.setattr(run_server, "is_packaged", lambda: True)
+    import agent.update_resources
+
+    monkeypatch.setattr(agent.update_resources, "start_cleanup", lambda root: None)
+    monkeypatch.setattr(run_server, "runtime_resource_root", lambda: tmp_path)
+    monkeypatch.setattr(run_server, "create_app", lambda: object())
+    monkeypatch.setattr(run_server.uvicorn, "run", lambda *args, **kwargs: None)
+    monkeypatch.setattr(run_server.threading, "Thread", lambda target, daemon: type("T", (), {"start": lambda self: None})())
+    monkeypatch.setattr(run_server.AgentConfig, "host", "127.0.0.1", raising=False)
+    monkeypatch.setattr(run_server.AgentConfig, "port", 5757, raising=False)
+    if ui:
+        (tmp_path / "ui").mkdir()
+        (tmp_path / "ui/index.html").write_text("<html></html>")
+    with caplog.at_level("INFO", logger="agent.run_server"):
+        run_server.main()
+    assert expected in caplog.text
+
+
 @pytest.mark.parametrize("port", [18796, 18797])
 def test_smoke_port_is_loopback_and_added_to_allowed_origins(monkeypatch, port):
     import runpy

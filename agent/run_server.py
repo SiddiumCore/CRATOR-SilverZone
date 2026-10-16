@@ -61,6 +61,8 @@ def setup_environment(*, paths=None) -> Path:
 
 	dictConfig = {
 		"version": 1,
+		# Loggers made at import (uvicorn.error, CRATOR's own "crator" engine log) must keep writing to CRATOR.log.
+		"disable_existing_loggers": False,
 		"formatters": {
 			"default": {"format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s", "datefmt": "%Y-%m-%d %H:%M:%S"}
 		},
@@ -123,15 +125,17 @@ def main() -> None:
 			ui_dir = project_root / "web" / "dist"
 			ui_available = (ui_dir / "index.html").exists()
 		
-		if ui_available and os.environ.get("CRATOR_NO_BROWSER") != "1":
+		if not ui_available:
+			logger.info("UI not found. Agent API available at %s", url)
+		elif os.environ.get("CRATOR_NO_BROWSER") == "1":
+			logger.info("UI available at %s (browser not opened: CRATOR_NO_BROWSER=1)", url)
+		else:
 			logger.info("UI available. Opening browser to %s", url)
 			# Open browser after a short delay to ensure server is ready
 			def open_browser():
 				time.sleep(1.5)  # Give server time to start
 				webbrowser.open(url)
 			threading.Thread(target=open_browser, daemon=True).start()
-		else:
-			logger.info("UI not found. Agent API available at http://%s:%s", AgentConfig.host, AgentConfig.port)  # type: ignore[attr-defined]
 		
 		uvicorn.run(
 			app,
