@@ -41,5 +41,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-031 - Demo Contact Details|ADR-031 — The free demo asks for contact details; GST and billing optional]] (amends ADR-028)
 - [[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032 — macOS 2.0: Nuitka payload, native launcher, owner-signed release]] (supersedes the 1.1 PyInstaller Mac build)
 - [[Knowledge/CRATOR/05_Decisions/ADR-033 - OpenCV Without FFmpeg on macOS|ADR-033 — The Mac app uses OpenCV built without FFmpeg]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-034 - Centre Look for One- and Two-bubble Questions|ADR-034 — A filled one- or two-bubble question is read from its centre, and flagged]] (builds on ADR-027)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
