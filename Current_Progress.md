@@ -20,7 +20,7 @@ Read this file first when continuing the project. It contains the current design
   **Published 16 October 2026** in the public v2.0.0 (`CRATOR-2.0.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`,
   271,040,027 bytes, SHA-256 `9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe`; files replaced 17 October with the shared Tab fix), with the re-signed
   two-platform `release.json`.
-  The website's Mac button is still to add (`macos/WEBSITE.md`).
+  The website offers it since 17 October 2026 (`b0cef83`, see "Website live" below).
 - **For Windows:** `macos/WINDOWS_HANDOFF.md`. Task 1 done on 16 October 2026: the 22 Mac corrections are in the
   shared source exactly as written (`9aeda0a`, UI build `ff3fbb8`; F13, F15, F18–F22), plus a follow-up so Tab
   no longer stops at a closed section of a dialog in Edge/Chrome (`71f0b5d`, `e4fc176`); the Mac build reports all
@@ -111,8 +111,16 @@ Read this file first when continuing the project. It contains the current design
   over 6,225 sheets in just a minute. Your work 11X faster" (basis `website/SPEED.md`, claims W01/W23 in
   `website/LEGAL_CLAIMS.md`), the v2 film (W22), Eleway's business details with the GSTIN, footer FAQ link (checked
   live 16 October 2026). Built and deployed from `website/` in `OMR_launch` (branch `site` is merged into `launch`;
-  no separate folder); the publish script switches the download for each new release. Still to add when the owner
-  asks: the Mac button (`macos/WEBSITE.md`).
+  no separate folder); the publish script switches the Windows download for each new release.
+- **Mac download and new Download page live** (17 October 2026, `b0cef83`, owner-approved, Worker version
+  `8fed19af`): `MAC_DOWNLOAD_URL`/`MAC_DOWNLOAD_SHA256` in `website/config.json` (v2.0.0 Mac ZIP, checked against
+  GitHub's asset digest), the home FAQ and How it works say Windows or Mac. The Download page has a card per computer
+  (the visitor's lights up with a slim line and "Your computer", found in the browser only), five install steps per
+  computer with drawn screens and a real CRATOR capture (`website/make_download_shots.py`), and "Plan a few minutes for
+  the first start" on the Mac (claims W24, `website/IMAGE_AUDIT.md`). Also the SHA-256 wraps on phones and the activation
+  page has the `release_first` text. 43 of 43 behaviour checks on the live site. **For a new Mac version, update the
+  two `MAC_` values by hand**: `Publish-CRATOR.ps1` switches only the Windows link. The Terms line about reinstalling
+  stays unchanged (owner).
 
 ## Generic platform update (3 October 2026, source only)
 

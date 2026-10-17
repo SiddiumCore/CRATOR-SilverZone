@@ -39,8 +39,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ([[macos/Mac_Progress|Mac Progress]]).
 - **Published 16 October 2026:** the owner signed it; `CRATOR-2.0.0-mac-arm64.zip` (= `CRATOR-macOS-arm64.zip`,
   SHA-256 `9db8f9a1…9eae9bbe` since 17 October, which replaced the first file because of a Tab regression) is in
-  the public v2.0.0 with the re-signed two-platform `release.json`.
-  Still to do: the website's Mac button (`macos/WEBSITE.md`).
+  the public v2.0.0 with the re-signed two-platform `release.json`. On the website since 17 October 2026 (`b0cef83`).
 - Open: not notarized (users click "Open Anyway" once); a real Gemini key, the native folder chooser,
   Finder actions and folder-access prompts still need one manual check on the Mac.
 - Shared-code findings (`macos/FINDINGS.md`, `macos/WINDOWS_HANDOFF.md`): F13, F15 (Mac licence requests) and
@@ -119,7 +118,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - macOS: assisted updater, verified download and checking, then the user replaces OMR CRATOR in Applications.
   Automatic bundle replacement is not claimed.
 - Licensing is live on `crator-api.eleway.in`; the admin panel `crator-admin.eleway.in` sits behind Cloudflare Access.
-- The website `https://crator.eleway.in` offers the Windows installer; the Mac button is still to add.
+- The website `https://crator.eleway.in` offers the Windows installer and the Mac ZIP (since 17 October 2026), with a
+  Download page that lights up the visitor's computer and shows the install steps for both. A new Mac version's
+  link and SHA-256 are updated by hand in `website/config.json` (the publish script switches only Windows).
 - The UI is progress-first: logs are not streamed; the user asks for a bounded 20-line snapshot only for
   troubleshooting. `web/dist` and `docs` are synchronised on `launch`.
 - Earlier releases (to v1.1.2, 17 September 2026, both platforms) stay on the private repository's GitHub releases.
