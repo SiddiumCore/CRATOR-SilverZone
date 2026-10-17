@@ -18,6 +18,8 @@ export const INDIA_STATES: Readonly<Record<string, string>> = {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
 const GST_CHARS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+export const invoicePrintable = (value: string): boolean => /^[\u0020-\u007e\u00a0-\u00ff]*$/u.test(value);
+
 export function gstinChecksumOk(gstin: string): boolean {
   if (!/^[0-9]{2}[0-9A-Z]{13}$/.test(gstin)) return false;
   let sum = 0;
@@ -59,6 +61,10 @@ export function parseShopOrder(value: unknown, inrPricePaise = 3_800_000) {
   const city = text(source, "city", 2, 60, true);
   const pin = text(source, "pin", 6, 6, true);
   const postalCode = text(source, "postalCode", 2, 12, true);
+  for (const field of ["legalName", "tradeName", "address1", "address2", "city", "postalCode"]) {
+    if (typeof source[field] === "string" && !invoicePrintable(source[field] as string)) bad(field);
+  }
+  if (region === "international" && !legalName && !invoicePrintable(school)) bad("legalName");
   if (region === "india") {
     if (!Object.hasOwn(INDIA_STATES, state)) bad("state");
     if (source.country !== undefined) bad("country");

@@ -8,6 +8,7 @@ import { releasesPage } from "./releases.js";
 import { auditPage } from "./audit.js";
 import { exportPage } from "./export.js";
 import { ordersPage, orderPage } from "./orders.js";
+import { invoicesPage } from "./invoices.js";
 import { icon } from "./icons.js";
 
 document.querySelectorAll("[data-icon]").forEach((node) => node.innerHTML = icon(node.dataset.icon));
@@ -100,6 +101,7 @@ async function render() {
     });
     if (area === "order" && /^CRT[0-9A-HJKMNP-TV-Z]{20}$/.test(id ?? "")) await orderPage(id);
     else if (area === "orders") await ordersPage();
+    else if (area === "invoices") await invoicesPage();
     else if (area === "key" && /^k_[0-9A-HJKMNP-TV-Z]{12}$/.test(id ?? "")) await detailPage(id, settings);
     else if (routes[area]) await routes[area]();
     else page.innerHTML = `

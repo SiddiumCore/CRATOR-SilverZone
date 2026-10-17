@@ -25,7 +25,9 @@ export async function ordersPage() {
       data.orders.map(order => [
         `<a href="#order/${esc(order.id)}">${esc(order.id)}</a><br>${esc(order.customer_school)}`,
         `${esc(order.customer_name)}<br><small>${esc(order.customer_email)}</small>`,
-        [order.customer_legal_name || (order.region === "international" ? order.customer_school : ""),
+        [order.invoice_number, order.invoice_needed ? "Invoice needed" : "",
+          order.credit_note_needed ? "Credit note needed" : "",
+          order.customer_legal_name || (order.region === "international" ? order.customer_school : ""),
           order.customer_trade_name, order.customer_gstin, order.customer_address1, order.customer_address2,
           order.customer_city, order.customer_postal_code, order.state || order.country].filter(Boolean).map(esc).join("<br>"),
         esc(`${order.currency} ${order.amount}`), esc(order.status) + (order.needs_review ? " · Needs review" : ""),
@@ -65,21 +67,24 @@ export async function orderPage(id) {
       cf_order_id: "Cashfree order reference", cf_payment_id: "Cashfree payment reference", payment_method: "Payment method",
       international_payment: "International payment", email_status: "E-mail delivery", email_attempts: "Delivery attempts",
       email_sent_at: "E-mail sent", email_error: "Delivery error", last_checked_at: "Last payment / refund check",
-      needs_review: "Needs review" };
+      needs_review: "Needs review", invoice_number: "Invoice number", invoice_needed: "Invoice needed",
+      credit_note_needed: "Credit note needed" };
     const value = name => {
       if (name.endsWith("_at")) return date(order[name]);
-      if (["international_payment", "needs_review"].includes(name)) return order[name] == null ? "—" : order[name] ? "Yes" : "No";
+      if (["international_payment", "needs_review", "invoice_needed", "credit_note_needed"].includes(name)) return order[name] == null ? "—" : order[name] ? "Yes" : "No";
       return esc(order[name] ?? "—");
     };
     page.innerHTML = title(order.id, order.customer_school, '<a class="button" href="#orders">Back to orders</a>')
       + `<section class="card"><div class="actions"><button id="order-reconcile">Reconcile payment / refund</button>
         <button id="order-email" ${order.status === "paid" ? "" : "disabled"}>Resend e-mail</button>
+        <button id="order-invoice" ${order.can_issue_invoice ? "" : "disabled"}>Issue missing invoice</button>
+        ${order.invoice_number ? `<a href="/admin/api/invoices/${esc(order.id)}/pdf">Download invoice PDF</a>` : ""}
         ${order.key_id ? `<a href="#key/${esc(order.key_id)}">Open licence</a>` : ""}</div>`
       + table(["Detail", "Value"], Object.entries(labels).map(([name, label]) => [esc(label), value(name)])) + "</section>"
       + '<section class="card"><h2>Event history</h2>' + table(["When", "Event", "Payment", "Detail"],
         data.events.map(event => [date(event.created_at), esc(event.kind), esc(event.cf_payment_id), esc(event.detail)]))
       + "</section>";
-    for (const action of ["reconcile", "email"]) page.querySelector("#order-" + action).onclick = event =>
+    for (const action of ["reconcile", "email", "invoice"]) page.querySelector("#order-" + action).onclick = event =>
       run(event.currentTarget, async () => render(await api(`orders/${id}/${action}`, {})));
   };
   await render(await api("orders/" + id));

@@ -193,8 +193,8 @@ describe("order creation, CORS and availability", () => {
       expect((await get(order.order))!.amount_minor).toBe(price);
     });
   it("keeps invoice details on the order and billing fields empty on shop keys and replacements", async () => {
-    const order = await create({ ...B2B, legalName: "🧪".repeat(100) }); state.status = "PAID";
-    const invoice = { customer_legal_name: "🧪".repeat(100), customer_trade_name: B2B.tradeName,
+    const order = await create({ ...B2B, legalName: "É".repeat(100) }); state.status = "PAID";
+    const invoice = { customer_legal_name: "É".repeat(100), customer_trade_name: B2B.tradeName,
       customer_address1: ADDRESS.address1, customer_address2: ADDRESS.address2,
       customer_city: ADDRESS.city, customer_postal_code: ADDRESS.pin, customer_gstin: B2B.gstin };
     expect(await get(order.order)).toMatchObject(invoice);
@@ -1188,7 +1188,7 @@ describe("single shop migration", () => {
     expect(await migrationEnv.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(existingKey).first()).toEqual(before);
     expect((await migrationEnv.DB.prepare("PRAGMA table_info(keys)").all()).results).toEqual(keyColumns);
     expect((await keySchema()).results).toEqual(schemaBefore);
-    expect(await tableNames()).toEqual([...tablesBefore, "orders", "order_events"].sort());
+    expect(await tableNames()).toEqual([...tablesBefore, "orders", "order_events", "invoice_counters", "invoices"].sort());
     await checkBillingLimits();
     const updatedContact = { ...contact, billingName: "TEST Updated", billingAddress: "2 TEST Road\nTest City" };
     expect((await call("/v1/demo/start", { ...demoBody(), contact: updatedContact }, { env: migrationEnv })).status).toBe(200);

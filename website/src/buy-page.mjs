@@ -50,8 +50,10 @@ export function buyPage({values, config, legalVersions, escape}) {
       data-terms="${escape(legalVersions.terms)}" data-privacy="${escape(legalVersions.privacy)}"
       data-refund="${escape(legalVersions.refund)}">
       <fieldset class="shop-region"><legend>Where is your school?</legend>
-        <div class="shop-segments"><label><input type="radio" name="region" value="india" checked>India</label>
-        <label><input type="radio" name="region" value="international">Outside India</label></div>
+        <div class="shop-segments"><label><input type="radio" name="region" value="india" checked
+          aria-describedby="region-error">India</label>
+        <label><input type="radio" name="region" value="international" aria-describedby="region-error">Outside India</label></div>
+        ${help('region')}
       </fieldset>
       ${field('school', 'School or institution name', 'required minlength="2" maxlength="80" autocomplete="organization"', 'Shown in CRATOR as Licensed to')}
       ${field('name', 'Your name', 'required minlength="2" maxlength="80" autocomplete="name"')}

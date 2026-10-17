@@ -14,8 +14,10 @@ Stable public error codes are `bad_request`, `key_format`, `key_not_found`, `key
 `key_revoked`, `key_expired`, `release_first`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
 `demo_used_on_pc`, `demo_busy`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
 `ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, `server_error`,
-`unavailable`, `shop_closed`, `payment_unavailable`, and `order_not_found`.
+`unavailable`, `shop_closed`, `payment_unavailable`, `order_not_found`, and `invoice_not_found`.
 Rate-limit errors use HTTP 429 and include integer `retryAfter` seconds.
+The admin panel alone can also receive `invoice_fields_invalid` and `invoice_unavailable` (409) from
+"Issue invoice"; the admin UI has its own text for them.
 
 ## Website checkout
 
@@ -24,16 +26,16 @@ Shop keys are paid licences: one PC for life, one year of updates, offline allow
 Prices come only from server variables: `SHOP_PRICE_INR_PAISE` (3800000, INR 38000.00 including GST)
 and `SHOP_PRICE_USD_CENTS` (49900, USD 499.00).
 
-Apply migrations `0001` through `0007` in order. `0007_shop_orders.sql` creates only `orders` and
-`order_events` plus their indexes, including nullable `last_attempt`, invoice fields and stable CHECK
+Apply migrations `0001` through `0007` in order. `0007_shop_orders.sql` creates `orders`, `order_events`, `invoice_counters` and
+`invoices` plus their indexes, including nullable `last_attempt`, invoice fields and stable CHECK
 constraints. It leaves the `keys` schema unchanged. State/GST-code mappings, GSTIN checksums and the
 taxable-value threshold are enforced by `shop-validation.ts`.
 The shop migrations have never run in production; staging shop tables must be reset before this revised `0007`.
 
-All three routes use POST. The browser routes require JSON (16 KiB maximum), return no-store JSON,
+All four shop routes use POST. The browser routes require JSON (16 KiB maximum), return no-store responses,
 and accept `SHOP_SITE_ORIGIN` with OPTIONS preflight (`POST, OPTIONS`; `Content-Type`). Other origins
 receive `not_allowed` (403). Requests without Origin are allowed. Other public CORS rules are unchanged.
-The webhook accepts any content type and has no CORS. All three routes return 503 `unavailable`
+The webhook accepts any content type and has no CORS. All four routes return 503 `unavailable`
 in the normal error envelope when `SHOP_OPEN` is not `"true"`, either Cashfree secret is absent,
 or the mode/version is invalid. Payment/mail secrets are optional for licensing.
 `shop_closed` (503) is reserved; closure returns `unavailable` as specified above.
@@ -188,7 +190,7 @@ All owner order actions are audited. Orders list/detail and CSV include `last_at
 Orders store `customer_legal_name`, `customer_trade_name`, `customer_address1`, `customer_address2`,
 `customer_city`, `customer_postal_code` (India's PIN or export postal code), and `customer_gstin`.
 An omitted export legal name remains empty; invoice consumers use `customer_school` for the buyer's name.
-The order is the source of truth for shop invoice details. Shop keys keep `customer_billing_name` and
+The order is the source of truth for shop billing details until issuance; issued invoices retain immutable snapshots. Shop keys keep `customer_billing_name` and
 `customer_billing_address` empty, including replacements. They retain school, name, e-mail, phone and
 GSTIN; their notes identify the shop order. Demo-contact billing values keep their existing behavior.
 
@@ -462,6 +464,124 @@ Revoked, paused, refunded, reset or moved licences keep working on a PC that nev
 goes online again. Owner changes take effect only at a later successful online
 check. A successful release clears that PC's local grant immediately. An offline
 PC can retain old signed rights indefinitely; this is the accepted trade-off.
+
+## Automatic shop tax invoices (disabled pending CA confirmation)
+
+`INVOICES_ON="false"` is committed in every environment. Only the exact string `"true"` permits
+issuance, immediately after successful fulfilment or through the owner's missing-invoice action.
+It does not resend an already-sent licence e-mail. Existing invoices remain downloadable with the
+switch off. This feature adds no dependencies or external calls to issuance or PDF rendering, and
+preserves the safety net's maximum of two external calls per run.
+
+All configuration is plain string vars:
+
+| Variable | Initial value / meaning |
+| --- | --- |
+| `INVOICES_ON` | `"false"`; enable only after the CA checklist below |
+| `SELLER_LEGAL_NAME` | `Dauren Princely Global Pvt Ltd` |
+| `SELLER_TRADE_NAME` | `Eleway` |
+| `SELLER_ADDRESS` | Contact-page address: B-2, Ansal Chamber-II, Bhikaji Cama Place, Swami Vivekananda Marg, R.K. Puram Sector 1, New Delhi, Delhi 110066 |
+| `SELLER_GSTIN` | `07AALCD5390G1ZF` |
+| `SELLER_STATE_CODE` | `07` (Delhi) |
+| `SELLER_EMAIL` | `shop.eleway@gmail.com` |
+| `INVOICE_SAC` | Empty until the CA confirms; 4–8 digits |
+| `INVOICE_PREFIX` | `CRT`; 1–4 uppercase letters |
+| `INVOICE_LUT_ARN` | Empty until a valid LUT is confirmed; exports require it |
+
+`check_deploy.mjs` refuses an invalid switch. With invoicing on it requires all six seller vars,
+printable Latin-1 text (at most 300 characters per seller value), valid seller e-mail, a supported
+GST state code, GSTIN checksum and matching state, SAC and prefix. A supplied LUT must be trimmed,
+printable Latin-1, at most 100 characters. Empty LUT permits domestic invoices only. Runtime issuance
+also validates configuration before allocating a number.
+
+`legalName`, `tradeName`, `address1`, `address2`, `city`, `postalCode` accept only U+0020–U+007E and
+U+00A0–U+00FF, with their existing lengths and formats. Invalid characters produce the existing
+friendly HTTP 400 `bad_request` with `field`; the stable error code is unchanged. Contact school/name
+can still contain Unicode. B2C omits a non-printable school from the PDF. An export with a non-printable
+school must supply a printable `legalName` (otherwise the field error is `legalName`). Stored order
+billing fields also have printable Latin-1 CHECK constraints.
+
+`invoice_counters(fy,last)` and `invoices` live in the revised single `0007`; it does not change `keys`.
+Invoice rows store the number, unique order reference, FY, issue time, kind, currency, integer minor
+amounts, rate in basis points, place of supply, SAC, LUT and immutable seller/buyer JSON snapshots.
+The buyer snapshot includes the payment date and country name. Configuration, licence replacement or
+later changes to an order do not change an issued PDF. Application code never updates/deletes invoices.
+
+The FY comes from `paid_at` shifted to IST: 31 March 23:59 belongs to the preceding FY; 1 April
+00:00 begins the next. `${PREFIX}/${FY}/${seq}` looks like `CRT/26-27/0001`; the sequence grows past
+four digits without truncation. A D1 batch ensures the FY counter, increments only if this paid,
+fulfilled order has no invoice, and inserts only when `changes()=1`. The invoice's unique order
+constraint and 16-character number CHECK are enforced in the same transaction. Any insert failure
+rolls back the counter, so retries/concurrent fulfilments do not consume an extra number. Keep the
+prefix consistent during a financial year; number capacity depends on prefix length.
+
+Domestic invoices are INR B2B when a GSTIN exists, otherwise B2C. Taxable paise are
+`floor((total * 100 + 59) / 118)` using integer arithmetic, tax is the remainder, rate is 1800 bp.
+Place of supply is the GSTIN prefix for B2B and chosen state for B2C. Delhi receives CGST
+`floor(tax/2)` and SGST `tax-CGST`; other states receive the entire tax as IGST. The configured INR
+3800000 total gives taxable 3220339, CGST 289830 + SGST 289831, or IGST 579661 paise.
+
+Outside India is `EXPORT`: with LUT, taxable equals total in USD cents and all taxes/rate are zero.
+The PDF includes country, address, postal code, LUT ARN and this endorsement:
+
+> SUPPLY MEANT FOR EXPORT/SUPPLY TO SEZ UNIT OR SEZ DEVELOPER FOR AUTHORISED OPERATIONS UNDER BOND OR LETTER OF UNDERTAKING WITHOUT PAYMENT OF INTEGRATED TAX
+
+Without LUT, no invoice/counter number is made; the paid order shows **Invoice needed**. The key can
+still be delivered. After the owner supplies a LUT, the missing invoice can be issued in the panel.
+Issue time is the actual issuance time, not backdated; financial year and payment date still use
+`paid_at`. The owner must resolve missing invoices within the Rule 47 thirty-day service deadline.
+
+The PDF is a small handwritten PDF 1.4, one A4 page, text and lines only, standard Helvetica and
+Helvetica-Bold with WinAnsiEncoding. Printable Latin-1 is emitted as single bytes, PDF strings are
+escaped, and stream lengths/xref offsets count bytes. It uses `INR`/`USD`, Indian INR grouping,
+IST dates, **TAX INVOICE**, **ORIGINAL FOR RECIPIENT**, seller/recipient details, place of supply,
+reverse-charge wording, the software licence item, SAC, quantity, tax breakdown, total, order/payment
+reference and `This is a computer-generated invoice.` No PDF/font/image library is loaded.
+
+`POST /v1/shop/status` adds `invoice:{number}` only when an invoice exists.
+`POST /v1/shop/invoice` accepts the same `{order,token}`, origin rules, shop availability and shared
+120/hour/IP + 60/hour/order limits, without reconciling payment or triggering e-mail. Wrong credentials
+return `order_not_found` (404), no invoice returns `invoice_not_found` (404). Success returns
+`application/pdf`, `Cache-Control: no-store`, and attachment filename `CRT-26-27-0001.pdf` (slashes
+replaced with hyphens). A licence e-mail includes the same PDF via Resend's base64 `attachments`
+array and mentions it in both text and HTML. Ordinary retries still obey the existing claims/backoff;
+an invoice appearing after `email_status='sent'` does not trigger another e-mail. Explicit owner
+resends remain available.
+
+Owner-only, Access-protected routes (export service tokens remain denied):
+
+| Route | Result |
+| --- | --- |
+| `GET /admin/api/invoices` | `{invoices,limit,offset,next}` with buyer/seller snapshots and all amounts; default 100, maximum 1000 |
+| `GET /admin/api/invoices/<order>/pdf` | Snapshot PDF download; 404 when absent |
+| `GET /admin/api/invoices/export.csv` | CA GSTR-1 working CSV, one row per invoice, BOM and formula-safe cells; default 500, maximum 1000; `X-Next-Offset` |
+| `POST /admin/api/orders/<order>/invoice` with `{}` | Idempotently issue a missing invoice; 409 `invoice_unavailable` when off, unpaid or export without LUT |
+
+The CSV contains number/date/order, GSTIN, legal name, state code, place of supply, country, kind,
+currency, SAC, rate_bp, taxable/CGST/SGST/IGST/total decimal amounts and LUT. Amounts are in the stated
+currency, without digit grouping; it is a CA working file, not a portal-upload schema or exchange-rate
+conversion service. Invoice list, export, download, issue and order actions are audited. Orders show
+`invoice_number`, `invoice_needed`, `credit_note_needed`; detail also supplies `can_issue_invoice`.
+Refunded invoices are retained unchanged and flagged **Credit note needed** (also for partial refunds).
+Credit-note preparation, numbering, delivery and GSTR-1 adjustment are out of scope and remain with the CA.
+
+Before enabling, the CA must confirm:
+
+- SAC **997331 vs 998434**, classification and rate for this lifetime software licence with one year of updates.
+- The invoice number format/prefix, continuity per FY, sixteen-character capacity and actual issue-date handling.
+- Valid LUT ARN for the applicable FY, export eligibility under IGST s.2(6), s.13(12), s.16 and Rule 96A,
+  including receipt/evidence requirements. No LUT means no automatic export invoice.
+- The signature requirement and the final computer-generated invoice wording, plus whether any e-invoice
+  requirements apply to the seller; this implementation does not obtain an IRN.
+- The chosen-state address-on-record rule for OIDAR B2C, and B2B registered-location place of supply
+  under IGST s.12(2). Customer state must be accurate.
+- Thirty-day service invoice handling under Rule 47, refunds/credit notes and the CA's GSTR-1 workflow.
+
+Rule sources: [current CBIC Rule 46](https://taxinformation.cbic.gov.in/content-page/explore-rules/1000136/1000001),
+[Rule 47](https://taxinformation.cbic.gov.in/content-page/explore-rules/1000138/1000001),
+[Rule 48](https://taxinformation.cbic.gov.in/content-page/explore-rules/1000139/1000001),
+and the [IGST Act](https://www.indiacode.nic.in/bitstream/123456789/2251/1/A201713.pdf).
+Implementation follows the owner's specified treatment pending that CA confirmation.
 
 ## Lease payload
 

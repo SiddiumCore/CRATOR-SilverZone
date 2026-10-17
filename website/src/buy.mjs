@@ -2,6 +2,8 @@ const STORAGE = 'crator-shop-details';
 const DETAIL_FIELDS = ['school', 'name', 'email', 'phone', 'state', 'country', 'gstin', 'legalName', 'tradeName',
   'address1', 'address2', 'city', 'pin', 'postalCode'];
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
+const NON_LATIN1 = /[^\u0020-\u007e\u00a0-\u00ff]/u;
+const invoiceNameRequired = data => data.region === 'india' ? data.hasGstin : NON_LATIN1.test(data.school);
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/;
 const normalizePhone = phone => phone.replace(/[ .()-]/g, '');
 const GSTIN = /^[0-9]{2}[0-9A-Z]{13}$/;
@@ -14,6 +16,7 @@ export const SHOP_ERRORS = Object.freeze({
   unavailable: 'Online buying is temporarily unavailable. Please try again later or contact us.',
   payment_unavailable: 'We could not open Cashfree right now. Please try again in a little while.',
   order_not_found: 'We could not find this order. Check your private link or contact us for help.',
+  invoice_not_found: 'Your invoice is not ready yet. Try again in a minute.',
   bad_request: 'Some details are missing or invalid. Please check them and try again.',
   rate_limited: 'Please wait a little before trying again.',
   server_error: 'We could not finish this request. Please try again later or contact us.'
@@ -36,10 +39,10 @@ export function gstinChecksumOk(gstin) {
 }
 
 export function billingDetails(data) {
-  // Hidden values stay available for Try again, but never cross invoice types in an order.
+  // Hidden values stay available for Try again; only fields shown for this invoice type are sent.
   const fields = data.region === 'india'
     ? data.hasGstin ? ['gstin', 'legalName', 'tradeName', 'address1', 'address2', 'city', 'pin'] : []
-    : ['address1', 'address2', 'city', 'postalCode'];
+    : ['legalName', 'address1', 'address2', 'city', 'postalCode'];
   return Object.fromEntries(fields.map(field => {
     const value = (data[field] || '').trim();
     return [field, field === 'gstin' ? value.toUpperCase() : value];
@@ -65,6 +68,8 @@ export function validateDetails(data, {stateCode, validCountry} = {}) {
   if (!india && !validCountry) errors.country = 'Choose your country from the list.';
   const billing = billingDetails(data);
   const registered = india && data.hasGstin;
+  const characterError = india ? 'Please use English letters and numbers here, as on your GST registration.'
+    : 'Please use English letters and numbers in the address.';
   if (registered) {
     if (!gstinChecksumOk(billing.gstin || ''))
       errors.gstin = "This GSTIN doesn't look right. Check each character.";
@@ -72,36 +77,54 @@ export function validateDetails(data, {stateCode, validCountry} = {}) {
       errors.gstin = 'The first two GSTIN digits must match your chosen state or union territory.';
   }
   for (const [field, label, min, max, required] of [
-    ['legalName', 'legal name', 2, 100, registered], ['tradeName', 'trade name', 0, 100, false],
+    ['legalName', india ? 'legal name' : 'organisation name on the invoice', 2, 100, invoiceNameRequired(data)],
+    ['tradeName', 'trade name', 0, 100, false],
     ['address1', 'address line 1', 3, 100, true], ['address2', 'address line 2', 0, 100, false],
     ['city', 'city', 2, 60, true]
   ]) {
-    if ((india && !registered) || (!registered && ['legalName', 'tradeName'].includes(field))) continue;
+    if ((india && !registered) || (!registered && field === 'tradeName')) continue;
     const value = billing[field] || '';
-    if ((required && value.length < min) || value.length > max || CONTROL.test(value))
+    if (field === 'legalName' && !india && required && !value)
+      errors[field] = 'Your school name has letters we cannot print on the invoice. '
+        + 'Please enter it in English letters here.';
+    else if (NON_LATIN1.test(value)) errors[field] = field === 'legalName' && !india
+      ? 'Please use English letters and numbers in the organisation name on the invoice.' : characterError;
+    else if (((required || value) && value.length < min) || value.length > max)
       errors[field] = min ? `Enter your ${label} using ${min} to ${max} characters.`
         : `Use up to ${max} characters for the ${label}, with no control characters.`;
   }
   if (registered && !/^[1-9][0-9]{5}$/.test(billing.pin || '')) errors.pin = 'Enter the 6-digit PIN code.';
-  if (!india && billing.postalCode && !/^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$/.test(billing.postalCode))
-    errors.postalCode = 'Use 2 to 12 letters, numbers, spaces or hyphens for the postal code, starting with a letter or number.';
+  if (!india && billing.postalCode) {
+    if (NON_LATIN1.test(billing.postalCode)) errors.postalCode = characterError;
+    else if (!/^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$/.test(billing.postalCode))
+      errors.postalCode = 'Use 2 to 12 letters, numbers, spaces or hyphens for the postal code, starting with a letter or number.';
+  }
   if (!data.accepted) errors.accept = 'Please agree to the Terms, Refund policy and Privacy policy to continue.';
   return errors;
 }
 
-async function send(api, path, body, signal) {
+async function send(api, path, body, signal, pdf = false) {
   let response;
   try {
     response = await fetch(`${api}${path}`, {method: 'POST', headers: {'Content-Type': 'application/json'},
       credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', body: JSON.stringify(body),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000)});
   } catch {throw new Error('We could not reach the service. Check your internet connection and try again.');}
+  if (response.ok && pdf) {
+    try {
+      if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/pdf')
+        throw new Error();
+      return await response.blob();
+    } catch {throw new Error('We could not read your invoice. Please try again later.');}
+  }
   let data;
   try {data = await response.json();} catch {throw new Error('We could not read the reply. Please try again later.');}
   if (!response.ok) {
-    const error = new Error(friendlyShopError(data));
+    const error = new Error(pdf && response.status === 404 ? SHOP_ERRORS.invoice_not_found : friendlyShopError(data));
     error.code = data?.error;
     error.retryAfter = data?.retryAfter;
+    if (response.status === 400 && typeof data?.field === 'string')
+      error.field = data.field;
     throw error;
   }
   if (!data || typeof data !== 'object') throw new Error('We could not read the reply. Please try again later.');
@@ -170,21 +193,34 @@ function setupForm(form, api) {
     }
   } catch {}
   function fieldError(name, message = '') {
-    const field = input(name), error = document.getElementById(`${name}-error`);
+    const error = document.getElementById(`${name}-error`);
     error.textContent = message;
     error.hidden = !message;
-    field.setCustomValidity(message);
-    if (message) field.setAttribute('aria-invalid', 'true');
-    else field.removeAttribute('aria-invalid');
+    const fields = name === 'region' ? form.querySelectorAll('input[name="region"]') : [input(name)];
+    for (const field of fields) {
+      field.setCustomValidity(message);
+      if (message) field.setAttribute('aria-invalid', 'true');
+      else field.removeAttribute('aria-invalid');
+    }
   }
   function errors() {
     const state = input('state').selectedOptions[0];
     return validateDetails(read(), {stateCode: state?.dataset.gstCode,
       validCountry: !!input('country').value && !!input('country').selectedOptions.length});
   }
+  function updateInvoiceName() {
+    input('legalName').required = invoiceNameRequired(read());
+    if (input('region').value === 'international') fieldError('legalName', errors().legalName);
+  }
   function switchRegion() {
     const india = input('region').value === 'india';
     const registered = india && input('hasGstin').checked;
+    // Move the one name control so its value, label and errors follow the visible invoice type.
+    const legalName = input('legalName').closest('.shop-field');
+    input(india ? 'tradeName' : 'address1').closest('.shop-field').before(legalName);
+    legalName.querySelector('label').textContent = india ? 'Legal name' : 'Organisation name on the invoice';
+    document.getElementById('legalName-help').textContent = india ? 'Exactly as on your GST registration'
+      : 'In English letters. Leave empty to use your school name.';
     for (const [selector, active] of [['[data-india]', india], ['[data-international]', !india],
       ['[data-gstin]', registered], ['[data-billing]', !india || registered],
       ['[data-pin]', registered], ['[data-postal]', !india]]) {
@@ -198,7 +234,8 @@ function setupForm(form, api) {
     }
     input('state').required = india;
     input('country').required = !india;
-    for (const name of ['gstin', 'legalName', 'pin']) input(name).required = registered;
+    for (const name of ['gstin', 'pin']) input(name).required = registered;
+    updateInvoiceName();
     for (const name of ['address1', 'city']) input(name).required = !india || registered;
     input('phone').placeholder = india ? '98765 43210' : '+1 555 123 4567';
     document.getElementById('phone-help').textContent = india ? '10-digit mobile number'
@@ -207,6 +244,7 @@ function setupForm(form, api) {
     document.querySelector('[data-price-note]').textContent = india ? 'including GST' : 'US dollars';
     pay.textContent = `Pay ${price()} with Cashfree`;
     fieldError('phone');
+    fieldError('region');
   }
   switchRegion();
   // Once enhanced, custom messages accompany the browser's constraint validation.
@@ -216,6 +254,7 @@ function setupForm(form, api) {
     if (event.target.name === 'gstin') event.target.value = event.target.value.toUpperCase();
     if (DETAIL_FIELDS.includes(event.target.name) || event.target.name === 'accept')
       fieldError(event.target.name, errors()[event.target.name]);
+    if (event.target.name === 'school') updateInvoiceName();
     save();
   });
   form.addEventListener('change', event => {
@@ -249,7 +288,7 @@ function setupForm(form, api) {
     event.preventDefault();
     if (busy || !salesOpen || checkout) return;
     const invalid = errors();
-    for (const name of [...DETAIL_FIELDS, 'accept']) fieldError(name, invalid[name]);
+    for (const name of [...DETAIL_FIELDS, 'region', 'hasGstin', 'accept']) fieldError(name, invalid[name]);
     const first = Object.keys(invalid)[0];
     if (first) {
       const field = input(first);
@@ -276,6 +315,13 @@ function setupForm(form, api) {
       show(error.message);
       retry.hidden = !checkout;
       setBusy(false);
+      if ([...DETAIL_FIELDS, 'region', 'hasGstin', 'accept'].includes(error.field)) {
+        const field = error.field === 'region' ? form.querySelector('input[name="region"]:checked') : input(error.field);
+        if (!field.disabled && !field.closest('[hidden]')) {
+          fieldError(error.field, error.message);
+          field.focus();
+        }
+      }
     }
   }
   form.addEventListener('submit', submit);
@@ -337,18 +383,49 @@ function setupDone(result, api) {
     let amount;
     try {amount = new Intl.NumberFormat('en-IN', {style: 'currency', currency: data.currency}).format(Number(data.amount));}
     catch {amount = `${data.amount} ${data.currency}`;}
+    const invoice = typeof data.invoice?.number === 'string' && data.invoice.number ? data.invoice.number : '';
     const email = data.email === 'sent' && data.maskedEmail
-      ? `We have e-mailed it to ${escape(data.maskedEmail)}` : data.email === 'pending'
+      ? `We have e-mailed it to ${escape(data.maskedEmail)}${invoice ? ' with your GST invoice attached' : ''}`
+      : data.email === 'pending'
         ? 'Your e-mail is on its way. Copy and keep this key while you wait.'
         : 'Copy and keep this key; contact us if you need it again';
     result.innerHTML = `${icon('✓')}<h2>Payment confirmed</h2>
       <p class="shop-licensed">Licensed to <strong>${escape(data.school)}</strong></p>
       <div class="shop-key-row"><code class="shop-key" tabindex="0" aria-label="Your licence key">${escape(data.key)}</code>
         <button type="button" class="button secondary" data-copy-key>Copy</button></div>
-      <p class="hint" data-copy-status></p><p>Paid ${escape(amount)}</p><p>${email}</p>
+      <p class="hint" data-copy-status></p><p>Paid ${escape(amount)}</p>
+      ${invoice ? `<div class="shop-invoice"><p>GST invoice ${escape(invoice)}</p>
+        <button type="button" class="button secondary" data-download-invoice>Download invoice (PDF)</button>
+        <p class="hint" data-invoice-status hidden></p></div>` : ''}<p>${email}</p>
       <div class="notice shop-next"><h3>Next</h3><ol><li>${salesLink('/download/', 'Download CRATOR')} and open it.</li>
       <li>Choose <strong>Have a licence key?</strong></li><li>Paste your key and choose <strong>Activate</strong>.</li></ol></div>
       ${reference()}<p class="hint">Keep this page’s address private: it shows your key.</p>`;
+    result.querySelector('[data-download-invoice]')?.addEventListener('click', async event => {
+      const button = event.currentTarget, status = result.querySelector('[data-invoice-status]');
+      if (button.disabled) return;
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      status.hidden = false;
+      status.textContent = 'Preparing your invoice…';
+      let url, link;
+      try {
+        const blob = await send(api, '/v1/shop/invoice', {order, token}, undefined, true);
+        url = URL.createObjectURL(blob);
+        link = document.createElement('a');
+        link.href = url;
+        link.download = `${invoice.replaceAll('/', '-')}.pdf`;
+        document.body.append(link);
+        link.click();
+        status.textContent = 'Your invoice download has started.';
+      } catch (error) {status.textContent = error.message;}
+      finally {
+        link?.remove();
+        // Give the browser time to start consuming the Blob before releasing it.
+        if (url) setTimeout(() => URL.revokeObjectURL(url), 1000);
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+      }
+    });
     result.querySelector('[data-copy-key]').addEventListener('click', async () => {
       const status = result.querySelector('[data-copy-status]');
       try {await navigator.clipboard.writeText(data.key); status.textContent = 'Key copied.';}

@@ -6,7 +6,7 @@ import { object } from "./validation";
 import { activate, deactivate, startDemo, offlineActivate, renew, seal, telemetry, ticket } from "./public";
 import type { Env } from "./types";
 import { panelHeaders, servePanel } from "./panel";
-import { cashfreeWebhook, createOrder, orderStatus, requireShop, shopCron } from "./shop";
+import { cashfreeWebhook, createOrder, orderInvoice, orderStatus, requireShop, shopCron } from "./shop";
 import { handleShopAdmin } from "./shop-admin";
 
 function requireJsonContentType(request: Request): void {
@@ -25,7 +25,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   requireSecrets(env);
   const url = new URL(request.url);
   const path = url.pathname;
-  const shopWebsiteRoute = path === "/v1/shop/orders" || path === "/v1/shop/status";
+  const shopWebsiteRoute = ["/v1/shop/orders", "/v1/shop/status", "/v1/shop/invoice"].includes(path);
   const shopCorsEnv = { ...env, SITE_ORIGIN: env.SHOP_SITE_ORIGIN ?? "" };
   if (shopWebsiteRoute || path === "/v1/shop/cashfree") {
     requireShop(env);
@@ -36,7 +36,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     requireSiteOrigin(request, shopCorsEnv);
     requireJsonContentType(request);
     const response = path === "/v1/shop/orders" ? await createOrder(request, env, now)
-      : await orderStatus(request, env, now, ctx);
+      : path === "/v1/shop/invoice" ? await orderInvoice(request, env, now) : await orderStatus(request, env, now, ctx);
     return withSiteCors(response, request, shopCorsEnv);
   }
   const websiteRoute = path === "/v1/offline/activate";
@@ -47,7 +47,8 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const principal = await authenticateAdmin(request, env, now);
     enforceAdminRoute(principal, request);
     requireJsonContentType(request);
-    if (path === "/admin/api/orders" || path.startsWith("/admin/api/orders/")) {
+    if (["/admin/api/orders", "/admin/api/invoices"].includes(path)
+      || path.startsWith("/admin/api/orders/") || path.startsWith("/admin/api/invoices/")) {
       if (["POST", "PUT", "PATCH"].includes(request.method)) {
         object(await readJson(request));
       }
@@ -85,7 +86,7 @@ export default {
       let response = errorResponse(error);
       if (new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase()) response = panelHeaders(response);
       const path = new URL(request.url).pathname;
-      if (path === "/v1/shop/orders" || path === "/v1/shop/status") {
+      if (["/v1/shop/orders", "/v1/shop/status", "/v1/shop/invoice"].includes(path)) {
         return withSiteCors(response, request, { ...env, SITE_ORIGIN: env.SHOP_SITE_ORIGIN ?? "" });
       }
       return path === "/v1/offline/activate"

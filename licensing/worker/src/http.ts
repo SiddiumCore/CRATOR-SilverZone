@@ -27,6 +27,9 @@ export const ERROR_MESSAGES: Record<string, string> = {
   shop_closed: "The shop is temporarily closed.",
   payment_unavailable: "The payment service could not complete the request. Please try again.",
   order_not_found: "This order was not found.",
+  invoice_not_found: "No invoice is available for this order yet.",
+  invoice_fields_invalid: "The billing details need review before an invoice can be issued.",
+  invoice_unavailable: "Enable invoicing and confirm the seller details and LUT before issuing this invoice.",
   unauthorized: "Sign in to continue.",
   forbidden: "You do not have permission for this action.",
   not_found: "The requested item was not found."

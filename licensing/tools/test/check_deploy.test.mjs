@@ -7,7 +7,7 @@ const publicKeys = {
   "lic-2026a": "sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=",
   "lic-2026b": "FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="
 };
-const config = { vars: { SHOP_OPEN: "false", CASHFREE_MODE: "production", CASHFREE_API_VERSION: "2026-01-01",
+const config = { vars: { INVOICES_ON: "false", SHOP_OPEN: "false", CASHFREE_MODE: "production", CASHFREE_API_VERSION: "2026-01-01",
   SHOP_SITE_ORIGIN: "https://crator.in", SHOP_API_ORIGIN: "https://api.crator.in", SHOP_PRICE_INR_PAISE: "3800000", SHOP_PRICE_USD_CENTS: "49900", ENVIRONMENT: "production", ACTIVE_KID: "lic-2026a", LEASE_VERIFY_KEYS: JSON.stringify(publicKeys), LEASE_DAYS: "30",
   PAID_LEASE_DAYS: "36500", OFFLINE_DAYS: "36500", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_STARTS_PER_DAY: "300", DEMO_MAX_TICKET: "100000",
     DEFAULT_MOVES: "2", ADMIN_HOST: "admin.crator.in", SITE_ORIGIN: "https://crator.in",
@@ -16,6 +16,52 @@ const config = { vars: { SHOP_OPEN: "false", CASHFREE_MODE: "production", CASHFR
   d1_databases: [{ binding: "DB", database_id: "e7bd3b82-805c-4b62-b2cc-cc1e63d07df2" }] };
 const secrets = ["SIGNING_KEYS", "KEY_PEPPER", "KEY_ENC_KEY"];
 const changed = (name, value) => ({ ...config, vars: { ...config.vars, [name]: value } });
+
+const invoiceConfig = { ...config, vars: { ...config.vars, INVOICES_ON: "true", SELLER_LEGAL_NAME: "TEST Seller Ltd",
+  SELLER_TRADE_NAME: "TEST Trade", SELLER_ADDRESS: "1 TEST Road, Delhi 110001", SELLER_GSTIN: "07AALCD5390G1ZF",
+  SELLER_STATE_CODE: "07", SELLER_EMAIL: "seller@crator.in", INVOICE_SAC: "997331", INVOICE_PREFIX: "CRT",
+  INVOICE_LUT_ARN: "" } };
+const invoiceChanged = (name, value) => ({ ...invoiceConfig, vars: { ...invoiceConfig.vars, [name]: value } });
+
+test("invoice switch defaults off and accepts CA-confirmed configuration with optional LUT", () => {
+  assert.deepEqual(checkConfig(config, secrets), []);
+  assert.deepEqual(checkConfig(invoiceConfig, secrets), []);
+  assert.deepEqual(checkConfig(invoiceChanged("INVOICE_LUT_ARN", "TEST-LUT-ARN"), secrets), []);
+  for (const value of [undefined, "", "TRUE", true, false]) {
+    assert.ok(checkConfig(changed("INVOICES_ON", value), secrets).some(error => error.startsWith("INVOICES_ON")));
+  }
+});
+for (const name of ["SELLER_LEGAL_NAME", "SELLER_TRADE_NAME", "SELLER_ADDRESS", "SELLER_GSTIN", "SELLER_STATE_CODE", "SELLER_EMAIL"]) {
+  test(`invoicing refuses missing or non-printable ${name}`, () => {
+    for (const value of [undefined, "", " ", "TEST\nTEXT", "TEST 学校", "A".repeat(301), 123]) {
+      assert.ok(checkConfig(invoiceChanged(name, value), secrets).some(error => error.includes(name)));
+    }
+  });
+}
+test("invoicing refuses GSTIN checksum, syntax and state mismatches", () => {
+  for (const value of ["07AALCD5390G1ZA", "07aalcd5390g1zf", "27AALCD5390G1ZF", "07AALCD5390G1Z"]) {
+    assert.ok(checkConfig(invoiceChanged("SELLER_GSTIN", value), secrets).some(error => error.startsWith("SELLER_GSTIN")));
+  }
+  for (const value of ["27", "7", "00", "99"]) assert.ok(checkConfig(invoiceChanged("SELLER_STATE_CODE", value), secrets).length);
+  assert.ok(checkConfig(invoiceChanged("SELLER_EMAIL", "invalid"), secrets).some(error => error.startsWith("SELLER_EMAIL")));
+});
+test("invoicing requires a CA-confirmed 4 to 8 digit SAC", () => {
+  for (const value of [undefined, "", "123", "123456789", "99733A", " 997331", 997331]) {
+    assert.ok(checkConfig(invoiceChanged("INVOICE_SAC", value), secrets).some(error => error.startsWith("INVOICE_SAC")));
+  }
+  for (const value of ["1234", "997331", "12345678"]) assert.deepEqual(checkConfig(invoiceChanged("INVOICE_SAC", value), secrets), []);
+});
+test("invoicing requires a 1 to 4 uppercase letter prefix", () => {
+  for (const value of [undefined, "", "ABCDE", "crt", "A/", "A1", "A-", " A", 123]) {
+    assert.ok(checkConfig(invoiceChanged("INVOICE_PREFIX", value), secrets).some(error => error.startsWith("INVOICE_PREFIX")));
+  }
+  for (const value of ["A", "CRTX"]) assert.deepEqual(checkConfig(invoiceChanged("INVOICE_PREFIX", value), secrets), []);
+});
+test("LUT is optional but must be printable when supplied", () => {
+  for (const value of ["TEST\nLUT", "TEST 学校", "A".repeat(101), " TEST-LUT "]) {
+    assert.ok(checkConfig(invoiceChanged("INVOICE_LUT_ARN", value), secrets).some(error => error.startsWith("INVOICE_LUT_ARN")));
+  }
+});
 test("reads a production TOML sample and secret names offline",
   () => assert.deepEqual(run(fileURLToPath(new URL("production.toml", import.meta.url)),
     fileURLToPath(new URL("secret-names.json", import.meta.url))),

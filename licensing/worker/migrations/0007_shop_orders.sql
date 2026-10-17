@@ -22,22 +22,22 @@ CREATE TABLE orders (
   customer_gstin TEXT NOT NULL DEFAULT '' CHECK (instr(customer_gstin,char(0))=0),
   customer_legal_name TEXT NOT NULL DEFAULT '' CHECK (length(customer_legal_name) BETWEEN 0 AND 100
     AND customer_legal_name=trim(customer_legal_name) AND instr(customer_legal_name,char(0))=0
-    AND customer_legal_name NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_legal_name NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   customer_trade_name TEXT NOT NULL DEFAULT '' CHECK (length(customer_trade_name) BETWEEN 0 AND 100
     AND customer_trade_name=trim(customer_trade_name) AND instr(customer_trade_name,char(0))=0
-    AND customer_trade_name NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_trade_name NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   customer_address1 TEXT NOT NULL DEFAULT '' CHECK (length(customer_address1) BETWEEN 0 AND 100
     AND customer_address1=trim(customer_address1) AND instr(customer_address1,char(0))=0
-    AND customer_address1 NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_address1 NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   customer_address2 TEXT NOT NULL DEFAULT '' CHECK (length(customer_address2) BETWEEN 0 AND 100
     AND customer_address2=trim(customer_address2) AND instr(customer_address2,char(0))=0
-    AND customer_address2 NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_address2 NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   customer_city TEXT NOT NULL DEFAULT '' CHECK (length(customer_city) BETWEEN 0 AND 60
     AND customer_city=trim(customer_city) AND instr(customer_city,char(0))=0
-    AND customer_city NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_city NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   customer_postal_code TEXT NOT NULL DEFAULT '' CHECK (length(customer_postal_code) BETWEEN 0 AND 12
     AND customer_postal_code=trim(customer_postal_code) AND instr(customer_postal_code,char(0))=0
-    AND customer_postal_code NOT GLOB ('*['||char(1)||'-'||char(31)||char(127)||'-'||char(159)||']*')),
+    AND customer_postal_code NOT GLOB ('*[^'||char(32)||'-'||char(126)||char(160)||'-'||char(255)||']*')),
   terms_version TEXT NOT NULL,
   privacy_version TEXT NOT NULL,
   refund_version TEXT NOT NULL,
@@ -95,3 +95,29 @@ CREATE INDEX order_events_order_idx ON order_events(order_id,id);
 -- Checks and e-mail attempts retain history; deliveries and review events are deduplicated.
 CREATE UNIQUE INDEX order_events_delivery_idx ON order_events(order_id,kind,cf_payment_id)
   WHERE kind LIKE '%WEBHOOK' OR kind IN ('fulfil','refund','mismatch','create_failed','partial_refund');
+
+CREATE TABLE invoice_counters (
+  fy TEXT PRIMARY KEY,
+  last INTEGER NOT NULL CHECK (last>=0)
+);
+CREATE TABLE invoices (
+  number TEXT PRIMARY KEY CHECK (length(number)<=16),
+  order_id TEXT NOT NULL UNIQUE REFERENCES orders(id),
+  fy TEXT NOT NULL,
+  issued_at INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('B2B','B2C','EXPORT')),
+  currency TEXT NOT NULL CHECK (currency IN ('INR','USD')),
+  total_minor INTEGER NOT NULL,
+  taxable_minor INTEGER NOT NULL,
+  cgst_minor INTEGER NOT NULL,
+  sgst_minor INTEGER NOT NULL,
+  igst_minor INTEGER NOT NULL,
+  rate_bp INTEGER NOT NULL,
+  place_of_supply TEXT NOT NULL,
+  sac TEXT NOT NULL,
+  lut_arn TEXT NOT NULL,
+  seller_json TEXT NOT NULL,
+  buyer_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX invoices_issued_idx ON invoices(issued_at DESC,number);

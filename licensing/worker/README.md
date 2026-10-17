@@ -184,8 +184,8 @@ production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_c
 
 ### Cashfree shop
 
-`0007_shop_orders.sql` is the single shop migration after `0001`–`0006`. It creates only `orders` and
-`order_events` plus their indexes, with nullable `last_attempt`, structured invoice fields and stable
+`0007_shop_orders.sql` is the single shop migration after `0001`–`0006`. It creates `orders`, `order_events`, `invoice_counters` and
+`invoices` plus their indexes, with nullable `last_attempt`, structured invoice fields and stable
 CHECK constraints. It leaves the `keys` schema and existing customer values unchanged. State/GST-code
 mappings, GSTIN checksums and the taxable-value threshold are enforced by `shop-validation.ts`. Shop keys use
 the existing paid defaults and `origin=admin`. Amount/currency are set by the Worker; a webhook is
@@ -280,7 +280,8 @@ tradeName may be empty. The demo/admin licence contact contracts retain their ex
 
 Orders persist `customer_legal_name`, `customer_trade_name`, `customer_address1`, `customer_address2`,
 `customer_city`, `customer_postal_code` (PIN in India) and `customer_gstin`. The order is the source of truth
-for shop invoice details. Shop keys and their replacements keep `customer_billing_name` and
+for shop billing details until issuance; issued invoices retain their snapshots. Shop keys and their
+replacements keep `customer_billing_name` and
 `customer_billing_address` empty; school, name, e-mail, phone and GSTIN are copied as before, and notes
 identify the shop order. Demo-contact billing values retain their existing behavior.
 The Orders list/detail/CSV expose the invoice data; export invoice consumers fall back
@@ -356,6 +357,67 @@ These are secrets and must be set with Wrangler, never committed:
 
 Cloudflare Access supplies `Cf-Access-Jwt-Assertion`. Optional binding `JWKS_FETCHER` is only a test
 seam for an offline fake JWKS service; production fetches the configured team-domain JWKS over HTTPS.
+
+## Automatic GST invoices (SHOP-A round 4)
+
+Invoicing is implemented and **off** in every committed environment: `INVOICES_ON="false"`.
+`INVOICE_SAC` and `INVOICE_LUT_ARN` stay empty pending the CA. Nothing in this change deploys, uploads
+secrets or calls live payment/mail services. The revised single `0007` also creates `invoice_counters`
+and `invoices`; Claude must reset staging shop tables before reapplying it. `keys` is unchanged.
+
+Plain vars are `INVOICES_ON`, `SELLER_LEGAL_NAME` (`Dauren Princely Global Pvt Ltd`), `SELLER_TRADE_NAME`
+(`Eleway`), `SELLER_ADDRESS` (the contact-page address in TOML), `SELLER_GSTIN` (`07AALCD5390G1ZF`),
+`SELLER_STATE_CODE` (`07`), `SELLER_EMAIL` (`shop.eleway@gmail.com`), `INVOICE_SAC`, `INVOICE_PREFIX`
+(`CRT`) and `INVOICE_LUT_ARN`. The offline checker requires the seller fields, valid GSTIN checksum/state,
+4–8 digit SAC and 1–4 uppercase letter prefix when enabled. LUT is optional for domestic invoices.
+Use only printable Latin-1 for seller details. Existing invoices keep their stored seller/buyer
+snapshots if any config changes. Order billing fields accept printable Latin-1 only; B2C may keep
+a Unicode school name, which the invoice omits. Export needs a printable legal name or school fallback.
+
+Enabled issuance runs directly after fulfilment, in one atomic D1 batch for counter and invoice.
+Financial year is determined by the IST date of `paid_at`; `CRT/26-27/0001` begins at 1 April 2026
+00:00 IST. Each FY sequence is padded to four digits and grows without truncation; the database
+enforces sixteen characters and rolls a failed insert/counter increment back together. Keep the
+prefix fixed within an FY. Concurrent retries create one invoice without gaps.
+
+Domestic tax is integer GST-inclusive 18%: round-half-up taxable `total*100/118`. Delhi gets CGST/SGST
+with the odd paise in SGST; other states get IGST. B2B uses the GSTIN state, B2C the chosen state.
+Exports are zero-rated only with LUT; otherwise **Invoice needed** remains on the order. A later
+owner issue action supplies the actual issue date, not a backdate; resolve missing invoices within
+30 days of service. Refunds preserve invoices and flag **Credit note needed**. Credit notes remain
+the owner's/CA's work and are not implemented here.
+
+The owner panel has **Invoices**, PDF downloads, a paginated/formula-safe CA GSTR-1 working CSV and
+**Issue missing invoice** on paid orders (enabled only with the switch and export LUT where needed).
+It audits issue/list/download/export. The CSV has GSTIN, legal name, state/place of supply, kind,
+currency, SAC, rate and all decimal amounts; the CA handles foreign-currency conversion/filing format.
+It is not a portal import file. `POST /v1/shop/invoice {order,token}` downloads the same PDF with the
+status route's shared rate limits/authentication. Status adds `invoice:{number}` when issued.
+Licence e-mails attach the PDF as base64 and mention it in text/HTML. An invoice added after a
+successful e-mail does not cause a resend; the owner may still explicitly resend.
+
+The renderer uses one A4 PDF 1.4 page, text/lines, Helvetica/Helvetica-Bold, WinAnsi bytes and exact
+xref offsets. It embeds no fonts and adds no dependencies or fetches. Number allocation is D1-only;
+the cron's two-external-call budget remains unchanged. Tests validate byte structure/amounts and
+bounded PDF size; they do not certify Cloudflare's 10 ms CPU budget. No speed benchmark was run.
+
+CA checklist before changing the switch: **SAC 997331 vs 998434**, number/prefix format and capacity,
+valid **LUT ARN** for the applicable FY and export eligibility/evidence, **signature wording** and
+any IRN obligation, the **OIDAR B2C chosen-state address-on-record rule**, B2B registered-location
+place of supply, the Rule 47 thirty-day service deadline and **credit notes**. See the detailed
+[invoice contract and CBIC/IGST sources](../CONTRACT.md#automatic-shop-tax-invoices-disabled-pending-ca-confirmation).
+
+Offline verification from `licensing/worker`:
+
+```text
+npm run typecheck
+npm test
+```
+
+`test/invoices.test.ts` covers FY boundaries, concurrent fulfilment/issuance, number growth/rollback,
+snapshots, tax splits/odd paise, export LUT gating, the off switch, WinAnsi/escaping/xref/PDF totals,
+status/download authorization/rate limits, e-mail attachment/no resend, owner list/CSV/download/issue,
+refund flags and dependency-free rendering. Deployment tests cover each configuration refusal.
 
 ## Phase-8 deployment steps (do not run yet)
 

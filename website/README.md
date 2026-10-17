@@ -113,8 +113,17 @@ Indian state names and GST codes cite the Government of India and GST e-waybill 
 The India GSTIN checkbox collects a legal name, optional trade name and structured address with a PIN. GSTIN checks
 use the order contract's format, mod-36 checksum and chosen state's GST code; no lookup service is called. India
 without the checkbox sends no invoice-detail fields. Outside India requires address line 1 and city, with optional
-address line 2 and postal code. Only the applicable, trimmed fields are sent; the checkbox and entered details are
+address line 2 and postal code. Its billing group starts with an organisation name on the invoice, required only when
+the school name contains characters outside printable Latin-1; otherwise an empty name uses the school name.
+The single name control follows the invoice type when switching regions, and rechecks when the school name changes.
+Only the applicable, trimmed fields are sent; the checkbox and entered details are
 restored from session storage for Try again, while policy acceptance must be given again.
+
+Invoice names and addresses accept printable Latin-1, with inline English-registration/address guidance; school
+and buyer names still allow other scripts. Postal codes retain their letters/numbers/spaces/hyphens format.
+When paid status includes an invoice number, the order page shows it and downloads the PDF by POSTing the private
+order credentials to the same API origin. A temporary Blob link saves the number with slashes replaced by hyphens;
+the link and Blob URL are released afterwards. Sent e-mail wording mentions the attached GST invoice only when one exists.
 
 Checkout checks use the existing Node tests and Python Playwright, with no new dependencies. Set a scratch output folder
 outside the repository (SHOP-B uses the supplied `scratchpad/codex/shop_site` folder), then run from the repository root:
@@ -133,9 +142,11 @@ The Node suite restores the closed staging build. Its optional before-change com
 `$env:SHOP_TEST_OUT/baseline-html.json` if supplied; the original SHOP-B snapshot covers all 13 pre-existing HTML pages.
 The price test reads production vars from `../licensing/worker/wrangler.toml` without editing it; if the parallel server
 work has not added its price vars yet, it skips with a clear message. Browser tests block all external network traffic,
-mock both API routes and the SDK, exercise exact B2B/B2C/export bodies, invoice checks, checkbox toggling, reload restore,
-errors, private storage, polling and clipboard behavior,
-and save synthetic screenshots in the output folder. They detect sandbox/production mode from the built Buy page, so
+mock the order/status/invoice routes and the SDK, exercise exact B2B/B2C/export bodies, invoice checks, checkbox
+toggling, reload restore, live export-name requirements, server field errors and focus, private storage,
+polling and clipboard behavior,
+and save synthetic screenshots in the output folder. Invoice coverage verifies downloaded bytes, filename, busy/error
+states, retries, cleanup and the unchanged CSP in Chromium. They detect sandbox/production mode from the built Buy page, so
 the same checks can be repeated against an open production build made with a scratch config. Browser coverage includes
 labels, names and keyboard order; it is not a full axe or screen-reader audit. Legal-wording assertions remain Claude's
 responsibility when legal texts change; SHOP-B does not change legal sources or their app copies.

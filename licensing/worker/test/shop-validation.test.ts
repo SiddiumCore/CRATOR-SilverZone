@@ -96,10 +96,9 @@ describe("GST invoice field contract", () => {
       }
     });
   it("counts Unicode characters rather than UTF-16 units", () => {
-    const parsed = parseShopOrder({ ...B2B, school: "🧪".repeat(80), name: "🧪".repeat(80),
-      legalName: "🧪".repeat(100), address1: "🧪".repeat(100), address2: "🧪".repeat(100), city: "🧪".repeat(60) });
-    expect([...parsed.legalName]).toHaveLength(100);
-    expect(() => parseShopOrder({ ...B2B, legalName: "🧪".repeat(101) })).toThrow();
+    const parsed = parseShopOrder({ ...B2B, school: "🧪".repeat(80), name: "🧪".repeat(80) });
+    expect([...parsed.school]).toHaveLength(80);
+    expect(() => parseShopOrder({ ...B2B, school: "🧪".repeat(81) })).toThrow();
   });
   it.each(["billingName", "billingAddress", "unknown"])("rejects removed/unknown field %s", field => {
     expect(() => parseShopOrder({ ...B2C, [field]: "Test" })).toThrow();

@@ -36,6 +36,16 @@ export interface Env {
   MAIL_FROM?: string;
   MAIL_REPLY_TO?: string;
   MAIL_SUPPORT_URL?: string;
+  INVOICES_ON?: string;
+  SELLER_LEGAL_NAME?: string;
+  SELLER_TRADE_NAME?: string;
+  SELLER_ADDRESS?: string;
+  SELLER_GSTIN?: string;
+  SELLER_STATE_CODE?: string;
+  SELLER_EMAIL?: string;
+  INVOICE_SAC?: string;
+  INVOICE_PREFIX?: string;
+  INVOICE_LUT_ARN?: string;
 }
 
 export interface Fingerprint {

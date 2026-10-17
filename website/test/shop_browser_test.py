@@ -23,6 +23,8 @@ SPINNER_STYLE_SRC = ("'self' 'unsafe-hashes' 'sha256-kI7jaRvy3kOvpUcxDR/djGDkBpl
 ORDER = "CRT_SYNTHETIC_ORDER"
 TOKEN = "synthetic_private_token_12345678"
 KEY = "CRTR-ABCDE-FGHJK-MNPQR-STUVW"
+INVOICE = {"number": "CRT/26-27/0001"}
+PDF = b"%PDF-1.4\n% Synthetic invoice fixture \x00\x80\xff\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"
 STUB = """window.Cashfree = options => {
   window.cashfreeOptions = options;
   return {checkout: async options => {window.checkoutCalls = (window.checkoutCalls || []).concat([options]); return {};}};
@@ -78,13 +80,17 @@ class ShopBrowser(unittest.TestCase):
         self.page.on("pageerror", lambda error: self.js_errors.append(str(error)))
         self.orders = []
         self.statuses = []
+        self.invoices = []
         self.sdk_requests = []
         self.order_error = None
+        self.order_error_status = 503
         self.status_data = {"status": "pending"}
         self.status_error = None
+        self.invoice_error = None
         self.sdk_fails = False
         self.page.route("**/v1/shop/orders", self.order_route)
         self.page.route("**/v1/shop/status", self.status_route)
+        self.page.route("**/v1/shop/invoice", self.invoice_route)
         self.page.route(SDK, self.sdk_route)
 
     def tearDown(self):
@@ -99,7 +105,7 @@ class ShopBrowser(unittest.TestCase):
     def order_route(self, route):
         self.orders.append(route.request.post_data_json)
         if self.order_error:
-            return self.fulfill(route, self.order_error, 503)
+            return self.fulfill(route, self.order_error, self.order_error_status)
         self.fulfill(route, {"order": ORDER, "token": TOKEN, "sessionId": "synthetic_session", "mode": MODE,
                              "amount": "38000.00", "currency": "INR"})
 
@@ -115,6 +121,16 @@ class ShopBrowser(unittest.TestCase):
             route.abort()
         else:
             route.fulfill(content_type="text/javascript", body=STUB)
+
+    def invoice_route(self, route):
+        self.invoices.append({"url": route.request.url, "method": route.request.method,
+                              "body": route.request.post_data_json, "headers": route.request.headers})
+        if self.invoice_error:
+            status, data = self.invoice_error
+            return self.fulfill(route, data, status)
+        route.fulfill(content_type="application/pdf", body=PDF,
+                      headers={"Access-Control-Allow-Origin": SITE,
+                               "Content-Disposition": 'attachment; filename="server-invoice.pdf"'})
 
     def wait_js(self, expression, timeout=10.0):
         # wait_for_function polls with eval inside the page, which the site's CSP (no unsafe-eval) can block;
@@ -170,13 +186,15 @@ class ShopBrowser(unittest.TestCase):
     def submit(self):
         self.page.locator("[data-pay]").click()
 
-    def done(self, state="pending", email="sent", attempt=None):
+    def done(self, state="pending", email="sent", attempt=None, invoice=None):
         self.status_data = {"status": state, "school": "Synthetic School", "amount": "38000.00", "currency": "INR",
                             "email": email, "maskedEmail": "b••••@example.com", "paidAt": "2026-10-17T00:00:00Z"}
         if state == "paid":
             self.status_data["key"] = KEY
         if state == "unpaid":
             self.status_data.update({"attempt": attempt, "paidAt": None})
+        if invoice is not None:
+            self.status_data["invoice"] = invoice
         response = self.page.goto(SITE + f"/buy/done/?order={ORDER}&t={TOKEN}")
         self.wait_js("document.querySelector('[data-shop-result]').textContent.includes('Order reference:')")
         return response
@@ -907,9 +925,11 @@ class ShopBrowser(unittest.TestCase):
         self.fill_invoice()
         self.page.get_by_label("Outside India", exact=True).check()
         self.fill(international=True)
-        for field in ["gstin", "legalName", "tradeName", "pin"]:
+        for field in ["gstin", "tradeName", "pin"]:
             expect(self.page.locator(f"#shop-{field}")).to_be_hidden()
             expect(self.page.locator(f"#shop-{field}")).to_be_disabled()
+        expect(self.page.get_by_label("Organisation name on the invoice", exact=True)).to_be_visible()
+        self.page.locator("#shop-legalName").fill("")
         expect(self.page.get_by_role("group", name="Billing address", exact=True)).to_be_visible()
         expect(self.page.locator("#billing-help")).to_have_text("Shown on your invoice.")
         for field in ["address1", "city"]:
@@ -944,7 +964,9 @@ class ShopBrowser(unittest.TestCase):
                     self.page.locator(f"#shop-{field}").evaluate("""(el, value) => {
                         el.value = value; el.dispatchEvent(new Event('input', {bubbles: true}));
                     }""", value)
-                    expect(self.page.locator(f"#{field}-error")).to_have_text(message)
+                    expected = ("Please use English letters and numbers here, as on your GST registration."
+                                if "\x00" in value else message)
+                    expect(self.page.locator(f"#{field}-error")).to_have_text(expected)
                     expect(self.page.locator(f"#shop-{field}")).to_have_attribute("aria-invalid", "true")
                     self.submit()
                     self.assertEqual(self.orders, [])
@@ -962,6 +984,7 @@ class ShopBrowser(unittest.TestCase):
                 el.value = value; el.dispatchEvent(new Event('input', {bubbles: true}));
             }""", value)
             expect(self.page.locator("#postalCode-error")).to_have_text(
+                "Please use English letters and numbers in the address." if "\x00" in value else
                 "Use 2 to 12 letters, numbers, spaces or hyphens for the postal code, starting with a letter or number.")
             self.submit()
             self.assertEqual(self.orders, [])
@@ -1019,6 +1042,380 @@ class ShopBrowser(unittest.TestCase):
                     self.page.evaluate("document.fonts.ready")
                     self.page.evaluate("window.scrollTo(0, 0)")
                     self.screenshot(f"{'international-address' if international else 'india-gstin'}-{theme}-{width}")
+
+    def test_41_invoice_download_bytes_filename_busy_cleanup_and_existing_csp(self):
+        response = self.done("paid", invoice=INVOICE)
+        policy = response.headers["content-security-policy"]
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn("blob:", policy)
+        self.assertNotIn("unsafe-inline", policy)
+        api = self.page.locator('meta[name="crator-api"]').get_attribute("content")
+        result = self.page.locator(".shop-result")
+        expect(result.locator(".shop-invoice p").first).to_have_text("GST invoice CRT/26-27/0001")
+        self.assertTrue(result.locator(".shop-invoice").evaluate(
+            "el => el.previousElementSibling.textContent === 'Paid ₹38,000.00'"))
+        self.assertEqual(self.invoices, [])
+        self.page.evaluate("""() => {
+          window.invoiceUrls = {created: [], revoked: [], violations: []};
+          const create = URL.createObjectURL.bind(URL), revoke = URL.revokeObjectURL.bind(URL);
+          URL.createObjectURL = blob => {
+            const url = create(blob); window.invoiceUrls.created.push({url, type: blob.type}); return url;
+          };
+          URL.revokeObjectURL = url => {window.invoiceUrls.revoked.push(url); revoke(url);};
+          document.addEventListener('securitypolicyviolation', e => window.invoiceUrls.violations.push(e.blockedURI));
+        }""")
+        held = []
+        self.page.route("**/v1/shop/invoice", lambda route: held.append(route))
+        button = result.get_by_role("button", name="Download invoice (PDF)", exact=True)
+        expect(button).to_have_class("button secondary")
+        button.click()
+        expect(button).to_be_disabled()
+        expect(button).to_have_attribute("aria-busy", "true")
+        expect(result.locator("[data-invoice-status]")).to_have_text("Preparing your invoice…")
+        button.dispatch_event("click")
+        self.assertEqual(len(held), 1)
+        with self.page.expect_download() as saving:
+            self.invoice_route(held[0])
+        download = saving.value
+        self.assertEqual(download.suggested_filename, "CRT-26-27-0001.pdf")
+        self.assertIsNone(download.failure())
+        download.save_as(OUT / download.suggested_filename)
+        self.assertEqual((OUT / download.suggested_filename).read_bytes(), PDF)
+        self.assertEqual(len(self.invoices), 1)
+        request = self.invoices[0]
+        self.assertEqual({key: request[key] for key in ["url", "method", "body"]},
+                         {"url": api + "/v1/shop/invoice", "method": "POST", "body": {"order": ORDER, "token": TOKEN}})
+        self.assertEqual(request["headers"]["content-type"], "application/json")
+        self.assertNotIn("referer", request["headers"])
+        self.assertNotIn("cookie", request["headers"])
+        expect(button).to_be_enabled()
+        expect(button).not_to_have_attribute("aria-busy", "true")
+        expect(result.locator("[data-invoice-status]")).to_have_text("Your invoice download has started.")
+        self.assertEqual(self.page.locator('a[download]').count(), 0)
+        self.wait_js("window.invoiceUrls.revoked.length === 1")
+        urls = self.page.evaluate("window.invoiceUrls")
+        self.assertEqual(urls["created"], [{"url": download.url, "type": "application/pdf"}])
+        self.assertEqual(urls["revoked"], [download.url])
+        self.assertEqual(urls["violations"], [])
+        self.assert_private_storage()
+        self.assertEqual(self.sdk_requests, [])
+
+    def test_42_invoice_not_found_is_friendly_and_keeps_the_key(self):
+        for error in ["invoice_not_found", "order_not_found"]:
+            with self.subTest(error=error):
+                self.done("paid", invoice=INVOICE)
+                self.invoice_error = (404, {"error": error, "detail": "SECRET internal details"})
+                button = self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)
+                button.click()
+                expect(self.page.locator("[data-invoice-status]")).to_have_text(
+                    "Your invoice is not ready yet. Try again in a minute.")
+                expect(button).to_be_enabled()
+                expect(self.page.locator(".shop-key")).to_have_text(KEY)
+                self.assertEqual(self.page.locator('a[download]').count(), 0)
+                self.assert_private_storage()
+
+    def test_43_invoice_rate_limit_and_successful_retry(self):
+        self.done("paid", invoice=INVOICE)
+        button = self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)
+        for retry_after in [None, 65]:
+            data = {"error": "rate_limited", "detail": "SECRET internal details"}
+            if retry_after:
+                data["retryAfter"] = retry_after
+            self.invoice_error = (429, data)
+            button.click()
+            expected = "Please wait a little before trying again."
+            if retry_after:
+                expected += " Try again in about 2 minute(s)."
+            expect(self.page.locator("[data-invoice-status]")).to_have_text(expected)
+            expect(button).to_be_enabled()
+        self.invoice_error = None
+        with self.page.expect_download() as saving:
+            button.click()
+        self.assertEqual(Path(saving.value.path()).read_bytes(), PDF)
+        expect(self.page.locator("[data-invoice-status]")).to_have_text("Your invoice download has started.")
+        self.assertEqual(len(self.invoices), 3)
+
+    def test_44_invoice_network_and_unreadable_pdf_errors_allow_retry(self):
+        self.done("paid", invoice=INVOICE)
+        button = self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)
+        self.page.route("**/v1/shop/invoice", lambda route: route.abort())
+        button.click()
+        expect(self.page.locator("[data-invoice-status]")).to_have_text(
+            "We could not reach the service. Check your internet connection and try again.")
+        expect(button).to_be_enabled()
+        self.page.unroute("**/v1/shop/invoice")
+        self.page.route("**/v1/shop/invoice", lambda route: self.fulfill(route, {"secret": "SECRET"}))
+        button.click()
+        expect(self.page.locator("[data-invoice-status]")).to_have_text(
+            "We could not read your invoice. Please try again later.")
+        expect(button).to_be_enabled()
+        expect(self.page.locator(".shop-key")).to_have_text(KEY)
+        self.assertEqual(self.page.locator('a[download]').count(), 0)
+        self.assert_private_storage()
+
+    def test_45_without_invoice_no_invoice_controls_or_attachment_claim(self):
+        for invoice in [None, {}, {"number": ""}]:
+            with self.subTest(invoice=invoice):
+                self.done("paid", invoice=invoice)
+                expect(self.page.locator(".shop-result")).not_to_contain_text("GST invoice")
+                expect(self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)).to_have_count(0)
+                expect(self.page.locator("[data-invoice-status]")).to_have_count(0)
+                self.assertEqual(self.invoices, [])
+
+    def test_46_invoice_email_wording_and_escaped_number(self):
+        for email in ["sent", "pending", "off", "failed"]:
+            with self.subTest(email=email):
+                self.done("paid", email=email, invoice=INVOICE)
+                line = self.page.locator(".shop-invoice + p")
+                expected = {"sent": "We have e-mailed it to b••••@example.com with your GST invoice attached",
+                            "pending": "Your e-mail is on its way. Copy and keep this key while you wait.",
+                            "off": "Copy and keep this key; contact us if you need it again",
+                            "failed": "Copy and keep this key; contact us if you need it again"}[email]
+                expect(line).to_have_text(expected)
+                expect(self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)).to_be_visible()
+        self.done("paid", invoice={"number": '<img src=x onerror="window.injected=true">'})
+        expect(self.page.locator(".shop-invoice p").first).to_have_text(
+            'GST invoice <img src=x onerror="window.injected=true">')
+        expect(self.page.locator(".shop-result img")).to_have_count(0)
+
+    def check_invoice_characters(self, international=False):
+        self.buy()
+        self.fill(international=international)
+        if not international:
+            self.fill_invoice()
+        self.page.locator("#shop-school").fill("विद्यालय 学校")
+        self.page.locator("#shop-name").fill("खरीदार 買い手")
+        if international:
+            self.page.locator("#shop-legalName").fill("Synthetic Institution")
+        fields = (["legalName", "address1", "address2", "city", "postalCode"] if international else
+                  ["legalName", "tradeName", "address1", "address2", "city"])
+        for field in fields:
+            message = ("Please use English letters and numbers in the organisation name on the invoice."
+                       if international and field == "legalName" else
+                       "Please use English letters and numbers in the address." if international else
+                       "Please use English letters and numbers here, as on your GST registration.")
+            for value in ["Test विद्यालय", "Test 学校", "Test 😀", "Test \u0100", "Test \u2019"]:
+                with self.subTest(international=international, field=field, value=value):
+                    self.page.locator(f"#shop-{field}").fill(value)
+                    expect(self.page.locator(f"#{field}-error")).to_have_text(message)
+                    expect(self.page.locator(f"#shop-{field}")).to_have_attribute("aria-invalid", "true")
+                    self.assertIn(f"{field}-error", self.page.locator(f"#shop-{field}").get_attribute("aria-describedby"))
+                    self.submit()
+                    expect(self.page.locator(f"#shop-{field}")).to_be_focused()
+                    self.assertEqual(self.orders, [])
+            self.page.locator(f"#shop-{field}").fill("AB12 3-CD" if field == "postalCode" else "École Nº 2 à ÿ")
+            expect(self.page.locator(f"#{field}-error")).to_be_hidden()
+            expect(self.page.locator(f"#shop-{field}")).not_to_have_attribute("aria-invalid", "true")
+        self.submit()
+        self.wait_js("() => window.checkoutCalls?.length === 1")
+        self.assertEqual(len(self.orders), 1)
+        self.assertEqual(self.orders[0]["school"], "विद्यालय 学校")
+        self.assertEqual(self.orders[0]["name"], "खरीदार 買い手")
+        for field in fields:
+            self.assertEqual(self.orders[0][field], "AB12 3-CD" if field == "postalCode" else "École Nº 2 à ÿ")
+
+    def test_47_india_invoice_character_errors_and_latin1_recovery(self):
+        self.check_invoice_characters()
+
+    def test_48_export_address_character_errors_and_latin1_recovery(self):
+        self.check_invoice_characters(international=True)
+
+    def test_49_paid_invoice_screenshots(self):
+        for theme, width in [("light", 1280), ("dark", 390)]:
+            with self.subTest(theme=theme, width=width):
+                self.page.set_viewport_size({"width": width, "height": 900})
+                self.done("paid", invoice=INVOICE)
+                expect(self.page.get_by_role("button", name="Download invoice (PDF)", exact=True)).to_be_visible()
+                self.page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+                self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+                self.page.evaluate("document.fonts.ready")
+                self.screenshot(f"done-paid-invoice-{theme}-{width}")
+
+    def test_50_export_non_latin_school_requires_invoice_name_and_rechecks_live(self):
+        self.buy()
+        self.fill(international=True)
+        field = self.page.get_by_label("Organisation name on the invoice", exact=True)
+        expect(field).to_be_visible()
+        expect(self.page.locator("#legalName-help")).to_have_text(
+            "In English letters. Leave empty to use your school name.")
+        self.assertTrue(field.evaluate("el => el.closest('[data-billing]').querySelector('input') === el"))
+        message = ("Your school name has letters we cannot print on the invoice. "
+                   "Please enter it in English letters here.")
+        for school in ["विद्यालय", "学校", "Synthetic 😀", "School Ā", "School ’"]:
+            with self.subTest(school=school):
+                self.page.locator("#shop-school").fill(school)
+                self.assertTrue(field.evaluate("el => el.required"))
+                expect(self.page.locator("#legalName-error")).to_have_text(message)
+                expect(field).to_have_attribute("aria-invalid", "true")
+                self.submit()
+                expect(field).to_be_focused()
+                self.assertEqual(self.orders, [])
+                self.page.locator("#shop-school").fill("École Nº 2 à ÿ")
+                self.assertFalse(field.evaluate("el => el.required"))
+                expect(self.page.locator("#legalName-error")).to_be_hidden()
+                expect(field).not_to_have_attribute("aria-invalid", "true")
+                self.assertEqual(field.evaluate("el => el.validationMessage"), "")
+        self.page.locator("#shop-school").fill("विद्यालय 学校")
+        field.fill("X")
+        expect(self.page.locator("#legalName-error")).to_have_text(
+            "Enter your organisation name on the invoice using 2 to 100 characters.")
+        field.fill("学校")
+        expect(self.page.locator("#legalName-error")).to_have_text(
+            "Please use English letters and numbers in the organisation name on the invoice.")
+        field.fill(" École Nº 2 à ÿ ")
+        expect(self.page.locator("#legalName-error")).to_be_hidden()
+        self.submit()
+        self.wait_js("() => window.checkoutCalls?.length === 1")
+        body = self.expected_order(international=True)
+        body.update({"school": "विद्यालय 学校", "legalName": "École Nº 2 à ÿ"})
+        self.assertEqual(self.orders, [body])
+
+    def test_51_export_latin_school_optional_invoice_name_exact_bodies(self):
+        self.order_error = {"error": "unavailable"}
+        self.buy()
+        self.fill(international=True)
+        for value in ["", "   ", " English School "]:
+            with self.subTest(value=value):
+                self.page.locator("#shop-legalName").fill(value)
+                self.assertFalse(self.page.locator("#shop-legalName").evaluate("el => el.required"))
+                self.submit()
+                expect(self.page.locator("#shop-status")).to_have_text(
+                    "Online buying is temporarily unavailable. Please try again later or contact us.")
+                body = self.expected_order(international=True)
+                if value.strip():
+                    body["legalName"] = value.strip()
+                self.assertEqual(self.orders[-1], body)
+        self.assertEqual(len(self.orders), 3)
+
+    def test_52_one_invoice_name_follows_region_and_hidden_b2c_value_is_omitted(self):
+        self.order_error = {"error": "unavailable"}
+        self.buy()
+        self.fill()
+        self.fill_invoice()
+        invoice = {"gstin": synthetic_gstin(), "legalName": "Synthetic Institution", "tradeName": "Synthetic School",
+                   "address1": "123 Synthetic Road", "address2": "Unit 2", "city": "Example City", "pin": "110001"}
+        for international in [False, True, False]:
+            self.page.get_by_label("Outside India" if international else "India", exact=True).check()
+            self.fill(international=international)
+            self.assertEqual(self.page.locator('[name="legalName"]').count(), 1)
+            field = self.page.get_by_label("Organisation name on the invoice" if international else "Legal name",
+                                          exact=True)
+            expect(field).to_be_visible()
+            expect(field).to_be_enabled()
+            expect(field).to_have_value("Synthetic Institution")
+            self.assertEqual(field.evaluate("el => el.required"), not international)
+            expect(self.page.locator("#legalName-help")).to_have_text(
+                "In English letters. Leave empty to use your school name." if international else
+                "Exactly as on your GST registration")
+            self.submit()
+            expect(self.page.locator("[data-pay]")).to_be_enabled()
+            body = self.expected_order(international=international)
+            body.update({"legalName": "Synthetic Institution", "address2": "Unit 2"} if international else invoice)
+            self.assertEqual(self.orders[-1], body)
+        self.page.locator("#shop-hasGstin").uncheck()
+        expect(self.page.locator("#shop-legalName")).to_be_hidden()
+        expect(self.page.locator("#shop-legalName")).to_be_disabled()
+        self.page.locator("#shop-school").fill("विद्यालय 学校")
+        self.submit()
+        expect(self.page.locator("[data-pay]")).to_be_enabled()
+        self.assertEqual(self.orders[-1], {**self.expected_order(), "school": "विद्यालय 学校"})
+        self.assertEqual(len(self.orders), 4)
+
+    def test_53_export_name_restore_and_b2c_round_trip_never_submits_hidden_name(self):
+        self.order_error = {"error": "unavailable"}
+        self.buy()
+        self.fill(international=True)
+        self.page.locator("#shop-school").fill("विद्यालय 学校")
+        self.page.reload()
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        expect(self.page.get_by_label("Organisation name on the invoice", exact=True)).to_be_visible()
+        self.assertTrue(self.page.locator("#shop-legalName").evaluate("el => el.required"))
+        expect(self.page.locator("#legalName-error")).to_have_text(
+            "Your school name has letters we cannot print on the invoice. Please enter it in English letters here.")
+        self.page.locator("#shop-accept").check()
+        self.submit()
+        expect(self.page.locator("#shop-legalName")).to_be_focused()
+        self.assertEqual(self.orders, [])
+        self.page.locator("#shop-legalName").fill(" Export School ")
+        self.page.reload()
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        expect(self.page.locator("#shop-legalName")).to_have_value(" Export School ")
+        expect(self.page.locator("#legalName-error")).to_be_hidden()
+        expect(self.page.locator("#shop-accept")).not_to_be_checked()
+        self.page.locator("#shop-accept").check()
+        self.submit()
+        expect(self.page.locator("[data-pay]")).to_be_enabled()
+        self.assertEqual(self.orders[-1], {**self.expected_order(international=True),
+                                          "school": "विद्यालय 学校", "legalName": "Export School"})
+        self.page.get_by_label("India", exact=True).check()
+        self.fill()
+        self.page.reload()
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        expect(self.page.locator("#shop-legalName")).to_be_hidden()
+        expect(self.page.locator("#shop-legalName")).to_be_disabled()
+        expect(self.page.locator("#shop-legalName")).to_have_value(" Export School ")
+        self.page.locator("#shop-accept").check()
+        self.submit()
+        expect(self.page.locator("[data-pay]")).to_be_enabled()
+        self.assertEqual(self.orders[-1], self.expected_order())
+        self.fill(international=True)
+        self.page.reload()
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        expect(self.page.get_by_label("Organisation name on the invoice", exact=True)).to_have_value(" Export School ")
+        self.assertFalse(self.page.locator("#shop-legalName").evaluate("el => el.required"))
+        self.page.locator("#shop-accept").check()
+        self.submit()
+        expect(self.page.locator("[data-pay]")).to_be_enabled()
+        self.assertEqual(self.orders[-1], {**self.expected_order(international=True), "legalName": "Export School"})
+        self.assertEqual(len(self.orders), 3)
+        self.assert_private_storage()
+
+    def test_54_bad_request_visible_fields_receive_inline_error_and_focus(self):
+        self.order_error_status = 400
+        message = "Some details are missing or invalid. Please check them and try again."
+        for international in [False, True]:
+            self.buy()
+            self.page.get_by_label("India", exact=True).check()
+            self.fill()
+            self.fill_invoice()
+            if international:
+                self.fill(international=True)
+            fields = ["school", "name", "email", "phone", "legalName", "address1", "address2", "city", "accept", "region"]
+            fields += ["country", "postalCode"] if international else ["state", "hasGstin", "gstin", "tradeName", "pin"]
+            for field in fields:
+                with self.subTest(international=international, field=field):
+                    self.order_error = {"error": "bad_request", "field": field, "detail": "SECRET internal details"}
+                    self.submit()
+                    expect(self.page.locator(f"#{field}-error")).to_have_text(message)
+                    control = self.page.locator('input[name="region"]:checked' if field == "region" else f"#shop-{field}")
+                    expect(control).to_be_focused()
+                    expect(control).to_have_attribute("aria-invalid", "true")
+                    self.assertIn(f"{field}-error", control.get_attribute("aria-describedby"))
+                    expect(self.page.locator("#shop-status")).to_have_text(message)
+                    expect(self.page.locator("#shop-form")).not_to_contain_text("SECRET")
+                    self.assertEqual(self.sdk_requests, [])
+            # Hidden, unknown and malformed fields keep the summary without focusing a different control.
+            for field in (["gstin", "state"] if international else ["country", "postalCode"]) + ["__proto__", [], None]:
+                self.order_error = {"error": "bad_request", "field": field}
+                self.submit()
+                expect(self.page.locator("[data-pay]")).to_be_enabled()
+                expect(self.page.locator("#shop-status")).to_have_text(message)
+                self.assertEqual(self.page.locator('.field-error:not([hidden])').count(), 0)
+        self.assertEqual(len(self.orders), 37)
+
+    def test_55_international_invoice_name_light_390_screenshot(self):
+        self.page.set_viewport_size({"width": 390, "height": 900})
+        self.buy()
+        self.fill(international=True)
+        self.page.locator("#shop-school").fill("विद्यालय 学校")
+        self.submit()
+        expect(self.page.locator("#shop-legalName")).to_be_focused()
+        expect(self.page.locator("#legalName-error")).to_be_visible()
+        self.page.evaluate("document.documentElement.dataset.theme = 'light'")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 390)
+        self.page.evaluate("document.fonts.ready")
+        self.page.evaluate("window.scrollTo(0, 0)")
+        self.screenshot("international-invoice-name-light-390")
 
 
 class PreviewHeaders(unittest.TestCase):

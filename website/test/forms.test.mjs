@@ -37,7 +37,7 @@ test('every documented public error has friendly text and rate limits explain wa
   const contract = await readFile(new URL('../../licensing/CONTRACT.md',import.meta.url),'utf8');
   const section = contract.split('Stable public error codes are ')[1].split('Rate-limit errors')[0];
   const codes = [...section.matchAll(/`([a-z_]+)`/g)].map(m=>m[1]);
-  assert.equal(codes.length,26);
+  assert.equal(codes.length,27);
   for (const code of codes) assert.ok(ERRORS[code] || SHOP_ERRORS[code],code);
   assert.match(friendlyError({error:'rate_limited',retryAfter:121}),/3 minutes/);
   assert.doesNotMatch(friendlyError({error:'<script>',message:'secret-key'}),/script|secret/);

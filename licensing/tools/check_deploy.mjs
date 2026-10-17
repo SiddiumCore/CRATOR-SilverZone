@@ -22,6 +22,16 @@ const licencePublicKeys = JSON.parse(publicKeyBlock[1].replace(/,\s*}/g, "}"));
 const devValue = (value) =>
   /(?:^|[.@:/_-])(?:dev|test|localhost|example|invalid)(?:[.@:/_-]|$)|replace|placeholder|changeme|127\.0\.0\.1|0\.0\.0\.0/i.test(value);
 const host = (value) => /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(value);
+function gstinChecksumOk(gstin) {
+  if (!/^[0-9]{2}[0-9A-Z]{13}$/.test(gstin)) return false;
+  const chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = chars.indexOf(gstin[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + product % 36;
+  }
+  return chars[(36 - sum % 36) % 36] === gstin[14];
+}
 export function checkConfig(config, secretNames) {
   const errors = [];
   const vars = config.vars ?? {};
@@ -61,6 +71,32 @@ export function checkConfig(config, secretNames) {
   if (vars.CASHFREE_MODE !== "production") errors.push("CASHFREE_MODE must be production.");
   if (vars.CASHFREE_API_VERSION !== "2026-01-01") errors.push("CASHFREE_API_VERSION must be 2026-01-01.");
   if (!["true", "false"].includes(vars.SHOP_OPEN)) errors.push("SHOP_OPEN must be true or false.");
+  if (!["true", "false"].includes(vars.INVOICES_ON)) errors.push("INVOICES_ON must be true or false.");
+  if (vars.INVOICES_ON === "true") {
+    for (const name of ["SELLER_LEGAL_NAME", "SELLER_TRADE_NAME", "SELLER_ADDRESS", "SELLER_GSTIN",
+      "SELLER_STATE_CODE", "SELLER_EMAIL"]) {
+      const value = vars[name];
+      if (typeof value !== "string" || !value.trim() || value !== value.trim() || value.length > 300
+        || !/^[\u0020-\u007e\u00a0-\u00ff]*$/u.test(value)) {
+        errors.push(`${name} must be nonempty printable Latin-1 text, at most 300 characters.`);
+      }
+    }
+    if (!gstinChecksumOk(vars.SELLER_GSTIN ?? "")
+      || String(vars.SELLER_GSTIN).slice(0, 2) !== vars.SELLER_STATE_CODE) {
+      errors.push("SELLER_GSTIN must have a valid checksum and match SELLER_STATE_CODE.");
+    }
+    if (!["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16",
+      "17", "18", "19", "20", "21", "22", "23", "24", "26", "27", "29", "30", "31", "32", "33", "34", "35",
+      "36", "37", "38", "97"].includes(vars.SELLER_STATE_CODE)) {
+      errors.push("SELLER_STATE_CODE must be a GST state code.");
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(vars.SELLER_EMAIL ?? "")) errors.push("SELLER_EMAIL must be valid.");
+    if (typeof vars.INVOICE_SAC !== "string" || !/^\d{4,8}$/.test(vars.INVOICE_SAC)) errors.push("INVOICE_SAC must be 4 to 8 digits, confirmed by the CA.");
+    if (typeof vars.INVOICE_PREFIX !== "string" || !/^[A-Z]{1,4}$/.test(vars.INVOICE_PREFIX)) errors.push("INVOICE_PREFIX must be 1 to 4 uppercase letters.");
+    if (vars.INVOICE_LUT_ARN && (typeof vars.INVOICE_LUT_ARN !== "string"
+      || !/^[\u0020-\u007e\u00a0-\u00ff]{1,100}$/u.test(vars.INVOICE_LUT_ARN)
+      || vars.INVOICE_LUT_ARN !== vars.INVOICE_LUT_ARN.trim())) errors.push("INVOICE_LUT_ARN must be printable Latin-1, at most 100 characters.");
+  }
   for (const name of ["SHOP_SITE_ORIGIN", "SHOP_API_ORIGIN"]) {
     try {
       const origin = new URL(vars[name]);

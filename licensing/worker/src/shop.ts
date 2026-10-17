@@ -2,6 +2,7 @@ import { insertKeyStatement, makeKey } from "./admin";
 import { b64url, CROCKFORD, decryptKey, displayKey, fromB64, hmacHex, sha256 } from "./crypto";
 import { checkRateLimit, clientIp, findKeyById, revokeKeyStatement } from "./db";
 import { ApiError, json, readJson } from "./http";
+import { findInvoice, invoiceFilename, invoicePdf, invoiceResponse, issueInvoice, type InvoiceRow } from "./invoices";
 import { parseShopOrder } from "./shop-validation";
 import type { Env } from "./types";
 import { object, string } from "./validation";
@@ -246,7 +247,7 @@ function constantEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
-export async function orderStatus(request: Request, env: Env, now: number, ctx?: ExecutionContext): Promise<Response> {
+async function authenticatedOrder(request: Request, env: Env, now: number): Promise<OrderRow> {
   requireShop(env);
   await checkRateLimit(env, "shop-status-ip", clientIp(request), 120, 3600, now);
   const source = object(await readJson(request));
@@ -258,6 +259,18 @@ export async function orderStatus(request: Request, env: Env, now: number, ctx?:
     throw new ApiError("order_not_found", 404);
   }
   await checkRateLimit(env, "shop-status-order", id, 60, 3600, now);
+  return order;
+}
+
+export async function orderInvoice(request: Request, env: Env, now: number): Promise<Response> {
+  const order = await authenticatedOrder(request, env, now);
+  const invoice = await findInvoice(env, order.id);
+  if (!invoice) throw new ApiError("invoice_not_found", 404);
+  return invoiceResponse(invoice);
+}
+
+export async function orderStatus(request: Request, env: Env, now: number, ctx?: ExecutionContext): Promise<Response> {
+  const { id } = await authenticatedOrder(request, env, now);
   // Claim the five-second poll interval atomically; a simultaneous webhook can still reconcile safely.
   const claimed = await env.DB.prepare(`UPDATE orders SET last_checked_at=?2 WHERE id=?1 AND status='created'
     AND (last_checked_at IS NULL OR last_checked_at<=?2-5) RETURNING id`).bind(id, now).first();
@@ -285,6 +298,9 @@ async function statusBody(env: Env, order: OrderRow): Promise<Record<string, unk
     const key = await findKeyById(env, order.key_id);
     if (key) body.key = displayKey(await decryptKey(key.key_enc, env));
   }
+  const invoice = await env.DB.prepare("SELECT number FROM invoices WHERE order_id=?1")
+    .bind(order.id).first<{ number: string }>();
+  if (invoice) body.invoice = { number: invoice.number };
   return body;
 }
 
@@ -314,6 +330,14 @@ async function fulfil(env: Env, order: OrderRow, payment: any, now: number): Pro
       SELECT ?1,'fulfil',?2,'{}',?3 FROM orders WHERE id=?1 AND key_id=?4`)
       .bind(order.id, paymentId, now, made.result.id)
   ]);
+  if (env.INVOICES_ON === "true") await issueInvoiceSafely(env, order.id, now);
+}
+
+// An invoice must never block or delay a licence: a failure is logged, the key flow continues, and the order stays
+// "invoice needed" for the next reconcile, the e-mail or the owner's "Issue invoice".
+async function issueInvoiceSafely(env: Env, id: string, now: number): Promise<void> {
+  try { await issueInvoice(env, (await findOrder(env, id))!, now); }
+  catch { console.error("Shop invoice issue failed"); }
 }
 
 function lastAttempt(payments: any[]): OrderRow["last_attempt"] {
@@ -342,7 +366,10 @@ export async function reconcileOrder(env: Env, id: string, now: number,
   const { budget } = options;
   const order = await findOrder(env, id);
   if (!order || order.mode !== env.CASHFREE_MODE || order.status === "refunded") return;
-  if (order.status === "paid") { await checkRefunds(env, order, now, budget); return; }
+  if (order.status === "paid") {
+    if (env.INVOICES_ON === "true") await issueInvoiceSafely(env, order.id, now);
+    await checkRefunds(env, order, now, budget); return;
+  }
   let result;
   try { result = await cashfree(env, `/orders/${id}`, now, undefined, undefined, budget); }
   catch (error) {
@@ -475,16 +502,19 @@ function htmlEscape(value: string): string {
   return value.replace(/[&<>"']/g, char => entities[char]!);
 }
 
-export function licenceEmail(order: OrderRow, key: string, env: Env) {
+export function licenceEmail(order: OrderRow, key: string, env: Env, invoice?: InvoiceRow | null) {
   const lines = ["Thank you for buying CRATOR.", "", key, `Licensed to ${order.customer_school}`,
     `Order: ${order.id}`, `Date: ${new Date((order.paid_at ?? order.created_at) * 1000).toISOString().slice(0, 10)}`,
     `Amount paid: ${order.currency} ${amountText(order.amount_minor)}`, "",
+    ...(invoice ? [`Your tax invoice ${invoice.number} is attached as a PDF.`, ""] : []),
     'Download CRATOR from https://crator.eleway.in/download/ → open it → "Have a licence key?" → paste the key → Activate.',
     "", "One PC for life, with 1 year of updates. A 48-hour refund requires the PC to be online.",
     `Need help? ${env.MAIL_SUPPORT_URL}`];
   const support = htmlEscape(env.MAIL_SUPPORT_URL ?? "https://crator.eleway.in/contact/");
   return { from: env.MAIL_FROM, to: [order.customer_email], reply_to: env.MAIL_REPLY_TO,
     subject: "Your CRATOR licence key", text: lines.join("\n"),
+    ...(invoice ? { attachments: [{ filename: invoiceFilename(invoice),
+      content: btoa(String.fromCharCode(...invoicePdf(invoice))) }] } : {}),
     html: '<div style="font-family:Arial,sans-serif;line-height:1.6;color:#202020">'
       + lines.filter(Boolean).map(line => line.startsWith("Need help?")
         ? `<p>Need help? <a href="${support}">Contact CRATOR</a></p>` : `<p>${htmlEscape(line)}</p>`).join("") + "</div>" };
@@ -509,7 +539,14 @@ export async function sendOrderEmail(env: Env, id: string, now: number, force = 
   try {
     const key = await findKeyById(env, order.key_id!);
     if (!key) throw new Error("key missing");
-    const mail = licenceEmail(order, displayKey(await decryptKey(key.key_enc, env)), env);
+    // The invoice is a bonus to this e-mail: if it cannot be issued or rendered, the key is still sent without it
+    // and the admin panel shows "invoice needed".
+    let invoice: InvoiceRow | null = null;
+    try {
+      invoice = env.INVOICES_ON === "true" ? await issueInvoice(env, order, now) : await findInvoice(env, id);
+      if (invoice) invoicePdf(invoice);
+    } catch { console.error("Shop invoice for e-mail failed"); invoice = null; }
+    const mail = licenceEmail(order, displayKey(await decryptKey(key.key_enc, env)), env, invoice);
     if (budget) budget.remaining--;
     const response = await fetch("https://api.resend.com/emails", { method: "POST", redirect: "manual",
       signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`,

@@ -2,6 +2,7 @@ import { ApiError, json } from "./http";
 import { amountText, findOrder, ORDER_ID, reconcileOrder, sendOrderEmail, type OrderRow } from "./shop";
 import type { AdminPrincipal, Env } from "./types";
 import { bad } from "./validation";
+import { findInvoice, invoiceMoney, invoiceResponse, issueInvoice, istDate, type InvoiceRow, type Buyer } from "./invoices";
 
 function integer(url: URL, name: string, fallback: number, max: number, min = 0): number {
   const raw = url.searchParams.get(name);
@@ -59,13 +60,51 @@ function csvCell(value: unknown): string {
 export async function handleShopAdmin(request: Request, env: Env, principal: AdminPrincipal, now: number): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
+  if (request.method === "GET" && ["/admin/api/invoices", "/admin/api/invoices/export.csv"].includes(path)) {
+    const exporting = path.endsWith(".csv");
+    const limit = integer(url, "limit", exporting ? 500 : 100, 1000, 1);
+    const offset = integer(url, "offset", 0, 1_000_000_000);
+    const rows = await env.DB.prepare("SELECT * FROM invoices ORDER BY issued_at DESC,number DESC LIMIT ?1 OFFSET ?2")
+      .bind(limit + 1, offset).all<InvoiceRow>();
+    const next = rows.results.length > limit ? offset + limit : null;
+    const invoices = rows.results.slice(0, limit).map(invoice => ({ ...invoice,
+      seller: JSON.parse(invoice.seller_json), buyer: JSON.parse(invoice.buyer_json) as Buyer }));
+    await audit(env, principal, exporting ? "invoice.export" : "invoice.list", "invoices", now);
+    if (!exporting) return json({ invoices, limit, offset, next });
+    const columns = ["number", "date_ist", "order_id", "gstin", "legal_name", "state_code", "place_of_supply",
+      "country", "kind", "currency", "sac", "rate_bp", "taxable", "cgst", "sgst", "igst", "total", "lut_arn"];
+    const body = "\uFEFF" + [columns.map(csvCell).join(","), ...invoices.map(invoice => {
+      const row: Record<string, unknown> = { ...invoice, date_ist: istDate(invoice.issued_at),
+        gstin: invoice.buyer.gstin, legal_name: invoice.buyer.name, state_code: invoice.buyer.stateCode,
+        country: invoice.buyer.country };
+      for (const name of ["taxable", "cgst", "sgst", "igst", "total"] as const) {
+        row[name] = invoiceMoney(invoice[`${name}_minor`], invoice.currency).split(" ")[1]!.replace(/,/g, "");
+      }
+      return columns.map(column => csvCell(row[column])).join(",");
+    })].join("\r\n") + "\r\n";
+    const headers: Record<string, string> = { "Content-Type": "text/csv; charset=utf-8", "Cache-Control": "no-store",
+      "Content-Disposition": 'attachment; filename="crator-invoices.csv"' };
+    if (next !== null) headers["X-Next-Offset"] = String(next);
+    return new Response(body, { headers });
+  }
+  const pdf = path.match(/^\/admin\/api\/invoices\/([^/]+)\/pdf$/);
+  if (request.method === "GET" && pdf && ORDER_ID.test(pdf[1]!)) {
+    const invoice = await findInvoice(env, pdf[1]!);
+    if (!invoice) throw new ApiError("invoice_not_found", 404);
+    await audit(env, principal, "invoice.download", invoice.order_id, now);
+    return invoiceResponse(invoice);
+  }
   if (request.method === "GET" && ["/admin/api/orders", "/admin/api/orders/export.csv"].includes(path)) {
     const exporting = path.endsWith(".csv");
     const limit = integer(url, "limit", exporting ? 500 : 100, 1000, 1);
     const offset = integer(url, "offset", 0, 1_000_000_000);
     const filter = filters(url);
     const rows = await env.DB.prepare(`SELECT orders.*,
-      EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind IN ('mismatch','partial_refund')) AS needs_review
+      EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind IN ('mismatch','partial_refund')) AS needs_review,
+      (SELECT number FROM invoices WHERE order_id=orders.id) AS invoice_number,
+      (status='paid' AND key_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM invoices WHERE order_id=orders.id)) AS invoice_needed,
+      ((status='refunded' OR EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind='partial_refund'))
+        AND EXISTS(SELECT 1 FROM invoices WHERE order_id=orders.id)) AS credit_note_needed
       FROM orders ${filter.sql} ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`)
       .bind(...filter.values, limit + 1, offset).all<OrderRow>();
     const next = rows.results.length > limit ? offset + limit : null;
@@ -81,7 +120,7 @@ export async function handleShopAdmin(request: Request, env: Env, principal: Adm
     if (next !== null) headers["X-Next-Offset"] = String(next);
     return new Response(body, { headers });
   }
-  const match = path.match(/^\/admin\/api\/orders\/([^/]+)(?:\/(reconcile|email))?$/);
+  const match = path.match(/^\/admin\/api\/orders\/([^/]+)(?:\/(reconcile|email|invoice))?$/);
   if (match && ORDER_ID.test(match[1]!)) {
     const id = match[1]!;
     const order = await findOrder(env, id);
@@ -91,12 +130,23 @@ export async function handleShopAdmin(request: Request, env: Env, principal: Adm
       if (match[2] === "reconcile") {
         await reconcileOrder(env, id, now, { attempts: true });
         await sendOrderEmail(env, id, now);
+      } else if (match[2] === "invoice") {
+        if (env.INVOICES_ON !== "true") throw new ApiError("invoice_unavailable", 409);
+        if (!await issueInvoice(env, order, now, principal.actor)) throw new ApiError("invoice_unavailable", 409);
       } else await sendOrderEmail(env, id, now, true);
     } else if (request.method !== "GET" || match[2]) throw new ApiError("not_found", 404);
     else await audit(env, principal, "order.view", id, now);
     const events = await env.DB.prepare("SELECT * FROM order_events WHERE order_id=?1 ORDER BY id DESC LIMIT 100")
       .bind(id).all();
-    return json({ order: safeOrder((await findOrder(env, id))!), events: events.results });
+    const updated = (await findOrder(env, id))!;
+    const invoice = await findInvoice(env, id);
+    const partialRefund = !!invoice && await env.DB.prepare(
+      "SELECT 1 FROM order_events WHERE order_id=?1 AND kind='partial_refund' LIMIT 1").bind(id).first();
+    return json({ order: { ...safeOrder(updated), invoice_number: invoice?.number ?? null,
+      invoice_needed: updated.status === "paid" && !!updated.key_id && !invoice,
+      credit_note_needed: !!invoice && (updated.status === "refunded" || !!partialRefund),
+      can_issue_invoice: env.INVOICES_ON === "true" && updated.status === "paid" && !!updated.key_id && !invoice
+        && (updated.region === "india" || !!env.INVOICE_LUT_ARN?.trim()) }, events: events.results });
   }
   throw new ApiError("not_found", 404);
 }

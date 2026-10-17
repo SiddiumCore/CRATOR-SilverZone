@@ -105,14 +105,16 @@ test('country list includes every assigned ISO code, with only the requested exc
 
 test('friendly errors cover every shop code and do not expose internal details', () => {
   const messages = new Set();
-  for (const error of ['shop_closed', 'unavailable', 'payment_unavailable', 'order_not_found', 'bad_request',
+  for (const error of ['shop_closed', 'unavailable', 'payment_unavailable', 'order_not_found', 'invoice_not_found', 'bad_request',
     'rate_limited', 'server_error']) {
     const message = friendlyShopError({error, detail: 'private database failure'});
     assert.ok(message.length > 20);
     assert.doesNotMatch(message, /private database|503|502|404/);
     messages.add(message);
   }
-  assert.equal(messages.size, 7);
+  assert.equal(messages.size, 8);
+  assert.equal(friendlyShopError({error: 'invoice_not_found'}),
+    'Your invoice is not ready yet. Try again in a minute.');
   assert.match(friendlyShopError({error: 'rate_limited', retryAfter: 65}), /2 minute/);
   assert.doesNotMatch(friendlyShopError({error: 'unexpected_secret'}), /unexpected_secret/);
 });
@@ -195,7 +197,7 @@ test('GSTIN format, checksum and state code mirror the order contract', () => {
 for (const [mode, buyer, required, optional] of [
   ['B2B', invoiceBuyer, ['gstin', 'legalName', 'address1', 'city', 'pin'], ['tradeName', 'address2']],
   ['B2C', {...invoiceBuyer, hasGstin: false}, [], []],
-  ['export', exportBuyer, ['address1', 'city'], ['address2', 'postalCode']]
+  ['export', exportBuyer, ['address1', 'city'], ['legalName', 'address2', 'postalCode']]
 ]) {
   test(`${mode} invoice required, optional and omitted fields`, () => {
     assert.deepEqual(validateDetails(buyer, invoiceOptions), {});
@@ -224,13 +226,13 @@ for (const [mode, buyer, required, optional] of [
 
 for (const [mode, buyer] of [['B2B', invoiceBuyer], ['export', exportBuyer]]) {
   for (const [field, min, max, required] of [
-    ...(mode === 'B2B' ? [['legalName', 2, 100, true], ['tradeName', 0, 100, false]] : []),
+    ['legalName', 2, 100, mode === 'B2B'], ...(mode === 'B2B' ? [['tradeName', 0, 100, false]] : []),
     ['address1', 3, 100, true], ['address2', 0, 100, false], ['city', 2, 60, true]
   ]) {
     test(`${mode} ${field} length boundaries, trimming and control characters`, () => {
       for (const length of [min, max])
         assert.deepEqual(validateDetails({...buyer, [field]: 'x'.repeat(length)}, invoiceOptions), {}, `${length}`);
-      for (const length of [...(required ? [0, min - 1] : []), max + 1])
+      for (const length of [...(required ? [0] : []), ...(min ? [min - 1] : []), max + 1])
         assert.ok(validateDetails({...buyer, [field]: 'x'.repeat(length)}, invoiceOptions)[field], `${length}`);
       for (const control of ['\u0000', '\t', '\n', '\r', '\u007f', '\u0085', '\ud800'])
         assert.ok(validateDetails({...buyer, [field]: `abc${control}def`}, invoiceOptions)[field], control);
@@ -249,8 +251,72 @@ test('PIN and export postal-code boundaries and allowed characters', () => {
     assert.equal(validateDetails({...invoiceBuyer, pin}, invoiceOptions).pin, 'Enter the 6-digit PIN code.');
   for (const postalCode of ['', '  ', 'AB', '12', 'AB12 3-CD', 'A'.repeat(12)])
     assert.deepEqual(validateDetails({...exportBuyer, postalCode}, invoiceOptions), {});
-  for (const postalCode of ['A', 'A'.repeat(13), '-AB', 'A_B', 'AB/12', 'AB\n12', 'AB\u000012'])
+  for (const postalCode of ['A', 'A'.repeat(13), '-AB', 'A_B', 'AB/12'])
     assert.match(validateDetails({...exportBuyer, postalCode}, invoiceOptions).postalCode, /2 to 12/);
+});
+
+for (const [mode, buyer, fields, message] of [
+  ['B2B', invoiceBuyer, ['legalName', 'tradeName', 'address1', 'address2', 'city'],
+    'Please use English letters and numbers here, as on your GST registration.'],
+  ['export name', exportBuyer, ['legalName'],
+    'Please use English letters and numbers in the organisation name on the invoice.'],
+  ['export', exportBuyer, ['address1', 'address2', 'city', 'postalCode'],
+    'Please use English letters and numbers in the address.']
+]) {
+  for (const field of fields) {
+    test(`${mode} ${field} rejects characters outside printable Latin-1 with the inline message`, () => {
+      const rejected = [...Array.from({length: 32}, (_, i) => String.fromCharCode(i)),
+        ...Array.from({length: 33}, (_, i) => String.fromCharCode(0x7f + i)),
+        '\u0100', '\u017f', '\u0301', '\u200b', '\u2028', '\u20ac', '\u2019', '\ud800', '\udfff', 'विद्यालय', '学校', '😀'];
+      for (const char of rejected)
+        assert.equal(validateDetails({...buyer, [field]: `Ab${char}12`}, invoiceOptions)[field], message,
+          `${field}: ${JSON.stringify(char)}`);
+    });
+  }
+  test(`${mode} invoice names and addresses accept every printable Latin-1 character`, () => {
+    const codes = [...Array.from({length: 95}, (_, i) => 0x20 + i),
+      ...Array.from({length: 96}, (_, i) => 0xa0 + i)];
+    for (const field of fields.filter(field => field !== 'postalCode')) {
+      for (const code of codes)
+        assert.deepEqual(validateDetails({...buyer, [field]: `Ab${String.fromCharCode(code)}12`}, invoiceOptions), {},
+          `${field}: U+${code.toString(16)}`);
+    }
+    // Postal codes retain the existing, narrower ASCII format in addition to the new character check.
+    if (mode === 'export') for (const postalCode of ['AB12 3-CD', 'A0', 'A'.repeat(12)])
+      assert.deepEqual(validateDetails({...buyer, postalCode}, invoiceOptions), {});
+  });
+}
+
+test('school and buyer names still accept scripts beyond Latin-1 in every invoice type', () => {
+  for (const buyer of [invoiceBuyer, {...invoiceBuyer, hasGstin: false}, exportBuyer])
+    assert.deepEqual(validateDetails({...buyer, school: 'विद्यालय 学校', name: 'खरीदार 買い手'}, invoiceOptions), {});
+});
+
+test('export invoice name is required only for a school outside printable Latin-1', () => {
+  const message = 'Your school name has letters we cannot print on the invoice. Please enter it in English letters here.';
+  for (const school of ['विद्यालय', '学校', 'Synthetic 😀', 'Test\u001f', 'Test\u007f', 'Test\u009f',
+    'Test\u0100', 'Test\u2019', 'Test\u0301', 'Test\ud800']) {
+    for (const legalName of ['', '   '])
+      assert.equal(validateDetails({...exportBuyer, school, legalName}, invoiceOptions).legalName, message);
+    assert.equal(validateDetails({...exportBuyer, school, legalName: 'École Nº 2 à ÿ'}, invoiceOptions).legalName, undefined);
+    assert.equal(validateDetails({...invoiceBuyer, school, hasGstin: false, legalName: ''}, invoiceOptions).legalName, undefined);
+  }
+  for (const code of [...Array.from({length: 95}, (_, i) => 0x20 + i),
+    ...Array.from({length: 96}, (_, i) => 0xa0 + i)])
+    assert.deepEqual(validateDetails({...exportBuyer, school: `School${String.fromCharCode(code)}`, legalName: ''},
+      invoiceOptions), {}, `U+${code.toString(16)}`);
+});
+
+test('export invoice name has the organisation-specific length and character messages', () => {
+  for (const legalName of ['X', 'X'.repeat(101)])
+    assert.equal(validateDetails({...exportBuyer, legalName}, invoiceOptions).legalName,
+      'Enter your organisation name on the invoice using 2 to 100 characters.');
+  assert.equal(validateDetails({...exportBuyer, school: '学校', legalName: '学校'}, invoiceOptions).legalName,
+    'Please use English letters and numbers in the organisation name on the invoice.');
+  assert.equal(validateDetails({...invoiceBuyer, legalName: ''}, invoiceOptions).legalName,
+    'Enter your legal name using 2 to 100 characters.');
+  assert.deepEqual(billingDetails({...exportBuyer, legalName: ' École '}).legalName, 'École');
+  assert.equal(Object.hasOwn(billingDetails({...exportBuyer, legalName: '  '}), 'legalName'), false);
 });
 
 test('checkout builds, gates and exact headers in production and test modes', {skip: !out && 'Set SHOP_TEST_OUT to a scratch folder.'}, async t => {
@@ -302,6 +368,8 @@ test('checkout builds, gates and exact headers in production and test modes', {s
       assert.match(page, /<legend>Billing address<\/legend>/);
       assert.match(page, /Shown on your invoice\./);
       assert.match(page, /Exactly as on your GST registration/);
+      assert.equal([...page.matchAll(/name="legalName"/g)].length, 1);
+      assert.match(page, /id="region-error" aria-live="polite" hidden/);
       for (const [name, min, max, autocomplete] of [
         ['legalName', 2, 100, 'organization'], ['address1', 3, 100, 'address-line1'],
         ['address2', 0, 100, 'address-line2'], ['city', 2, 60, 'address-level2'],
