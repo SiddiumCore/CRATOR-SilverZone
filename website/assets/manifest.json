@@ -329,5 +329,47 @@
         "height": 110
       }
     ]
+  },
+  "download-start-dark": {
+    "source": "real app capture: the first-run dialog, dark theme, example details",
+    "crop": null,
+    "variants": [
+      {
+        "file": "download-start-dark-480.webp",
+        "width": 480,
+        "height": 439
+      },
+      {
+        "file": "download-start-dark-800.webp",
+        "width": 800,
+        "height": 731
+      },
+      {
+        "file": "download-start-dark-1120.webp",
+        "width": 1120,
+        "height": 1024
+      }
+    ]
+  },
+  "download-start-light": {
+    "source": "real app capture: the first-run dialog, light theme, example details",
+    "crop": null,
+    "variants": [
+      {
+        "file": "download-start-light-480.webp",
+        "width": 480,
+        "height": 439
+      },
+      {
+        "file": "download-start-light-800.webp",
+        "width": 800,
+        "height": 731
+      },
+      {
+        "file": "download-start-light-1120.webp",
+        "width": 1120,
+        "height": 1024
+      }
+    ]
   }
 }

@@ -7,6 +7,7 @@ import {checkLinks} from './check-links.mjs';
 import {pageLayout} from './src/layout.mjs';
 import {featuresPage, howPage} from './src/pages.mjs';
 import {homePage} from './src/home.mjs';
+import {downloadPage} from './src/download-page.mjs';
 import {gateSales} from './src/sales.mjs';
 import {gzipSync} from 'node:zlib';
 
@@ -29,7 +30,7 @@ if (staging && (config.API_BASE !== 'https://crator-api.eleway.in'
   throw new Error('Staging requires the configured crator-api.eleway.in and crator.eleway.in origins.');
 const expected = ['BUSINESS_NAME','BUSINESS_GSTIN','PARENT_BUSINESS_NAME','OWNER_NAME','POSTAL_ADDRESS','SUPPORT_EMAIL','PHONE_WHATSAPP',
   'GRIEVANCE_OFFICER_NAME','GRIEVANCE_EMAIL','COURT_CITY','WEBSITE_DOMAIN',
-  'SUPPORT_HOURS','DOWNLOAD_URL','DOWNLOAD_SHA256'];
+  'SUPPORT_HOURS','DOWNLOAD_URL','DOWNLOAD_SHA256','MAC_DOWNLOAD_URL','MAC_DOWNLOAD_SHA256'];
 const values = {...config.placeholders, API_BASE: config.API_BASE, PRICE_INR: config.PRICE_INR, PRICE_USD: config.PRICE_USD};
 const unfilled = expected.concat('API_BASE').filter(key =>
   typeof values[key] !== 'string' || !values[key].trim() || /\{\{/.test(values[key]));
@@ -55,11 +56,13 @@ if (!unfilled.includes('API_BASE')) {
   apiOrigin = url.origin;
 }
 if (production) {
-  for (const key of ['DOWNLOAD_URL', 'WEBSITE_DOMAIN']) {
+  for (const key of ['DOWNLOAD_URL', 'MAC_DOWNLOAD_URL', 'WEBSITE_DOMAIN']) {
     const url = new URL(values[key]);
     if (url.protocol !== 'https:' || url.username || url.password) throw new Error(`${key} must be an HTTPS URL.`);
   }
-  if (!/^[a-f0-9]{64}$/i.test(values.DOWNLOAD_SHA256)) throw new Error('DOWNLOAD_SHA256 must have 64 hexadecimal characters.');
+  for (const key of ['DOWNLOAD_SHA256', 'MAC_DOWNLOAD_SHA256']) {
+    if (!/^[a-f0-9]{64}$/i.test(values[key])) throw new Error(`${key} must have 64 hexadecimal characters.`);
+  }
   for (const key of ['SUPPORT_EMAIL', 'GRIEVANCE_EMAIL']) {
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(values[key])) throw new Error(`${key} must be an email address.`);
   }
@@ -102,6 +105,7 @@ await asset('no-script.css', await readFile(path.join(root, 'src/no-script.css')
 await asset('theme.js', await readFile(path.join(root, 'src/theme.js')));
 await asset('motion.mjs', await readFile(path.join(root, 'src/motion.mjs')));
 await asset('forms.mjs', await readFile(path.join(root, 'src/forms.mjs')));
+await asset('download-os.mjs', await readFile(path.join(root, 'src/download-os.mjs')));
 function shot(name, alt, eager = false, kind = 'card') {
   const variants = manifest[name].variants;
   const largest = variants.at(-1);
@@ -128,7 +132,7 @@ const href = route => route ? `/${route}/` : '/';
 const descriptions = {
   features: 'Read bubbles, barcodes, QR codes and handwritten numbers on your PC. Design sheets, check flagged answers and export marks and student reports with CRATOR.',
   'how-it-works': 'Choose or design an answer sheet, scan it, check any flags and grade your exam. See how CRATOR takes paper sheets to results on your PC.',
-  download: 'CRATOR for Windows: free demo details, installation steps, system requirements and update information. The installer is being prepared.',
+  download: 'Download CRATOR for Windows or Mac: free demo details, installation steps, system requirements and update information.',
   activate: 'Activate your paid CRATOR licence on an offline PC using the request code and signed licence file.',
   privacy: 'How CRATOR handles your information, local answer sheets, optional Google AI, licensing and website privacy.',
   terms: 'CRATOR licence terms, activation, free demo, updates, licence moves and purchase conditions.',
@@ -156,39 +160,7 @@ const rates = {minute: measured.published, hour: measured.published * 60};
 bodies[''] = homePage({shot, assets, rates, measured, prices: values, filmReady: config.FILM_READY});
 bodies.features = featuresPage({shot});
 bodies['how-it-works'] = howPage({shot});
-const downloadLink = unfilled.includes('DOWNLOAD_URL') ? `<p>Installer link: ${ph('DOWNLOAD_URL')}</p>${!config.SALES_OPEN
-  ? '<p><a data-sales-cta class="button" href="/download/">Download CRATOR for Windows</a></p>' : ''}` : `<p>
-<a data-sales-cta class="button" href="${escape(values.DOWNLOAD_URL)}">Download CRATOR for Windows</a>
-</p>`;
-bodies.download = `${head('', 'Download CRATOR', 'Try it on the PC you will use for your sheets.')}
-<div class="prose"><div id="free-demo">${downloadLink}
-<h2>Start your free demo</h2>
-<ol><li>Download and install CRATOR.</li>
-<li>Open it. Enter your school name, your name, mobile number and e-mail, agree to the Terms and Privacy policy, and press <strong>Start free demo</strong>.</li>
-<li>10,000 scans or 7 days, whichever comes first.</li></ol>
-<p>No key needed. GST and billing details are optional. One free demo per PC. The demo needs the internet.</p>
-<p>Outputs carry a small CRATOR DEMO mark. Saving templates to share needs a licence.</p></div>
-<p>Installer SHA-256: <span class="download-code">${ph('DOWNLOAD_SHA256')}</span></p>
-<p>Check that your downloaded file's SHA-256 matches before opening it.</p>
-<h2>System requirements</h2>
-<ul><li>A 64-bit Windows PC. Windows first. A Mac version is on the way.</li>
-<li>Clear JPG, PNG, TIFF, BMP or WebP scans. Keep the four corner marks visible.</li>
-<li>Space for your scans, results and backups. Try the demo on your PC before buying.</li></ul>
-<p>The demo needs the internet. After purchase, activate once. CRATOR then works offline forever.</p>
-<p>Google AI and update downloads use the internet only when you choose them.</p>
-<h2>Updates</h2><p>Your purchase includes 1 year of updates. Renew updates later if you want. Your version keeps working forever.</p>
-<h2>Windows download warnings</h2><p>A new app may show a warning. Check that you used our installer link above. These pictures show the steps; Windows may use different words.</p></div>
-<ol class="windows-steps">
-<li class="card"><div class="dialog" aria-label="Illustration: browser download warning"><p class="dialog-label">Downloads</p>
-<p>CRATOR installer is not commonly downloaded.</p><span class="dialog-choice">⋯</span></div>
-<p>Open Downloads. Choose the file's <strong>three dots</strong>, then <strong>Keep</strong> and <strong>Keep anyway</strong>.</p></li>
-<li class="card"><h2 class="prose-heading">Windows SmartScreen</h2><div class="dialog" aria-label="Illustration: Windows SmartScreen">
-<p class="dialog-label">Windows protected your PC</p><span class="dialog-choice">More info</span><span class="dialog-choice">Run anyway</span></div>
-<p>Check the app is CRATOR. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p></li>
-<li class="card"><div class="dialog" aria-label="Illustration: installer"><p class="dialog-label">CRATOR setup</p>
-<p>Choose where to install CRATOR.</p><span class="dialog-choice">Install</span></div><p>Finish setup. Open CRATOR and press <strong>Start free demo</strong>, or enter your paid key.</p></li>
-</ol><section class="section"><div class="notice"><h2>If Windows blocks the app</h2>
-<p>Windows 11 Smart App Control may block a new app without a Run anyway button. Keep your security settings on. <a href="/contact/">Contact us for help.</a></p></div></section>`;
+bodies.download = downloadPage({values, unfilled, config, assets, manifest, ph, escape});
 bodies.activate = `${head('For a PC without internet', 'Activate offline',
   'Open this page from the QR code shown on the PC you want to activate.')}
 <div class="form-shell">

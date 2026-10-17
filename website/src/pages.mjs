@@ -70,7 +70,7 @@ export function howPage({shot}) {
   <section class="section needs">
     <h2>What you need</h2>
     <ul class="needs-list">
-      <li>${icon('Desktop')}<strong>A Windows PC</strong><span>Windows 10 or 11, 64-bit.</span></li>
+      <li>${icon('Desktop')}<strong>A Windows PC or a Mac</strong><span>Windows 10 or 11, 64-bit, or a Mac with Apple silicon and macOS 14 or newer.</span></li>
       <li>${icon('Scan')}<strong>A scanner</strong><span>Any scanner that saves clear JPG, PNG, TIFF, BMP or WebP
         images with the corner markers visible.</span></li>
       <li>${icon('Printer')}<strong>A printer</strong><span>Sheets print on plain paper at the correct scale.</span></li>

@@ -11,19 +11,31 @@ test('demo controls follow SALES_OPEN and the download instructions stay reachab
   assert.match(home, /<nav[^>]*>[\s\S]*<a href="\/download\/"/);
   assert.match(home, /Download the free demo/);
   assert.doesNotMatch(home, /href="\/demo\/"|review requests|send approved keys/);
-  assert.match(download, /<div id="free-demo">[\s\S]*<h2>Start your free demo<\/h2>[\s\S]*<ol>[\s\S]*<\/ol>/);
+  assert.match(download, /<div id="free-demo"[^>]*>[\s\S]*<h2 id="demo-title">Start your free demo<\/h2>[\s\S]*<ol class="demo-steps">[\s\S]*<\/ol>/);
   assert.ok(download.indexOf('Start your free demo') < download.indexOf('System requirements'));
   assert.doesNotMatch(download, /id="free-demo" class="section"/);
-  assert.match(download, /<h2 class="prose-heading">Windows SmartScreen<\/h2>/);
+  // One card per computer, and both install guides with the screens a user must get past.
+  assert.match(download, /data-platform="windows"[\s\S]*data-platform="mac"/);
+  assert.match(download, /id="install-windows"[\s\S]*Windows protected your PC[\s\S]*Run anyway[\s\S]*Install for me only \(recommended\)/);
+  assert.match(download, /id="install-mac"[\s\S]*Plan a few minutes for the first start[\s\S]*Not Opened[\s\S]*Open Anyway/);
+  // The visitor's computer is found in the browser by the Download page's own script, loaded there only.
+  assert.match(download, /<script type="module" src="\/assets\/download-os\.[0-9a-f]{12}\.mjs"><\/script>/);
+  assert.doesNotMatch(home, /download-os\./);
   const routes = ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
     'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/'];
   if (config.SALES_OPEN) {
     // Downloads open: every demo control is a real link and the download button is the published installer.
-    const {DOWNLOAD_URL: url, DOWNLOAD_SHA256: sha256} = config.placeholders;
+    const {DOWNLOAD_URL: url, DOWNLOAD_SHA256: sha256, MAC_DOWNLOAD_URL: macUrl, MAC_DOWNLOAD_SHA256: macSha256} = config.placeholders;
     assert.match(url, /^https:\/\/github\.com\/SiddiumCore\/CRATOR-releases\/releases\/download\/v(\d+\.\d+\.\d+)\/CRATOR-Setup-\1-win-x64\.exe$/);
+    assert.match(macUrl, /^https:\/\/github\.com\/SiddiumCore\/CRATOR-releases\/releases\/download\/v(\d+\.\d+\.\d+)\/CRATOR-\1-mac-arm64\.zip$/);
     assert.match(sha256, /^[a-f0-9]{64}$/);
-    assert.ok(download.includes(`<a data-sales-cta class="button" href="${url}">Download CRATOR for Windows</a>`));
-    assert.ok(download.includes(`<span class="download-code">${sha256}</span>`));
+    assert.match(macSha256, /^[a-f0-9]{64}$/);
+    const target = label => [...download.matchAll(/<a data-sales-cta class="button" href="([^"]+)">([\s\S]*?)<\/a>/g)]
+      .find(([, , text]) => text.includes(label))?.[1];
+    assert.equal(target('Download CRATOR for Windows'), url);
+    assert.equal(target('Download CRATOR for Mac'), macUrl);
+    assert.ok(download.includes(`Installer SHA-256: <span class="download-code" id="sha-windows">${sha256}</span>`));
+    assert.ok(download.includes(`Mac ZIP SHA-256: <span class="download-code" id="sha-mac">${macSha256}</span>`));
     assert.match(home, /<a data-sales-cta class="button" href="\/download\/#free-demo">Free demo<\/a>/);
     for (const route of routes) {
       const html = await built(`${route}index.html`);
@@ -32,15 +44,15 @@ test('demo controls follow SALES_OPEN and the download instructions stay reachab
       assert.ok(links.length >= 2, route);
       for (const [, attributes] of links) {
         const href = attributes.match(/href="([^"]+)"/)[1];
-        assert.ok(['/download/', '/download/#free-demo', url].includes(href), attributes);
+        assert.ok(['/download/', '/download/#free-demo', url, macUrl].includes(href), attributes);
       }
     }
   } else {
     assert.doesNotMatch(home, /href="\/download\/#free-demo"/);
     assert.match(home, /<button type="button" aria-disabled="true" title="Coming soon"[^>]*>Free demo<\/button>/);
-    assert.match(download, /<div id="free-demo">[\s\S]*Installer link:/);
+    assert.match(download, /<div id="free-demo"[^>]*>[\s\S]*Installer link:/);
     assert.match(home, /<footer[\s\S]*<button[^>]*aria-disabled="true"[^>]*>Free demo<\/button>/);
-    assert.match(download, /<button[^>]*aria-disabled="true"[^>]*>Download CRATOR for Windows<\/button>/);
+    assert.match(download, /<button[^>]*aria-disabled="true"[^>]*>(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Windows<\/button>/);
     for (const route of routes) {
       const html = await built(`${route}index.html`);
       assert.doesNotMatch(html, /<a[^>]*data-sales-cta/);

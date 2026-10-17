@@ -39,6 +39,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
   <noscript><link rel="stylesheet" href="${assets['no-script.css']}"></noscript>
   <script type="module" src="${assets['motion.mjs']}"></script>
   ${forms ? `<script type="module" src="${assets['forms.mjs']}"></script>` : ''}
+  ${route === 'download' ? `<script type="module" src="${assets['download-os.mjs']}"></script>` : ''}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>

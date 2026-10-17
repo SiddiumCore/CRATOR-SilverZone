@@ -103,3 +103,16 @@ The filled-bubble, barcode and boxed-digit tiles reuse the existing `read-marks`
 These five tiles show inputs, without claiming a Google recognition result from the local handwriting scan.
 The walkthrough's five shipped assets and its video-manifest records are removed. Recording scripts are kept.
 The supplied CRATOR film and poster are pending; no substitute film ships while `FILM_READY` is false.
+
+## Download page (17 October 2026)
+
+`download-start-dark` and `download-start-light` are real captures of the app's first-run "Start using CRATOR"
+dialog (`make_download_shots.py`: the real agent from source on test port 18841, never 5757, throw-away user data
+deleted afterwards, no window shown). The form carries plainly generic example details only: "Your School", "Your
+Name", `+91 12345 67890` (no Indian mobile number starts with 1) and `you@example.com` (a reserved example domain).
+The picture is cropped to the demo part of the dialog; the page shows the variant matching its theme.
+The install steps' Windows and macOS screens are drawn in HTML and CSS (`src/download-page.mjs`), not captured:
+they show what to look for, and the page says the screen may look slightly different. Their wording comes from the
+installer's own texts (Inno Setup 7 `Default.isl`, `build/installer/crator.iss`) and the Mac side's first-open tests
+(`macos/README.md`, `macos/PACKAGING.md`). They use no Apple or Microsoft logo; the app icon is CRATOR's own logo.
+Inspected at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, as a Windows, Mac, phone, iPad and Linux visitor.

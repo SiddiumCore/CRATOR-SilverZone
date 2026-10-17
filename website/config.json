@@ -16,6 +16,8 @@
     "SUPPORT_HOURS": "Monday to Friday, 10 am to 5 pm IST",
     "DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-Setup-2.0.0-win-x64.exe",
     "DOWNLOAD_SHA256": "9d53aa4d74df8c3621014598101d47a12b921b8f9e78ce7e64283fc96d6dfab1",
+    "MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-2.0.0-mac-arm64.zip",
+    "MAC_DOWNLOAD_SHA256": "9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe",
     "PARENT_BUSINESS_NAME": "Dauren Princely Global Pvt Ltd"
   },
   "PRICE_INR": "38,000",

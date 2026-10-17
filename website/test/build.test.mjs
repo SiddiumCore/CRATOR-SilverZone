@@ -80,6 +80,7 @@ test('a filled production config builds, escapes identity text, and restricts co
   for (const name of Object.keys(config.placeholders)) config.placeholders[name] = 'TEST value';
   Object.assign(config.placeholders, {BUSINESS_NAME:'TEST <script>unsafe</script>', WEBSITE_DOMAIN:'https://site.test',
     DOWNLOAD_URL:'https://download.test/CRATOR.exe',DOWNLOAD_SHA256:'a'.repeat(64),
+    MAC_DOWNLOAD_URL:'https://download.test/CRATOR-mac.zip',MAC_DOWNLOAD_SHA256:'b'.repeat(64),
     SUPPORT_EMAIL:'support@test.invalid',GRIEVANCE_EMAIL:'grievance@test.invalid'});
   config.API_BASE = 'https://api.test';
   config.SALES_OPEN = true;
@@ -104,7 +105,9 @@ test('a filled production config builds, escapes identity text, and restricts co
     assert.match(home,/<a data-sales-cta class="button" href="\/download\/#free-demo">Free demo<\/a>/);
     assert.match(pricing,/<button[^>]*data-buy-open[^>]*>Talk to us to buy<\/button>/);
     assert.match(pricing,/href="\/download\/#free-demo">Try the free demo first<\/a>/);
-    assert.match(download,/href="https:\/\/download.test\/CRATOR.exe">Download CRATOR for Windows<\/a>/);
+    assert.match(download,/href="https:\/\/download.test\/CRATOR.exe">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Windows<\/a>/);
+    assert.match(download,/href="https:\/\/download.test\/CRATOR-mac.zip">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Mac<\/a>/);
+    assert.ok(download.includes(`Mac ZIP SHA-256: <span class="download-code" id="sha-mac">${'b'.repeat(64)}</span>`));
     assert.doesNotMatch(home+pricing+download,/aria-disabled="true"/);
     for (const route of ['', 'features/', 'how-it-works/', 'download/', 'pricing/', 'about/', 'contact/',
       'terms/', 'privacy/', 'refund/', 'activate/', 'open-source/']) {
@@ -118,8 +121,16 @@ test('a filled production config builds, escapes identity text, and restricts co
     await writeFile(testConfig,JSON.stringify(config));
     execFileSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],{cwd:website,windowsHide:true});
     const gatedDownload = await readFile(new URL('../dist/download/index.html',import.meta.url),'utf8');
-    assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">Download CRATOR for Windows<\/button>/);
+    assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Windows<\/button>/);
+    assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Mac<\/button>/);
     assert.doesNotMatch(gatedDownload,/href="https:\/\/download.test/);
+    // The Mac values are checked like the Windows ones: a bad hash stops a production build.
+    config.placeholders.MAC_DOWNLOAD_SHA256 = 'not-a-hash';
+    await writeFile(testConfig,JSON.stringify(config));
+    const refused = spawnSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],
+      {cwd:website,encoding:'utf8',windowsHide:true});
+    assert.notEqual(refused.status,0);
+    assert.match(refused.stderr,/MAC_DOWNLOAD_SHA256 must have 64 hexadecimal characters/);
   } finally {execFileSync(process.execPath,['build.mjs','--staging'],{cwd:website,windowsHide:true});}
 });
 

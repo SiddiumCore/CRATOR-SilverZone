@@ -28,7 +28,7 @@ const faqs = prices => [
   ['What does it cost?', `₹${prices.PRICE_INR}, one time, including GST ($${prices.PRICE_USD} outside India). One licence for one PC, yours for life. No subscription. It includes 1 year of updates. After that, keep using your version forever, or renew updates if you like.`],
   ['Can I move it to a new PC?', 'Yes. On the old PC, choose Move this licence to another PC (it needs the internet for a minute). Then activate it on the new PC. You can move it twice a year. If the old PC has died, contact us.'],
   ["What if it's not right for us?", 'Ask for a refund within 48 hours of buying. Keep the PC connected to the internet so we can remove the licence from it.'],
-  ['Does it run on Mac?', 'Windows first. A Mac version is on the way.'],
+  ['Does it run on Mac?', 'Yes. CRATOR runs on Windows 10 and 11 and on Macs with Apple silicon (M1 or newer) and macOS 14 Sonoma or newer. One licence is for one computer, Windows or Mac.'],
 ];
 
 const indian = number => Number(number).toLocaleString('en-IN');
