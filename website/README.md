@@ -1,7 +1,9 @@
 # CRATOR static website
 
 Requires **Node 20 or newer** (tested with Node 24.11.0). The only build dependency is **marked 18.0.14**,
-exactly pinned in `package-lock.json`. No framework or animation library. Images, fonts and video are self-hosted. The only saved browser preference is the light/dark theme, guarded against unavailable storage.
+exactly pinned in `package-lock.json`. No framework or animation library. Images, fonts and video are self-hosted.
+The light/dark theme is saved locally. When checkout is open, typed licence details are saved in sessionStorage for retry;
+payment tokens, licence keys and policy acceptance are never saved there. Unavailable storage is handled gracefully.
 Every page uses `src/motion.mjs` for the menu and progressive motion; only offline activation uses `src/forms.mjs`.
 The mobile header has a stable first-paint layout. An external `src/no-script.css` restores its full navigation
 when JavaScript is disabled.
@@ -27,9 +29,10 @@ and `https://crator.eleway.in`; the remaining owner details and installer URL/ha
 stay highlighted, with the launch-preview banner. Staging and production allow crawlers. Both emit `robots.txt` with `Allow: /` and a
 `Sitemap:` line, plus `sitemap.xml` with the twelve public pages (excluding the error document).
 Every page has a canonical, title and description; production configuration validation remains strict.
-`SALES_OPEN` is false until the payment gateway works. Demo and installer controls remain
-inert buttons titled “Coming soon”. “Talk to us to buy” always opens the email/WhatsApp panel.
-Normal page navigation remains available. Set `SALES_OPEN` true to restore the download/demo links.
+`SALES_OPEN` controls demo, installer and Buy links. When false they become inert buttons titled “Coming soon”, and the
+checkout form cannot submit. “Talk to us to buy” opens the email/WhatsApp panel. `CHECKOUT_OPEN` independently controls
+whether the two checkout pages and their assets exist; it remains **false in config.json** until the owner opens checkout.
+Normal page navigation remains available. The current config has `SALES_OPEN` true.
 After building staging, run the short Edge check with
 `& 'C:\Users\Siddh\.conda\envs\omr\python.exe' -B website/check_owner_staging.py`.
 It starts and stops a local preview, blocks outside requests, and checks all 13 pages
@@ -50,6 +53,86 @@ python website/preview.py --port 18788
 ```
 
 Open `http://localhost:18788/`. Stop it with Ctrl+C. Use a free 18xxx port; never use 5757. JavaScript-disabled users can read every page and use the contact details instead of the forms.
+
+## Cashfree Buy pages
+
+`CHECKOUT_OPEN` and `CASHFREE_MODE` are required config settings. The default production checkout stays closed, with
+`CASHFREE_MODE: "production"`. A closed checkout produces exactly the existing pages and site-wide CSP. When open,
+`/buy/` posts customer details and build-time policy versions to `API_BASE/v1/shop/orders`. The server sets the charge.
+Only after an order succeeds does the browser load Cashfree's SDK and call redirect checkout with `redirectTarget: "_self"`.
+Cards, UPI and bank details are entered on Cashfree's hosted page. SDK-load retries reuse the session in memory.
+`/buy/done/` reads the private order/token link and polls the status API for up to five minutes. It never loads the SDK.
+Both pages carry noindex and stay out of the sitemap. The result page keeps `Referrer-Policy: no-referrer`.
+
+Production (owner opens `CHECKOUT_OPEN` only when ready):
+
+```powershell
+node website/build.mjs --production
+```
+
+The existing `--staging` build still targets the public custom domain with production payment mode. It is distinct from
+the separate sandbox **test site**. Builds other than `--test-site` refuse sandbox mode when checkout is open.
+
+For the separate test copy, replace `your-account` in `website/config.test.json`'s `API_BASE` with the staging licence
+Worker's account subdomain. It is a valid-URL placeholder for `https://crator-licence-staging.<account>.workers.dev`.
+Business identity and prices match production; `SALES_OPEN`/`CHECKOUT_OPEN` are true and `CASHFREE_MODE` is sandbox.
+Run from `website/`:
+
+```powershell
+node build.mjs --test-site --config config.test.json
+```
+
+The test site requires sandbox mode, shows a test-payment bar on every page, emits `robots.txt` with `Disallow: /`, and
+sets `X-Robots-Tag: noindex` throughout. `[env.staging]` in `wrangler.toml` names `crator-site-staging`, uses workers.dev
+and an empty routes list, with no custom domain. The production Worker name, entry point and custom domain are unchanged.
+Its separate entry point `src/test-site-worker.mjs` also tags generated video/range/method-error responses with noindex.
+For an authorized future deployment the owner would build as above and use `wrangler deploy --env staging` from
+`website/`; no deployment or Cloudflare resource creation is part of SHOP-B. Do not deploy a test build using the
+production environment, or a production build using the staging environment. Both environments use the current `dist/`.
+The staging licence server must allow the exact `https://crator-site-staging.<account>.workers.dev` origin. Cashfree
+must separately whitelist that domain (and the production hostname before live checkout).
+
+The Buy CSP replaces the inherited policy only at exact `/buy/` and `/buy/index.html` paths. It allows the SDK host plus
+the selected mode's API/payment hosts; other pages retain the original policy. The two `!` lines are deliberate:
+[Cloudflare header rules](https://developers.cloudflare.com/workers/static-assets/headers/) merge all matches and join
+duplicate values, so inherited CSP and Referrer-Policy must be detached first. Under
+[auto-trailing-slash HTML handling](https://developers.cloudflare.com/workers/static-assets/routing/advanced/html-handling/),
+the directory URL serves the index and index URLs redirect; both exact spellings are covered, without matching `done/`.
+`preview.py` applies the same matching, merge and detach rules to incoming paths (queries excluded).
+
+Only Buy uses `strict-origin-when-cross-origin`: the
+[Fetch Origin algorithm](https://fetch.spec.whatwg.org/#append-a-request-origin-header) makes the Origin null for a
+non-CORS POST under no-referrer. For an HTTPS-to-HTTPS hosted-checkout form POST the selected policy preserves the
+site origin, while the cross-origin Referer contains only that origin. An offline browser test verifies both policies
+with a synthetic form POST to a mocked Cashfree hostname. This does not verify actual domain whitelisting.
+
+Country codes are the 249 assigned ISO 3166-1 alpha-2 codes ([ISO](https://www.iso.org/obp/ui/#search)); embedded English
+names use [Unicode CLDR](https://github.com/unicode-org/cldr-json) via Intl.DisplayNames at source-generation time.
+The browser makes no country-lookup requests. India and the nine countries specified in the checkout brief are excluded.
+Indian state names and GST codes cite the Government of India and GST e-waybill sources in `src/buy-page.mjs`.
+
+Checkout checks use the existing Node tests and Python Playwright, with no new dependencies. Set a scratch output folder
+outside the repository (SHOP-B uses the supplied `scratchpad/codex/shop_site` folder), then run from the repository root:
+
+```powershell
+$env:SHOP_TEST_OUT = '<approved scratch folder>'
+node website/build.mjs --staging
+node --test --test-concurrency=1 website/test/*.test.mjs
+node website/build.mjs --test-site --config website/config.test.json
+& 'C:\Users\Siddh\.conda\envs\omr\python.exe' -B website/test/shop_browser_test.py --out $env:SHOP_TEST_OUT
+node website/check-links.mjs
+node website/build.mjs --staging
+```
+
+The Node suite restores the closed staging build. Its optional before-change comparison uses
+`$env:SHOP_TEST_OUT/baseline-html.json` if supplied; the original SHOP-B snapshot covers all 13 pre-existing HTML pages.
+The price test reads production vars from `../licensing/worker/wrangler.toml` without editing it; if the parallel server
+work has not added its price vars yet, it skips with a clear message. Browser tests block all external network traffic,
+mock both API routes and the SDK, exercise both region bodies, errors, private storage, polling and clipboard behavior,
+and save synthetic screenshots in the output folder. They detect sandbox/production mode from the built Buy page, so
+the same checks can be repeated against an open production build made with a scratch config. Browser coverage includes
+labels, names and keyboard order; it is not a full axe or screen-reader audit. Legal-wording assertions remain Claude's
+responsibility when legal texts change; SHOP-B does not change legal sources or their app copies.
 
 ## Assets and measurements
 

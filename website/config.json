@@ -1,6 +1,8 @@
 {
   "API_BASE": "https://crator-api.eleway.in",
   "SALES_OPEN": true,
+  "CHECKOUT_OPEN": false,
+  "CASHFREE_MODE": "production",
   "SITE_NAME": "CRATOR",
   "placeholders": {
     "BUSINESS_NAME": "Eleway",

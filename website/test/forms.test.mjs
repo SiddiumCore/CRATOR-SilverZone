@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ERRORS, friendlyError, parseActivation, validEnvelope} from '../src/forms.mjs';
+import {SHOP_ERRORS} from '../src/buy.mjs';
 import {readFile} from 'node:fs/promises';
 
 const body = {key:'CRTR-AAAAA-AAAAA-AAAAA-AAAAA', install:'123e4567-e89b-42d3-a456-426614174000',
@@ -36,8 +37,8 @@ test('every documented public error has friendly text and rate limits explain wa
   const contract = await readFile(new URL('../../licensing/CONTRACT.md',import.meta.url),'utf8');
   const section = contract.split('Stable public error codes are ')[1].split('Rate-limit errors')[0];
   const codes = [...section.matchAll(/`([a-z_]+)`/g)].map(m=>m[1]);
-  assert.equal(codes.length,22);
-  for (const code of codes) assert.ok(ERRORS[code],code);
+  assert.equal(codes.length,26);
+  for (const code of codes) assert.ok(ERRORS[code] || SHOP_ERRORS[code],code);
   assert.match(friendlyError({error:'rate_limited',retryAfter:121}),/3 minutes/);
   assert.doesNotMatch(friendlyError({error:'<script>',message:'secret-key'}),/script|secret/);
 });

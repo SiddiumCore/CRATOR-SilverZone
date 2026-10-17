@@ -1,0 +1,28 @@
+{
+  "API_BASE": "https://crator-licence-staging.your-account.workers.dev",
+  "SALES_OPEN": true,
+  "CHECKOUT_OPEN": true,
+  "CASHFREE_MODE": "sandbox",
+  "SITE_NAME": "CRATOR",
+  "placeholders": {
+    "BUSINESS_NAME": "Eleway",
+    "BUSINESS_GSTIN": "07AALCD5390G1ZF",
+    "OWNER_NAME": "Dauren Princely Global Pvt Ltd",
+    "POSTAL_ADDRESS": "B-2, Ansal Chamber-II, Bhikaji Cama Place, Swami Vivekananda Marg, R.K. Puram Sector 1, New Delhi, Delhi 110066",
+    "SUPPORT_EMAIL": "shop.eleway@gmail.com",
+    "PHONE_WHATSAPP": "+91 78389 44917 or +91 96432 70309",
+    "GRIEVANCE_OFFICER_NAME": "Abhinav Bhardwaj",
+    "GRIEVANCE_EMAIL": "abhinavbhardwaj.work@gmail.com",
+    "COURT_CITY": "New Delhi",
+    "WEBSITE_DOMAIN": "https://crator.eleway.in",
+    "SUPPORT_HOURS": "Monday to Friday, 10 am to 5 pm IST",
+    "DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-Setup-2.0.0-win-x64.exe",
+    "DOWNLOAD_SHA256": "9d53aa4d74df8c3621014598101d47a12b921b8f9e78ce7e64283fc96d6dfab1",
+    "MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-2.0.0-mac-arm64.zip",
+    "MAC_DOWNLOAD_SHA256": "9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe",
+    "PARENT_BUSINESS_NAME": "Dauren Princely Global Pvt Ltd"
+  },
+  "PRICE_INR": "38,000",
+  "PRICE_USD": "499",
+  "FILM_READY": true
+}

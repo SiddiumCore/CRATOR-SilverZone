@@ -12,6 +12,8 @@ export function pageLayout({route, title, body, forms, description, config, valu
     ['Legal', [['/privacy/', 'Privacy'], ['/terms/', 'Terms'], ['/refund/', 'Refund policy'],
       ['/open-source/', 'Open-source licences']]],
   ];
+  const buy = config.CHECKOUT_OPEN && route.startsWith('buy');
+  if (config.CHECKOUT_OPEN) columns[0][1].splice(3, 0, ['/buy/', 'Buy']);
   const pageTitle = route ? `${escape(title)} · ${escape(config.SITE_NAME)}`
     : `${escape(config.SITE_NAME)}: OMR sheets checked on your own PC`;
   return `<!doctype html>
@@ -20,7 +22,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${pageTitle}</title>
-  <meta name="description" content="${escape(description)}">
+  <meta name="description" content="${escape(description)}">${buy || config.TEST_SITE ? '\n  <meta name="robots" content="noindex">' : ''}
   ${domain ? `<link rel="canonical" href="${escape(domain + href)}">` : ''}
   <meta property="og:title" content="${pageTitle}">
   <meta property="og:description" content="${escape(description)}">
@@ -35,14 +37,14 @@ export function pageLayout({route, title, body, forms, description, config, valu
   <link rel="icon" href="${assets['favicon.ico']}">
   <link rel="preload" href="${assets['geist-latin.woff2']}" as="font" type="font/woff2" crossorigin>
   <script src="${assets['theme.js']}"></script>
-  <link rel="stylesheet" href="${assets['site.css']}">
+  <link rel="stylesheet" href="${assets['site.css']}">${buy || config.TEST_SITE ? `\n  <link rel="stylesheet" href="${assets['buy.css']}">` : ''}
   <noscript><link rel="stylesheet" href="${assets['no-script.css']}"></noscript>
   <script type="module" src="${assets['motion.mjs']}"></script>
   ${forms ? `<script type="module" src="${assets['forms.mjs']}"></script>` : ''}
-  ${route === 'download' ? `<script type="module" src="${assets['download-os.mjs']}"></script>` : ''}
+  ${route === 'download' ? `<script type="module" src="${assets['download-os.mjs']}"></script>` : ''}${buy ? `\n  <script type="module" src="${assets['buy.mjs']}"></script>` : ''}
 </head>
 <body>
-  <a class="skip" href="#main">Skip to content</a>
+  <a class="skip" href="#main">Skip to content</a>${config.TEST_SITE ? '\n  <div class="test-site-bar">Test site: payments use Cashfree’s test mode, no real money</div>' : ''}
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="/" aria-label="CRATOR home">
@@ -63,7 +65,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
   </header>
   <main id="main" tabindex="-1">${body}</main>
   ${body.includes('data-buy-open') ? `<dialog class="buy-dialog" id="buy-contact" aria-labelledby="buy-title">
-    <header class="dialog-head"><h2 id="buy-title">Talk to us to buy</h2>
+    <header class="dialog-head"><h2 id="buy-title">${config.CHECKOUT_OPEN ? 'For schools paying by purchase order or bank transfer' : 'Talk to us to buy'}</h2>
       <button class="icon-button" type="button" data-buy-close aria-label="Close contact details">${icon('X')}</button></header>
     <div class="buy-links">
       <a href="mailto:shop.eleway@gmail.com"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3Z M3 5l9 7 9-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span><small>Email</small>shop.eleway@gmail.com</span></a>
@@ -80,7 +82,7 @@ export function pageLayout({route, title, body, forms, description, config, valu
           <p>© 2026 ${ph('BUSINESS_NAME')}, a venture of ${ph('PARENT_BUSINESS_NAME')}. All rights reserved.</p>
         </div>
         ${columns.map(([heading, links]) => `<div><h2>${heading}</h2><ul>${
-          links.map(([href, text]) => `<li><a${href.startsWith('/download/') ? ' data-sales-cta class="sales-link"' : ''} href="${href}">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
+          links.map(([href, text]) => `<li><a${href.startsWith('/download/') || href === '/buy/' ? ' data-sales-cta class="sales-link"' : ''} href="${href}">${text}</a></li>`).join('')}</ul></div>`).join('\n')}
       </div>
       <div class="footer-base">
         <span>No cookies. No advertising.</span>

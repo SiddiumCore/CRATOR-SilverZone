@@ -265,7 +265,7 @@ function analysisSection(shot, assets) {
 </section>`;
 }
 
-export function homePage({shot, assets, rates, measured, prices, filmReady}) {
+export function homePage({shot, assets, rates, measured, prices, filmReady, checkoutOpen}) {
   const tiles = [
     readTile(shot, 'marks', 'Filled bubbles', 'Answers, roll numbers and sets.', 'Filled and erased answer bubbles on a synthetic sheet'),
     readTile(shot, 'barcode', 'Barcodes', 'Matches every sheet to the right student.', 'The barcode and sheet number on a synthetic sheet'),
@@ -371,7 +371,7 @@ ${analysisSection(shot, assets)}
     <div class="closing reveal">
       <div>
         <h2>Try it on your own sheets.</h2>
-        <p>Print a few, scan them, and see your results in minutes.</p>
+        <p>Print a few, scan them, and see your results in minutes.</p>${checkoutOpen ? '\n        <div class="actions"><a data-sales-cta class="button secondary" href="/buy/">Buy CRATOR</a></div>' : ''}
         <a data-sales-cta class="button" href="/download/#free-demo">Download the free demo ${icon('ArrowRight', 'icon-go')}</a>
         <p class="fine">10,000 scans or 7 days, whichever comes first. One free demo per PC. The demo needs the internet.</p>
       </div>

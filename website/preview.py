@@ -4,11 +4,52 @@ import argparse
 import gzip
 import io
 import re
+from urllib.parse import urlsplit
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 COMPRESSED = {"text/html", "text/css", "text/javascript", "application/json", "image/svg+xml", "text/plain"}
+
+
+def asset_headers(source, request_path, host="localhost"):
+    """Apply every matching rule, joining repeated values and detaching inherited fields in file order."""
+    headers = {}
+    matches = {}
+    for line in source.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if not line[0].isspace():
+            pattern = line.strip()
+            target = request_path
+            if pattern.startswith("https://"):
+                target = f"https://{host.split(':')[0]}{request_path}"
+            names = []
+            parts = []
+            for piece in re.split(r"(\*|:[A-Za-z]\w*)", pattern):
+                if piece == "*":
+                    names.append("splat")
+                    parts.append("(.*)")
+                elif piece.startswith(":"):
+                    names.append(piece[1:])
+                    parts.append("([^/.]+)" if target.startswith("https://") and "/" not in pattern[8:pattern.index(piece)]
+                                 else "([^/]+)")
+                else:
+                    parts.append(re.escape(piece))
+            match = re.fullmatch("".join(parts), target)
+            matches = dict(zip(names, match.groups())) if match else None
+        elif matches is not None:
+            entry = line.strip()
+            if entry.startswith("! "):
+                headers.pop(entry[2:].strip().lower(), None)
+                continue
+            name, value = entry.split(":", 1)
+            for placeholder, replacement in matches.items():
+                value = value.replace(f":{placeholder}", replacement)
+            key = name.lower()
+            previous = headers.get(key)
+            headers[key] = (name, f"{previous[1]}, {value.strip()}" if previous else value.strip())
+    return dict(headers.values())
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -57,13 +98,9 @@ class Handler(SimpleHTTPRequestHandler):
         return io.BytesIO(data)
 
     def end_headers(self):
-        block = None
-        for line in (Path(self.directory) / "_headers").read_text(encoding="utf-8").splitlines():
-            if line and not line.startswith(" "):
-                block = line.strip()
-            elif line.startswith("  ") and (block == "/*" or (block == "/assets/*" and self.path.startswith("/assets/"))):
-                name, value = line.strip().split(":", 1)
-                self.send_header(name, value.strip())
+        source = (Path(self.directory) / "_headers").read_text(encoding="utf-8")
+        for name, value in asset_headers(source, urlsplit(self.path).path, self.headers.get("Host", "localhost")).items():
+            self.send_header(name, value)
         super().end_headers()
 
     def send_error(self, code, message=None, explain=None):

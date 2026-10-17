@@ -116,3 +116,13 @@ they show what to look for, and the page says the screen may look slightly diffe
 installer's own texts (Inno Setup 7 `Default.isl`, `build/installer/crator.iss`) and the Mac side's first-open tests
 (`macos/README.md`, `macos/PACKAGING.md`). They use no Apple or Microsoft logo; the app icon is CRATOR's own logo.
 Inspected at 360, 390, 768, 1024, 1280 and 1440 px, light and dark, as a Windows, Mac, phone, iPad and Linux visitor.
+
+
+## SHOP-B checkout (17 October 2026)
+
+The Buy and payment-result pages add no raster images, fonts, trackers or external media. Summary/retry/result controls
+use the existing self-hosted design tokens and Phosphor icons; result symbols and the small progress bar are HTML/CSS.
+The shared logo, social card and self-hosted fonts remain as before. Cashfree's SDK is loaded only after an order succeeds.
+Review screenshots use only Synthetic School, Example Buyer, example.com and synthetic orders/tokens/keys. They are
+written outside the repository to the supplied scratchpad/codex/shop_site folder, including 360, 390, 768 and 1280 px
+light/dark examples and each payment-result state. See SHOP-B-report.md there for the manifest and test counts.

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync, spawnSync} from 'node:child_process';
 import {readFile, writeFile, mkdir, stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
+import path from 'node:path';
 
 const website = fileURLToPath(new URL('../',import.meta.url));
 test('open-source index is small, with complete lazy text files and binary downloads', async () => {
@@ -84,11 +85,12 @@ test('a filled production config builds, escapes identity text, and restricts co
     SUPPORT_EMAIL:'support@test.invalid',GRIEVANCE_EMAIL:'grievance@test.invalid'});
   config.API_BASE = 'https://api.test';
   config.SALES_OPEN = true;
-  await mkdir(new URL('../.test-runtime/',import.meta.url),{recursive:true});
-  const testConfig = new URL('../.test-runtime/production_TEST.json',import.meta.url);
+  const runtime = process.env.SHOP_TEST_OUT || fileURLToPath(new URL('../.test-runtime/',import.meta.url));
+  await mkdir(runtime,{recursive:true});
+  const testConfig = path.join(runtime,'production_TEST.json');
   await writeFile(testConfig,JSON.stringify(config));
   try {
-    execFileSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],
+    execFileSync(process.execPath,['build.mjs','--production','--config',testConfig],
       {cwd:website,windowsHide:true});
     const html = await readFile(new URL('../dist/privacy/index.html',import.meta.url),'utf8');
     assert.ok(!html.includes('{{'));
@@ -119,7 +121,7 @@ test('a filled production config builds, escapes identity text, and restricts co
     }
     config.SALES_OPEN = false;
     await writeFile(testConfig,JSON.stringify(config));
-    execFileSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],{cwd:website,windowsHide:true});
+    execFileSync(process.execPath,['build.mjs','--production','--config',testConfig],{cwd:website,windowsHide:true});
     const gatedDownload = await readFile(new URL('../dist/download/index.html',import.meta.url),'utf8');
     assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Windows<\/button>/);
     assert.match(gatedDownload,/<button type="button" aria-disabled="true" title="Coming soon" data-sales-cta class="button">(?:<svg[\s\S]*?<\/svg>)?Download CRATOR for Mac<\/button>/);
@@ -127,7 +129,7 @@ test('a filled production config builds, escapes identity text, and restricts co
     // The Mac values are checked like the Windows ones: a bad hash stops a production build.
     config.placeholders.MAC_DOWNLOAD_SHA256 = 'not-a-hash';
     await writeFile(testConfig,JSON.stringify(config));
-    const refused = spawnSync(process.execPath,['build.mjs','--production','--config',fileURLToPath(testConfig)],
+    const refused = spawnSync(process.execPath,['build.mjs','--production','--config',testConfig],
       {cwd:website,encoding:'utf8',windowsHide:true});
     assert.notEqual(refused.status,0);
     assert.match(refused.stderr,/MAC_DOWNLOAD_SHA256 must have 64 hexadecimal characters/);

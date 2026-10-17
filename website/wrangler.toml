@@ -14,3 +14,18 @@ binding = "ASSETS"
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
 run_worker_first = ["/assets/*.mp4", "/assets/*.webm"]
+
+# Separate Cashfree sandbox site; build with --test-site and config.test.json first.
+[env.staging]
+name = "crator-site-staging"
+main = "src/test-site-worker.mjs"
+workers_dev = true
+preview_urls = false
+routes = []
+
+[env.staging.assets]
+directory = "./dist"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+run_worker_first = ["/assets/*.mp4", "/assets/*.webm"]

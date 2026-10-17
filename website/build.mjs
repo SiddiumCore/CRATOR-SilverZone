@@ -8,6 +8,7 @@ import {pageLayout} from './src/layout.mjs';
 import {featuresPage, howPage} from './src/pages.mjs';
 import {homePage} from './src/home.mjs';
 import {downloadPage} from './src/download-page.mjs';
+import {buyPage, buyDonePage} from './src/buy-page.mjs';
 import {gateSales} from './src/sales.mjs';
 import {gzipSync} from 'node:zlib';
 
@@ -15,6 +16,8 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const production = args.includes('--production');
 const staging = args.includes('--staging');
+const testSite = args.includes('--test-site');
+if (testSite && (production || staging)) throw new Error('--test-site cannot be combined with --production or --staging.');
 if (production && staging) throw new Error('Choose either --production or --staging.');
 const configFlag = args.indexOf('--config');
 const configPath = configFlag < 0 ? path.join(root, 'config.json') : path.resolve(args[configFlag + 1]);
@@ -25,6 +28,12 @@ if (config.FILM_READY) {
   for (const name of ['crator-film.mp4', 'crator-film-poster.webp']) await readFile(path.join(root, 'assets/video', name));
 }
 if (typeof config.SALES_OPEN !== 'boolean') throw new Error('SALES_OPEN must be a boolean.');
+if (typeof config.CHECKOUT_OPEN !== 'boolean') throw new Error('CHECKOUT_OPEN must be a boolean.');
+if (!['sandbox', 'production'].includes(config.CASHFREE_MODE)) throw new Error('CASHFREE_MODE must be sandbox or production.');
+if (testSite && config.CASHFREE_MODE !== 'sandbox') throw new Error('--test-site requires sandbox CASHFREE_MODE.');
+if (!testSite && config.CHECKOUT_OPEN && config.CASHFREE_MODE !== 'production')
+  throw new Error('An open checkout requires production CASHFREE_MODE unless --test-site is used.');
+config.TEST_SITE = testSite;
 if (staging && (config.API_BASE !== 'https://crator-api.eleway.in'
     || config.placeholders.WEBSITE_DOMAIN !== 'https://crator.eleway.in'))
   throw new Error('Staging requires the configured crator-api.eleway.in and crator.eleway.in origins.');
@@ -106,6 +115,8 @@ await asset('theme.js', await readFile(path.join(root, 'src/theme.js')));
 await asset('motion.mjs', await readFile(path.join(root, 'src/motion.mjs')));
 await asset('forms.mjs', await readFile(path.join(root, 'src/forms.mjs')));
 await asset('download-os.mjs', await readFile(path.join(root, 'src/download-os.mjs')));
+if (config.CHECKOUT_OPEN) await asset('buy.mjs', await readFile(path.join(root, 'src/buy.mjs')));
+if (config.CHECKOUT_OPEN || testSite) await asset('buy.css', await readFile(path.join(root, 'src/buy.css')));
 function shot(name, alt, eager = false, kind = 'card') {
   const variants = manifest[name].variants;
   const largest = variants.at(-1);
@@ -128,6 +139,7 @@ const routes = [
   ['open-source','Open-source licences'], ['terms','Terms'], ['refund','Refund policy'], ['contact','Contact'],
   ['about','About'], ['pricing','Pricing'], ['404','Page not found']
 ];
+if (config.CHECKOUT_OPEN) routes.push(['buy', 'Buy CRATOR'], ['buy/done', 'Your CRATOR order']);
 const href = route => route ? `/${route}/` : '/';
 const descriptions = {
   features: 'Read bubbles, barcodes, QR codes and handwritten numbers on your PC. Design sheets, check flagged answers and export marks and student reports with CRATOR.',
@@ -157,7 +169,8 @@ const bodies = {};
 // The published, measured figures (SPEED.md) supply the headline and speed band.
 const measured = JSON.parse(await readFile(path.join(root, 'speed.json'), 'utf8'));
 const rates = {minute: measured.published, hour: measured.published * 60};
-bodies[''] = homePage({shot, assets, rates, measured, prices: values, filmReady: config.FILM_READY});
+bodies[''] = homePage({shot, assets, rates, measured, prices: values, filmReady: config.FILM_READY,
+  checkoutOpen: config.CHECKOUT_OPEN});
 bodies.features = featuresPage({shot});
 bodies['how-it-works'] = howPage({shot});
 bodies.download = downloadPage({values, unfilled, config, assets, manifest, ph, escape});
@@ -213,6 +226,8 @@ bodies.pricing = `${head('', 'One price. Yours for life.')}
 <p>To move, release the licence on your old PC while it is online. Then activate your new PC. If the old PC has died, contact us.</p>
 <p>Ask for a refund within 48 hours of purchase. Keep the PC online so we can remove the licence.</p>
 <p><a href="/terms/">Terms</a> · <a href="/refund/">Refund policy</a></p></div>`;
+if (config.CHECKOUT_OPEN) bodies.pricing = bodies.pricing.replace('<button class="button" type="button" data-buy-open',
+  '<a data-sales-cta class="button" href="/buy/">Buy now</a><button class="button secondary" type="button" data-buy-open');
 bodies['404'] = `${head('A missing page', "We can't find that page.",
   'Head home or talk to us. We will help you find it.')}
 <div class="actions">
@@ -242,6 +257,7 @@ function legalContent(html) {
 </nav>${content}`;
 }
 const markdown = new Marked({gfm: true, renderer: {html({text}) {return escape(text);}}});
+const legalVersions = {};
 for (const [route, filename] of [['privacy','privacy'],['terms','terms'],['refund','refund'],['contact','contact']]) {
   const source = await readFile(path.join(root, '../legal', `${filename}.md`), 'utf8');
   const match = source.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/);
@@ -251,10 +267,15 @@ for (const [route, filename] of [['privacy','privacy'],['terms','terms'],['refun
     return [line.slice(0, at), line.slice(at + 1).trim()];
   }));
   for (const key of ['title','version','effective','review']) if (!metadata[key]) throw new Error(`Missing ${key}: ${filename}`);
+  legalVersions[route] = metadata.version;
   bodies[route] = `${head('Your agreement and information',escape(metadata.title))}<article class="prose">
 <p class="metadata">Version ${escape(metadata.version)} · Effective ${escape(metadata.effective)}
   ${!production ? ' · Draft: lawyer review pending' : ''}</p>
 ${legalContent(substitute(markdown.parse(match[2])))}</article>`;
+}
+if (config.CHECKOUT_OPEN) {
+  bodies.buy = buyPage({values, config, legalVersions, escape});
+  bodies['buy/done'] = buyDonePage({salesOpen: config.SALES_OPEN});
 }
 // Signing is not unconditional approval: primary Microsoft sources read 2026-10-09.
 // https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions
@@ -351,6 +372,17 @@ const csp = [
   `connect-src 'self' https://cloudflareinsights.com${apiOrigin ? ` ${apiOrigin}` : ''}`, "base-uri 'none'", "form-action 'none'",
   "frame-ancestors 'none'", "object-src 'none'", "worker-src 'none'"
 ].join('; ');
+const cashfreeApi = config.CASHFREE_MODE === 'sandbox' ? 'https://sandbox.cashfree.com' : 'https://api.cashfree.com';
+const buyCsp = csp.replace("script-src 'self'", "script-src 'self' https://sdk.cashfree.com")
+  .replace("connect-src 'self'", `connect-src 'self' ${cashfreeApi}`)
+  .replace("form-action 'none'", `form-action ${cashfreeApi}`)
+  + `; frame-src https://sdk.cashfree.com ${cashfreeApi} https://${config.CASHFREE_MODE === 'sandbox' ? 'payments-test' : 'payments'}.cashfree.com`;
+const buyHeaders = config.CHECKOUT_OPEN ? ['/buy/', '/buy/index.html'].map(route => `${route}
+  ! Content-Security-Policy
+  Content-Security-Policy: ${buyCsp}
+  ! Referrer-Policy
+  Referrer-Policy: strict-origin-when-cross-origin
+`).join('') : '';
 await writeFile(path.join(dist, '_headers'), `/*
   Content-Security-Policy: ${csp}
   Strict-Transport-Security: max-age=31536000; includeSubDomains
@@ -358,12 +390,13 @@ await writeFile(path.join(dist, '_headers'), `/*
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   X-Frame-Options: DENY
-/assets/*
+${testSite ? '  X-Robots-Tag: noindex\n' : ''}/assets/*
   Cache-Control: public, max-age=31536000, immutable
-`);
+${buyHeaders}`);
 const canonicalOrigin = values.WEBSITE_DOMAIN.replace(/\/$/, '');
-await writeFile(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${canonicalOrigin}/sitemap.xml\n`);
-await writeFile(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.filter(([route]) => route !== '404').map(([route]) => `  <url><loc>${escape(canonicalOrigin + href(route))}</loc></url>`).join('\n')}\n</urlset>\n`);
+await writeFile(path.join(dist, 'robots.txt'), testSite ? 'User-agent: *\nDisallow: /\n'
+  : `User-agent: *\nAllow: /\nSitemap: ${canonicalOrigin}/sitemap.xml\n`);
+await writeFile(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${routes.filter(([route]) => route !== '404' && !route.startsWith('buy')).map(([route]) => `  <url><loc>${escape(canonicalOrigin + href(route))}</loc></url>`).join('\n')}\n</urlset>\n`);
 await writeFile(path.join(dist, '_redirects'), '/demo/ /download/ 301\n/demo /download/ 301\n/request-demo /download/ 301\n');
 const weights = [];
 for (const [route] of routes) {
@@ -413,5 +446,5 @@ for (const [route] of routes) {
 }
 await writeFile(path.join(dist, 'page-weights.json'), JSON.stringify(weights,null,2)+'\n');
 await checkLinks(dist);
-const buildStatus = production ? 'Production configuration validated.' : `${staging ? 'Staging (indexable)' : 'Preview'}: ${unfilled.length} unfilled settings highlighted.`;
+const buildStatus = production ? 'Production configuration validated.' : `${testSite ? 'Test site (noindex, sandbox)' : staging ? 'Staging (indexable)' : 'Preview'}: ${unfilled.length} unfilled settings highlighted.`;
 console.log(`Built ${routes.length} pages. ${buildStatus}`);
