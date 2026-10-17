@@ -122,12 +122,39 @@ async function cashfree(env: Env, path: string, now: number, body?: Record<strin
     if (idempotency) headers["x-idempotency-key"] = idempotency;
     const response = await fetch(`${sandbox ? "https://sandbox.cashfree.com/pg" : "https://api.cashfree.com/pg"}${path}`, {
       method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined,
-      redirect: "error", signal: AbortSignal.timeout(15_000)
+      // Workers reject redirect "error"; "manual" returns any 3xx unfollowed, and !ok makes it a failure.
+      redirect: "manual", signal: AbortSignal.timeout(15_000)
     });
-    if (!response.ok) { await response.body?.cancel(); throw new CashfreeFailure(response.status, operation); }
+    if (!response.ok) {
+      console.error(`Cashfree ${operation} HTTP ${response.status}${await failureDetail(response, sandbox)}`);
+      throw new CashfreeFailure(response.status, operation);
+    }
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await bytes(response, 128 * 1024)));
   } catch (error) {
-    throw error instanceof CashfreeFailure ? error : new CashfreeFailure(0, operation);
+    if (error instanceof CashfreeFailure) throw error;
+    let detail = "";
+    if (sandbox && error instanceof Error) {
+      detail = error.message;
+      for (const secret of [env.CASHFREE_APP_ID, env.CASHFREE_SECRET_KEY]) if (secret) detail = detail.split(secret).join("[secret]");
+      detail = ` ${detail.slice(0, 300)}`;
+    }
+    console.error(`Cashfree ${operation} failed: ${error instanceof Error ? error.name : "unknown"}${detail}`);
+    throw new CashfreeFailure(0, operation);
+  }
+}
+
+// Cashfree's error code/type help diagnose a refusal; the message may echo request values, so only
+// sandbox (synthetic test data) logs it. Never logs headers or the request body.
+async function failureDetail(response: Response, sandbox: boolean): Promise<string> {
+  try {
+    const body = JSON.parse(new TextDecoder().decode(await bytes(response, 8 * 1024)));
+    const clean = (value: unknown, length: number) =>
+      typeof value === "string" ? value.replace(/[^\w .:,'()/-]/g, "").slice(0, length) : "";
+    return ` code=${clean(body?.code, 80)} type=${clean(body?.type, 40)}`
+      + (sandbox ? ` message=${clean(body?.message, 200)}` : "");
+  } catch {
+    await response.body?.cancel().catch(() => undefined);
+    return "";
   }
 }
 
@@ -183,7 +210,11 @@ export async function createOrder(request: Request, env: Env, now: number): Prom
     throw error;
   }
   if (result?.order_id !== id || typeof result?.payment_session_id !== "string" || !result.payment_session_id
-    || !["string", "number"].includes(typeof result.cf_order_id)) throw new ApiError("payment_unavailable", 502);
+    || !["string", "number"].includes(typeof result.cf_order_id)) {
+    console.error(`Cashfree create returned an unexpected body: order_id=${result?.order_id === id}`
+      + ` session=${typeof result?.payment_session_id} cf_order_id=${typeof result?.cf_order_id}`);
+    throw new ApiError("payment_unavailable", 502);
+  }
   await env.DB.prepare("UPDATE orders SET cf_order_id=?2,updated_at=?3 WHERE id=?1")
     .bind(id, String(result.cf_order_id), now).run();
   return json({ order: id, token, sessionId: result.payment_session_id, mode: env.CASHFREE_MODE,
@@ -415,7 +446,7 @@ export async function sendOrderEmail(env: Env, id: string, now: number, force = 
     if (!key) throw new Error("key missing");
     const mail = licenceEmail(order, displayKey(await decryptKey(key.key_enc, env)), env);
     if (budget) budget.remaining--;
-    const response = await fetch("https://api.resend.com/emails", { method: "POST", redirect: "error",
+    const response = await fetch("https://api.resend.com/emails", { method: "POST", redirect: "manual",
       signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`,
         "Content-Type": "application/json", "Idempotency-Key": `${id}-${order.email_attempts}` }, body: JSON.stringify(mail) });
     const ok = response.ok;

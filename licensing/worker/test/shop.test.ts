@@ -35,6 +35,9 @@ beforeEach(async () => {
     const url = String(input);
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ url, method: init?.method ?? "GET", headers: new Headers(init?.headers), body });
+    // Workers' fetch accepts only "follow" or "manual" (it throws TypeError for "error"); a mocked fetch
+    // cannot catch that, so every provider call must ask for "manual" and treat a 3xx as a failure.
+    expect(init?.redirect).toBe("manual");
     if (state.failPath && url.includes(state.failPath)) return new Response('{"message":"upstream fake"}', { status: state.failStatus });
     if (url === "https://api.resend.com/emails") return Response.json({ id: "fake-email" }, { status: state.mailStatus });
     expect(url).toMatch(/^https:\/\/(sandbox|api)\.cashfree\.com\/pg\/orders/);
@@ -234,7 +237,7 @@ describe("order creation, CORS and availability", () => {
     }
     expect(await count("orders")).toBe(0);
   });
-  it.each([400, 401, 403, 409, 422, 429, 500, 503])("maps Create Order HTTP %i to payment_unavailable and records definite rejection only", async status => {
+  it.each([302, 400, 401, 403, 409, 422, 429, 500, 503])("maps Create Order HTTP %i to payment_unavailable and records definite rejection only", async status => {
     state.createStatus = status;
     const response = await call("/v1/shop/orders", INPUT);
     expect(response.status).toBe(502); expect(await response.json()).toMatchObject({ error: "payment_unavailable" });
