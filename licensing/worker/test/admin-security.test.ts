@@ -27,7 +27,7 @@ describe("admin validation, audit and reporting", () => {
   it("sets the top-level Wrangler environment to production with the specified defaults and cron", () => {
     const top = config.split("[env.test.vars]")[0]!;
     expect(top).toMatch(/ENVIRONMENT\s*=\s*"production"/);
-    expect(top).toContain('crons = ["17 2 * * *"]');
+    expect(top).toContain('crons = ["17 2 * * *", "*/15 * * * *"]');
     for (const [name, value] of Object.entries({ LEASE_DAYS: 30, PAID_LEASE_DAYS: 36500, OFFLINE_DAYS: 36500, DEMO_SCANS: 10000, DEMO_VM_SCANS: 1000, DEMO_DAYS: 7, DEMO_STARTS_PER_DAY: 300, DEMO_MAX_TICKET: 100000, DEFAULT_MOVES: 2 })) expect(top).toContain(`${name} = "${value}"`);
     expect(top).toContain('binding = "DB"');
     expect(top).not.toContain("SIGNING_KEYS");

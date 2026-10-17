@@ -13,8 +13,145 @@ Every error has this shape:
 Stable public error codes are `bad_request`, `key_format`, `key_not_found`, `key_paused`,
 `key_revoked`, `key_expired`, `release_first`, `no_seats`, `no_moves_left`, `not_activated`, `not_allowed`,
 `demo_used_on_pc`, `demo_busy`, `demo_ended`, `no_scans_left`, `count_too_large`, `ticket_not_found`,
-`ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, and `server_error`.
+`ticket_mismatch`, `seal_mismatch`, `rate_limited`, `payload_too_large`, `server_error`,
+`unavailable`, `shop_closed`, `payment_unavailable`, and `order_not_found`.
 Rate-limit errors use HTTP 429 and include integer `retryAfter` seconds.
+
+## Website checkout
+
+Shop keys are paid licences: one PC for life, one year of updates, offline allowed and
+`DEFAULT_MOVES` moves per year. They have `origin:"admin"` and do not consume the free-demo cap.
+Prices come only from server variables: `SHOP_PRICE_INR_PAISE` (3800000, INR 38000.00 including GST)
+and `SHOP_PRICE_USD_CENTS` (49900, USD 499.00).
+
+All three routes use POST. The browser routes require JSON (16 KiB maximum), return no-store JSON,
+and accept `SHOP_SITE_ORIGIN` with OPTIONS preflight (`POST, OPTIONS`; `Content-Type`). Other origins
+receive `not_allowed` (403). Requests without Origin are allowed. Other public CORS rules are unchanged.
+The webhook accepts any content type and has no CORS. All three routes return 503 `unavailable`
+in the normal error envelope when `SHOP_OPEN` is not `"true"`, either Cashfree secret is absent,
+or the mode/version is invalid. Payment/mail secrets are optional for licensing.
+`shop_closed` (503) is reserved; closure returns `unavailable` as specified above.
+Cashfree/network failures during creation or webhook reconciliation return `payment_unavailable` (502);
+status polls retain the normal status response if reconciliation fails. Unknown orders or wrong tokens return
+`order_not_found` (404). Validation/rate/internal failures reuse the existing error codes.
+
+### `POST /v1/shop/orders`
+
+```json
+{"school":"TEST School","name":"TEST Buyer","email":"buyer@example.com","phone":"9876543210",
+ "region":"india","state":"Delhi","gstin":"","billingName":"","billingAddress":"",
+ "accept":{"terms":"2026-10-x","privacy":"2026-10-x","refund":"2026-10-x"}}
+```
+
+School/name are 2–80 characters; e-mail follows the demo contact rule (maximum 254). India requires
+a state/UT name from `worker/src/shop-validation.ts` (28 states, 8 UTs and GST's `Other Territory`),
+forbids `country`, and accepts 10 mobile digits starting 6–9, optionally prefixed with `+91` or `0`.
+Spaces, hyphens, dots and parentheses are removed before phone validation in both regions; other
+characters are rejected. Phone storage is `+91XXXXXXXXXX`. International requires uppercase alpha-2 `country` other than `IN`,
+forbids `state`, and requires `+` followed by 8–15 digits with a nonzero first digit, excluding `+91`.
+For example: `region:"international", country:"US", phone:"+14155550123"`, omitting `state`.
+
+Optional GSTIN uses the existing 15-character contact rule, India only; its first two digits must
+match the state's GST code. Optional billing name/address are at most 80/300 characters; address
+may contain newlines. Text is trimmed and excludes controls, as in the demo form. Each `accept`
+version is a required nonempty, trimmed string up to 32 characters; time is recorded by the server.
+Unknown fields, including client amounts/currencies, are rejected. Limits: **10/hour/IP and
+5/hour/e-mail**, using HMAC-hashed identifiers.
+
+The server records a created order and calls Cashfree Create Order using a deterministic UUID
+idempotency key. Order ids are `CRT` plus 20 Crockford base32 characters. A fresh 32-byte bearer
+token is returned; only its peppered HMAC is stored. Return URL is
+`SHOP_SITE_ORIGIN + /buy/done/?order=<id>&t=<token>`; notify URL is
+`SHOP_API_ORIGIN + /v1/shop/cashfree`; both are at most 250 characters. Expiry is two days.
+HTTP 200 response:
+
+```json
+{"order":"CRT00000000000000000000","token":"<base64url token>","sessionId":"<payment_session_id>",
+ "mode":"sandbox","amount":"38000.00","currency":"INR"}
+```
+
+`mode` is `sandbox|production`; international defaults to `amount:"499.00", currency:"USD"`.
+Cashfree receives optional `customer_name` only at 3–100 characters and `customer_email` only up to
+100 characters; the order retains the full validated values. Indian phones are sent as ten national
+digits, and international phones as `+` and digits.
+Cashfree failure returns 502 `payment_unavailable`. Create Order HTTP 400/401/403/422 marks the order
+`failed` and records one `create_failed` event containing only the status code. HTTP 409/429/5xx and
+network failures leave it `created` for safety-net reconciliation.
+
+### `POST /v1/shop/status`
+
+```json
+{"order":"CRT00000000000000000000","token":"<token>"}
+```
+
+The token HMAC is compared in constant time. Unknown orders, wrong tokens or a different configured
+Cashfree mode return 404 `order_not_found`. A created order is reconciled if unchecked for five
+seconds; simultaneous polls share an atomic check interval. A reconciliation error leaves the status
+response available (200, normally `pending`); the next eligible poll and safety net retry. Limits: **120/hour/IP and
+60/hour/authenticated order**. HTTP 200 response:
+
+```json
+{"status":"paid","school":"TEST School","amount":"38000.00","currency":"INR",
+ "key":"CRTR-AAAAA-AAAAA-AAAAA-AAAAA","email":"sent","paidAt":1800000000,"maskedEmail":"b•••@example.com"}
+```
+
+`status` is `pending|paid|failed|expired|refunded` (stored `created` maps to `pending`). `key` is
+present only when paid; refreshes recover the same encrypted key. `email` is `pending|sent|failed|off`.
+`paidAt` is Unix seconds, or null before fulfilment. The e-mail local part is masked to its first
+character plus three bullets. Delivery runs in `waitUntil`, so a paid response may still say `pending`.
+
+### `POST /v1/shop/cashfree`
+
+A webhook is only a trigger. It never grants a licence from its own amount, currency or status.
+Authenticate the exact raw body (maximum **64 KiB**) with
+Base64(HMAC-SHA256(`x-webhook-timestamp + rawBody`, Cashfree client secret)), comparing decoded
+signature bytes in constant time. Timestamp is milliseconds, with at most ±5 minutes skew.
+Bad/missing signature/timestamp returns 401 `unauthorized` without database access.
+
+Known payment/refund types extract `data.order.order_id`, `data.refund.order_id` or
+`data.auto_refund.order_id`. Unknown types/orders return 200 and record nothing. Events retain short
+identifier summaries, never the raw payload or card data. `PAYMENT_CHARGES_WEBHOOK` may be recorded
+but never fulfils. Success, failure and dropped notifications all ask Get Order. Only PAID with
+matching order amount/currency and a matching SUCCESS Get Payments entry fulfils. Mismatches record
+an owner-visible event and issue no key. The key insert, order link, paid state and `order.fulfil`
+audit share a guarded D1 transaction; concurrent triggers create one key. EXPIRED maps to `expired`,
+TERMINATED to `failed`; a single failed attempt stays pending. Paid state cannot regress on failure/expiry.
+
+Refund notifications ask Get Refunds. Successful refunds in the stored currency for the retained
+payment are deduplicated by refund id and summed. At the full amount, the order becomes refunded
+and its key is cancelled through the admin cancellation path, with an `order.refund` audit.
+Partial refunds stay paid and are flagged for review. An auto-refund of an extra payment attempt
+does not cancel the retained payment's key. This server never initiates refunds. HTTP 200 acknowledges
+completed database work; provider failure returns 502 for retry. E-mail is queued in `waitUntil`.
+
+### Owner orders and recovery
+
+These routes require the existing owner auth; the read-only Sheet principal is refused:
+
+| Route | Result |
+| --- | --- |
+| `GET /admin/api/orders` | `{orders,limit,offset,next}`, newest first; filters `status`, `emailStatus`, `q` (school/name/e-mail/order id); default 100, max 1,000. |
+| `GET /admin/api/orders/:id` | `{order,events}`, latest 100 events; no token HMAC, mail claim or plain key. |
+| `GET /admin/api/orders/export.csv` | UTF-8 BOM CSV, invoice/contact/consent/payment/key/refund fields, ISO UTC dates and formula-safe cells; default 500, max 1,000; `X-Next-Offset` when more remain. |
+| `POST /admin/api/orders/:id/reconcile` | JSON `{}`; reconcile payment/refund and try due e-mail; returns detail. |
+| `POST /admin/api/orders/:id/email` | JSON `{}`; request e-mail again, including after sent; returns detail. |
+
+Owner key replacement also moves the order link, so status and refund checks use the current key.
+All owner order actions are audited. Orders UI includes filters, event history, reconciliation,
+e-mail replay, CSV export and a key link. `needs_review` flags mismatches and partial refunds.
+Each e-mail attempt uses `<order id>-<attempt number>` as Resend's `Idempotency-Key`, with the
+attempt number taken from `email_attempts` after the atomic claim. Owner resends and retries after
+failure use a new key, including within Resend's 24-hour retention window.
+
+The `*/15 * * * *` cron checks at most 25 created orders, prioritizing those younger than three days
+(oldest first within each age group), and asks Cashfree before expiring older orders. Provider failures
+remain for retry. Created orders with a `mismatch` event are skipped until the owner uses **Reconcile**.
+The unique event index records `mismatch` and `create_failed` at most once per order, and `partial_refund`
+once per distinct refunded total (stored in `cf_payment_id` for that event kind).
+It checks at most 25 paid orders from the last ten days for refunds and retries at most 25 due
+pending/failed e-mails, up to five attempts with 15-minute exponential backoff. A shared 40-external-call
+budget defers remaining work to the next run. D1 counters enforce Cashfree's endpoint limits across
+public/admin/cron calls. The daily cleanup remains unchanged.
 
 ## Signed envelope
 

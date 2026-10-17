@@ -4,6 +4,12 @@ import worker from "../src/index";
 import type { Env } from "../src/types";
 
 const routes = [
+  ["api.test", "POST", "/v1/shop/orders"], ["api.test", "POST", "/v1/shop/status"],
+  ["api.test", "POST", "/v1/shop/cashfree"], ["api.test", "OPTIONS", "/v1/shop/orders"],
+  ["api.test", "OPTIONS", "/v1/shop/status"], ["admin.test", "GET", "/admin/api/orders"],
+  ["admin.test", "GET", "/admin/api/orders/export.csv"],
+  ["admin.test", "POST", "/admin/api/orders/CRT00000000000000000000/reconcile"],
+  ["admin.test", "POST", "/admin/api/orders/CRT00000000000000000000/email"],
   ["api.test", "POST", "/v1/activate"],
   ["api.test", "POST", "/v1/renew"],
   ["api.test", "POST", "/v1/deactivate"],

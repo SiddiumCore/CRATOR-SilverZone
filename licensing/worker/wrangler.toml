@@ -16,9 +16,19 @@ database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 [triggers]
-crons = ["17 2 * * *"]
+crons = ["17 2 * * *", "*/15 * * * *"]
 
 [vars]
+SHOP_OPEN = "false"
+CASHFREE_MODE = "sandbox"
+CASHFREE_API_VERSION = "2026-01-01"
+SHOP_SITE_ORIGIN = "https://site.example.invalid"
+SHOP_API_ORIGIN = "https://api.example.invalid"
+SHOP_PRICE_INR_PAISE = "3800000"
+SHOP_PRICE_USD_CENTS = "49900"
+MAIL_FROM = "CRATOR <licence@example.invalid>"
+MAIL_REPLY_TO = "shop.eleway@gmail.com"
+MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
 ENVIRONMENT = "production"
 ACTIVE_KID = "replace-before-deploy"
 LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
@@ -50,6 +60,16 @@ routes = [
 ]
 
 [env.production.vars]
+SHOP_OPEN = "false"
+CASHFREE_MODE = "production"
+CASHFREE_API_VERSION = "2026-01-01"
+SHOP_SITE_ORIGIN = "https://crator.eleway.in"
+SHOP_API_ORIGIN = "https://crator-api.eleway.in"
+SHOP_PRICE_INR_PAISE = "3800000"
+SHOP_PRICE_USD_CENTS = "49900"
+MAIL_FROM = "CRATOR <licence@eleway.in>"
+MAIL_REPLY_TO = "shop.eleway@gmail.com"
+MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
 ENVIRONMENT = "production"
 ACTIVE_KID = "lic-2026a"
 LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
@@ -76,6 +96,16 @@ database_id = "b84130eb-d7e0-4470-adcb-6915c7e8e202"
 migrations_dir = "migrations"
 
 [env.test.vars]
+SHOP_OPEN = "true"
+CASHFREE_MODE = "sandbox"
+CASHFREE_API_VERSION = "2026-01-01"
+SHOP_SITE_ORIGIN = "https://site.test"
+SHOP_API_ORIGIN = "https://api.test"
+SHOP_PRICE_INR_PAISE = "3800000"
+SHOP_PRICE_USD_CENTS = "49900"
+MAIL_FROM = "CRATOR TEST <licence@example.invalid>"
+MAIL_REPLY_TO = "shop.eleway@gmail.com"
+MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
 ENVIRONMENT = "test"
 ACTIVE_KID = "test-2026a"
 LEASE_VERIFY_KEYS = '{"test-2026a":"DeYxq8pffvHE9gGjrhCPADvHFNnSiTus6/d1nOyrx0s=","test-2026b":"OqgUR1LBW250eJ9JBFlL+x0FLp181WKfbgG+ZMVCXnk="}'
@@ -102,6 +132,16 @@ database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
 [env.dev.vars]
+SHOP_OPEN = "true"
+CASHFREE_MODE = "sandbox"
+CASHFREE_API_VERSION = "2026-01-01"
+SHOP_SITE_ORIGIN = "http://localhost:18788"
+SHOP_API_ORIGIN = "http://localhost:18792"
+SHOP_PRICE_INR_PAISE = "3800000"
+SHOP_PRICE_USD_CENTS = "49900"
+MAIL_FROM = "CRATOR TEST <licence@example.invalid>"
+MAIL_REPLY_TO = "shop.eleway@gmail.com"
+MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
 ENVIRONMENT = "dev"
 ACTIVE_KID = "test-2026a"
 LEASE_VERIFY_KEYS = '{"test-2026a":"DeYxq8pffvHE9gGjrhCPADvHFNnSiTus6/d1nOyrx0s=","test-2026b":"OqgUR1LBW250eJ9JBFlL+x0FLp181WKfbgG+ZMVCXnk="}'
@@ -124,5 +164,48 @@ EXPORT_CLIENT_IDS = "dev-export-client"
 [[env.dev.d1_databases]]
 binding = "DB"
 database_name = "crator-licence-dev"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Separate sandbox resources; the owner supplies this D1 id and both public origins.
+[env.staging]
+name = "crator-licence-staging"
+workers_dev = true
+preview_urls = false
+
+[env.staging.vars]
+SHOP_OPEN = "true"
+CASHFREE_MODE = "sandbox"
+CASHFREE_API_VERSION = "2026-01-01"
+SHOP_SITE_ORIGIN = "https://crator-site-staging.<account>.workers.dev"
+SHOP_API_ORIGIN = "https://crator-licence-staging.<account>.workers.dev"
+SHOP_PRICE_INR_PAISE = "3800000"
+SHOP_PRICE_USD_CENTS = "49900"
+MAIL_FROM = "CRATOR TEST <licence@example.invalid>"
+MAIL_REPLY_TO = "shop.eleway@gmail.com"
+MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
+ENVIRONMENT = "production"
+ACTIVE_KID = "lic-2026a"
+LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
+LEASE_DAYS = "30"
+PAID_LEASE_DAYS = "36500"
+OFFLINE_DAYS = "36500"
+DEMO_SCANS = "10000"
+DEMO_VM_SCANS = "1000"
+DEMO_DAYS = "7"
+DEMO_STARTS_PER_DAY = "300"
+DEMO_MAX_TICKET = "100000"
+DEFAULT_MOVES = "2"
+ADMIN_HOST = "staging-admin.example.invalid"
+SITE_ORIGIN = "https://crator-site-staging.<account>.workers.dev"
+ACCESS_TEAM_DOMAIN = "access.test"
+ACCESS_AUD = "dev-audience"
+ADMIN_EMAILS = "owner@dev.invalid"
+EXPORT_CLIENT_IDS = "dev-export-client"
+
+
+[[env.staging.d1_databases]]
+binding = "DB"
+database_name = "crator-licence-staging"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"

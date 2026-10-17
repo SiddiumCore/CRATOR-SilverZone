@@ -62,7 +62,7 @@ In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.inval
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
 `WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
 
-Apply all four migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+Apply all seven migrations. `0002_seat_installs.sql` remembers installations that have held seats,
 including previous install IDs after a reinstall. Telemetry silently discards unknown installations
 and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
 30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
@@ -181,6 +181,105 @@ Wrangler and D1 waits; the dev bypass also omits Access JWT verification. No dep
 production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_check/fix/measurements.json`.
 
 ## Configuration
+
+### Cashfree shop
+
+`0007_shop_orders.sql` adds orders and short event history without rebuilding `keys`. Shop keys use
+the existing paid defaults and `origin=admin`. Amount/currency are set by the Worker; a webhook is
+only a trigger for Cashfree API verification. See [the contract](../CONTRACT.md#website-checkout).
+The public website uses `/v1/shop/orders` and `/v1/shop/status`; Cashfree sends raw-body signed
+notifications to `/v1/shop/cashfree`. The owner panel's **Orders** view lists payments, mismatch/partial
+refund flags, delivery status, event history, reconciliation, e-mail replay and invoice CSV export.
+
+These additional secrets are optional for licensing and are checked only by shop/delivery code:
+
+- `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY`: Cashfree PG credentials (TEST for sandbox, PROD for production).
+- `RESEND_API_KEY`: delivery credential; without it paid keys still appear on the website and e-mail is `off`.
+
+All three must be present to pass the production deployment check with `SHOP_OPEN="true"`.
+They are deliberately excluded from the licensing startup secret requirement. Missing Cashfree
+credentials or a closed shop returns 503 `unavailable` from the three shop routes; ordinary licensing
+continues. No provider error response, raw webhook, card data, token or key enters the logs/events.
+
+| Variable | Meaning / production default |
+| --- | --- |
+| `SHOP_OPEN` | `"true"` or `"false"`; production starts **false**. |
+| `CASHFREE_MODE` | `sandbox` or `production`; production deployment must use `production`. |
+| `CASHFREE_API_VERSION` | Pinned `2026-01-01`. |
+| `SHOP_SITE_ORIGIN` | Browser CORS and return URL; `https://crator.eleway.in`. |
+| `SHOP_API_ORIGIN` | Notification URL origin; `https://crator-api.eleway.in`. |
+| `SHOP_PRICE_INR_PAISE` | Positive integer, `3800000` (INR 38000.00 including GST). |
+| `SHOP_PRICE_USD_CENTS` | Positive integer, `49900` (USD 499.00). |
+| `MAIL_FROM` | `CRATOR <licence@eleway.in>`. |
+| `MAIL_REPLY_TO` | `shop.eleway@gmail.com`. |
+| `MAIL_SUPPORT_URL` | `https://crator.eleway.in/contact/`. |
+
+Origins have no trailing slash/path. Browser requests may never supply a price. API requests use
+Cashfree's prescribed headers, an order-derived UUID for Create Order retries, 15-second fetch timeouts
+and bounded provider response bodies (128 KiB). Per-account endpoint counters enforce the documented
+Cashfree production/sandbox minute limits. Refunds are detected, never created here; refund in the
+Cashfree dashboard. Successful partial refunds are added per retained payment and only the full amount
+cancels the key. An extra attempt's auto-refund cannot cancel the payment retained for the licence.
+
+The `*/15 * * * *` safety net processes at most 25 created orders, 25 recent paid refund checks
+and 25 due e-mails, subject to **40 combined Cashfree/Resend external calls** per invocation. Work left
+by that budget is retried next time. Recent purchases take priority over orders older than three days;
+each group is checked oldest first. Older created orders are queried before expiry;
+provider failures remain for retry. Created orders with a PAID mismatch are skipped until the owner
+uses **Reconcile**. The unique event index deduplicates mismatches and Create Order rejections per order,
+and partial refunds per distinct refunded total. Refund checks cover the last ten days. E-mail claims are
+atomic, recoverable after ten minutes, with five automatic attempts and 15-minute exponential backoff.
+The existing `17 2 * * *` cleanup still runs its same three SQL DELETEs.
+
+Delivery keeps a database sent flag and uses `<order id>-<attempt number>` as Resend's `Idempotency-Key`,
+with the attempt number read from `email_attempts` after the atomic claim.
+[Resend documents a 24-hour retention window](https://resend.com/docs/dashboard/emails/idempotency-keys).
+Owner resends and retries after failure each use a new key, so both can send again within that window.
+An ambiguous network failure followed by a new attempt can duplicate delivery; both contain the same licence.
+
+CPU work is bounded but **not certified to fit Workers Free's 10 ms** under a full cron batch. No
+production CPU measurement or deployment was performed. Check staging CPU and reduce the batch size
+or choose an appropriate Worker plan if needed. Fetch/D1 waiting time does not consume CPU.
+The combined external-call cap leaves room below the Free plan's 50-call limit; D1 has its separate
+internal subrequest allowance. [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/).
+
+### Staging and shop go-live
+
+`--env staging` uses `crator-licence-staging`, `workers_dev=true`, sandbox payments, an open shop and
+its own D1 block with a placeholder id. Replace the id after the owner creates that database. Set
+`SHOP_SITE_ORIGIN` / `SITE_ORIGIN` to the actual
+`https://crator-site-staging.<account>.workers.dev`, and `SHOP_API_ORIGIN` to the actual staging Worker
+origin. These are variables; no source edit is needed. Fill staging Access/admin settings and upload
+separate signing/data-protection secrets using the application's matching production public keys.
+Staging uses `ENVIRONMENT=production`, so dev authentication and clock overrides remain disabled.
+Its sender also needs a verified test domain. Do not share a production D1 database with staging.
+
+After the existing licensing deployment prerequisites below are met, the owner can enable checkout:
+
+1. Whitelist `crator.eleway.in` in Cashfree and have USD/international order support enabled on the account.
+2. Configure the webhook `https://crator-api.eleway.in/v1/shop/cashfree`, version **2026-01-01**, with
+   payment success/failure/user-dropped and refund/auto-refund events. CHARGES never issues a key.
+3. Verify the sending domain in Resend and confirm `licence@eleway.in` can send. Set the three secrets
+   with `npx wrangler secret put CASHFREE_APP_ID --env production`,
+   `npx wrangler secret put CASHFREE_SECRET_KEY --env production`, and
+   `npx wrangler secret put RESEND_API_KEY --env production`. These commands publish a Worker version;
+   keep `SHOP_OPEN=false` during setup. Never put credentials in TOML or reports.
+4. Apply migration `0007_shop_orders.sql` with the other migrations, verify the production vars,
+   then deploy the Worker. Confirm both cron triggers. Run the offline deployment checker against
+   a fresh secret-name inventory; it reads names only, never secret values.
+5. Exercise the complete flow in sandbox staging, including a duplicate webhook, closed-tab recovery,
+   full/partial refunds and mail retry. Verify return/notify URLs and the protected Orders panel.
+6. Set production `SHOP_OPEN="true"` and deploy that configuration only when the owner is ready.
+   The checker now requires all three shop secrets. Production remains false in this repository.
+
+The Worker keeps full validated contact values in the order. It sends Cashfree optional customer names
+only at 3–100 characters and e-mails only up to 100 characters, Indian phones as ten national digits,
+and international phones as `+` and digits. Spaces, hyphens, dots and parentheses are removed before
+validating phones in both regions; stored Indian phones retain `+91`.
+Create Order HTTP 400/401/403/422 marks the order failed with one `create_failed` event containing
+only the status code. HTTP 409/429/5xx and network errors remain created for safety-net reconciliation;
+all return 502 `payment_unavailable`. Status polls return their normal 200 body if reconciliation fails,
+so the next eligible poll can retry. No live Cashfree/Resend call was made.
 
 `wrangler.toml` defines these string variables: `ENVIRONMENT`, `ACTIVE_KID`, `LEASE_VERIFY_KEYS`,
 `LEASE_DAYS`, `PAID_LEASE_DAYS`, `OFFLINE_DAYS`, `DEMO_SCANS`, `DEMO_VM_SCANS`, `DEMO_DAYS`,

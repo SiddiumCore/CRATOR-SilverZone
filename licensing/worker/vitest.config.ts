@@ -15,6 +15,10 @@ export default defineConfig({
           }),
           KEY_PEPPER: "test-pepper-not-for-production",
           KEY_ENC_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+          // Clearly fake provider credentials; all provider requests are intercepted by tests.
+          CASHFREE_APP_ID: "TEST_FAKE_APP_ID",
+          CASHFREE_SECRET_KEY: "TEST_FAKE_SECRET_KEY",
+          RESEND_API_KEY: "re_FAKE_TEST_ONLY",
           TEST_MIGRATIONS: migrations
         }
       }

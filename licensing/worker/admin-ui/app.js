@@ -7,6 +7,7 @@ import { usagePage } from "./usage.js";
 import { releasesPage } from "./releases.js";
 import { auditPage } from "./audit.js";
 import { exportPage } from "./export.js";
+import { ordersPage, orderPage } from "./orders.js";
 import { icon } from "./icons.js";
 
 document.querySelectorAll("[data-icon]").forEach((node) => node.innerHTML = icon(node.dataset.icon));
@@ -92,10 +93,14 @@ async function render() {
     const routes = { overview: overviewPage, keys: () => keysPage(settings), create: () => createPage(settings),
       usage: usagePage, releases: releasesPage, audit: auditPage, export: exportPage };
     document.querySelectorAll("nav a").forEach((link) => {
-      if (link.hash === "#" + (area === "key" || area === "create" ? "keys" : area)) link.setAttribute("aria-current", "page");
+      if (link.hash === "#" + (area === "key" || area === "create" ? "keys" : area === "order" ? "orders" : area)) {
+        link.setAttribute("aria-current", "page");
+      }
       else link.removeAttribute("aria-current");
     });
-    if (area === "key" && /^k_[0-9A-HJKMNP-TV-Z]{12}$/.test(id ?? "")) await detailPage(id, settings);
+    if (area === "order" && /^CRT[0-9A-HJKMNP-TV-Z]{20}$/.test(id ?? "")) await orderPage(id);
+    else if (area === "orders") await ordersPage();
+    else if (area === "key" && /^k_[0-9A-HJKMNP-TV-Z]{12}$/.test(id ?? "")) await detailPage(id, settings);
     else if (routes[area]) await routes[area]();
     else page.innerHTML = `
   <h1>Page not found</h1>

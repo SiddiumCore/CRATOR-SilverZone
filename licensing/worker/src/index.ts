@@ -1,10 +1,13 @@
 import { authenticateAdmin, enforceAdminRoute } from "./auth";
 import { handleAdmin } from "./admin";
 import { cleanup } from "./db";
-import { ApiError, errorResponse, nowSeconds, requireSiteOrigin, sitePreflight, withSiteCors } from "./http";
+import { ApiError, errorResponse, nowSeconds, readJson, requireSiteOrigin, sitePreflight, withSiteCors } from "./http";
+import { object } from "./validation";
 import { activate, deactivate, startDemo, offlineActivate, renew, seal, telemetry, ticket } from "./public";
 import type { Env } from "./types";
 import { panelHeaders, servePanel } from "./panel";
+import { cashfreeWebhook, createOrder, orderStatus, requireShop, shopCron } from "./shop";
+import { handleShopAdmin } from "./shop-admin";
 
 function requireJsonContentType(request: Request): void {
   if (!["POST", "PUT", "PATCH"].includes(request.method)) return;
@@ -18,10 +21,24 @@ function requireSecrets(env: Env): void {
   }
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   requireSecrets(env);
   const url = new URL(request.url);
   const path = url.pathname;
+  const shopWebsiteRoute = path === "/v1/shop/orders" || path === "/v1/shop/status";
+  const shopCorsEnv = { ...env, SITE_ORIGIN: env.SHOP_SITE_ORIGIN ?? "" };
+  if (shopWebsiteRoute || path === "/v1/shop/cashfree") {
+    requireShop(env);
+    if (shopWebsiteRoute && request.method === "OPTIONS") return sitePreflight(request, shopCorsEnv);
+    if (request.method !== "POST") throw new ApiError("not_found", 404);
+    const now = nowSeconds(request, env);
+    if (path === "/v1/shop/cashfree") return cashfreeWebhook(request, env, now, ctx);
+    requireSiteOrigin(request, shopCorsEnv);
+    requireJsonContentType(request);
+    const response = path === "/v1/shop/orders" ? await createOrder(request, env, now)
+      : await orderStatus(request, env, now, ctx);
+    return withSiteCors(response, request, shopCorsEnv);
+  }
   const websiteRoute = path === "/v1/offline/activate";
   if (request.method === "OPTIONS" && websiteRoute) return sitePreflight(request, env);
   const now = nowSeconds(request, env);
@@ -30,6 +47,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     const principal = await authenticateAdmin(request, env, now);
     enforceAdminRoute(principal, request);
     requireJsonContentType(request);
+    if (path === "/admin/api/orders" || path.startsWith("/admin/api/orders/")) {
+      if (["POST", "PUT", "PATCH"].includes(request.method)) {
+        object(await readJson(request));
+      }
+      return handleShopAdmin(request, env, principal, now);
+    }
     return handleAdmin(request, env, principal, now);
   }
   if (url.hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase() && !path.startsWith("/v1/")) {
@@ -54,22 +77,27 @@ async function route(request: Request, env: Env): Promise<Response> {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     try {
-      const response = await route(request, env);
+      const response = await route(request, env, ctx);
       return new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase() ? panelHeaders(response) : response;
     } catch (error) {
       let response = errorResponse(error);
       if (new URL(request.url).hostname.toLowerCase() === env.ADMIN_HOST.toLowerCase()) response = panelHeaders(response);
       const path = new URL(request.url).pathname;
+      if (path === "/v1/shop/orders" || path === "/v1/shop/status") {
+        return withSiteCors(response, request, { ...env, SITE_ORIGIN: env.SHOP_SITE_ORIGIN ?? "" });
+      }
       return path === "/v1/offline/activate"
         ? withSiteCors(response, request, env)
         : response;
     }
   },
 
-  async scheduled(_controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
-    await cleanup(env, Math.floor(Date.now() / 1000));
+  async scheduled(controller: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
+    const now = Math.floor(Date.now() / 1000);
+    if (controller.cron === "*/15 * * * *") await shopCron(env, now);
+    else await cleanup(env, now);
   }
 } satisfies ExportedHandler<Env>;
 

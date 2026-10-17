@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 export const ranges = {
+  SHOP_PRICE_INR_PAISE: [1, Number.MAX_SAFE_INTEGER],
+  SHOP_PRICE_USD_CENTS: [1, Number.MAX_SAFE_INTEGER],
   LEASE_DAYS: [1, 365],
   PAID_LEASE_DAYS: [1, 36500],
   OFFLINE_DAYS: [1, 36500],
@@ -56,6 +58,16 @@ export function checkConfig(config, secretNames) {
       || Number(value) > max) errors.push(`${name} must be an integer from ${min} to ${max}.`);
   }
   if (Number(vars.DEMO_VM_SCANS) > Number(vars.DEMO_SCANS)) errors.push("DEMO_VM_SCANS must not exceed DEMO_SCANS.");
+  if (vars.CASHFREE_MODE !== "production") errors.push("CASHFREE_MODE must be production.");
+  if (vars.CASHFREE_API_VERSION !== "2026-01-01") errors.push("CASHFREE_API_VERSION must be 2026-01-01.");
+  if (!["true", "false"].includes(vars.SHOP_OPEN)) errors.push("SHOP_OPEN must be true or false.");
+  for (const name of ["SHOP_SITE_ORIGIN", "SHOP_API_ORIGIN"]) {
+    try {
+      const origin = new URL(vars[name]);
+      if (origin.protocol !== "https:" || vars[name] !== origin.origin || !host(origin.hostname)
+        || origin.port || origin.username || origin.password || devValue(vars[name])) throw new Error();
+    } catch { errors.push(`${name} must be a production HTTPS origin without a trailing slash.`); }
+  }
   for (const name of ["ADMIN_HOST", "SITE_ORIGIN", "ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ADMIN_EMAILS", "EXPORT_CLIENT_IDS"]) {
     const value = String(vars[name] ?? "").trim();
     if (!value || devValue(value) || value.split(",").some((part) => !part.trim())) errors.push(`Set a real production ${name}.`);
@@ -77,6 +89,12 @@ export function checkConfig(config, secretNames) {
   }
   for (const name of ["SIGNING_KEYS", "KEY_PEPPER",
     "KEY_ENC_KEY"]) if (!secretNames.includes(name)) errors.push(`Upload the required secret named ${name}.`);
+  // Optional for licensing. Opening checkout requires payment and delivery credentials.
+  if (vars.SHOP_OPEN === "true") {
+    for (const name of ["CASHFREE_APP_ID", "CASHFREE_SECRET_KEY", "RESEND_API_KEY"]) {
+      if (!secretNames.includes(name)) errors.push(`Upload ${name} before setting SHOP_OPEN=true (optional for licensing).`);
+    }
+  }
   return errors;
 }
 export function namesFromList(text) {
@@ -101,7 +119,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (errors.length) {
       console.error(errors.join("\n"));
       process.exitCode = 1;
-    } else console.log("Production configuration and required secret names passed. Secret values were not read or checked.");
+    } else console.log("Production configuration and required secret names passed. CASHFREE_APP_ID, CASHFREE_SECRET_KEY and "
+      + "RESEND_API_KEY are optional for licensing and required when SHOP_OPEN=true. Secret values were not read or checked.");
   } catch (error) {
     console.error(error instanceof Error && error.message.startsWith("Usage:") ? error.message
       : "Could not check deployment. Check the TOML config and the JSON secret-name file.");

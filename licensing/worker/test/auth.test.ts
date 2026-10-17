@@ -107,6 +107,10 @@ describe("Cloudflare Access authentication", () => {
 });
 
 const ADMIN_ROUTES = [
+  ["GET", "/admin/api/orders"], ["GET", "/admin/api/orders/export.csv"],
+  ["GET", "/admin/api/orders/CRT00000000000000000000"],
+  ["POST", "/admin/api/orders/CRT00000000000000000000/reconcile"],
+  ["POST", "/admin/api/orders/CRT00000000000000000000/email"],
   ["GET", "/admin/api/overview"], ["GET", "/admin/api/keys"], ["POST", "/admin/api/keys"],
   ["GET", "/admin/api/keys/k_000000000000"], ["POST", "/admin/api/keys/k_000000000000/reveal"],
   ["PATCH", "/admin/api/keys/k_000000000000"], ["POST", "/admin/api/keys/k_000000000000/convert"],

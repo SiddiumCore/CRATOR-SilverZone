@@ -23,6 +23,10 @@ export const ERROR_MESSAGES: Record<string, string> = {
   rate_limited: "Too many requests. Please wait and try again.",
   payload_too_large: "The request is too large.",
   server_error: "The licence server could not complete the request. Please try again.",
+  unavailable: "This service is temporarily unavailable.",
+  shop_closed: "The shop is temporarily closed.",
+  payment_unavailable: "The payment service could not complete the request. Please try again.",
+  order_not_found: "This order was not found.",
   unauthorized: "Sign in to continue.",
   forbidden: "You do not have permission for this action.",
   not_found: "The requested item was not found."

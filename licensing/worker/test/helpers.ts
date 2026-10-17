@@ -23,7 +23,7 @@ export const APP = { version: "1.2.3", build: "test", platform: "win-x64" };
 export const OS = { name: "windows", version: "11", build: "26100" };
 export const VM = { is: false, vendor: "" };
 
-const TABLES = ["acceptances", "audit", "releases_policy", "telemetry_daily", "tickets", "seat_events", "seats", "seat_installs", "pcs", "keys", "rate_limits"];
+const TABLES = ["order_events", "orders", "acceptances", "audit", "releases_policy", "telemetry_daily", "tickets", "seat_events", "seats", "seat_installs", "pcs", "keys", "rate_limits"];
 
 export async function clearDatabase(): Promise<void> {
   for (const table of TABLES) await env.DB.prepare(`DELETE FROM ${table}`).run();

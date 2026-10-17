@@ -7,7 +7,8 @@ const publicKeys = {
   "lic-2026a": "sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=",
   "lic-2026b": "FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="
 };
-const config = { vars: { ENVIRONMENT: "production", ACTIVE_KID: "lic-2026a", LEASE_VERIFY_KEYS: JSON.stringify(publicKeys), LEASE_DAYS: "30",
+const config = { vars: { SHOP_OPEN: "false", CASHFREE_MODE: "production", CASHFREE_API_VERSION: "2026-01-01",
+  SHOP_SITE_ORIGIN: "https://crator.in", SHOP_API_ORIGIN: "https://api.crator.in", SHOP_PRICE_INR_PAISE: "3800000", SHOP_PRICE_USD_CENTS: "49900", ENVIRONMENT: "production", ACTIVE_KID: "lic-2026a", LEASE_VERIFY_KEYS: JSON.stringify(publicKeys), LEASE_DAYS: "30",
   PAID_LEASE_DAYS: "36500", OFFLINE_DAYS: "36500", DEMO_SCANS: "10000", DEMO_VM_SCANS: "1000", DEMO_DAYS: "7", DEMO_STARTS_PER_DAY: "300", DEMO_MAX_TICKET: "100000",
     DEFAULT_MOVES: "2", ADMIN_HOST: "admin.crator.in", SITE_ORIGIN: "https://crator.in",
       ACCESS_TEAM_DOMAIN: "crator.cloudflareaccess.com", ACCESS_AUD: "abc123", ADMIN_EMAILS: "owner@crator.in",
@@ -65,6 +66,37 @@ test("accepts rotation to the spare app public key without inspecting signing se
   assert.deepEqual(checkConfig(changed("ACTIVE_KID", "lic-2026b"), secrets), []);
 });
 
+test("keeps provider secrets optional for licensing and requires all three for an open shop", () => {
+  assert.deepEqual(checkConfig(config, secrets), []);
+  const optional = ["CASHFREE_APP_ID", "CASHFREE_SECRET_KEY", "RESEND_API_KEY"];
+  const open = changed("SHOP_OPEN", "true");
+  assert.deepEqual(checkConfig(open, [...secrets, ...optional]), []);
+  for (const name of optional) {
+    assert.ok(checkConfig(open, [...secrets, ...optional.filter(value => value !== name)]).some(error => error.includes(name)));
+  }
+});
+
+test("requires production Cashfree mode, pinned version and a boolean shop flag", () => {
+  for (const [name, values] of [["CASHFREE_MODE", ["sandbox", "", undefined]],
+    ["CASHFREE_API_VERSION", ["2025-01-01", "", undefined]], ["SHOP_OPEN", [true, false, "TRUE", "", undefined]]]) {
+    for (const value of values) assert.ok(checkConfig(changed(name, value), secrets).some(error => error.startsWith(name)));
+  }
+});
+
+for (const name of ["SHOP_SITE_ORIGIN", "SHOP_API_ORIGIN"]) test(`${name} requires a real HTTPS origin`, () => {
+  for (const value of ["", "http://crator.in", "https://crator.in/", "https://crator.in/path", "https://crator.in?x=1",
+    "https://owner:pass@crator.in", "https://crator.in:8443", "https://site.example.invalid"]) {
+    assert.ok(checkConfig(changed(name, value), secrets).some(error => error.startsWith(name)));
+  }
+});
+
+test("secret-name fixture contains shop names without values", () => {
+  const require = createRequire(import.meta.url);
+  const { readFileSync } = require("node:fs");
+  const names = namesFromList(readFileSync(new URL("secret-names.json", import.meta.url), "utf8"));
+  for (const name of ["CASHFREE_APP_ID", "CASHFREE_SECRET_KEY", "RESEND_API_KEY"]) assert.ok(names.includes(name));
+});
+
 for (const [label, value] of [
   ["missing", undefined], ["empty", ""], ["malformed", "{"], ["null", "null"],
   ["array", "[]"], ["string", '"key"'], ["number", "32"], ["non-string var", publicKeys]
@@ -107,10 +139,10 @@ test("every Wrangler environment has its own app or TEST public keys", () => {
   const require = createRequire(new URL("../../worker/package.json", import.meta.url));
   const { unstable_readConfig } = require("wrangler");
   const configPath = fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url));
-  for (const env of [undefined, "production", "dev", "test"]) {
+  for (const env of [undefined, "production", "staging", "dev", "test"]) {
     const vars = unstable_readConfig({ config: configPath, ...(env ? { env } : {}) }).vars;
     const keys = JSON.parse(vars.LEASE_VERIFY_KEYS);
-    if (!env || env === "production") assert.deepEqual(keys, publicKeys);
+    if (!env || env === "production" || env === "staging") assert.deepEqual(keys, publicKeys);
     else {
       const { readFileSync } = require("node:fs");
       const fixtures = JSON.parse(readFileSync(new URL("../../../tests/fixtures/licensing/keys_TEST_licence.json", import.meta.url), "utf8"));
@@ -118,4 +150,22 @@ test("every Wrangler environment has its own app or TEST public keys", () => {
       assert.ok(Object.hasOwn(keys, vars.ACTIVE_KID));
     }
   }
+});
+
+test("staging uses separate sandbox resources and both environments retain both cron triggers", () => {
+  const require = createRequire(new URL("../../worker/package.json", import.meta.url));
+  const { unstable_readConfig } = require("wrangler");
+  const configPath = fileURLToPath(new URL("../../worker/wrangler.toml", import.meta.url));
+  const staging = unstable_readConfig({ config: configPath, env: "staging" });
+  const production = unstable_readConfig({ config: configPath, env: "production" });
+  assert.equal(staging.name, "crator-licence-staging");
+  assert.equal(staging.workers_dev, true);
+  assert.equal(staging.vars.ENVIRONMENT, "production");
+  assert.equal(staging.vars.CASHFREE_MODE, "sandbox");
+  assert.equal(staging.vars.SHOP_OPEN, "true");
+  assert.equal(staging.vars.SHOP_SITE_ORIGIN, "https://crator-site-staging.<account>.workers.dev");
+  assert.equal(staging.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000");
+  assert.notEqual(staging.d1_databases[0].database_name, production.d1_databases[0].database_name);
+  assert.equal(production.vars.SHOP_OPEN, "false");
+  for (const item of [staging, production]) assert.deepEqual(item.triggers.crons, ["17 2 * * *", "*/15 * * * *"]);
 });

@@ -11,6 +11,11 @@ export async function findKeyById(env: Env, id: string): Promise<KeyRow | null> 
   return env.DB.prepare("SELECT * FROM keys WHERE id = ?1").bind(id).first<KeyRow>();
 }
 
+// Cancellation leaves seats/history intact; online renewal distributes the revoked state.
+export function revokeKeyStatement(env: Env, id: string, now: number): D1PreparedStatement {
+  return env.DB.prepare("UPDATE keys SET status='revoked',updated_at=?2 WHERE id=?1").bind(id, now);
+}
+
 export async function findPc(env: Env, fp: Fingerprint): Promise<PcRow | null> {
   const fields = ["uuid", "disk", "guid", "board"] as const;
   const present = fields.filter((field) => fp[field] !== "");

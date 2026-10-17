@@ -1,5 +1,5 @@
 import { decryptKey, encryptKey, generateLicenceKey, hmacHex, randomId } from "./crypto";
-import { deactivateSeat, findKeyById, movesLeft } from "./db";
+import { deactivateSeat, findKeyById, movesLeft, revokeKeyStatement } from "./db";
 import { scanTotals, usageJson } from "./aggregates";
 import { ApiError, json, jsonText, readJson } from "./http";
 import type { AdminPrincipal, Env, KeyRow } from "./types";
@@ -142,7 +142,8 @@ function parseNewKey(source: Record<string, unknown>, env: Env, now: number): { 
   };
 }
 
-export function insertKeyStatement(env: Env, record: NewKeyRecord, start?: { pcId: string; cap: number }): D1PreparedStatement {
+export function insertKeyStatement(env: Env, record: NewKeyRecord, start?: { pcId: string; cap: number },
+  orderId?: string): D1PreparedStatement {
   return env.DB.prepare(`INSERT INTO keys
     (id,key_hash,key_enc,type,status,seats,moves_per_year,updates_until,valid_until,allow_offline,
      customer_name,customer_school,customer_email,customer_phone,notes,demo_scans_total,demo_scans_used,demo_days,created_at,updated_at,origin,
@@ -152,12 +153,13 @@ export function insertKeyStatement(env: Env, record: NewKeyRecord, start?: { pcI
       AND NOT EXISTS(SELECT 1 FROM seats s JOIN keys k ON k.id=s.key_id WHERE s.pc_id=?22 AND s.active=1
         AND k.type='demo' AND k.status='active' AND (k.valid_until IS NULL OR k.valid_until>?17)
         AND ?17<k.demo_started_at+k.demo_days*86400 AND k.demo_scans_used<k.demo_scans_total)
-      AND (SELECT COUNT(*) FROM keys WHERE origin='app' AND created_at>?17-86400)<?23` : ""}`)
+      AND (SELECT COUNT(*) FROM keys WHERE origin='app' AND created_at>?17-86400)<?23`
+      : orderId ? "WHERE EXISTS(SELECT 1 FROM orders WHERE id=?22 AND key_id IS NULL AND status<>'refunded')" : ""}`)
     .bind(record.id, record.hash, record.encrypted, record.type, record.seats, record.movesPerYear,
       record.updatesUntil, record.validUntil, record.allowOffline, record.customerName, record.customerSchool,
       record.customerEmail, record.customerPhone, record.notes, record.demoScans, record.demoDays, record.now, start ? "app" : "admin",
       record.customerGstin, record.customerBillingName, record.customerBillingAddress,
-      ...(start ? [start.pcId, start.cap] : []));
+      ...(start ? [start.pcId, start.cap] : orderId ? [orderId] : []));
 }
 
 function insertKeyRecordsStatement(env: Env, records: NewKeyRecord[]): D1PreparedStatement {
@@ -367,6 +369,12 @@ async function patchKey(request: Request, env: Env, principal: AdminPrincipal, i
   }
   if (source.resetMoves === true) add("moves_reset_at", now, "movesResetAt");
   const statements: D1PreparedStatement[] = [];
+  if (changes.status === "revoked") {
+    const index = updates.indexOf("status=?");
+    updates.splice(index, 1);
+    values.splice(index, 1);
+    statements.push(revokeKeyStatement(env, id, now));
+  }
   if (updates.length) {
     updates.push("updated_at=?");
     values.push(now, id);
@@ -409,8 +417,9 @@ async function replaceKey(env: Env, principal: AdminPrincipal, id: string, now: 
     insertKeyStatement(env, made.record),
     env.DB.prepare(`UPDATE keys SET allow_repeat_demo=?2,demo_scans_used=?3,demo_started_at=?4 WHERE id=?1`)
       .bind(made.result.id, old.allow_repeat_demo, old.demo_scans_used, old.demo_started_at),
-    env.DB.prepare("UPDATE keys SET status='revoked',updated_at=?2 WHERE id=?1").bind(id, now),
+    revokeKeyStatement(env, id, now),
     env.DB.prepare("UPDATE seats SET key_id=?2 WHERE key_id=?1").bind(id, made.result.id),
+    env.DB.prepare("UPDATE orders SET key_id=?2,updated_at=?3 WHERE key_id=?1").bind(id, made.result.id, now),
     env.DB.prepare(`
       INSERT INTO audit(actor,action,target_id,at,changes_json) VALUES(?1,'key.replace',?2,?3,?4)
     `)

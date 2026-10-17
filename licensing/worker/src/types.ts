@@ -23,6 +23,19 @@ export interface Env {
   KEY_ENC_KEY: string;
   JWKS_FETCHER?: Fetcher;
   ASSETS: Fetcher;
+  SHOP_OPEN?: string;
+  CASHFREE_MODE?: "sandbox" | "production";
+  CASHFREE_API_VERSION?: string;
+  SHOP_SITE_ORIGIN?: string;
+  SHOP_API_ORIGIN?: string;
+  SHOP_PRICE_INR_PAISE?: string;
+  SHOP_PRICE_USD_CENTS?: string;
+  CASHFREE_APP_ID?: string;
+  CASHFREE_SECRET_KEY?: string;
+  RESEND_API_KEY?: string;
+  MAIL_FROM?: string;
+  MAIL_REPLY_TO?: string;
+  MAIL_SUPPORT_URL?: string;
 }
 
 export interface Fingerprint {
