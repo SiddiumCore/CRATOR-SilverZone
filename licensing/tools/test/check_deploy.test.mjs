@@ -142,8 +142,14 @@ test("every Wrangler environment has its own app or TEST public keys", () => {
   for (const env of [undefined, "production", "staging", "dev", "test"]) {
     const vars = unstable_readConfig({ config: configPath, ...(env ? { env } : {}) }).vars;
     const keys = JSON.parse(vars.LEASE_VERIFY_KEYS);
-    if (!env || env === "production" || env === "staging") assert.deepEqual(keys, publicKeys);
-    else {
+    if (!env || env === "production") assert.deepEqual(keys, publicKeys);
+    else if (env === "staging") {
+      // Staging signs with its own key; the app trusts only lic-* keys, so staging leases never work in it.
+      assert.deepEqual(Object.keys(keys), [vars.ACTIVE_KID]);
+      assert.match(vars.ACTIVE_KID, /^stg-/);
+      assert.equal(Buffer.from(keys[vars.ACTIVE_KID], "base64").length, 32);
+      for (const value of Object.values(publicKeys)) assert.ok(!Object.values(keys).includes(value));
+    } else {
       const { readFileSync } = require("node:fs");
       const fixtures = JSON.parse(readFileSync(new URL("../../../tests/fixtures/licensing/keys_TEST_licence.json", import.meta.url), "utf8"));
       assert.deepEqual(keys, Object.fromEntries(Object.entries(fixtures).map(([kid, value]) => [kid, value.public_raw_b64])));
@@ -163,9 +169,15 @@ test("staging uses separate sandbox resources and both environments retain both 
   assert.equal(staging.vars.ENVIRONMENT, "production");
   assert.equal(staging.vars.CASHFREE_MODE, "sandbox");
   assert.equal(staging.vars.SHOP_OPEN, "true");
-  assert.equal(staging.vars.SHOP_SITE_ORIGIN, "https://crator-site-staging.<account>.workers.dev");
-  assert.equal(staging.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000");
+  assert.equal(staging.vars.SHOP_SITE_ORIGIN, "https://crator-site-staging.siddharthkandwal-work.workers.dev");
+  assert.equal(staging.vars.SHOP_API_ORIGIN, "https://crator-licence-staging.siddharthkandwal-work.workers.dev");
+  assert.equal(staging.vars.SITE_ORIGIN, staging.vars.SHOP_SITE_ORIGIN);
+  assert.match(staging.d1_databases[0].database_id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.notEqual(staging.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000");
+  assert.notEqual(staging.d1_databases[0].database_id, production.d1_databases[0].database_id);
   assert.notEqual(staging.d1_databases[0].database_name, production.d1_databases[0].database_name);
+  assert.notEqual(staging.vars.ACTIVE_KID, production.vars.ACTIVE_KID);
+  assert.ok(!staging.vars.ADMIN_HOST.endsWith(".workers.dev") && staging.vars.ADMIN_HOST !== production.vars.ADMIN_HOST);
   assert.equal(production.vars.SHOP_OPEN, "false");
   for (const item of [staging, production]) assert.deepEqual(item.triggers.crons, ["17 2 * * *", "*/15 * * * *"]);
 });

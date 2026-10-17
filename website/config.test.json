@@ -1,5 +1,5 @@
 {
-  "API_BASE": "https://crator-licence-staging.your-account.workers.dev",
+  "API_BASE": "https://crator-licence-staging.siddharthkandwal-work.workers.dev",
   "SALES_OPEN": true,
   "CHECKOUT_OPEN": true,
   "CASHFREE_MODE": "sandbox",

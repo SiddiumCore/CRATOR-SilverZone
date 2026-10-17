@@ -245,14 +245,19 @@ internal subrequest allowance. [Cloudflare limits](https://developers.cloudflare
 
 ### Staging and shop go-live
 
-`--env staging` uses `crator-licence-staging`, `workers_dev=true`, sandbox payments, an open shop and
-its own D1 block with a placeholder id. Replace the id after the owner creates that database. Set
-`SHOP_SITE_ORIGIN` / `SITE_ORIGIN` to the actual
-`https://crator-site-staging.<account>.workers.dev`, and `SHOP_API_ORIGIN` to the actual staging Worker
-origin. These are variables; no source edit is needed. Fill staging Access/admin settings and upload
-separate signing/data-protection secrets using the application's matching production public keys.
+`--env staging` (created 17 October 2026) is the Cashfree sandbox test copy:
+`https://crator-licence-staging.siddharthkandwal-work.workers.dev`, serving the test site
+`https://crator-site-staging.siddharthkandwal-work.workers.dev`, with an open shop, sandbox payments and
+its own D1 database `crator-licence-staging`. Never share the production D1 database with staging.
+Staging signs with its **own** Ed25519 key `stg-2026a` (only its public key is in `LEASE_VERIFY_KEYS`);
+the app trusts only the `lic-*` keys, so a staging lease never works in the real app. Upload staging's
+`SIGNING_KEYS`, `KEY_PEPPER` and `KEY_ENC_KEY` in one step with
+`npx wrangler secret bulk <private-file.json> --env staging`, generated fresh, never production values.
+Its admin host is a non-resolving placeholder, so the staging admin panel is unreachable.
 Staging uses `ENVIRONMENT=production`, so dev authentication and clock overrides remain disabled.
-Its sender also needs a verified test domain. Do not share a production D1 database with staging.
+Without `RESEND_API_KEY` its e-mail is `off` and the key shows only on screen; with Resend, set
+`MAIL_FROM` to a verified sender first. Apply migrations with
+`npx wrangler d1 migrations apply crator-licence-staging --env staging --remote`.
 
 After the existing licensing deployment prerequisites below are met, the owner can enable checkout:
 

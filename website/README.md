@@ -73,8 +73,8 @@ node website/build.mjs --production
 The existing `--staging` build still targets the public custom domain with production payment mode. It is distinct from
 the separate sandbox **test site**. Builds other than `--test-site` refuse sandbox mode when checkout is open.
 
-For the separate test copy, replace `your-account` in `website/config.test.json`'s `API_BASE` with the staging licence
-Worker's account subdomain. It is a valid-URL placeholder for `https://crator-licence-staging.<account>.workers.dev`.
+The separate test copy is `https://crator-site-staging.siddharthkandwal-work.workers.dev`; `website/config.test.json`'s
+`API_BASE` is the staging licence Worker `https://crator-licence-staging.siddharthkandwal-work.workers.dev`.
 Business identity and prices match production; `SALES_OPEN`/`CHECKOUT_OPEN` are true and `CASHFREE_MODE` is sandbox.
 Run from `website/`:
 
@@ -86,11 +86,11 @@ The test site requires sandbox mode, shows a test-payment bar on every page, emi
 sets `X-Robots-Tag: noindex` throughout. `[env.staging]` in `wrangler.toml` names `crator-site-staging`, uses workers.dev
 and an empty routes list, with no custom domain. The production Worker name, entry point and custom domain are unchanged.
 Its separate entry point `src/test-site-worker.mjs` also tags generated video/range/method-error responses with noindex.
-For an authorized future deployment the owner would build as above and use `wrangler deploy --env staging` from
-`website/`; no deployment or Cloudflare resource creation is part of SHOP-B. Do not deploy a test build using the
+To deploy it, build as above and run `npx wrangler deploy --env staging` from `website/`, then rebuild the normal site
+(`node build.mjs --staging`) so `dist/` is not left holding the test build. Do not deploy a test build using the
 production environment, or a production build using the staging environment. Both environments use the current `dist/`.
-The staging licence server must allow the exact `https://crator-site-staging.<account>.workers.dev` origin. Cashfree
-must separately whitelist that domain (and the production hostname before live checkout).
+The staging licence server allows exactly the test site's origin. Cashfree must whitelist the production hostname before
+live checkout.
 
 The Buy CSP replaces the inherited policy only at exact `/buy/` and `/buy/index.html` paths. It allows the SDK host plus
 the selected mode's API/payment hosts; other pages retain the original policy. The two `!` lines are deliberate:

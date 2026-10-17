@@ -167,7 +167,9 @@ database_name = "crator-licence-dev"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
 
-# Separate sandbox resources; the owner supplies this D1 id and both public origins.
+# Cashfree sandbox test copy on workers.dev: its own D1 database, its own secrets and its own
+# signing key (stg-2026a). The real app trusts only lic-* keys, so nothing signed here works there.
+# The admin host is unreachable on purpose. Created 17 October 2026.
 [env.staging]
 name = "crator-licence-staging"
 workers_dev = true
@@ -177,16 +179,16 @@ preview_urls = false
 SHOP_OPEN = "true"
 CASHFREE_MODE = "sandbox"
 CASHFREE_API_VERSION = "2026-01-01"
-SHOP_SITE_ORIGIN = "https://crator-site-staging.<account>.workers.dev"
-SHOP_API_ORIGIN = "https://crator-licence-staging.<account>.workers.dev"
+SHOP_SITE_ORIGIN = "https://crator-site-staging.siddharthkandwal-work.workers.dev"
+SHOP_API_ORIGIN = "https://crator-licence-staging.siddharthkandwal-work.workers.dev"
 SHOP_PRICE_INR_PAISE = "3800000"
 SHOP_PRICE_USD_CENTS = "49900"
 MAIL_FROM = "CRATOR TEST <licence@example.invalid>"
 MAIL_REPLY_TO = "shop.eleway@gmail.com"
 MAIL_SUPPORT_URL = "https://crator.eleway.in/contact/"
 ENVIRONMENT = "production"
-ACTIVE_KID = "lic-2026a"
-LEASE_VERIFY_KEYS = '{"lic-2026a":"sjUyNzBbksWToCil46CqoDlDNBSA2d5e0ob574Q+15Y=","lic-2026b":"FzSgazNSmhp99f6sfk4wqSkhiA0R1ma5nt63MbRdej4="}'
+ACTIVE_KID = "stg-2026a"
+LEASE_VERIFY_KEYS = '{"stg-2026a":"EBRKrqSzdsRI7QSeH8cGK6/JerTgcQI9Vf/wu8xmPK4="}'
 LEASE_DAYS = "30"
 PAID_LEASE_DAYS = "36500"
 OFFLINE_DAYS = "36500"
@@ -197,7 +199,7 @@ DEMO_STARTS_PER_DAY = "300"
 DEMO_MAX_TICKET = "100000"
 DEFAULT_MOVES = "2"
 ADMIN_HOST = "staging-admin.example.invalid"
-SITE_ORIGIN = "https://crator-site-staging.<account>.workers.dev"
+SITE_ORIGIN = "https://crator-site-staging.siddharthkandwal-work.workers.dev"
 ACCESS_TEAM_DOMAIN = "access.test"
 ACCESS_AUD = "dev-audience"
 ADMIN_EMAILS = "owner@dev.invalid"
@@ -207,5 +209,5 @@ EXPORT_CLIENT_IDS = "dev-export-client"
 [[env.staging.d1_databases]]
 binding = "DB"
 database_name = "crator-licence-staging"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "91bfdd3e-8c02-4ece-a479-26b311ccf7eb"
 migrations_dir = "migrations"
