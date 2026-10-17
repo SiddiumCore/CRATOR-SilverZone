@@ -4,8 +4,8 @@ import type { Env } from "./types";
 export const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const encoder = new TextEncoder();
 const signingCache = new Map<string, CryptoKey>();
-const hmacCache = new Map<string, CryptoKey>();
-const aesCache = new Map<string, CryptoKey>();
+const hmacCache = new Map<string, Promise<CryptoKey>>();
+const aesCache = new Map<string, Promise<CryptoKey>>();
 
 function buffer(bytes: Uint8Array): ArrayBuffer {
   return Uint8Array.from(bytes).buffer;
@@ -73,8 +73,9 @@ export async function normalizeLicenceKey(raw: unknown): Promise<string> {
 async function hmacKey(secret: string): Promise<CryptoKey> {
   let key = hmacCache.get(secret);
   if (!key) {
-    key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     hmacCache.set(secret, key);
+    void key.catch(() => hmacCache.delete(secret));
   }
   return key;
 }
@@ -89,8 +90,9 @@ async function aesKey(encoded: string): Promise<CryptoKey> {
   if (!key) {
     const raw = fromB64(encoded);
     if (raw.byteLength !== 32) throw new Error("KEY_ENC_KEY must be a base64-encoded 32-byte key");
-    key = await crypto.subtle.importKey("raw", buffer(raw), "AES-GCM", false, ["encrypt", "decrypt"]);
+    key = crypto.subtle.importKey("raw", buffer(raw), "AES-GCM", false, ["encrypt", "decrypt"]);
     aesCache.set(encoded, key);
+    void key.catch(() => aesCache.delete(encoded));
   }
   return key;
 }

@@ -26,8 +26,12 @@ export interface OrderRow {
   state: string;
   country: string;
   customer_gstin: string;
-  customer_billing_name: string;
-  customer_billing_address: string;
+  customer_legal_name: string;
+  customer_trade_name: string;
+  customer_address1: string;
+  customer_address2: string;
+  customer_city: string;
+  customer_postal_code: string;
   terms_version: string;
   privacy_version: string;
   refund_version: string;
@@ -109,7 +113,10 @@ class CashfreeFailure extends ApiError {
 async function cashfree(env: Env, path: string, now: number, body?: Record<string, unknown>,
   idempotency?: string, budget?: CallBudget): Promise<any> {
   requireShop(env);
-  if (budget && budget.remaining-- <= 0) throw new ApiError("payment_unavailable", 502);
+  if (budget) {
+    if (budget.remaining <= 0) throw new ApiError("payment_unavailable", 502);
+    budget.remaining--;
+  }
   const operation = body ? "create" : path.endsWith("/payments") ? "payments"
     : path.endsWith("/refunds") ? "refunds" : "get";
   const sandbox = env.CASHFREE_MODE === "sandbox";
@@ -169,12 +176,13 @@ export async function orderIdempotency(id: string): Promise<string> {
 
 export async function createOrder(request: Request, env: Env, now: number): Promise<Response> {
   requireShop(env);
-  const contact = parseShopOrder(await readJson(request));
-  await checkRateLimit(env, "shop-create-ip", clientIp(request), 10, 3600, now);
-  await checkRateLimit(env, "shop-create-email", contact.email.toLowerCase(), 5, 3600, now);
-  const rawPrice = contact.region === "india" ? env.SHOP_PRICE_INR_PAISE : env.SHOP_PRICE_USD_CENTS;
+  const source = object(await readJson(request));
+  const rawPrice = source.region === "india" ? env.SHOP_PRICE_INR_PAISE : env.SHOP_PRICE_USD_CENTS;
   const amount = Number(rawPrice);
   if (!/^\d+$/.test(rawPrice ?? "") || !Number.isSafeInteger(amount) || amount <= 0) throw new ApiError("unavailable", 503);
+  const contact = parseShopOrder(source, source.region === "india" ? amount : 0);
+  await checkRateLimit(env, "shop-create-ip", clientIp(request), 10, 3600, now);
+  await checkRateLimit(env, "shop-create-email", contact.email.toLowerCase(), 5, 3600, now);
   const currency = contact.region === "india" ? "INR" : "USD";
   const id = "CRT" + Array.from(crypto.getRandomValues(new Uint8Array(20)), byte => CROCKFORD[byte & 31]).join("");
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -183,12 +191,14 @@ export async function createOrder(request: Request, env: Env, now: number): Prom
   if (!validOrigin(env.SHOP_SITE_ORIGIN, env) || !validOrigin(env.SHOP_API_ORIGIN, env)
     || returnUrl.length > 250 || notifyUrl.length > 250) throw new ApiError("unavailable", 503);
   await env.DB.prepare(`INSERT INTO orders(id,token_hash,mode,status,currency,amount_minor,customer_school,
-    customer_name,customer_email,customer_phone,region,state,country,customer_gstin,customer_billing_name,
-    customer_billing_address,terms_version,privacy_version,refund_version,accepted_at,email_status,created_at,updated_at)
-    VALUES(?1,?2,?3,'created',?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?19,?19)`)
+    customer_name,customer_email,customer_phone,region,state,country,customer_gstin,customer_legal_name,
+    customer_trade_name,customer_address1,customer_address2,customer_city,customer_postal_code,
+    terms_version,privacy_version,refund_version,accepted_at,email_status,created_at,updated_at)
+    VALUES(?1,?2,?3,'created',?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?23,?23)`)
     .bind(id, await hmacHex(env.KEY_PEPPER, token), env.CASHFREE_MODE!, currency, amount, contact.school,
       contact.name, contact.email, contact.phone, contact.region, contact.state, contact.country, contact.gstin,
-      contact.billingName, contact.billingAddress, contact.terms, contact.privacy, contact.refund, now,
+      contact.legalName, contact.tradeName, contact.address1, contact.address2, contact.city,
+      contact.region === "india" ? contact.pin : contact.postalCode, contact.terms, contact.privacy, contact.refund, now,
       env.RESEND_API_KEY?.trim() ? "pending" : "off").run();
   let result;
   try {
@@ -283,7 +293,7 @@ async function fulfil(env: Env, order: OrderRow, payment: any, now: number): Pro
     updatesUntil: now + 365 * 86400, validUntil: null, allowOffline: true, demoScans: null,
     demoDays: Number(env.DEMO_DAYS), notes: `Shop order ${order.id}`, customer: { school: order.customer_school,
       name: order.customer_name, email: order.customer_email, phone: order.customer_phone, gstin: order.customer_gstin,
-      billingName: order.customer_billing_name, billingAddress: order.customer_billing_address } }, now);
+      billingName: "", billingAddress: "" } }, now);
   const paymentId = String(payment.cf_payment_id);
   const international = payment.international_payment === true || payment.international_payment === 1
     || payment.international_payment?.international === true;
@@ -527,35 +537,58 @@ export function queueEmail(env: Env, id: string, now: number, ctx?: ExecutionCon
 
 export async function shopCron(env: Env, now: number): Promise<void> {
   try { requireShop(env); } catch { return; }
-  const budget: CallBudget = { remaining: 40 };
-  const pending = await env.DB.prepare(`SELECT * FROM orders WHERE status='created' AND mode=?1
-    AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind='mismatch')
-    ORDER BY (created_at<?2),created_at,id LIMIT 25`).bind(env.CASHFREE_MODE!, now - 3 * 86400).all<OrderRow>();
-  for (const order of pending.results) {
-    if (budget.remaining < 2) break;
-    try {
-      await reconcileOrder(env, order.id, now, { budget });
-      // An upstream failure or a PAID mismatch never silently expires an order.
-      if (order.created_at < now - 3 * 86400) {
-        await env.DB.prepare(`UPDATE orders SET status='expired',updated_at=?2 WHERE id=?1 AND status='created'
-          AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=?1 AND kind='mismatch')`)
-          .bind(order.id, now).run();
-      }
-    } catch { /* Retry next run. */ }
+  const budget: CallBudget = { remaining: 2 };
+  if (env.RESEND_API_KEY?.trim()) {
+    const mail = await env.DB.prepare(`SELECT id FROM orders WHERE status='paid' AND mode=?1
+      AND key_id IS NOT NULL AND email_status IN ('pending','failed') AND email_attempts<5
+      AND (email_claim IS NULL OR email_claimed_at<=?2-600)
+      AND COALESCE(email_last_attempt_at+900*(1 << MAX(0,email_attempts-1)),0)<=?2
+      ORDER BY COALESCE(email_last_attempt_at+900*(1 << MAX(0,email_attempts-1)),0),created_at,id LIMIT 2`)
+      .bind(env.CASHFREE_MODE!, now).all<{ id: string }>();
+    for (const order of mail.results) await sendOrderEmail(env, order.id, now, false, budget);
   }
-  const paid = await env.DB.prepare(`SELECT * FROM orders WHERE status='paid' AND mode=?1 AND paid_at>=?2
-    ORDER BY COALESCE(last_checked_at,0),id LIMIT 25`).bind(env.CASHFREE_MODE!, now - 10 * 86400).all<OrderRow>();
+  // Reserve both calls for Get Order + possible Get Payments; never strand a PAID reconciliation.
+  if (budget.remaining >= 2) {
+    const pending = await env.DB.prepare(`SELECT * FROM (
+      SELECT * FROM (SELECT * FROM orders WHERE status='created' AND mode=?1 AND created_at>?2
+        AND (last_checked_at IS NULL OR last_checked_at<=?3)
+        AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind='mismatch')
+        ORDER BY created_at DESC,id LIMIT 1)
+      UNION ALL
+      SELECT * FROM (SELECT * FROM orders WHERE status='created' AND mode=?1 AND created_at<=?2 AND created_at>?4
+        AND (last_checked_at IS NULL OR last_checked_at<=?5)
+        AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind='mismatch')
+        ORDER BY created_at DESC,id LIMIT 1)
+      UNION ALL
+      SELECT * FROM (SELECT * FROM orders WHERE status='created' AND mode=?1 AND created_at<=?4
+        AND (last_checked_at IS NULL OR last_checked_at<=?6)
+        AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=orders.id AND kind='mismatch')
+        ORDER BY created_at DESC,id LIMIT 1)
+      ) ORDER BY created_at DESC,id LIMIT 1`).bind(env.CASHFREE_MODE!, now - 3600, now - 900,
+      now - 6 * 3600, now - 3600, now - 6 * 3600).all<OrderRow>();
+    for (const order of pending.results) {
+      try {
+        await reconcileOrder(env, order.id, now, { budget });
+        // An upstream failure or a PAID mismatch never silently expires an order.
+        if (order.created_at < now - 3 * 86400) {
+          await env.DB.prepare(`UPDATE orders SET status='expired',updated_at=?2 WHERE id=?1 AND status='created'
+            AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=?1 AND kind='mismatch')`)
+            .bind(order.id, now).run();
+        }
+      } catch { /* Retry when due. */ }
+    }
+  }
+  if (budget.remaining < 1) return;
+  const paid = await env.DB.prepare(`SELECT * FROM (
+    SELECT * FROM (SELECT * FROM orders WHERE status='paid' AND mode=?1 AND paid_at>=?2 AND paid_at<=?3
+      AND key_id IS NOT NULL AND last_checked_at IS NULL ORDER BY last_checked_at,id LIMIT ?5)
+    UNION ALL
+    SELECT * FROM (SELECT * FROM orders WHERE status='paid' AND mode=?1 AND paid_at>=?2 AND paid_at<=?3
+      AND key_id IS NOT NULL AND last_checked_at<?4 ORDER BY last_checked_at,id LIMIT ?5)
+    ) ORDER BY last_checked_at,id LIMIT ?5`).bind(env.CASHFREE_MODE!, now - 10 * 86400, now,
+      now - 86400, budget.remaining).all<OrderRow>();
   for (const order of paid.results) {
     if (budget.remaining < 1) break;
     try { await checkRefunds(env, order, now, budget); } catch { /* Retry next run. */ }
-  }
-  const mail = await env.DB.prepare(`SELECT id FROM orders WHERE status='paid' AND mode=?1
-    AND email_status IN ('pending','failed') AND email_attempts<5
-    AND (email_last_attempt_at IS NULL OR email_last_attempt_at<=?2-900*(1 << MAX(0,email_attempts-1)))
-    ORDER BY COALESCE(email_last_attempt_at,0),created_at,id LIMIT 25`)
-    .bind(env.CASHFREE_MODE!, now).all<{ id: string }>();
-  for (const order of mail.results) {
-    if (budget.remaining < 1) break;
-    await sendOrderEmail(env, order.id, now, false, budget);
   }
 }

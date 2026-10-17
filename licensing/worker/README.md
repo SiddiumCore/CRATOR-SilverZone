@@ -62,7 +62,7 @@ In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.inval
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
 `WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
 
-Apply all eight migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+Apply all seven migrations. `0002_seat_installs.sql` remembers installations that have held seats,
 including previous install IDs after a reinstall. Telemetry silently discards unknown installations
 and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
 30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
@@ -184,8 +184,10 @@ production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_c
 
 ### Cashfree shop
 
-`0007_shop_orders.sql` adds orders and short event history without rebuilding `keys`.
-`0008_shop_attempts.sql` adds nullable `last_attempt`; keep the already-applied `0007` unchanged. Shop keys use
+`0007_shop_orders.sql` is the single shop migration after `0001`–`0006`. It creates only `orders` and
+`order_events` plus their indexes, with nullable `last_attempt`, structured invoice fields and stable
+CHECK constraints. It leaves the `keys` schema and existing customer values unchanged. State/GST-code
+mappings, GSTIN checksums and the taxable-value threshold are enforced by `shop-validation.ts`. Shop keys use
 the existing paid defaults and `origin=admin`. Amount/currency are set by the Worker; a webhook is
 only a trigger for Cashfree API verification. See [the contract](../CONTRACT.md#website-checkout).
 The public website uses `/v1/shop/orders` and `/v1/shop/status`; Cashfree sends raw-body signed
@@ -226,15 +228,20 @@ Cashfree production/sandbox minute limits. Refunds are detected, never created h
 Cashfree dashboard. Successful partial refunds are added per retained payment and only the full amount
 cancels the key. An extra attempt's auto-refund cannot cancel the payment retained for the licence.
 
-The `*/15 * * * *` safety net processes at most 25 created orders, 25 recent paid refund checks
-and 25 due e-mails, subject to **40 combined Cashfree/Resend external calls** per invocation. Work left
-by that budget is retried next time. Recent purchases take priority over orders older than three days;
-each group is checked oldest first. Older created orders are queried before expiry;
+The `*/15 * * * *` safety net shares a hard **two-call Cashfree/Resend budget** per invocation.
+It first retries due e-mails, then checks due created orders youngest first, then checks due refunds.
+Created reconciliation reserves two slots for Get Order plus possible Get Payments; with one slot
+remaining it waits until another run, while refunds can use that slot. At most one created order is
+selected per run. Created orders with NULL `last_checked_at` are due; otherwise the interval is
+15 minutes below age 1 hour, hourly at age 1–<6 hours, and every 6 hours at age ≥6 hours.
+Selection compares indexed timestamp ranges; an empty due queue makes zero external calls.
+Older created orders are queried before expiry;
 Get Order HTTP 404 marks a created order older than 30 minutes failed with one `create_failed`
 event containing `{status:404}` in cron, polls and owner Reconcile; younger orders retry, and orders
 with a key or refund are protected. Other provider failures remain for retry. Created orders with a PAID mismatch
 are skipped until the owner uses **Reconcile**. The unique event index deduplicates mismatches and Create Order rejections per order,
-and partial refunds per distinct refunded total. Refund checks cover the last ten days. E-mail claims are
+and partial refunds per distinct refunded total. Refund checks cover payments within the last ten days,
+with NULL `last_checked_at` or a check strictly older than 24 hours. Refund webhooks still act at once. E-mail claims are
 atomic, recoverable after ten minutes, with five automatic attempts and 15-minute exponential backoff.
 The existing `17 2 * * *` cleanup still runs its same three SQL DELETEs.
 
@@ -244,11 +251,44 @@ with the attempt number read from `email_attempts` after the atomic claim.
 Owner resends and retries after failure each use a new key, so both can send again within that window.
 An ambiguous network failure followed by a new attempt can duplicate delivery; both contain the same licence.
 
-CPU work is bounded but **not certified to fit Workers Free's 10 ms** under a full cron batch. No
-production CPU measurement or deployment was performed. Check staging CPU and reduce the batch size
-or choose an appropriate Worker plan if needed. Fetch/D1 waiting time does not consume CPU.
-The combined external-call cap leaves room below the Free plan's 50-call limit; D1 has its separate
-internal subrequest allowance. [Cloudflare limits](https://developers.cloudflare.com/workers/platform/limits/).
+Owner-supplied staging CPU measurements on **17 October 2026**: the former cron used **54 ms and 30 ms**
+with about seven created orders; warm status polls (one Get Order plus D1) used **2–5 ms** and webhooks
+**6–18 ms**. Workers Free allows **10 ms CPU per invocation**. The two-call schedule targets that budget;
+HMAC and AES-GCM helpers cache imports by secret value per isolate, including concurrent imports and
+secret changes. No new CPU measurements, provider calls or deployment were performed for this round;
+there is no measured guarantee that all invocations fit 10 ms. Fetch/D1 waiting does not consume CPU.
+
+Shop invoice data replaces the former unstructured shop billing fields. All text must already be trimmed,
+exclude controls/unpaired surrogates and meet limits in Unicode characters. Unknown fields are rejected.
+
+| Field | India with GSTIN (B2B) | India without GSTIN (B2C) | Export |
+| --- | --- | --- | --- |
+| `gstin` | Uppercase `^[0-9]{2}[0-9A-Z]{13}$`, valid Luhn mod 36 checksum, prefix matches state | Absent | Forbidden |
+| `legalName` | Required, 2–100 | Optional, 2–100 | Optional, 2–100; invoice uses school if omitted |
+| `tradeName` | Optional, ≤100 | Forbidden | Forbidden |
+| `address1` | Required, 3–100 | Optional group* | Required, 3–100 |
+| `address2` | Optional, ≤100 | Optional group* | Optional, ≤100 |
+| `city` | Required, 2–60 | Optional group* | Required, 2–60 |
+| `pin` | Required, `^[1-9][0-9]{5}$` | Optional group* | Forbidden |
+| `postalCode` | Forbidden | Forbidden | Optional, `^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$` |
+
+*B2C address1/city/PIN are all-or-nothing, including when address2 is provided, and become required
+when the configured INR price × 100/118, rounded to paise, is at least INR 50,000.00 taxable.
+Current taxable value: INR 32,203.39 at INR 38,000.00 inclusive. No PAN-shaped GSTIN restriction applies.
+Forbidden fields are rejected even when empty. Omit absent optional fields; only address2 and a B2B
+tradeName may be empty. The demo/admin licence contact contracts retain their existing field names.
+
+Orders persist `customer_legal_name`, `customer_trade_name`, `customer_address1`, `customer_address2`,
+`customer_city`, `customer_postal_code` (PIN in India) and `customer_gstin`. The order is the source of truth
+for shop invoice details. Shop keys and their replacements keep `customer_billing_name` and
+`customer_billing_address` empty; school, name, e-mail, phone and GSTIN are copied as before, and notes
+identify the shop order. Demo-contact billing values retain their existing behavior.
+The Orders list/detail/CSV expose the invoice data; export invoice consumers fall back
+to `customer_school` when the export's legal name is empty. The CSV's stable column order is:
+
+```text
+id,mode,created_at,accepted_at,paid_at,updated_at,customer_school,customer_name,customer_email,customer_phone,region,state,country,customer_gstin,customer_legal_name,customer_trade_name,customer_address1,customer_address2,customer_city,customer_postal_code,currency,amount,cf_order_id,cf_payment_id,payment_method,international_payment,status,last_attempt,key_id,refunded_at,terms_version,privacy_version,refund_version,email_status,email_sent_at
+```
 
 ### Staging and shop go-live
 
@@ -263,8 +303,9 @@ the app trusts only the `lic-*` keys, so a staging lease never works in the real
 Its admin host is a non-resolving placeholder, so the staging admin panel is unreachable.
 Staging uses `ENVIRONMENT=production`, so dev authentication and clock overrides remain disabled.
 Without `RESEND_API_KEY` its e-mail is `off` and the key shows only on screen; with Resend, set
-`MAIL_FROM` to a verified sender first. Staging already has `0007`; apply `0008_shop_attempts.sql` with
-`npx wrangler d1 migrations apply crator-licence-staging --env staging --remote`.
+`MAIL_FROM` to a verified sender first. The shop migrations have never run in production. Claude resets
+the staging shop tables/migration state before applying the revised single `0007`; no migration is
+applied by this task.
 
 After the existing licensing deployment prerequisites below are met, the owner can enable checkout:
 
@@ -276,7 +317,7 @@ After the existing licensing deployment prerequisites below are met, the owner c
    `npx wrangler secret put CASHFREE_SECRET_KEY --env production`, and
    `npx wrangler secret put RESEND_API_KEY --env production`. These commands publish a Worker version;
    keep `SHOP_OPEN=false` during setup. Never put credentials in TOML or reports.
-4. Apply migrations `0007_shop_orders.sql` and `0008_shop_attempts.sql` to production with the other migrations,
+4. Apply the single shop migration `0007_shop_orders.sql` to production after `0001`–`0006`,
    verify the production vars,
    then deploy the Worker. Confirm both cron triggers. Run the offline deployment checker against
    a fresh secret-name inventory; it reads names only, never secret values.

@@ -24,8 +24,11 @@ Shop keys are paid licences: one PC for life, one year of updates, offline allow
 Prices come only from server variables: `SHOP_PRICE_INR_PAISE` (3800000, INR 38000.00 including GST)
 and `SHOP_PRICE_USD_CENTS` (49900, USD 499.00).
 
-Apply migrations `0001` through `0008` in order. `0007_shop_orders.sql` creates shop orders;
-`0008_shop_attempts.sql` adds nullable `last_attempt` without changing the applied `0007` migration.
+Apply migrations `0001` through `0007` in order. `0007_shop_orders.sql` creates only `orders` and
+`order_events` plus their indexes, including nullable `last_attempt`, invoice fields and stable CHECK
+constraints. It leaves the `keys` schema unchanged. State/GST-code mappings, GSTIN checksums and the
+taxable-value threshold are enforced by `shop-validation.ts`.
+The shop migrations have never run in production; staging shop tables must be reset before this revised `0007`.
 
 All three routes use POST. The browser routes require JSON (16 KiB maximum), return no-store JSON,
 and accept `SHOP_SITE_ORIGIN` with OPTIONS preflight (`POST, OPTIONS`; `Content-Type`). Other origins
@@ -42,7 +45,7 @@ status polls retain the normal status response if reconciliation fails. Unknown 
 
 ```json
 {"school":"TEST School","name":"TEST Buyer","email":"buyer@example.com","phone":"9876543210",
- "region":"india","state":"Delhi","gstin":"","billingName":"","billingAddress":"",
+ "region":"india","state":"Delhi",
  "accept":{"terms":"2026-10-x","privacy":"2026-10-x","refund":"2026-10-x"}}
 ```
 
@@ -52,12 +55,36 @@ forbids `country`, and accepts 10 mobile digits starting 6–9, optionally prefi
 Spaces, hyphens, dots and parentheses are removed before phone validation in both regions; other
 characters are rejected. Phone storage is `+91XXXXXXXXXX`. International requires uppercase alpha-2 `country` other than `IN`,
 forbids `state`, and requires `+` followed by 8–15 digits with a nonzero first digit, excluding `+91`.
-For example: `region:"international", country:"US", phone:"+14155550123"`, omitting `state`.
+For example: `region:"international", country:"US", phone:"+14155550123", address1:"123 Test Road", city:"Test City"`,
+omitting `state`.
 
-Optional GSTIN uses the existing 15-character contact rule, India only; its first two digits must
-match the state's GST code. Optional billing name/address are at most 80/300 characters; address
-may contain newlines. Text is trimmed and excludes controls, as in the demo form. Each `accept`
-version is a required nonempty, trimmed string up to 32 characters; time is recorded by the server.
+Invoice details follow the CGST Rule 46 buyer-data requirements:
+
+| Field | India with GSTIN (B2B) | India without GSTIN (B2C) | Outside India (export) |
+| --- | --- | --- | --- |
+| `gstin` | Required, uppercase `^[0-9]{2}[0-9A-Z]{13}$`, valid Luhn mod 36 checksum; prefix matches state's GST code | Absent | Forbidden |
+| `legalName` | Required, 2–100 characters | Optional, 2–100 | Optional, 2–100; invoice uses `school` when absent |
+| `tradeName` | Optional, up to 100 | Forbidden | Forbidden |
+| `address1` | Required, 3–100 | Optional as a group* | Required, 3–100 |
+| `address2` | Optional, up to 100 | Optional as a group* | Optional, up to 100 |
+| `city` | Required, 2–60 | Optional as a group* | Required, 2–60 |
+| `pin` | Required, `^[1-9][0-9]{5}$` | Optional as a group* | Forbidden |
+| `postalCode` | Forbidden | Forbidden | Optional, `^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$` |
+
+*B2C address requires `address1`, `city` and `pin` together; `address2` also requires that group.
+The group is mandatory when the INR taxable value, `price × 100/118` rounded to paise, reaches
+INR 50,000.00. The current INR 38,000.00 price has taxable value INR 32,203.39. The check uses the
+configured price, so a future price increase still requires invoice data. GSTIN does not require a
+PAN-shaped registration body. Its first fourteen base-36 digits are weighted alternately 1,2;
+each product's quotient and remainder on division by 36 are summed, and the last digit is
+`"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[(36 - sum % 36) % 36]`.
+
+All text must already be trimmed and contain no control characters or unpaired surrogates.
+Lengths count Unicode characters, including non-BMP characters as one. Optional fields are omitted;
+empty `address2`/B2B `tradeName` are allowed, but supplied names, GSTIN, address1, city, PIN and postal
+code must satisfy their minimum lengths. Forbidden fields are rejected even when empty.
+The former unstructured invoice fields are no longer accepted on shop orders. Each `accept`
+version is a required nonempty string up to 32 characters; time is recorded by the server.
 Unknown fields, including client amounts/currencies, are rejected. Limits: **10/hour/IP and
 5/hour/e-mail**, using HMAC-hashed identifiers.
 
@@ -157,23 +184,47 @@ These routes require the existing owner auth; the read-only Sheet principal is r
 | `POST /admin/api/orders/:id/email` | JSON `{}`; request e-mail again, including after sent; returns detail. |
 
 Owner key replacement also moves the order link, so status and refund checks use the current key.
-All owner order actions are audited. Orders list/detail and CSV include `last_attempt`.
+All owner order actions are audited. Orders list/detail and CSV include `last_attempt` and the invoice fields.
+Orders store `customer_legal_name`, `customer_trade_name`, `customer_address1`, `customer_address2`,
+`customer_city`, `customer_postal_code` (India's PIN or export postal code), and `customer_gstin`.
+An omitted export legal name remains empty; invoice consumers use `customer_school` for the buyer's name.
+The order is the source of truth for shop invoice details. Shop keys keep `customer_billing_name` and
+`customer_billing_address` empty, including replacements. They retain school, name, e-mail, phone and
+GSTIN; their notes identify the shop order. Demo-contact billing values keep their existing behavior.
+
+CSV columns have this stable order (timestamps are ISO UTC; amounts have two decimals):
+
+```text
+id,mode,created_at,accepted_at,paid_at,updated_at,customer_school,customer_name,customer_email,customer_phone,region,state,country,customer_gstin,customer_legal_name,customer_trade_name,customer_address1,customer_address2,customer_city,customer_postal_code,currency,amount,cf_order_id,cf_payment_id,payment_method,international_payment,status,last_attempt,key_id,refunded_at,terms_version,privacy_version,refund_version,email_status,email_sent_at
+```
 Orders UI includes filters, event history, reconciliation, e-mail replay, CSV export and a key link.
 `needs_review` flags mismatches and partial refunds.
 Each e-mail attempt uses `<order id>-<attempt number>` as Resend's `Idempotency-Key`, with the
 attempt number taken from `email_attempts` after the atomic claim. Owner resends and retries after
 failure use a new key, including within Resend's 24-hour retention window.
 
-The `*/15 * * * *` cron checks at most 25 created orders, prioritizing those younger than three days
-(oldest first within each age group), and asks Cashfree before expiring older orders. Get Order 404
+The `*/15 * * * *` cron has a hard **two external calls total** per run, shared by Cashfree and Resend.
+Priority is due e-mail retries, due created orders (youngest first), then due refund checks.
+E-mail retries use five automatic attempts and 15-minute exponential backoff, with atomic claims
+recoverable after ten minutes. Created reconciliation reserves two calls for Get Order and possible
+Get Payments, so a remaining one-call slot waits for the next run; refunds can use that slot.
+At most one created order is selected per run. `last_checked_at=NULL` is due; otherwise the elapsed
+interval must be at least 15 minutes at age <1 hour, 1 hour at age 1–<6 hours, or 6 hours at age ≥6 hours.
+Unscheduled work waits for another run. With nothing due, there are zero external calls.
+Cron asks Cashfree before expiring created orders older than three days. Get Order 404
 uses the 30-minute failed-create rule above; other provider failures remain for retry. Cron never asks
 Get Payments for ACTIVE orders. Created orders with a `mismatch` event are skipped until the owner uses **Reconcile**.
 The unique event index records `mismatch` and `create_failed` at most once per order, and `partial_refund`
 once per distinct refunded total (stored in `cf_payment_id` for that event kind).
-It checks at most 25 paid orders from the last ten days for refunds and retries at most 25 due
-pending/failed e-mails, up to five attempts with 15-minute exponential backoff. A shared 40-external-call
-budget defers remaining work to the next run. D1 counters enforce Cashfree's endpoint limits across
-public/admin/cron calls. The daily cleanup remains unchanged.
+Paid refund checks cover payments within the last ten days, with `last_checked_at` NULL or strictly
+older than 24 hours. Refund webhooks still reconcile immediately. D1 counters enforce Cashfree's endpoint
+limits across public/admin/cron calls. The daily cleanup remains unchanged.
+
+Owner-supplied staging measurements on 17 October 2026: the former cron used **54 ms and 30 ms CPU**
+with about seven created orders; warm status polls (one Get Order plus D1) used **2–5 ms** and webhooks
+**6–18 ms**. Workers Free allows 10 ms CPU per invocation. The smaller schedule and per-secret HMAC/AES
+key-import caches reduce work; no new CPU measurement or deployment was performed in this round,
+so these changes do not establish a measured sub-10-ms result. Fetch/D1 waiting does not consume CPU.
 
 ## Signed envelope
 

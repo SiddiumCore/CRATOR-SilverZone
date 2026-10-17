@@ -44,7 +44,8 @@ function audit(env: Env, principal: AdminPrincipal, action: string, target: stri
 
 const COLUMNS = ["id", "mode", "created_at", "accepted_at", "paid_at", "updated_at", "customer_school",
   "customer_name", "customer_email", "customer_phone", "region", "state", "country", "customer_gstin",
-  "customer_billing_name", "customer_billing_address", "currency", "amount", "cf_order_id", "cf_payment_id",
+  "customer_legal_name", "customer_trade_name", "customer_address1", "customer_address2", "customer_city",
+  "customer_postal_code", "currency", "amount", "cf_order_id", "cf_payment_id",
   "payment_method", "international_payment", "status", "last_attempt", "key_id", "refunded_at", "terms_version",
   "privacy_version", "refund_version", "email_status", "email_sent_at"];
 const DATES = new Set(["created_at", "accepted_at", "paid_at", "updated_at", "refunded_at", "email_sent_at"]);

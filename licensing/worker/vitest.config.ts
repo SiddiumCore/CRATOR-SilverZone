@@ -8,6 +8,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.toml", environment: "test" },
       miniflare: {
+        d1Databases: { SHOP_MIGRATION_DB: "shop-migration-test" },
         bindings: {
           SIGNING_KEYS: JSON.stringify({
             "test-2026a": "MC4CAQAwBQYDK2VwBCIEIA7Ve9OlLEJvipIPIIiMP6xjHjVAmKHQak3486mntExL",

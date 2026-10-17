@@ -110,6 +110,11 @@ Country codes are the 249 assigned ISO 3166-1 alpha-2 codes ([ISO](https://www.i
 names use [Unicode CLDR](https://github.com/unicode-org/cldr-json) via Intl.DisplayNames at source-generation time.
 The browser makes no country-lookup requests. India and the nine countries specified in the checkout brief are excluded.
 Indian state names and GST codes cite the Government of India and GST e-waybill sources in `src/buy-page.mjs`.
+The India GSTIN checkbox collects a legal name, optional trade name and structured address with a PIN. GSTIN checks
+use the order contract's format, mod-36 checksum and chosen state's GST code; no lookup service is called. India
+without the checkbox sends no invoice-detail fields. Outside India requires address line 1 and city, with optional
+address line 2 and postal code. Only the applicable, trimmed fields are sent; the checkbox and entered details are
+restored from session storage for Try again, while policy acceptance must be given again.
 
 Checkout checks use the existing Node tests and Python Playwright, with no new dependencies. Set a scratch output folder
 outside the repository (SHOP-B uses the supplied `scratchpad/codex/shop_site` folder), then run from the repository root:
@@ -128,7 +133,8 @@ The Node suite restores the closed staging build. Its optional before-change com
 `$env:SHOP_TEST_OUT/baseline-html.json` if supplied; the original SHOP-B snapshot covers all 13 pre-existing HTML pages.
 The price test reads production vars from `../licensing/worker/wrangler.toml` without editing it; if the parallel server
 work has not added its price vars yet, it skips with a clear message. Browser tests block all external network traffic,
-mock both API routes and the SDK, exercise both region bodies, errors, private storage, polling and clipboard behavior,
+mock both API routes and the SDK, exercise exact B2B/B2C/export bodies, invoice checks, checkbox toggling, reload restore,
+errors, private storage, polling and clipboard behavior,
 and save synthetic screenshots in the output folder. They detect sandbox/production mode from the built Buy page, so
 the same checks can be repeated against an open production build made with a scratch config. Browser coverage includes
 labels, names and keyboard order; it is not a full axe or screen-reader audit. Legal-wording assertions remain Claude's

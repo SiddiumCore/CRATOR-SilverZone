@@ -21,10 +21,13 @@ export async function ordersPage() {
     const query = params(); query.set("offset", offset); query.set("limit", 50);
     const data = await api("orders?" + query);
     page.querySelector("#results").innerHTML = table(
-      ["Order / school", "Buyer", "Amount", "Status", "Last attempt", "E-mail", "Created"],
+      ["Order / school", "Buyer", "Invoice", "Amount", "Status", "Last attempt", "E-mail", "Created"],
       data.orders.map(order => [
         `<a href="#order/${esc(order.id)}">${esc(order.id)}</a><br>${esc(order.customer_school)}`,
         `${esc(order.customer_name)}<br><small>${esc(order.customer_email)}</small>`,
+        [order.customer_legal_name || (order.region === "international" ? order.customer_school : ""),
+          order.customer_trade_name, order.customer_gstin, order.customer_address1, order.customer_address2,
+          order.customer_city, order.customer_postal_code, order.state || order.country].filter(Boolean).map(esc).join("<br>"),
         esc(`${order.currency} ${order.amount}`), esc(order.status) + (order.needs_review ? " · Needs review" : ""),
         esc(order.last_attempt ?? "—"), esc(order.email_status), date(order.created_at)
       ]), "No orders match this search.");
@@ -55,7 +58,8 @@ export async function orderPage(id) {
       mode: "Payment environment",
       customer_school: "Licensed school", customer_name: "Buyer", customer_email: "E-mail", customer_phone: "Phone",
       region: "Region", state: "State / UT", country: "Country", customer_gstin: "GSTIN",
-      customer_billing_name: "Billing name", customer_billing_address: "Billing address",
+      customer_legal_name: "Legal name", customer_trade_name: "Trade name", customer_address1: "Address line 1",
+      customer_address2: "Address line 2", customer_city: "City", customer_postal_code: "PIN / postal code",
       created_at: "Order created", paid_at: "Paid", refunded_at: "Refunded", accepted_at: "Agreement accepted",
       terms_version: "Terms version", privacy_version: "Privacy version", refund_version: "Refund policy version",
       cf_order_id: "Cashfree order reference", cf_payment_id: "Cashfree payment reference", payment_method: "Payment method",

@@ -32,6 +32,14 @@ OUT = None
 MODE = None
 
 
+def synthetic_gstin(state="07"):
+    chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    body = state + "ABCDE1234F1Z"
+    products = [chars.index(char) * (2 if i % 2 else 1) for i, char in enumerate(body)]
+    checksum = chars[(36 - sum(product // 36 + product % 36 for product in products) % 36) % 36]
+    return body + checksum
+
+
 class ShopBrowser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -135,7 +143,29 @@ class ShopBrowser(unittest.TestCase):
         self.page.get_by_label("E-mail", exact=True).fill("buyer@example.com")
         self.page.get_by_label("Mobile number", exact=True).fill("+1 555 123 4567" if international else "+91 98765 43210")
         self.page.locator("#shop-country" if international else "#shop-state").select_option("US" if international else "Delhi")
+        if international:
+            self.page.locator("#shop-address1").fill("123 Synthetic Road")
+            self.page.locator("#shop-city").fill("Example City")
         self.page.locator("#shop-accept").check()
+
+    def fill_invoice(self):
+        self.page.locator("#shop-hasGstin").check()
+        for field, value in {"gstin": synthetic_gstin(), "legalName": "Synthetic Institution",
+                             "tradeName": "Synthetic School", "address1": "123 Synthetic Road",
+                             "address2": "Unit 2", "city": "Example City", "pin": "110001"}.items():
+            self.page.locator(f"#shop-{field}").fill(value)
+
+    def expected_order(self, international=False):
+        versions = {}
+        for policy in ["terms", "privacy", "refund"]:
+            source = (ROOT.parent / "legal" / f"{policy}.md").read_text(encoding="utf-8")
+            versions[policy] = next(line.split(": ", 1)[1] for line in source.splitlines() if line.startswith("version: "))
+        body = {"school": "Synthetic School", "name": "Example Buyer", "email": "buyer@example.com",
+                "phone": "+15551234567" if international else "+919876543210",
+                "region": "international" if international else "india", "accept": versions}
+        body.update({"country": "US", "address1": "123 Synthetic Road", "city": "Example City"}
+                    if international else {"state": "Delhi"})
+        return body
 
     def submit(self):
         self.page.locator("[data-pay]").click()
@@ -168,21 +198,18 @@ class ShopBrowser(unittest.TestCase):
         self.buy()
         self.assertEqual(self.sdk_requests, [])
         self.fill()
-        self.page.get_by_text("GST invoice details (optional)", exact=True).click()
-        self.page.get_by_label("GSTIN", exact=True).fill("07abcde1234f1z5")
-        expect(self.page.locator("#shop-gstin")).to_have_value("07ABCDE1234F1Z5")
-        self.page.get_by_label("Billing name", exact=True).fill("Example Institution")
-        self.page.get_by_label("Billing address", exact=True).fill("Example Road\nExample City")
+        self.fill_invoice()
+        self.page.locator("#shop-gstin").fill(synthetic_gstin().lower())
+        expect(self.page.locator("#shop-gstin")).to_have_value(synthetic_gstin())
+        for field in ["legalName", "tradeName", "address1", "address2", "city", "pin"]:
+            value = self.page.locator(f"#shop-{field}").input_value()
+            self.page.locator(f"#shop-{field}").evaluate("(el, value) => {el.value = ' ' + value + ' ';}", value)
         self.submit()
         self.wait_js("() => window.checkoutCalls?.length === 1")
-        versions = {}
-        for policy in ["terms", "privacy", "refund"]:
-            source = (ROOT.parent / "legal" / f"{policy}.md").read_text(encoding="utf-8")
-            versions[policy] = next(line.split(": ", 1)[1] for line in source.splitlines() if line.startswith("version: "))
-        self.assertEqual(self.orders, [{"school": "Synthetic School", "name": "Example Buyer", "email": "buyer@example.com",
-                                       "phone": "+919876543210", "region": "india", "state": "Delhi",
-                                       "gstin": "07ABCDE1234F1Z5", "billingName": "Example Institution",
-                                       "billingAddress": "Example Road\nExample City", "accept": versions}])
+        body = self.expected_order()
+        body.update({"gstin": synthetic_gstin(), "legalName": "Synthetic Institution", "tradeName": "Synthetic School",
+                     "address1": "123 Synthetic Road", "address2": "Unit 2", "city": "Example City", "pin": "110001"})
+        self.assertEqual(self.orders, [body])
         self.assertEqual(self.page.evaluate("window.cashfreeOptions"), {"mode": MODE})
         self.assertEqual(self.page.evaluate("window.checkoutCalls"),
                          [{"paymentSessionId": "synthetic_session", "redirectTarget": "_self"}])
@@ -200,13 +227,13 @@ class ShopBrowser(unittest.TestCase):
         self.assertEqual(self.page.locator("#shop-country option").count(), 240)
         for country in ["IN", "AF", "BY", "CU", "IR", "SD", "SY", "RU", "IQ", "PK"]:
             self.assertEqual(self.page.locator(f'#shop-country option[value="{country}"]').count(), 0)
+        self.page.locator("#shop-address2").fill(" Unit 2 ")
+        self.page.locator("#shop-postalCode").fill(" AB12 3-CD ")
         self.submit()
         self.wait_js("() => window.checkoutCalls?.length === 1")
-        body = self.orders[0]
-        self.assertEqual(body["country"], "US")
-        self.assertEqual(body["phone"], "+15551234567")
-        for absent in ["state", "gstin", "billingName", "billingAddress", "amount", "currency"]:
-            self.assertNotIn(absent, body)
+        body = self.expected_order(international=True)
+        body.update({"address2": "Unit 2", "postalCode": "AB12 3-CD"})
+        self.assertEqual(self.orders, [body])
 
     def test_03_required_fields_inline_errors_and_focus(self):
         self.buy()
@@ -228,7 +255,8 @@ class ShopBrowser(unittest.TestCase):
                 expect(self.page.locator(f"#{selector}-error")).to_be_visible()
                 self.assertEqual(self.orders, [])
                 self.fill()
-        for field, limit in [("school", 80), ("name", 80), ("email", 100), ("billingName", 80), ("billingAddress", 300)]:
+        for field, limit in [("school", 80), ("name", 80), ("email", 100), ("legalName", 100), ("tradeName", 100),
+                             ("address1", 100), ("address2", 100), ("city", 60), ("pin", 6), ("postalCode", 12)]:
             self.assertEqual(self.page.locator(f"#shop-{field}").get_attribute("maxlength"), str(limit))
         self.assertEqual(self.page.locator("#shop-state option").count(), 37)
 
@@ -246,21 +274,27 @@ class ShopBrowser(unittest.TestCase):
         expect(self.page.locator("#country-error")).to_be_visible()
         self.assertEqual(self.orders, [])
 
-    def test_06_gstin_format_and_state_live_validation(self):
+    def test_06_gstin_format_checksum_and_state_live_validation(self):
         self.buy()
         self.fill()
-        self.page.get_by_text("GST invoice details (optional)", exact=True).click()
-        self.page.locator("#shop-gstin").fill("bad")
-        expect(self.page.locator("#gstin-error")).to_have_text("Enter a valid 15-character GSTIN.")
-        self.page.locator("#shop-gstin").fill("27ABCDE1234F1Z5")
-        expect(self.page.locator("#gstin-error")).to_contain_text("first two")
+        self.fill_invoice()
+        for gstin in ["bad", synthetic_gstin()[:-1] + "0", ""]:
+            self.page.locator("#shop-gstin").fill(gstin)
+            expect(self.page.locator("#gstin-error")).to_have_text(
+                "This GSTIN doesn't look right. Check each character.")
+            self.submit()
+            self.assertEqual(self.orders, [])
+        self.page.locator("#shop-gstin").fill(synthetic_gstin("27").lower())
+        expect(self.page.locator("#shop-gstin")).to_have_value(synthetic_gstin("27"))
+        expect(self.page.locator("#gstin-error")).to_have_text(
+            "The first two GSTIN digits must match your chosen state or union territory.")
         self.submit()
         self.assertEqual(self.orders, [])
         self.page.locator("#shop-state").select_option("Maharashtra")
         expect(self.page.locator("#gstin-error")).to_be_hidden()
         self.page.locator("#shop-state").select_option("Delhi")
         expect(self.page.locator("#gstin-error")).to_be_visible()
-        self.page.locator("#shop-gstin").fill("")
+        self.page.locator("#shop-gstin").fill(synthetic_gstin())
         expect(self.page.locator("#gstin-error")).to_be_hidden()
 
     def test_07_double_submission_is_one_order(self):
@@ -567,7 +601,7 @@ class ShopBrowser(unittest.TestCase):
         self.page.keyboard.press("Tab")
         self.page.keyboard.press("d")
         self.page.keyboard.press("Enter")
-        self.page.keyboard.press("Tab")  # Collapsed optional GST details.
+        self.page.keyboard.press("Tab")  # GSTIN checkbox.
         self.page.keyboard.press("Tab")  # Agreement checkbox.
         self.assertEqual(self.page.evaluate("document.activeElement.id"), "shop-accept")
         self.page.keyboard.press("Space")
@@ -581,7 +615,8 @@ class ShopBrowser(unittest.TestCase):
         problems = self.page.locator("#shop-form").evaluate("""form => [...form.querySelectorAll('input,select,textarea')]
           .filter(el=>!el.labels?.length).map(el=>el.name)""")
         self.assertEqual(problems, [])
-        for field in ["school", "name", "email", "phone", "state", "country", "gstin", "billingName", "billingAddress", "accept"]:
+        for field in ["school", "name", "email", "phone", "state", "country", "hasGstin", "gstin", "legalName",
+                      "tradeName", "address1", "address2", "city", "pin", "postalCode", "accept"]:
             self.assertIn(field + "-error", self.page.locator(f"#shop-{field}").get_attribute("aria-describedby"))
         self.assertEqual(self.page.locator("#shop-status").get_attribute("aria-live"), "polite")
         for link in self.page.locator(".checkbox a").all():
@@ -719,10 +754,7 @@ class ShopBrowser(unittest.TestCase):
         self.buy()
         self.fill(international=international)
         if not international:
-            self.page.get_by_text("GST invoice details (optional)", exact=True).click()
-            self.page.locator("#shop-gstin").fill("07ABCDE1234F1Z5")
-            self.page.locator("#shop-billingName").fill("Example Institution")
-            self.page.locator("#shop-billingAddress").fill("Example Road\nExample City")
+            self.fill_invoice()
         saved = self.storage()["session"]["crator-shop-details"]
         self.submit()
         self.page.wait_for_url(target)
@@ -770,6 +802,8 @@ class ShopBrowser(unittest.TestCase):
         for field, value in json.loads(saved).items():
             if field == "region":
                 expect(self.page.locator(f'input[name=region][value="{value}"]')).to_be_checked()
+            elif field == "hasGstin":
+                self.assertEqual(self.page.locator("#shop-hasGstin").is_checked(), value)
             else:
                 expect(self.page.locator(f"#shop-{field}")).to_have_value(value)
         expect(self.page.locator("#shop-accept")).not_to_be_checked()
@@ -832,6 +866,159 @@ class ShopBrowser(unittest.TestCase):
                         self.page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
                         self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
                         self.screenshot(f"done-unpaid-{attempt}-{theme}-{width}")
+
+
+    def test_36_gstin_checkbox_required_fields_and_exact_b2c_body(self):
+        self.buy()
+        self.fill()
+        invoice_fields = ["gstin", "legalName", "tradeName", "address1", "address2", "city", "pin"]
+        required_fields = ["gstin", "legalName", "address1", "city", "pin"]
+        for field in invoice_fields:
+            expect(self.page.locator(f"#shop-{field}")).to_be_hidden()
+            expect(self.page.locator(f"#shop-{field}")).to_be_disabled()
+            self.assertFalse(self.page.locator(f"#shop-{field}").evaluate("el => el.required"))
+        expect(self.page.locator("#shop-state")).to_be_visible()
+        self.assertTrue(self.page.locator("#shop-state").evaluate("el => el.required"))
+        self.page.get_by_label("My school or institution has a GSTIN", exact=True).check()
+        for field in invoice_fields:
+            expect(self.page.locator(f"#shop-{field}")).to_be_visible()
+            expect(self.page.locator(f"#shop-{field}")).to_be_enabled()
+            self.assertEqual(self.page.locator(f"#shop-{field}").evaluate("el => el.required"), field in required_fields)
+        self.submit()
+        expect(self.page.locator("#shop-gstin")).to_be_focused()
+        for field in required_fields:
+            expect(self.page.locator(f"#{field}-error")).to_be_visible()
+        self.assertEqual(self.orders, [])
+        self.fill_invoice()
+        self.page.locator("#shop-gstin").fill("bad")
+        self.page.locator("#shop-hasGstin").uncheck()
+        for field in invoice_fields:
+            expect(self.page.locator(f"#shop-{field}")).to_be_hidden()
+            expect(self.page.locator(f"#shop-{field}")).to_be_disabled()
+            expect(self.page.locator(f"#{field}-error")).to_be_hidden()
+            self.assertFalse(self.page.locator(f"#shop-{field}").evaluate("el => el.required"))
+        self.submit()
+        self.wait_js("() => window.checkoutCalls?.length === 1")
+        self.assertEqual(self.orders, [self.expected_order()])
+
+    def test_37_international_address_required_and_exact_minimal_export_body(self):
+        self.buy()
+        self.fill()
+        self.fill_invoice()
+        self.page.get_by_label("Outside India", exact=True).check()
+        self.fill(international=True)
+        for field in ["gstin", "legalName", "tradeName", "pin"]:
+            expect(self.page.locator(f"#shop-{field}")).to_be_hidden()
+            expect(self.page.locator(f"#shop-{field}")).to_be_disabled()
+        expect(self.page.get_by_role("group", name="Billing address", exact=True)).to_be_visible()
+        expect(self.page.locator("#billing-help")).to_have_text("Shown on your invoice.")
+        for field in ["address1", "city"]:
+            self.page.locator(f"#shop-{field}").fill("")
+            self.assertTrue(self.page.locator(f"#shop-{field}").evaluate("el => el.required"))
+        self.submit()
+        expect(self.page.locator("#shop-address1")).to_be_focused()
+        expect(self.page.locator("#address1-error")).to_have_text("Enter your address line 1 using 3 to 100 characters.")
+        expect(self.page.locator("#city-error")).to_have_text("Enter your city using 2 to 60 characters.")
+        self.assertEqual(self.orders, [])
+        self.page.locator("#shop-address1").fill("123 Synthetic Road")
+        self.page.locator("#shop-city").fill("Example City")
+        self.page.locator("#shop-address2").fill("   ")
+        self.page.locator("#shop-postalCode").fill("   ")
+        self.submit()
+        self.wait_js("() => window.checkoutCalls?.length === 1")
+        self.assertEqual(self.orders, [self.expected_order(international=True)])
+
+    def test_38_invoice_length_control_pin_and_postal_messages(self):
+        self.buy()
+        self.fill()
+        self.fill_invoice()
+        for field, min_length, max_length, message in [
+            ("legalName", 2, 100, "Enter your legal name using 2 to 100 characters."),
+            ("tradeName", 0, 100, "Use up to 100 characters for the trade name, with no control characters."),
+            ("address1", 3, 100, "Enter your address line 1 using 3 to 100 characters."),
+            ("address2", 0, 100, "Use up to 100 characters for the address line 2, with no control characters."),
+            ("city", 2, 60, "Enter your city using 2 to 60 characters."),
+        ]:
+            for value in (["x" * (min_length - 1)] if min_length else []) + ["x" * (max_length + 1), "abc\x00def"]:
+                with self.subTest(field=field, length=len(value)):
+                    self.page.locator(f"#shop-{field}").evaluate("""(el, value) => {
+                        el.value = value; el.dispatchEvent(new Event('input', {bubbles: true}));
+                    }""", value)
+                    expect(self.page.locator(f"#{field}-error")).to_have_text(message)
+                    expect(self.page.locator(f"#shop-{field}")).to_have_attribute("aria-invalid", "true")
+                    self.submit()
+                    self.assertEqual(self.orders, [])
+            self.fill_invoice()
+        for pin in ["", "012345", "12345", "12345X"]:
+            self.page.locator("#shop-pin").fill(pin)
+            expect(self.page.locator("#pin-error")).to_have_text("Enter the 6-digit PIN code.")
+            self.submit()
+            self.assertEqual(self.orders, [])
+        self.page.locator("#shop-pin").fill("110001")
+        expect(self.page.locator("#pin-error")).to_be_hidden()
+        self.fill(international=True)
+        for value in ["A", "A_B", "AB/12", "-AB", "A" * 13, "AB\x00CD"]:
+            self.page.locator("#shop-postalCode").evaluate("""(el, value) => {
+                el.value = value; el.dispatchEvent(new Event('input', {bubbles: true}));
+            }""", value)
+            expect(self.page.locator("#postalCode-error")).to_have_text(
+                "Use 2 to 12 letters, numbers, spaces or hyphens for the postal code, starting with a letter or number.")
+            self.submit()
+            self.assertEqual(self.orders, [])
+        self.page.locator("#shop-postalCode").fill("AB12 3-CD")
+        expect(self.page.locator("#postalCode-error")).to_be_hidden()
+
+    def test_39_invoice_checkbox_fields_and_export_restore_after_reload(self):
+        self.buy()
+        self.fill()
+        self.fill_invoice()
+        for region in ["india", "international", "india"]:
+            self.page.get_by_label("India" if region == "india" else "Outside India", exact=True).check()
+            if region == "international":
+                self.fill(international=True)
+                self.page.locator("#shop-postalCode").fill("AB12 3-CD")
+            saved = json.loads(self.storage()["session"]["crator-shop-details"])
+            self.page.reload()
+            self.wait_js("document.querySelector('#shop-form').noValidate")
+            self.assertTrue(saved["hasGstin"])
+            expect(self.page.locator("#shop-hasGstin")).to_be_checked()
+            for field, value in saved.items():
+                if field not in ["hasGstin", "region"]:
+                    expect(self.page.locator(f"#shop-{field}")).to_have_value(value)
+            expect(self.page.locator(f'input[name=region][value="{region}"]')).to_be_checked()
+            expect(self.page.locator("#shop-accept")).not_to_be_checked()
+            self.assertNotIn("accepted", saved)
+            self.assertNotIn("accept", saved)
+            self.assert_private_storage()
+            expect(self.page.locator("#shop-address1")).to_be_visible()
+            expect(self.page.locator("#shop-gstin")).to_be_visible() if region == "india" else None
+        self.page.locator("#shop-hasGstin").uncheck()
+        self.page.reload()
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        expect(self.page.locator("#shop-hasGstin")).not_to_be_checked()
+        expect(self.page.locator("#shop-address1")).to_be_hidden()
+        self.page.locator("#shop-hasGstin").check()
+        expect(self.page.locator("#shop-gstin")).to_have_value(synthetic_gstin())
+        expect(self.page.locator("#shop-address1")).to_have_value("123 Synthetic Road")
+
+    def test_40_invoice_screenshots(self):
+        for international in [False, True]:
+            for theme, width in [("dark", 1280), ("light", 390)]:
+                with self.subTest(international=international, theme=theme, width=width):
+                    self.page.set_viewport_size({"width": width, "height": 900})
+                    self.buy()
+                    self.page.get_by_label("India", exact=True).check()
+                    self.fill()
+                    self.fill_invoice()
+                    if international:
+                        self.fill(international=True)
+                        self.page.locator("#shop-postalCode").fill("AB12 3-CD")
+                    self.page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+                    expect(self.page.locator("#shop-address1")).to_be_visible()
+                    self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+                    self.page.evaluate("document.fonts.ready")
+                    self.page.evaluate("window.scrollTo(0, 0)")
+                    self.screenshot(f"{'international-address' if international else 'india-gstin'}-{theme}-{width}")
 
 
 class PreviewHeaders(unittest.TestCase):

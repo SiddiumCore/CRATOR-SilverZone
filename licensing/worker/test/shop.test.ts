@@ -11,10 +11,14 @@ import { clearDatabase, demoBody, NOW } from "./helpers";
 import ordersUi from "../admin-ui/orders.js?raw";
 import { ERROR_MESSAGES } from "../src/http";
 import panelMessages from "../admin-ui/messages.js?raw";
+import { syntheticGstin } from "./shop-fixtures";
 
 const INPUT = { school: "TEST School", name: "TEST Buyer", email: "buyer@school.test", phone: "9876543210",
   region: "india", state: "Delhi", accept: { terms: "2026-10-x", privacy: "2026-10-x", refund: "2026-10-x" } };
-const INTERNATIONAL = { ...INPUT, region: "international", phone: "+14155550123", state: undefined, country: "US" };
+const ADDRESS = { address1: "123 Test Road", address2: "Test Floor", city: "Test City", pin: "110001" };
+const B2B = { ...INPUT, ...ADDRESS, gstin: syntheticGstin("07"), legalName: "TEST Legal", tradeName: "TEST Trade" };
+const INTERNATIONAL = { ...INPUT, region: "international", phone: "+14155550123", state: undefined, country: "US",
+  address1: "123 Test Road", city: "Test City" };
 // Shapes recorded in the supplied Cashfree 2026-01-01 Get Order/Get Payments/Get Refunds documentation.
 const PAYMENT = { cf_payment_id: "1453002795", payment_status: "SUCCESS", payment_amount: 38000,
   payment_currency: "INR", payment_time: "2027-01-15T08:00:00+05:30", payment_group: "upi",
@@ -107,7 +111,7 @@ describe("shop validation", () => {
   it("defines 28 states, 8 UTs and GST Other Territory once", () => {
     expect(Object.keys(INDIA_STATES)).toHaveLength(37);
     for (const [name, code] of Object.entries(INDIA_STATES)) {
-      expect(parseShopOrder({ ...INPUT, state: name, gstin: code + "ABCDE1234F1Z5" }).state).toBe(name);
+      expect(parseShopOrder({ ...B2B, state: name, gstin: syntheticGstin(code) }).state).toBe(name);
     }
   });
   it.each(["9876543210", "+919876543210", "09876543210"])("normalizes Indian phone %s", phone => {
@@ -143,10 +147,10 @@ describe("shop validation", () => {
     ["region missing", { region: undefined }], ["region invalid", { region: "India" }],
     ["state missing", { state: undefined }], ["state invalid", { state: "not a state" }], ["state null", { state: null }],
     ["country forbidden", { country: "US" }], ["country empty forbidden", { country: "" }],
-    ["gstin invalid", { gstin: "bad" }], ["gstin wrong state", { gstin: "29ABCDE1234F1Z5" }],
-    ["gstin null", { gstin: null }], ["billing name long", { billingName: "x".repeat(81) }],
-    ["billing name control", { billingName: "bill\n" }], ["billing address long", { billingAddress: "x".repeat(301) }],
-    ["billing address control", { billingAddress: "a\tb" }], ["accept missing", { accept: undefined }],
+    ["gstin invalid", { gstin: "bad" }], ["gstin wrong state", { gstin: syntheticGstin("29") }],
+    ["gstin null", { gstin: null }], ["legal name long", { legalName: "x".repeat(101) }],
+    ["legal name control", { legalName: "bill\n" }], ["address long", { address1: "x".repeat(101) }],
+    ["address control", { address1: "a\tb" }], ["accept missing", { accept: undefined }],
     ["accept null", { accept: null }], ["terms missing", { accept: { privacy: "v", refund: "v" } }],
     ["privacy missing", { accept: { terms: "v", refund: "v" } }], ["refund missing", { accept: { terms: "v", privacy: "v" } }],
     ["version empty", { accept: { ...INPUT.accept, terms: "" } }],
@@ -163,7 +167,7 @@ describe("shop validation", () => {
     ["country missing", { country: undefined }], ["country India", { country: "IN" }],
     ["country lowercase", { country: "us" }], ["country long", { country: "USA" }], ["country digits", { country: "12" }],
     ["state forbidden", { state: "Delhi" }], ["state empty forbidden", { state: "" }],
-    ["GST forbidden", { gstin: "07ABCDE1234F1Z5" }], ["India phone", { phone: "+919876543210" }],
+    ["GST forbidden", { gstin: syntheticGstin("07") }], ["India phone", { phone: "+919876543210" }],
     ["plus missing", { phone: "14155550123" }], ["phone too short", { phone: "+1234567" }],
     ["phone too long", { phone: "+1234567890123456" }], ["phone zero country", { phone: "+012345678" }],
     ["phone letters", { phone: "+1x4155550123" }]
@@ -171,15 +175,64 @@ describe("shop validation", () => {
     expect((await call("/v1/shop/orders", { ...INTERNATIONAL, ...extra })).status).toBe(400);
     expect(fetcher).not.toHaveBeenCalled();
   });
-  it("accepts maximal billing contact, multiline address and version strings", async () => {
-    const order = await create({ ...INPUT, school: "s".repeat(80), name: "n".repeat(80), gstin: "07ABCDE1234F1Z5",
-      billingName: "b".repeat(80), billingAddress: "a\n" + "b".repeat(298),
+  it("accepts maximal invoice contact and version strings", async () => {
+    const order = await create({ ...B2B, school: "s".repeat(80), name: "n".repeat(80), legalName: "b".repeat(100),
+      address1: "a".repeat(100), address2: "b".repeat(100), city: "c".repeat(60),
       accept: { terms: "t".repeat(32), privacy: "p".repeat(32), refund: "r".repeat(32) } });
-    expect((await get(order.order))!.customer_billing_address).toHaveLength(300);
+    expect((await get(order.order))!.customer_address1).toHaveLength(100);
   });
 });
 
 describe("order creation, CORS and availability", () => {
+  it.each([[5_899_999, 200], [5_900_000, 400], [5_900_001, 400]])(
+    "enforces the B2C taxable threshold using price var %i", async (price, status) => {
+      const response = await call("/v1/shop/orders", INPUT, { env: { ...env, SHOP_PRICE_INR_PAISE: String(price) } });
+      expect(response.status).toBe(status);
+      expect(calls).toHaveLength(status === 200 ? 1 : 0);
+      const order = await create({ ...INPUT, ...ADDRESS }, { SHOP_PRICE_INR_PAISE: String(price) });
+      expect((await get(order.order))!.amount_minor).toBe(price);
+    });
+  it("keeps invoice details on the order and billing fields empty on shop keys and replacements", async () => {
+    const order = await create({ ...B2B, legalName: "🧪".repeat(100) }); state.status = "PAID";
+    const invoice = { customer_legal_name: "🧪".repeat(100), customer_trade_name: B2B.tradeName,
+      customer_address1: ADDRESS.address1, customer_address2: ADDRESS.address2,
+      customer_city: ADDRESS.city, customer_postal_code: ADDRESS.pin, customer_gstin: B2B.gstin };
+    expect(await get(order.order)).toMatchObject(invoice);
+    await reconcileOrder(env, order.order, NOW);
+    const customer = { customer_school: INPUT.school, customer_name: INPUT.name, customer_email: INPUT.email,
+      customer_phone: "+919876543210", customer_gstin: B2B.gstin, customer_billing_name: "",
+      customer_billing_address: "", notes: `Shop order ${order.order}` };
+    expect(await env.DB.prepare("SELECT * FROM keys").first()).toMatchObject(customer);
+    const listed = (await (await adminCall("")).json<any>()).orders[0];
+    const detail = (await (await adminCall(`/${order.order}`)).json<any>()).order;
+    expect(listed).toMatchObject(invoice); expect(detail).toMatchObject(invoice);
+    for (const field of Object.keys(invoice)) expect(ordersUi).toContain(field);
+    expect(Object.keys(detail)).not.toContain("customer_billing_name");
+    const replacement = await call(`/admin/api/keys/${detail.key_id}/replace`, {}, { host: "admin.test",
+      headers: { "X-Dev-Admin": "owner@test.invalid" } });
+    expect(replacement.status).toBe(200);
+    const replacementId = (await replacement.json<any>()).id;
+    expect(await env.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(replacementId).first()).toMatchObject(customer);
+    expect(await get(order.order)).toMatchObject({ ...invoice, key_id: replacementId });
+  });
+  it("issues a licence for the longest joined Indian invoice address without truncation", async () => {
+    const input = { ...B2B, state: "Dadra and Nagar Haveli and Daman and Diu", gstin: syntheticGstin("26"),
+      address1: "a".repeat(100), address2: "b".repeat(100), city: "c".repeat(60), legalName: "n".repeat(100) };
+    const order = await create(input); state.status = "PAID"; await reconcileOrder(env, order.order, NOW);
+    const expected = [input.address1, input.address2, input.city, input.pin, input.state].join("\n");
+    expect(expected.length).toBeGreaterThan(300);
+    expect(await get(order.order)).toMatchObject({ status: "paid", customer_legal_name: input.legalName,
+      customer_address1: input.address1, customer_address2: input.address2, customer_city: input.city,
+      customer_postal_code: input.pin, state: input.state });
+    expect(await env.DB.prepare("SELECT customer_billing_name,customer_billing_address FROM keys").first())
+      .toEqual({ customer_billing_name: "", customer_billing_address: "" });
+  });
+  it("stores export postal code and leaves the optional legal name available for school fallback", async () => {
+    const order = await create({ ...INTERNATIONAL, postalCode: "AB12 3CD" });
+    expect(await get(order.order)).toMatchObject({ customer_legal_name: "", customer_address1: INTERNATIONAL.address1,
+      customer_city: INTERNATIONAL.city, customer_postal_code: "AB12 3CD", country: "US" });
+    expect(ordersUi).toContain('order.customer_legal_name || (order.region === "international" ? order.customer_school : "")');
+  });
   it("defines every new stable error in both message maps", () => {
     for (const name of ["unavailable", "shop_closed", "payment_unavailable", "order_not_found"]) {
       expect(ERROR_MESSAGES[name]).toEqual(expect.any(String)); expect(panelMessages).toContain(name + ":");
@@ -664,16 +717,16 @@ describe("refund verification", () => {
   it("records each partial refunded total once across cron, webhook and owner reconciliation", async () => {
     const order = await paid(); await sendOrderEmail(env, order.order, NOW);
     state.refunds = [{ ...REFUND, refund_amount: 10000 }];
-    await shopCron(env, NOW + 900);
+    await shopCron(env, NOW + 86401);
     const rows = await count("order_events");
-    await shopCron(env, NOW + 1800); await shopCron(env, NOW + 2700);
+    await shopCron(env, NOW + 86402); await shopCron(env, NOW + 86403);
     expect(await count("order_events")).toBe(rows);
     expect((await adminCall(`/${order.order}/reconcile`, {}, "POST")).status).toBe(200);
     expect(await count("order_events")).toBe(rows);
     await webhook({ type: "REFUND_STATUS_WEBHOOK", data: { refund: { order_id: order.order } } });
     expect(await count("order_events", "WHERE kind='partial_refund'")).toBe(1);
     state.refunds.push({ ...REFUND, cf_refund_id: "second", refund_amount: 5000 });
-    await shopCron(env, NOW + 3600); await shopCron(env, NOW + 4500);
+    await shopCron(env, NOW + 2 * 86400 + 2); await shopCron(env, NOW + 2 * 86400 + 3);
     const events = (await env.DB.prepare(`SELECT cf_payment_id,detail FROM order_events
       WHERE order_id=?1 AND kind='partial_refund' ORDER BY id`).bind(order.order).all<any>()).results;
     expect(events).toEqual([{ cf_payment_id: "1000000", detail: JSON.stringify({ amountMinor: 1000000 }) },
@@ -770,12 +823,79 @@ async function cloneCreated(source: string, number: number, createdAt = NOW) {
 }
 
 describe("shop safety net", () => {
+  it.each([[3599, 900], [3600, 3600], [21599, 3600], [21600, 21600], [86400, 21600]])(
+    "uses backoff at age %i with interval %i, including just before/at the boundary", async (age, interval) => {
+      const order = await create();
+      await env.DB.prepare("UPDATE orders SET created_at=?2,last_checked_at=?3 WHERE id=?1")
+        .bind(order.order, NOW - age, NOW - interval + 1).run();
+      calls.length = 0; await shopCron(env, NOW); expect(calls).toHaveLength(0);
+      await env.DB.prepare("UPDATE orders SET last_checked_at=?2 WHERE id=?1").bind(order.order, NOW - interval).run();
+      await shopCron(env, NOW); expect(calls).toHaveLength(1);
+      expect((await get(order.order))!.last_checked_at).toBe(NOW);
+    });
+  it.each([3599, 3600, 21599, 21600])("treats NULL last_checked_at as due at age %i", async age => {
+    const order = await create();
+    await env.DB.prepare("UPDATE orders SET created_at=?2 WHERE id=?1").bind(order.order, NOW - age).run();
+    calls.length = 0; await shopCron(env, NOW); expect(calls).toHaveLength(1);
+  });
+  it("processes due e-mails, then created orders, then refunds across successive runs", async () => {
+    const first = await paid(); const second = await paid(); state.status = "ACTIVE";
+    const pending = await create();
+    await env.DB.prepare("UPDATE orders SET last_checked_at=?1 WHERE status='paid'").bind(NOW - 86401).run();
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls.map(call => call.url)).toEqual(["https://api.resend.com/emails", "https://api.resend.com/emails"]);
+    expect((await get(pending.order))!.last_checked_at).toBeNull();
+    calls.length = 0; await shopCron(env, NOW + 900);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]!.url).toBe(`https://sandbox.cashfree.com/pg/orders/${pending.order}`);
+    expect(calls[1]!.url).toMatch(/\/refunds$/);
+    calls.length = 0; await shopCron(env, NOW + 901);
+    expect(calls).toHaveLength(1); expect(calls[0]!.url).toMatch(/\/refunds$/);
+    expect((await get(first.order))!.email_status).toBe("sent");
+    expect((await get(second.order))!.email_status).toBe("sent");
+  });
+  it("reserves two calls for created orders when a due e-mail leaves one call", async () => {
+    await paid(); state.status = "ACTIVE"; const pending = await create();
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls.map(call => call.url)).toEqual(["https://api.resend.com/emails"]);
+    expect((await get(pending.order))!.last_checked_at).toBeNull();
+    calls.length = 0; await shopCron(env, NOW + 900);
+    expect(calls.map(call => call.url)).toEqual([`https://sandbox.cashfree.com/pg/orders/${pending.order}`]);
+  });
+  it.each([[86399, 0], [86400, 0], [86401, 1]])("checks refunds only after 24 hours: elapsed %i", async (elapsed, expected) => {
+    await paid(); await env.DB.prepare("UPDATE orders SET email_status='off'").run();
+    calls.length = 0; await shopCron(env, NOW + elapsed);
+    expect(calls).toHaveLength(expected);
+    expect(calls.every(call => call.url.endsWith("/refunds"))).toBe(true);
+    if (expected) {
+      calls.length = 0; await shopCron(env, NOW + elapsed + 900); expect(calls).toHaveLength(0);
+    }
+  });
+  it.each([[10 * 86400, 1], [10 * 86400 + 1, 0]])("limits refund selection to ten days: elapsed %i", async (elapsed, expected) => {
+    await paid(); await env.DB.prepare("UPDATE orders SET email_status='off'").run();
+    calls.length = 0; await shopCron(env, NOW + elapsed); expect(calls).toHaveLength(expected);
+  });
+  it("makes zero external calls when there are no due e-mails, orders or refunds", async () => {
+    await shopCron(env, NOW); expect(calls).toHaveLength(0);
+    const order = await paid(); await sendOrderEmail(env, order.order, NOW); state.status = "ACTIVE";
+    const pending = await create();
+    await env.DB.prepare("UPDATE orders SET last_checked_at=?2 WHERE id=?1").bind(pending.order, NOW).run();
+    calls.length = 0; await shopCron(env, NOW + 899); expect(calls).toHaveLength(0);
+  });
+  it("does not let an active e-mail claim hide another due e-mail", async () => {
+    const claimed = await paid(); const due = await paid();
+    await env.DB.prepare("UPDATE orders SET email_claim='active',email_claimed_at=?2 WHERE id=?1")
+      .bind(claimed.order, NOW).run();
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls).toHaveLength(1); expect((await get(due.order))!.email_status).toBe("sent");
+    expect((await get(claimed.order))!.email_attempts).toBe(0);
+  });
   it("never asks Get Payments for ACTIVE orders, retaining attempt state and the cron budget", async () => {
     const order = await create(); state.payments = [{ ...PAYMENT, payment_status: "USER_DROPPED" }];
     await env.DB.prepare("UPDATE orders SET last_attempt='FAILED' WHERE id=?1").bind(order.order).run();
     for (let i = 0; i < 25; i++) await cloneCreated(order.order, i);
     calls.length = 0; await shopCron(env, NOW);
-    expect(calls).toHaveLength(25); expect(calls.every(call => call.method === "GET" && !call.url.endsWith("/payments"))).toBe(true);
+    expect(calls).toHaveLength(1); expect(calls.every(call => call.method === "GET" && !call.url.endsWith("/payments"))).toBe(true);
     expect((await get(order.order))!.last_attempt).toBe("FAILED");
   });
   it("skips recorded mismatches on repeated cron runs while owner reconcile can resolve them", async () => {
@@ -796,21 +916,26 @@ describe("shop safety net", () => {
     expect(await count("keys")).toBe(1);
     expect(await count("order_events", "WHERE kind='mismatch'")).toBe(1);
   });
-  it("checks oldest created orders first, at most 25, and expires old orders only after checking", async () => {
+  it("checks the youngest due created order and expires it only after checking", async () => {
     const order = await create();
     for (let i = 0; i < 28; i++) await cloneCreated(order.order, i, NOW - 4 * 86400 + i);
     await env.DB.prepare("UPDATE orders SET created_at=?2 WHERE id=?1").bind(order.order, NOW - 4 * 86400 + 100).run();
     await shopCron(env, NOW);
-    const gets = calls.filter(call => call.method === "GET"); expect(gets).toHaveLength(25);
-    expect(gets[0]!.url).toContain("CRT" + "0".repeat(20));
-    expect(await count("orders", "WHERE status='expired'")).toBe(25);
-    expect(await count("orders", "WHERE status='created'")).toBe(4);
+    const gets = calls.filter(call => call.method === "GET"); expect(gets).toHaveLength(1);
+    expect(gets[0]!.url).toContain(order.order);
+    expect(await count("orders", "WHERE status='expired'")).toBe(1);
+    expect(await count("orders", "WHERE status='created'")).toBe(28);
   });
-  it("fulfils paid closed-tab purchases and mails them on cron", async () => {
+  it("fulfils a closed-tab purchase in two calls and mails it on the next cron", async () => {
     const order = await create(); state.status = "PAID";
-    await shopCron(env, NOW); expect((await get(order.order))!).toMatchObject({ status: "paid", email_status: "sent" });
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls).toHaveLength(2);
+    expect((await get(order.order))!).toMatchObject({ status: "paid", email_status: "pending" });
+    calls.length = 0; await shopCron(env, NOW + 900);
+    expect(calls.map(call => call.url)).toEqual(["https://api.resend.com/emails"]);
+    expect((await get(order.order))!.email_status).toBe("sent");
   });
-  it("checks recent purchases before an old unresolved backlog, oldest first within the age groups", async () => {
+  it("checks recent due purchases before an old unresolved backlog", async () => {
     const order = await create(); for (let i = 0; i < 25; i++) await cloneCreated(order.order, i, NOW - 4 * 86400);
     await shopCron(env, NOW);
     expect(calls.filter(call => call.method === "GET")[0]!.url).toBe(`https://sandbox.cashfree.com/pg/orders/${order.order}`);
@@ -881,7 +1006,7 @@ describe("shop safety net", () => {
     const order = await env.DB.prepare("SELECT * FROM orders").first<any>();
     expect(order.cf_order_id).toBeNull(); state.status = "PAID";
     await shopCron(env, NOW);
-    expect((await get(order.id))!).toMatchObject({ cf_order_id: "2149460581", status: "paid", email_status: "sent" });
+    expect((await get(order.id))!).toMatchObject({ cf_order_id: "2149460581", status: "paid", email_status: "pending" });
   });
   it("retries due e-mail and only checks refunds within ten days", async () => {
     const order = await paid(); state.mailStatus = 500; await sendOrderEmail(env, order.order, NOW);
@@ -890,7 +1015,7 @@ describe("shop safety net", () => {
     calls.length = 0;
     await shopCron(env, NOW + 11 * 86400); expect(calls.filter(call => call.url.endsWith("/refunds"))).toHaveLength(0);
   });
-  it("checks at most 25 recently paid refunds per run", async () => {
+  it("checks at most two due paid refunds per run", async () => {
     const order = await create();
     for (let i = 0; i < 27; i++) await cloneCreated(order.order, i);
     await env.DB.prepare("UPDATE orders SET status='paid',paid_at=?1,email_status='off'").bind(NOW).run();
@@ -900,25 +1025,26 @@ describe("shop safety net", () => {
       const key = (await response.json<any>()).keys[0];
       await env.DB.prepare("UPDATE orders SET key_id=?2,cf_payment_id=?3 WHERE id=?1").bind(row.id, key.id, PAYMENT.cf_payment_id).run();
     }
-    await shopCron(env, NOW); expect(calls.filter(call => call.url.endsWith("/refunds"))).toHaveLength(25);
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls).toHaveLength(2); expect(calls.every(call => call.url.endsWith("/refunds"))).toBe(true);
   });
   it("caps total provider work and respects sandbox account rate limits across runs", async () => {
     const order = await create(); for (let i = 0; i < 25; i++) await cloneCreated(order.order, i);
     state.status = "PAID";
     await shopCron({ ...env, RESEND_API_KEY: undefined }, NOW);
-    const provider = calls.filter(call => call.method === "GET"); expect(provider.length).toBeLessThanOrEqual(40);
+    const provider = calls.filter(call => call.method === "GET"); expect(provider).toHaveLength(2);
     expect(calls.filter(call => call.url.endsWith("/payments")).length).toBeLessThanOrEqual(30);
     await shopCron({ ...env, RESEND_API_KEY: undefined }, NOW);
     expect(calls.filter(call => call.url.endsWith("/payments")).length).toBeLessThanOrEqual(30);
   });
-  it("shares the cron's 40-call budget between Cashfree and Resend", async () => {
+  it("shares the cron's two-call budget between Cashfree and Resend", async () => {
     const order = await create(); for (let i = 0; i < 25; i++) await cloneCreated(order.order, i);
     state.status = "PAID"; calls.length = 0;
     await shopCron(env, NOW);
-    expect(calls.length).toBeLessThanOrEqual(40);
+    expect(calls).toHaveLength(2);
     calls.length = 0;
     await shopCron(env, NOW + 900);
-    expect(calls.length).toBeLessThanOrEqual(40);
+    expect(calls.length).toBeLessThanOrEqual(2);
   });
   it("keeps the daily cleanup unchanged and routes the new cron separately", async () => {
     const order = await create();
@@ -973,19 +1099,27 @@ describe("shop administration", () => {
       expect((await adminCall("/export.csv?" + query)).status).toBe(400);
     });
   it("exports BOM, invoice fields, ISO dates, safe formula cells and pagination", async () => {
-    const order = await create({ ...INPUT, school: '=HYPERLINK("bad")', billingName: "+Formula", billingAddress: "line1\nline2" });
+    const order = await create({ ...B2B, school: '=HYPERLINK("bad")', legalName: "+Formula",
+      address1: "line1", address2: "line2" });
     await cloneCreated(order.order, 1, NOW + 1);
     await env.DB.prepare("UPDATE orders SET last_attempt='USER_DROPPED'").run();
     const response = await adminCall("/export.csv?limit=1");
     const raw = new Uint8Array(await response.arrayBuffer()); expect([...raw.slice(0, 3)]).toEqual([239, 187, 191]);
     const csv = new TextDecoder().decode(raw);
     expect(response.headers.get("X-Next-Offset")).toBe("1");
-    for (const column of ["id", "paid_at", "customer_gstin", "customer_billing_name", "customer_billing_address", "state",
+    for (const column of ["id", "paid_at", "customer_gstin", "customer_legal_name", "customer_trade_name",
+      "customer_address1", "customer_address2", "customer_city", "customer_postal_code", "state",
       "country", "amount", "cf_payment_id", "payment_method", "international_payment", "last_attempt", "key_id", "refunded_at"]) expect(csv).toContain('"' + column + '"');
     const [header, row] = csv.split("\r\n").map(line => line.split(","));
+    expect(header).toEqual(["id", "mode", "created_at", "accepted_at", "paid_at", "updated_at", "customer_school",
+      "customer_name", "customer_email", "customer_phone", "region", "state", "country", "customer_gstin",
+      "customer_legal_name", "customer_trade_name", "customer_address1", "customer_address2", "customer_city",
+      "customer_postal_code", "currency", "amount", "cf_order_id", "cf_payment_id", "payment_method",
+      "international_payment", "status", "last_attempt", "key_id", "refunded_at", "terms_version", "privacy_version",
+      "refund_version", "email_status", "email_sent_at"].map(column => '"' + column + '"'));
     expect(row![header!.indexOf('"last_attempt"')]).toBe('"USER_DROPPED"');
     expect(csv).toContain("'=HYPERLINK"); expect(csv).toContain("'+Formula"); expect(csv).toContain("'+919876543210");
-    expect(csv).toContain('"line1\nline2"'); expect(csv).toContain(new Date((NOW + 1) * 1000).toISOString());
+    expect(csv).toContain('"line1","line2"'); expect(csv).toContain(new Date((NOW + 1) * 1000).toISOString());
     expect(csv).not.toContain(order.token); expect(csv).not.toContain("token_hash");
     expect(await count("audit", "WHERE action='order.export'")).toBe(1);
   });
@@ -1020,23 +1154,104 @@ describe("shop administration", () => {
   });
 });
 
-describe("shop attempt migration", () => {
-  it("applies 0008 after 0001–0007, preserves a populated 0007 order and checks attempt values", async () => {
+describe("single shop migration", () => {
+  it("applies 0007 without changing keys or demo billing and checks attempt values", async () => {
     expect(env.TEST_MIGRATIONS.map(migration => migration.name)).toEqual([
       "0001_init.sql", "0002_seat_installs.sql", "0003_moves_reset.sql", "0004_acceptances.sql",
-      "0005_self_serve_demo.sql", "0006_demo_contact.sql", "0007_shop_orders.sql", "0008_shop_attempts.sql"
+      "0005_self_serve_demo.sql", "0006_demo_contact.sql", "0007_shop_orders.sql"
     ]);
-    await env.DB.prepare("ALTER TABLE orders DROP COLUMN last_attempt").run();
-    const order = await create(); const before = await get(order.order);
-    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(7), "shop_attempts_upgrade_test");
-    expect(await get(order.order)).toEqual({ ...before, last_attempt: null });
+    const migrationEnv = { ...env, DB: env.SHOP_MIGRATION_DB };
+    await applyD1Migrations(migrationEnv.DB, env.TEST_MIGRATIONS.slice(0, 6));
+    const contact = { name: "TEST Legacy", email: "legacy@example.test", phone: "+91 98765 43210",
+      gstin: "07ABCDE1234F1Z5", billingName: "n".repeat(80), billingAddress: "a".repeat(300) };
+    const response = await call("/v1/demo/start", { ...demoBody(), contact }, { env: migrationEnv });
+    expect(response.status).toBe(200);
+    const existingKey = (await migrationEnv.DB.prepare("SELECT id FROM keys").first<{ id: string }>())!.id;
+    const before = await migrationEnv.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(existingKey).first();
+    expect(before).toMatchObject({ customer_billing_name: contact.billingName,
+      customer_billing_address: contact.billingAddress, customer_gstin: contact.gstin });
+    const keyColumns = (await migrationEnv.DB.prepare("PRAGMA table_info(keys)").all()).results;
+    const keySchema = () => migrationEnv.DB.prepare(
+      "SELECT type,name,sql FROM sqlite_master WHERE tbl_name='keys' ORDER BY type,name").all();
+    const schemaBefore = (await keySchema()).results;
+    const tableNames = async () => (await migrationEnv.DB.prepare(
+      "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all<{ name: string }>()).results.map(row => row.name);
+    const tablesBefore = await tableNames();
+    const checkBillingLimits = async () => {
+      for (const [field, limit] of [["customer_billing_name", 80], ["customer_billing_address", 300]] as const) {
+        await expect(migrationEnv.DB.prepare(`UPDATE keys SET ${field}=?2 WHERE id=?1`)
+          .bind(existingKey, "x".repeat(limit + 1)).run()).rejects.toThrow(/CHECK/);
+      }
+    };
+    await checkBillingLimits();
+    await applyD1Migrations(migrationEnv.DB, env.TEST_MIGRATIONS);
+    expect(await migrationEnv.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(existingKey).first()).toEqual(before);
+    expect((await migrationEnv.DB.prepare("PRAGMA table_info(keys)").all()).results).toEqual(keyColumns);
+    expect((await keySchema()).results).toEqual(schemaBefore);
+    expect(await tableNames()).toEqual([...tablesBefore, "orders", "order_events"].sort());
+    await checkBillingLimits();
+    const updatedContact = { ...contact, billingName: "TEST Updated", billingAddress: "2 TEST Road\nTest City" };
+    expect((await call("/v1/demo/start", { ...demoBody(), contact: updatedContact }, { env: migrationEnv })).status).toBe(200);
+    expect(await migrationEnv.DB.prepare("SELECT * FROM keys WHERE id=?1").bind(existingKey).first())
+      .toMatchObject({ customer_billing_name: updatedContact.billingName,
+        customer_billing_address: updatedContact.billingAddress, customer_gstin: contact.gstin });
+    const order = await create(INPUT, migrationEnv);
+    expect((await findOrder(migrationEnv, order.order))!.last_attempt).toBeNull();
+    const columns = (await migrationEnv.DB.prepare("PRAGMA table_info(orders)").all<any>()).results.map(column => column.name);
+    for (const field of ["customer_legal_name", "customer_trade_name", "customer_address1", "customer_address2",
+      "customer_city", "customer_postal_code", "last_attempt"]) expect(columns).toContain(field);
+    for (const field of ["customer_billing_name", "customer_billing_address"]) expect(columns).not.toContain(field);
     for (const attempt of ["NOT_ATTEMPTED", "PENDING", "FAILED", "USER_DROPPED", "VOID", "CANCELLED", null]) {
-      await env.DB.prepare("UPDATE orders SET last_attempt=?2 WHERE id=?1").bind(order.order, attempt).run();
-      expect((await get(order.order))!.last_attempt).toBe(attempt);
+      await migrationEnv.DB.prepare("UPDATE orders SET last_attempt=?2 WHERE id=?1").bind(order.order, attempt).run();
+      expect((await findOrder(migrationEnv, order.order))!.last_attempt).toBe(attempt);
     }
-    await expect(env.DB.prepare("UPDATE orders SET last_attempt='SUCCESS' WHERE id=?1").bind(order.order).run())
+    await expect(migrationEnv.DB.prepare("UPDATE orders SET last_attempt='SUCCESS' WHERE id=?1").bind(order.order).run())
       .rejects.toThrow(/CHECK/);
-    await expect(env.DB.prepare("UPDATE orders SET last_attempt='UNKNOWN' WHERE id=?1").bind(order.order).run())
+    await expect(migrationEnv.DB.prepare("UPDATE orders SET last_attempt='UNKNOWN' WHERE id=?1").bind(order.order).run())
       .rejects.toThrow(/CHECK/);
+  });
+  it.each([
+    { ...B2B, state: "Unknown State" }, { ...B2B, gstin: "07AALCD5390G1ZE" },
+    { ...B2B, gstin: syntheticGstin("29") }, { ...B2B, gstin: "A7AALCD5390G1ZF" }
+  ])("leaves state mapping and GSTIN business rules to validation for %j", async input => {
+    const order = await create(B2B);
+    await env.DB.prepare("UPDATE orders SET state=?2,customer_gstin=?3 WHERE id=?1")
+      .bind(order.order, input.state, input.gstin).run();
+    expect(await get(order.order)).toMatchObject({ state: input.state, customer_gstin: input.gstin });
+    expect(() => parseShopOrder(input)).toThrow();
+  });
+  it.each([
+    ["customer_legal_name", ""], ["customer_legal_name", "x"], ["customer_legal_name", "x".repeat(101)],
+    ["customer_trade_name", "x".repeat(101)], ["customer_address1", ""],
+    ["customer_address1", "xx"], ["customer_address1", "x".repeat(101)],
+    ["customer_address2", "x".repeat(101)], ["customer_address2", "test\nline"], ["customer_address2", "test\u0000line"],
+    ["customer_city", ""], ["customer_city", "x"], ["customer_city", "x".repeat(61)],
+    ["customer_postal_code", ""], ["customer_postal_code", "012345"],
+    ["customer_postal_code", "12345"], ["customer_postal_code", "1234567"], ["customer_address1", " test"],
+    ["customer_gstin", "07AALCD5390G1Z"], ["customer_gstin", "07AALCD5390G1ZFF"],
+    ["customer_gstin", "07aalcd5390g1zf"], ["customer_gstin", "07AALCD5390G1Z!"], ["customer_gstin", "07AALCD\u0000G1ZF"]
+  ])("enforces stored B2B constraints on %s", async (field, value) => {
+    const order = await create(B2B);
+    await expect(env.DB.prepare(`UPDATE orders SET ${field}=?2 WHERE id=?1`).bind(order.order, value).run())
+      .rejects.toThrow(/CHECK/);
+  });
+  it("keeps B2C address and trade-name invariants in SQL and the price threshold in validation", async () => {
+    const order = await create();
+    for (const assignment of ["customer_address1='123 Test Road'", "customer_address2='Test Floor'",
+      "customer_city='Test City'", "customer_postal_code='110001'", "customer_trade_name='Test Trade'"]) {
+      await expect(env.DB.prepare(`UPDATE orders SET ${assignment} WHERE id=?1`).bind(order.order).run()).rejects.toThrow(/CHECK/);
+    }
+    for (const amount of [5_899_999, 5_900_000, 5_900_001]) {
+      await env.DB.prepare("UPDATE orders SET amount_minor=?2 WHERE id=?1").bind(order.order, amount).run();
+      expect((await get(order.order))!.amount_minor).toBe(amount);
+      if (amount >= 5_900_000) expect(() => parseShopOrder(INPUT, amount)).toThrow();
+      else expect(() => parseShopOrder(INPUT, amount)).not.toThrow();
+    }
+  });
+  it.each(["customer_address1=''", "customer_city=''", "customer_gstin='" + syntheticGstin() + "'",
+    "customer_trade_name='Test Trade'", "customer_postal_code='A'", "customer_postal_code='A_B'",
+    "customer_postal_code='-AB'", "customer_postal_code='A123456789012'"])("enforces export SQL constraint %s", async assignment => {
+    const order = await create(INTERNATIONAL);
+    await expect(env.DB.prepare(`UPDATE orders SET ${assignment} WHERE id=?1`).bind(order.order).run()).rejects.toThrow(/CHECK/);
   });
 });

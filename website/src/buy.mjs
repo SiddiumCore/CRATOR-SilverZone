@@ -1,10 +1,11 @@
 const STORAGE = 'crator-shop-details';
-const DETAIL_FIELDS = ['school', 'name', 'email', 'phone', 'state', 'country', 'gstin', 'billingName', 'billingAddress'];
+const DETAIL_FIELDS = ['school', 'name', 'email', 'phone', 'state', 'country', 'gstin', 'legalName', 'tradeName',
+  'address1', 'address2', 'city', 'pin', 'postalCode'];
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\ud800-\udfff]/u;
-const ADDRESS_CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ud800-\udfff]/u;
 const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/;
 const normalizePhone = phone => phone.replace(/[ .()-]/g, '');
-const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const GSTIN = /^[0-9]{2}[0-9A-Z]{13}$/;
+const GSTIN_CHARACTERS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const escape = value => String(value ?? '').replace(/[&<>"']/g,
   c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 
@@ -24,6 +25,27 @@ export function friendlyShopError(data = {}) {
     ? `${message} Try again in about ${Math.ceil(data.retryAfter / 60)} minute(s).` : message;
 }
 
+export function gstinChecksumOk(gstin) {
+  if (!GSTIN.test(gstin)) return false;
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GSTIN_CHARACTERS.indexOf(gstin[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + product % 36;
+  }
+  return GSTIN_CHARACTERS[(36 - sum % 36) % 36] === gstin[14];
+}
+
+export function billingDetails(data) {
+  // Hidden values stay available for Try again, but never cross invoice types in an order.
+  const fields = data.region === 'india'
+    ? data.hasGstin ? ['gstin', 'legalName', 'tradeName', 'address1', 'address2', 'city', 'pin'] : []
+    : ['address1', 'address2', 'city', 'postalCode'];
+  return Object.fromEntries(fields.map(field => {
+    const value = (data[field] || '').trim();
+    return [field, field === 'gstin' ? value.toUpperCase() : value];
+  }).filter(([, value]) => value));
+}
+
 export function validateDetails(data, {stateCode, validCountry} = {}) {
   const errors = {};
   for (const [field, label] of [['school', 'school or institution name'], ['name', 'name']]) {
@@ -41,15 +63,28 @@ export function validateDetails(data, {stateCode, validCountry} = {}) {
       : 'Enter + and your country code, with 8 to 15 digits. For +91 numbers, choose India.';
   if (india && !stateCode) errors.state = 'Choose your state or union territory.';
   if (!india && !validCountry) errors.country = 'Choose your country from the list.';
-  if (india && data.gstin) {
-    if (!GSTIN.test(data.gstin)) errors.gstin = 'Enter a valid 15-character GSTIN.';
-    else if (stateCode && data.gstin.slice(0, 2) !== stateCode)
+  const billing = billingDetails(data);
+  const registered = india && data.hasGstin;
+  if (registered) {
+    if (!gstinChecksumOk(billing.gstin || ''))
+      errors.gstin = "This GSTIN doesn't look right. Check each character.";
+    else if (stateCode && billing.gstin.slice(0, 2) !== stateCode)
       errors.gstin = 'The first two GSTIN digits must match your chosen state or union territory.';
   }
-  for (const [field, max, control] of [['billingName', 80, CONTROL], ['billingAddress', 300, ADDRESS_CONTROL]]) {
-    if (india && (data[field].length > max || control.test(data[field])))
-      errors[field] = `Use up to ${max} characters for the ${field === 'billingName' ? 'billing name' : 'billing address'}.`;
+  for (const [field, label, min, max, required] of [
+    ['legalName', 'legal name', 2, 100, registered], ['tradeName', 'trade name', 0, 100, false],
+    ['address1', 'address line 1', 3, 100, true], ['address2', 'address line 2', 0, 100, false],
+    ['city', 'city', 2, 60, true]
+  ]) {
+    if ((india && !registered) || (!registered && ['legalName', 'tradeName'].includes(field))) continue;
+    const value = billing[field] || '';
+    if ((required && value.length < min) || value.length > max || CONTROL.test(value))
+      errors[field] = min ? `Enter your ${label} using ${min} to ${max} characters.`
+        : `Use up to ${max} characters for the ${label}, with no control characters.`;
   }
+  if (registered && !/^[1-9][0-9]{5}$/.test(billing.pin || '')) errors.pin = 'Enter the 6-digit PIN code.';
+  if (!india && billing.postalCode && !/^[A-Za-z0-9][A-Za-z0-9 -]{1,11}$/.test(billing.postalCode))
+    errors.postalCode = 'Use 2 to 12 letters, numbers, spaces or hyphens for the postal code, starting with a letter or number.';
   if (!data.accepted) errors.accept = 'Please agree to the Terms, Refund policy and Privacy policy to continue.';
   return errors;
 }
@@ -113,6 +148,7 @@ function setupForm(form, api) {
     data.region = input('region').value;
     data.phone = normalizePhone(data.phone);
     data.gstin = data.gstin.toUpperCase();
+    data.hasGstin = input('hasGstin').checked;
     data.accepted = input('accept').checked;
     return data;
   }
@@ -120,12 +156,15 @@ function setupForm(form, api) {
     // Explicit field allowlist: payment credentials and policy acceptance are never saved.
     const data = Object.fromEntries(DETAIL_FIELDS.map(name => [name, input(name).value]));
     data.region = input('region').value;
+    data.hasGstin = input('hasGstin').checked;
     try {sessionStorage.setItem(STORAGE, JSON.stringify(data));} catch {}
   }
   try {
     const saved = JSON.parse(sessionStorage.getItem(STORAGE));
     if (saved && typeof saved === 'object') {
       for (const name of DETAIL_FIELDS) if (typeof saved[name] === 'string') input(name).value = saved[name];
+      input('gstin').value = input('gstin').value.toUpperCase();
+      input('hasGstin').checked = saved.hasGstin === true;
       const region = ['india', 'international'].includes(saved.region) ? saved.region : 'india';
       form.querySelector(`input[name="region"][value="${region}"]`).checked = true;
     }
@@ -145,16 +184,22 @@ function setupForm(form, api) {
   }
   function switchRegion() {
     const india = input('region').value === 'india';
-    for (const group of form.querySelectorAll('[data-india], [data-international]')) {
-      const active = group.hasAttribute('data-india') === india;
-      group.hidden = !active;
-      for (const field of group.querySelectorAll('input, select, textarea')) {
-        field.disabled = !active;
-        fieldError(field.name);
+    const registered = india && input('hasGstin').checked;
+    for (const [selector, active] of [['[data-india]', india], ['[data-international]', !india],
+      ['[data-gstin]', registered], ['[data-billing]', !india || registered],
+      ['[data-pin]', registered], ['[data-postal]', !india]]) {
+      for (const group of form.querySelectorAll(selector)) {
+        group.hidden = !active;
+        for (const field of group.querySelectorAll('input, select, textarea')) {
+          field.disabled = !active;
+          fieldError(field.name);
+        }
       }
     }
     input('state').required = india;
     input('country').required = !india;
+    for (const name of ['gstin', 'legalName', 'pin']) input(name).required = registered;
+    for (const name of ['address1', 'city']) input(name).required = !india || registered;
     input('phone').placeholder = india ? '98765 43210' : '+1 555 123 4567';
     document.getElementById('phone-help').textContent = india ? '10-digit mobile number'
       : 'With country code, for example +1 555 123 4567';
@@ -174,7 +219,7 @@ function setupForm(form, api) {
     save();
   });
   form.addEventListener('change', event => {
-    if (event.target.name === 'region') switchRegion();
+    if (['region', 'hasGstin'].includes(event.target.name)) switchRegion();
     if (['state', 'gstin'].includes(event.target.name)) fieldError('gstin', errors().gstin);
     save();
   });
@@ -207,8 +252,7 @@ function setupForm(form, api) {
     for (const name of [...DETAIL_FIELDS, 'accept']) fieldError(name, invalid[name]);
     const first = Object.keys(invalid)[0];
     if (first) {
-      const field = input(first), details = field.closest('details');
-      if (details) details.open = true;
+      const field = input(first);
       show('Please check the highlighted details.');
       field.focus();
       form.reportValidity();
@@ -219,8 +263,7 @@ function setupForm(form, api) {
     status.hidden = true;
     const data = read();
     const body = {school: data.school, name: data.name, email: data.email, phone: data.phone, region: data.region,
-      ...(data.region === 'india' ? {state: data.state, gstin: data.gstin, billingName: data.billingName,
-        billingAddress: data.billingAddress} : {country: data.country}),
+      ...(data.region === 'india' ? {state: data.state} : {country: data.country}), ...billingDetails(data),
       accept: {terms: form.dataset.terms, privacy: form.dataset.privacy, refund: form.dataset.refund}};
     try {
       const response = await send(api, '/v1/shop/orders', body);

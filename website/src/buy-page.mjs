@@ -64,13 +64,25 @@ export function buyPage({values, config, legalVersions, escape}) {
         <select id="shop-country" name="country" disabled autocomplete="country" aria-describedby="country-help country-error">
           <option value="">Choose your country</option>${countries}</select>
         ${help('country', 'We cannot accept payments from Belarus, Cuba, Iran, Sudan, Syria, Russia, Iraq, Pakistan or Afghanistan.')}</div>
-      <details class="shop-gst" data-india><summary>GST invoice details (optional)</summary><div class="stack">
-        ${field('gstin', 'GSTIN', 'maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false"', 'If entered, it must match your chosen state.')}
-        ${field('billingName', 'Billing name', 'maxlength="80" autocomplete="billing organization"')}
-        <div class="shop-field"><label for="shop-billingAddress">Billing address</label>
-          <textarea id="shop-billingAddress" name="billingAddress" maxlength="300" autocomplete="billing street-address"
-            aria-describedby="billingAddress-error"></textarea>${help('billingAddress')}</div>
-      </div></details>
+      <div class="shop-gst" data-india>
+        <label class="checkbox" for="shop-hasGstin"><input id="shop-hasGstin" name="hasGstin" type="checkbox"
+          aria-controls="gst-details" aria-describedby="hasGstin-help hasGstin-error">
+          <span>My school or institution has a GSTIN</span></label>
+        ${help('hasGstin', "For a GST invoice in your organisation's name, so it can claim input tax credit.")}
+        <div class="stack" id="gst-details" data-gstin hidden>
+          ${field('gstin', 'GSTIN', 'disabled maxlength="15" autocapitalize="characters" autocomplete="off" spellcheck="false"', 'It must match your chosen state.')}
+          ${field('legalName', 'Legal name', 'disabled minlength="2" maxlength="100" autocomplete="organization"', 'Exactly as on your GST registration')}
+          ${field('tradeName', 'Trade name (optional)', 'disabled maxlength="100"')}
+        </div>
+      </div>
+      <fieldset class="shop-address stack" data-billing hidden aria-describedby="billing-help">
+        <legend>Billing address</legend><p class="field-help" id="billing-help">Shown on your invoice.</p>
+        ${field('address1', 'Address line 1', 'disabled minlength="3" maxlength="100" autocomplete="address-line1"')}
+        ${field('address2', 'Address line 2 (optional)', 'disabled maxlength="100" autocomplete="address-line2"')}
+        ${field('city', 'City', 'disabled minlength="2" maxlength="60" autocomplete="address-level2"')}
+        <div data-pin hidden>${field('pin', 'PIN code', 'disabled maxlength="6" pattern="[1-9][0-9]{5}" autocomplete="postal-code" inputmode="numeric"')}</div>
+        <div data-postal hidden>${field('postalCode', 'Postal code (optional)', 'disabled minlength="2" maxlength="12" pattern="[A-Za-z0-9][A-Za-z0-9 \\-]{1,11}" autocomplete="postal-code"')}</div>
+      </fieldset>
       <div><label class="checkbox" for="shop-accept"><input id="shop-accept" name="accept" type="checkbox" required
         aria-describedby="accept-error"><span>I agree to the <a href="/terms/" target="_blank" rel="noopener noreferrer">Terms</a>,
         <a href="/refund/" target="_blank" rel="noopener noreferrer">Refund policy</a> and

@@ -5,7 +5,7 @@ import {readFile, writeFile, mkdir, readdir, access} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {friendlyShopError, validateDetails} from '../src/buy.mjs';
+import {friendlyShopError, validateDetails, gstinChecksumOk, billingDetails} from '../src/buy.mjs';
 import {INDIA_STATES} from '../src/buy-page.mjs';
 import {COUNTRIES, BLOCKED_COUNTRIES} from '../src/shop-countries.mjs';
 import testSiteWorker from '../src/test-site-worker.mjs';
@@ -117,21 +117,19 @@ test('friendly errors cover every shop code and do not expose internal details',
   assert.doesNotMatch(friendlyShopError({error: 'unexpected_secret'}), /unexpected_secret/);
 });
 
-test('optional billing, unsafe text and length limits are validated before ordering', () => {
+test('unsafe contact text and length limits are validated before ordering', () => {
   const valid = {school: 'Example School', name: 'Example Buyer', email: 'buyer@example.com', phone: '9876543210',
-    region: 'india', state: 'Delhi', gstin: '', billingName: '', billingAddress: '', accepted: true};
+    region: 'india', state: 'Delhi', hasGstin: false, accepted: true};
   const options = {stateCode: '07'};
   assert.deepEqual(validateDetails(valid, options), {});
   for (const [field, value] of [['school', 'a'], ['school', 'a'.repeat(81)], ['name', 'a'],
-    ['name', 'a'.repeat(81)], ['email', 'user@localhost'], ['phone', '5876543210'],
-    ['billingName', 'a'.repeat(81)], ['billingAddress', 'a'.repeat(301)], ['school', 'abc\u0000'],
-    ['billingAddress', 'line\tbad']]) assert.ok(validateDetails({...valid, [field]: value}, options)[field], field);
-  assert.deepEqual(validateDetails({...valid, billingAddress: 'line one\nline two'}, options), {});
+    ['name', 'a'.repeat(81)], ['email', 'user@localhost'], ['phone', '5876543210'], ['school', 'abc\u0000']])
+    assert.ok(validateDetails({...valid, [field]: value}, options)[field], field);
 });
 
 test('phone checks accept separators while preserving region and digit rules', () => {
   const valid = {school: 'Example School', name: 'Example Buyer', email: 'buyer@example.com',
-    region: 'india', gstin: '', billingName: '', billingAddress: '', accepted: true};
+    region: 'india', hasGstin: false, address1: '123 Synthetic Road', city: 'Example City', accepted: true};
   for (const phone of ['98765 43210', '98765-43210', '98765.43210', '(98765)43210',
     '+91 (98765)-432.10', '0 (98765) 43210'])
     assert.deepEqual(validateDetails({...valid, phone}, {stateCode: '07'}), {}, phone);
@@ -145,7 +143,7 @@ test('phone checks accept separators while preserving region and digit rules', (
 
 test('email is limited to 100 characters and names remain 2 to 80 characters', () => {
   const valid = {school: 'Example School', name: 'Example Buyer', email: 'buyer@example.com', phone: '9876543210',
-    region: 'india', gstin: '', billingName: '', billingAddress: '', accepted: true};
+    region: 'india', hasGstin: false, accepted: true};
   const options = {stateCode: '07'};
   for (const length of [99, 100, 101, 254]) {
     const email = 'x'.repeat(64) + '@' + 'y'.repeat(length - 69) + '.com';
@@ -159,6 +157,100 @@ test('email is limited to 100 characters and names remain 2 to 80 characters', (
     for (const length of [1, 81])
       assert.match(validateDetails({...valid, [field]: 'x'.repeat(length)}, options)[field], /2 to 80/);
   }
+});
+
+// Computed from a fictional PAN-like body, never a real business identifier.
+const syntheticGstin = (state = '07') => {
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', body = `${state}ABCDE1234F1Z`;
+  const sum = [...body].reduce((total, char, i) => {
+    const product = chars.indexOf(char) * (i % 2 ? 2 : 1);
+    return total + Math.floor(product / 36) + product % 36;
+  }, 0);
+  return body + chars[(36 - sum % 36) % 36];
+};
+const invoiceBuyer = {school: 'Synthetic School', name: 'Example Buyer', email: 'buyer@example.com',
+  phone: '9876543210', region: 'india', state: 'Delhi', hasGstin: true, gstin: syntheticGstin(),
+  legalName: 'Synthetic Institution', tradeName: 'Synthetic School', address1: '123 Synthetic Road',
+  address2: 'Unit 2', city: 'Example City', pin: '110001', postalCode: '', accepted: true};
+const invoiceOptions = {stateCode: '07', validCountry: true};
+const exportBuyer = {...invoiceBuyer, region: 'international', phone: '+15551234567', country: 'US'};
+
+test('GSTIN format, checksum and state code mirror the order contract', () => {
+  for (const gstin of ['07AALCD5390G1ZF', '29AAICP2912R1ZR', syntheticGstin(), syntheticGstin('29')])
+    assert.equal(gstinChecksumOk(gstin), true, gstin);
+  for (const gstin of ['', '07AALCD5390G1ZE', '07ABCDE1234F1Z5', syntheticGstin().toLowerCase(),
+    'AA' + syntheticGstin().slice(2), syntheticGstin().slice(1), syntheticGstin() + '0',
+    syntheticGstin().slice(0, 5) + '-' + syntheticGstin().slice(6)])
+    assert.equal(gstinChecksumOk(gstin), false, gstin);
+  for (const gstin of ['', 'bad', '07AALCD5390G1ZE'])
+    assert.equal(validateDetails({...invoiceBuyer, gstin}, invoiceOptions).gstin,
+      "This GSTIN doesn't look right. Check each character.");
+  assert.deepEqual(validateDetails({...invoiceBuyer, gstin: ` ${syntheticGstin().toLowerCase()} `}, invoiceOptions), {});
+  assert.equal(validateDetails({...invoiceBuyer, gstin: syntheticGstin('29')}, invoiceOptions).gstin,
+    'The first two GSTIN digits must match your chosen state or union territory.');
+  assert.deepEqual(validateDetails({...invoiceBuyer, gstin: syntheticGstin('29')}, {stateCode: '29'}), {});
+  assert.ok(validateDetails(invoiceBuyer).state);
+});
+
+for (const [mode, buyer, required, optional] of [
+  ['B2B', invoiceBuyer, ['gstin', 'legalName', 'address1', 'city', 'pin'], ['tradeName', 'address2']],
+  ['B2C', {...invoiceBuyer, hasGstin: false}, [], []],
+  ['export', exportBuyer, ['address1', 'city'], ['address2', 'postalCode']]
+]) {
+  test(`${mode} invoice required, optional and omitted fields`, () => {
+    assert.deepEqual(validateDetails(buyer, invoiceOptions), {});
+    for (const field of required) {
+      assert.ok(validateDetails({...buyer, [field]: ''}, invoiceOptions)[field], field);
+      assert.ok(Object.hasOwn(billingDetails(buyer), field), field);
+    }
+    for (const field of optional) {
+      const value = field === 'postalCode' ? 'AB12 3-CD' : 'Synthetic';
+      assert.deepEqual(validateDetails({...buyer, [field]: value}, invoiceOptions), {}, field);
+      assert.equal(billingDetails({...buyer, [field]: value})[field], value);
+      assert.deepEqual(validateDetails({...buyer, [field]: ''}, invoiceOptions), {}, field);
+      assert.equal(Object.hasOwn(billingDetails({...buyer, [field]: ''}), field), false, field);
+    }
+    const fields = ['gstin', 'legalName', 'tradeName', 'address1', 'address2', 'city', 'pin', 'postalCode'];
+    for (const field of fields.filter(field => ![...required, ...optional].includes(field))) {
+      // The form retains inactive values for switching back; those values are excluded before validation/send.
+      const stale = {...buyer, [field]: 'invalid\u0000' + 'x'.repeat(110)};
+      assert.equal(Object.hasOwn(billingDetails(stale), field), false, field);
+      assert.deepEqual(validateDetails(stale, invoiceOptions), {}, field);
+    }
+    for (const field of ['billingName', 'billingAddress', 'hasGstin'])
+      assert.equal(Object.hasOwn(billingDetails({...buyer, [field]: 'obsolete'}), field), false);
+  });
+}
+
+for (const [mode, buyer] of [['B2B', invoiceBuyer], ['export', exportBuyer]]) {
+  for (const [field, min, max, required] of [
+    ...(mode === 'B2B' ? [['legalName', 2, 100, true], ['tradeName', 0, 100, false]] : []),
+    ['address1', 3, 100, true], ['address2', 0, 100, false], ['city', 2, 60, true]
+  ]) {
+    test(`${mode} ${field} length boundaries, trimming and control characters`, () => {
+      for (const length of [min, max])
+        assert.deepEqual(validateDetails({...buyer, [field]: 'x'.repeat(length)}, invoiceOptions), {}, `${length}`);
+      for (const length of [...(required ? [0, min - 1] : []), max + 1])
+        assert.ok(validateDetails({...buyer, [field]: 'x'.repeat(length)}, invoiceOptions)[field], `${length}`);
+      for (const control of ['\u0000', '\t', '\n', '\r', '\u007f', '\u0085', '\ud800'])
+        assert.ok(validateDetails({...buyer, [field]: `abc${control}def`}, invoiceOptions)[field], control);
+      assert.deepEqual(validateDetails({...buyer, [field]: `  ${'x'.repeat(max)}  `}, invoiceOptions), {});
+      assert.equal(billingDetails({...buyer, [field]: ' Synthetic '})[field], 'Synthetic');
+      if (required) assert.ok(validateDetails({...buyer, [field]: '   '}, invoiceOptions)[field]);
+      else assert.equal(Object.hasOwn(billingDetails({...buyer, [field]: '   '}), field), false);
+    });
+  }
+}
+
+test('PIN and export postal-code boundaries and allowed characters', () => {
+  for (const pin of ['100000', '999999', ' 110001 '])
+    assert.deepEqual(validateDetails({...invoiceBuyer, pin}, invoiceOptions), {});
+  for (const pin of ['', '012345', '12345', '1234567', '123 45', 'ABCDEF', '12345\n6'])
+    assert.equal(validateDetails({...invoiceBuyer, pin}, invoiceOptions).pin, 'Enter the 6-digit PIN code.');
+  for (const postalCode of ['', '  ', 'AB', '12', 'AB12 3-CD', 'A'.repeat(12)])
+    assert.deepEqual(validateDetails({...exportBuyer, postalCode}, invoiceOptions), {});
+  for (const postalCode of ['A', 'A'.repeat(13), '-AB', 'A_B', 'AB/12', 'AB\n12', 'AB\u000012'])
+    assert.match(validateDetails({...exportBuyer, postalCode}, invoiceOptions).postalCode, /2 to 12/);
 });
 
 test('checkout builds, gates and exact headers in production and test modes', {skip: !out && 'Set SHOP_TEST_OUT to a scratch folder.'}, async t => {
@@ -202,6 +294,31 @@ test('checkout builds, gates and exact headers in production and test modes', {s
       assert.match(page, /name="phone" required type="tel" placeholder="98765 43210"/);
       for (const field of ['school', 'name'])
         assert.match(page, new RegExp(`name="${field}" required minlength="2" maxlength="80"`));
+      assert.match(page, /name="hasGstin" type="checkbox"/);
+      assert.match(page, /My school or institution has a GSTIN/);
+      assert.ok(page.includes("For a GST invoice in your organisation's name, so it can claim input tax credit."));
+      assert.match(page, /id="gst-details" data-gstin hidden/);
+      assert.match(page, /<fieldset class="shop-address stack" data-billing hidden aria-describedby="billing-help">/);
+      assert.match(page, /<legend>Billing address<\/legend>/);
+      assert.match(page, /Shown on your invoice\./);
+      assert.match(page, /Exactly as on your GST registration/);
+      for (const [name, min, max, autocomplete] of [
+        ['legalName', 2, 100, 'organization'], ['address1', 3, 100, 'address-line1'],
+        ['address2', 0, 100, 'address-line2'], ['city', 2, 60, 'address-level2'],
+        ['pin', 0, 6, 'postal-code'], ['postalCode', 2, 12, 'postal-code']
+      ]) {
+        const tag = page.match(new RegExp(`<input id="shop-${name}"[^>]+>`))?.[0] || '';
+        assert.match(tag, / disabled /, name);
+        assert.ok(tag.includes(`maxlength="${max}"`), name);
+        if (min) assert.ok(tag.includes(`minlength="${min}"`), name);
+        assert.ok(tag.includes(`autocomplete="${autocomplete}"`), name);
+        assert.ok(tag.includes(`${name}-error`), name);
+      }
+      assert.match(page, /name="tradeName" disabled maxlength="100"/);
+      assert.match(page, /name="gstin" disabled maxlength="15" autocapitalize="characters"/);
+      assert.match(page, /name="pin"[^>]+inputmode="numeric"/);
+      assert.match(page, /name="country" disabled autocomplete="country"/);
+      assert.doesNotMatch(page, /billingName|billingAddress|GST invoice details \(optional\)/);
       assert.ok(page.includes(`₹${config.PRICE_INR}`));
       assert.ok(page.includes(`data-price-usd="${config.PRICE_USD}"`));
     });
