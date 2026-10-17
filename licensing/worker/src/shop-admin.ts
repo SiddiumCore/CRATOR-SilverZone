@@ -45,8 +45,8 @@ function audit(env: Env, principal: AdminPrincipal, action: string, target: stri
 const COLUMNS = ["id", "mode", "created_at", "accepted_at", "paid_at", "updated_at", "customer_school",
   "customer_name", "customer_email", "customer_phone", "region", "state", "country", "customer_gstin",
   "customer_billing_name", "customer_billing_address", "currency", "amount", "cf_order_id", "cf_payment_id",
-  "payment_method", "international_payment", "status", "key_id", "refunded_at", "terms_version", "privacy_version",
-  "refund_version", "email_status", "email_sent_at"];
+  "payment_method", "international_payment", "status", "last_attempt", "key_id", "refunded_at", "terms_version",
+  "privacy_version", "refund_version", "email_status", "email_sent_at"];
 const DATES = new Set(["created_at", "accepted_at", "paid_at", "updated_at", "refunded_at", "email_sent_at"]);
 
 function csvCell(value: unknown): string {
@@ -88,7 +88,7 @@ export async function handleShopAdmin(request: Request, env: Env, principal: Adm
     if (request.method === "POST" && match[2]) {
       await audit(env, principal, `order.${match[2]}`, id, now);
       if (match[2] === "reconcile") {
-        await reconcileOrder(env, id, now);
+        await reconcileOrder(env, id, now, { attempts: true });
         await sendOrderEmail(env, id, now);
       } else await sendOrderEmail(env, id, now, true);
     } else if (request.method !== "GET" || match[2]) throw new ApiError("not_found", 404);

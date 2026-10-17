@@ -48,6 +48,7 @@
 .shop-result { max-width: 780px; margin: 0 auto 80px; overflow-wrap: anywhere; }
 .shop-result h2 { margin: 16px 0 12px; font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -0.03em; }
 .shop-result p { margin-top: 16px; }
+.shop-result .actions { margin-top: 24px; }
 .shop-state-icon { display: grid; place-items: center; width: 48px; height: 48px; background: var(--teal-soft);
   color: var(--teal-text); border-radius: 50%; font-size: 1.5rem; }
 .shop-key-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 24px; }

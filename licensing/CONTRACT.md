@@ -24,6 +24,9 @@ Shop keys are paid licences: one PC for life, one year of updates, offline allow
 Prices come only from server variables: `SHOP_PRICE_INR_PAISE` (3800000, INR 38000.00 including GST)
 and `SHOP_PRICE_USD_CENTS` (49900, USD 499.00).
 
+Apply migrations `0001` through `0008` in order. `0007_shop_orders.sql` creates shop orders;
+`0008_shop_attempts.sql` adds nullable `last_attempt` without changing the applied `0007` migration.
+
 All three routes use POST. The browser routes require JSON (16 KiB maximum), return no-store JSON,
 and accept `SHOP_SITE_ORIGIN` with OPTIONS preflight (`POST, OPTIONS`; `Content-Type`). Other origins
 receive `not_allowed` (403). Requests without Origin are allowed. Other public CORS rules are unchanged.
@@ -95,10 +98,26 @@ response available (200, normally `pending`); the next eligible poll and safety 
  "key":"CRTR-AAAAA-AAAAA-AAAAA-AAAAA","email":"sent","paidAt":1800000000,"maskedEmail":"b•••@example.com"}
 ```
 
-`status` is `pending|paid|failed|expired|refunded` (stored `created` maps to `pending`). `key` is
+`status` is `pending|unpaid|paid|failed|expired|refunded`. A stored `created` order normally maps to
+`pending`, with no `attempt` field. Its `last_attempt` of `FAILED`/`VOID` instead returns
+`status:"unpaid", attempt:"failed"`; `USER_DROPPED`/`CANCELLED` returns
+`status:"unpaid", attempt:"cancelled"`. `unpaid` is not final: later polls can fulfil a PAID order.
+`attempt` is absent from all other status bodies. Paid/failed/expired/refunded bodies are unchanged. `key` is
 present only when paid; refreshes recover the same encrypted key. `email` is `pending|sent|failed|off`.
 `paidAt` is Unix seconds, or null before fulfilment. The e-mail local part is masked to its first
 character plus three bullets. Delivery runs in `waitUntil`, so a paid response may still say `pending`.
+
+For ACTIVE orders, customer polls, failed/user-dropped webhooks and owner Reconcile also ask Get Payments.
+Non-array responses fail reconciliation. Non-object entries and unknown payment statuses are ignored.
+Any SUCCESS leaves `last_attempt` unchanged while Get Order catches up; otherwise any PENDING stores
+`PENDING`. Otherwise the latest valid attempt by `Date.parse(payment_time)` wins; invalid times are
+oldest, and ties use unsigned decimal `cf_payment_id` strings (longer first, then lexicographically
+larger). No valid attempts stores `NOT_ATTEMPTED`. Only orders still `created` receive attempt updates.
+These calls share Cashfree's helper, external-call budget and D1 endpoint rate limits.
+
+Get Order HTTP 404 marks a `created` order older than 30 minutes `failed` and records one
+`create_failed` event with `{"status":404}`, whether checked by poll, cron or owner Reconcile.
+Younger orders retry; an order with a key or refund is never changed by this rule.
 
 ### `POST /v1/shop/cashfree`
 
@@ -115,7 +134,8 @@ but never fulfils. Success, failure and dropped notifications all ask Get Order.
 matching order amount/currency and a matching SUCCESS Get Payments entry fulfils. Mismatches record
 an owner-visible event and issue no key. The key insert, order link, paid state and `order.fulfil`
 audit share a guarded D1 transaction; concurrent triggers create one key. EXPIRED maps to `expired`,
-TERMINATED to `failed`; a single failed attempt stays pending. Paid state cannot regress on failure/expiry.
+TERMINATED to `failed`; a failed/cancelled attempt returns recoverable `unpaid` as above.
+Paid state cannot regress on failure/expiry.
 
 Refund notifications ask Get Refunds. Successful refunds in the stored currency for the retained
 payment are deduplicated by refund id and summed. At the full amount, the order becomes refunded
@@ -137,15 +157,17 @@ These routes require the existing owner auth; the read-only Sheet principal is r
 | `POST /admin/api/orders/:id/email` | JSON `{}`; request e-mail again, including after sent; returns detail. |
 
 Owner key replacement also moves the order link, so status and refund checks use the current key.
-All owner order actions are audited. Orders UI includes filters, event history, reconciliation,
-e-mail replay, CSV export and a key link. `needs_review` flags mismatches and partial refunds.
+All owner order actions are audited. Orders list/detail and CSV include `last_attempt`.
+Orders UI includes filters, event history, reconciliation, e-mail replay, CSV export and a key link.
+`needs_review` flags mismatches and partial refunds.
 Each e-mail attempt uses `<order id>-<attempt number>` as Resend's `Idempotency-Key`, with the
 attempt number taken from `email_attempts` after the atomic claim. Owner resends and retries after
 failure use a new key, including within Resend's 24-hour retention window.
 
 The `*/15 * * * *` cron checks at most 25 created orders, prioritizing those younger than three days
-(oldest first within each age group), and asks Cashfree before expiring older orders. Provider failures
-remain for retry. Created orders with a `mismatch` event are skipped until the owner uses **Reconcile**.
+(oldest first within each age group), and asks Cashfree before expiring older orders. Get Order 404
+uses the 30-minute failed-create rule above; other provider failures remain for retry. Cron never asks
+Get Payments for ACTIVE orders. Created orders with a `mismatch` event are skipped until the owner uses **Reconcile**.
 The unique event index records `mismatch` and `create_failed` at most once per order, and `partial_refund`
 once per distinct refunded total (stored in `cf_payment_id` for that event kind).
 It checks at most 25 paid orders from the last ten days for refunds and retries at most 25 due

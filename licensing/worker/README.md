@@ -62,7 +62,7 @@ In `dev` and `test` only, an admin request may use `X-Dev-Admin: owner@dev.inval
 ignores that header. `X-Test-Now` similarly overrides the clock only in `dev` and `test`.
 `WRANGLER_HIDE_BANNER` also prevents the banner's npm update check during offline testing.
 
-Apply all seven migrations. `0002_seat_installs.sql` remembers installations that have held seats,
+Apply all eight migrations. `0002_seat_installs.sql` remembers installations that have held seats,
 including previous install IDs after a reinstall. Telemetry silently discards unknown installations
 and limits each IP to 200 requests a day. Customer deactivation is limited to 10/day/key and
 30/day/IP. See the contract for all limits and [the security review](SECURITY_REVIEW.md) for the
@@ -184,12 +184,17 @@ production CPU measurement was performed. Metadata is in `scratchpad/codex/p7b_c
 
 ### Cashfree shop
 
-`0007_shop_orders.sql` adds orders and short event history without rebuilding `keys`. Shop keys use
+`0007_shop_orders.sql` adds orders and short event history without rebuilding `keys`.
+`0008_shop_attempts.sql` adds nullable `last_attempt`; keep the already-applied `0007` unchanged. Shop keys use
 the existing paid defaults and `origin=admin`. Amount/currency are set by the Worker; a webhook is
 only a trigger for Cashfree API verification. See [the contract](../CONTRACT.md#website-checkout).
 The public website uses `/v1/shop/orders` and `/v1/shop/status`; Cashfree sends raw-body signed
 notifications to `/v1/shop/cashfree`. The owner panel's **Orders** view lists payments, mismatch/partial
-refund flags, delivery status, event history, reconciliation, e-mail replay and invoice CSV export.
+refund flags, last payment attempt, delivery status, event history, reconciliation, e-mail replay and invoice CSV export.
+For ACTIVE orders, status polls, failed/user-dropped webhooks and owner Reconcile query Get Payments.
+Failed/cancelled attempts return recoverable `unpaid` with `attempt:"failed"` or `attempt:"cancelled"`;
+a retry in PENDING returns `pending`, and a later PAID order still fulfils once. Cron keeps Get Payments
+for PAID verification only. Attempt queries share the provider call budget and D1 endpoint limits.
 
 These additional secrets are optional for licensing and are checked only by shop/delivery code:
 
@@ -225,8 +230,10 @@ The `*/15 * * * *` safety net processes at most 25 created orders, 25 recent pai
 and 25 due e-mails, subject to **40 combined Cashfree/Resend external calls** per invocation. Work left
 by that budget is retried next time. Recent purchases take priority over orders older than three days;
 each group is checked oldest first. Older created orders are queried before expiry;
-provider failures remain for retry. Created orders with a PAID mismatch are skipped until the owner
-uses **Reconcile**. The unique event index deduplicates mismatches and Create Order rejections per order,
+Get Order HTTP 404 marks a created order older than 30 minutes failed with one `create_failed`
+event containing `{status:404}` in cron, polls and owner Reconcile; younger orders retry, and orders
+with a key or refund are protected. Other provider failures remain for retry. Created orders with a PAID mismatch
+are skipped until the owner uses **Reconcile**. The unique event index deduplicates mismatches and Create Order rejections per order,
 and partial refunds per distinct refunded total. Refund checks cover the last ten days. E-mail claims are
 atomic, recoverable after ten minutes, with five automatic attempts and 15-minute exponential backoff.
 The existing `17 2 * * *` cleanup still runs its same three SQL DELETEs.
@@ -256,7 +263,7 @@ the app trusts only the `lic-*` keys, so a staging lease never works in the real
 Its admin host is a non-resolving placeholder, so the staging admin panel is unreachable.
 Staging uses `ENVIRONMENT=production`, so dev authentication and clock overrides remain disabled.
 Without `RESEND_API_KEY` its e-mail is `off` and the key shows only on screen; with Resend, set
-`MAIL_FROM` to a verified sender first. Apply migrations with
+`MAIL_FROM` to a verified sender first. Staging already has `0007`; apply `0008_shop_attempts.sql` with
 `npx wrangler d1 migrations apply crator-licence-staging --env staging --remote`.
 
 After the existing licensing deployment prerequisites below are met, the owner can enable checkout:
@@ -269,7 +276,8 @@ After the existing licensing deployment prerequisites below are met, the owner c
    `npx wrangler secret put CASHFREE_SECRET_KEY --env production`, and
    `npx wrangler secret put RESEND_API_KEY --env production`. These commands publish a Worker version;
    keep `SHOP_OPEN=false` during setup. Never put credentials in TOML or reports.
-4. Apply migration `0007_shop_orders.sql` with the other migrations, verify the production vars,
+4. Apply migrations `0007_shop_orders.sql` and `0008_shop_attempts.sql` to production with the other migrations,
+   verify the production vars,
    then deploy the Worker. Confirm both cron triggers. Run the offline deployment checker against
    a fresh secret-name inventory; it reads names only, never secret values.
 5. Exercise the complete flow in sandbox staging, including a duplicate webhook, closed-tab recovery,

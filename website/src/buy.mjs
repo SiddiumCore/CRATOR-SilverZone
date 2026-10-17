@@ -320,6 +320,16 @@ function setupDone(result, api) {
       }
     });
   }
+  function unpaid(attempt) {
+    stop();
+    const message = attempt === 'cancelled'
+      ? 'The payment was cancelled before it finished, so no licence was issued.'
+      : "The payment didn't go through, so no licence was issued.";
+    result.innerHTML = `${icon('!')}<h2>Payment not completed</h2><p>${message}</p>
+      <p>If money was deducted, it is normally returned to you automatically. If you have any doubt, contact us
+      with your order reference.</p>${reference()}
+      <div class="actions">${salesLink('/buy/', 'Try again', 'button')}<a class="button secondary" href="/contact/">Contact us</a></div>`;
+  }
   function terminal(status) {
     stop();
     result.innerHTML = status === 'refunded'
@@ -340,6 +350,7 @@ function setupDone(result, api) {
       const data = await send(api, '/v1/shop/status', {order, token}, controller.signal);
       if (stopped) return;
       if (data.status === 'paid' && typeof data.key === 'string' && data.key.startsWith('CRTR-')) return paid(data);
+      if (data.status === 'unpaid') return unpaid(data.attempt);
       if (['failed', 'expired', 'refunded'].includes(data.status)) return terminal(data.status);
       if (data.status !== 'pending') throw new Error('We could not read the payment status. We will check again.');
       confirming();

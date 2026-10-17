@@ -17,6 +17,9 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 SITE = "http://127.0.0.1:18917"
 SDK = "https://sdk.cashfree.com/js/v3/cashfree.js"
+SPINNER_STYLES = ["position: absolute;\ntop: 50%;\nleft: 50%;\ntransform: translate(-50%, -50%);", "margin:0 auto"]
+SPINNER_STYLE_SRC = ("'self' 'unsafe-hashes' 'sha256-kI7jaRvy3kOvpUcxDR/djGDkBplp6idRzD8izDS11zI=' "
+                     "'sha256-Sly70kCUF5Zb9x/ubu+8ZXzL4/+R8n+8OvJqa0QKG7Y='")
 ORDER = "CRT_SYNTHETIC_ORDER"
 TOKEN = "synthetic_private_token_12345678"
 KEY = "CRTR-ABCDE-FGHJK-MNPQR-STUVW"
@@ -105,9 +108,24 @@ class ShopBrowser(unittest.TestCase):
         else:
             route.fulfill(content_type="text/javascript", body=STUB)
 
+    def wait_js(self, expression, timeout=10.0):
+        # wait_for_function polls with eval inside the page, which the site's CSP (no unsafe-eval) can block;
+        # page.evaluate runs through the DevTools protocol, which CSP does not apply to.
+        # A navigation in progress can destroy the context or leave the element missing; retry until the deadline.
+        deadline, last = time.monotonic() + timeout, None
+        while True:
+            try:
+                if self.page.evaluate(expression):
+                    return
+            except Exception as error:  # noqa: BLE001 - Playwright raises its own Error during navigation
+                last = error
+            if time.monotonic() > deadline:
+                raise AssertionError(f"timed out waiting for {expression}: {last}")
+            time.sleep(0.05)
+
     def buy(self):
         self.page.goto(SITE + "/buy/")
-        self.page.wait_for_function("document.querySelector('#shop-form').noValidate")
+        self.wait_js("document.querySelector('#shop-form').noValidate")
 
     def fill(self, international=False):
         if international:
@@ -122,13 +140,15 @@ class ShopBrowser(unittest.TestCase):
     def submit(self):
         self.page.locator("[data-pay]").click()
 
-    def done(self, state="pending", email="sent"):
+    def done(self, state="pending", email="sent", attempt=None):
         self.status_data = {"status": state, "school": "Synthetic School", "amount": "38000.00", "currency": "INR",
                             "email": email, "maskedEmail": "b••••@example.com", "paidAt": "2026-10-17T00:00:00Z"}
         if state == "paid":
             self.status_data["key"] = KEY
+        if state == "unpaid":
+            self.status_data.update({"attempt": attempt, "paidAt": None})
         response = self.page.goto(SITE + f"/buy/done/?order={ORDER}&t={TOKEN}")
-        self.page.wait_for_function("document.querySelector('[data-shop-result]').textContent.includes('Order reference:')")
+        self.wait_js("document.querySelector('[data-shop-result]').textContent.includes('Order reference:')")
         return response
 
     def screenshot(self, name):
@@ -154,7 +174,7 @@ class ShopBrowser(unittest.TestCase):
         self.page.get_by_label("Billing name", exact=True).fill("Example Institution")
         self.page.get_by_label("Billing address", exact=True).fill("Example Road\nExample City")
         self.submit()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         versions = {}
         for policy in ["terms", "privacy", "refund"]:
             source = (ROOT.parent / "legal" / f"{policy}.md").read_text(encoding="utf-8")
@@ -181,7 +201,7 @@ class ShopBrowser(unittest.TestCase):
         for country in ["IN", "AF", "BY", "CU", "IR", "SD", "SY", "RU", "IQ", "PK"]:
             self.assertEqual(self.page.locator(f'#shop-country option[value="{country}"]').count(), 0)
         self.submit()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         body = self.orders[0]
         self.assertEqual(body["country"], "US")
         self.assertEqual(body["phone"], "+15551234567")
@@ -248,7 +268,7 @@ class ShopBrowser(unittest.TestCase):
         self.fill()
         self.page.locator("[data-pay]").dblclick(force=True)
         self.page.locator("#shop-form").evaluate("form => form.requestSubmit()")
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.assertEqual(len(self.orders), 1)
         expect(self.page.locator("[data-pay]")).to_be_disabled()
 
@@ -281,7 +301,7 @@ class ShopBrowser(unittest.TestCase):
         self.screenshot("form-sdk-error")
         self.sdk_fails = False
         self.page.get_by_role("button", name="Try opening Cashfree again").click()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.assertEqual(len(self.orders), 1)
         self.assertEqual(len(self.sdk_requests), 2)
 
@@ -289,7 +309,7 @@ class ShopBrowser(unittest.TestCase):
         self.buy()
         self.fill()
         self.submit()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.done("failed")
         self.page.get_by_role("link", name="Try again", exact=True).click()
         expect(self.page.locator("#shop-school")).to_have_value("Synthetic School")
@@ -451,7 +471,7 @@ class ShopBrowser(unittest.TestCase):
         self.assertNotIn("cashfree", response.all_headers()["content-security-policy"])
         self.page.evaluate("""url => {window.cspBlocked=false; document.addEventListener('securitypolicyviolation',
           e=>{if(e.blockedURI===url)window.cspBlocked=true}); const s=document.createElement('script');s.src=url;document.head.append(s)}""", SDK)
-        self.page.wait_for_function("() => window.cspBlocked")
+        self.wait_js("() => window.cspBlocked")
         self.assertEqual(len(self.sdk_requests), 1)
         for uri in ["/", "/missing-path", "/robots.txt"]:
             self.assertEqual(self.page.request.get(SITE + uri).headers.get("x-robots-tag"),
@@ -525,7 +545,7 @@ class ShopBrowser(unittest.TestCase):
         self.buy()
         self.fill()
         self.submit()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.assertEqual(len(self.orders), 1)
 
     def test_26_order_mode_mismatch_never_loads_cashfree(self):
@@ -555,7 +575,7 @@ class ShopBrowser(unittest.TestCase):
             self.page.keyboard.press("Tab")
         self.assertTrue(self.page.locator("[data-pay]").evaluate("el=>el===document.activeElement"))
         self.page.keyboard.press("Enter")
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.assertEqual(len(self.orders), 1)
         self.buy()
         problems = self.page.locator("#shop-form").evaluate("""form => [...form.querySelectorAll('input,select,textarea')]
@@ -639,7 +659,7 @@ class ShopBrowser(unittest.TestCase):
                     self.page.locator("#shop-phone").fill(phone)
                     expect(self.page.locator("#phone-error")).to_be_hidden()
                     self.submit()
-                    self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+                    self.wait_js("() => window.checkoutCalls?.length === 1")
                     expected = "+15551234567" if international else (
                         "+919876543210" if phone.startswith("+91") else "9876543210")
                     self.assertEqual(self.orders[-1]["phone"], expected)
@@ -663,7 +683,7 @@ class ShopBrowser(unittest.TestCase):
                 self.page.locator(f"#shop-{field}").fill("x" * length)
                 expect(self.page.locator(f"#{field}-error")).to_be_hidden()
         self.submit()
-        self.page.wait_for_function("() => window.checkoutCalls?.length === 1")
+        self.wait_js("() => window.checkoutCalls?.length === 1")
         self.assertEqual(self.orders[0]["email"], email)
         self.assertEqual(self.orders[0]["name"], "xx")
         self.assertEqual(self.orders[0]["school"], "xx")
@@ -689,6 +709,130 @@ class ShopBrowser(unittest.TestCase):
         self.page.reload()
         expect(self.page.get_by_text("Paid $499.00", exact=True)).to_be_visible()
 
+    def check_unpaid_return(self, attempt, international=False):
+        host = "sandbox" if MODE == "sandbox" else "api"
+        target = f"https://{host}.cashfree.com/synthetic-bank"
+        self.page.route(target, lambda route: route.fulfill(content_type="text/html", body="<p>Synthetic bank</p>"))
+        self.page.unroute(SDK)
+        redirect_stub = STUB.replace("return {};", f"window.location.assign('{target}'); return {{}};")
+        self.page.route(SDK, lambda route: route.fulfill(content_type="text/javascript", body=redirect_stub))
+        self.buy()
+        self.fill(international=international)
+        if not international:
+            self.page.get_by_text("GST invoice details (optional)", exact=True).click()
+            self.page.locator("#shop-gstin").fill("07ABCDE1234F1Z5")
+            self.page.locator("#shop-billingName").fill("Example Institution")
+            self.page.locator("#shop-billingAddress").fill("Example Road\nExample City")
+        saved = self.storage()["session"]["crator-shop-details"]
+        self.submit()
+        self.page.wait_for_url(target)
+        clock_start = datetime(2026, 10, 17, tzinfo=timezone.utc)
+        self.page.clock.install(time=clock_start)
+        self.page.clock.pause_at(clock_start + timedelta(seconds=1))
+        self.done("unpaid", attempt=attempt)
+        result = self.page.locator(".shop-result")
+        expect(result.locator("h2")).to_have_text("Payment not completed")
+        message = ("The payment was cancelled before it finished, so no licence was issued." if attempt == "cancelled"
+                   else "The payment didn't go through, so no licence was issued.")
+        expect(result.get_by_text(message, exact=True)).to_be_visible()
+        expect(result.get_by_text("If money was deducted, it is normally returned to you automatically. "
+                                 "If you have any doubt, contact us with your order reference.", exact=True)).to_be_visible()
+        self.assertEqual(result.locator(".shop-state-icon").inner_html(),
+                         self.page.locator("#shop-icon-Info").inner_html())
+        expect(result.locator(".shop-state-icon")).to_have_attribute("aria-hidden", "true")
+        expect(result.locator(".shop-progress")).to_have_count(0)
+        expect(result.locator(".shop-key")).to_have_count(0)
+        reference = result.locator(".shop-reference")
+        expect(reference.locator("..")).to_have_text("Order reference: " + ORDER)
+        self.assertEqual(reference.evaluate("el => getComputedStyle(el).fontFamily"),
+                         '"Geist Mono", ui-monospace, monospace')
+        self.assertEqual(reference.locator("..").evaluate("el => getComputedStyle(el).fontFamily"),
+                         self.page.locator("body").evaluate("el => getComputedStyle(el).fontFamily"))
+        retry = result.get_by_role("link", name="Try again", exact=True)
+        expect(retry).to_have_attribute("href", "/buy/")
+        expect(retry).to_have_class("button")
+        contact = result.get_by_role("link", name="Contact us", exact=True)
+        expect(contact).to_have_attribute("href", "/contact/")
+        expect(contact).to_have_class("button secondary")
+        self.page.clock.run_for(360000)
+        self.page.evaluate("""window.testHidden = true;
+          Object.defineProperty(document, 'hidden', {configurable:true, get:()=>window.testHidden});
+          document.dispatchEvent(new Event('visibilitychange'));
+          window.testHidden = false; document.dispatchEvent(new Event('visibilitychange'));""")
+        self.page.clock.run_for(10000)
+        self.assertEqual(self.statuses, [{"order": ORDER, "token": TOKEN}])
+        expect(result.locator("h2")).to_have_text("Payment not completed")
+        self.assertEqual(self.storage()["session"]["crator-shop-details"], saved)
+        self.assert_private_storage()
+        retry.click()
+        self.assertEqual(self.page.url, SITE + "/buy/")
+        self.wait_js("document.querySelector('#shop-form').noValidate")
+        for field, value in json.loads(saved).items():
+            if field == "region":
+                expect(self.page.locator(f'input[name=region][value="{value}"]')).to_be_checked()
+            else:
+                expect(self.page.locator(f"#shop-{field}")).to_have_value(value)
+        expect(self.page.locator("#shop-accept")).not_to_be_checked()
+        expect(self.page.locator("[data-pay]")).to_be_enabled()
+        self.assertEqual(len(self.orders), 1)
+        self.done("unpaid", attempt=attempt)
+        expect(result.locator("h2")).to_have_text("Payment not completed")
+        self.assertEqual(len(self.statuses), 2)
+        if attempt == "unknown":
+            self.status_data["status"] = "pending"
+            self.page.reload()
+            expect(result.locator("h2")).to_have_text("Confirming your payment…")
+            self.assertEqual(len(self.statuses), 3)
+        count = len(self.statuses)
+        self.status_data.update({"status": "paid", "key": KEY, "paidAt": "2026-10-17T00:00:00Z"})
+        self.page.reload()
+        expect(result.locator("h2")).to_have_text("Payment confirmed")
+        expect(result.locator(".shop-key")).to_have_text(KEY)
+        self.assertEqual(len(self.statuses), count + 1)
+        self.assertEqual(reference.evaluate("el => getComputedStyle(el).fontFamily"),
+                         result.locator(".shop-key").evaluate("el => getComputedStyle(el).fontFamily"))
+        self.assert_private_storage()
+
+    def test_31_unpaid_cancelled_return_retry_and_reload_paid(self):
+        self.check_unpaid_return("cancelled")
+
+    def test_32_unpaid_failed_return_retry_and_reload_paid(self):
+        self.check_unpaid_return("failed", international=True)
+
+    def test_33_unpaid_unknown_attempt_and_reload_pending_or_paid(self):
+        self.check_unpaid_return("unknown")
+
+    def test_34_spinner_styles_are_allowed_only_on_buy(self):
+        for uri in ["/buy/", "/buy/index.html", "/buy/done/", "/pricing/"]:
+            with self.subTest(uri=uri):
+                self.page.goto(SITE + uri)
+                actual = self.page.evaluate("""values => {
+                  const probe = document.createElement('div');
+                  probe.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" style="' + values[0]
+                    + '"><g style="' + values[1] + '"></g></svg><div style="position:fixed"></div>';
+                  document.body.append(probe);
+                  const position = getComputedStyle(probe.querySelector('svg')).position;
+                  const margin = getComputedStyle(probe.querySelector('g')).marginLeft;
+                  const rejected = getComputedStyle(probe.querySelector('div')).position;
+                  probe.remove();
+                  return {position, margin, rejected};
+                }""", SPINNER_STYLES)
+                allowed = uri in ["/buy/", "/buy/index.html"]
+                self.assertEqual(actual, {"position": "absolute" if allowed else "static",
+                                          "margin": "auto" if allowed else "0px", "rejected": "static"})
+
+    def test_35_unpaid_screenshots_in_both_themes(self):
+        for attempt in ["cancelled", "failed"]:
+            for width in [1280, 390]:
+                self.page.set_viewport_size({"width": width, "height": 900})
+                for theme in ["light", "dark"]:
+                    with self.subTest(attempt=attempt, width=width, theme=theme):
+                        self.done("unpaid", attempt=attempt)
+                        expect(self.page.locator(".shop-result h2")).to_have_text("Payment not completed")
+                        self.page.evaluate("theme=>document.documentElement.dataset.theme=theme", theme)
+                        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), width)
+                        self.screenshot(f"done-unpaid-{attempt}-{theme}-{width}")
+
 
 class PreviewHeaders(unittest.TestCase):
     def test_merge_detach_query_and_precise_paths(self):
@@ -699,6 +843,10 @@ class PreviewHeaders(unittest.TestCase):
         general = preview.asset_headers(source, "/")
         checkout = preview.asset_headers(source, "/buy/")
         self.assertEqual(checkout, preview.asset_headers(source, "/buy/index.html"))
+        self.assertEqual(re.search(r"(?:^|; )style-src ([^;]+)", checkout["Content-Security-Policy"])[1],
+                         SPINNER_STYLE_SRC)
+        self.assertEqual(re.search(r"(?:^|; )style-src ([^;]+)", general["Content-Security-Policy"])[1], "'self'")
+        self.assertNotIn("unsafe-inline", checkout["Content-Security-Policy"])
         for uri in ["/buy/done/", "/buy/done/index.html", "/buy/anything", "/pricing/", "/buy"]:
             self.assertEqual(preview.asset_headers(source, uri), general)
         self.assertNotIn(",", checkout["Content-Security-Policy"])

@@ -20,12 +20,13 @@ export async function ordersPage() {
   const load = async offset => {
     const query = params(); query.set("offset", offset); query.set("limit", 50);
     const data = await api("orders?" + query);
-    page.querySelector("#results").innerHTML = table(["Order / school", "Buyer", "Amount", "Status", "E-mail", "Created"],
+    page.querySelector("#results").innerHTML = table(
+      ["Order / school", "Buyer", "Amount", "Status", "Last attempt", "E-mail", "Created"],
       data.orders.map(order => [
         `<a href="#order/${esc(order.id)}">${esc(order.id)}</a><br>${esc(order.customer_school)}`,
         `${esc(order.customer_name)}<br><small>${esc(order.customer_email)}</small>`,
         esc(`${order.currency} ${order.amount}`), esc(order.status) + (order.needs_review ? " · Needs review" : ""),
-        esc(order.email_status), date(order.created_at)
+        esc(order.last_attempt ?? "—"), esc(order.email_status), date(order.created_at)
       ]), "No orders match this search.");
     pager(offset, data.orders.length, load);
   };
@@ -50,7 +51,8 @@ export async function ordersPage() {
 export async function orderPage(id) {
   const render = async data => {
     const order = data.order;
-    const labels = { status: "Order status", amount: "Amount", currency: "Currency", mode: "Payment environment",
+    const labels = { status: "Order status", last_attempt: "Last attempt", amount: "Amount", currency: "Currency",
+      mode: "Payment environment",
       customer_school: "Licensed school", customer_name: "Buyer", customer_email: "E-mail", customer_phone: "Phone",
       region: "Region", state: "State / UT", country: "Country", customer_gstin: "GSTIN",
       customer_billing_name: "Billing name", customer_billing_address: "Billing address",

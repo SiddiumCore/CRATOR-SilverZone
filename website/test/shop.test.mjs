@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFile, writeFile, mkdir, readdir, access} from 'node:fs/promises';
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
@@ -36,7 +37,9 @@ const strictCsp = api => "default-src 'none'; script-src 'self' https://static.c
 const checkoutCsp = (api, mode) => {
   const cf = `https://${mode === 'sandbox' ? 'sandbox' : 'api'}.cashfree.com`;
   return "default-src 'none'; script-src 'self' https://sdk.cashfree.com https://static.cloudflareinsights.com; "
-    + "style-src 'self'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self' "
+    + "style-src 'self' 'unsafe-hashes' 'sha256-kI7jaRvy3kOvpUcxDR/djGDkBplp6idRzD8izDS11zI=' "
+    + "'sha256-Sly70kCUF5Zb9x/ubu+8ZXzL4/+R8n+8OvJqa0QKG7Y='; "
+    + "img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self' "
     + `${cf} https://cloudflareinsights.com ${api}; base-uri 'none'; form-action ${cf}; frame-ancestors 'none'; `
     + `object-src 'none'; worker-src 'none'; frame-src https://sdk.cashfree.com ${cf} `
     + `https://${mode === 'sandbox' ? 'payments-test' : 'payments'}.cashfree.com`;
@@ -56,6 +59,17 @@ ${['/buy/', '/buy/index.html'].map(route => `${route}
   ! Referrer-Policy
   Referrer-Policy: strict-origin-when-cross-origin
 `).join('')}`;
+
+test('Cashfree spinner hashes match the exact style attribute values', () => {
+  const styles = [
+    ['position: absolute;\ntop: 50%;\nleft: 50%;\ntransform: translate(-50%, -50%);',
+      'kI7jaRvy3kOvpUcxDR/djGDkBplp6idRzD8izDS11zI='],
+    ['margin:0 auto', 'Sly70kCUF5Zb9x/ubu+8ZXzL4/+R8n+8OvJqa0QKG7Y=']
+  ];
+  for (const [value, hash] of styles) {
+    assert.equal(createHash('sha256').update(value, 'utf8').digest('base64'), hash);
+  }
+});
 
 test('production displayed prices equal the licence server production charges', async t => {
   const worker = await readFile(new URL('../../licensing/worker/wrangler.toml', import.meta.url), 'utf8');

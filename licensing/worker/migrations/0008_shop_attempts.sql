@@ -1,0 +1,2 @@
+ALTER TABLE orders ADD COLUMN last_attempt TEXT CHECK (last_attempt IS NULL OR last_attempt IN
+  ('NOT_ATTEMPTED','PENDING','FAILED','USER_DROPPED','VOID','CANCELLED'));

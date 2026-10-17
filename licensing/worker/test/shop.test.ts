@@ -1,4 +1,4 @@
-import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { applyD1Migrations, env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../src/index";
 import { hmacHex } from "../src/crypto";
@@ -99,6 +99,9 @@ function barrier() {
   const ready = new Promise<void>(resolve => { release = resolve; });
   return async () => { if (++arrivals === 2) release(); await ready; };
 }
+
+const expectedStatus = (status = "pending", extra: Record<string, unknown> = {}) => ({ status, school: INPUT.school,
+  amount: "38000.00", currency: "INR", email: "pending", paidAt: null, maskedEmail: "b\u2022\u2022\u2022@school.test", ...extra });
 
 describe("shop validation", () => {
   it("defines 28 states, 8 UTs and GST Other Territory once", () => {
@@ -327,9 +330,9 @@ describe("shop rate limits and status", () => {
       paidAt: null, maskedEmail: "b•••@school.test" };
     expect(await (await call("/v1/shop/status", order)).json()).toEqual(expected);
     await call("/v1/shop/status", order, { now: NOW + 4 });
-    expect(calls.filter(call => call.method === "GET")).toHaveLength(1);
-    await call("/v1/shop/status", order, { now: NOW + 5 });
     expect(calls.filter(call => call.method === "GET")).toHaveLength(2);
+    await call("/v1/shop/status", order, { now: NOW + 5 });
+    expect(calls.filter(call => call.method === "GET")).toHaveLength(4);
   });
   it("returns the same recoverable key on every paid refresh and sends once", async () => {
     const order = await create(); state.status = "PAID";
@@ -379,6 +382,124 @@ describe("shop rate limits and status", () => {
   it("limits an IP to 120 status requests including unknown orders", async () => {
     for (let i = 0; i < 121; i++) expect((await call("/v1/shop/status", { order: "unknown", token: "bad" })).status)
       .toBe(i < 120 ? 404 : 429);
+  });
+});
+
+describe("shop payment attempts", () => {
+  it.each([["USER_DROPPED", "cancelled"], ["CANCELLED", "cancelled"], ["FAILED", "failed"], ["VOID", "failed"]])(
+    "maps %s to the exact unpaid/%s body while retaining a recoverable order", async (status, attempt) => {
+      const order = await create(); state.payments = [{ ...PAYMENT, payment_status: status }];
+      const response = await call("/v1/shop/status", order);
+      expect(response.status).toBe(200); expect(await response.json()).toEqual(expectedStatus("unpaid", { attempt }));
+      expect((await get(order.order))!).toMatchObject({ status: "created", last_attempt: status, updated_at: NOW });
+      expect(await count("keys")).toBe(0);
+    });
+  it.each(["later", "equal", "older"])("clears a failed attempt for a %s-time PENDING retry", async when => {
+    const order = await create(); const failed = { ...PAYMENT, payment_status: "FAILED", cf_payment_id: "99999999999999999999" };
+    state.payments = [failed];
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus("unpaid", { attempt: "failed" }));
+    const paymentTime = when === "later" ? "2027-01-15T08:00:01+05:30"
+      : when === "older" ? "2027-01-15T07:59:59+05:30" : PAYMENT.payment_time;
+    state.payments = [{ ...PAYMENT, payment_status: "PENDING", payment_time: paymentTime,
+      cf_payment_id: when === "equal" ? "100000000000000000000" : "1" }, failed];
+    expect(await (await call("/v1/shop/status", order, { now: NOW + 5 })).json()).toEqual(expectedStatus());
+    expect((await get(order.order))!).toMatchObject({ status: "created", last_attempt: "PENDING", updated_at: NOW + 5 });
+  });
+  it.each([false, true])("leaves last_attempt unchanged with SUCCESS before PAID (previous failure: %s)", async previous => {
+    const order = await create();
+    if (previous) await env.DB.prepare("UPDATE orders SET last_attempt='FAILED' WHERE id=?1").bind(order.order).run();
+    state.payments = [{ ...PAYMENT, payment_status: "FAILED" }, { ...PAYMENT, payment_status: "PENDING" }, PAYMENT];
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(previous
+      ? expectedStatus("unpaid", { attempt: "failed" }) : expectedStatus());
+    expect((await get(order.order))!.last_attempt).toBe(previous ? "FAILED" : null);
+    expect(await count("keys")).toBe(0);
+    state.status = "PAID";
+    const paidBody = await (await call("/v1/shop/status", order, { now: NOW + 5 })).json<any>();
+    expect(paidBody).toEqual(expectedStatus("paid", { paidAt: NOW + 5, key: expect.stringMatching(/^CRTR-/) }));
+    expect(await (await call("/v1/shop/status", order, { now: NOW + 10 })).json()).toEqual({ ...paidBody, email: "sent" });
+    expect(await count("keys")).toBe(1); expect(await count("order_events", "WHERE kind='fulfil'")).toBe(1);
+  });
+  it("fulfils an unpaid order after a later successful retry", async () => {
+    const order = await create(); state.payments = [{ ...PAYMENT, payment_status: "USER_DROPPED" }];
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus("unpaid", { attempt: "cancelled" }));
+    state.status = "PAID"; state.payments.push(PAYMENT);
+    const response = await call("/v1/shop/status", order, { now: NOW + 5 });
+    expect(await response.json()).toEqual(expectedStatus("paid", { paidAt: NOW + 5,
+      key: expect.stringMatching(/^CRTR-/) }));
+    await call("/v1/shop/status", order, { now: NOW + 10 }); expect(await count("keys")).toBe(1);
+  });
+  it.each([false, true])("ignores unknown statuses and non-object entries (only ignored entries: %s)", async onlyIgnored => {
+    const order = await create();
+    state.payments = [null, false, 17, "FAILED", [], { payment_status: "FUTURE_STATUS", payment_time: "2099-01-01" }];
+    if (!onlyIgnored) state.payments.unshift({ ...PAYMENT, payment_status: "VOID" });
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(onlyIgnored
+      ? expectedStatus() : expectedStatus("unpaid", { attempt: "failed" }));
+    expect((await get(order.order))!.last_attempt).toBe(onlyIgnored ? "NOT_ATTEMPTED" : "VOID");
+  });
+  it.each(["NOT_ATTEMPTED", "PENDING", "empty"])("returns exact pending with no attempt field for %s", async status => {
+    const order = await create(); state.payments = status === "empty" ? [] : [{ ...PAYMENT, payment_status: status }];
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus());
+    expect((await get(order.order))!.last_attempt).toBe(status === "empty" ? "NOT_ATTEMPTED" : status);
+  });
+  it.each([false, true])("uses initiation time including offsets, not array order (reversed: %s)", async reversed => {
+    const order = await create();
+    state.payments = [{ ...PAYMENT, payment_status: "FAILED", payment_time: "2027-01-15T08:00:00+05:30", cf_payment_id: "999" },
+      { ...PAYMENT, payment_status: "CANCELLED", payment_time: "2027-01-15T02:31:00Z", cf_payment_id: "1" },
+      { ...PAYMENT, payment_status: "VOID", payment_time: "bad", cf_payment_id: "999999999999999999999999" }];
+    if (reversed) state.payments.reverse();
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus("unpaid", { attempt: "cancelled" }));
+    expect((await get(order.order))!.last_attempt).toBe("CANCELLED");
+  });
+  it.each([
+    ["9", "10", PAYMENT.payment_time], ["9007199254740992", "9007199254740993", PAYMENT.payment_time],
+    ["99999999999999999999", "100000000000000000000", "invalid"], ["88", "89", "invalid"]
+  ])("breaks equal-time ties by unsigned decimal id %s < %s (%s)", async (smaller, larger, time) => {
+    const order = await create();
+    state.payments = [{ ...PAYMENT, payment_status: "CANCELLED", payment_time: time, cf_payment_id: larger },
+      { ...PAYMENT, payment_status: "FAILED", payment_time: time, cf_payment_id: smaller }];
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus("unpaid", { attempt: "cancelled" }));
+    expect((await get(order.order))!.last_attempt).toBe("CANCELLED");
+  });
+  it.each([{}, null, "not an array"])("treats non-array Get Payments %j as failure while polls remain 200 pending", async body => {
+    const order = await create(); const provider = fetcher.getMockImplementation()! as typeof fetch;
+    fetcher.mockImplementation(async (input, init) => {
+      const response = await provider(input, init);
+      if (!String(input).endsWith("/payments")) return response;
+      await response.body?.cancel(); return Response.json(body);
+    });
+    await expect(reconcileOrder(env, order.order, NOW, { attempts: true })).rejects.toThrow();
+    const response = await call("/v1/shop/status", order, { now: NOW + 5 });
+    expect(response.status).toBe(200); expect(await response.json()).toEqual(expectedStatus());
+    expect((await get(order.order))!.last_attempt).toBeNull();
+    expect(await count("keys")).toBe(0);
+  });
+  it("charges both Get Order and Get Payments against the call budget", async () => {
+    const order = await create(); state.payments = [{ ...PAYMENT, payment_status: "FAILED" }];
+    const budget = { remaining: 2 };
+    await reconcileOrder(env, order.order, NOW, { attempts: true, budget }); expect(budget.remaining).toBe(0);
+    expect((await get(order.order))!.last_attempt).toBe("FAILED");
+    state.payments = [{ ...PAYMENT, payment_status: "CANCELLED" }]; calls.length = 0;
+    await expect(reconcileOrder(env, order.order, NOW + 5, { attempts: true, budget: { remaining: 1 } })).rejects.toThrow();
+    expect(calls).toHaveLength(1); expect(calls[0]!.url.endsWith("/payments")).toBe(false);
+    expect((await get(order.order))!.last_attempt).toBe("FAILED");
+  });
+  it("shares Get Payments' D1 minute limit between owner Reconcile and customer polls", async () => {
+    const order = await create(); state.payments = [];
+    for (let i = 0; i < 30; i++) expect((await adminCall(`/${order.order}/reconcile`, {}, "POST")).status).toBe(200);
+    const response = await call("/v1/shop/status", order, { now: NOW + 5 });
+    expect(response.status).toBe(200); expect(await response.json()).toEqual(expectedStatus());
+    expect(calls.filter(call => call.url.endsWith("/payments"))).toHaveLength(30);
+    const counter = await env.DB.prepare("SELECT count FROM rate_limits WHERE route='cashfree-sandbox-payments'").first<any>();
+    expect(counter.count).toBe(31);
+    expect((await adminCall(`/${order.order}/reconcile`, {}, "POST")).status).toBe(502);
+    await call("/v1/shop/status", order, { now: NOW + 60 });
+    expect(calls.filter(call => call.url.endsWith("/payments"))).toHaveLength(31);
+  });
+  it.each(["failed", "expired", "refunded"])("preserves the exact %s body despite a stored failed attempt", async status => {
+    const order = await create();
+    await env.DB.prepare("UPDATE orders SET status=?2,last_attempt='FAILED' WHERE id=?1").bind(order.order, status).run();
+    expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus(status));
+    expect(calls).toHaveLength(1);
   });
 });
 
@@ -433,9 +554,15 @@ describe("signed webhook and reconciliation", () => {
     expect((await webhook(payload(order.order, "PAYMENT_CHARGES_WEBHOOK"))).status).toBe(200);
     expect(await count("keys")).toBe(0); expect(calls).toHaveLength(1);
   });
-  it.each(["PAYMENT_FAILED_WEBHOOK", "PAYMENT_USER_DROPPED_WEBHOOK"])("keeps an ACTIVE order pending after %s", async type => {
-    const order = await create(); expect((await webhook(payload(order.order, type))).status).toBe(200);
-    expect((await get(order.order))!.status).toBe("created"); expect(await count("keys")).toBe(0);
+  it.each([["PAYMENT_FAILED_WEBHOOK", "FAILED", "failed"], ["PAYMENT_USER_DROPPED_WEBHOOK", "USER_DROPPED", "cancelled"]])(
+    "stores the verified attempt after signed %s and returns unpaid", async (type, status, attempt) => {
+      const order = await create(); state.payments = [{ ...PAYMENT, payment_status: status }];
+      expect((await webhook(payload(order.order, type))).status).toBe(200);
+      expect((await get(order.order))!).toMatchObject({ status: "created", last_attempt: status });
+      expect(calls.filter(call => call.url.endsWith("/payments"))).toHaveLength(1);
+      expect(await (await call("/v1/shop/status", order)).json()).toEqual(expectedStatus("unpaid", { attempt }));
+      expect(calls.filter(call => call.url.endsWith("/payments"))).toHaveLength(1);
+      expect(await count("keys")).toBe(0);
   });
   it.each(["order-amount", "order-currency", "payment-amount", "payment-currency", "no-success", "extra-precision"])(
     "records %s mismatch without issuing a key", async kind => {
@@ -643,6 +770,14 @@ async function cloneCreated(source: string, number: number, createdAt = NOW) {
 }
 
 describe("shop safety net", () => {
+  it("never asks Get Payments for ACTIVE orders, retaining attempt state and the cron budget", async () => {
+    const order = await create(); state.payments = [{ ...PAYMENT, payment_status: "USER_DROPPED" }];
+    await env.DB.prepare("UPDATE orders SET last_attempt='FAILED' WHERE id=?1").bind(order.order).run();
+    for (let i = 0; i < 25; i++) await cloneCreated(order.order, i);
+    calls.length = 0; await shopCron(env, NOW);
+    expect(calls).toHaveLength(25); expect(calls.every(call => call.method === "GET" && !call.url.endsWith("/payments"))).toBe(true);
+    expect((await get(order.order))!.last_attempt).toBe("FAILED");
+  });
   it("skips recorded mismatches on repeated cron runs while owner reconcile can resolve them", async () => {
     const order = await create(); state.status = "PAID"; state.amount = 1;
     await shopCron(env, NOW);
@@ -686,13 +821,60 @@ describe("shop safety net", () => {
     state.failPath = ""; state.status = "PAID"; state.amount = 1;
     await shopCron(env, NOW + 60); expect((await get(order.order))!.status).toBe("created");
   });
-  it("expires an old failed-create orphan only when Get Order authoritatively says 404", async () => {
+  it("fails an ambiguous Create Order orphan after 30 minutes when Get Order says 404", async () => {
     state.createStatus = 500; expect((await call("/v1/shop/orders", INPUT)).status).toBe(502);
     const order = await env.DB.prepare("SELECT * FROM orders").first<any>();
+    expect(order.cf_order_id).toBeNull();
     state.failPath = order.id; state.failStatus = 404;
     await shopCron(env, NOW); expect((await get(order.id))!.status).toBe("created");
-    await shopCron(env, NOW + 4 * 86400); expect((await get(order.id))!.status).toBe("expired");
+    await shopCron(env, NOW + 31 * 60); expect((await get(order.id))!.status).toBe("failed");
+    const events = await count("order_events");
+    await shopCron(env, NOW + 4 * 86400); expect(await count("order_events")).toBe(events);
+    expect(await count("order_events", "WHERE kind='create_failed'")).toBe(1);
     expect(await count("keys")).toBe(0);
+  });
+  it.each(["cron", "status", "owner"])("retires Get Order 404 after 30 minutes in %s with one create_failed event", async path => {
+    const order = await create(); state.failPath = order.order; state.failStatus = 404;
+    const reconcile = async (now: number) => {
+      if (path === "cron") { await shopCron(env, now); return; }
+      const response = path === "status" ? await call("/v1/shop/status", order, { now })
+        : await call(`/admin/api/orders/${order.order}/reconcile`, {}, { now, host: "admin.test",
+          headers: { "X-Dev-Admin": "owner@test.invalid" } });
+      expect(response.status).toBe(path === "owner" && now <= NOW + 30 * 60 ? 502 : 200);
+      if (path === "status") expect(await response.json()).toEqual(expectedStatus(now > NOW + 30 * 60 ? "failed" : "pending"));
+    };
+    for (const age of [29, 30]) {
+      await reconcile(NOW + age * 60); expect((await get(order.order))!.status).toBe("created");
+      expect(await count("order_events", "WHERE kind='create_failed'")).toBe(0);
+    }
+    await reconcile(NOW + 31 * 60);
+    expect((await get(order.order))!).toMatchObject({ status: "failed", key_id: null, last_checked_at: NOW + 31 * 60,
+      updated_at: NOW + 31 * 60 });
+    const events = await env.DB.prepare("SELECT kind,detail FROM order_events WHERE kind='create_failed'").all<any>();
+    expect(events.results).toEqual([{ kind: "create_failed", detail: '{"status":404}' }]);
+    const total = await count("order_events"); calls.length = 0;
+    await shopCron(env, NOW + 46 * 60); await shopCron(env, NOW + 4 * 86400);
+    expect(await count("order_events")).toBe(total); expect(calls).toHaveLength(0); expect(await count("keys")).toBe(0);
+  });
+  it.each(["key", "refund"])("never fails or expires a 404 order protected by a %s", async protection => {
+    const order = protection === "key" ? await paid() : await create();
+    await env.DB.prepare("UPDATE orders SET status='created',refunded_at=?2 WHERE id=?1")
+      .bind(order.order, protection === "refund" ? NOW : null).run();
+    const before = (await get(order.order))!; state.failPath = order.order; state.failStatus = 404;
+    await expect(reconcileOrder(env, order.order, NOW + 31 * 60)).rejects.toThrow();
+    await shopCron(env, NOW + 4 * 86400);
+    expect(await get(order.order)).toEqual(before);
+    expect(await count("order_events", "WHERE kind='create_failed'")).toBe(0);
+  });
+  it("rolls back the 404 failed state if the create_failed event cannot be recorded", async () => {
+    const order = await create(); state.failPath = order.order; state.failStatus = 404;
+    await env.DB.prepare(`CREATE TRIGGER fail_create_event BEFORE INSERT ON order_events
+      WHEN NEW.kind='create_failed' BEGIN SELECT RAISE(ABORT,'test failure'); END`).run();
+    try {
+      await expect(reconcileOrder(env, order.order, NOW + 31 * 60)).rejects.toThrow();
+      expect((await get(order.order))!.status).toBe("created");
+      expect(await count("order_events", "WHERE kind='create_failed'")).toBe(0);
+    } finally { await env.DB.prepare("DROP TRIGGER fail_create_event").run(); }
   });
   it("recovers the Cashfree order reference after an ambiguous Create Order failure", async () => {
     state.createStatus = 500; await call("/v1/shop/orders", INPUT);
@@ -756,6 +938,14 @@ describe("shop safety net", () => {
 });
 
 describe("shop administration", () => {
+  it("owner Reconcile stores attempts exposed in the Orders list and detail", async () => {
+    const order = await create(); state.payments = [{ ...PAYMENT, payment_status: "CANCELLED" }];
+    const reconciled = await (await adminCall(`/${order.order}/reconcile`, {}, "POST")).json<any>();
+    expect(reconciled.order).toMatchObject({ status: "created", last_attempt: "CANCELLED" });
+    expect((await (await adminCall("")).json<any>()).orders[0].last_attempt).toBe("CANCELLED");
+    expect((await (await adminCall(`/${order.order}`)).json<any>()).order.last_attempt).toBe("CANCELLED");
+    expect(await count("keys")).toBe(0);
+  });
   it.each([["GET", ""], ["GET", "/export.csv"], ["GET", "/CRT00000000000000000000"],
     ["POST", "/CRT00000000000000000000/reconcile"], ["POST", "/CRT00000000000000000000/email"]])(
     "requires owner authentication for %s %s", async (method, suffix) => {
@@ -785,12 +975,15 @@ describe("shop administration", () => {
   it("exports BOM, invoice fields, ISO dates, safe formula cells and pagination", async () => {
     const order = await create({ ...INPUT, school: '=HYPERLINK("bad")', billingName: "+Formula", billingAddress: "line1\nline2" });
     await cloneCreated(order.order, 1, NOW + 1);
+    await env.DB.prepare("UPDATE orders SET last_attempt='USER_DROPPED'").run();
     const response = await adminCall("/export.csv?limit=1");
     const raw = new Uint8Array(await response.arrayBuffer()); expect([...raw.slice(0, 3)]).toEqual([239, 187, 191]);
     const csv = new TextDecoder().decode(raw);
     expect(response.headers.get("X-Next-Offset")).toBe("1");
     for (const column of ["id", "paid_at", "customer_gstin", "customer_billing_name", "customer_billing_address", "state",
-      "country", "amount", "cf_payment_id", "payment_method", "international_payment", "key_id", "refunded_at"]) expect(csv).toContain('"' + column + '"');
+      "country", "amount", "cf_payment_id", "payment_method", "international_payment", "last_attempt", "key_id", "refunded_at"]) expect(csv).toContain('"' + column + '"');
+    const [header, row] = csv.split("\r\n").map(line => line.split(","));
+    expect(row![header!.indexOf('"last_attempt"')]).toBe('"USER_DROPPED"');
     expect(csv).toContain("'=HYPERLINK"); expect(csv).toContain("'+Formula"); expect(csv).toContain("'+919876543210");
     expect(csv).toContain('"line1\nline2"'); expect(csv).toContain(new Date((NOW + 1) * 1000).toISOString());
     expect(csv).not.toContain(order.token); expect(csv).not.toContain("token_hash");
@@ -824,5 +1017,26 @@ describe("shop administration", () => {
     expect((await adminCall(`/${order.order}/email`, { extra: "a".repeat(17000) }, "POST")).status).toBe(413);
     expect((await call("/admin/api/orders", {}, { host: "admin.test", method: "GET", env: { ...env, SHOP_OPEN: "false" },
       headers: { "X-Dev-Admin": "owner@test.invalid" } })).status).toBe(200);
+  });
+});
+
+describe("shop attempt migration", () => {
+  it("applies 0008 after 0001–0007, preserves a populated 0007 order and checks attempt values", async () => {
+    expect(env.TEST_MIGRATIONS.map(migration => migration.name)).toEqual([
+      "0001_init.sql", "0002_seat_installs.sql", "0003_moves_reset.sql", "0004_acceptances.sql",
+      "0005_self_serve_demo.sql", "0006_demo_contact.sql", "0007_shop_orders.sql", "0008_shop_attempts.sql"
+    ]);
+    await env.DB.prepare("ALTER TABLE orders DROP COLUMN last_attempt").run();
+    const order = await create(); const before = await get(order.order);
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(7), "shop_attempts_upgrade_test");
+    expect(await get(order.order)).toEqual({ ...before, last_attempt: null });
+    for (const attempt of ["NOT_ATTEMPTED", "PENDING", "FAILED", "USER_DROPPED", "VOID", "CANCELLED", null]) {
+      await env.DB.prepare("UPDATE orders SET last_attempt=?2 WHERE id=?1").bind(order.order, attempt).run();
+      expect((await get(order.order))!.last_attempt).toBe(attempt);
+    }
+    await expect(env.DB.prepare("UPDATE orders SET last_attempt='SUCCESS' WHERE id=?1").bind(order.order).run())
+      .rejects.toThrow(/CHECK/);
+    await expect(env.DB.prepare("UPDATE orders SET last_attempt='UNKNOWN' WHERE id=?1").bind(order.order).run())
+      .rejects.toThrow(/CHECK/);
   });
 });

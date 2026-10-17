@@ -11,6 +11,7 @@ export interface OrderRow {
   token_hash: string;
   mode: "sandbox" | "production";
   status: "created" | "paid" | "failed" | "expired" | "refunded";
+  last_attempt: "NOT_ATTEMPTED" | "PENDING" | "FAILED" | "USER_DROPPED" | "VOID" | "CANCELLED" | null;
   currency: "INR" | "USD";
   amount_minor: number;
   cf_order_id: string | null;
@@ -252,7 +253,8 @@ export async function orderStatus(request: Request, env: Env, now: number, ctx?:
     AND (last_checked_at IS NULL OR last_checked_at<=?2-5) RETURNING id`).bind(id, now).first();
   if (claimed) {
     // The next poll and the safety net retry; log only the fact, never provider details.
-    try { await reconcileOrder(env, id, now); } catch { console.error("Shop status reconcile failed"); }
+    try { await reconcileOrder(env, id, now, { attempts: true }); }
+    catch { console.error("Shop status reconcile failed"); }
   }
   queueEmail(env, id, now, ctx);
   return json(await statusBody(env, (await findOrder(env, id))!));
@@ -264,6 +266,11 @@ async function statusBody(env: Env, order: OrderRow): Promise<Record<string, unk
     school: order.customer_school, amount: amountText(order.amount_minor), currency: order.currency,
     email: order.email_status, paidAt: order.paid_at,
     maskedEmail: order.customer_email.slice(0, 1) + "\u2022\u2022\u2022" + order.customer_email.slice(at) };
+  if (order.status === "created") {
+    if (["FAILED", "VOID"].includes(order.last_attempt ?? "")) body.attempt = "failed";
+    if (["USER_DROPPED", "CANCELLED"].includes(order.last_attempt ?? "")) body.attempt = "cancelled";
+    if (body.attempt) body.status = "unpaid";
+  }
   if (order.status === "paid" && order.key_id) {
     const key = await findKeyById(env, order.key_id);
     if (key) body.key = displayKey(await decryptKey(key.key_enc, env));
@@ -299,12 +306,50 @@ async function fulfil(env: Env, order: OrderRow, payment: any, now: number): Pro
   ]);
 }
 
-export async function reconcileOrder(env: Env, id: string, now: number, budget?: CallBudget): Promise<void> {
+function lastAttempt(payments: any[]): OrderRow["last_attempt"] {
+  const known = payments.filter(value => value && typeof value === "object" && !Array.isArray(value)
+    && ["SUCCESS", "NOT_ATTEMPTED", "PENDING", "FAILED", "USER_DROPPED", "VOID", "CANCELLED"]
+      .includes(value.payment_status));
+  if (known.some(value => value.payment_status === "SUCCESS")) return null;
+  if (known.some(value => value.payment_status === "PENDING")) return "PENDING";
+  let latest: { status: OrderRow["last_attempt"]; time: number; id: string } | undefined;
+  for (const payment of known) {
+    const parsed = Date.parse(typeof payment.payment_time === "string" ? payment.payment_time : "");
+    const time = Number.isNaN(parsed) ? -Infinity : parsed;
+    const rawId = ["string", "number"].includes(typeof payment.cf_payment_id) ? String(payment.cf_payment_id) : "";
+    const id = /^\d+$/.test(rawId) ? rawId : "";
+    if (!latest || time > latest.time || (time === latest.time
+      && (id.length > latest.id.length || (id.length === latest.id.length && id > latest.id)))) {
+      latest = { status: payment.payment_status, time, id };
+    }
+  }
+  return latest?.status ?? "NOT_ATTEMPTED";
+}
+
+export async function reconcileOrder(env: Env, id: string, now: number,
+  options: { attempts?: boolean; budget?: CallBudget } = {}): Promise<void> {
   requireShop(env);
+  const { budget } = options;
   const order = await findOrder(env, id);
   if (!order || order.mode !== env.CASHFREE_MODE || order.status === "refunded") return;
   if (order.status === "paid") { await checkRefunds(env, order, now, budget); return; }
-  const result = await cashfree(env, `/orders/${id}`, now, undefined, undefined, budget);
+  let result;
+  try { result = await cashfree(env, `/orders/${id}`, now, undefined, undefined, budget); }
+  catch (error) {
+    // An ambiguous Create Order failure may leave a local order that Cashfree never received.
+    if (order.status === "created" && order.created_at < now - 30 * 60
+      && error instanceof CashfreeFailure && error.operation === "get" && error.upstreamStatus === 404) {
+      const [updated] = await env.DB.batch([
+        env.DB.prepare(`UPDATE orders SET status='failed',last_checked_at=?2,updated_at=?2
+          WHERE id=?1 AND status='created' AND key_id IS NULL AND refunded_at IS NULL`)
+          .bind(id, now),
+        env.DB.prepare(`INSERT OR IGNORE INTO order_events(order_id,kind,cf_payment_id,detail,created_at)
+          SELECT ?1,'create_failed','','{"status":404}',?2 WHERE changes()=1`).bind(id, now)
+      ]);
+      if (updated!.meta.changes === 1) return;
+    }
+    throw error;
+  }
   if (!result || result.order_id !== id || typeof result.order_status !== "string") {
     throw new ApiError("payment_unavailable", 502);
   }
@@ -323,6 +368,14 @@ export async function reconcileOrder(env: Env, id: string, now: number, budget?:
       && ["string", "number"].includes(typeof value.cf_payment_id));
     if (!payment) { await eventStatement(env, id, "mismatch", { reason: "amount_currency_or_payment" }, now).run(); return; }
     await fulfil(env, order, payment, now);
+  } else if (result.order_status === "ACTIVE" && options.attempts) {
+    const payments = await cashfree(env, `/orders/${id}/payments`, now, undefined, undefined, budget);
+    if (!Array.isArray(payments)) throw new ApiError("payment_unavailable", 502);
+    const attempt = lastAttempt(payments);
+    if (attempt !== null) {
+      await env.DB.prepare("UPDATE orders SET last_attempt=?1,updated_at=?2 WHERE id=?3 AND status='created'")
+        .bind(attempt, now, id).run();
+    }
   } else if (["EXPIRED", "TERMINATED"].includes(result.order_status)) {
     await env.DB.prepare(`UPDATE orders SET status=?2,updated_at=?3 WHERE id=?1 AND key_id IS NULL AND status<>'refunded'`)
       .bind(id, result.order_status === "EXPIRED" ? "expired" : "failed", now).run();
@@ -399,7 +452,9 @@ export async function cashfreeWebhook(request: Request, env: Env, now: number, c
   const refundId = data?.refund?.cf_refund_id ?? data?.auto_refund?.cf_refund_id;
   const delivery = refundEvent ? `${paymentId}:${String(refundId ?? "").slice(0, 80)}` : paymentId;
   await eventStatement(env, id, type, {}, now, delivery).run();
-  if (paymentEvent) await reconcileOrder(env, id, now);
+  if (paymentEvent) await reconcileOrder(env, id, now, {
+    attempts: ["PAYMENT_FAILED_WEBHOOK", "PAYMENT_USER_DROPPED_WEBHOOK"].includes(type)
+  });
   if (refundEvent) await checkRefunds(env, order, now);
   if (type !== "PAYMENT_CHARGES_WEBHOOK") queueEmail(env, id, now, ctx);
   return json({ ok: true });
@@ -479,22 +534,14 @@ export async function shopCron(env: Env, now: number): Promise<void> {
   for (const order of pending.results) {
     if (budget.remaining < 2) break;
     try {
-      await reconcileOrder(env, order.id, now, budget);
+      await reconcileOrder(env, order.id, now, { budget });
       // An upstream failure or a PAID mismatch never silently expires an order.
       if (order.created_at < now - 3 * 86400) {
         await env.DB.prepare(`UPDATE orders SET status='expired',updated_at=?2 WHERE id=?1 AND status='created'
           AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=?1 AND kind='mismatch')`)
           .bind(order.id, now).run();
       }
-    } catch (error) {
-      // A failed Create Order may never have reached Cashfree. Its authoritative 404 can retire the orphan.
-      if (order.created_at < now - 3 * 86400 && error instanceof CashfreeFailure
-        && error.operation === "get" && error.upstreamStatus === 404) {
-        await env.DB.prepare(`UPDATE orders SET status='expired',last_checked_at=?2,updated_at=?2
-          WHERE id=?1 AND status='created'
-          AND NOT EXISTS(SELECT 1 FROM order_events WHERE order_id=?1 AND kind='mismatch')`).bind(order.id, now).run();
-      }
-    }
+    } catch { /* Retry next run. */ }
   }
   const paid = await env.DB.prepare(`SELECT * FROM orders WHERE status='paid' AND mode=?1 AND paid_at>=?2
     ORDER BY COALESCE(last_checked_at,0),id LIMIT 25`).bind(env.CASHFREE_MODE!, now - 10 * 86400).all<OrderRow>();

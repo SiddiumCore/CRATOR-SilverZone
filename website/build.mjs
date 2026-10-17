@@ -373,7 +373,11 @@ const csp = [
   "frame-ancestors 'none'", "object-src 'none'", "worker-src 'none'"
 ].join('; ');
 const cashfreeApi = config.CASHFREE_MODE === 'sandbox' ? 'https://sandbox.cashfree.com' : 'https://api.cashfree.com';
+// Cashfree's spinner needs two hashed style attributes; this policy is scoped to Buy below.
 const buyCsp = csp.replace("script-src 'self'", "script-src 'self' https://sdk.cashfree.com")
+  .replace("style-src 'self'", "style-src 'self' 'unsafe-hashes' "
+    + "'sha256-kI7jaRvy3kOvpUcxDR/djGDkBplp6idRzD8izDS11zI=' "
+    + "'sha256-Sly70kCUF5Zb9x/ubu+8ZXzL4/+R8n+8OvJqa0QKG7Y='")
   .replace("connect-src 'self'", `connect-src 'self' ${cashfreeApi}`)
   .replace("form-action 'none'", `form-action ${cashfreeApi}`)
   + `; frame-src https://sdk.cashfree.com ${cashfreeApi} https://${config.CASHFREE_MODE === 'sandbox' ? 'payments-test' : 'payments'}.cashfree.com`;
