@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-09
+last_verified: 2026-10-23
 tags: [crator, map/decisions]
 ---
 
@@ -43,5 +43,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-033 - OpenCV Without FFmpeg on macOS|ADR-033 — The Mac app uses OpenCV built without FFmpeg]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-034 - Centre Look for One- and Two-bubble Questions|ADR-034 — A filled one- or two-bubble question is read from its centre, and flagged]] (builds on ADR-027)
 - [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035 — A sheet lined up by wrong corner marks is refused, or flagged when unsure]]
+- [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036: Cashfree checkout and automatic GST invoices, built and closed until the owner opens them]] (amends the Launch Plan's Razorpay phase 9)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

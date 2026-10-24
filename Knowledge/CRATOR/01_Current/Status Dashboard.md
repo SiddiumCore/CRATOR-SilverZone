@@ -2,13 +2,13 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-17
+last_verified: 2026-10-23
 tags: [crator, status/current]
 ---
 
 # Status dashboard
 
-For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released.
+For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released. Unverified facts and decisions waiting on the owner: [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
 
 ## Windows 2.0.0 (13 October 2026)
 
@@ -48,6 +48,20 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   F33, F36 and F2–F6, F8, F10–F12, F14, F16, F17, F25, F26, F28–F32, F34, F35 (UI build `f4e8c82`; Mac checks in
   [[mac_updates]] CHG-20261017-01 to -06). Reading speed old against new within ±1.4% at 18 workers on the owner's
   batches and 0.0% on 5,000 sheets ([[Current_Progress]]). Full suite 11,290 tests, 0 failures.
+
+## Shop: Cashfree checkout and GST invoices (17 October 2026, closed)
+
+- Built and pushed (`d093b81` to `68e597f`), **closed in production**: `SHOP_OPEN`, `CHECKOUT_OPEN` and
+  `INVOICES_ON` are false; migration `0007_shop_orders.sql` is not applied to the production D1
+  ([[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]]). It replaces the Launch
+  Plan's Razorpay phase.
+- Price set by the server: ₹38,000 including GST in India, US$499 outside India; the key is shown on screen and
+  e-mailed through Resend; automatic GST invoices stay off until the CA confirms.
+- Sandbox test copy live on `siddharthkandwal-work.workers.dev` (`crator-licence-staging`, `crator-site-staging`, own
+  D1 and signing key).
+- Waiting on the owner: Cashfree USD enablement, Resend account and `eleway.in` DNS, the CA's answers, the lawyer's
+  review, then the owner's go for each production switch
+  ([[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]). Marketing starts after the checkout works.
 
 ## Generic platform (source: 3 October 2026, owner review rounds 2 and 3 on 4 October 2026)
 

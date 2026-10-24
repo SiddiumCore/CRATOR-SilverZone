@@ -2,11 +2,17 @@
 type: plan
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-09
+last_verified: 2026-10-23
 tags: [crator, product/launch, licensing, demo]
 ---
 
 # Launch plan: licences, the demo, updates, privacy, the website and the release build
+
+> **Payments changed on 17 October 2026:** the gateway is **Cashfree**, not Razorpay. Checkout and automatic GST
+> invoices are built and closed until the owner opens them
+> ([[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]],
+> [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]). The Razorpay text below is the 8 to 9 October plan,
+> kept as history.
 
 This is the working plan for turning CRATOR into a product that can be sold. It answers the owner's
 19 points (8 October 2026) and builds on the research in `future.md` (untracked, repository root).
@@ -49,7 +55,7 @@ Plain words used here:
 | 15 | Unlimited licence key generator, admin only | Keys are random (100 bits) and valid **only if they exist in the server's database**. There is no algorithm a cracker could copy. The admin panel creates any number, one by one or in bulk, with a CSV download. | The power stays with the admin. |
 | 16 | Shopify login? | **Not needed.** | Cloudflare Pages plus the licence server cover everything; Shopify can link to the download page later if you like. |
 | 17 | Offline PCs: hotspot only, or also QR + licence file? | **Both, for paid keys.** First choice: a phone hotspot for 2 minutes. If impossible: CRATOR shows a **QR code**, the phone opens the activation page, and it downloads a **signed licence file** valid for **1 year**, copied with a pen drive. Demos always need internet. **Changed 13 Oct 2026 ([[Knowledge/CRATOR/05_Decisions/ADR-029 - Lifetime Licence Works Offline\|ADR-029]]):** offline licence files are lifetime too (never beyond the key's end date). | Exam centres are paying customers, not demo users. |
-| 18 | Razorpay business account in 2–3 days, together | Phase 9. The licence server already has the hooks (key types, scan packs reserved in the design). | — |
+| 18 | Razorpay business account in 2–3 days, together | Phase 9. The licence server already has the hooks (key types, scan packs reserved in the design). **Changed 17 Oct 2026:** the owner chose Cashfree; checkout built and closed ([[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices\|ADR-036]]). | — |
 | 19 | Build here, document for Mac | Windows first. The Mac fingerprint code is written and unit-tested here; building, signing and testing on a real Mac are documented in `mac_updates` for the owner. | The owner has the Mac. |
 
 **Defaults the owner can change later** (from the admin panel or one constant): paid key = **1 PC**,
@@ -398,7 +404,10 @@ English first. Pages:
   privacy policy says so.
 - **Activate offline:** the page the QR code opens.
 - **Privacy policy, Terms (EULA), Refund policy, Contact (with the grievance officer), About.**
-- **Pricing:** "Contact us" until the owner sets prices (phase 9 adds checkout).
+- **Pricing:** "Contact us" until the owner sets prices (phase 9 adds checkout). **Changed:** prices set on 13 Oct 2026
+  (₹38,000 including GST, US$499 outside India: [[Knowledge/CRATOR/05_Decisions/ADR-029 - Lifetime Licence Works Offline|ADR-029]]);
+  the Buy page is built in the source but stays off the live site until the checkout opens
+  ([[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]]).
 
 ---
 
@@ -420,7 +429,7 @@ into master only when every gate passes. Nothing is deployed or published withou
 | **6. Tamper check and Nuitka** | Integrity list + check; Nuitka build; encrypted library templates; installer; release checks | The release gates in section 6 |
 | **7. Admin panel, Sheet, website** | Admin UI; Apps Script mirror; Cloudflare Pages site with all pages; server follow-ups from the security review: editing customer details changes only the fields given, and "reset moves" keeps the history (a cut-off date instead of deleting events) | Browser tests on phone and desktop sizes; Lighthouse; no real data anywhere |
 | **8. Go live (with the owner)** | Domain, Cloudflare account, keys generated offline, a pre-deploy check (real public keys and settings, D1 id, no `test-` key ids, numeric settings in range), deploy Worker/D1/Pages, Access, releases repo, first signed release, demo keys for the handpicked schools | A real activation, demo batch, seal and update on a clean Windows PC |
-| **9. Later** | Razorpay hosted checkout and key e-mails (together); code signing; Mac build per `mac_updates`; retrained models shipped as a signed update | — |
+| **9. Later** | Razorpay hosted checkout and key e-mails (together); code signing; Mac build per `mac_updates`; retrained models shipped as a signed update. **Changed 17 Oct 2026:** Cashfree checkout, Resend key e-mails and GST invoices built, closed until the owner opens them ([[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices\|ADR-036]]) | Owner's go per switch ([[Knowledge/CRATOR/04_Runbooks/Shop Go-live\|Shop Go-live]]) |
 
 Phase 8 also requires these checks before issuing real keys:
 
@@ -441,6 +450,9 @@ Phase 8 also requires these checks before issuing real keys:
 
 Phase 9 card entry must stay on **Razorpay's hosted checkout**. Cloudflare's terms forbid collecting
 or processing card data on properties using free services. [Cloudflare terms](https://www.cloudflare.com/terms/).
+(**Changed 17 Oct 2026:** the gateway is Cashfree, and card, UPI and bank details are entered only on Cashfree's
+hosted page, so the Cloudflare point still holds; the Razorpay fees and checklist below are history, not checked
+for Cashfree: [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]].)
 Budget Razorpay's standard domestic **2% + GST**, with method-specific fees, offers and agreed terms
 checked for the enabled methods; this is not a universal rate. Default domestic settlement is
 **T+2 working days**, subject to the approved account's actual cycle.
@@ -487,7 +499,9 @@ screen), per sheet one SHA-256 of bytes already in memory.
    Not needed since 13 Oct 2026: schools start the free demo themselves (ADR-028). Demo keys from the
    admin panel remain available for special cases.
 8. **Later:** Razorpay account (together), Certum certificate, Udyam registration, a CA call about GST
-   (future.md section 3), a lawyer's look at the Terms and Privacy policy.
+   (future.md section 3), a lawyer's look at the Terms and Privacy policy. **Changed 17 Oct 2026:** Cashfree instead
+   of Razorpay (account ready); the owner's open go-live items are in
+   [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]].
 9. **Mac:** build and test from `mac_updates` when the Windows release is ready.
 10. **Models:** the full-resolution scans for retraining, if you have them (the training results showed
     the thumbnails are the limit).

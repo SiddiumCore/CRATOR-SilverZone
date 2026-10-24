@@ -8,9 +8,10 @@ and a macOS app built from `macos/`).
 
 - **Templates:** draw on a scan of an existing sheet (auto-detects bubble grids, roll numbers, barcodes/QR,
   boxed characters) or design a new printable sheet and print it with serial numbers and per-student barcodes.
-- **Processing:** thousands of sheets a minute (about 5,300/min on a 20-core desktop), roll numbers, answers,
-  barcodes/QR, boxed characters (ICR) and handwriting (Gemini or an offline reader), with every uncertain value
-  flagged and explained.
+- **Processing:** thousands of sheets a minute (about 7,000 to 12,000/min on the owner's 20-core i7-14700K,
+  measured 17 October 2026, `Current_Progress.md`), roll numbers, answers, barcodes/QR, boxed characters (ICR) and
+  handwriting (an offline reader by default, AI with the customer's own Gemini key optional), with every uncertain
+  value flagged and explained.
 - **Results:** a review grid with the reason each sheet needs a look, one-click corrections, bulk verify,
   audited edits, CSV/Excel (Access optional) exports.
 - **Evaluate:** answer keys per paper set, negative/partial marking, sections, grades and ranks, an analysis
@@ -30,10 +31,14 @@ Python dependencies: `requirements.txt` (`requirements.dev.txt` for tests and bu
 ```powershell
 conda run -n omr python -m pytest -q tests        # the generic-platform gate
 cd web; npx tsc --noEmit -p .; npm run build      # type check and production UI build
-.\agent\build_with_ui.bat                         # canonical Windows release build -> dist\CRATOR.zip
+.\build\nuitka\build_release.ps1 -Production -Unsigned -Entitlement paid -ReleaseKeyId rel-2026a   # release compile; the owner then runs build\nuitka\Publish-CRATOR.ps1
+# superseded (2026-10-23), retired 1.x line: .\agent\build_with_ui.bat                         # canonical Windows release build -> dist\CRATOR.zip
 ```
-Release procedure and smoke tests: `Current_Progress.md` ("Required release practice") and
-`Knowledge/CRATOR/04_Runbooks/Test and Release Gates.md`.
+Release procedure and smoke tests: `build/nuitka/README.md`, `Current_Progress.md` ("Required release practice"),
+`Knowledge/CRATOR/04_Runbooks/Windows Development and Release.md` and
+`Knowledge/CRATOR/04_Runbooks/Test and Release Gates.md`. The 1.x `agent\build_with_ui.bat`
+(PyInstaller) is retired; never use it for a release. Setting up a new PC:
+`Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch.md`.
 
 ## Documentation
 

@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [windows, macos]
-last_verified: 2026-09-17
+last_verified: 2026-10-23
 tags: [crator, runbook/cleanup]
 ---
 
@@ -27,6 +27,11 @@ the normal release cleanup cannot erase similarly named operator work by
 accident.
 
 `agent/build_with_ui.bat` must retain cleanup as step `0`. After release validation, cleanup may run again to remove reproducible residue while preserving the final ZIP.
+
+Superseded (2026-10-23): `agent/build_with_ui.bat` is the retired 1.x build script. The 2.0 build
+(`build/nuitka/build_release.ps1`) does not call this cleanup. Running it before every requested build is already an
+owner rule ([[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]], "Non-negotiable
+working rules").
 
 ## macOS
 

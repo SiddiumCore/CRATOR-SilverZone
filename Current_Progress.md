@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 17 October 2026  
+Last updated: 23 October 2026 (documentation only; the last source change is from 17 October 2026)  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -9,6 +9,14 @@ Read this file first when continuing the project. It contains the current design
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
+- **Vault notes added or edited by Atlas (23 October 2026).** Atlas made these edits unasked on 23 October 2026;
+  reviewed and corrected with the owner's approval on 2026-10-24. Standing rules copied from Claude Code
+  memory are in [[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]]; the Cashfree shop
+  has [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]] and the
+  [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]] runbook; a new PC can be set up from
+  [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]] (conda envs including
+  `crator_train`); unverified facts and pending owner decisions are in
+  [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
 - **One folder:** the whole project is `OMR_launch` on both computers, a complete git repository synced with
   the private `https://github.com/SiddiumCore/OMR` (default branch `launch`; old `main` and v1.x releases left
   alone). Pull before work, push after. The old `OMR` (master, 1.2.0, an ancestor of `launch`) and `OMR_site`
@@ -121,6 +129,13 @@ Read this file first when continuing the project. It contains the current design
   page has the `release_first` text. 43 of 43 behaviour checks on the live site. **For a new Mac version, update the
   two `MAC_` values by hand**: `Publish-CRATOR.ps1` switches only the Windows link. The Terms line about reinstalling
   stays unchanged (owner).
+- **Shop: Cashfree checkout and automatic GST invoices, built but closed** (17 October 2026, `d093b81` to `68e597f`,
+  [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036]]). Production `SHOP_OPEN`,
+  `CHECKOUT_OPEN` and `INVOICES_ON` are false and migration `0007` is not applied to the production D1 (with
+  `CHECKOUT_OPEN` false the website has no `/buy/` page: 404, checked 23 October 2026); the sandbox test copy runs on
+  `siddharthkandwal-work.workers.dev`. Go-live waits on the owner (Cashfree USD enablement, Resend and DNS, the CA's
+  answers, the lawyer's review): [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]. Never flip a production
+  switch without the owner's explicit go.
 
 ## Generic platform update (3 October 2026, source only)
 
@@ -1098,6 +1113,11 @@ step, the platform-specific update test, and any first-time or manual-update war
   ZIP, while keeping it updater-unmanaged. Mac packages must use the exact blank
   seed and Keychain/environment policy. Do not expose the secret or repeatedly
   warn/babysit the owner about the Windows packaging decision.
+  - Superseded (2026-10-23): since 2.0 no package contains a Gemini key. Owner, 16 October 2026 (23:35 IST): "AI
+    key: keep 2.0 as it is (no key shipped) and update my rule to say so. Customers add their own key." The release
+    build (`tools/nuitka/release_build.py`, `check_payload`) and the updater (`agent/versioned_update.py`) refuse a
+    `gemini_config.json`. Canonical rule:
+    [[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]].
 - Do not remove uncertain files during cleanup. List questionable items for the owner instead.
 - Prefer fixes that preserve existing CSV, Access, marker, and basic OMR behavior; verify high-risk changes against the two current sample sheets.
 - Every shared Windows change must be assessed for macOS parity. Record anything

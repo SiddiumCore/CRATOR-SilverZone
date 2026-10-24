@@ -2,7 +2,7 @@
 type: guide
 status: current
 platforms: [shared]
-last_verified: 2026-09-17
+last_verified: 2026-10-23
 tags: [crator, guide/obsidian, guide/llm]
 ---
 
@@ -30,6 +30,12 @@ Useful core features are Graph, Backlinks, Search, Properties, Templates, and Bo
 Use this instruction:
 
 > Read `Current_Progress.md`, then `Knowledge/CRATOR/CRATOR.md`, `Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done.md`, and `Knowledge/CRATOR/01_Current/Platform Parity Matrix.md`. If the task touches shared or Mac behavior, also read `mac_updates.md` and `macos/Mac_Progress.md`. Follow the linked architecture, ADR, challenge, and runbook notes relevant to the task. Treat source and tests as authoritative, report documentation conflicts, never print secrets, and update the canonical note instead of appending a duplicate handoff.
+
+Since 23 October 2026 the Owner Rules note also holds the standing rules that used to live only in Claude Code
+memory (speed budget, no popups, ask before heavy jobs, the Codex workflow, commit trailer, CRLF files). Atlas
+copied them there unasked; they were reviewed and corrected with the owner's approval on 2026-10-24. Also read
+`Knowledge/CRATOR/01_Current/Open Questions.md`. Setting up a
+new PC: [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]].
 
 The other LLM does not need Obsidian. This vault is portable Markdown stored with the project.
 

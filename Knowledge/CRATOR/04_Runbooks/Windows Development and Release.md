@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [windows]
-last_verified: 2026-10-16
+last_verified: 2026-10-23
 tags: [crator, runbook/windows]
 ---
 
@@ -94,7 +94,17 @@ Use specific write/delete deny rights (`WD,AD,WEA,WA,DE,DC`) so read/execute and
 SYNCHRONIZE remain available. Current TEST acceptance is blocked by the 300-sheet
 whole-command speed result: +11.153% versus the required +2% maximum.
 
+Superseded (2026-10-23): the rerun of 9 October 2026 (HEAD `a1f14c8` plus uncommitted fixes) passed all nine
+artifact gates, speed **-3.504186%** built against source
+([[Knowledge/CRATOR/04_Runbooks/Test and Release Gates|Test and Release Gates]]).
+
 ## Production release
+
+Superseded (2026-10-23): this is the phase-6 text from before 13 October 2026, kept unchanged below. The real keys
+and HTTPS addresses it waits for now exist, and production releases use the two steps in "Publish a production
+release" at the top of this note: an unattended `build_release.ps1 -Production -Unsigned`, then the owner's
+`Publish-CRATOR.ps1` (details in `build/nuitka/README.md`). The 2.0.0 installer is not Authenticode-signed
+([[Current_Progress]]).
 
 Provision real licence/release public keys and real HTTPS API_BASE/SITE_BASE first.
 The script currently refuses because those values do not exist. No real private key

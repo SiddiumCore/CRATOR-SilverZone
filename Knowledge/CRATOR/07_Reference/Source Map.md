@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-09
+last_verified: 2026-10-23
 tags: [crator, reference/source]
 ---
 
@@ -40,10 +40,11 @@ tags: [crator, reference/source]
 | Phase-4 validation | `tests/test_usage.py`, `test_privacy_acceptance.py`, `telemetry_helpers.py`, `fixtures/licensing/telemetry_full_TEST.json`; `licensing/worker/test/phase4.test.ts`; `tools/licensing/browser_phase4_TEST.cjs` (36 screenshots, four theme/size combinations) |
 | Test fixtures | `tests/fixtures/ebsr/` (blurred EBSR sheets for the drawer vision tests) |
 | Built local/Pages UI | `web/dist/`, `docs/` |
-| Windows packaging | `CRATOR.spec`, `CRATORRunner.spec`, `agent/build_with_ui.bat`, cleanup/smoke scripts |
-| Mac launcher/platform | `macos/launcher.py`, `macos/platform.py`, `macos/runtime_hook.py` |
+| Windows packaging (2.0, Nuitka) | `build/nuitka/` (`make_build_env.ps1`, `build_release.ps1`, `Publish-CRATOR.ps1`, `README.md`), `tools/nuitka/` (`release_build.py` incl. `check_payload`, `release_gates.py`), `build/installer/crator.iss` (Inno Setup), `tools/release/` (publish checks), `agent/safe_cleanup.ps1`, `agent/smoke_release.ps1`, `agent/smoke_omr_release.ps1`. Retired 1.x PyInstaller files, kept but never used for a release: `CRATOR.spec`, `CRATORRunner.spec`, `agent/build_with_ui.bat` |
+| Shop (Cashfree, GST invoices; closed) | `licensing/worker/src/shop.ts`, `shop-admin.ts`, `shop-validation.ts`, `invoices.ts`, `invoice-fonts.ts`; migration `0007_shop_orders.sql`; `website/src/buy-page.mjs`, `buy.mjs`, `shop-countries.mjs`; [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices\|ADR-036]] |
+| Mac launcher/platform | `macos/launcher.py`, `macos/platform.py`, the native launcher `macos/release/launcher/` (ADR-032) |
 | Mac Access | `macos/access_export/` |
-| Mac packaging | `macos/CRATOR-macOS.spec`, `macos/build_app.sh`, `macos/verify_bundle.sh` |
+| Mac packaging (2.0, Nuitka) | `macos/release/` (`make_build_env.sh`, `build.sh`, `build_release_mac.py`, `sign_release.sh`, `feed.py`, `gates/`); `macos/PACKAGING.md` |
 | Handoffs | [[Current_Progress]], [[mac_updates]], [[macos/Mac_Progress|Mac Progress]], [[Full_History_progress_Do_Not_delete]] |
 
 Before editing a shared signature, search every caller and platform test. Do not copy a single file whose new parameters depend on an unmerged caller/callee.

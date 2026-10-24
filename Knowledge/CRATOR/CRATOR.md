@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-23
 tags: [crator, map/home]
 ---
 
@@ -15,6 +15,7 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 - [[Current_Progress]] — compact current handoff.
 - [[Knowledge/CRATOR/01_Current/Status Dashboard|Status Dashboard]] — current cross-platform state.
 - [[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules and Definition of Done]].
+- [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]: unverified facts and decisions only the owner can make.
 - [[Knowledge/CRATOR/01_Current/Platform Parity Matrix|Platform Parity Matrix]].
 - [[mac_updates]] — Mac parity queue: every item through CHG-20261013-06 was verified on the Mac 2.0.0 app (15 October 2026) and awaits the owner's acceptance; new Windows changes go below.
 - [[macos/Mac_Progress|Mac Progress]] — actual-Mac build and validation evidence (latest: OMR CRATOR 2.0.0, 15–16 October 2026).
@@ -38,6 +39,8 @@ This is the durable knowledge map for CRATOR. For the latest version, artifacts,
 - [[Knowledge/CRATOR/04_Runbooks/Windows Development and Release|Windows Development and Release]]
 - [[Knowledge/CRATOR/04_Runbooks/macOS Development and Release|macOS Development and Release]]
 - [[Knowledge/CRATOR/04_Runbooks/GitHub Releases and Pages|GitHub Releases and Pages]]
+- [[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]: opening the Cashfree checkout and the GST invoices, step by step.
+- [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]]: tools, conda environments, services and data needed to rebuild the setup on a new PC.
 - [[Knowledge/CRATOR/05_Decisions/Decision Index|Decision Index]]
 
 ## Diagnose and learn

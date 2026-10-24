@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-23
 tags: [crator, reference/config, security]
 ---
 
@@ -54,3 +54,23 @@ tags: [crator, reference/config, security]
 - Verification may compare presence/length or safe digest equality internally without displaying the value.
 - Never copy a credential from an incoming snapshot or Windows package into the Mac bundle.
 - Do not embed a GitHub personal access token; release checks use the public feed unless a future authenticated service is deliberately designed.
+
+## Where every credential lives (names and locations only)
+
+Recorded 23 October 2026 from the code, the Worker and Sheet READMEs and the owner's secrets folder listing (file
+names only; no file was opened). Never open, print or copy these values.
+
+| Credential | Location or variable name |
+| --- | --- |
+| Release signing keys `rel-2026a`, `rel-2026b` (passphrase-protected) | Windows `C:\Users\Siddh\Documents\CRATOR-secrets\release-keys\`; Mac `~/Documents/CRATOR-secrets/release-keys/`. The passphrase is typed only into `Publish-CRATOR.ps1` or `macos/release/sign_release.sh`. |
+| Other owner files in that folder | `C:\Users\Siddh\Documents\CRATOR-secrets\worker-secrets.json`, `spare-licence-key.json`, `public-keys.txt`: the owner's offline copies; their exact contents are not documented, do not open them |
+| Licence Worker secrets (Cloudflare; set with `wrangler secret`, separately per environment) | `SIGNING_KEYS`, `KEY_PEPPER`, `KEY_ENC_KEY` (production and staging have different values; staging signs with `stg-2026a`) |
+| Shop secrets (Cloudflare) | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `RESEND_API_KEY`. Sandbox Cashfree values are set on `--env staging`; the production state is an [[Knowledge/CRATOR/01_Current/Open Questions\|open question]]. |
+| Names-only inventory for the deployment checker | `licensing/worker/secret-names.production.json` (git-ignored; output of `wrangler secret list`) |
+| Local development and TEST Worker secrets | `licensing/worker/.dev.vars.dev`, `.dev.vars.test` (git-ignored). The keys under `tests/fixtures/licensing/` are public TEST fixtures. |
+| Admin protection | Cloudflare Access with the owner's Google login (OAuth client in his Google Cloud project); Worker vars `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `ADMIN_EMAILS`, `EXPORT_CLIENT_IDS` (not secret) |
+| Sheet export service token | Apps Script **Script properties** `CF-Access-Client-Id` and `CF-Access-Client-Secret` (`licensing/sheets/README.md`) |
+| Licence key on a customer PC | Windows: DPAPI-protected (`CryptProtectData`) in `%LOCALAPPDATA%\CRATOR\licence\state.json` (`licenceKey`), lease in `licence\lease.json`. Mac: Keychain item `CRATOR/Licence`. (`src/licensing/store.py`, `manager.py`) |
+| Model decryption key | Written into the release payload by the build (`tools/write_build_info.py --model-key`); source keeps `MODEL_KEY = None` |
+| Gemini key | See "Windows" and "macOS" above; in development the git-ignored root `gemini_config.json`, or `GEMINI_API_KEY` for one command |
+| Logins on the owner's PC | GitHub CLI `gh` (keyring, account `SiddiumCore`), Wrangler (Cloudflare), Codex (ChatGPT, `~/.codex`) |

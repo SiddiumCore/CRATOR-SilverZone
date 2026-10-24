@@ -2,7 +2,7 @@
 type: reference
 status: current
 platforms: [windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-23
 tags: [crator, reference/workspace]
 ---
 
@@ -49,8 +49,14 @@ In `D:\AI_Models\OMR_CRATOR_GENERIC_MODE`, next to `OMR_launch`:
   American-voice film (v1 and v2 masters, the v2 web copy and poster); the project files are the Indian-voice
   version. Read its Obsidian vault `Film Brain/` (start at `00 Home.md`) before making a new film. The website's
   hero film and poster are copies inside `website/` (claim W22 in `website/LEGAL_CLAIMS.md`).
-- `CRATOR_Tutorial`: the finished tutorial video in `out/`. The raw recordings were deleted on 15 October 2026, so
-  a new tutorial needs a fresh recording.
+- `CRATOR_Tutorial`: the finished tutorial video in `out/` (4:04), recorded from v1.2.0 (`a801d14`), so it shows the
+  app before 2.0. The raw recordings were deleted on 15 October 2026, so a new tutorial needs a fresh recording. Its
+  README's rebuild step 1 (a detached worktree of the retired `OMR` folder) no longer applies under the one-folder
+  rule.
+- Outside the project folder: the owner's secrets in `C:\Users\Siddh\Documents\CRATOR-secrets\` (names only:
+  [[Knowledge/CRATOR/07_Reference/Configuration and Secrets|Configuration and Secrets]]) and his real batches in
+  `C:\Users\Siddh\Downloads\Test\` (read-only). Conda environments and tools:
+  [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]].
 - `OMR` and `OMR_site` are retired. On 16 October 2026 they held nothing that is not in `OMR_launch` or on GitHub,
   except rebuildable files and old Mac 1.1.1 build outputs that the Mac can rebuild (the v1.1.2 Mac ZIP is on the
   private repository's GitHub releases).

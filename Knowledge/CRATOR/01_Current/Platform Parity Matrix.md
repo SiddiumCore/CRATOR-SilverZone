@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-23
 tags: [crator, status/parity]
 ---
 
@@ -36,7 +36,7 @@ clean-Mac installation.
 | Code signing | Authenticode (when available) | Ad-hoc + hardened runtime; injection refused; **not notarized: "Open Anyway" once** | hardening gate |
 | Folder chooser, Open in Finder | PowerShell dialog, `os.startfile` | `osascript` chooser, `open` | **not yet checked by hand** (tests must not open them) |
 | macOS folder-access prompts | none | Downloads/Documents/Desktop ask once | **not yet checked by hand** |
-| UI corrections F18–F22 | still to adopt (`macos/WINDOWS_HANDOFF.md`) | applied in the Mac build | ui gate (WebKit + Chromium) |
+| UI corrections F18–F22 | adopted in the shared source 16 October 2026 (`9aeda0a`, UI build `ff3fbb8`); ships in the next Windows release | applied in the Mac build | ui gate (WebKit + Chromium) |
 
 Related: [[Knowledge/CRATOR/03_Architecture/Platform Integration|Platform Integration]],
 [[Knowledge/CRATOR/03_Architecture/Updater Architecture|Updater Architecture]],
