@@ -91,6 +91,13 @@ tags: [crator, history/releases]
   launcher (ADR-037; Windows 2.0.0 copies use the installer once). Production build from `launch` `2171114`, signed by
   the owner with `Publish-CRATOR.ps1` (installer 198,993,544 bytes, SHA-256 `1fc1e4a0…6dae81d0`; ZIP 229,928,133
   bytes, SHA-256 `96a368b2…725f4fd8`); website download switched to 2.1.0 and the new tab icon deployed. Details:
-  [[Current_Progress]]. Mac 2.1.0 pending.
+  [[Current_Progress]].
+- **26 October 2026 (02:57 IST): OMR CRATOR 2.1.0 for macOS, published** in the same v2.1.0, from build
+  `2.1.0-541c77c-20261025T211119Z` (shared source of `25d2a5a` plus Mac commits `6970acc`, `541c77c`), owner-signed
+  with `rel-2026a`: `CRATOR-2.1.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`, 268,893,710 bytes, SHA-256
+  `08bf647a...d6d51cb49`, and the re-signed two-platform `release.json`. Every Mac parity item through CHG-20261025-03
+  verified on the Mac (`macos/PARITY.md`) and accepted by the owner; reading on the Mac +96% to +135% with P1. The
+  website's Mac download switched to 2.1.0 and deployed the same morning. Details: [[Current_Progress]],
+  `macos/Mac_Progress.md` section 9.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

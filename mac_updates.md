@@ -1,10 +1,9 @@
 # CRATOR macOS parity queue
 
-Status (17 October 2026): **the owner accepted the Mac verification of every item through CHG-20261013-06** (verified
-on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
-those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
-published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed as `8d6f476`. CHG-20261025-03 (version 2.1.0 and the new icon) is the 2.1.0 release.
+Status (26 October 2026): **every item below, CHG-20261016-01 to CHG-20261025-03, is verified on the Mac** in the
+published Mac 2.1.0 (26 October 2026, 02:57 IST, build `2.1.0-541c77c-20261025T211119Z`), item by item in
+`macos/PARITY.md`, full record in `macos/Mac_Progress.md`. The owner accepted the Mac verification of every item
+through CHG-20261013-06 on 17 October 2026; those items were cleared from this file then.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -21,24 +20,25 @@ process handling and verification.
 
 ## Sync point and how to bring the source to the Mac
 
-- Mac baseline: `launch` `a3ca2e2`, the source of the Mac 2.0.0 files in the public v2.0.0 (rebuilt and replaced on
-  17 October 2026 with the shared Tab fix; `macos/Mac_Progress.md`).
+- Mac baseline: `launch` `541c77c` (the shared source of `25d2a5a` plus the Mac commits `6970acc` and `541c77c`), the
+  source of the Mac 2.1.0 files in the public v2.1.0 (published 26 October 2026, 02:57 IST, build
+  `2.1.0-541c77c-20261025T211119Z`; `macos/Mac_Progress.md` section 9). Previous baseline: `a3ca2e2` (Mac 2.0.0).
 - Sync (since 16 October 2026): both computers work in `OMR_launch`, a complete git repository with the private
   remote `https://github.com/SiddiumCore/OMR`; pull before work, push after
   ([[Knowledge/CRATOR/00_Governance/Owner Rules and Definition of Done|Owner Rules]]). Never copy the working folder
   between the computers: it carries git-ignored local files such as the root `gemini_config.json`
   ([[Knowledge/CRATOR/07_Reference/Workspace and Local Files|Workspace and Local Files]]).
-- Version: 2.0.0 is published for both platforms (Windows 13 October, Mac 16 October 2026, Mac files replaced
-  17 October). The items below are for the next release; a Windows release that changes shared code needs a Mac build
-  of the same version before both are announced.
+- Version: 2.1.0 is published for both platforms in one GitHub release v2.1.0 (Windows 26 October 2026, 00:01 IST;
+  Mac 26 October 2026, 02:57 IST). New items are for the next release; a Windows release that changes shared code
+  needs a Mac build of the same version before both are announced.
 - On the Mac after pulling Windows changes: `macos/README.md`, "Updating the Mac app after Windows changes"; then
   record the completion evidence per item.
-- Windows changes after `a3ca2e2` without Mac impact (no item needed): `b4570f5` (records: no Gemini key in any
-  package, customers add their own), `562a241` (ADR-034), the merges `c87ddbc` and `9e98997`.
+- Windows changes after `541c77c` without Mac impact (no item needed): the website's Mac download values (2.1.0) and
+  the release records, 26 October 2026. (After `a3ca2e2`: `b4570f5`, `562a241`, the merges `c87ddbc` and `9e98997`.)
 
 ## CHG-20261016-01 — The 22 Mac text corrections are in the shared source
 
-- Status: **Verified on the Mac (17 October 2026)**, awaiting the owner's acceptance.
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified again").
 - Source commits: `9aeda0a` (source), `ff3fbb8` (UI build) on `launch`, 16 October 2026.
 - Windows/shared change: every `new` text of `macos/release/mac_text_patches.json` applied exactly (FINDINGS F13,
   F15, F18–F22): Mac licence requests send the macOS version and build; OMR CRATOR / macOS 14 wording; collapsed
@@ -56,11 +56,15 @@ process handling and verification.
   14 gates incl. `ui` (WebKit + Chromium), samples identical on 1,023 sheets; full suite 10,698 passed (one Mac test
   updated in `3c498ec`). Production `a3ca2e2` published in v2.0.0. The JSON was emptied on 17 October because
   `179a4d8` reworked the F20 text (two entries no longer fitted).
+  Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `mac_text_patches.json` empty, the build applies 0 corrections;
+  `ui` gate in WebKit and Chromium: AI key panel names the environment key, 7 named sidebar buttons, Expand works at
+  its centre, Tab and Shift+Tab stay in dialogs (also a dialog on top) and in the lightbox, Evaluate with no file
+  ticked writes no workbook (a request without `formats` still writes Excel).
 
 ## CHG-20261016-02 — Tab no longer stops at a closed section of a dialog
 
-- Status: **Verified on the Mac (17 October 2026)**, awaiting the owner's acceptance. The code is replaced again by
-  the defensive Tab of CHG-20261017-03 (not in the Mac build yet).
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified (code replaced by
+  CHG-20261017-03)"). The code is replaced by the defensive Tab of CHG-20261017-03, verified with it in Mac 2.1.0.
 - Source commits: `71f0b5d` (source), `e4fc176` (UI build) on `launch`, 16 October 2026.
 - Windows/shared change: with the F20 focus handling, Chromium browsers stopped Tab in a dialog at a closed
   `<details>` (its fields report a layout box but cannot take focus). The content of a closed `<details>` in a dialog
@@ -72,10 +76,12 @@ process handling and verification.
   Open-source licences on every press). Fixed build `ec168ca`: Tab never stands still in either dialog, Enter opens the
   GST section and a licence component and the next Tab enters them (new checks in the `ui` gate, which fail on the old
   build). Mac files of v2.0.0 replaced with `a3ca2e2` on 17 October.
+  Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `ui` gate, both engines: Tab never stands still in "Start using
+  CRATOR" or Open-source licences; Enter opens the GST section and a licence component and the next Tab enters them.
 
 ## CHG-20261017-01 — Mac findings adopted in the shared code: F4, F5, F6, F8, F10–F12, F14, F16, F17, F28
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
 - Source commits: `00e7af8` (F4, F5, F6, F8, F10, F11), `8cc2fe6` (F12), `4b13caf` (F16, F17), `e285893` (F14, F28)
   on `launch`, 16–17 October 2026.
 - Windows/shared change:
@@ -104,11 +110,16 @@ process handling and verification.
 - Expected results: as on Windows (247 tests of these files pass, none skipped).
 - Risks and rollback: F6 would refuse a Mac payload whose inventory misses a shipped `.so`/`.dylib`; the Mac
   inventory lists the whole payload (Java runtime included), so the built-app tamper gate is the check.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `WINDOWS_ONLY` emptied (`6970acc`); full
+  suite incl. the packaged-paths test on darwin (F5) passes; F6 on the built app: a stray `.dylib` or `.so` in the
+  payload makes 2.1.0 `tampered` / read-only (control: 2.0.0 stays `ok`); F16/F17: the agent log has uvicorn's
+  "Started server process" and "UI available at … (browser not opened: CRATOR_NO_BROWSER=1)"; F14: Guide check 0
+  problems; F4: Mac update message "open the ZIP" (source; `updates` gate passes); F12 is a Windows tool. Not checked
+  separately: a `crator` engine warning line in `CRATOR.log`.
 
 ## CHG-20261017-02 — Mac licensing: a stable disk part (F2) and the key off the command line (F3)
 
-- Status: Pending Mac verification (needs a real Mac)
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
 - Source commits: `bb23d25` on `launch`, 17 October 2026.
 - Windows/shared change: the Mac fingerprint's disk part reads `diskutil info /System/Volumes/Data` (stable) instead
   of `/` (the sealed system snapshot, whose Volume UUID changes with macOS updates and so dropped the signed local
@@ -127,11 +138,18 @@ process handling and verification.
 - Expected results: as above; Windows unchanged.
 - Risks and rollback: a Mac whose state was signed with neither the current nor the previous fingerprint asks for the
   Terms again (as before); restore the previous app.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): Stand-in reads `security -i` (`6970acc`).
+  On this Mac `/` is an update snapshot and the Data volume has its own UUID. Activated with the 2.0.0 TEST app, then
+  2.1.0 on the same data: licensed, Terms not asked again, state re-signed with the Data-volume fingerprint, Terms and
+  clock kept, still licensed on a second start. Every `security` call logged by argv: 2.1.0 stores with `-i` only and
+  reads back, the key on no command line (2.0.0 control: on its command line once). `keychain` gate: Apple's real
+  `security -i` stored exactly one item in the login Keychain, read back after a restart, removed (CRATOR items 2
+  before, 2 after). Not run: a pending demo seal across the upgrade (needs an offline demo); "a different Mac never
+  opens the state" (one Mac; shared test passes).
 
 ## CHG-20261017-03 — Defensive Tab, editor/Results/Evaluate/print fixes (F25–F35)
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified (automated)").
 - Source commits: `179a4d8` (Tab), `b8526cb` (F25, F26, F29, F30, F31, F34, F35), `7bfffdd` (F27), `2f1786e` (F33),
   `322af6e` (F32) on `launch`, 16–17 October 2026; UI build with the records of 17 October.
 - Windows/shared change:
@@ -155,11 +173,13 @@ process handling and verification.
   "Start using CRATOR" with its GST section, Settings → Open-source licences and the Guide lightbox; ⌘+S in both editors
   right after typing.
 - Expected results: as on Windows (headless Chromium: 30 of 30 Tab checks, F25/F29/F30/F34/F35 checks all pass).
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `ui` gate passes in WebKit and Chromium
+  without the removed CSS rule; the named Python test files pass in the full suite; `npm test` in `web/` 21 of 21. Not
+  done by hand: Option-Tab in Safari, ⌘+S right after typing in both editors.
 
 ## CHG-20261017-04 — The runner uses every worker when the budget does not divide evenly (F36)
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
 - Source commits: `b50323e` on `launch`, 16 October 2026.
 - Windows/shared change: `plan_parallelism` returns the total threads; `thread_shares` spreads them over the same
   processes, the first ones one more (9 → 3+2+2+2; 27 → three of 3 and nine of 2); each spawned worker takes the next
@@ -175,11 +195,14 @@ process handling and verification.
 - Expected results: as on Windows. Windows speed (i7-14700K, 20 cores, Maximum 27 instead of 24 threads): no gain on
   long batches (5,000 sheets 7,285/min both ways), short batches of 400–550 sheets swing about ±3% either way
   (RBSR018 −2.8%, EBJR002 +2.9%); report the Mac's numbers per batch the same way.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): This Mac's maximum is 9 workers. Built
+  2.1.0 runner with 9 on 1,200 olympiad sheets: 4 processes, `threads` 9 (2.0.0 control: 4 × 2 = 8), 8,255 sheets/min;
+  every sheet identical to a 1-worker run. Not run: Stop during a 9-worker batch (the `lifecycle` gate stops a
+  6-worker batch: 0 processes left).
 
 ## CHG-20261017-05 — A filled one- or two-bubble question is read from its centre, and flagged (F23)
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
 - Source commits: `d910ae6` (source), ADR-034 `562a241`, on `launch`, 17 October 2026; UI build with the records.
 - Windows/shared change: after every existing look, a question with one or two bubbles that is still blank but has
   one bubble whose centre (inside the printed ring, or a 17 % ellipse) is at least 95 % dark is read as that bubble and
@@ -194,11 +217,14 @@ process handling and verification.
   identically to `a3ca2e2` except new `centre_mark` reads, each listed by file; the owner's 990 EBSR/RBSR sheets as in
   the Windows record (ADR-034).
 - Expected results: as on Windows; reading CPU within the owner's 2 % (Windows: at most +0.7 % of a sheet's reading).
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): 2.0.0 against 2.1.0 on the 1,023 Mac
+  sample sheets (33 repository sheets, the owner's 990 with the bullseye template drawn in the 2.0.0 campaign):
+  identical except `EBSR1250466` (crossed stream fills) and `RBSR0180511` (solid Absent, read blank with status OK in
+  2.0.0), now read and flagged `centre_mark`.
 
 ## CHG-20261017-06 — A sheet lined up by wrong corner marks is refused, or flagged when unsure (F24)
 
-- Status: Pending Mac verification
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
 - Source commits: `ea7a549` (source) on `launch`, 17 October 2026; UI build with the records. Decision:
   [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035]].
 - Windows/shared change: after the marker-crop validity check, `src/generic/frame_check.py` measures the four marker
@@ -221,12 +247,17 @@ process handling and verification.
   phone photo's flag; 0 correct frames refused in every measurement); reading CPU +0.10 % to +0.25 %.
 - Risks and rollback: a correct photo of a template without `reference.jpg` taken at a steep angle is flagged for
   checking (never refused); revert the commit to read every frame as before.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): All 9 wrongly aligned RBSR018 sheets of
+  FINDINGS F24 are refused (`RBSR0180166`, `0174`, `0190`, `0191`, `0900`, `0901`, `0903`, `0920`, `0921`): 10° to 23°
+  off square, page scores 0.107 to 0.318 (refused below 0.38). Windows names 8 of them: it measured with its own
+  template; with this template `0166` is a wrong frame (23.2°, 0.211). No other sheet changed; 30 markerless sheets
+  and `EBSR1250463` stay "markers not found" as in 2.0.0.
 
 ## CHG-20261025-01: Inspection fixes of 24 to 25 October 2026 (shared code, UI and Guide)
 
-- Status: Pending Mac replication. Commits: `3f7368f` (source, tests, notes) and `ccf3f41` (UI build), pushed to
-  `launch` on 25 October 2026.
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified (shared tests,
+  gates)").
+- Source commits: `3f7368f` (source, tests, notes) and `ccf3f41` (UI build), pushed to `launch` on 25 October 2026.
 - Windows/shared change: the fixes in
   [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]. Shared: reading box sums on
   very large pages (E1), a worker-pool failure keeps the sheets read (E5 part), the end-of-run record swap retries up
@@ -266,11 +297,16 @@ process handling and verification.
 - Expected results: as on Windows; on macOS a file open in another program does not block replacing it, so E4's
   warning should not appear there.
 - Risks and rollback: each fix is a separate hunk named after its finding id; revert that hunk.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `tests/test_inspection_fixes.py`,
+  `test_run_server.py`, `test_versioned_updater.py` pass in the full suite (Windows-only cases skipped); `ui` gate
+  passes; sample sheets identical (E1). The Mac launcher has no version folders or update lock (no U2/U4 equivalent)
+  and the Mac build pins no launcher hash (a Mac update replaces the whole app; no U5). Not tested: E4's warning (a
+  file open elsewhere does not block replacing it on macOS).
 
 ## CHG-20261025-02: Each batch tries its own marker size first (P1) and a cheaper folder watch (P4)
 
-- Status: Pending Mac replication. Committed and pushed to `launch` on 25 October 2026 as `8d6f476`.
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Verified").
+- Source commits: `8d6f476`, committed and pushed to `launch` on 25 October 2026.
 - Windows/shared change: [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]. The runner
   learns the batch's marker size from its first clear sheet; every sheet tries that size and its two neighbours first
   and falls back to the full search unless it clearly wins. The handwriting reader's folder watch waits at least 20
@@ -289,12 +325,17 @@ process handling and verification.
   comparison of the outputs on the sample sheets.
 - Expected results: identical outputs; faster reading on Apple silicon too (the search is the same OpenCV call).
 - Risks and rollback: revert the hunks named P1 in the three engine files; the runner then never sets a hint.
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): Results identical to 2.0.0 except the
+  F23/F24 changes above (straightening matrices identical on every other sheet). Reading speed, built apps, 8 workers,
+  median of 4 alternating rounds: 1,200 olympiad sheets 4,148 → 8,126 sheets/min (+95.9%), owner EBSR125 4,478 →
+  10,542 (+135%), owner RBSR018 4,630 → 10,034 (+117%), 300-sheet benchmark 10,567 → 10,465 (−0.96%, inside the
+  owner's 2%).
 
 ## CHG-20261025-03: Version 2.1.0 and the new app icon
 
-- Status: Pending Mac replication. Windows 2.1.0 is published (26 October 2026, 00:01 IST, `2171114`), so the Mac production
-  build can read the published feed now.
+- Status: **Verified on the Mac (26 October 2026)** in Mac 2.1.0 (`macos/PARITY.md`: "Done, published").
+- Source commits: Windows 2.1.0 published 26 October 2026, 00:01 IST (`2171114`); the Mac production build read that
+  published feed.
 - Windows/shared change: `APP_VERSION` is `2.1.0` (owner, 25 October 2026: "1. a"). The app icon is the owner's
   emblem (owner: "2. a", "3. a"): `web/public/icon.png` is now the macOS-style rounded tile on Apple's 1024 grid
   (824 px tile, transparent outside), `web/public/icon.ico` the free-form emblem in 10 sizes, and the browser tab
@@ -319,7 +360,10 @@ process handling and verification.
 - Expected results: `CFBundleShortVersionString` 2.1.0; the new icon in the Dock, Finder and Launchpad.
 - Risks and rollback: none beyond the release itself; the old icon is in git history (`web/public/icon.png` at
   `3dd7cd5`).
-- Completion evidence:
+- Completion evidence: Mac 2.1.0 (26 October 2026, from `macos/PARITY.md`): `CFBundleShortVersionString` 2.1.0,
+  release date 2026-10-25 from the Windows feed; `CRATOR.icns` (10 sizes) made from the new `web/public/icon.png`; in
+  the Dock (photographed) the new emblem on its light rounded tile, the same size and corner shape as its neighbours,
+  in Dark and Light mode. Published 26 October 2026 in v2.1.0 (`Mac_Progress.md` section 9).
 
 ## Empty item template
 
