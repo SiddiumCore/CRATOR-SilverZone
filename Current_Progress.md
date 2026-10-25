@@ -1,7 +1,7 @@
 # CRATOR current handoff
 
-Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); the reading validation's P1 and P4 as `8d6f476`; **2.1.0 release in progress** since the owner's go of 25 October 2026: version 2.1.0, the new app icon, TEST builds and release gates, then the owner's publish; Mac after Windows)  
-Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
+Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); the reading validation's P1 and P4 as `8d6f476`; **Windows 2.1.0 published** 26 October 2026, 00:01 IST, from `2171114` (version 2.1.0, the new app icon, new launcher); Mac 2.1.0 next)  
+Canonical version: `2.1.0`, **published for Windows** on 26 October 2026, 00:01 IST (public `SiddiumCore/CRATOR-releases` v2.1.0); Mac 2.1.0 pending (Mac users have 2.0.0, published 16 October 2026)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
 
@@ -91,6 +91,26 @@ Read this file first when continuing the project. It contains the current design
 
 ## Current release state
 
+- **CRATOR 2.1.0 for Windows, published 26 October 2026, 00:01 IST** (GitHub: 2026-10-25 18:31 UTC; the feed's
+  release date is 2026-10-25) in the public `SiddiumCore/CRATOR-releases` v2.1.0 (marked latest), from `launch` `2171114` (production build
+  `2.1.0-2171114-20261025T172843Z`, publisher Eleway, `-NewLauncher`), signed by the owner with `rel-2026a` through
+  `build/nuitka/Publish-CRATOR.ps1` (owner's go: "5. a", 25 October 2026):
+  - `CRATOR-Setup-2.1.0-win-x64.exe`: 198,993,544 bytes, SHA-256
+    `1fc1e4a00e03cfec64fc50a87b05067b316cafa59bed57e2dd6398a21dae81d0`. Not Authenticode-signed.
+  - `CRATOR-2.1.0-win-x64.zip` (= `CRATOR.zip`): 229,928,133 bytes, SHA-256
+    `96a368b2054dd3c05a28f4bc63002c96932661066bcc3135653c5732725f4fd8`. `release.json` 393 bytes (lists Windows
+    only until the Mac adds its entry), `minVersion` 2.0.0.
+  - New launcher `99f911ac...` with the app icon (ADR-037): Windows 2.0.0 copies download the update, then ask for
+    the installer once; the release notes say so.
+  - Checked before publishing: full suite 11,350 (one version-pinned test fixed, then 97/97 in its file), release
+    gates on TEST builds 2.1.0 and 2.1.1 (static; initial with paid and demo keys and tamper; 18 sample sets identical
+    to both source environments; startup; speed: built 4.69 s against source 5.15 s for 300 sheets, -8.9%; update to
+    2.1.1 committed, forced rollback, read-only install; installer old to new), then the script's own feed and hash
+    check and packaged smoke test. Checked after: GitHub asset digests equal the local SHA-256 values, the latest
+    `release.json` serves 2.1.0, the live Download page links the 2.1.0 installer (download starts, `MZ`), the live
+    tab icon is the new favicon. Evidence: `dist/nuitka/2.1.0-2171114-20261025T172843Z/` and
+    `D:\AI_Models\Atlas_HQ\state\review\crator\release_2.1.0\evidence\`.
+  - Mac 2.1.0: pending ([[mac_updates]] CHG-20261025-03); the website still offers the Mac 2.0.0 ZIP until then.
 - **CRATOR 2.0.0 for Windows, published 13 October 2026** (16:12 IST) in the public `SiddiumCore/CRATOR-releases`
   v2.0.0, from `launch` `17ac478` (production build `2.0.0-17ac478-20261013T101214Z`, publisher Eleway), signed by the
   owner with `rel-2026a` through `build/nuitka/Publish-CRATOR.ps1`:

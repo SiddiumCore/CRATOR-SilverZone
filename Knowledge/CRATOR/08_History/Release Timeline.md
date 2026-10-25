@@ -85,5 +85,12 @@ tags: [crator, history/releases]
   16 October 2026 in the public v2.0.0 (two-platform `release.json`); on 17 October its Mac files were replaced by build `a3ca2e2` (SHA-256 `9db8f9a1…9eae9bbe`)
   because Tab stopped in the first-run dialog (a regression of the Mac F20 correction), before the website linked them. The project moved to one folder
   (`OMR_launch`) synced through the private GitHub repository `SiddiumCore/OMR`.
+- **26 October 2026 (00:01 IST): CRATOR 2.1.0 for Windows, published:** the inspection fixes of 24 to 25 October, the reading
+  validation (marker size hint, ADR-038: reading about 50% faster on the owner's EBSR002 scans with identical
+  answers), the Mac findings adopted since 17 October, the new grievance e-mail, the owner's new app icon and a new
+  launcher (ADR-037; Windows 2.0.0 copies use the installer once). Production build from `launch` `2171114`, signed by
+  the owner with `Publish-CRATOR.ps1` (installer 198,993,544 bytes, SHA-256 `1fc1e4a0…6dae81d0`; ZIP 229,928,133
+  bytes, SHA-256 `96a368b2…725f4fd8`); website download switched to 2.1.0 and the new tab icon deployed. Details:
+  [[Current_Progress]]. Mac 2.1.0 pending.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

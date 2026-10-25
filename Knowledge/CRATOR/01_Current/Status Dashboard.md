@@ -10,6 +10,14 @@ tags: [crator, status/current]
 
 For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/Mac_Progress|Mac Progress]]. This note summarizes the source direction without pretending pending work is released. Unverified facts and decisions waiting on the owner: [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
 
+## Windows 2.1.0 (26 October 2026)
+
+- **CRATOR 2.1.0 for Windows is published** (26 October 2026, 00:01 IST) in the public `SiddiumCore/CRATOR-releases` v2.1.0,
+  marked latest, from `launch` `2171114`; the website's download links its installer and shows the new tab icon.
+  Sizes, hashes and checks: [[Current_Progress]]. Windows 2.0.0 copies install it once with the installer (new
+  launcher with the app icon, ADR-037). Mac 2.1.0 pending ([[mac_updates]] CHG-20261025-03).
+- Everything listed as "in source" or "committed" under Windows 2.0.0 below shipped in 2.1.0.
+
 ## Windows 2.0.0 (13 October 2026)
 
 - **CRATOR 2.0.0 for Windows is published** (13 October 2026) in the public `SiddiumCore/CRATOR-releases` v2.0.0:

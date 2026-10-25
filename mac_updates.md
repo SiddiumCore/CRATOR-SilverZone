@@ -293,7 +293,8 @@ process handling and verification.
 
 ## CHG-20261025-03: Version 2.1.0 and the new app icon
 
-- Status: Pending Mac replication.
+- Status: Pending Mac replication. Windows 2.1.0 is published (26 October 2026, 00:01 IST, `2171114`), so the Mac production
+  build can read the published feed now.
 - Windows/shared change: `APP_VERSION` is `2.1.0` (owner, 25 October 2026: "1. a"). The app icon is the owner's
   emblem (owner: "2. a", "3. a"): `web/public/icon.png` is now the macOS-style rounded tile on Apple's 1024 grid
   (824 px tile, transparent outside), `web/public/icon.ico` the free-form emblem in 10 sizes, and the browser tab
