@@ -36,9 +36,8 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]): 2.0.0 users install it with the
   installer once.
 - [ ] **Inspection items waiting for the owner** (raised 24 to 25 October 2026; options in
-  [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]): the reading validation
-  session for E2, E8, P1 and P4 (chosen on 24 October 2026; P4 added by the owner on 25 October 2026; started 25 October 2026); E5 keeping work on Stop and resuming after a
-  crash; D4 regenerating the preset images; U8 the launcher hash in `release.json`; U11 a message when port 5757 is
+  [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]): E5 keeping work on Stop
+  and resuming after a crash; D4 regenerating the preset images; U8 the launcher hash in `release.json`; U11 a message when port 5757 is
   taken; Lc5 the licence state file's fingerprint tolerance; the Worker and website deploys Lc1 (server half), Lc8,
   Lc9, Lc10.
 - [ ] **Mac acceptance.** CHG-20261016-01/02 are verified on the Mac and await the owner's acceptance ([[mac_updates]]).

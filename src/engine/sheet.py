@@ -326,6 +326,31 @@ class SheetTemplate:
         return Straightened(page=page, matrix=matrix, source_shape=(rows, cols), marker_centres=centres,
                             marker_centres_original=centres_original)
 
+    def marker_size_hint(self, image: np.ndarray) -> Optional[float]:
+        """The marker size this scan clearly matches at (all four corners, with
+        ``MarkerCrop.HINT_MARGIN``), found by the full search; None when the template
+        has no marker step or the scan does not clearly show its four markers."""
+        from src.engine.imaging import scale_to
+        from src.engine.steps import MarkerCrop
+
+        page = scale_to(image, self.settings.dimensions.processing_width, self.settings.dimensions.processing_height)
+        for step in self.steps:
+            if isinstance(step, MarkerCrop):
+                return step.clear_size(page)
+            outcome = step.apply(page, "")
+            if outcome is None:
+                return None
+            page = outcome[0]
+        return None
+
+    def set_marker_size_hint(self, factor: Optional[float]) -> None:
+        """Give every marker step the batch's usual marker size (before threads start reading)."""
+        from src.engine.steps import MarkerCrop
+
+        for step in self.steps:
+            if isinstance(step, MarkerCrop):
+                step.size_hint = factor
+
     def read(self, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None) -> Tuple[Dict[str, str], bool]:
         """Read every field on a straightened page: ``(answers, any_field_multi_marked)``.
 

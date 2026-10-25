@@ -16,6 +16,7 @@ tags: [crator, map/challenges]
 - [[Knowledge/CRATOR/06_Challenges/macOS Portability Challenges|macOS 2.0: licence requests, GPL OpenCV, codesign layout, hardened runtime, test isolation, Safari Tab, workers, Access]]
 - [[Knowledge/CRATOR/06_Challenges/Build UI and Cleanup Challenges|Build/UI drift and cleanup safety]]
 - [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection of 24 October 2026: 64 findings, what was fixed, what was kept and why, what waits for the owner]]
+- [[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation of 25 October 2026: E2, E8, P1, P4 on 8,115 real pages and bordered copies]]
 
 Each solution should identify symptom, root cause, rejected fixes, final fix, regression test, and a do-not-regress rule. Use [[Knowledge/CRATOR/99_Templates/Challenge Solution Template|Challenge Solution Template]].
 

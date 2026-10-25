@@ -260,6 +260,7 @@ class SheetProcessor:
         save_zone_images: bool = True,
         profile: bool = False,
         hw_stage: Optional[str] = None,
+        marker_hint: Optional[float] = None,
     ) -> None:
         self.args = (
             snapshot_path,
@@ -272,6 +273,7 @@ class SheetProcessor:
             save_zone_images,
             profile,
             hw_stage,
+            marker_hint,
         )
         self.snapshot_path = Path(snapshot_path)
         self._frame_reference = LazyReference(self.snapshot_path.parent, Path(template_source_dir))
@@ -309,6 +311,7 @@ class SheetProcessor:
 
         # One template for every thread: straightening and reading keep no state between sheets.
         self._template = SheetTemplate(self.snapshot_path, self.tuning_config)
+        self._template.set_marker_size_hint(marker_hint)
         self.exclude = [str(item) for item in self._template.excluded_files()]
         self.columns = output_columns(self.meta) if self.meta is not None else list(self._template.output_columns)
         self.raw_labels: List[str] = []
@@ -323,6 +326,24 @@ class SheetProcessor:
 
     def template(self):
         return self._template
+
+    def learn_marker_hint(self, sheets: Sequence[Path], tries: int = 3) -> Optional[float]:
+        """The marker size of the first of ``sheets`` (in file order, at most ``tries``) that
+        clearly shows its four markers; every later reading tries that size first (inspection
+        P1). Learned from the batch itself, so the same batch always reads the same way."""
+        if not self.uses_markers:
+            return None
+        for path in list(sheets)[:tries]:
+            try:  # one bad file must never stop the batch: it is simply not used to learn the size
+                image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+                factor = self._template.marker_size_hint(image) if image is not None else None
+            except Exception:
+                factor = None
+            if factor is not None:
+                self._template.set_marker_size_hint(factor)
+                self.args = self.args[:-1] + (factor,)  # worker processes are rebuilt from args
+                return factor
+        return None
 
     def _icr(self):
         reader = getattr(self._local, "icr", None)
@@ -825,6 +846,9 @@ class GenericRun:
         if not self.allow_processes:
             processes, threads = 1, self.num_threads
         work_started = time.perf_counter()
+        # Inspection P1 (validated 25 October 2026): the marker size the batch's first clear sheet
+        # matches at is tried first on every sheet; inside the timed part, so the speed figure pays for it.
+        processor.learn_marker_hint(sheets)
         records: Optional[List[Dict[str, Any]]] = None
         if processes > 1:
             try:

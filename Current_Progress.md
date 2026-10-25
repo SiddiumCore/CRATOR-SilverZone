@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); not built or released)  
+Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); the reading validation's P1 and P4 are committed and pushed too; nothing built or released)  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -25,6 +25,13 @@ Read this file first when continuing the project. It contains the current design
   tests added afterwards (6 of 6). Reading speed old against new within -0.54% to +0.63% with identical answers
   (owner's 1,289 EBSR002 scans and 400 Olympiad sheets). The Windows launcher is now frozen
   ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). Mac: [[mac_updates]] CHG-20261025-01.
+- **Reading validation (25 October 2026, committed and pushed).** E2, E8, P1, P4 measured on 8,115 real pages
+  and 972 bordered copies ([[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]).
+  Kept: P1, each batch tries its own marker size first
+  ([[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]), reading +49 to +52% on the
+  owner's EBSR002 scans and +39 to +40% on the Olympiad set with identical answers; P4, a cheaper folder watch for the
+  handwriting reader. Not kept: E8 (wrong rule for these markers) and E2 (every version read a correctly refused sheet
+  with a wrong frame; the owner, 25 October 2026: leave it until a customer has this problem). Mac: [[mac_updates]] CHG-20261025-02.
 - **One folder:** the whole project is `OMR_launch` on both computers, a complete git repository synced with
   the private `https://github.com/SiddiumCore/OMR` (default branch `launch`; old `main` and v1.x releases left
   alone). Pull before work, push after. The old `OMR` (master, 1.2.0, an ancestor of `launch`) and `OMR_site`

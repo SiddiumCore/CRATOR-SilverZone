@@ -1004,3 +1004,137 @@ def test_native_recovery_works_when_the_old_previous_folder_was_deleted(installa
     assert json.loads((installation / "update-state.json").read_bytes())["phase"] == "rolled_back"
     assert json.loads((installation / "current.json").read_bytes()) == {
         "active": "versions/1.0.0-old", "previous": "versions/0.9.0-deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Reading validation of 25 October 2026: P1 (the marker size search) and P4 (stage watcher)
+# ---------------------------------------------------------------------------
+
+
+def _main_marker_template():
+    from src.engine import SheetTemplate, load_settings
+
+    return SheetTemplate(ROOT / "templates" / "main" / "template.json", load_settings(ROOT / "templates" / "config.json"))
+
+
+def _marker_step(template):
+    from src.engine.steps import MarkerCrop
+
+    return next(step for step in template.steps if isinstance(step, MarkerCrop))
+
+
+def _scripted_scores(monkeypatch, step, scores):
+    """Every size's four corner scores as given (index -> scores; others 0.1); returns the sizes measured."""
+    measured = []
+
+    def match(regions, offsets, marker):
+        index = next(i for i, (_, m) in enumerate(step.sizes) if m is marker)
+        measured.append(index)
+        values = scores.get(index, (0.1, 0.1, 0.1, 0.1))
+        return max(values), [(i, i, value) for i, value in enumerate(values)]
+
+    monkeypatch.setattr(step, "_match", match)
+    return measured
+
+
+def _input_page(template):
+    import cv2
+    from src.engine.imaging import scale_to
+
+    scan = cv2.imread(str(ROOT / "inputs" / "Input_1.jpeg"), cv2.IMREAD_GRAYSCALE)
+    return scale_to(scan, template.settings.dimensions.processing_width, template.settings.dimensions.processing_height)
+
+
+def test_the_marker_hint_is_kept_when_it_clearly_finds_all_four_markers(monkeypatch):
+    # P1: the hint (40 %, the last size) and its one neighbour are measured; the hint beats it and
+    # every corner clears the threshold by HINT_MARGIN, so no other size is measured.
+    template = _main_marker_template()
+    step = _marker_step(template)
+    last = len(step.sizes) - 1
+    measured = _scripted_scores(monkeypatch, step, {last: (0.7, 0.7, 0.7, 0.7), last - 1: (0.5,) * 4, 0: (0.9, 0.2, 0.2, 0.2)})
+    found = step.best_size(_input_page(template), hint=step.sizes[last][0])
+    assert found[0] == step.sizes[last][0] and sorted(measured) == [last - 1, last]
+
+
+@pytest.mark.parametrize("hint_scores, other, expected", [
+    ((0.35,) * 4, {5: (0.6,) * 4}, 5),  # the hint passes, but not by the margin: full search
+    ((0.7,) * 4, {9: (0.8,) * 4}, 9),  # a neighbour beats the hint: full search
+])
+def test_a_marker_hint_that_is_not_clear_falls_back_to_the_full_search(monkeypatch, hint_scores, other, expected):
+    template = _main_marker_template()
+    step = _marker_step(template)
+    last = len(step.sizes) - 1
+    measured = _scripted_scores(monkeypatch, step, {last: hint_scores, **other})
+    found = step.best_size(_input_page(template), hint=step.sizes[last][0])
+    assert found[0] == step.sizes[expected][0]
+    assert sorted(measured) == list(range(len(step.sizes)))  # every size once: nothing measured twice
+
+
+def test_the_marker_hint_gives_the_full_search_answer_on_the_bundled_sheets():
+    # P1 on every bundled marker design (main, UmarFarootAPS, sample1, sample5).
+    import cv2
+    from src.engine import SheetTemplate, load_settings
+    from tests.test_sheet_engine import _marker_cases
+
+    for template_path, scan_path in _marker_cases():
+        config = template_path.parent / "config.json"
+        settings = load_settings(config if config.exists() else None)
+        template = SheetTemplate(template_path, settings)
+        step = _marker_step(template)
+        scan = cv2.imread(str(scan_path), cv2.IMREAD_GRAYSCALE)
+        page = cv2.resize(scan, (settings.dimensions.processing_width, settings.dimensions.processing_height))
+        for earlier in template.steps[: template.steps.index(step)]:
+            page = earlier.apply(page, scan_path)[0]
+        full = step.best_size(page.copy())
+        hinted = step.best_size(page.copy(), hint=full[0])
+        assert (hinted[0], hinted[2]) == (full[0], full[2]), scan_path.name
+
+
+def test_a_batch_learns_its_marker_size_from_its_first_clear_sheet(tmp_path):
+    # P1: the first sheet in file order that clearly shows its four markers gives the size every reader
+    # tries first; an unreadable file is skipped; worker processes get the size through args.
+    import shutil
+
+    from src.generic import runner
+
+    source = tmp_path / "main"
+    shutil.copytree(ROOT / "templates" / "main", source)
+    processor = runner.SheetProcessor(str(source / "template.json"), str(source), None, str(tmp_path), str(tmp_path / "out"))
+    assert _marker_step(processor.template()).size_hint is None
+    broken = tmp_path / "0_broken.jpg"
+    broken.write_bytes(b"not an image")
+    factor = processor.learn_marker_hint([broken, ROOT / "inputs" / "Input_1.jpeg"])
+    assert factor == 0.4  # the main template's marker matches at 40 % on the bundled sheet
+    assert _marker_step(processor.template()).size_hint == factor and processor.args[-1] == factor
+    assert _marker_step(runner.SheetProcessor(*processor.args).template()).size_hint == factor
+
+
+def test_the_stage_watcher_waits_longer_when_a_listing_is_slow(tmp_path, monkeypatch):
+    # P4: listing costs about 1 ms per 1,000 files; the watcher waits at least 20 times as long as a
+    # listing took, and a quick listing still repeats every 50 ms.
+    import os as real_os
+    import threading
+    from types import SimpleNamespace
+
+    from src.generic import handwriting
+
+    clock = {"now": 1000.0, "cost": 0.010}
+    waits = []
+
+    def scandir(folder):
+        clock["now"] += clock["cost"]
+        return real_os.scandir(folder)
+
+    def sleep(seconds):
+        waits.append(round(seconds, 6))
+        clock["cost"] = 0.001
+        if len(waits) == 2:
+            watcher._closed = True
+
+    monkeypatch.setattr(handwriting, "os", SimpleNamespace(scandir=scandir))
+    monkeypatch.setattr(handwriting, "time", SimpleNamespace(monotonic=lambda: clock["now"], sleep=sleep))
+    monkeypatch.setattr(handwriting, "threading", SimpleNamespace(
+        Condition=threading.Condition, Thread=lambda **kwargs: SimpleNamespace(start=lambda: None)))
+    watcher = handwriting.StagedMatrices(tmp_path, [1240, 1760])
+    watcher._watch()
+    assert waits == [0.2, 0.05]

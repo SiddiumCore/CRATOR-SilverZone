@@ -11,12 +11,12 @@ tags: [crator, challenge/inspection, review]
 The read-only inspection `OMR_launch/inspection.md` (written on 24 October 2026 by another agent; untracked, the
 owner's file) lists 64 findings (U1 to U12, A1 to A4, W1 to W6, S1 to S7, D1 to D11, Lc1 to Lc10, E1 to E8, P1 to
 P6). Atlas triaged every one on 24 and 25 October 2026 against the code, git history, this vault and the owner's
-chats, fixed those that are right and safe, and left the rest with a reason or a question: 36 fixed (E5 and D9 in
-part; Lc3 is A2), 14 kept with their reason, the rest waiting for the owner.
+chats, fixed those that are right and safe, and left the rest with a reason or a question: 38 fixed (E5 and D9 in
+part; Lc3 is A2; P1 and P4 after the validation session), 15 kept with their reason, the rest waiting for the owner.
 
 **State: committed, not built, not released.** Committed and pushed to `launch` on 25 October 2026 as `3f7368f`
-(source, tests, notes) and `ccf3f41` (UI build).
-The fixes reach users with the next release (see [[Current_Progress]]).
+(source, tests, notes) and `ccf3f41` (UI build). P1 and P4 (validation session, 25 October 2026) were committed and
+pushed the same day. The fixes reach users with the next release (see [[Current_Progress]]).
 
 Owner instructions for this work (24 October 2026, verbatim):
 
@@ -32,6 +32,8 @@ Owner instructions for this work (24 October 2026, verbatim):
 - Answers of 25 October 2026 to the report: "1 A 2 A 3 A", that is: commit and push the fixes to `launch`; hold the
   reading validation session for E2, E8, P1 and P4 now; look into the lower absolute speed (below) later, read-only,
   on an idle PC.
+- Answers of 25 October 2026 to the validation report: "1. A 2. A", that is: commit and push P1 and P4; leave E2 for
+  now and revisit it if a customer has this problem.
 - Answers of 25 October 2026: "1. all the three sessions are done you are free to test 2. Whatever you think is best
   3. a 4. a" (benchmark approved; E1 left to Atlas; keep the launcher's waiting message; keep Lc1 on the PC side).
 
@@ -76,6 +78,8 @@ These rules are also in [[Knowledge/CRATOR/00_Governance/Owner Rules and Definit
 | W3 | One failed status poll left "Grading..." or "Page N of M" stuck. | `api/platform.ts` `getJobPatiently` retries a moment without an answer for up to a minute; a lost job is cleared (EvaluatePage, PrintPage). |
 | W4 | Review shortcuts acted behind an open menu. | `ResultsPage` ignores them while a `[role='menu']` is open. |
 | W5 | Overlapping sample tests could show an older calibration's answer. | `TestDialog` keeps only the newest answer. |
+| P1 | The marker size search (11 sizes in four corners) was most of the time per sheet. | Each batch learns its marker size from its first clear sheet; every sheet tries that size and its two neighbours first and keeps it only when it clearly wins, else the full search ([[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]). 0 different results on 9,087 sheet reads; speed in [[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]. |
+| P4 | The handwriting reader listed its staging folder every 50 ms, a fifth of a core with thousands of waiting sheets. | `src/generic/handwriting.py`: it waits at least 20 times as long as the last listing took (unchanged up to about 2,500 files). |
 | W6 | Six small UI races. | Done without counts shows Finished (not "Stopped with an error"); a run started before the agent's limits arrived no longer uses 8 workers; the demo seal poll cannot replace newer counts; the Process screen attaches only to processing runs (not a JPG compression); Evaluate Save keeps a change typed during the save; a second confirm question answers the first with Cancel. Before the agent's limits are known, Balanced lets the agent choose, Maximum asks for the most it allows and Custom sends the chosen number (the agent clamps each). |
 
 ## Not changed, with the reason
@@ -95,13 +99,14 @@ These rules are also in [[Knowledge/CRATOR/00_Governance/Owner Rules and Definit
 | Lc7 | The CA's call; the Worker README documents the odd paisa in SGST. |
 | U10 | The value is the number of offline handwriting reader processes (`--hwProcesses`); at least one is needed or handwriting is never read. |
 | P5, P6 | The inspection's own measurements: not worth the risk, and not a cost. |
+| E8 | Measured on 8,115 pages: always choosing "the size with the best worst corner" changes the size on 41 sheets that read today, and among small sizes it picks filled bubbles over the real mark ([[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]). |
 | P2, P3 | Not separate findings: P2 is E5, P3 is A1 and D2 (fixed above). |
 
 ## Waiting for the owner
 
 | Id | What it needs |
 |---|---|
-| E2, E8, P1, P4 | The reading validation session the owner chose for E2, E8 and P1 (24 October 2026): the marker-size floor, the size-selection rule and a faster marker search; P4 (the handwriting folder polling interval) added by the owner on 25 October 2026. Started 25 October 2026. Old against new on every sample design and his batches, with `tools/bench_speed.py`. |
+| E2 | Validated on 25 October 2026 and not kept: three versions of a rescue for sheets that fill less of the scan each turned at least one correctly refused sheet (one of the owner's EBSR002 sheets) into a sheet read with a wrong frame. Owner, 25 October 2026: leave it until a customer has this problem; the stricter proposal is in [[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]. Above a 15 to 20% border the markers leave the searched corner regions anyway. |
 | E5 (rest) | Keeping the read sheets when Stop is clicked (today Stop means "start again from the beginning") and resuming after a crash or power cut (the run already journals `sheets.jsonl`). Product decisions; must cost no speed. |
 | D4 | Regenerating the built-in designer preset images (writes into the repository; `reference.jpg` feeds ADR-035's page check). |
 | U8 | A signed launcher hash per asset in `release.json`, so a PC knows before the download that it needs the installer. Changes the feed format and the signing step. |

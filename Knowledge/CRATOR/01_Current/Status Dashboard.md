@@ -26,7 +26,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   smaller ones; see "macOS 2.0.0" below). Since 24 to 25 October 2026 (`3f7368f`, `ccf3f41`): the fixes from
   the inspection of 24 October ([[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection
   findings]]). The next Windows build uses `-NewLauncher` once, so 2.0.0 users install it with the installer
-  ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]).
+  ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). Committed on 25 October 2026:
+  the marker size hint (P1, [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]; reading
+  about 50% faster on the owner's EBSR002 scans, answers identical) and the cheaper folder watch (P4).
 - The 2.0 packages carry no Gemini key (ADR-026; the owner's rule since 17 October 2026): customers add their own
   key; an installed copy reads `%APPDATA%\CRATOR\settings\gemini_config.json`, which starts blank.
 

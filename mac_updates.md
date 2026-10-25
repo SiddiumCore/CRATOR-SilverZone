@@ -4,7 +4,7 @@ Status (17 October 2026): **the owner accepted the Mac verification of every ite
 on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
 those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
 published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`.
+after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed too.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -266,6 +266,29 @@ process handling and verification.
 - Expected results: as on Windows; on macOS a file open in another program does not block replacing it, so E4's
   warning should not appear there.
 - Risks and rollback: each fix is a separate hunk named after its finding id; revert that hunk.
+- Completion evidence:
+
+## CHG-20261025-02: Each batch tries its own marker size first (P1) and a cheaper folder watch (P4)
+
+- Status: Pending Mac replication. Committed and pushed to `launch` on 25 October 2026.
+- Windows/shared change: [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]. The runner
+  learns the batch's marker size from its first clear sheet; every sheet tries that size and its two neighbours first
+  and falls back to the full search unless it clearly wins. The handwriting reader's folder watch waits at least 20
+  times as long as a listing took (P4). E2 and E8 were validated and not kept.
+- Behavioral contract: every sheet reads exactly as before (0 different results on 9,087 sheet reads on Windows);
+  reading is faster (numbers in [[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]).
+- Shared files changed: `src/engine/steps.py`, `src/engine/sheet.py`, `src/generic/runner.py`,
+  `src/generic/handwriting.py`, `tests/test_inspection_fixes.py`.
+- Windows-only files changed: none.
+- Mac files likely affected: none (shared code reaches the Mac by `git pull`).
+- Exact symbols/logic to merge: none.
+- Platform guards required: none.
+- UI/docs/release impact: none in the UI or Guide; the speed references in the runbook change.
+- Mac commands and tests: `python -m pytest -q tests/test_inspection_fixes.py tests/test_sheet_engine.py`, the full
+  suite, then the Mac speed gate old against new on the same machine (`tools/bench_speed.py`) and a sheet-by-sheet
+  comparison of the outputs on the sample sheets.
+- Expected results: identical outputs; faster reading on Apple silicon too (the search is the same OpenCV call).
+- Risks and rollback: revert the hunks named P1 in the three engine files; the runner then never sets a hint.
 - Completion evidence:
 
 ## Empty item template

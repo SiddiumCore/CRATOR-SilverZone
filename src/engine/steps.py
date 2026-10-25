@@ -54,7 +54,16 @@ class MarkerCrop(Step):
     corner scores highest is used; each corner's best position at that size
     is its marker. (Measured on 6,858 sheets, 7 October 2026: the same size
     and positions as searching the whole page, in less than half the time.)
+
+    ``size_hint`` (inspection P1; validated 25 October 2026 on 8,115 sheets,
+    Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25.md): the size
+    a batch's first clear sheet matches at, set by the runner. That size and
+    its two neighbours are measured first, and it is kept only when it beats
+    both neighbours and every corner clears the threshold by ``HINT_MARGIN``;
+    otherwise the full search runs as above, reusing what was measured.
     """
+
+    HINT_MARGIN = 0.10
 
     OPTIONS = (
         "relativePath",
@@ -91,6 +100,7 @@ class MarkerCrop(Step):
             factor = float(percent * 1 / 100)
             if factor:
                 self.sizes.append((factor, scale_to_height(marker, int(marker.shape[0] * factor))))
+        self.size_hint: Optional[float] = None  # set once before reading; read-only while threads read
 
     def excluded_files(self) -> List[Path]:
         return [self.marker_path]
@@ -123,31 +133,68 @@ class MarkerCrop(Step):
         ]
         return regions, offsets
 
-    def best_size(self, page: np.ndarray):
+    def _match(self, regions, offsets, marker: np.ndarray):
+        """``(best score, [(x, y, score)] per corner)`` of one marker size."""
+        hits = []
+        top = 0.0
+        for region, offset in zip(regions, offsets):
+            scores = cv2.matchTemplate(region, marker, cv2.TM_CCOEFF_NORMED)
+            score = scores.max()
+            row, col = np.argwhere(scores == score)[0]
+            hits.append((int(col) + offset[0], int(row) + offset[1], float(score)))
+            top = max(top, score)
+        return top, hits
+
+    def _finds_all(self, top, hits, margin: float = 0.0) -> bool:
+        """Every corner matches (``apply``'s test; ``margin`` raises the threshold)."""
+        return all(score >= self.min_score + margin and abs(top - score) < self.max_spread for _, _, score in hits)
+
+    def best_size(self, page: np.ndarray, hint: Optional[float] = None):
         """``(factor, best score, [(x, y, score)] per corner, scaled marker)`` at the
-        marker size matching best in any corner, or None when nothing matches."""
+        marker size matching best in any corner, or None when nothing matches.
+        With ``hint`` (a factor of ``sizes``) that size is kept when it clearly finds
+        all four markers and beats both neighbours (see the class docstring)."""
         regions, offsets = self.corner_regions(self.search_image(page))
         room = min(region.shape[0] for region in regions), min(region.shape[1] for region in regions)
-        best = None
-        best_score = 0.0
-        for factor, marker in self.sizes:
-            if marker.shape[0] > room[0] or marker.shape[1] > room[1]:
-                continue  # larger than a corner region: it cannot be a corner marker
-            hits = []
-            top = 0.0
-            for region, offset in zip(regions, offsets):
-                scores = cv2.matchTemplate(region, marker, cv2.TM_CCOEFF_NORMED)
-                score = scores.max()
-                row, col = np.argwhere(scores == score)[0]
-                hits.append((int(col) + offset[0], int(row) + offset[1], float(score)))
-                top = max(top, score)
-            if best_score < top:
-                best_score = top
-                best = (factor, top, hits, marker)
-        return best
+        measured: Dict[int, Any] = {}
+
+        def pick(indexes):
+            # The size whose best corner scores highest; the larger size wins a tie.
+            chosen, chosen_score = None, 0.0
+            for index in indexes:
+                if index not in measured:
+                    measured[index] = self._match(regions, offsets, self.sizes[index][1])
+                top = measured[index][0]
+                if chosen_score < top:
+                    chosen_score, chosen = top, index
+            return chosen
+
+        def answer(index):
+            factor, marker = self.sizes[index]
+            top, hits = measured[index]
+            return factor, top, hits, marker
+
+        # Larger than a corner region: it cannot be a corner marker.
+        usable = [index for index, (_, marker) in enumerate(self.sizes) if marker.shape[0] <= room[0] and marker.shape[1] <= room[1]]
+        if hint is not None:
+            at = next((index for index in usable if self.sizes[index][0] == hint), None)
+            if at is not None and pick([index for index in usable if abs(index - at) <= 1]) == at:
+                top, hits = measured[at]
+                if self._finds_all(top, hits, self.HINT_MARGIN):
+                    return answer(at)
+        chosen = pick(usable)
+        return None if chosen is None else answer(chosen)
+
+    def clear_size(self, page: np.ndarray) -> Optional[float]:
+        """The size this page clearly matches at (full search; every corner clears the threshold
+        by ``HINT_MARGIN``), or None: what the runner learns as a batch's ``size_hint``."""
+        found = self.best_size(page)
+        if found is not None and self._finds_all(found[1], found[2], self.HINT_MARGIN):
+            return found[0]
+        return None
 
     def apply(self, page: np.ndarray, source: object) -> Outcome:
-        found = self.best_size(page)
+        found = self.best_size(page, self.size_hint)
         if found is None:
             logger.warning(f"{source}: the marker did not match at any size that fits a corner of the page (check sheetToMarkerWidthRatio)")
             return None

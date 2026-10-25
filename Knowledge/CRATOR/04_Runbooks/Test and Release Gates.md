@@ -323,6 +323,11 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
     sheets 5,127 / 6,777 / 6,698, each within -0.54% to +0.63% of the committed code, answers identical
     ([[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]). Both versions were below
     the 7 October values above; the cause was not investigated;
+  - the marker size hint (P1, ADR-038; 25 October 2026, same method): EBSR002 with `ebsr0021273`
+    9,800 / 14,834 / 15,139 with 8 / 18 / 24 workers (+49.0% / +51.7% / +51.8% against the committed code), the 400
+    Olympiad sheets 7,191 / 9,640 / 9,421 (+39.6% / +39.7% / +39.3%), answers identical
+    ([[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]). The reference rates for the
+    speed rule from now on;
   - the owner's 1,289 EBSR scans (A4 at 150 dpi, about 280 KB) with his drawer
     template: 4,456/min with 8, 5,290 with 18, 5,297 with 24 (whole command
     4,196 / 4,919 / 4,923); round 4 (5 October 2026): 4,528 / 5,389 / 5,436

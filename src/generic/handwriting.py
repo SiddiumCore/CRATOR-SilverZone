@@ -669,6 +669,7 @@ class StagedMatrices:
 
     def _watch(self) -> None:
         while True:
+            listed = time.monotonic()
             try:
                 names = {entry.name for entry in os.scandir(self.folder)}
             except OSError:
@@ -689,7 +690,10 @@ class StagedMatrices:
                 self._cond.notify_all()
                 if self._finished:
                     return
-            time.sleep(0.05)
+            # Listing costs about 1 ms per 1,000 files (inspection P4): wait at least 20 times as long
+            # as the listing took, so a folder with thousands of waiting sheets never keeps a core
+            # busy; a folder of up to about 2,500 files is still listed every 50 ms.
+            time.sleep(max(0.05, 20 * (now - listed)))
 
     def take(self, path: object) -> Optional[np.ndarray]:
         """The page -> scan matrix of this sheet, or None (straighten it here)."""

@@ -45,5 +45,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-035 - Wrong Marker Frames Refused or Flagged|ADR-035 — A sheet lined up by wrong corner marks is refused, or flagged when unsure]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-036 - Cashfree Checkout and GST Invoices|ADR-036: Cashfree checkout and automatic GST invoices, built and closed until the owner opens them]] (amends the Launch Plan's Razorpay phase 9)
 - [[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037: The Windows launcher is frozen; a changed launcher ships only on purpose]] (builds on ADR-006 and ADR-026)
+- [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038: Each batch tries its own marker size first]] (builds on ADR-024)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
