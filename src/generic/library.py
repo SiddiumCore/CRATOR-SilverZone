@@ -253,8 +253,17 @@ class TemplateLibrary:
             meta.pop("builtin", None)
             meta["schema"] = SCHEMA_VERSION
             meta["updated"] = datetime.now(timezone.utc).isoformat()
-            meta.setdefault("created", meta["updated"])
             folder = self.user_root / template_id
+            if "created" not in meta:
+                # A design saved again from the designer arrives without it: keep the date the
+                # template was first saved (inspection D10, 24 Oct 2026).
+                try:
+                    previous = (read_template(folder).get("crator") or {}).get("created")
+                except Exception:
+                    previous = None
+                if isinstance(previous, str) and previous:
+                    meta["created"] = previous
+            meta.setdefault("created", meta["updated"])
             created = not folder.exists()
             folder.mkdir(parents=True, exist_ok=True)
             # Keep the current files so a save that fails validation changes nothing.

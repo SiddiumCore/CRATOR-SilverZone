@@ -23,6 +23,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import Response
+from starlette.concurrency import run_in_threadpool
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, registered_codec
 from src.generic import runstore
@@ -109,7 +110,7 @@ def _student_public(student: Dict[str, Any], columns: List[str]) -> Dict[str, An
         "flags": student.get("flags") or [],
         "excluded": student.get("excluded"),
         "sections": {
-            name: {k: body.get(k) for k in ("marks", "max", "correct", "wrong", "blank", "partial", "percent")}
+            name: {k: body.get(k) for k in ("marks", "max", "correct", "wrong", "blank", "partial", "percent", "multi", "invalid")}
             for name, body in (student.get("sections") or {}).items()
         },
     }
@@ -308,7 +309,10 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(413, "The answer key file is too large.")
         _meta, questions_meta, _warnings = template_info(folder)
         try:
-            imported = import_key(data, filename=file.filename or "key.xlsx", questions_meta=questions_meta)
+            # Parsing a workbook can take a while: off the event loop (inspection A1).
+            imported = await run_in_threadpool(
+                import_key, data, filename=file.filename or "key.xlsx", questions_meta=questions_meta
+            )
         except KeyImportError as exc:
             raise _error(400, str(exc)) from None
         except Exception as exc:
@@ -412,8 +416,14 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
                         message = messages.get(timeout=0.25)
                     except queue_module.Empty:
                         if not process.is_alive():
-                            break
-                        continue
+                            # A child that sent "done" and exited between two waits: its last
+                            # messages can still be in the queue (inspection S4).
+                            try:
+                                message = messages.get(timeout=1.0)
+                            except queue_module.Empty:
+                                break
+                        else:
+                            continue
                     kind = message[0]
                     if kind == "progress":
                         progress(message[1])

@@ -17,6 +17,7 @@ import re
 import time
 import unicodedata
 from pathlib import Path
+from collections import abc as _abc
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
@@ -64,11 +65,49 @@ def design_of(obj: Dict[str, Any]) -> Dict[str, Any]:
     return normalize_design(obj)
 
 
-def page_plan(rows: Optional[Sequence[Dict[str, Any]]], copies: int) -> List[Tuple[Optional[Dict[str, Any]], int]]:
-    copies = max(1, int(copies or 1))
-    if rows:
-        return [(row, copy) for row in rows for copy in range(copies)]
-    return [(None, copy) for copy in range(copies)]
+class PagePlan(_abc.Sequence):
+    """Every printed page as ``(row, copy)``, in print order (each row's copies together).
+
+    Computed on demand: ``rows x copies`` is never built in memory, so a long data list
+    with many copies costs nothing to plan, preview or count (inspection D3, 24 Oct 2026).
+    """
+
+    __slots__ = ("_rows", "_copies")
+
+    def __init__(self, rows: Optional[Sequence[Dict[str, Any]]], copies: int) -> None:
+        self._rows = rows if rows else None
+        self._copies = copies
+
+    def __len__(self) -> int:
+        return (len(self._rows) if self._rows else 1) * self._copies
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return [self[i] for i in range(*index.indices(len(self)))]
+        index = int(index)
+        total = len(self)
+        if index < 0:
+            index += total
+        if not 0 <= index < total:
+            raise IndexError("page index out of range")
+        row = self._rows[index // self._copies] if self._rows else None
+        return (row, index % self._copies)
+
+    def __iter__(self):
+        for row in self._rows if self._rows else (None,):
+            for copy in range(self._copies):
+                yield (row, copy)
+
+    def __eq__(self, other):
+        if isinstance(other, (PagePlan, list, tuple)):
+            return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+        return NotImplemented
+
+    __hash__ = None
+
+
+def page_plan(rows: Optional[Sequence[Dict[str, Any]]], copies: int) -> PagePlan:
+    return PagePlan(rows, max(1, int(copies or 1)))
 
 
 def serial_value(source: Dict[str, Any], page_index: int, serial: Any = None) -> str:
@@ -557,6 +596,7 @@ def render_pdf(
     page_offset: int = 0,
     total_pages: Optional[int] = None,
     placeholders: Optional[bool] = None,
+    copy_offset: int = 0,
 ) -> Dict[str, Any]:
     """Render the sheet to a vector PDF.
 
@@ -570,7 +610,8 @@ def render_pdf(
     * ``preview`` draws sample barcodes/QR codes and keeps ``{placeholders}``
       when there is no data row.
     * ``page_offset`` / ``total_pages`` render a slice of a larger job (print
-      preview of page N): serials, ``{page}`` and ``{pages}`` follow the job.
+      preview of page N): serials, ``{page}`` and ``{pages}`` follow the job;
+      ``copy_offset`` is the copy that page is (``{copy}``, inspection D7).
     * ``placeholders`` draws a dashed "LOGO" box where an image element has no
       picture (default: same as ``preview``). Without it nothing is drawn there,
       as on a printed sheet.
@@ -617,7 +658,7 @@ def render_pdf(
         builtins = {
             "page": str(page_index + 1),
             "pages": str(total_pages or total),
-            "copy": str(copy + 1),
+            "copy": str(copy + 1 + copy_offset),
             "serial": serial_value(first_serial or {"digits": 6}, page_index, serial),
         }
         for el, var in variable:
@@ -684,16 +725,18 @@ def render_page_png(
     serial: Any = None,
     total_pages: Optional[int] = None,
     placeholders: Optional[bool] = None,
+    copy_index: int = 0,
 ) -> np.ndarray:
     """One page rendered to a BGR numpy image ``width`` pixels wide.
 
-    ``page_index`` / ``serial`` / ``total_pages`` show page N of a print job.
+    ``page_index`` / ``serial`` / ``total_pages`` / ``copy_index`` show page N of a print job.
     ``placeholders`` as in ``render_pdf`` (default: same as ``preview``).
     """
     design = design_of(document)
     page_w, _page_h = page_size(design)
     data = render_pdf_bytes(design, rows=[row] if row else None, copies=1, asset_dir=asset_dir, preview=preview,
-                            serial=serial, page_offset=page_index, total_pages=total_pages, placeholders=placeholders)
+                            serial=serial, page_offset=page_index, total_pages=total_pages, placeholders=placeholders,
+                            copy_offset=copy_index)
     dpi = width / (page_w / 25.4)
     image = rasterize(data, dpi=dpi, grayscale=False, pages=[0])[0]
     if image.shape[1] != width:

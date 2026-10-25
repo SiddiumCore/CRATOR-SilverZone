@@ -141,6 +141,8 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 	const [context, setContext] = useState<EvalContext | null>(null);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [config, setConfig] = useState<EvalConfig | null>(null);
+	const configRef = useRef(config);
+	configRef.current = config;
 	const [savedJson, setSavedJson] = useState("");
 	const [tab, setTab] = useState<TabKey>(start.tab ?? "key");
 	const [activeSet, setActiveSet] = useState("A");
@@ -298,10 +300,13 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 
 	const save = async (quiet = false) => {
 		if (!config) return null;
+		const sent = config;
 		setSaving(true);
 		try {
-			const response = await saveEvalConfig(dir, config);
-			setConfig(response.config);
+			const response = await saveEvalConfig(dir, sent);
+			// A change typed while the save was on its way stays (and shows as not saved yet); only an
+			// unchanged config takes the agent's tidied copy (inspection W6).
+			if (configRef.current === sent) setConfig(response.config);
 			setSavedJson(JSON.stringify(response.config));
 			setEverSaved(true);
 			if (!quiet) toast("success", "Evaluation settings saved");
@@ -317,6 +322,7 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 	/** Follow a grading job until it ends, then refresh the dashboard. */
 	const follow = async (started: Job) => {
 		setJob(started);
+		let lost = false;
 		try {
 			const finished = await waitForJob(started.id, setJob, 400);
 			setJob(finished);
@@ -330,9 +336,11 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 				toast("info", "Grading cancelled");
 			}
 		} catch (error) {
+			lost = true;
 			toast("error", "Lost track of the grading job", errorMessage(error));
 		} finally {
-			setJob((current) => (current?.state === "running" ? current : null));
+			// A job that could not be followed no longer keeps Grade disabled (inspection W3).
+			setJob((current) => (current?.state === "running" && !lost ? current : null));
 		}
 	};
 

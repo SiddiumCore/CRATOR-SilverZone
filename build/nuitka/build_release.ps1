@@ -12,7 +12,9 @@ param(
     [string]$ReleaseKeyId,
     [switch]$Installer,
     # Production only: compile unattended and stop before signing.
-    [Parameter(ParameterSetName = 'Production')][switch]$Unsigned
+    [Parameter(ParameterSetName = 'Production')][switch]$Unsigned,
+    # Ship a changed launcher on purpose: installed copies then need the installer once (inspection U5).
+    [switch]$NewLauncher
 )
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -39,6 +41,7 @@ try {
     if ($ReleaseKeyFile) { $arguments += @('--release-key', $ReleaseKeyFile) }
     if ($ReleaseKeyId) { $arguments += @('--release-kid', $ReleaseKeyId) }
     if ($Installer) { $arguments += '--installer' }
+    if ($NewLauncher) { $arguments += '--new-launcher' }
     & (Join-Path $env:CONDA_PREFIX 'python.exe') @arguments
     if ($LASTEXITCODE -ne 0) { throw 'Release build failed. See the timed step logs.' }
 } finally {

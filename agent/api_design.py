@@ -144,7 +144,11 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         if not path.is_file():
             raise _error(404, "The data list has expired. Upload it again.")
         payload = json.loads(path.read_text(encoding="utf-8"))
-        return payload.get("rows") or [], payload.get("columns") or []
+        from src.design.print_jobs import DataRows
+
+        # With each row's number in the file, so the print check names the rows as the file has
+        # them (inspection D11; a list uploaded before keeps plain positions).
+        return DataRows(payload.get("rows") or [], payload.get("lines")), payload.get("columns") or []
 
     def serial_from(body: Dict[str, Any]) -> Any:
         serial = body.get("serial")
@@ -374,7 +378,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         if len(data) > MAX_DATA_BYTES:
             raise _error(413, "The data file is too large (limit 40 MB).")
         try:
-            columns, rows = read_rows(data, filename=file.filename or "data.csv")
+            # A CSV/XLSX of up to 40 MB: parsed off the event loop (inspection D2).
+            columns, rows = await run_in_threadpool(read_rows, data, filename=file.filename or "data.csv")
         except ValueError as exc:
             raise _error(400, str(exc)) from None
         except Exception as exc:
@@ -384,7 +389,7 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         if not rows:
             raise _error(400, "The data file has a header but no rows.")
         data_id = uuid.uuid4().hex
-        payload = {"filename": file.filename, "columns": columns, "rows": rows}
+        payload = {"filename": file.filename, "columns": columns, "rows": rows, "lines": getattr(rows, "lines", None)}
         (data_dir() / f"{data_id}.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         return {"dataId": data_id, "filename": file.filename, "columns": columns, "count": len(rows), "sample": rows[:8]}
 
@@ -403,7 +408,11 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         document, _folder = designed_template(body.get("templateId"))
         rows, columns = load_rows(body.get("dataId"))
-        result = plan_print(document, rows=rows, copies=copies_from(body), serial=serial_from(body), columns=columns or None)
+        copies, serial = copies_from(body), serial_from(body)
+        # Checking every row's codes takes seconds on a long list: off the event loop (inspection D2).
+        result = await run_in_threadpool(
+            lambda: plan_print(document, rows=rows, copies=copies, serial=serial, columns=columns or None)
+        )
         result["rows"] = len(rows) if rows else 0
         result["serialSources"] = serial_sources(document)
         return result
@@ -431,7 +440,7 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         copies = copies_from(body)
         pages = page_plan(rows, copies)
         page = max(0, min(len(pages) - 1, int(body.get("page") or 0)))
-        row, _copy = pages[page]
+        row, copy = pages[page]
         width = max(200, min(2000, int(body.get("width") or 820)))
         serial = serial_from(body)
         # Blank sheets preview exactly as they print (codes and fields fed from a list stay empty);
@@ -439,7 +448,8 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         sample = row is None and not body.get("blank")
         image = await run_in_threadpool(
             lambda: render_page_png(document, width=width, row=row, asset_dir=folder, preview=sample,
-                                    page_index=page, serial=serial, total_pages=len(pages), placeholders=False)
+                                    page_index=page, serial=serial, total_pages=len(pages), placeholders=False,
+                                    copy_index=copy)  # {copy} as printed (inspection D7)
         )
         return Response(content=_png(image), media_type="image/png", headers={"Cache-Control": "no-store"})
 
@@ -460,7 +470,9 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
         # Plan errors (missing data columns, invalid or too-long codes) block printing.
         from src.design.print_jobs import plan_print
 
-        plan = plan_print(document, rows=rows, copies=copies, serial=serial, columns=_columns or None)
+        plan = await run_in_threadpool(
+            lambda: plan_print(document, rows=rows, copies=copies, serial=serial, columns=_columns or None)
+        )
         errors = [item["message"] for item in plan["warnings"] if item["level"] == "error"]
         if errors:
             raise _error(400, "Fix these before printing: " + "; ".join(errors[:4]))

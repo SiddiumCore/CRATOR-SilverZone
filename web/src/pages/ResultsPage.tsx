@@ -439,7 +439,7 @@ function RunPickerView() {
 															<button type="button" onClick={() => (close(), navigate("evaluate", { dir: run.dir }))}>
 																<ChartBar size={15} /> Grade
 															</button>
-															<button type="button" onClick={() => (close(), openRunPath(run.dir, "folder"))}>
+															<button type="button" onClick={() => (close(), void openRunPath(run.dir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error))))}>
 																<FolderOpen size={15} /> Open folder
 															</button>
 															<hr />
@@ -450,8 +450,12 @@ function RunPickerView() {
 																	close();
 																	const ok = await confirm({ title: "Remove from the list?", body: "Files on disk are kept. You can open the folder again later.", confirmLabel: "Remove" });
 																	if (ok) {
-																		await forgetRun(run.dir);
-																		load();
+																		try {
+																			await forgetRun(run.dir);
+																			load();
+																		} catch (error) {
+																			toast("error", "Could not remove it from the list", errorMessage(error));
+																		}
 																	}
 																}}
 															>
@@ -533,9 +537,22 @@ function ReviewView({
 	const { toast, refreshReviewCount, prefs, ai, refreshAi, setAiSettings, licence } = useApp();
 	const confirm = useConfirm();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
+	// Bumped whenever the summary changes, so a slow seal-poll answer cannot replace counts that an
+	// edit made after the poll started (inspection W6).
+	const summaryVersion = useRef(0);
+	useEffect(() => {
+		summaryVersion.current += 1;
+	}, [summary]);
 	useEffect(() => {
 		if (!summary?.sealPending || !licence?.enforced || licence.type !== "demo") return;
-		const timer = window.setInterval(() => void runSummary(dir).then(setSummary).catch(() => void 0), 5000);
+		const timer = window.setInterval(() => {
+			const asked = summaryVersion.current;
+			void runSummary(dir)
+				.then((next) => {
+					if (summaryVersion.current === asked) setSummary(next);
+				})
+				.catch(() => void 0);
+		}, 5000);
 		return () => window.clearInterval(timer);
 	}, [dir, summary?.sealPending, licence?.enforced, licence?.type]);
 	const [loadError, setLoadError] = useState<string | null>(null);
@@ -1283,6 +1300,9 @@ function ReviewView({
 				return;
 			}
 			if (target?.closest(TYPING_TARGET)) return;
+			// An open menu takes the keys (its arrows move between the items, Esc closes it): no review
+			// shortcut acts behind it, even before focus moves into the menu (inspection W4).
+			if (document.querySelector("[role='menu']")) return;
 			// Ctrl/Cmd/Alt combinations (Ctrl+V paste, Ctrl+J…) are not review shortcuts.
 			if (event.ctrlKey || event.metaKey || event.altKey) return;
 			if (event.key === "Escape") {
@@ -1462,21 +1482,21 @@ function ReviewView({
 							>
 								{(close) => (
 									<>
-										<button type="button" onClick={() => (close(), openRunPath(dir, "folder"))}>
+										<button type="button" onClick={() => (close(), void openRunPath(dir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error))))}>
 											<FolderOpen size={15} /> Open results folder
 										</button>
 										{summary.files.xlsx && (
-											<button type="button" onClick={() => (close(), openRunPath(dir, "xlsx"))}>
+											<button type="button" onClick={() => (close(), void openRunPath(dir, "xlsx").catch((error) => toast("error", "Could not open the file", errorMessage(error))))}>
 												<FileXls size={15} /> Open Excel
 											</button>
 										)}
 										{summary.files.csv && (
-											<button type="button" onClick={() => (close(), openRunPath(dir, "csv"))}>
+											<button type="button" onClick={() => (close(), void openRunPath(dir, "csv").catch((error) => toast("error", "Could not open the file", errorMessage(error))))}>
 												<FileCsv size={15} /> Open CSV
 											</button>
 										)}
 										{summary.files.accdb && (
-											<button type="button" onClick={() => (close(), openRunPath(dir, "accdb"))}>
+											<button type="button" onClick={() => (close(), void openRunPath(dir, "accdb").catch((error) => toast("error", "Could not open the file", errorMessage(error))))}>
 												<Database size={15} /> Open Access database
 											</button>
 										)}

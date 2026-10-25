@@ -2,7 +2,7 @@
 type: governance
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-23
+last_verified: 2026-10-25
 tags: [crator, governance/rules]
 ---
 
@@ -107,6 +107,10 @@ Codex, Atlas or any other).
   workers, idle PC, best of 2 or more each) on the owner's batches and the benchmark set, and report sheets/min and
   the % change. If a check costs too much, make it cheaper (a smaller image, or run it only when something looks
   unusual) rather than accept the cost. (memory `reading-speed-budget`)
+- Owner, 24 October 2026, on saving each sheet during a run (inspection E5): "Saving each sheet should not at all
+  increase the delay and lower the speed, if it does think of another solution". A reliability feature on the
+  per-sheet path must cost nothing measurable; first look for a design with no per-sheet cost (keep in memory and
+  recover at the failure point) and measure it with `tools/bench_speed.py`, old against new.
 - Reading changes must hold for every customer's sheets, never fitted to the owner's batch. Owner, 12 October 2026:
   "please make sure, these changes are not suited to this dataset only, which can be the case and then i get
   problems from the customers because its tailored fit to these sheets" and "its okay if it takes time, i want the
@@ -167,6 +171,17 @@ Codex, Atlas or any other).
   redesign the admin panel, not codex. I don't like the way it looks, all green. i trust you."; 17 October 2026, on
   the website's Download page: "make this page yourself not codex". On 5 October 2026, about a cluttered reference
   UI: "i don't want my UI looking like that, it goofy and overcluttered".
+
+### Inspections and code reviews (owner, 24 October 2026)
+
+- On the inspection `inspection.md`, verbatim: "think for each fix, did we have a good reason for this or not. If you
+  genuinely think the finding is right, fix it, fixing it should not break anything, document everything. Make no
+  mistakes. If you have question ask me." Check every finding against the code, git history, this vault and his
+  chats first; deliberate choices stay, with the reason written down
+  ([[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]).
+- Verbatim: "Also please ensure not to put any limits that hinders the user experiance in any way. If it does, then
+  don't put the limit". No new caps, refusals, clamps or waits on the user's path as part of a fix: a warning instead
+  of an error, a lazy structure instead of a page cap.
 
 ### Public material and media
 

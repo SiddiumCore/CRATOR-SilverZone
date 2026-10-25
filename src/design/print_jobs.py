@@ -69,6 +69,25 @@ def _clean_header(values: Sequence[Any]) -> List[str]:
     return columns
 
 
+class DataRows(list):
+    """The rows of a data list, with ``lines``: each row's number in the file (1 = the first row
+    under the header, empty rows counted), so the print check names the rows the user sees in the
+    file although empty rows are not printed (inspection D11, 24 Oct 2026)."""
+
+    def __init__(self, rows=(), lines=None):
+        super().__init__(rows)
+        self.lines = list(lines) if lines is not None else None
+
+
+def row_numbers(rows: Optional[Sequence[Any]]) -> List[int]:
+    """1-based file row number of each data row (the position when the numbers are not known)."""
+    lines = getattr(rows, "lines", None)
+    count = len(rows or [])
+    if isinstance(lines, list) and len(lines) == count and all(isinstance(n, int) for n in lines):
+        return lines
+    return list(range(1, count + 1))
+
+
 def _rows_from_table(table: List[List[str]]) -> Tuple[List[str], List[Dict[str, str]]]:
     while table and not any(cell.strip() for cell in table[0]):
         table.pop(0)
@@ -82,12 +101,13 @@ def _rows_from_table(table: List[List[str]]) -> Tuple[List[str], List[Dict[str, 
                 break
     header = (table[0] + [""] * width)[:width]
     columns = _clean_header(header)
-    rows: List[Dict[str, str]] = []
-    for raw in table[1:]:
+    rows = DataRows(lines=[])
+    for line, raw in enumerate(table[1:], start=1):
         if not any(cell.strip() for cell in raw):
             continue
         row = {column: (raw[index].strip() if index < len(raw) else "") for index, column in enumerate(columns)}
         rows.append(row)
+        rows.lines.append(line)
         if len(rows) >= MAX_ROWS:
             break
     return columns, rows
@@ -226,18 +246,22 @@ def plan_print(
     """Page count and data problems for a print run.
 
     Returns ``{"pages", "warnings": [{"level", "element", "message", "rows", "count"}],
-    "columnsUsed": [...]}`` where ``rows`` are 1-based data row numbers.
+    "columnsUsed": [...]}`` where ``rows`` are row numbers in the data file (1 = the first
+    row under the header, empty rows counted; positions for plain lists).
     """
     design = design_of(document_or_design)
     lay = layout_design(design, normalized=True)
     plan = page_plan(rows, copies)
     pages = len(plan)
+    numbers = row_numbers(rows)  # the rows as numbered in the file (inspection D11)
     out = _Collector()
     for issue in lint(design):
         if issue.get("code") == "marker_size":
             # New designs cannot save markers under 6 mm; sheets already designed with
             # them still print, so printed copies keep matching their template.
             out.add("warning", None, "Corner markers are smaller than 6 mm; they may be hard to find on poor scans")
+        elif issue.get("code") == "marker_reach":
+            out.add("warning", None, issue["message"])  # inspection D5: said before printing too
         elif issue["level"] == "error":
             out.add("error", issue["element"], f"Design problem: {issue['message']}")
     available = list(columns) if columns is not None else (list(rows[0].keys()) if rows else [])
@@ -271,9 +295,9 @@ def plan_print(
                     for index, row in enumerate(rows):
                         value = _row_get(row, column) or ""
                         if not value:
-                            out.add("warning", el["id"], f"{label} '{el.get('name')}': empty '{column}' value, the code will be left blank", index + 1, key="empty")
+                            out.add("warning", el["id"], f"{label} '{el.get('name')}': empty '{column}' value, the code will be left blank", numbers[index], key="empty")
                             continue
-                        _check_code(out, el, var, value, index + 1)
+                        _check_code(out, el, var, value, numbers[index])
                         if value not in seen:
                             seen[value] = index
                             continue
@@ -285,9 +309,9 @@ def plan_print(
                         else:
                             key, message = "duplicate:more", f"{label} '{el.get('name')}': more values appear more than once"
                         if seen[value] >= 0:
-                            out.add("warning", el["id"], message, seen[value] + 1, key=key)
+                            out.add("warning", el["id"], message, numbers[seen[value]], key=key)
                             seen[value] = -1
-                        out.add("warning", el["id"], message, index + 1, key=key)
+                        out.add("warning", el["id"], message, numbers[index], key=key)
                 elif source["type"] == "serial":
                     first = serial_value(source, 0, serial)
                     last = serial_value(source, max(0, pages - 1), serial)
@@ -295,6 +319,11 @@ def plan_print(
                     prefix = str((serial or {}).get("prefix", source["prefix"]) if isinstance(serial, dict) else source["prefix"])
                     if len(last) - len(prefix) > digits:
                         out.add("warning", el["id"], f"Serial numbers outgrow {digits} digits (last is {last})")
+                    # A print-time step of 0 or below is allowed, but say what it prints (inspection D1).
+                    if pages > 1 and last == first:
+                        out.add("warning", el["id"], f"Every sheet gets the same serial number {first} (the serial step is 0)")
+                    elif any(value[len(prefix):].startswith("-") for value in (first, last)):
+                        out.add("warning", el["id"], f"Serial numbers go below zero (first is {first}, last is {last})")
                     _check_code(out, el, var, first, None)
                     if last != first:
                         _check_code(out, el, var, last, None)
@@ -312,11 +341,11 @@ def plan_print(
                 for index, row in enumerate(rows):
                     value = _row_get(row, column) or ""
                     if not value:
-                        out.add("warning", el["id"], f"'{el.get('name')}': empty '{column}' value, the grid prints unfilled", index + 1, key="empty")
+                        out.add("warning", el["id"], f"'{el.get('name')}': empty '{column}' value, the grid prints unfilled", numbers[index], key="empty")
                         continue
                     chars, problem = prefill_chars(var, value)
                     if problem:
-                        out.add("error", el["id"], f"'{el.get('name')}': {problem}", index + 1)
+                        out.add("error", el["id"], f"'{el.get('name')}': {problem}", numbers[index])
             elif kind == "vtext":
                 for name in PLACEHOLDER.findall(var["template"]):
                     if name.strip().lower() in BUILTIN_PLACEHOLDERS:

@@ -810,6 +810,16 @@ def lint(design: Dict[str, Any]) -> List[Dict[str, Any]]:
                              f"(now {markers['size']:g} mm); smaller ones are hard to find on scans", code="marker_size"))
     if markers["inset"] < 4:
         issues.append(_issue("warning", None, "Markers closer than 4 mm to the edge may be cut off by printers"))
+    # Reading looks for each marker in the top fifth or bottom 30% of the scan (src/engine/steps.py
+    # corner_regions); a marker reaching past a fifth of the page height is not found. A warning, not
+    # an error: the owner's rule is no limits that hinder the user (inspection D5, 24 Oct 2026).
+    _page_w, page_h = page_size(normalized)
+    reach = markers["inset"] + markers["size"]
+    limit = 0.2 * page_h - 1.0
+    if reach > limit:
+        issues.append(_issue("warning", None, f"Corner markers reach {reach:g} mm from the page edge; CRATOR looks for them "
+                             f"within {limit:.0f} mm of the top and bottom on this paper, so scans may not be read. "
+                             "Lower the marker Inset", code="marker_reach"))
 
     issues.sort(key=lambda entry: (0 if entry["level"] == "error" else 1))
     return issues

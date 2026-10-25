@@ -67,6 +67,34 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (Li
     return header, rows
 
 
+class LockedOutput(PermissionError):
+    """A finished result file could not replace the old one, which another program has open.
+
+    Raised only by the final replace; the old file is untouched and the new one is removed.
+    A PermissionError, so callers that answer "close it and try again" keep working.
+    """
+
+    def __init__(self, path: Path, cause: OSError) -> None:
+        super().__init__(cause.errno, cause.strerror, str(path))
+        self.path = Path(path)
+
+    @property
+    def message(self) -> str:
+        return (f"{self.path.name} is open in another program (Excel?), so it still has the previous results. "
+                "Close it, then click Save result files on the Results screen.")
+
+
+def _replace(temp: Path, path: Path) -> None:
+    try:
+        os.replace(temp, path)
+    except PermissionError as exc:
+        try:
+            temp.unlink()
+        except OSError:
+            pass
+        raise LockedOutput(path, exc) from exc
+
+
 def write_csv(path: Path, header: Sequence[str], rows: Sequence[Sequence[str]]) -> Path:
     temp = path.with_name(path.name + ".tmp")
     # utf-8-sig keeps Excel from mangling non-ASCII names; all cells are text.
@@ -74,7 +102,7 @@ def write_csv(path: Path, header: Sequence[str], rows: Sequence[Sequence[str]]) 
         writer = csv.writer(handle, quoting=csv.QUOTE_ALL)
         writer.writerow(header)
         writer.writerows(rows)
-    os.replace(temp, path)
+    _replace(temp, path)
     return path
 
 
@@ -154,7 +182,7 @@ def write_xlsx(
 
         mark_workbook(workbook)
         workbook.close()
-    os.replace(temp, path)
+    _replace(temp, path)
     return path
 
 
@@ -204,7 +232,15 @@ def build_outputs(
     output_dir: Path,
     formats: Sequence[str] = ("csv", "xlsx"),
     progress: Optional[Callable[[str], None]] = None,
+    keep_locked: bool = False,
 ) -> Dict[str, Any]:
+    """Write the result files of a run record.
+
+    ``keep_locked`` (end of a run): a result file another program has open keeps its
+    previous contents and is reported in ``written["fileWarnings"]`` (also as a
+    ``CRATOR_WARNING`` progress line) instead of failing a finished, recorded run
+    (inspection E4, 24 Oct 2026). Without it the ``LockedOutput`` error is raised.
+    """
     output_dir = Path(output_dir)
     summary, sheets = load_run(output_dir)
     write_current_counts(output_dir, sheets)
@@ -212,13 +248,36 @@ def build_outputs(
     stem = result_stem(output_dir)
     written: Dict[str, Any] = {}
     formats = [str(item).lower() for item in formats]
-    csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
-    written["csv"] = str(csv_path)
+
+    def kept(error: LockedOutput) -> None:
+        if not keep_locked:
+            raise error
+        written.setdefault("fileWarnings", []).append(error.message)
+        if progress:
+            progress("CRATOR_WARNING message=" + error.message)
+
+    csv_path = output_dir / f"{stem}.csv"
+    csv_current = True
+    try:
+        write_csv(csv_path, header, rows)
+        written["csv"] = str(csv_path)
+    except LockedOutput as error:
+        csv_current = False
+        kept(error)
     if "xlsx" in formats:
         if progress:
             progress("CRATOR_STAGE status=writing_excel message=Writing Excel workbook")
-        written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets))
-    if "accdb" in formats or "access" in formats:
+        try:
+            written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets))
+        except LockedOutput as error:
+            kept(error)
+    if ("accdb" in formats or "access" in formats) and not csv_current:
+        # The database is built from the CSV, which still holds the previous results.
+        written["accdb"] = None
+        written["accessWarning"] = "The CSV file is open in another program, so the database was not updated. Close it and save the result files again."
+        if progress:
+            progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
+    elif "accdb" in formats or "access" in formats:
         if progress:
             progress("CRATOR_STAGE status=creating_access message=Creating Microsoft Access database")
         try:

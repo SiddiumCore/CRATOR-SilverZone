@@ -261,12 +261,17 @@ def _ink_region_mask(size: Sequence[int], margin_ratio: float, ring: Optional[Ri
 
 
 def _box_sums(integral: np.ndarray, top: np.ndarray, left: np.ndarray, bottom: np.ndarray, right: np.ndarray) -> np.ndarray:
+    # The four corners are combined in the integral's own 32-bit type. On a page above about
+    # 8.4 million pixels the running sum passes 2**31 and the stored corners wrap around; the
+    # wrap-around cancels exactly in 32-bit arithmetic because one box sums to far less than
+    # 2**31. Widening only one corner (as before) broke that, giving wrong averages low on
+    # large imported pages (inspection E1, 24 Oct 2026). Pages below that size: identical sums.
     return (
-        integral[bottom, right].astype(np.int64)
+        integral[bottom, right]
         - integral[top, right]
         - integral[bottom, left]
         + integral[top, left]
-    )
+    ).astype(np.int64)
 
 
 def _centre_mask(size: Sequence[int], ring: Optional[RingInside]) -> np.ndarray:

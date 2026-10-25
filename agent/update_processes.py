@@ -58,16 +58,21 @@ def windows_processes():
         kernel.CloseHandle(snapshot)
 
 
-def installation_pids(root, old_pid, rows=None):
+def installation_pids(root, old_pid, rows=None, gone=frozenset()):
+    """Processes of this installation: the old agent, its children and anything run from ``versions``.
+
+    ``gone`` are ids already seen to have exited: they no longer count as the old agent or as
+    a parent, because Windows may have given the number to an unrelated program (U6).
+    """
     rows = windows_processes() if rows is None else rows
-    found = {old_pid}
+    found = set() if old_pid in gone else {old_pid}
     excluded = set() if old_pid == os.getpid() else {os.getpid()}
     # Exclude this helper and its children, but retain the original agent's children.
     for selected in (excluded, found):
         changed = True
         while changed:
             before = len(selected)
-            selected.update(pid for pid, parent, _ in rows if parent in selected)
+            selected.update(pid for pid, parent, _ in rows if parent in selected and parent not in gone)
             changed = len(selected) != before
     for pid, _, image in rows:
         if image and Path(image).is_relative_to(root / "versions"):
@@ -75,13 +80,49 @@ def installation_pids(root, old_pid, rows=None):
     return found - excluded
 
 
-def wait_installation_exit(root, old_pid, tracked, pid_exists, timeout=45):
+def process_programs(pids, rows=None):
+    """Program file of each process id, so a later check can tell a reused id (U6)."""
+    if not pids or (rows is None and os.name != "nt"):
+        return {}
+    rows = windows_processes() if rows is None else rows
+    wanted = set(pids)
+    return {str(pid): os.path.normcase(image) for pid, _parent, image in rows if pid in wanted and image}
+
+
+def wait_installation_exit(root, old_pid, tracked, pid_exists, timeout=45, programs=None):
+    """Wait until no process of this installation runs.
+
+    Windows reuses process ids, and an unrelated program that receives one must not hold
+    the update until it times out and rolls back (inspection U6, 24 Oct 2026). So an id
+    counts as gone once it was seen to exit, or once the process list shows it running a
+    different program file than when it was first seen (``programs``: recorded by the old
+    agent at hand-over). A gone id counts again only when the fresh list shows it as part
+    of the installation (run from ``versions`` or started by a live member).
+    """
     deadline = time.monotonic() + timeout
-    tracked = set(tracked)
+    remembered = set(tracked)
+    gone = set()
+    known = {int(pid): image for pid, image in (programs or {}).items() if image}
     while True:
-        tracked.update(installation_pids(root, old_pid))
-        if not any(pid_exists(pid) for pid in tracked):
+        rows = windows_processes()
+        current = {pid: os.path.normcase(image) for pid, _parent, image in rows if image}
+        for pid, image in list(known.items()):
+            if pid in current and current[pid] != image:
+                gone.add(pid)  # the id now belongs to another program
+                del known[pid]
+        remembered = (remembered - gone) | installation_pids(root, old_pid, rows, gone=gone)
+        running = set()
+        for pid in remembered:
+            if pid in current:
+                known.setdefault(pid, current[pid])
+            if pid_exists(pid):
+                running.add(pid)
+            else:
+                gone.add(pid)
+                known.pop(pid, None)
+        if not running:
             return
+        remembered = running
         if time.monotonic() >= deadline:
             raise UpdateError("CRATOR is still running. Close all CRATOR windows and try again.")
         time.sleep(0.25)

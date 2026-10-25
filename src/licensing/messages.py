@@ -10,6 +10,10 @@ MESSAGES = {
     "demo_offline": "The demo needs the internet to start a batch. Connect for a minute (a phone hotspot works) and try again.",
     "demo_ticket_required": "Start this demo batch from CRATOR so it can prepare the scans.",
     "demo_ticket_invalid": "This batch could not be checked. Start the batch again in CRATOR.",
+    "demo_clock_ahead": (
+        "The date or time on this PC is ahead of the real time. Correct it, then start the batch again. "
+        "The scans reserved for this batch go back to your demo."
+    ),
     "demo_ticket_reused": "This batch has already been read. Start a new batch in CRATOR.",
     "demo_folder_changed": "The folder changed after the batch was prepared. Start the batch again.",
     "demo_seal_pending": "This batch is waiting to be confirmed with the CRATOR server. Connect to the internet and try again.",

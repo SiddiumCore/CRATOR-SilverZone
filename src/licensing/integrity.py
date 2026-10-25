@@ -228,18 +228,22 @@ class IntegrityCheck:
 
     def _run(self, attempts=3):
         below_normal_priority()
+        result = None
         try:
             for attempt in range(attempts):
                 try:
-                    self.result = self.verify(self.root, version=self.version, build=self.build)
+                    result = self.verify(self.root, version=self.version, build=self.build)
                 except Exception:
-                    self.result = IntegrityResult(False, "io_error")
+                    result = IntegrityResult(False, "io_error")
                 # A read error can be an antivirus or backup tool holding a file for a moment:
                 # retry before calling the copy damaged. Real changes fail every time.
-                if self.result.reason != "io_error" or attempt == attempts - 1:
+                if result.reason != "io_error" or attempt == attempts - 1:
                     break
                 threading.Event().wait(self.retry_pause)
         finally:
+            # Published once the retries have decided: during a retry pause the banner said
+            # "changed or damaged" for a copy that was fine (inspection Lc4, 24 Oct 2026).
+            self.result = result if result is not None else IntegrityResult(False, "io_error")
             self.done.set()
 
     def require_ok(self):

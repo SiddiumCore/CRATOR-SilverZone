@@ -336,7 +336,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def save_template(request: Request):
         body = await json_body(request)
         try:
-            summary = library.save(body.get("document"), body.get("id") or None)
+            # Compile, engine check and thumbnail: off the event loop (inspection A1).
+            summary = await run_in_threadpool(library.save, body.get("document"), body.get("id") or None)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
         metrics.count("use.templates.edited" if body.get("id") else "use.templates.created")
@@ -347,7 +348,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         template_or_404(template_id)
         body = await json_body(request)
         try:
-            summary = library.duplicate(template_id, body.get("name") or None)
+            summary = await run_in_threadpool(library.duplicate, template_id, body.get("name") or None)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
         metrics.count("use.templates.created")
@@ -366,7 +367,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def import_template(file: UploadFile = File(...)):
         data = await read_upload(file)
         try:
-            summary = library.import_file(file.filename or "template.json", data)
+            summary = await run_in_threadpool(library.import_file, file.filename or "template.json", data)
         except TemplateLocked:
             raise
         except (TemplateModelError, ValueError) as exc:
@@ -1003,7 +1004,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         from src.generic.export import build_outputs
 
         try:
-            written = build_outputs(folder, formats=formats)
+            # Writing the result files takes seconds on a big run: off the event loop (inspection A1).
+            written = await run_in_threadpool(build_outputs, folder, formats=formats)
         except PermissionError:
             raise _error(409, "A result file is open in another program (Excel?). Close it and try again.") from None
         exported(written)

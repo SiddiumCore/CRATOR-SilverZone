@@ -407,9 +407,16 @@ class LicenceManager:
             from .demo import checked_ticket
 
             envelope = response.get("ticket")
-            ticket = checked_ticket(envelope, lease, fp, now, run_id=run_id)
-            if ticket["granted"] != count or type(ticket.get("scansLeft")) is not int or ticket["scansLeft"] < 0:
-                raise LicenceError("demo_ticket_invalid")
+            try:
+                ticket = checked_ticket(envelope, lease, fp, now, run_id=run_id)
+                if ticket["granted"] != count or type(ticket.get("scansLeft")) is not int or ticket["scansLeft"] < 0:
+                    raise LicenceError("demo_ticket_invalid")
+            except LicenceError:
+                # The server has already reserved the scans: give them back, and say so when
+                # the only problem is this PC's clock (inspection Lc2, 24 Oct 2026).
+                if self._return_unused_ticket(envelope, lease, fp, run_id, count):
+                    raise LicenceError("demo_clock_ahead") from None
+                raise
             with self._lock:
                 observe_signed_time(self._state, ticket)
                 self._state["demoBalance"] = {"keyId": lease["keyId"], "pcId": lease["pcId"], "scansLeft": ticket["scansLeft"]}
@@ -419,6 +426,38 @@ class LicenceManager:
                 }
                 self._store.write_state(self._state, fp)
             return envelope
+
+    def _return_unused_ticket(self, envelope, lease, fp, run_id: str, count: int) -> bool:
+        """Queue a seal with nothing used for a ticket this PC received but will not use.
+
+        The server reserved ``granted`` scans when it issued the ticket and returns
+        ``granted - used`` when the ticket is sealed; an unsealed ticket is never refunded.
+        Only a ticket signed by the server for this PC and run is sealed. Returns True when
+        the ticket is valid apart from its time, which means this PC's clock is ahead of the
+        server's (a ticket is valid for six hours from the server time it carries).
+        """
+        from .demo import checked_ticket, sheet_digest
+
+        try:
+            ticket = checked_ticket(envelope, lease, fp, 0, run_id=run_id, allow_expired=True)
+        except LicenceError:
+            return False  # not a ticket for this run: nothing was reserved for it here
+        try:
+            saved = {
+                "install": self._state["installId"], "fp": fp, "ticketId": ticket["ticketId"], "runId": run_id,
+                "used": 0, "digest": sheet_digest([]), "output": "", "lease": self._raw,
+                "credential": protect_key(self._key, self._state["installId"]), "nextAttempt": 0, "failures": 0,
+            }
+            with self._lock:
+                pending = self._state.setdefault("pendingSeals", [])
+                if not any(item.get("ticketId") == ticket["ticketId"] for item in pending):
+                    pending.append(saved)
+                    self._store.write_state(self._state, fp)
+            self.start()
+            self._wake.set()
+        except (OSError, KeyError, ValueError, TypeError):
+            return False
+        return ticket["granted"] == count and type(ticket.get("scansLeft")) is int and ticket["scansLeft"] >= 0
 
     def finish_demo(self, output_dir: Path, envelope: dict):
         """Persist the request before returning; contacting the server is background work."""
@@ -445,14 +484,10 @@ class LicenceManager:
                 if data and not data.endswith(b"\n"):
                     # A terminated writer can leave half of its final record.
                     journal.write_bytes(data[:data.rfind(b"\n") + 1])
-            previous = output / ".crator.prev"
-            if record.exists():
-                import shutil
+            from src.generic.run_folders import swap_in_record
 
-                if previous.exists():
-                    shutil.rmtree(previous)
-                record.rename(previous)
-            staging.rename(record)
+            # Retried while a reader holds a file of the old record open (inspection E3).
+            swap_in_record(staging, record, output / ".crator.prev")
         summary = read_json(record / "run.json") or {}
         is_this_run = (summary.get("demo") or {}).get("runId") == ticket["runId"]
         records = sheet_records(record) if is_this_run else []

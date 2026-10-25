@@ -45,7 +45,12 @@ licence settings. A PC normally gets one demo.
 Connect to the internet to start each batch. CRATOR reserves one scan for each
 sheet in the folder and updates the bar at once. If the folder is too large,
 choose a smaller folder. Stopping a batch returns the scans it did not use once
-CRATOR confirms it with the server. Reading bubbles and handwriting together
+CRATOR confirms it with the server. A batch that cannot start after its scans
+were reserved (for example because another batch is already running, or CRATOR
+is closing) returns all of them the same way. If the date or time on this PC is
+ahead of the real time, the batch does not start and CRATOR says: *The date or
+time on this PC is ahead of the real time. Correct it, then start the batch
+again. The scans reserved for this batch go back to your demo.* Reading bubbles and handwriting together
 uses one scan per sheet. Re-reading handwriting uses no extra scans.
 
 You can view and correct results while offline. If Results says it is waiting

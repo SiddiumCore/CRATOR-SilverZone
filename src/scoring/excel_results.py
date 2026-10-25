@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Union
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 
 from src.scoring.config import format_number, scheme_summary
 from src.scoring.engine import FLAG_TEXT, ranked_students
@@ -131,6 +131,16 @@ def _section_layout(result: Mapping[str, Any]) -> List[str]:
     return [section["name"] for section in result.get("sections") or []]
 
 
+def counted_columns(result: Mapping[str, Any]) -> List[Tuple[str, str]]:
+    """The answer counts shown per student: Correct, Wrong, Blank, then Multiple marks and Invalid
+    whenever any evaluated student has one. Those answers are penalised but used to appear in no
+    column, so the counts and the marks could not be re-added by hand (inspection S1, 24 Oct 2026).
+    """
+    verdicts = (result.get("summary") or {}).get("verdicts") or {}
+    extra = [(label, key) for label, key in (("Multiple marks", "multi"), ("Invalid", "invalid")) if verdicts.get(key)]
+    return [("Correct", "correct"), ("Wrong", "wrong"), ("Blank", "blank"), *extra]
+
+
 def _write_results_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, Any]) -> None:
     config = result["config"]
     sheet = workbook.add_worksheet("Results")
@@ -157,7 +167,7 @@ def _write_results_sheet(workbook: Any, fmt: _Formats, result: Mapping[str, Any]
     groups: List[tuple] = []
     for name in sections:
         start = len(columns)
-        for label, key in (("Correct", "correct"), ("Wrong", "wrong"), ("Blank", "blank")):
+        for label, key in counted_columns(result):
             columns.append({"title": label, "width": 8, "fmt": fmt.integer,
                             "get": (lambda sec, field: lambda s: (s["sections"].get(sec) or {}).get(field))(name, key)})
         if multi_section:

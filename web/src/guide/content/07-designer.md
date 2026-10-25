@@ -154,6 +154,7 @@ Rules that keep markers readable:
 - Typing a size below 6 mm (for example `5`) puts back 6 mm, with the note "At least 6 mm: smaller markers are hard to find on scans". The down arrow stops at 6 mm.
 - An older design with smaller markers still opens. The Issues list shows the error "Corner markers must be at least 6 mm (now N mm); smaller ones are hard to find on scans", so the design cannot be saved until you raise **Size** to 6 mm or more. The template saved earlier still prints, so new copies keep matching the sheets already in use; the print check only warns "Corner markers are smaller than 6 mm; they may be hard to find on poor scans" (see [Check](guide:printing-check)).
 - An inset below 4 mm gets a warning: printers may cut the marker off.
+- Markers must stay near the corners: CRATOR looks for each one within a fifth of the page height from the top or bottom edge. A larger inset (for example 34 mm on A5) gets the warning "Corner markers reach N mm from the page edge ..."; the design still saves.
 - Every marker needs 3 mm of white space around it. Nothing may touch this clear space; with the margin and marker guides shown, it is drawn as a rounded square around each marker.
 - Markers that are too large for the paper are refused with "Markers are too large for this page".
 - Changing **Size** or **Inset** never moves your elements; check the Issues list afterwards (see [The marker frame](guide:designer-frame)).
@@ -669,7 +670,7 @@ A box of bulleted rules with an optional marking guide. Default 90 × 30 mm, hea
 | Setting | What it does | Default |
 |---|---|---|
 | **Heading** | | `INSTRUCTIONS` |
-| **Rules** | One rule per line. Start a line with `- ` to force a bullet. | four rules |
+| **Rules** | One rule per line. Start a line with `- ` to force a bullet, also when **Bullets** is off. | four rules |
 | **Size** | Font size, with up and down arrows. | 7.5 pt (2-60) |
 | **Bullets** | A bullet in front of every rule. | on |
 | **Correct / wrong marking guide** | A line at the bottom showing a correctly filled circle and wrong marks (tick, cross, dot, half-filled). | off |
@@ -869,6 +870,7 @@ CRATOR checks the sheet after every change. The **Issues** tab (its count is red
 | "N questions on one page; more than ~250 gets crowded and error-prone" | Consider two sheets. |
 | "The sheet has nothing to read yet (add bubbles, a barcode or a zone)" | No reading element yet. |
 | "Markers closer than 4 mm to the edge may be cut off by printers" | Raise the marker **Inset**. |
+| "Corner markers reach N mm from the page edge; CRATOR looks for them within M mm of the top and bottom on this paper, so scans may not be read. Lower the marker Inset" | Lower the marker **Inset** (or the **Size**) so the markers sit nearer the corners. The design still saves. |
 
 ## Preview before printing {#designer-preview}
 <!-- keywords: preview, exact preview, preview PDF, print preview, check before printing -->

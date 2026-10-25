@@ -13,6 +13,7 @@ import os
 import shutil
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -49,9 +50,28 @@ class RunRegistry:
 
     def _save(self, entries: List[Dict[str, Any]]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(entries[:MAX_ENTRIES], indent=1, ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, self.path)
+        self._keep_damaged()
+        # A temp name of its own: two agents sharing the folder never write the same temp file
+        # (inspection U12, 24 Oct 2026).
+        temp = self.path.with_name(f"{self.path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            temp.write_text(json.dumps(entries[:MAX_ENTRIES], indent=1, ensure_ascii=False), encoding="utf-8")
+            os.replace(temp, self.path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+    def _keep_damaged(self) -> None:
+        """A registry that cannot be read is kept as ``<name>.bad.json`` before it is replaced,
+        instead of disappearing silently (inspection U12)."""
+        try:
+            json.loads(self.path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return
+        except (OSError, ValueError, TypeError):
+            try:
+                os.replace(self.path, self.path.with_name(f"{self.path.stem}.bad.json"))
+            except OSError:
+                pass
 
     def add(self, output_dir: Path | str) -> None:
         key = _key(output_dir)

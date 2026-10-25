@@ -768,7 +768,7 @@ function StudentDialog({
 							<Kpi label="Total" value={`${num(detail.total, 2)}`} note={`of ${num(detail.max, 2)} · ${num(detail.percent, 1)}%`} tone="accent" />
 							<Kpi label="Grade" value={detail.grade ?? "-"} note={detail.pass === null ? undefined : detail.pass ? "Passed" : "Failed"} />
 							<Kpi label="Percentile" value={num(detail.percentile, 2)} note={detail.z !== null ? `z ${num(detail.z, 2)}` : undefined} />
-							<Kpi label="Answers" value={`${counts.correct ?? 0} ✓`} note={`${counts.wrong ?? 0} wrong · ${counts.blank ?? 0} blank${counts.multi ? ` · ${counts.multi} multiple` : ""}`} />
+							<Kpi label="Answers" value={`${counts.correct ?? 0} ✓`} note={`${counts.wrong ?? 0} wrong · ${counts.blank ?? 0} blank${counts.multi ? ` · ${counts.multi} multiple` : ""}${counts.invalid ? ` · ${counts.invalid} invalid` : ""}`} />
 						</div>
 						{Object.keys(detail.sections).length > 1 && (
 							<div className="student-sections">
@@ -778,6 +778,9 @@ function StudentDialog({
 										<span className="num">{num(body.marks, 2)}</span>
 										<span className="xsmall muted">
 											{body.correct}✓ {body.wrong}✗ {body.blank}○
+											{/* Multiple marks and invalid answers have their own counts, so the numbers add up (inspection S1). */}
+											{body.multi ? ` ${body.multi} multiple` : ""}
+											{body.invalid ? ` ${body.invalid} invalid` : ""}
 										</span>
 									</div>
 								))}

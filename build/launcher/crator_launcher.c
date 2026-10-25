@@ -181,7 +181,9 @@ static int recover(void)
     if (strcmp(journal[0], "prepared") && strcmp(journal[0], "waiting")
         && strcmp(journal[0], "switched") && strcmp(journal[0], "started"))
         return 0;
-    if (!payload(journal[1], folder) || !payload(journal[2], folder))
+    /* Only the old active version must exist; the old previous one is a rollback target that may
+       have been deleted to free space (inspection U2). Its reference was checked above. */
+    if (!payload(journal[1], folder))
         return 0;
     if (sprintf_s(bytes, sizeof(bytes), "{\"active\":\"%s\",\"previous\":\"%s\"}\n", journal[1], journal[2]) < 0
         || !replace(L"current.json", bytes))
@@ -207,7 +209,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
     PROCESS_INFORMATION process = {0};
     HANDLE lock;
     DWORD length, error, start = GetTickCount();
-    int ok;
+    int ok, told = 0;
     (void)instance;
     (void)previous;
     (void)arguments;
@@ -236,12 +238,26 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
            no in-app transaction to recover. Start without the lock. */
         if (error == ERROR_ACCESS_DENIED)
             break;
-        if (error != ERROR_SHARING_VIOLATION || GetTickCount() - start > 60000)
+        if (error != ERROR_SHARING_VIOLATION)
             goto failed;
+        /* A sharing violation means a running CRATOR holds the lock: an in-app update copies,
+           verifies and restarts for several minutes. Wait for it instead of asking for a
+           reinstall, and after a minute say once what is happening (inspection U4). */
+        if (!told && GetTickCount() - start > 60000) {
+            told = 1;
+            if (MessageBoxW(NULL,
+                    L"CRATOR is installing an update. This can take a few minutes, and CRATOR opens when it is finished.\n\n"
+                    L"Click OK to keep waiting, or Cancel to stop.",
+                    L"CRATOR", MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
+                return 0;
+        }
         Sleep(100); /* A live updater owns recovery and may already be starting the candidate. */
     } while (1);
+    /* Only the active version must exist: the previous one is a rollback target that a user,
+       Disk Cleanup or IT may delete to free space (inspection U2). Its reference must still be
+       well formed. payload() of the active version runs last: it leaves its path in `path`. */
     ok = (lock == INVALID_HANDLE_VALUE || recover()) && read_object(L"current.json", pointer_keys, 2, pointer)
-        && payload(pointer[1], folder) && payload(pointer[0], folder);
+        && reference(pointer[1]) && payload(pointer[0], folder);
     if (!ok) {
         if (lock != INVALID_HANDLE_VALUE)
             CloseHandle(lock);

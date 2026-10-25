@@ -1,4 +1,4 @@
-import { deleteJson, getJson, sendForm, sendJson, url } from "./http";
+import { ApiError, deleteJson, getJson, sendForm, sendJson, url } from "./http";
 
 // ---------------------------------------------------------------- templates
 
@@ -417,11 +417,31 @@ export type Job = {
 	finished: number | null;
 };
 export const getJob = (id: string) => getJson<Job>(`/api/jobs/${id}`);
+
+/**
+ * getJob for a screen following a job: a moment without an answer (the agent busy, reconnecting)
+ * is retried for up to a minute instead of losing the job, which left "Grading…" or "Page N of M"
+ * on screen with its button disabled (inspection W3). A job the agent no longer knows (404) is not retried.
+ */
+export async function getJobPatiently(id: string): Promise<Job> {
+	const deadline = Date.now() + 60000;
+	let pause = 500;
+	for (;;) {
+		try {
+			return await getJob(id);
+		} catch (error) {
+			const transient = !(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429;
+			if (!transient || Date.now() + pause > deadline) throw error;
+			await new Promise((resolve) => window.setTimeout(resolve, pause));
+			pause = Math.min(pause * 2, 4000);
+		}
+	}
+}
 export const cancelJob = (id: string) => sendJson<Job>(`/api/jobs/${id}/cancel`, {});
 
 export async function waitForJob(id: string, onUpdate?: (job: Job) => void, intervalMs = 600): Promise<Job> {
 	for (;;) {
-		const job = await getJob(id);
+		const job = await getJobPatiently(id);
 		onUpdate?.(job);
 		if (job.state !== "running" && job.state !== "queued") return job;
 		await new Promise((resolve) => window.setTimeout(resolve, intervalMs));
@@ -432,7 +452,7 @@ export async function waitForJob(id: string, onUpdate?: (job: Job) => void, inte
 export async function followJob(id: string, onUpdate: (job: Job) => void, intervalMs: number, stopped: () => boolean): Promise<Job | null> {
 	for (;;) {
 		if (stopped()) return null;
-		const job = await getJob(id);
+		const job = await getJobPatiently(id);
 		if (stopped()) return null;
 		onUpdate(job);
 		if (job.state !== "running" && job.state !== "queued") return job;

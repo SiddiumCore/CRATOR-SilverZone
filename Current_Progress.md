@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 23 October 2026 (documentation only; the last source change is from 17 October 2026)  
+Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are in the working copy, tested, **not committed**; the last committed source change is from 17 October 2026)  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -17,6 +17,14 @@ Read this file first when continuing the project. It contains the current design
   [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]] (conda envs including
   `crator_train`); unverified facts and pending owner decisions are in
   [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
+- **Inspection fixes (24 to 25 October 2026, uncommitted, not built).** The read-only `inspection.md` of 24 October
+  (64 findings) was triaged finding by finding: 36 fixed in source (updater and launcher, agent, designer and
+  printing, reading and runner, Evaluate, licensing, web UI), the deliberate ones kept with their reason, and the rest
+  waiting for the owner, all in [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]].
+  Full suite 11,334 tests, 0 failures, 11 known skips (25 October 2026, 04:08 to 04:21 IST), plus 6 native launcher
+  tests added afterwards (6 of 6). Reading speed old against new within -0.54% to +0.63% with identical answers
+  (owner's 1,289 EBSR002 scans and 400 Olympiad sheets). The Windows launcher is now frozen
+  ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). Mac: [[mac_updates]] CHG-20261025-01.
 - **One folder:** the whole project is `OMR_launch` on both computers, a complete git repository synced with
   the private `https://github.com/SiddiumCore/OMR` (default branch `launch`; old `main` and v1.x releases left
   alone). Pull before work, push after. The old `OMR` (master, 1.2.0, an ancestor of `launch`) and `OMR_site`
@@ -90,6 +98,9 @@ Read this file first when continuing the project. It contains the current design
 - **Next Windows release:** `build/nuitka/build_release.ps1 -Production -Unsigned` compiles unattended, then the owner
   runs `build/nuitka/Publish-CRATOR.ps1` (one hidden passphrase prompt: sign, check, upload, switch on the website
   download, deploy the website). Steps in `build/nuitka/README.md`. Never replace bytes under a published version.
+  The first release after 2.0.0 adds `-NewLauncher` once (the inspection fixes U2 and U4 changed the launcher), so
+  2.0.0 users install it with the installer once; commit the rewritten `build/launcher/launcher.lock.json` after it
+  ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]).
 - The v1.2.0 Windows candidate (5 October 2026) was never published; its ZIP was deleted in the owner's cleanup on
   15 October 2026 (validation records below). The v1.x releases stay on the private repository's GitHub releases.
 - On `launch`, `web/dist/` and `docs/` are synchronised with each UI change (`docs/` also keeps

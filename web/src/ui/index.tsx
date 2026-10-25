@@ -26,6 +26,7 @@ export function Button({
 	block,
 	children,
 	className = "",
+	disabled,
 	...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
 	variant?: "default" | "primary" | "ghost" | "subtle" | "danger" | "danger-solid";
@@ -38,7 +39,8 @@ export function Button({
 		.filter(Boolean)
 		.join(" ");
 	return (
-		<button type="button" className={classes} disabled={rest.disabled || loading} aria-busy={loading || undefined} {...rest}>
+		// `disabled` is taken out of `rest`: spread after it, a caller's disabled={false} re-enabled a busy button (inspection W1).
+		<button type="button" className={classes} {...rest} disabled={disabled || loading} aria-busy={loading || undefined}>
 			{loading ? <span className="spinner" aria-hidden /> : icon}
 			{children}
 		</button>
@@ -419,9 +421,21 @@ const ConfirmContext = createContext<(options: ConfirmOptions) => Promise<boolea
 
 export function ConfirmProvider({ children }: { children: ReactNode }) {
 	const [state, setState] = useState<(ConfirmOptions & { resolve: (value: boolean) => void }) | null>(null);
-	const confirm = useCallback((options: ConfirmOptions) => new Promise<boolean>((resolve) => setState({ ...options, resolve })), []);
+	const pending = useRef<((value: boolean) => void) | null>(null);
+	const confirm = useCallback(
+		(options: ConfirmOptions) =>
+			new Promise<boolean>((resolve) => {
+				// A question asked while another is open replaces it: the earlier caller gets Cancel
+				// instead of waiting for ever (inspection W6).
+				pending.current?.(false);
+				pending.current = resolve;
+				setState({ ...options, resolve });
+			}),
+		[],
+	);
 	const close = (value: boolean) => {
 		state?.resolve(value);
+		if (pending.current === state?.resolve) pending.current = null;
 		setState(null);
 	};
 	return (

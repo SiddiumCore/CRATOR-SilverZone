@@ -158,7 +158,7 @@ export type StudentRow = {
 	grade: string | null;
 	pass: boolean | null;
 	flags: string[];
-	sections: Record<string, { marks: number; max: number; correct: number; wrong: number; blank: number; partial: number; percent: number }>;
+	sections: Record<string, { marks: number; max: number; correct: number; wrong: number; blank: number; partial: number; percent: number; multi?: number; invalid?: number }>;
 };
 export type StudentDetail = StudentRow & { questions: Record<string, { r: string; k: string | null; v: string; m: number }>; z: number | null };
 

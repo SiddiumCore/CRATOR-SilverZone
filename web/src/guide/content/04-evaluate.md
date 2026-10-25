@@ -1054,8 +1054,8 @@ The dialog's title is the student's first [student detail](guide:evaluate-gradin
 
 **Answers** shows:
 
-- Tiles: **Total** (of the maximum and the percentage), **Grade** (with Passed / Failed), **Percentile** (with the z-score: how many standard deviations above or below the average), **Answers** (the number correct, marked with a tick, with the wrong, blank and multiple counts below).
-- With two or more sections: a small card per section with its marks and its correct, wrong and blank counts (shown with a tick, a cross and a circle).
+- Tiles: **Total** (of the maximum and the percentage), **Grade** (with Passed / Failed), **Percentile** (with the z-score: how many standard deviations above or below the average), **Answers** (the number correct, marked with a tick, with the wrong and blank counts below, and the multiple and invalid counts when there are any).
+- With two or more sections: a small card per section with its marks and its correct, wrong and blank counts (shown with a tick, a cross and a circle), and its multiple and invalid counts when there are any.
 - The answer grid: one cell per question with the question number and what the student marked. Green: correct or bonus. Red: wrong, several options marked or unreadable. Amber: partial credit. Grey: blank, dropped or ignored. Point at a cell: "Q12: marked B, key C, wrong (-1)".
 
 **Done** closes the dialog.
@@ -1121,7 +1121,7 @@ They are written in the results folder, or in the folder chosen in **Save files 
 
 | Sheet | Contents |
 |---|---|
-| **Results** | One row per student in rank order: **Rank**, group and **Group Rank** (with groups), the student details, **File**, **Set**, **Correct** / **Wrong** / **Blank** (with several sections: **Correct**, **Wrong**, **Blank** and **Marks** for each section, under the section's name), **Total**, **Max**, **Percent**, **Percentile**, **Grade** (with grades), **Result** (with a pass mark; Pass green, Fail red), **Flags**. Header and names stay in view while scrolling; filters are on. |
+| **Results** | One row per student in rank order: **Rank**, group and **Group Rank** (with groups), the student details, **File**, **Set**, **Correct** / **Wrong** / **Blank**, then **Multiple marks** and **Invalid** when any student has one (with several sections: these counts and **Marks** for each section, under the section's name), **Total**, **Max**, **Percent**, **Percentile**, **Grade** (with grades), **Result** (with a pass mark; Pass green, Fail red), **Flags**. Header and names stay in view while scrolling; filters are on. |
 | **Responses** | What each student marked in each question, coloured by result, with a legend: Correct, Wrong, Blank, Multiple marks, Partial / bonus, Not scored. Starts with Rank, up to three student details, File, Set and Total. |
 | **Question Analysis** | Per question: **Question**, **Section**, **Key**, **Max**, **Difficulty (p)**, **Discrimination (D)**, **Point-biserial**, **Upper 27% p**, **Lower 27% p**, the share choosing each option (the key in green), **Blank %**, **Multi %**, **Flags**. Colour bars and scales make weak questions stand out. |
 | **Summary** | Sheet counts (in run, evaluated, absent, unknown set, excluded, still needing review), score statistics (mean, median, mode, standard deviation, quartiles, skewness, 95% confidence interval and more), pass / fail, reliability (KR-20, Cronbach's alpha, standard error of measurement), grade distribution, sections, percentage bands, and **Notes** (scoring notes and excluded sheets). |
@@ -1133,7 +1133,7 @@ How the **Summary** statistics are calculated: the standard deviation and varian
 ### CSV {#evaluate-files-csv}
 <!-- keywords: csv results, flat file, import to other system -->
 
-`<batch>_Results.csv` is one flat table in rank order for other programs: **Rank**, (**Group**, **Group Rank**), the student details, **File**, **Set**, **… Marks** per section, **Correct**, **Wrong**, **Blank**, **Total**, **Max**, **Percent**, **Percentile**, **Grade**, **Result**, **Flags**. It is saved as UTF-8 so Excel shows names in any language correctly.
+`<batch>_Results.csv` is one flat table in rank order for other programs: **Rank**, (**Group**, **Group Rank**), the student details, **File**, **Set**, **… Marks** per section, **Correct**, **Wrong**, **Blank**, **Total**, **Max**, **Percent**, **Percentile**, **Grade**, **Result**, **Flags**, then **Multiple marks** and **Invalid** (the answers with several options marked, and the invalid answers). These two are always the last columns, so a program that reads the earlier columns by position is not affected. It is saved as UTF-8 so Excel shows names in any language correctly.
 
 ### Analysis PDF {#evaluate-files-analysis-pdf}
 <!-- keywords: analysis report, pdf report, merit list, questions to review, item analysis pdf -->
@@ -1155,7 +1155,7 @@ If nobody could be graded, the PDF has only a cover that explains why (for examp
 ### Student report cards {#evaluate-files-report-cards}
 <!-- keywords: report card, student report, individual report, one page per student -->
 
-`<batch>_Student_Reports.pdf` has a report card for each ranked student, in rank order: the student's name and details, the set (when there are several sets) and the file; tiles for **Score** (with the class average), **Percent**, **Rank** ("of N students"), **Percentile** and **Grade** or **Result**; with sections, a bar chart of the student against the class average and a section table; and an **Answers** grid with each question's answer, key and marks, coloured by result. Long papers continue on a second page. Absent students and students with an unknown set get no report card.
+`<batch>_Student_Reports.pdf` has a report card for each ranked student, in rank order: the student's name and details, the set (when there are several sets) and the file; tiles for **Score** (with the class average), **Percent**, **Rank** ("of N students"), **Percentile** and **Grade** or **Result**; with sections, a bar chart of the student against the class average and a section table (correct, wrong and blank counts, multiple and invalid counts when any student has one, marks, maximum and percent); and an **Answers** grid with each question's answer, key and marks, coloured by result. Long papers continue on a second page. Absent students and students with an unknown set get no report card.
 
 ### Checked sheets {#evaluate-files-checked-sheets}
 <!-- keywords: checked sheets, checked sheet folder, marked answer sheet, image per student, jpg, ticks and crosses, show students their sheet -->

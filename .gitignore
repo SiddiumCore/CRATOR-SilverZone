@@ -64,6 +64,8 @@ licensing/worker/secret-names.production.json
 
 # Built launcher (build/launcher/build_launcher.ps1 output)
 /CRATOR.exe
+# The frozen launcher every release reuses (its SHA-256 is pinned in build/launcher/launcher.lock.json)
+/build/launcher/frozen/
 
 # Local offline test evidence and notice discovery scratch files
 /.test-runtime/

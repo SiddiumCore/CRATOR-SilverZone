@@ -7,7 +7,7 @@ import re
 import time
 import uuid
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from src.licensing.integrity import checked_path, is_link
 
@@ -92,8 +92,24 @@ def payload_path(root, reference):
 def validate_pointer(root, pointer):
     if not isinstance(pointer, dict) or set(pointer) != {"active", "previous"}:
         raise UpdateError("The installed version pointer is invalid")
-    for reference in pointer.values():
-        payload_path(root, reference)
+    payload_path(root, pointer["active"])
+    # The previous version is only a rollback target. A user, Disk Cleanup or an IT script may
+    # delete its folder to free space, and the intact active version must still start, update
+    # and be repaired by the installer (inspection U2, 24 Oct 2026). It stays a safe reference.
+    previous = pointer["previous"]
+    if not valid_reference(previous):
+        raise UpdateError("The installed version pointer is invalid")
+    current = Path(root)
+    for part in PurePosixPath(previous).parts:
+        current = current / part
+        try:
+            linked = is_link(current)
+        except FileNotFoundError:
+            break  # deleted: nothing below it can be a link
+        except OSError as exc:
+            raise UpdateError("The installed version is missing or unsafe") from exc
+        if linked:
+            raise UpdateError("The installed version is missing or unsafe")
     return pointer
 
 
@@ -129,6 +145,17 @@ def installed_root(folder):
     return root
 
 
+def dos_path(final_name: str) -> str:
+    """A GetFinalPathNameByHandle result as an ordinary path.
+
+    ``\\\\?\\C:\\...`` becomes ``C:\\...`` and ``\\\\?\\UNC\\server\\share\\...`` becomes
+    ``\\\\server\\share\\...``, so an installation on a network share is recognised (inspection U9).
+    """
+    if final_name.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + final_name[len("\\\\?\\UNC\\"):]
+    return final_name.removeprefix("\\\\?\\")
+
+
 class InstallationLock:
     """The open, non-shared Windows handle is inherited by the update helper."""
 
@@ -149,7 +176,7 @@ class InstallationLock:
                                                            ctypes.c_uint32, ctypes.c_uint32]
                 name = ctypes.create_unicode_buffer(32768)
                 length = kernel.GetFinalPathNameByHandleW(inherited, name, len(name), 0)
-                actual = name.value.removeprefix("\\\\?\\")
+                actual = dos_path(name.value)
                 if not 0 < length < len(name) or Path(actual) != (root / "update.lock").absolute():
                     raise UpdateError("The inherited installation lock is invalid")
                 self.handle = inherited

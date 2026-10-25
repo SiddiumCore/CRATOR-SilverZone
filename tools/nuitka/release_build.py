@@ -350,6 +350,77 @@ def sign_pending(pending, release_key, *, installer=False):
                     installer=installer)
 
 
+LAUNCHER_LOCK = ROOT / "build/launcher/launcher.lock.json"
+FROZEN_LAUNCHER = ROOT / "build/launcher/frozen/CRATOR.exe"
+LAUNCHER_SOURCES = ("build/launcher/crator_launcher.c", "build/launcher/build_launcher.ps1")
+
+
+def launcher_sources(root=ROOT):
+    """SHA-256 of each launcher source file with CRLF read as LF, so a checkout with other
+    line-ending settings does not look like a launcher change."""
+    return {name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for name in LAUNCHER_SOURCES}
+
+
+def place_launcher(builder, target, *, mode, version, new_launcher=False):
+    """Put the frozen launcher (root CRATOR.exe) at ``target``; return its SHA-256.
+
+    Every installed copy compares an in-app update's launcher hash with its own and asks for the
+    installer when they differ, so the launcher must stay byte-identical from release to release
+    (inspection U5, 24 Oct 2026). build/launcher/launcher.lock.json (committed) pins the shipped
+    binary and the source it was built from. The binary is kept in build/launcher/frozen/ (not
+    committed: builds are not committed) and reused while the source is unchanged, so a newer
+    compiler can no longer change it. A production build stops when the launcher would change,
+    unless --new-launcher says the change is intended.
+    """
+    lock = json.loads(LAUNCHER_LOCK.read_text(encoding="utf-8"))
+    pinned, sources = lock["sha256"], launcher_sources()
+    source_changed = sources != lock["sources"]
+    if source_changed and not new_launcher:
+        problem = ("The launcher source (" + ", ".join(sorted(name for name in sources if sources[name] != lock["sources"].get(name)))
+                   + f") changed since the frozen launcher of {lock['since']}. Every installed copy would download "
+                   "this update and then be told to install from the website. Ship the change on purpose with "
+                   "-NewLauncher (installed copies then need the installer once), or undo the source change.")
+        if mode == "production":
+            raise ValueError(problem)
+        print("WARNING: " + problem, file=sys.stderr)  # a test build is never published
+    if not source_changed and not new_launcher and FROZEN_LAUNCHER.is_file() and hash_file(FROZEN_LAUNCHER) == pinned:
+        shutil.copyfile(FROZEN_LAUNCHER, target)
+        return pinned
+    builder.run("launcher", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                             str(ROOT / "build/launcher/build_launcher.ps1"), "-Output", str(target)])
+    actual = hash_file(target)
+    if new_launcher:
+        FROZEN_LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(target, FROZEN_LAUNCHER)
+        if actual != pinned or source_changed:
+            json_file(LAUNCHER_LOCK, {
+                "sha256": actual, "sources": sources, "since": version,
+                "note": "The root CRATOR.exe launcher every release ships, and the source it was built from "
+                        "(tools/nuitka/release_build.py place_launcher). Change it only on purpose: installed "
+                        "copies then need the installer once.",
+            })
+            print(f"NEW LAUNCHER {actual}: installed copies of earlier versions must use the installer once "
+                  f"(their in-app update stops at the launcher check). {LAUNCHER_LOCK} was updated: commit it.",
+                  file=sys.stderr)
+        return actual
+    if source_changed:
+        return actual  # test build only (production stopped above)
+    if actual == pinned:
+        FROZEN_LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(target, FROZEN_LAUNCHER)
+        return actual
+    problem = (f"The launcher (CRATOR.exe) built now differs from the frozen one ({actual[:12]} instead of "
+               f"{pinned[:12]}), although its source is unchanged: the compiler changed. Every installed copy "
+               "would download this update and then be told to install from the website. Copy CRATOR.exe from "
+               f"the root of the last published Windows ZIP to {FROZEN_LAUNCHER} and build again (or ship a new "
+               "launcher on purpose with -NewLauncher).")
+    if mode == "production":
+        raise ValueError(problem)
+    print("WARNING: " + problem, file=sys.stderr)
+    return actual
+
+
 def build(options):
     unsigned = getattr(options, "unsigned", False)
     if options.mode == "production":
@@ -452,8 +523,8 @@ def build(options):
             shutil.copyfile(payload / "CRATOR.exe", payload / "CRATORRunner.exe")
             # Nuitka's data selection omits some upstream notices; deliver the exact reviewed bundle before checking/signing.
             shutil.copytree(assets / "legal", payload / "CRATOR_Files/legal", dirs_exist_ok=True)
-            builder.run("launcher", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                      str(ROOT / "build/launcher/build_launcher.ps1"), "-Output", str(package / "CRATOR.exe")])
+            place_launcher(builder, package / "CRATOR.exe", mode=options.mode, version=version,
+                           new_launcher=getattr(options, "new_launcher", False))
             manifest = {
                 "schemaVersion": 2, "appId": "crator-omr", "platform": "win-x64", "version": version,
                 "buildId": build_id, "layout": "versioned-nuitka", "payloadRoot": reference,
@@ -505,6 +576,8 @@ if __name__ == "__main__":
     parser.add_argument("--installer", action="store_true", help="Build an optional Inno Setup installer after the ZIP")
     parser.add_argument("--unsigned", action="store_true", help="Production: stop before signing (finish with --sign)")
     parser.add_argument("--sign", type=Path, metavar="PENDING_JSON", help="Sign and package an --unsigned production build")
+    parser.add_argument("--new-launcher", action="store_true",
+                        help="Ship a changed launcher on purpose (installed copies then need the installer once)")
     options = parser.parse_args()
     if options.sign:
         if not options.release_key:

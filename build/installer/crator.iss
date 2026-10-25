@@ -309,8 +309,10 @@ begin
   Values := TStringList.Create;
   try
     if not ReadMetadata(ExpandConstant('{app}\current.json'), Values) then exit;
+    { The previous version is only a rollback target and may have been deleted to free space:
+      only the active one must exist (inspection U2, 24 Oct 2026). }
     if (Values.Count <> 2) or not ValidReference(ValueOf(Values, 'active')) or
-      not ValidReference(ValueOf(Values, 'previous')) then exit;
+      not ReferenceSyntax(ValueOf(Values, 'previous')) then exit;
     OldActive := ValueOf(Values, 'active');
     Version := Copy(OldActive, 10, Length(OldActive));
     if Pos('-', Version) = 0 then exit;

@@ -540,15 +540,16 @@ def _prepare_image_hash(path: Path) -> Tuple[str, str]:
 class _ImageHashAhead:
     """Prepare hashes in input order; readers take ready hashes without waiting."""
 
-    def __init__(self, sheets: List[Path]) -> None:
+    def __init__(self, sheets: List[Path], only: Optional[Sequence[int]] = None) -> None:
         self._hashes: Dict[int, Tuple[str, str]] = {}
         self._lock = threading.Lock()
         self._stopped = threading.Event()
-        self._thread = threading.Thread(target=self._run, args=(sheets,), name="crator-hash", daemon=True)
+        items = list(enumerate(sheets)) if only is None else [(index, sheets[index]) for index in only]
+        self._thread = threading.Thread(target=self._run, args=(items,), name="crator-hash", daemon=True)
         self._thread.start()
 
-    def _run(self, sheets: List[Path]) -> None:
-        for index, path in enumerate(sheets):
+    def _run(self, items: List[Tuple[int, Path]]) -> None:
+        for index, path in items:
             if self._stopped.is_set():
                 break
             try:
@@ -646,20 +647,11 @@ class GenericRun:
 
     def _commit_run_dir(self) -> None:
         """Swap the finished record in; the previous one becomes .crator.prev."""
-        previous = self.output_dir / f"{RUN_DIR_NAME}.prev"
-        for attempt in range(5):
-            try:
-                if self.final_dir.exists():
-                    if previous.exists():
-                        shutil.rmtree(previous)
-                    self.final_dir.rename(previous)
-                self.run_dir.rename(self.final_dir)
-                self.run_dir = self.final_dir
-                return
-            except OSError:
-                if attempt == 4:
-                    raise
-                time.sleep(0.4)  # a reader (review screen) may briefly hold a file open
+        from .run_folders import swap_in_record
+
+        # A reader (review screen, antivirus) may briefly hold a file open: retried (E3).
+        swap_in_record(self.run_dir, self.final_dir, self.output_dir / f"{RUN_DIR_NAME}.prev")
+        self.run_dir = self.final_dir
 
     def _emit_progress(self, processed: int, total: int, record: Dict[str, Any]) -> None:
         self.progress(
@@ -674,19 +666,26 @@ class GenericRun:
                 handle.flush()
             self._demo_written.add(record["i"])
 
-    def _run_threads(self, processor: SheetProcessor, sheets: List[Path], threads: int) -> List[Dict[str, Any]]:
+    def _run_threads(self, processor: SheetProcessor, sheets: List[Path], threads: int,
+                     kept: Optional[Dict[int, Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+        """Read ``sheets`` with threads. ``kept``: records already read (by worker processes that
+        then failed); only the other sheets are read (inspection E5, 24 Oct 2026)."""
         total = len(sheets)
         results: List[Optional[Dict[str, Any]]] = [None] * total
-        processed = 0
+        for index, record in (kept or {}).items():
+            results[index] = record
+        todo = [index for index in range(total) if results[index] is None]
+        processed = total - len(todo)
         last_emit = 0.0
-        hashes = _ImageHashAhead(sheets)
+        hashes = _ImageHashAhead(sheets) if not kept else _ImageHashAhead(sheets, todo)
 
         def read(index: int, path: Path) -> Dict[str, Any]:
             return processor.process(index, path, image_hash=hashes.take(index))
 
         try:
             if threads <= 1:
-                for index, path in enumerate(sheets):
+                for index in todo:
+                    path = sheets[index]
                     results[index] = read(index, path)
                     if self.demo_ticket is not None:
                         self._journal_demo(results[index])
@@ -698,7 +697,7 @@ class GenericRun:
             else:
                 with ThreadPoolExecutor(max_workers=threads, thread_name_prefix="crator-omr") as executor:
                     try:
-                        futures = {executor.submit(read, index, path): index for index, path in enumerate(sheets)}
+                        futures = {executor.submit(read, index, sheets[index]): index for index in todo}
                         for future in as_completed(futures):
                             index = futures[future]
                             results[index] = future.result()
@@ -720,6 +719,7 @@ class GenericRun:
         items = [(index, str(path)) for index, path in enumerate(sheets)]
         chunks = [items[start : start + CHUNK_SIZE] for start in range(0, total, CHUNK_SIZE)]
         results: List[Optional[Dict[str, Any]]] = [None] * total
+        self._process_results = results  # what was read survives a failure of the pool (E5)
         processed = 0
         last_emit = 0.0
         context = multiprocessing.get_context("spawn")
@@ -834,7 +834,11 @@ class GenericRun:
                 processes, threads = 1, self.num_threads
                 records = None
         if records is None:
-            records = self._run_threads(processor, sheets, threads)
+            # Sheets the worker processes already read are kept: a pool failure late in a big batch
+            # no longer reads the whole batch a second time (inspection E5, 24 Oct 2026).
+            received = getattr(self, "_process_results", None) or []
+            kept = {record["i"]: record for record in received if record is not None}
+            records = self._run_threads(processor, sheets, threads, kept or None)
         self.plan = (processes, threads)
         elapsed = time.perf_counter() - work_started
 
@@ -908,6 +912,7 @@ def run_generic(
         from src.generic.export import build_outputs
 
         emit("CRATOR_STAGE status=writing_outputs message=Writing result files")
-        build_outputs(Path(output_dir), formats=export_formats, progress=emit)
+        # A result file open in Excel keeps its old contents with a warning; the run stays done (E4).
+        build_outputs(Path(output_dir), formats=export_formats, progress=emit, keep_locked=True)
     emit("CRATOR_STAGE status=complete message=Output ready")
     return summary

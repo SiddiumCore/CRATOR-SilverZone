@@ -125,6 +125,33 @@ def start_payload(folder, arguments, nonce=None):
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
+def restart_unchanged(payload, *, pid_exists):
+    """Start the installed CRATOR again after an update failed before anything was switched.
+
+    The old agent quits to let the helper work, so a failure before the journal (disk full
+    during the copy, a file held during verification, updates turned off meanwhile) used to
+    leave no CRATOR running (inspection U3, 24 Oct 2026). Only the installed, verified
+    payload is started, and only once no process of the installation runs any more.
+    """
+    import logging
+
+    root = Path(payload["installRoot"]).absolute()
+    try:
+        wait_installation_exit(root, payload["oldPid"], payload.get("processIds", []), pid_exists, timeout=15,
+                               programs=payload.get("processPrograms"))
+        # Any other update operation holds this lock, and a journal means recovery is due:
+        # in both cases nothing is started here (the launcher recovers on the next start).
+        with installation_lock(root):
+            if (root / "update-state.json").exists():
+                return
+            folder = payload_path(root, read_pointer(root)["active"])
+            verified = verify_payload(folder, version=payload["oldVersion"]).ok
+        if verified:
+            start_payload(folder, [])
+    except Exception:
+        logging.getLogger(__name__).exception("CRATOR could not be restarted after the update failed")
+
+
 def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda phase: None):
     root = Path(payload["installRoot"]).absolute()
     package = Path(payload["packageRoot"]).absolute()
@@ -191,7 +218,8 @@ def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda
         phase("prepared")
         try:
             phase("waiting")
-            wait_installation_exit(root, payload["oldPid"], payload.get("processIds", []), pid_exists)
+            wait_installation_exit(root, payload["oldPid"], payload.get("processIds", []), pid_exists,
+                                   programs=payload.get("processPrograms"))
             if policy.status()["updatesDisabled"]:
                 raise UpdateError(LAB_MESSAGE)
             pointer = {"active": reference, "previous": old["active"]}
@@ -208,7 +236,8 @@ def apply_transaction(payload, *, healthy, pid_exists, report, checkpoint=lambda
         except Exception as exc:
             stop_candidate(new_process)
             # When old processes timed out, preserve the pending journal for safe later recovery.
-            wait_installation_exit(root, payload["oldPid"], payload.get("processIds", []), pid_exists)
+            wait_installation_exit(root, payload["oldPid"], payload.get("processIds", []), pid_exists,
+                                   programs=payload.get("processPrograms"))
             atomic_metadata(root / "current.json", old)
             checkpoint("old_pointer_restored")
             old_folder = payload_path(root, old["active"])

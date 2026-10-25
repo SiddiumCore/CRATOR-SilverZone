@@ -18,13 +18,13 @@ try:
 	# When running as a package
 	from .app import create_app  # type: ignore
 	from .config import AgentConfig  # type: ignore
-	from .updater import apply_staged_update  # type: ignore
+	from .updater import apply_staged_update, open_loopback  # type: ignore
 	from .version import APP_ID  # type: ignore
 except Exception:
 	# When frozen/bundled or executed as a script
 	from agent.app import create_app  # type: ignore
 	from agent.config import AgentConfig  # type: ignore
-	from agent.updater import apply_staged_update  # type: ignore
+	from agent.updater import apply_staged_update, open_loopback  # type: ignore
 	from agent.version import APP_ID  # type: ignore
 
 LOG_FILE_NAME = "CRATOR.log"
@@ -33,7 +33,8 @@ LOG_FILE_NAME = "CRATOR.log"
 def existing_agent_is_running(url: str) -> bool:
 	"""Return True when another CRATOR agent is already serving the UI."""
 	try:
-		with urllib.request.urlopen(f"{url}/health", timeout=0.7) as response:
+		# Never through a proxy: see agent.updater.open_loopback (inspection U1).
+		with open_loopback(f"{url}/health", timeout=0.7) as response:
 			if not 200 <= response.status < 300:
 				return False
 			body = response.read(2048).decode("utf-8", errors="ignore")

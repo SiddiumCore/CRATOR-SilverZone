@@ -334,7 +334,9 @@ handoff/crash tests. Readability passes for 14 changed code files; launcher C ha
 Phase 6b-2b must replace the legacy flat-layout build/ZIP and smoke assumptions, compile or reuse
 these exact stable launcher bytes, set the actual version/build in both inventory and transport
 manifest, include `win32job`, `win32process`, `win32event`, and initialize the pointer in the installer.
-A changed launcher hash must trigger installer delivery. The native dependency proof described below
+A changed launcher hash must trigger installer delivery (since 25 October 2026 the build reuses the frozen
+launcher and stops a production build that would change it unless `-NewLauncher` is given:
+[[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). The native dependency proof described below
 remains a full-build gate; these launcher tests do not resolve its NumPy initialization failure.
 
 Use **Nuitka Standard 4.2.2**, Python 3.10 x64, MSVC 2022, standalone folder mode and no UPX.

@@ -1,0 +1,9 @@
+{
+  "sha256": "fdc3282e2976078c6301e05eccc53b9701ae1a4154828f8b137252c66f1e3d00",
+  "sources": {
+    "build/launcher/build_launcher.ps1": "0dedc80036cd2d7f073b9391c6095b5da33f47f7e181d73a05c498fcba40a112",
+    "build/launcher/crator_launcher.c": "ed7a36a9afd86c2f6fbb0434b24931b7578559fd423f9d4a77897b1cf825edca"
+  },
+  "since": "2.0.0",
+  "note": "The root CRATOR.exe launcher every release ships, and the source it was built from (tools/nuitka/release_build.py place_launcher). Change it only on purpose: installed copies then need the installer once."
+}

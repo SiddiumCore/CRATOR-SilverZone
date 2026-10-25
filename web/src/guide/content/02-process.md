@@ -513,6 +513,8 @@ When the run ends, the panel shows **Finished** with the template name, three co
 | **Open folder** | Opens the results folder in your file manager. |
 | **Open Excel** | Opens the Excel file (when Excel was written). |
 
+If the counts cannot be read at that moment (for example another program holds the batch's files open), the panel still says **Finished**, with "Processing finished. The sheet counts could not be read here; open the results to see them." and **Browse results**.
+
 ### What the counts mean {#process-counts}
 <!-- keywords: OK, need review, errors, counts meaning, flagged, status -->
 
@@ -525,7 +527,7 @@ When the run ends, the panel shows **Finished** with the template name, three co
 The counts include handwriting: a sheet whose handwriting is unclear counts under **Need review**. The same numbers appear in the Results list and the CSV `Status` column, and the Results badge in the sidebar shows **Need review** plus **Errors**.
 
 ### Warnings after a run {#process-warnings}
-<!-- keywords: warning, handwriting could not be read, Access database was not created, handwriting did not finish -->
+<!-- keywords: warning, handwriting could not be read, Access database was not created, handwriting did not finish, file is open in another program, previous results, excel open -->
 
 Yellow notes under the summary line point out partial problems. The results are still complete otherwise.
 
@@ -538,6 +540,7 @@ Yellow notes under the summary line point out partial problems. The results are 
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
 | "Access database was not created: ..." | Install Microsoft Access or the Microsoft Access Database Engine, then click **Save result files** on the Results screen (with **Access (.accdb)** still ticked). Or untick **Access (.accdb)** if you do not need it. When the reason is "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.", close the `.accdb` file in Access (or make it writable) and click **Save result files**. |
+| "Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen." | Every sheet was read and the run is saved; only that file (here the Excel file, or the CSV) could not be replaced while it was open. Close it, then click **Save result files** on the Results screen to write it with the new results. |
 
 ## Stopped, or stopped with an error {#process-stopped}
 <!-- keywords: stopped with an error, error, failed run, recent logs, show recent logs, log -->

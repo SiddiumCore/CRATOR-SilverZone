@@ -4,7 +4,7 @@ Status (17 October 2026): **the owner accepted the Mac verification of every ite
 on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
 those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
 published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet.
+after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is not committed yet.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -221,6 +221,51 @@ process handling and verification.
   phone photo's flag; 0 correct frames refused in every measurement); reading CPU +0.10 % to +0.25 %.
 - Risks and rollback: a correct photo of a template without `reference.jpg` taken at a steep angle is flagged for
   checking (never refused); revert the commit to read every frame as before.
+- Completion evidence:
+
+## CHG-20261025-01: Inspection fixes of 24 to 25 October 2026 (shared code, UI and Guide)
+
+- Status: Pending Mac replication. **Not committed yet** (waiting for the owner's approval); when committed, the
+  commits are listed here.
+- Windows/shared change: the fixes in
+  [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]. Shared: reading box sums on
+  very large pages (E1), a worker-pool failure keeps the sheets read (E5 part), the end-of-run record swap retries up
+  to 30 s (E3), a result file open elsewhere keeps its old contents with a warning and the run ends done (E4);
+  Evaluate Multiple marks and Invalid counts (S1), stop during checked sheets (S3), the last grading message (S4), the
+  band chart colour (S6); demo scans returned on a refused start (A2) and when the PC clock is ahead (Lc2), the
+  integrity banner waits for its retries (Lc4); slow template, key-import and print calls off the event loop (A1, D2),
+  the lazy page plan (D3), serial warnings (D1), the marker reach warning (D5), the preview copy number (D7), the "- "
+  bullet indent (D8), logos in the fallback thumbnail (D9), the kept created date (D10), print-check row numbers as in
+  the file (D11); the recent-results registry (U12); loopback health checks without the proxy (U1, used by the
+  single-instance check on both platforms); "up to date" before "stale" (U7); the web UI fixes W1 to W6; Guide
+  chapters 01, 02, 04, 07, 08, 12 and 14.
+- Behavioral contract: as written in the findings note. Speed unchanged on Windows (-0.54% to +0.63%, answers
+  identical on 1,689 sheets).
+- Shared files changed: `agent/{api,api_design,api_eval,app,registry,run_server,updater}.py`,
+  `src/engine/marks.py`, `src/generic/{export,library,run_folders,runner,thumbnails}.py`,
+  `src/design/{layout,model,print_jobs,render}.py`, `src/licensing/{integrity,manager,messages}.py`,
+  `src/scoring/{excel_results,pipeline,report_pdf}.py`, `web/src/{api/evaluate.ts,api/platform.ts,
+  components/TestDialog.tsx,designer/PrintPage.tsx,evaluate/ResultsTab.tsx,pages/{EvaluatePage,ProcessPage,
+  ResultsPage,ToolsPage}.tsx,ui/index.tsx}`, the Guide chapters above; tests `tests/test_inspection_fixes.py`,
+  `tests/test_run_server.py`, `tests/test_versioned_updater.py`.
+- Windows-only files changed: `agent/{update_files,update_processes,versioned_update}.py` (U2, U3, U6, U9),
+  `build/launcher/crator_launcher.c` (U2, U4), `build/installer/crator.iss` (U2), `tools/nuitka/release_build.py`,
+  `build/nuitka/build_release.ps1`, `build/launcher/launcher.lock.json`, `.gitignore` (U5,
+  [[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]).
+- Mac files likely affected: none expected. Check that the Mac native launcher has no equivalent of U2 (a deleted
+  previous folder) or U4 (giving up on a held lock), and whether `macos/` release scripts have a launcher-hash pin
+  like U5.
+- Exact symbols/logic to merge: none (shared code reaches the Mac by `git pull`).
+- Platform guards required: the Windows-only tests skip off Windows (E3 open-file rename, E4 Excel lock, native
+  launcher tests).
+- UI/docs/release impact: the next Mac build carries the UI and Guide changes; the Guide's launcher message (U4) is in
+  the Windows paragraph.
+- Mac commands and tests: `python -m pytest -q tests/test_inspection_fixes.py tests/test_run_server.py
+  tests/test_versioned_updater.py`, then the full suite; the Mac `ui` gate; sample sheets read identically to
+  `a3ca2e2` (E1 changes nothing below 8.4 million pixels).
+- Expected results: as on Windows; on macOS a file open in another program does not block replacing it, so E4's
+  warning should not appear there.
+- Risks and rollback: each fix is a separate hunk named after its finding id; revert that hunk.
 - Completion evidence:
 
 ## Empty item template

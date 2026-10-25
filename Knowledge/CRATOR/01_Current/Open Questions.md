@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-23
+last_verified: 2026-10-25
 tags: [crator, status/questions]
 ---
 
@@ -30,8 +30,19 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 ## Owner decisions
 
 - [ ] **Next release.** Version number (2.0.1 or another), scope freeze and date. In source since 2.0.0: the F-fixes,
-  the Tab fixes and the new grievance e-mail ([[Knowledge/CRATOR/01_Current/Status Dashboard|Status Dashboard]]). It
-  needs a Mac build of the same version.
+  the Tab fixes and the new grievance e-mail ([[Knowledge/CRATOR/01_Current/Status Dashboard|Status Dashboard]]), and
+  the inspection fixes of 24 to 25 October 2026 (uncommitted until the owner approves). It needs a Mac build of the
+  same version, and its Windows build uses `-NewLauncher` once
+  ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]): 2.0.0 users install it with the
+  installer once.
+- [ ] **Inspection items waiting for the owner** (raised 24 to 25 October 2026; options in
+  [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]): the reading validation
+  session for E2, E8 and P1 (chosen on 24 October 2026, not held yet; Atlas proposes adding P4); E5 keeping work on Stop and resuming after a
+  crash; D4 regenerating the preset images; U8 the launcher hash in `release.json`; U11 a message when port 5757 is
+  taken; Lc5 the licence state file's fingerprint tolerance; the Worker and website deploys Lc1 (server half), Lc8,
+  Lc9, Lc10.
+- [ ] **Commit the inspection fixes.** Edited and tested on 24 to 25 October 2026, not committed: source and the UI
+  build (`docs/`, `web/dist`) in separate commits, as the repository's rule says.
 - [ ] **Mac acceptance.** CHG-20261016-01/02 are verified on the Mac and await the owner's acceptance ([[mac_updates]]).
 - [ ] **Shop go-live items.** Cashfree USD enablement, Resend account and DNS, the CA's answers and the lawyer's
   review ([[Knowledge/CRATOR/04_Runbooks/Shop Go-live|Shop Go-live]]).

@@ -59,6 +59,7 @@ export function TestDialog({
 	const [activeId, setActiveId] = useState(templateId);
 	const [samplePaths, setSamplePaths] = useState<string[]>([]);
 	const [calibration, setCalibration] = useState<Calibration>(NO_CALIBRATION);
+	const testSeq = useRef(0); // the newest sample test; older answers are ignored (W5)
 	const [calibrating, setCalibrating] = useState(false);
 	const [savingCalibration, setSavingCalibration] = useState(false);
 	const [calibrationNote, setCalibrationNote] = useState<string | null>(null);
@@ -77,6 +78,9 @@ export function TestDialog({
 	};
 
 	const test = async (paths: string[], nextCalibration: Calibration, keepSelection: boolean) => {
+		// Only the newest test may show its answer: two nudges in quick succession can be answered
+		// out of order, and the older answer showed a calibration that was no longer chosen (inspection W5).
+		const seq = ++testSeq.current;
 		setRunning(true);
 		setError(null);
 		try {
@@ -86,15 +90,16 @@ export function TestDialog({
 				if (handwritingEngine === "template" && errorMessage(testError).includes("must be local, ai or off")) return testTemplate({ ...body, handwritingEngine: "local" });
 				throw testError;
 			});
+			if (seq !== testSeq.current) return;
 			setResult(response);
 			if (!keepSelection) {
 				setIndex(0);
 				setSelectedColumn(null);
 			}
 		} catch (runError) {
-			setError(errorMessage(runError, "The test could not run."));
+			if (seq === testSeq.current) setError(errorMessage(runError, "The test could not run."));
 		} finally {
-			setRunning(false);
+			if (seq === testSeq.current) setRunning(false);
 		}
 	};
 

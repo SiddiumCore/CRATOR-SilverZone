@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -115,6 +116,14 @@ def test_live_lock_prevents_recovery(tmp_path, monkeypatch):
     assert recover_installation(root)
 
 
+def _only_the_installed_copy_restarted(launches, root, before):
+    # Inspection U3 (24 Oct 2026): the old agent quits for the helper, so after a failure before the
+    # switch the installed, verified CRATOR is started again. The update candidate is never started.
+    assert [(Path(folder).resolve(), args, nonce) for folder, args, nonce, _process in launches] == [
+        ((root / before["active"]).resolve(), [], None)
+    ]
+
+
 @pytest.mark.parametrize("damage", ["incoming", "staged", "signature"])
 def test_verification_failure_never_switches_or_launches(tmp_path, monkeypatch, damage):
     root, package, payload = staged_transaction(tmp_path)
@@ -132,7 +141,8 @@ def test_verification_failure_never_switches_or_launches(tmp_path, monkeypatch, 
         name = "CRATOR.exe" if damage == "staged" else "CRATOR_Files/integrity.json.sig"
         (package / "versions/9.1.0-new_TEST" / name).write_bytes(b"TEST forged")
     assert updater.apply_staged_update(payload) == 1
-    assert launches == [] and read_pointer(root) == before
+    assert read_pointer(root) == before
+    _only_the_installed_copy_restarted(launches, root, before)
     assert not (root / "update-state.json").exists()
 
 
@@ -184,7 +194,10 @@ def test_mismatched_bootstrap_requires_installer(tmp_path, monkeypatch):
     before = read_pointer(root)
     (root / "CRATOR.exe").write_bytes(b"TEST different launcher")
     assert updater.apply_staged_update(payload) == 1
-    assert read_pointer(root) == before and launches == []
+    assert read_pointer(root) == before
+    _only_the_installed_copy_restarted(launches, root, before)
+    status = json.loads((tmp_path / "updates/status.json").read_bytes())
+    assert status["state"] == "failed" and status["message"] == "The update could not be installed. CRATOR was not changed."
     assert "Install the new version from the website." in json.loads((tmp_path / "updates/status.json").read_bytes())["error"]
 
 
@@ -287,7 +300,8 @@ def test_lab_mode_rechecked_by_detached_helper(tmp_path, monkeypatch):
     atomic_metadata(tmp_path / "updates/settings.json", {"disableUpdates": True})
     before = read_pointer(root)
     assert updater.apply_staged_update(payload) == 1
-    assert read_pointer(root) == before and launches == []
+    assert read_pointer(root) == before
+    _only_the_installed_copy_restarted(launches, root, before)
 
 
 @pytest.mark.parametrize("packaged", [False, True])
@@ -321,9 +335,31 @@ def test_health_gate_refuses_stale_server_or_incomplete_integrity(monkeypatch, f
         def read(self, size):
             return json.dumps(data).encode()
 
-    monkeypatch.setattr(updater.urllib.request, "urlopen", lambda *a, **kw: Response())
+    monkeypatch.setattr(updater, "open_loopback", lambda *a, **kw: Response())
     monkeypatch.setattr(updater.time, "sleep", lambda seconds: None)
     assert not updater._healthy("127.0.0.1", 18791, "9.1.0", "new", "TESTnonce", timeout=0.003)
+
+
+def test_health_gate_accepts_the_matching_server(monkeypatch):
+    # Control for the refusal cases above: the same fake reply with every field right is
+    # accepted, so those cases fail on the field and not on a missed patch (inspection U1
+    # moved the health check from urlopen to open_loopback).
+    data = {"version": "9.1.0", "build": "new", "nonce": "TESTnonce", "integrity": "ok", "appId": updater.APP_ID,
+            "status": "ok"}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def read(self, size):
+            return json.dumps(data).encode()
+
+    monkeypatch.setattr(updater, "open_loopback", lambda *a, **kw: Response())
+    monkeypatch.setattr(updater.time, "sleep", lambda seconds: None)
+    assert updater._healthy("127.0.0.1", 18791, "9.1.0", "new", "TESTnonce", timeout=5)
 
 
 def test_health_reports_nonce_and_preserves_smoke_contract(tmp_path, monkeypatch):

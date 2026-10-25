@@ -2,7 +2,7 @@
 type: map
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-16
+last_verified: 2026-10-25
 tags: [crator, map/challenges]
 ---
 
@@ -15,6 +15,7 @@ tags: [crator, map/challenges]
 - [[Knowledge/CRATOR/06_Challenges/Updater Safety Challenges|Updater file locks, paths, validation, and rollback]]
 - [[Knowledge/CRATOR/06_Challenges/macOS Portability Challenges|macOS 2.0: licence requests, GPL OpenCV, codesign layout, hardened runtime, test isolation, Safari Tab, workers, Access]]
 - [[Knowledge/CRATOR/06_Challenges/Build UI and Cleanup Challenges|Build/UI drift and cleanup safety]]
+- [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection of 24 October 2026: 64 findings, what was fixed, what was kept and why, what waits for the owner]]
 
 Each solution should identify symptom, root cause, rejected fixes, final fix, regression test, and a do-not-regress rule. Use [[Knowledge/CRATOR/99_Templates/Challenge Solution Template|Challenge Solution Template]].
 

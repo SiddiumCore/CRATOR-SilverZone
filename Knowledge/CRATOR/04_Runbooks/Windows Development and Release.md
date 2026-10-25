@@ -22,6 +22,12 @@ a pause before upload, the GitHub release in `SiddiumCore/CRATOR-releases`, a ch
 `release.json`, and the website download switch, build, tests and deploy from `website/`. The passphrase is never
 written to a file or given to Claude. Details: `build/nuitka/README.md`.
 
+**Launcher (since 25 October 2026):** the root `CRATOR.exe` is frozen
+([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). A production build stops when the
+launcher would change. The first release after 2.0.0 adds `-NewLauncher` once, because U2 and U4 changed the launcher
+source; 2.0.0 users then install it with the installer once, and its release notes should say so. Commit the
+rewritten `build/launcher/launcher.lock.json` afterwards.
+
 ## Build a TEST release
 
 ```powershell

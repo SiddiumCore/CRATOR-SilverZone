@@ -236,13 +236,13 @@ Corrections are saved as you make them, but the result files are only rewritten 
 ### "Excel file is open" errors {#troubleshooting-file-open}
 <!-- keywords: file is open, permission denied, access is denied, close excel, cannot write, locked file -->
 
-Windows does not let a program replace a file that is open in Excel (or Access). Whenever CRATOR rewrites a file you have open, it fails:
+Windows does not let a program replace a file that is open in Excel (or Access). Whenever CRATOR rewrites a file you have open, that file cannot be replaced:
 
 | Where | What you see |
 |---|---|
 | **Save result files** on the Results screen | *A result file is open in another program (Excel?). Close it and try again.* |
 | **Export selected** | *The results folder cannot be written to (is a file open in Excel?). Close it and try again.* |
-| End of processing | The run stops with an error while writing the results (*Writing the final results failed: ...*, or the recent log lines mention the file). |
+| End of processing | The run finishes and is saved, but the open file keeps its previous results, with the warning *Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen.* Close the file and click **Save result files**. |
 | Grading | If the Excel or CSV results file is open, grading stops (**Grading failed**) with a message that mentions the file and *Access is denied* or *Permission denied*. If a PDF is open, grading finishes without it and the notes say *The analysis PDF could not be written: ...*. |
 
 Close the file in Excel and try again. Nothing is lost:

@@ -41,11 +41,11 @@ def test_existing_agent_probe_requires_a_healthy_crator_identity(
 ):
     calls = []
 
-    def fake_urlopen(url, timeout):
+    def fake_open(url, timeout):
         calls.append((url, timeout))
         return _Response(payload, status=status)
 
-    monkeypatch.setattr(run_server.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(run_server, "open_loopback", fake_open)
 
     assert run_server.existing_agent_is_running("http://127.0.0.1:5757") is expected
     assert calls == [("http://127.0.0.1:5757/health", 0.7)]
@@ -53,8 +53,8 @@ def test_existing_agent_probe_requires_a_healthy_crator_identity(
 
 def test_existing_agent_probe_rejects_malformed_health_json(monkeypatch):
     monkeypatch.setattr(
-        run_server.urllib.request,
-        "urlopen",
+        run_server,
+        "open_loopback",
         lambda *_args, **_kwargs: _Response(b"not-json"),
     )
 
@@ -65,7 +65,7 @@ def test_existing_agent_probe_handles_an_unreachable_port(monkeypatch):
     def unavailable(*_args, **_kwargs):
         raise urllib.error.URLError("connection refused")
 
-    monkeypatch.setattr(run_server.urllib.request, "urlopen", unavailable)
+    monkeypatch.setattr(run_server, "open_loopback", unavailable)
 
     assert run_server.existing_agent_is_running("http://127.0.0.1:5757") is False
 
@@ -140,3 +140,46 @@ def test_smoke_port_rejects_out_of_range_values(monkeypatch, port):
     monkeypatch.setenv("CRATOR_AGENT_PORT", str(port))
     with pytest.raises(ValueError, match="between 1024 and 65535"):
         runpy.run_path(str(Path(run_server.__file__).with_name("config.py")))
+
+
+def test_loopback_probe_ignores_the_proxy_settings(monkeypatch):
+    # Inspection 24 Oct 2026, U1: urllib sent 127.0.0.1 to a configured proxy (the Windows
+    # "<local>" bypass covers only names without a dot), so the update helper's health check
+    # never succeeded and every in-app update rolled back on PCs behind a proxy.
+    import http.server
+    import threading
+    import urllib.request
+
+    from agent.updater import open_loopback
+
+    class Health(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = json.dumps({"status": "ok", "appId": APP_ID}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Health)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}"
+        # A proxy that answers nothing (the discard port), like a school proxy that cannot
+        # reach this computer's loopback address.
+        for name in ("HTTP_PROXY", "http_proxy"):
+            monkeypatch.setenv(name, "http://127.0.0.1:9")
+        for name in ("NO_PROXY", "no_proxy"):
+            monkeypatch.delenv(name, raising=False)
+        with pytest.raises(OSError):
+            # A fresh default opener reads the proxy settings now, as urlopen does.
+            urllib.request.build_opener().open(url + "/health", timeout=2)
+        with open_loopback(url + "/health", timeout=2) as response:
+            assert json.loads(response.read())["status"] == "ok"
+        assert run_server.existing_agent_is_running(url) is True
+    finally:
+        server.shutdown()
+        server.server_close()

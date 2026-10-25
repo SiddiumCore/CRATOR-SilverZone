@@ -54,7 +54,11 @@ function CompressTool() {
 	usePolling(
 		async () => {
 			if (!toolsSession) return;
-			setStatus(await getCompressionStatus(toolsSession, false));
+			try {
+				setStatus(await getCompressionStatus(toolsSession, false));
+			} catch {
+				/* one missed check: the next one follows in a moment (inspection W2) */
+			}
 		},
 		800,
 		active,
@@ -137,7 +141,7 @@ function CompressTool() {
 					{error && <Notice tone="error">{error}</Notice>}
 					<div className="row end">
 						{active ? (
-							<Button variant="danger" icon={<Stop size={15} weight="fill" />} onClick={() => toolsSession && stopCompression(toolsSession).then(setStatus)}>
+							<Button variant="danger" icon={<Stop size={15} weight="fill" />} onClick={() => toolsSession && void stopCompression(toolsSession).then(setStatus).catch((error) => toast("error", "Could not stop the compression", errorMessage(error)))}>
 								Stop
 							</Button>
 						) : (
@@ -158,7 +162,7 @@ function CompressTool() {
 						</div>
 						{status.state === "done" && (progress?.total ?? 0) === 0 && <Notice tone="warning">No TIFF or JPEG images were found in that folder, so nothing was compressed.</Notice>}
 						{status.state === "done" && (progress?.total ?? 0) > 0 && (
-							<Notice tone="success" action={<Button size="sm" icon={<FolderOpen size={14} />} onClick={() => toolsSession && openOutput(toolsSession, status.outputPath ?? null)}>Open</Button>}>
+							<Notice tone="success" action={<Button size="sm" icon={<FolderOpen size={14} />} onClick={() => toolsSession && void openOutput(toolsSession, status.outputPath ?? null).catch((error) => toast("error", "Could not open the folder", errorMessage(error)))}>Open</Button>}>
 								Compression finished.
 							</Notice>
 						)}

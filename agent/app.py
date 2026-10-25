@@ -946,6 +946,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 	contact_progress_pattern = CONTACT_PROGRESS_PATTERN
 	progress_total_pattern = re.compile(r"CRATOR_PROGRESS_TOTAL total=(\d+)")
 	stage_pattern = re.compile(r"CRATOR_STAGE status=([^\s]+)(?: message=(.*))?")
+	warning_pattern = re.compile(r"^CRATOR_WARNING message=(.*)$", re.MULTILINE)
 	total_pattern = re.compile(r"Processing\s+(\d+)\s+files?")
 	omr_image_extensions = {".png", ".jpg", ".jpeg", ".tif", ".tiff"}
 
@@ -1328,6 +1329,14 @@ public static class ModernFolderPicker
 		with progress_cache_lock:
 			progress_cache[cache_key] = {"signature": cache_signature, "progress": dict(progress)}
 		return progress
+
+	def read_run_warnings(log_path: Path) -> List[str]:
+		"""Warnings the worker printed, such as a result file kept because it was open (inspection E4)."""
+		try:
+			text = Path(log_path).read_text(encoding="utf-8", errors="replace")
+		except OSError:
+			return []
+		return list(dict.fromkeys(match.group(1).strip() for match in warning_pattern.finditer(text)))
 
 	def attach_progress(session_id: str, status: Dict[str, Any], force_done: bool = False) -> Dict[str, Any]:
 		info = session_store.get(session_id)
@@ -2327,94 +2336,110 @@ public static class ModernFolderPicker
 
 			demo_envelope = licence_manager().demo_ticket(overall_omr_total, str(uuid.uuid4()))
 
-		if dated_base is not None:
-			from src.generic.run_folders import create_dated_run_folder
-
+		def refund_demo_ticket() -> None:
+			# A start refused after the demo ticket was reserved gives its scans back: a seal
+			# with nothing used (inspection A2, 24 Oct 2026). Never hides the refusal itself.
+			if demo_envelope is None:
+				return
 			try:
-				outputs_dir = create_dated_run_folder(dated_base, inputs_dir.name, dated_when)
-			except OSError as exc:
-				raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {exc}") from None
-			too_long = path_too_long(outputs_dir)  # " (2)" for a second run in the same minute
-			if too_long:
-				shutil.rmtree(outputs_dir, ignore_errors=True)
-				raise HTTPException(status_code=400, detail=too_long)
+				licence_manager().finish_demo(outputs_dir, demo_envelope)
+			except Exception as refund_error:
+				metrics.fault(refund_error, start_run)
+
 		try:
-			outputs_dir.mkdir(parents=True, exist_ok=True)
-			cleanup_previous_run_artifacts(outputs_dir)
-		except Exception as e:
-			raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
-		run_start_artifacts = snapshot_output_artifacts(outputs_dir)
+			if dated_base is not None:
+				from src.generic.run_folders import create_dated_run_folder
 
-		resource_config = resource_path("templates", "config.json")
-		config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
-		base_command = worker_base_command()
-		ticket_args = []
-		if demo_envelope is not None:
-			from src.licensing.store import atomic_json
-
-			ticket_path = info.working_dir / "ticket.json"
-			atomic_json(ticket_path, demo_envelope)
-			ticket_args = ["--ticket", str(ticket_path)]
-		args: List[str] = base_command + [
-			"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
-			"--template", str(template_path), "--generic",
-			"--numThreads", str(num_threads), "--formats", ",".join(formats),
-		] + config_args + ticket_args
-
-		# Log files and status are owned by the coordinator. In combined mode the
-		# two child processes have equal OS priority and never wait on each other.
-		info.working_dir.mkdir(parents=True, exist_ok=True)
-		log_file = info.working_dir / "run.log"
-		contact_log_file = info.working_dir / "contact_run.log"
-		status_file = info.working_dir / "status.json"
-		initial_status = {
-			"state": "running",
-			"mode": "combined" if combined_mode else "omr",
-			"omrState": "running",
-			"contactState": "running" if combined_mode else None,
-			"numThreads": num_threads,
-			"infoThreads": info_threads,
-			"cpuBudget": cpu_budget.as_dict(),
-			"templateId": template_id,
-			"templateName": meta.get("name") or template_id,
-			"runDir": str(outputs_dir),
-			"formats": formats,
-			"handwriting": handwriting_record,
-		}
-		status_file.write_text(json.dumps(initial_status), encoding="utf-8")
-		for cache_log in (log_file, contact_log_file):
-			with progress_cache_lock:
-				progress_cache.pop(str(cache_log.resolve()), None)
-
-		def output_files() -> List[Dict[str, str]]:
-			items: List[Dict[str, str]] = []
+				try:
+					outputs_dir = create_dated_run_folder(dated_base, inputs_dir.name, dated_when)
+				except OSError as exc:
+					raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {exc}") from None
+				too_long = path_too_long(outputs_dir)  # " (2)" for a second run in the same minute
+				if too_long:
+					shutil.rmtree(outputs_dir, ignore_errors=True)
+					raise HTTPException(status_code=400, detail=too_long)
 			try:
-				for path in outputs_dir.iterdir():
-					if not path.is_file() or not is_output_artifact(path):
-						continue
-					try:
-						current_signature = output_artifact_signature(path)
-					except OSError:
-						continue
-					original_signature = run_start_artifacts.get(os.path.normcase(str(path.resolve())))
-					if original_signature != current_signature:
-						items.append({"path": str(path), "type": path.suffix.lower().lstrip(".")})
-			except Exception:
-				pass
-			return items
+				outputs_dir.mkdir(parents=True, exist_ok=True)
+				cleanup_previous_run_artifacts(outputs_dir)
+			except Exception as e:
+				raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
+			run_start_artifacts = snapshot_output_artifacts(outputs_dir)
 
-		log_fh = None
-		contact_log_fh = None
-		contact_proc = None
-		handwriting_stage = info.working_dir / "handwriting_stage"
-		finalizer_cancel_event = threading.Event()
-		watcher_ready = threading.Event()
-		reservation = getattr(request.state, "crator_run_reservation", None)
+			resource_config = resource_path("templates", "config.json")
+			config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
+			base_command = worker_base_command()
+			ticket_args = []
+			if demo_envelope is not None:
+				from src.licensing.store import atomic_json
+
+				ticket_path = info.working_dir / "ticket.json"
+				atomic_json(ticket_path, demo_envelope)
+				ticket_args = ["--ticket", str(ticket_path)]
+			args: List[str] = base_command + [
+				"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
+				"--template", str(template_path), "--generic",
+				"--numThreads", str(num_threads), "--formats", ",".join(formats),
+			] + config_args + ticket_args
+
+			# Log files and status are owned by the coordinator. In combined mode the
+			# two child processes have equal OS priority and never wait on each other.
+			info.working_dir.mkdir(parents=True, exist_ok=True)
+			log_file = info.working_dir / "run.log"
+			contact_log_file = info.working_dir / "contact_run.log"
+			status_file = info.working_dir / "status.json"
+			initial_status = {
+				"state": "running",
+				"mode": "combined" if combined_mode else "omr",
+				"omrState": "running",
+				"contactState": "running" if combined_mode else None,
+				"numThreads": num_threads,
+				"infoThreads": info_threads,
+				"cpuBudget": cpu_budget.as_dict(),
+				"templateId": template_id,
+				"templateName": meta.get("name") or template_id,
+				"runDir": str(outputs_dir),
+				"formats": formats,
+				"handwriting": handwriting_record,
+			}
+			status_file.write_text(json.dumps(initial_status), encoding="utf-8")
+			for cache_log in (log_file, contact_log_file):
+				with progress_cache_lock:
+					progress_cache.pop(str(cache_log.resolve()), None)
+
+			def output_files() -> List[Dict[str, str]]:
+				items: List[Dict[str, str]] = []
+				try:
+					for path in outputs_dir.iterdir():
+						if not path.is_file() or not is_output_artifact(path):
+							continue
+						try:
+							current_signature = output_artifact_signature(path)
+						except OSError:
+							continue
+						original_signature = run_start_artifacts.get(os.path.normcase(str(path.resolve())))
+						if original_signature != current_signature:
+							items.append({"path": str(path), "type": path.suffix.lower().lstrip(".")})
+				except Exception:
+					pass
+				return items
+
+			log_fh = None
+			contact_log_fh = None
+			contact_proc = None
+			handwriting_stage = info.working_dir / "handwriting_stage"
+			finalizer_cancel_event = threading.Event()
+			watcher_ready = threading.Event()
+			reservation = getattr(request.state, "crator_run_reservation", None)
+		except Exception:
+			refund_demo_ticket()
+			raise
 		with processes_lock:
 			existing = processes.get(session_id)
 			if shutdown_started.is_set():
+				refund_demo_ticket()
 				raise HTTPException(status_code=503, detail="CRATOR is shutting down and cannot start new work.")
 			if existing and existing.get("reservation") is not reservation and process_record_is_active(existing):
+				refund_demo_ticket()
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
 			try:
 				log_file.unlink(missing_ok=True)
@@ -2549,7 +2574,9 @@ public static class ModernFolderPicker
 				except Exception:
 					pass
 
-			written = build_outputs(outputs_dir, formats=formats, progress=log_event)
+			written = build_outputs(outputs_dir, formats=formats, progress=log_event, keep_locked=True)
+			# A result file open in another program kept its old contents (inspection E4).
+			warnings.extend(written.get("fileWarnings") or [])
 			if failed:
 				warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
 			if written.get("accessWarning"):
@@ -2609,6 +2636,9 @@ public static class ModernFolderPicker
 					state = {"state": "stopped", "omrState": "stopped"}
 				elif rc == 0:
 					state = {"state": "done", "omrState": "done"}
+					file_warnings = read_run_warnings(log_file)
+					if file_warnings:
+						state["warnings"] = file_warnings
 				else:
 					state = {"state": "error", "omrState": "error", "returnCode": rc}
 				state["contactState"] = None

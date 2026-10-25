@@ -145,7 +145,7 @@ Below the fields: "First `UT3-0001` · Last `UT3-0300`" (only "First" for a one-
 - **Errors** (red) block printing ("Fix the problems above to print."). The PDF would contain unreadable or wrong sheets.
 - **Warnings** (amber) do not block printing; read them to make sure the result is what you want.
 
-When a problem concerns rows, the row numbers are listed (the first eight, then "…"), and the message ends with the number of rows, for example "(12 rows)". Row 1 is the first row under the header.
+When a problem concerns rows, the row numbers are listed (the first eight, then "…"), and the message ends with the number of rows, for example "(12 rows)". Row 1 is the first row under the header, and empty rows are counted, so the numbers match the rows of your file.
 
 | Message (start) | Kind | What to do |
 |---|---|---|
@@ -171,6 +171,9 @@ When a problem concerns rows, the row numbers are listed (the first eight, then 
 | "Barcode '...': value 'X' appears more than once" | Warning | Two rows have the same value; usually a mistake in the list. Each repeated value has its own line with all its rows. |
 | "Barcode '...': more values appear more than once" | Warning | More than ten values repeat (the rest are listed together); often the wrong column is chosen for the code. |
 | "Serial numbers outgrow N digits (last is ...)" | Warning | Raise **Digits** so every number has the same length. |
+| "Corner markers reach N mm from the page edge; CRATOR looks for them within M mm of the top and bottom on this paper, so scans may not be read. Lower the marker Inset" | Warning | The template's corner markers sit too far from the corners to be found on scans. Click **Edit design** and lower the marker **Inset**. |
+| "Every sheet gets the same serial number ... (the serial step is 0)" | Warning | The serial numbers do not count up, so every sheet prints the same number. Set **Step** to 1 or more. |
+| "Serial numbers go below zero (first is ..., last is ...)" | Warning | The serial numbers count down below zero. Raise **Start**, or set **Step** to 1 or more. |
 | "QR code '...': '...' makes very small modules; enlarge the code" | Warning | Make the QR code larger in the designer. |
 | "N pages is a very large print job; consider splitting it" | Warning | More than 20,000 pages: split the list. |
 

@@ -19,7 +19,7 @@ import {
 } from "@phosphor-icons/react";
 import { ApiError, errorMessage } from "../api/http";
 import { openPrinted, planPrint, printDataRow, printPreviewPng, startPrint, uploadPrintData, type Design, type PrintData, type PrintPlan, type PrintRequest, type PrintResult, type SerialOverride } from "../api/design";
-import { cancelJob, getJob, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
+import { cancelJob, getJobPatiently, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
 import { GuideLink } from "../guide/GuideLink";
 import { formatNumber, middleTruncate, useApp } from "../lib/store";
@@ -285,7 +285,7 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 			setJob(current);
 			while (mounted.current && (current.state === "running" || current.state === "queued")) {
 				await new Promise((resolve) => window.setTimeout(resolve, 450));
-				current = await getJob(current.id);
+				current = await getJobPatiently(current.id); // rides out a moment without an answer (inspection W3)
 				if (mounted.current) setJob(current);
 			}
 			if (!mounted.current) return;
@@ -298,7 +298,11 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 				}
 			} else if (current.state === "error") setJobError(current.error || "The PDF could not be written.");
 		} catch (error) {
-			if (mounted.current) setJobError(errorMessage(error, "Printing could not start."));
+			if (mounted.current) {
+				// Generate is usable again: a lost job must not leave "Page N of M" on screen (inspection W3).
+				setJob(null);
+				setJobError(errorMessage(error, "Printing could not start."));
+			}
 		}
 	}, [request, outputDir, fileName, fileNameEdited, summary.name, toast]);
 

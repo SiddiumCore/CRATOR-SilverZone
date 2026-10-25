@@ -256,7 +256,9 @@ def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
     group_by = config["ranking"].get("groupBy")
     header = ["Rank", *(["Group", "Group Rank"] if group_by else []), *student_columns, "File", "Set",
               *[f"{name} Marks" for name in sections], "Correct", "Wrong", "Blank", "Total", "Max", "Percent",
-              "Percentile", "Grade", "Result", "Flags"]
+              "Percentile", "Grade", "Result", "Flags",
+              # Added at the end so every earlier column keeps its position for imports (inspection S1).
+              "Multiple marks", "Invalid"]
     temp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
     try:
         with temp.open("w", encoding="utf-8-sig", newline="") as handle:
@@ -265,7 +267,7 @@ def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
             for student in ranked_students(result):
                 body = student.get("sections") or {}
                 totals = {key: sum(int((body.get(name) or {}).get(key, 0)) for name in sections)
-                          for key in ("correct", "wrong", "blank")}
+                          for key in ("correct", "wrong", "blank", "multi", "invalid")}
                 writer.writerow([
                     student.get("rank") if student.get("rank") is not None else "",
                     *([student.get("group") or "", student.get("groupRank") or ""] if group_by else []),
@@ -279,6 +281,7 @@ def write_results_csv(path: Path, result: Mapping[str, Any]) -> Path:
                     student.get("grade") or "",
                     "" if student.get("pass") is None else ("Pass" if student["pass"] else "Fail"),
                     "; ".join(STUDENT_FLAG_TEXT.get(flag, flag) for flag in student.get("flags") or []),
+                    totals["multi"], totals["invalid"],
                 ])
         os.replace(temp, path)
     except BaseException:
@@ -383,11 +386,17 @@ def run_evaluation(
         stage(CHECKED_STAGE)
         last_report = [0.0]
 
+        stopped: List[BaseException] = []
+
         def drawn(done: int, total: int) -> None:
             now = time.monotonic()
             if done >= total or now - last_report[0] >= 0.25:
                 last_report[0] = now
-                stage(f"{CHECKED_STAGE}: {done:,} of {total:,}")
+                try:
+                    stage(f"{CHECKED_STAGE}: {done:,} of {total:,}")
+                except BaseException as exc:  # the caller stopped the grading
+                    stopped.append(exc)
+                    raise
 
         try:
             from src.scoring.checked_sheets import write_checked_sheets
@@ -399,6 +408,10 @@ def run_evaluation(
             paths["checked"] = checked["dir"]
             warnings.extend(checked["warnings"])
         except Exception as exc:  # the workbook is the primary output
+            if stopped:
+                # A stop raised by the progress callback is the caller's, not a drawing problem:
+                # it ends the grading instead of becoming a warning (inspection S3, 24 Oct 2026).
+                raise
             paths["checked"] = None
             warnings.append(f"The checked sheets could not be written: {exc}")
     stage("Saving evaluation record")

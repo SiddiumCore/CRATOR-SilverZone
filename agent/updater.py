@@ -38,7 +38,7 @@ from src.build_info import BUILD_ID, CHANNEL, TEST_RELEASES_BASE
 from .update_files import (
     UpdateError, InstallationLock, atomic_metadata, installed_root, read_metadata, read_pointer,
 )
-from .update_processes import installation_pids
+from .update_processes import installation_pids, process_programs
 from .versioned_update import InstallerRequired, apply_transaction, check_bootstrap, validate_manifest, verify_candidate
 from .update_resources import (
     STAGING_PATTERN, cleanup_locked, create_staging, plain_path, preflight_resources, remove_work_directory,
@@ -532,6 +532,11 @@ class UpdateManager:
         return True
 
     def _eligibility(self, release: ReleaseInfo) -> tuple[str, str]:
+        # A release that is not newer than this copy installs nothing, so it is "up to date"
+        # even when a copy installed from the website is ahead of the feed (inspection U7).
+        if (parse_version(release.version) <= parse_version(APP_VERSION)
+                and release.version not in self._licence_status().get("blockedVersions", [])):
+            return "current", "CRATOR is up to date"
         if not self._remember_release(release):
             return "stale", "This update is older than one CRATOR has already checked. Try again later."
         licence = self._licence_status()
@@ -694,13 +699,16 @@ class UpdateManager:
                 bytesDownloaded=release.asset_size,
                 downloadPercent=100.0,
             )
+            process_ids = installation_pids(install_root, os.getpid())
             payload = {
                 "installRoot": str(install_root.resolve()),
                 "packageRoot": str(package_root.resolve()),
                 "stagingRoot": str(staging.resolve()),
                 "statusPath": str(self._status_path),
                 "oldPid": os.getpid(),
-                "processIds": sorted(installation_pids(install_root, os.getpid())),
+                "processIds": sorted(process_ids),
+                # Lets the helper tell a reused process id from a CRATOR process (inspection U6).
+                "processPrograms": process_programs(process_ids),
                 "oldVersion": APP_VERSION,
                 "targetVersion": release.version,
                 "host": host,
@@ -928,7 +936,7 @@ def _healthy(host: str, port: int, version: str, build: str, nonce: str, *, proc
         if process is not None and process.poll() is not None:
             return False
         try:
-            with urllib.request.urlopen(url, timeout=1) as response:
+            with open_loopback(url, timeout=1) as response:
                 raw = response.read(8193)
                 if len(raw) > 8192:
                     return False
@@ -943,6 +951,17 @@ def _healthy(host: str, port: int, version: str, build: str, nonce: str, *, proc
         time.sleep(0.75)
     return False
 
+
+# Health checks of CRATOR on this computer never use a proxy. urllib takes the
+# Windows proxy settings, whose "<local>" bypass covers only names without a dot,
+# so 127.0.0.1 would be sent to a school's proxy and never answer (inspection
+# 24 Oct 2026, U1). The feed and licence requests keep the normal proxy rules.
+_LOOPBACK_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def open_loopback(url: str, timeout: float):
+    """Open an address on this computer directly, never through a proxy."""
+    return _LOOPBACK_OPENER.open(url, timeout=timeout)
 
 def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: None) -> int:
     payload = read_metadata(Path(payload_path))
@@ -968,6 +987,11 @@ def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: No
         type(pid) is not int or pid <= 0 for pid in payload.get("processIds", [])
     ):
         raise UpdateError("Updater process list is invalid")
+    programs = payload.get("processPrograms", {})
+    if not isinstance(programs, dict) or any(
+        not isinstance(pid, str) or not pid.isdigit() or not isinstance(image, str) for pid, image in programs.items()
+    ):
+        raise UpdateError("Updater process list is invalid")
     canonical_version(payload["oldVersion"])
     canonical_version(payload["targetVersion"])
 
@@ -975,14 +999,28 @@ def apply_staged_update(payload_path: Path | str, *, checkpoint=lambda phase: No
         _write_update_status_best_effort(status_path, {
             "state": state, "currentVersion": payload["targetVersion"] if state == "updated" else payload["oldVersion"],
             "latestVersion": payload["targetVersion"], "updateAvailable": state != "updated",
-            "message": "CRATOR was updated successfully" if state == "updated" else "The previous CRATOR was restored",
+            "message": {
+                "updated": "CRATOR was updated successfully",
+                "rolled_back": "The previous CRATOR was restored",
+            }.get(state, "The update could not be installed. CRATOR was not changed."),  # inspection U3
             "error": error, "downloadPercent": 100.0,
         })
 
+    reached = []
+
+    def track(phase):
+        reached.append(phase)
+        checkpoint(phase)
+
     try:
-        return apply_transaction(payload, healthy=_healthy, pid_exists=_pid_exists, report=report, checkpoint=checkpoint)
+        return apply_transaction(payload, healthy=_healthy, pid_exists=_pid_exists, report=report, checkpoint=track)
     except Exception as exc:
         report("failed", str(exc))
+        if "prepared" not in reached:
+            # Nothing was switched and the old agent has quit: start it again (inspection U3).
+            from .versioned_update import restart_unchanged
+
+            restart_unchanged(payload, pid_exists=_pid_exists)
         return 1
     finally:
         remove_work_directory(staging_root, status_path.parent)

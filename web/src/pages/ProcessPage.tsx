@@ -90,6 +90,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [sessionId, setSessionId] = useState<string | null>(null);
 	const [status, setStatus] = useState<Status | null>(null);
 	const [starting, setStarting] = useState(false);
+	const startingRef = useRef(false); // set at once, before any await (a state update arrives a render later)
 	const [startError, setStartError] = useState<string | null>(null);
 	const [recent, setRecent] = useState<RunEntry[]>([]);
 	const samples = useRef<Array<{ t: number; n: number }>>([]);
@@ -120,7 +121,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			.catch(() => void 0);
 		getActiveSessions()
 			.then((response) => {
-				const active = response.sessions.find((item) => ACTIVE.has(item.state) || ACTIVE.has(item.omrState ?? ""));
+				// Only a processing run: a JPG compression from Tools also reports an active state, and the
+				// screen showed it as a run for a moment (inspection W6).
+				const active = response.sessions.find(
+					(item) => ACTIVE.has(item.omrState ?? "") || ACTIVE.has(item.contactState ?? "") || (ACTIVE.has(item.state) && !item.compressState),
+				);
 				if (active) {
 					setSessionId(active.sessionId);
 					// Elapsed time keeps counting from the real start after leaving and coming back.
@@ -164,6 +169,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const maxWorkers = capabilities?.max_omr_threads ?? 8;
 	const recommendedWorkers = Math.min(maxWorkers, capabilities?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
+	// Before the agent's capabilities arrive this computer's limits are not known yet (the fallback is 8):
+	// the agent then chooses, clamping any request to this computer, instead of a run with 8 workers
+	// (inspection W6). Balanced: its recommendation; Maximum: as many as allowed; Custom: the number chosen.
+	const requestedWorkers = (): number | undefined => {
+		if (capabilities) return workers;
+		if (prefs.workersMode === "custom") return prefs.workers ?? undefined;
+		return prefs.workersMode === "maximum" ? 4096 : undefined;
+	};
 
 	// "Use defaults" for the Output panel: result files, handwriting and processing performance.
 	const restoreDefaults = useRestoreDefaults();
@@ -237,54 +250,60 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	};
 
 	const start = async () => {
-		if (!template || !prefs.inputDir || !outputDir) return;
-		setStartError(null);
-		// Warn before replacing results that a reviewer has corrected or graded
-		// (a new dated folder replaces nothing).
-		if (!dated) {
-			try {
-				const existing = await peekRun(outputDir);
-				if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
-					const parts = [
-						existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
-						existing.verified ? `${existing.verified} verified` : "",
-						existing.graded ? "grading settings" : "",
-					].filter(Boolean);
-					const ok = await confirm({
-						title: "Replace the results in this folder?",
-						body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
-						confirmLabel: "Process and replace",
-						danger: true,
-					});
-					if (!ok) return;
-				}
-			} catch {
-				/* the check is advisory */
-			}
-		}
+		// One start at a time: a double click, or a second click while the output folder is checked,
+		// must not process the same batch twice into the same folder (inspection W1).
+		if (!template || !prefs.inputDir || !outputDir || startingRef.current) return;
+		startingRef.current = true;
 		setStarting(true);
+		setStartError(null);
 		try {
-			const id = sessionId ?? (await createSession());
-			setSessionId(id);
-			samples.current = [];
-			startedAt.current = Date.now();
-			await startRun(id, {
-				templateId: template.id,
-				inputDirPath: prefs.inputDir,
-				outputDirPath: outputDir,
-				numThreads: workers,
-				outputFormats: prefs.formats,
-				// A run that reads nothing (only AI can read the boxes) still records them as
-				// left blank (the finished panel says so).
-				...handwritingRequest(),
-				infoThreads: prefs.infoThreads,
-				newFolderPerRun: dated,
-			});
-			setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
-			if (licence?.enforced) void refreshLicenceStatus();
-		} catch (error) {
-			if (!isLicenceBlocked(error)) setStartError(errorMessage(error, "Processing could not start."));
+			// Warn before replacing results that a reviewer has corrected or graded
+			// (a new dated folder replaces nothing).
+			if (!dated) {
+				try {
+					const existing = await peekRun(outputDir);
+					if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
+						const parts = [
+							existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
+							existing.verified ? `${existing.verified} verified` : "",
+							existing.graded ? "grading settings" : "",
+						].filter(Boolean);
+						const ok = await confirm({
+							title: "Replace the results in this folder?",
+							body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
+							confirmLabel: "Process and replace",
+							danger: true,
+						});
+						if (!ok) return;
+					}
+				} catch {
+					/* the check is advisory */
+				}
+			}
+			try {
+				const id = sessionId ?? (await createSession());
+				setSessionId(id);
+				samples.current = [];
+				startedAt.current = Date.now();
+				await startRun(id, {
+					templateId: template.id,
+					inputDirPath: prefs.inputDir,
+					outputDirPath: outputDir,
+					numThreads: requestedWorkers(),
+					outputFormats: prefs.formats,
+					// A run that reads nothing (only AI can read the boxes) still records them as
+					// left blank (the finished panel says so).
+					...handwritingRequest(),
+					infoThreads: prefs.infoThreads,
+					newFolderPerRun: dated,
+				});
+				setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
+				if (licence?.enforced) void refreshLicenceStatus();
+			} catch (error) {
+				if (!isLicenceBlocked(error)) setStartError(errorMessage(error, "Processing could not start."));
+			}
 		} finally {
+			startingRef.current = false;
 			setStarting(false);
 		}
 	};
@@ -803,6 +822,7 @@ function handwritingReaders(record: HandwritingRecord | undefined): string {
 }
 
 function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting, idle }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void; idle: ReactNode }) {
+	const { toast } = useApp();
 	const [now, setNow] = useState(Date.now());
 	useEffect(() => {
 		if (!running) return;
@@ -867,6 +887,23 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 
 	const counts = status.counts;
 	const runDir = status.runDir;
+	if (status.state === "done" && !counts) {
+		// Finished, but its record could not be read just now (for example a program held run.json):
+		// not "Stopped with an error" (inspection W6).
+		return (
+			<Panel title={<span className="row"><CheckCircle size={20} weight="fill" color="var(--success)" /> Finished</span>} subtitle={status.templateName}>
+				<div className="col gap-3">
+					<p className="small muted">Processing finished. The sheet counts could not be read here; open the results to see them.</p>
+					{runDir && (
+						<Button variant="primary" icon={<ListChecks size={15} />} onClick={() => navigate("results", { dir: runDir })} block>
+							Browse results
+							<ArrowRight size={14} />
+						</Button>
+					)}
+				</div>
+			</Panel>
+		);
+	}
 	if (status.state === "done" && counts) {
 		const flagged = counts.review + counts.error;
 		return (
@@ -911,12 +948,12 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 						)}
 						<div className="row">
 							{runDir && (
-								<Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => openRunPath(runDir, "folder")}>
+								<Button size="sm" variant="ghost" icon={<FolderOpen size={14} />} onClick={() => void openRunPath(runDir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error)))}>
 									Open folder
 								</Button>
 							)}
 							{runDir && status.outputs?.some((item) => item.type === "xlsx") && (
-								<Button size="sm" variant="ghost" icon={<FileXls size={14} />} onClick={() => openRunPath(runDir, "xlsx")}>
+								<Button size="sm" variant="ghost" icon={<FileXls size={14} />} onClick={() => void openRunPath(runDir, "xlsx").catch((error) => toast("error", "Could not open the file", errorMessage(error)))}>
 									Open Excel
 								</Button>
 							)}

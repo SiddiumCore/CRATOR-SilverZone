@@ -25,11 +25,21 @@ on Windows requires this even though the distributed names are uppercase.
 
 The script runs `npm ci` and `npm run build`, stages allow-listed tracked application
 sources and resources, sets the build identity, encrypts six model copies, compiles
-both entries into one shared dependency tree, builds the stable launcher, and signs
+both entries into one shared dependency tree, places the frozen launcher, and signs
 the final payload inventory. The launcher hash and immutable version manifest are
 written **before** inventory generation, avoiding hash cycles. It writes the ZIP,
 SHA-256 sidecar, a signed TEST feed, and an extracted fresh-install folder in
 `dist/nuitka/`. Each step records its timing and separate command log.
+
+**Frozen launcher** (since 25 October 2026, ADR-037): every installed copy refuses an
+in-app update whose root `CRATOR.exe` differs from its own, so the launcher must stay
+byte-identical. `build/launcher/launcher.lock.json` pins its SHA-256 and its source; the
+build reuses `build/launcher/frozen/CRATOR.exe` (git-ignored) and stops a production build
+when the launcher would change. If the frozen copy is missing and a rebuild gives other
+bytes, copy `CRATOR.exe` from the root of the last published Windows ZIP into
+`build/launcher/frozen/`. To ship a changed launcher on purpose add `-NewLauncher`
+(installed copies then need the installer once) and commit the rewritten lock. **The next
+release after 2.0.0 needs `-NewLauncher` once** (U2 and U4 changed the launcher source).
 
 The ZIP roots are exactly `CRATOR.exe`, `versions/`, `update-manifest.json`.
 `package-<version>/current.json` and `current-<version>.json` are fresh-install pointers;

@@ -9,9 +9,11 @@ Standard library only.
 from __future__ import annotations
 
 import re
+import shutil
+import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 MAX_NAME = 80  # characters kept from the scans folder name (Windows paths stay short)
@@ -59,3 +61,31 @@ def create_dated_run_folder(base: Path, input_name: str, when: Optional[datetime
         except FileExistsError:
             continue
     raise FileExistsError(f"Too many results folders named '{name}' in {base}")
+
+
+def swap_in_record(staging: Path, final: Path, previous: Path, *, seconds: float = 30.0,
+                   sleep: Callable[[float], None] = time.sleep,
+                   clock: Callable[[], float] = time.monotonic) -> None:
+    """Move a finished run record into place; the record it replaces becomes ``previous``.
+
+    Windows refuses to rename a folder while a file inside it is open by a reader that
+    did not allow deleting (the Results screen reading the last record, an antivirus or
+    the search indexer). Such a hold lasts moments, so the swap is retried with a growing
+    pause for up to ``seconds`` instead of failing a finished run after two seconds
+    (inspection E3, 24 Oct 2026). Each attempt resumes where the last one stopped.
+    """
+    deadline = clock() + seconds
+    pause = 0.1
+    while True:
+        try:
+            if final.exists():
+                if previous.exists():
+                    shutil.rmtree(previous)
+                final.rename(previous)
+            staging.rename(final)
+            return
+        except OSError:
+            if clock() + pause > deadline:
+                raise
+            sleep(pause)
+            pause = min(pause * 2, 2.0)

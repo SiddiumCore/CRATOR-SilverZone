@@ -852,7 +852,9 @@ def _layout_instructions(lay: ElementLayout, ctx: Ctx) -> None:
             if stripped.startswith(marker):
                 stripped = stripped[len(marker):]
                 bullet = True
-        indent = bullet_w if el.get("bullets", True) else 0.0
+        # The indent follows this paragraph's bullet: a "- " line in a box without bullets used to
+        # print its bullet over the first letter (inspection D8, 24 Oct 2026).
+        indent = bullet_w if bullet else 0.0
         lines = wrap_text(stripped, ctx.regular, size, el["w"] - 2 * pad - indent)
         for index, text in enumerate(lines):
             if y > bottom:

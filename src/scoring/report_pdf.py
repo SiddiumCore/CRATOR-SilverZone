@@ -644,6 +644,20 @@ def _histogram_chart(charts: _Charts, result: Mapping[str, Any], width: float, h
     return charts.image(figure, width)
 
 
+def bands_below_pass(bands: Sequence[Mapping[str, Any]], pass_percent: Optional[float]) -> List[bool]:
+    """Which percentage bands lie wholly below the pass mark (the chart's "Below pass mark" colour).
+
+    A band holds percentages from its min up to (not including) its max; the last band also holds
+    100. A band that contains the pass mark also holds students who passed, so it is not coloured
+    as below it (inspection S6, 24 Oct 2026: 30-40 was "below" a 33% pass mark).
+    """
+    if pass_percent is None:
+        return [False] * len(bands)
+    last = len(bands) - 1
+    return [band["max"] < pass_percent - 1e-9 if index == last else band["max"] <= pass_percent + 1e-9
+            for index, band in enumerate(bands)]
+
+
 def _bands_chart(charts: _Charts, result: Mapping[str, Any], width: float, height: float) -> Image:
     summary = result["summary"]
     bands = summary.get("percentBands") or []
@@ -653,8 +667,7 @@ def _bands_chart(charts: _Charts, result: Mapping[str, Any], width: float, heigh
     with charts.style():
         figure = charts.figure(width, height)
         axes = figure.add_axes([0.1, 0.2, 0.86, 0.66])
-        colors_list = [HEX["accent"] if (pass_percent is None or band["min"] >= pass_percent - 1e-9) else "#93C5FD"
-                       for band in bands]
+        colors_list = ["#93C5FD" if below else HEX["accent"] for below in bands_below_pass(bands, pass_percent)]
         bars = axes.bar(range(len(counts)), counts, color=colors_list, width=0.72, linewidth=0, zorder=2)
         top = max(counts) if counts and max(counts) else 1
         axes.set_ylim(0, top * 1.22)
@@ -1737,13 +1750,19 @@ def write_student_reports_pdf(
             rows = [(section["name"], (student["sections"].get(section["name"]) or {}).get("percent"),
                      section_mean.get(section["name"])) for section in sections]
             story += [Spacer(1, 2 * mm), _p("Sections", styles["h3"]), _section_bars_drawing(rows, CONTENT_W)]
-            detail_rows = [["Section", "Correct", "Wrong", "Blank", "Marks", "Max", "Percent"]]
+            from src.scoring.excel_results import counted_columns
+
+            # Multiple marks and Invalid get their own columns when any student has one (inspection S1).
+            counted = [(label.replace("Multiple marks", "Multiple"), key) for label, key in counted_columns(result)]
+            detail_rows = [["Section", *(label for label, _key in counted), "Marks", "Max", "Percent"]]
+            numbers = len(counted) + 3
+            number_w = 52 if numbers <= 6 else 46
             for section in sections:
                 body = student["sections"].get(section["name"]) or {}
-                detail_rows.append([_fit(section["name"], 150, size=7.4), str(body.get("correct", 0)),
-                                    str(body.get("wrong", 0)), str(body.get("blank", 0)), _fmt(body.get("marks")),
+                detail_rows.append([_fit(section["name"], min(150, CONTENT_W - numbers * number_w - 8), size=7.4),
+                                    *(str(body.get(key, 0)) for _label, key in counted), _fmt(body.get("marks")),
                                     _fmt(body.get("max")), _fmt_pct(body.get("percent"))])
-            table = Table(detail_rows, colWidths=[CONTENT_W - 6 * 52, *([52] * 6)], hAlign="LEFT")
+            table = Table(detail_rows, colWidths=[CONTENT_W - numbers * number_w, *([number_w] * numbers)], hAlign="LEFT")
             style = _table_style(1, True, 7.4, len(detail_rows))
             style.append(("ALIGN", (1, 0), (-1, -1), "RIGHT"))
             table.setStyle(TableStyle(style))
