@@ -4,7 +4,7 @@ Status (17 October 2026): **the owner accepted the Mac verification of every ite
 on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
 those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
 published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed too.
+after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed as `8d6f476`.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -270,7 +270,7 @@ process handling and verification.
 
 ## CHG-20261025-02: Each batch tries its own marker size first (P1) and a cheaper folder watch (P4)
 
-- Status: Pending Mac replication. Committed and pushed to `launch` on 25 October 2026.
+- Status: Pending Mac replication. Committed and pushed to `launch` on 25 October 2026 as `8d6f476`.
 - Windows/shared change: [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]]. The runner
   learns the batch's marker size from its first clear sheet; every sheet tries that size and its two neighbours first
   and falls back to the full search unless it clearly wins. The handwriting reader's folder watch waits at least 20

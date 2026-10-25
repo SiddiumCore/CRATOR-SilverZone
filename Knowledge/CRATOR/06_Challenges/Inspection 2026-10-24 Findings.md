@@ -16,7 +16,7 @@ part; Lc3 is A2; P1 and P4 after the validation session), 15 kept with their rea
 
 **State: committed, not built, not released.** Committed and pushed to `launch` on 25 October 2026 as `3f7368f`
 (source, tests, notes) and `ccf3f41` (UI build). P1 and P4 (validation session, 25 October 2026) were committed and
-pushed the same day. The fixes reach users with the next release (see [[Current_Progress]]).
+pushed the same day as `8d6f476`. The fixes reach users with the next release (see [[Current_Progress]]).
 
 Owner instructions for this work (24 October 2026, verbatim):
 

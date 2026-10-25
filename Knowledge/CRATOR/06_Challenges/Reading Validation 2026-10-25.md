@@ -16,8 +16,8 @@ most 2%, validate on many sheet designs, never fit to his batch, better everywhe
 on every sheet, much faster. E8's rule is wrong for CRATOR's markers and is not used. E2 (sheets that fill less of the
 scan) was built three ways and **not kept**: each version turned at least one correctly refused sheet into a sheet
 read with a wrong frame. Owner, 25 October 2026, answering the report with "1. A 2. A": commit and push P1 and P4;
-leave E2 for now and revisit it if a customer has this problem. P1 and P4 are committed and pushed; nothing is
-built or released.
+leave E2 for now and revisit it if a customer has this problem. P1 and P4 are committed and pushed as `8d6f476`; nothing
+is built or released.
 
 Findings note: [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]. Decision for P1:
 [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038]].

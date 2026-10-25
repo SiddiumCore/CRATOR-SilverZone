@@ -10,7 +10,7 @@ tags: [crator, decision/adr, speed, marker-alignment, engine]
 
 - Status: built and validated in source on 25 October 2026 (inspection P1, the validation session the owner chose on
   24 October 2026 and confirmed with "1 A 2 A 3 A" on 25 October 2026). Committed and pushed on 25 October 2026
-  (owner: "1. A 2. A"); not released.
+  as `8d6f476` (owner: "1. A 2. A"); not released.
 - Date: 2026-10-25
 - Platforms: shared (Mac checks in [[mac_updates]] CHG-20261025-02)
 
