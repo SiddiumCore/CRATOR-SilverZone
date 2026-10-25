@@ -4,11 +4,15 @@ The website source is `website/` in this repository (the `site` branch is merged
 changed. These are the exact edits for the Mac launch, after the signed Mac release is uploaded
 (`PACKAGING.md` section 5). Line numbers are from the `site` branch on 13 October 2026.
 
-## 1. `website/config.json`: two new values
+> Sections 2 to 4 have been live since 17 October 2026 (`b0cef83`, the Download page in a redesigned form), and the
+> owner kept the Terms line of section 5 unchanged. For each new Mac release only the two values of section 1 change
+> (below: Mac 2.1.0, published 26 October 2026); then build and deploy the website.
+
+## 1. `website/config.json`: the two Mac values
 
 ```json
-"MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.0.0/CRATOR-2.0.0-mac-arm64.zip",
-"MAC_DOWNLOAD_SHA256": "9db8f9a1c814f41c4bb5826e5f2af013c40b86d3ff101a57baf505729eae9bbe"
+"MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.1.0/CRATOR-2.1.0-mac-arm64.zip",
+"MAC_DOWNLOAD_SHA256": "08bf647ae882bc75c4806b806259fb09e0a7cfe2c2e43e9f4e69d3db6d51cb49"
 ```
 
 In `build.mjs`, add both names to the list of placeholders (line 32) and validate them like
