@@ -25,8 +25,9 @@ later one (inspection U5, [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24
 
 ## Decision
 
-- `build/launcher/launcher.lock.json` (committed) pins the shipped launcher: its SHA-256 and the SHA-256 of its two
-  source files (`crator_launcher.c`, `build_launcher.ps1`, CRLF read as LF). Pinned now: the 2.0.0 launcher
+- `build/launcher/launcher.lock.json` (committed) pins the shipped launcher: its SHA-256 and the SHA-256 of its
+  source files (`crator_launcher.c`, `build_launcher.ps1`, CRLF read as LF; since 2.1.0 also the icon resource
+  `crator_launcher.rc` and the icon `crator.ico`, hashed byte for byte). Pinned at first: the 2.0.0 launcher
   `fdc3282e2976078c6301e05eccc53b9701ae1a4154828f8b137252c66f1e3d00` (the same bytes as in the published
   `CRATOR-2.0.0-win-x64.zip`, SHA-256 `d75ac05d...`, checked against GitHub's asset digest on 24 October 2026).
 - The binary itself is kept in `build/launcher/frozen/CRATOR.exe` (git-ignored, like every build output) and reused
@@ -41,6 +42,11 @@ later one (inspection U5, [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24
 - **The next release does exactly that once**: U2 (a deleted previous version no longer stops CRATOR) and U4 (the
   launcher waits for an update instead of asking for a reinstall) change the launcher source. So 2.0.0 users install
   the next version with the installer once; from then on in-app updates keep the launcher.
+- **2.1.0 (25 October 2026)** is that release. It also gives the launcher the app icon (the owner's new emblem,
+  answers "1. a" and "2. a" of 25 October 2026): the 2.0.0 launcher had no icon resource, so shortcuts, the Start
+  menu and the installed-apps list showed Windows' blank program icon. New launcher SHA-256
+  `99f911acc1c9c473f0af12b078c35305036549855a9f1a02cc9d6baf11a49162` (two builds byte-identical), pinned with
+  `since: 2.1.0` by the release script's own `-NewLauncher` path.
 
 ## Alternatives considered
 

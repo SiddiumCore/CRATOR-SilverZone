@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from licence_helpers import FP_A, FP_B, NOW, VM, FakeServer, cache_lease, key, lease
+from agent.version import APP_VERSION
 from src.licensing.client import LicenceError, SERVER_ERRORS
 from src.licensing.manager import LicenceManager
 from src.licensing.store import LicenceStore
@@ -38,7 +39,7 @@ def test_activation_refresh_deactivate_and_common_fields(tmp_path, server):
     assert key() not in json.dumps(status)
     assert client.refresh()["state"] == "licensed"
     route, body, user_agent = server.calls[0]
-    assert route == "/v1/activate" and user_agent == "CRATOR/2.0.0"
+    assert route == "/v1/activate" and user_agent == f"CRATOR/{APP_VERSION}"
     assert set(body) == {"key", "install", "fp", "vm", "app", "os", "move", "terms"}
     assert client.deactivate()["state"] == "unlicensed"
     client.close()

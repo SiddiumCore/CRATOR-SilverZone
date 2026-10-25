@@ -4,7 +4,7 @@ Status (17 October 2026): **the owner accepted the Mac verification of every ite
 on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
 those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
 published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed as `8d6f476`.
+after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`. CHG-20261025-02 (P1 and P4) is committed as `8d6f476`. CHG-20261025-03 (version 2.1.0 and the new icon) is the 2.1.0 release.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -289,6 +289,35 @@ process handling and verification.
   comparison of the outputs on the sample sheets.
 - Expected results: identical outputs; faster reading on Apple silicon too (the search is the same OpenCV call).
 - Risks and rollback: revert the hunks named P1 in the three engine files; the runner then never sets a hint.
+- Completion evidence:
+
+## CHG-20261025-03: Version 2.1.0 and the new app icon
+
+- Status: Pending Mac replication.
+- Windows/shared change: `APP_VERSION` is `2.1.0` (owner, 25 October 2026: "1. a"). The app icon is the owner's
+  emblem (owner: "2. a", "3. a"): `web/public/icon.png` is now the macOS-style rounded tile on Apple's 1024 grid
+  (824 px tile, transparent outside), `web/public/icon.ico` the free-form emblem in 10 sizes, and the browser tab
+  uses the ICO. The Windows launcher gets the icon as a resource, so it is a new launcher (ADR-037; 2.0.0 Windows
+  users install 2.1.0 once with the installer). The website's tab icon changes with the next website deploy.
+- Behavioral contract: no reading or UI behaviour changes; only the icon and the version number.
+- Shared files changed: `agent/version.py`, `web/public/icon.png`, `web/public/icon.ico`, `web/index.html`,
+  `web/dist/`, `docs/`, `website/assets/favicon.ico`, `tests/test_inspection_fixes.py`.
+- Windows-only files changed: `build/launcher/` (`crator_launcher.rc`, `crator.ico`, `build_launcher.ps1`,
+  `launcher.lock.json`), `tools/nuitka/release_build.py`, `build/nuitka/Publish-CRATOR.ps1`, `agent/smoke_*.ps1`.
+- Mac files likely affected: none. `macos/release/build_release_mac.py` `make_icon` already builds `CRATOR.icns`
+  from `web/public/icon.png` with `sips` and `iconutil`, so the Dock icon follows by `git pull`.
+- Exact symbols/logic to merge: none.
+- Platform guards required: none.
+- UI/docs/release impact: the Mac 2.1.0 release joins the Windows 2.1.0 release on GitHub. Order: Windows publishes
+  first (marked latest); the Mac production build reads that published feed, then adds its three files and the
+  re-signed `release.json` and `.sig` to the same release (`macos/PACKAGING.md`). The release must stay mutable
+  until then (checked 25 October 2026: immutable-releases off, v2.0.0 `"immutable": false`).
+- Mac commands and tests: `macos/run_tests.sh`; the TEST build and all 14 gates; after the Windows publish,
+  `macos/release/build.sh --mode production --entitlement paid --unsigned`, the owner's `sign_release.sh`. Check the
+  Dock and Finder icon of the built `OMR CRATOR.app` (the new emblem on a light rounded tile) in light and dark mode.
+- Expected results: `CFBundleShortVersionString` 2.1.0; the new icon in the Dock, Finder and Launchpad.
+- Risks and rollback: none beyond the release itself; the old icon is in git history (`web/public/icon.png` at
+  `3dd7cd5`).
 - Completion evidence:
 
 ## Empty item template

@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); the reading validation's P1 and P4 as `8d6f476`; nothing built or released)  
+Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); the reading validation's P1 and P4 as `8d6f476`; **2.1.0 release in progress** since the owner's go of 25 October 2026: version 2.1.0, the new app icon, TEST builds and release gates, then the owner's publish; Mac after Windows)  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -25,6 +25,13 @@ Read this file first when continuing the project. It contains the current design
   tests added afterwards (6 of 6). Reading speed old against new within -0.54% to +0.63% with identical answers
   (owner's 1,289 EBSR002 scans and 400 Olympiad sheets). The Windows launcher is now frozen
   ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]). Mac: [[mac_updates]] CHG-20261025-01.
+- **Release 2.1.0 (owner, 25 October 2026: "1. a 2. a 3. a 5. a 6. a").** `APP_VERSION` 2.1.0; the owner's emblem is
+  the app icon (Windows exes and launcher, installed-apps list, browser tab, Mac Dock via
+  `web/public/icon.png`) and the website's tab icon; the launcher is new (ADR-037: 2.0.0 Windows users install
+  2.1.0 once with the installer; the release notes say so). GST auto-fill was proposed and dropped by the owner
+  the same day ("leave it and complete the app and release it"). Before publishing, this PC's wrangler must be
+  signed in to the Eleway Cloudflare account again (since 21 October it was the PYM Entertainment account).
+  Mac: [[mac_updates]] CHG-20261025-03.
 - **Reading validation (25 October 2026, committed and pushed as `8d6f476`).** E2, E8, P1, P4 measured on 8,115 real pages
   and 972 bordered copies ([[Knowledge/CRATOR/06_Challenges/Reading Validation 2026-10-25|Reading validation]]).
   Kept: P1, each batch tries its own marker size first

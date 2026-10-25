@@ -396,9 +396,12 @@ library or a lazily imported feature, add a check there that exercises it; when 
 spec (`collect_submodules` / `collect_data_files` / `collect_dynamic_libs`), never the check.
 
 Actual-Mac verification is mandatory before reporting the merged Mac source as
-locally verified. A public Mac release additionally requires a valid live
-Gemini success check, stable Developer-ID signing/notarization/stapling, a
-clean-Mac install/manual replacement test that proves Keychain persistence, and
-a true newer-version assisted-update cycle. A dual-platform release also needs
-the Windows package rebuilt and validated from the identical source and version.
+locally verified. A public Mac release additionally requires a clean-Mac
+install/manual replacement test that proves Keychain persistence and a true
+newer-version assisted-update cycle. Corrected 25 October 2026 to match the owner's decisions and the 2.0.0
+release: Apple signing stays ad-hoc with "Open Anyway" on first open until a Developer ID exists (Developer ID,
+notarization and stapling are prepared, not run:
+[[Knowledge/CRATOR/05_Decisions/ADR-032 - macOS 2.0 Build and Release|ADR-032]]); a live Gemini reading on a Mac is
+disclosed as not yet checked, not a release gate (Status Dashboard, Verification boundary). Both platforms ship the
+same version in one release; 2.0.0 was built from different commits on each (Windows `17ac478`, Mac `a3ca2e2`).
 See [[Knowledge/CRATOR/07_Reference/Test Samples and Expected Results|Test Samples and Expected Results]].

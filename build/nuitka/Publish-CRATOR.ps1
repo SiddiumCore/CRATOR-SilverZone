@@ -82,7 +82,7 @@ try {
     $alias = Join-Path ([IO.Path]::GetTempPath()) "CRATOR-publish-$version"
     New-Item -ItemType Directory -Force $alias | Out-Null
     Copy-Item $zip (Join-Path $alias 'CRATOR.zip') -Force
-    $notes = "CRATOR $version for Windows.`n`nDownload CRATOR-Setup-$version-win-x64.exe and start the free demo, or activate your licence key.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
+    $notes = "CRATOR $version for Windows.`n`nDownload CRATOR-Setup-$version-win-x64.exe and start the free demo, or activate your licence key.`n`nAlready using CRATOR 2.0.0 on Windows? Close CRATOR, then run this installer once: CRATOR 2.0.0 cannot install this version by itself and asks you to. Your licence and settings stay. Later updates install from inside CRATOR again.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
     & gh release create "v$version" $installer "$installer.sha256" $zip (Join-Path $alias 'CRATOR.zip') $release "$release.sig" `
         --repo $releases --title "CRATOR $version" --notes $notes --latest
     if ($LASTEXITCODE -ne 0) { Stop-Publish 'The GitHub upload failed. The website was not changed.' }

@@ -352,14 +352,18 @@ def sign_pending(pending, release_key, *, installer=False):
 
 LAUNCHER_LOCK = ROOT / "build/launcher/launcher.lock.json"
 FROZEN_LAUNCHER = ROOT / "build/launcher/frozen/CRATOR.exe"
-LAUNCHER_SOURCES = ("build/launcher/crator_launcher.c", "build/launcher/build_launcher.ps1")
+LAUNCHER_SOURCES = ("build/launcher/crator_launcher.c", "build/launcher/build_launcher.ps1",
+                    "build/launcher/crator_launcher.rc", "build/launcher/crator.ico")
 
 
 def launcher_sources(root=ROOT):
     """SHA-256 of each launcher source file with CRLF read as LF, so a checkout with other
-    line-ending settings does not look like a launcher change."""
-    return {name: hashlib.sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
-            for name in LAUNCHER_SOURCES}
+    line-ending settings does not look like a launcher change. The icon (crator.ico) is a source
+    too (a new icon changes the launcher binary); it is binary, so its bytes are hashed as they are."""
+    def digest(name):
+        data = (root / name).read_bytes()
+        return hashlib.sha256(data if name.endswith(".ico") else data.replace(b"\r\n", b"\n")).hexdigest()
+    return {name: digest(name) for name in LAUNCHER_SOURCES}
 
 
 def place_launcher(builder, target, *, mode, version, new_launcher=False):

@@ -773,7 +773,7 @@ def test_changed_launcher_source_needs_new_launcher(launcher_lab):
     assert build.place_launcher(builder, target, mode="production", version="2.0.2") == actual and builder.runs == 0
 
 
-def test_repository_launcher_lock_pins_the_published_2_0_0_launcher():
+def test_repository_launcher_lock_pins_the_shipped_launcher():
     import json
 
     from tools.nuitka import release_build as build
@@ -781,6 +781,53 @@ def test_repository_launcher_lock_pins_the_published_2_0_0_launcher():
     lock = json.loads(build.LAUNCHER_LOCK.read_text(encoding="utf-8"))
     assert set(lock) >= {"sha256", "sources", "since"} and set(lock["sources"]) == set(build.LAUNCHER_SOURCES)
     assert len(lock["sha256"]) == 64 and all(len(value) == 64 for value in lock["sources"].values())
+    assert lock["sources"] == build.launcher_sources()  # the committed source is the source of the pinned launcher
+
+
+# ---------------------------------------------------------------------------
+# App icon (owner, 25 October 2026): the root launcher carries the same icon as the app
+# ---------------------------------------------------------------------------
+
+
+def test_the_launcher_icon_is_the_app_icon_and_part_of_the_frozen_launcher():
+    from tools.nuitka import release_build as build
+
+    launcher = ROOT / "build/launcher"
+    assert (launcher / "crator.ico").read_bytes() == (ROOT / "web/public/icon.ico").read_bytes()
+    assert '1 ICON "crator.ico"' in (launcher / "crator_launcher.rc").read_text(encoding="utf-8")
+    script = (launcher / "build_launcher.ps1").read_text(encoding="utf-8")
+    assert "rc /nologo" in script and "crator_launcher.rc" in script
+    # A new icon or resource file changes the launcher, so the frozen-launcher check must see it.
+    assert {"build/launcher/crator_launcher.rc", "build/launcher/crator.ico"} <= set(build.LAUNCHER_SOURCES)
+
+
+def test_the_launcher_icon_is_fingerprinted_byte_for_byte(tmp_path):
+    from tools.nuitka import release_build as build
+
+    for name in build.LAUNCHER_SOURCES:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes(b"line one\r\nline two\n")
+    first = build.launcher_sources(tmp_path)
+    # Text sources ignore line endings; the binary icon does not.
+    (tmp_path / "build/launcher/crator_launcher.c").write_bytes(b"line one\nline two\n")
+    (tmp_path / "build/launcher/crator.ico").write_bytes(b"line one\nline two\n")
+    second = build.launcher_sources(tmp_path)
+    assert second["build/launcher/crator_launcher.c"] == first["build/launcher/crator_launcher.c"]
+    assert second["build/launcher/crator.ico"] != first["build/launcher/crator.ico"]
+
+
+def test_the_app_icon_files_have_every_windows_size_and_the_mac_tile():
+    from PIL import Image
+
+    sizes = {(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 96, 128, 256)}
+    assert set(Image.open(ROOT / "web/public/icon.ico").info["sizes"]) == sizes
+    tile = Image.open(ROOT / "web/public/icon.png")
+    assert tile.size == (1024, 1024) and tile.mode == "RGBA"
+    # Apple's grid: transparent outside the 824 px tile, which starts 100 px in (the Mac .icns is made from it).
+    assert tile.getpixel((40, 512))[3] == 0 and tile.getpixel((512, 512))[3] == 255
+    assert set(Image.open(ROOT / "website/assets/favicon.ico").info["sizes"]) >= {(16, 16), (32, 32)}
+    html = (ROOT / "web/index.html").read_text(encoding="utf-8")
+    assert 'rel="icon" href="/icon.ico"' in html and 'rel="apple-touch-icon" href="/icon.png"' in html
 
 
 # ---------------------------------------------------------------------------
@@ -969,6 +1016,14 @@ def test_print_check_names_rows_as_numbered_in_the_file(client):
 
 if os.name == "nt":
     from tests.test_launcher import installation, journal, launch, native_binaries  # noqa: E402,F401
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Win32 launcher")
+def test_native_launcher_carries_the_app_icon(native_binaries):
+    import ctypes
+
+    launcher, _payload = native_binaries
+    assert ctypes.windll.shell32.ExtractIconExW(str(launcher), -1, None, None, 0) == 1
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Win32 launcher")

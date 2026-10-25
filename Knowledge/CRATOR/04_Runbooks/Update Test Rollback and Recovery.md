@@ -68,7 +68,11 @@ tested on a clean Mac and the production Keychain credential survives. See
 ## Owner release steps (phase 5)
 
 1. In phase 8, create public **SiddiumCore/CRATOR-releases** as a releases-only repository.
-   Keep source and build work in the private repo. Enable GitHub release immutability before publishing.
+   Keep source and build work in the private repo. Do **not** turn on GitHub release immutability before both
+   platforms are in a release: Windows publishes first (`build/nuitka/Publish-CRATOR.ps1`, marked latest) and the
+   Mac adds its files and the re-signed `release.json` to the same release afterwards (`macos/PACKAGING.md`), which
+   GitHub refuses on an immutable release. Corrected 25 October 2026; that day the repository's immutable-releases
+   setting was off and v2.0.0 reported `"immutable": false`.
 2. On the owner's offline machine, generate current and backup release keys into a folder **outside
    every repository**. Never run this step with production keys in a development/test session:
 
@@ -112,7 +116,8 @@ tested on a clean Mac and the production Keychain credential survives. See
    **byte-identical copies** as `CRATOR.zip` (Windows) and `CRATOR-macOS-arm64.zip` (Mac).
    Those aliases serve website/connection-help latest links; the updater uses the signed versioned names.
    The signer prints these exact upload steps. Check that all assets exist before publishing as latest.
-7. Publish the complete immutable stable release. Never change any bytes under an existing version/tag.
+7. Publish the stable release. Never change any bytes under an existing version/tag, except `release.json` and
+   `release.json.sig` when the Mac adds its entry (the Windows entry stays byte for byte).
    Keep **every covered older version downloadable**: schools without renewal may need one.
    Test an actual update and a forced rollback in a disposable install. Verify an uncovered paid
    licence makes **no ZIP request**, a demo can download, and both lab-mode switches make no requests.
