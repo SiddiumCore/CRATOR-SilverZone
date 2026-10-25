@@ -24,7 +24,7 @@ The Mac and the Windows PC work in the same git repository, `OMR_launch` (privat
 - The real app: `macos/dist/OMR CRATOR.app`, with the release ZIPs `macos/dist/CRATOR-<version>-mac-arm64.zip`
   and the identical `CRATOR-macOS-arm64.zip` (the stable name the website and updater use). They appear
   there only when a production build is **signed** (`sign_release.sh`); TEST builds never go there.
-- Requirements: Apple silicon (M1 or newer), **macOS 14 Sonoma or newer**. About 710 MB on disk (a 271 MB download), as Finder counts.
+- Requirements: Apple silicon (M1 or newer), **macOS 14 Sonoma or newer**. About 710 MB on disk (a 269 MB download for 2.1.0), as Finder counts.
 - Opening it: double-click. A Dock icon appears and the browser opens CRATOR at
   `http://127.0.0.1:5757`. Click the Dock icon (or ⌘O) to reopen the browser window. Quit with ⌘Q,
   the Dock menu, or CRATOR's own Quit: running batches are stopped cleanly.

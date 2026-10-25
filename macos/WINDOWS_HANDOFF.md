@@ -1,13 +1,18 @@
-# Handoff to the Windows side (from the Mac work, 16 October 2026)
+# Handoff to the Windows side (from the Mac work; updated 26 October 2026)
 
 For the Claude session working on the Windows checkout (`OMR_launch`, branch `launch`). Read this first,
-then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `launch` source
-(`b30ee06`); the evidence is in `macos/Mac_Progress.md`. Both computers now work in one folder,
-`OMR_launch`, synced through the private repository `https://github.com/SiddiumCore/OMR`.
+then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.1.0 is built from this same `launch` source (`25d2a5a`,
+plus the Mac commits `6970acc` and `541c77c`); the evidence is in `macos/Mac_Progress.md` and the result of each
+`mac_updates.md` item in `macos/PARITY.md`. Both computers work in one folder, `OMR_launch`, synced through the
+private repository `https://github.com/SiddiumCore/OMR`.
 
-> **Status 17 October 2026:** task 1 done (`9aeda0a`, plus the Tab follow-up `71f0b5d`/`179a4d8`), tasks 3 and 4
-> done, task 2: F27 and F33 done, **F23 and F24 in progress**. Task 6 (website) waits for the owner; `WEBSITE.md`
-> carries the SHA-256 of the Mac file published on 17 October (`9db8f9a1…`), which replaced the 16 October file.
+> **Status 26 October 2026:** **Mac 2.1.0 is published** (26 October 2026, 02:57 IST) in the public
+> `SiddiumCore/CRATOR-releases` v2.1.0 beside Windows 2.1.0; its `release.json` lists `win-x64` and `mac-arm64`
+> (Windows entry unchanged). Every task of the 16 October handoff is done: the 22 Mac corrections (`9aeda0a`, Tab
+> follow-ups `71f0b5d`, `179a4d8`), F23 (`d910ae6`), F24 (`ea7a549`), F27 (`7bfffdd`), F33 (`2f1786e`), the smaller
+> findings (commits of 16–17 October), the Windows records, and the website's Mac download (`b0cef83`, 17 October).
+> Old task 5 (a Windows equivalent of `macos/release/share_build.sh`) is needed only if the owner asks. New tasks
+> below.
 
 ## Ground rules
 
@@ -17,39 +22,35 @@ then `macos/FINDINGS.md`. The Mac app OMR CRATOR 2.0.0 is built from this same `
   already ignores `macos/dist/`, `macos/build/` and the Access helper's build folders). The 1.1
   PyInstaller files now live in `macos/legacy_pyinstaller/`.
 - Do not change `APP_VERSION`, publish releases or deploy the website without the owner's instruction.
-- Do not touch the Mac's release entry in the feed by hand: from now on a release's `release.json` lists
-  `win-x64` and `mac-arm64`; the Mac build keeps the Windows entry byte for byte (`macos/release/feed.py`).
+- Do not touch the Mac's release entry in the feed by hand: a release's `release.json` lists `win-x64` and
+  `mac-arm64`; the Mac build keeps the Windows entry byte for byte (`macos/release/feed.py`).
 
-## Tasks, in order
+## Tasks after the Mac 2.1.0 release, in order
 
-1. **Adopt the Mac corrections in the shared source.** `macos/release/mac_text_patches.json` has 22
-   exact `old` → `new` edits (Mac wording F13, the licence-client blocker F15, UI defects F18–F21,
-   Evaluate formats F22). Apply each `new` text exactly; the Mac build then reports them "already in the
-   shared source" and its `ui` gate keeps checking them. Windows keeps working the same except for the
-   real fixes (F18, F19, F22 also fix Windows; F15's Windows branch is unchanged). Then run the Windows
-   tests, `node tools/guide/check_content.mjs`, and rebuild and commit `web/dist` and `docs/` (F7).
-2. **Accuracy and data issues (decide with the owner; they change results):** F23 (solid mark in an
-   over-sized 1- or 2-bubble box reads blank, sheet OK), F24 (sheets without the template's markers
-   "aligned" to a wrong frame), F27 (unused empty answer set breaks Question Analysis and reliability),
-   F33 (bulk Undo also undoes a newer correction of the same cell). Each entry gives the cause and a fix.
-   Changes to reading (F23, F24) need the accuracy suite and the owner's sheets before any release.
-3. **Smaller items:** F1–F6, F8, F10–F12, F14, F16, F17, F25, F26, F28–F32, F34–F36 (each is one
-   paragraph with the file and the fix). F10/F11 make plain `pytest` safe on a Mac.
-4. **Records:** the Mac side already updated the Mac facts in the vault (ADR-032/033, the Mac runbook, parity
-   matrix, challenges, Status Dashboard "macOS 2.0.0", Current_Progress "Project folder, GitHub and the Mac
-   app", release timeline, retired behaviour, `mac_updates.md` status). Refresh the **Windows** facts that are
-   still from before the 2.0.0 release: Status Dashboard "Current product baseline" (says 1.1.2) and the top of
-   `Current_Progress.md` (says "never publish", last published v1.1.2). Accept or reset the verified
-   `mac_updates.md` items when the owner agrees.
-5. **Builds between computers:** release files in the private repository, never commits.
-   `macos/release/share_build.sh` does it for the Mac; make the Windows equivalent if the owner wants Windows
-   builds on the Mac.
-6. **Website (the Mac ZIP is published since 16 October 2026; do it when the owner asks):** apply `macos/WEBSITE.md` in
-   `website/` of `OMR_launch` (the `site` branch is merged into `launch`; no separate folder) with the SHA-256 already filled in there, build, deploy.
+1. **Website: the Mac download to 2.1.0 (only on the owner's go).** In `website/config.json` set
+   ```json
+   "MAC_DOWNLOAD_URL": "https://github.com/SiddiumCore/CRATOR-releases/releases/download/v2.1.0/CRATOR-2.1.0-mac-arm64.zip",
+   "MAC_DOWNLOAD_SHA256": "08bf647ae882bc75c4806b806259fb09e0a7cfe2c2e43e9f4e69d3db6d51cb49"
+   ```
+   then build and deploy the website as usual (`Publish-CRATOR.ps1` switches only the Windows link) and check the
+   live Download page: the Mac card links the 2.1.0 ZIP and shows this SHA-256, and the download's SHA-256 matches.
+   Until then the site offers the Mac 2.0.0 ZIP (still a valid, signed release). (Sections 2 to 5 of
+   `macos/WEBSITE.md` were applied in `b0cef83`; per Mac release only these two values change.)
+2. **`mac_updates.md`:** copy the "Mac evidence" of `macos/PARITY.md` (section "OMR CRATOR 2.1.0 for macOS") into
+   the "Completion evidence" of CHG-20261016-01 to CHG-20261025-03, set their status to "Verified on the Mac
+   (26 October 2026), awaiting the owner's acceptance", and move the sync point to the Mac 2.1.0 baseline (`launch`
+   with `541c77c`). The items list what was not run on the Mac; keep those notes.
+3. **Records:** `Current_Progress.md` (the header lines and "Current release state" still say "Mac 2.1.0
+   pending") and the Status Dashboard "Windows 2.1.0" section: Mac 2.1.0 published 26 October 2026, 02:57 IST,
+   `CRATOR-2.1.0-mac-arm64.zip` = `CRATOR-macOS-arm64.zip`, 268,893,710 bytes, SHA-256
+   `08bf647ae882bc75c4806b806259fb09e0a7cfe2c2e43e9f4e69d3db6d51cb49`, from build
+   `2.1.0-541c77c-20261025T211119Z`, owner-signed with `rel-2026a`; checks in `macos/Mac_Progress.md` section 9.
+4. **FINDINGS F37** (small, for the owner to decide): since F2 the Mac fingerprint reads `diskutil` twice, about
+   0.2 s more per app, batch and grading-worker start (never per sheet).
 
 ## Afterwards
 
-Every later Windows change that a Mac user would notice goes into `mac_updates.md` as before. The Mac
-side then copies the shared folders, rebuilds and re-runs its gates (`macos/README.md`, "Updating the
-Mac app after Windows changes"). A Windows release that adopts task 1 also needs a new Mac build so
-both platforms ship the same version.
+Every later Windows change that a Mac user would notice goes into `mac_updates.md` as before. The Mac side then
+pulls, rebuilds and re-runs its gates (`macos/README.md`, "Updating the Mac app after Windows changes"). A Windows
+release that changes shared code needs a Mac build of the same version: Windows publishes first, the release stays
+mutable until the Mac adds its files and the re-signed feed (`macos/PACKAGING.md` section 5).
