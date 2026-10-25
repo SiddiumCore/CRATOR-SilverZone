@@ -1,11 +1,12 @@
 # OMR CRATOR for macOS
 
 Everything Mac-specific for CRATOR lives in this folder: the Mac code the app runs, the release
-build, the tests and gates, and the documentation. The app itself is the shared CRATOR 2.0 source
+build, the tests and gates, and the documentation. The app itself is the shared CRATOR source
 (`agent/`, `src/`, `main.py`, `web/`, `templates/`, `legal/`), compiled and packaged for Apple silicon.
 
-To bring Mac work to Windows, copy this one folder into the Windows checkout (`OMR_launch/macos`).
-To bring Windows work to the Mac, copy the shared folders here and rebuild (section "Updating").
+The Mac and the Windows PC work in the same git repository, `OMR_launch` (private GitHub `SiddiumCore/OMR`, branch
+`launch`): pull before work, push after. Windows work reaches the Mac with `git pull`, then a rebuild (section
+"Updating"); Mac work reaches Windows the same way. Never copy folders between the computers.
 
 | Read this | For |
 | --- | --- |
@@ -79,12 +80,14 @@ macos/release/gates/run_gates.sh --app "macos/dist/<build>/OMR CRATOR.app" --mod
 | `release/build_release_mac.py` (`build.sh`) | the release builder (Nuitka, Java, notices, Apple signing, signed inventory, ZIP, feed) |
 | `release/launcher/OMRCrator.m` | the native launcher (Dock, menu, Quit) |
 | `release/sign_release.sh`, `owner_signing.py`, `feed.py` | the owner's signing step and the release feed |
+| `release/mac_text_patches.json` | exact text corrections for the Mac build's staged copy of the shared source, while Windows has not adopted a fix (empty since 17 October 2026) |
+| `release/share_build.sh` | shares a finished build with the other computer as a pre-release of the private repository (builds are never committed) |
 | `release/build_opencv.sh` | OpenCV 4.12.0.88 without the GPL FFmpeg of the PyPI macOS wheel |
 | `release/notices_mac.py`, `legal_third_party/`, `notice_sources_mac.json`, `notice_upstream/` | open-source notices of the Mac payload (reviewed bundle shipped in the app) |
 | `release/make_build_env.sh`, `requirements-mac-*.txt` | the pinned build and test environments |
 | `release/entitlements-*.plist` | hardened-runtime entitlements for future Developer ID builds |
 | `release/check_opencv_equivalence.py` | proves a rebuilt OpenCV reads pixel-identically |
-| `release/gates/` | release gates (`mac_gates.py`, `run_gates.sh`) and the local TEST licence server |
+| `release/gates/` | release gates (`mac_gates.py`, `run_gates.sh`), the local TEST licence server, the signing dry run (`dry_run_signing.py`) and isolated TEST app instances for UI testing (`serve_instances.py`) |
 | `tests/` | Mac tests; `mac_guard.py` keeps every test away from the real Keychain, Finder and browser |
 | `run_tests.sh`, `run_source.command` | test runner, source launcher |
 | `legacy_pyinstaller/` | the retired 1.1.x PyInstaller build (kept until you delete it) |
@@ -92,8 +95,8 @@ macos/release/gates/run_gates.sh --app "macos/dist/<build>/OMR CRATOR.app" --mod
 
 ## Updating the Mac app after Windows changes
 
-1. Bring the shared source (everything except this folder) from the Windows checkout.
-2. Read `PARITY.md`, and the newest items of the root `mac_updates.md`: anything marked as affecting
+1. `git pull` on `launch` (the Windows side pushes the shared source there).
+2. Read the newest items of the root `mac_updates.md` and `PARITY.md`: anything marked as affecting
    Mac files must be applied here.
 3. `macos/release/make_build_env.sh` (only if `requirements*.txt` changed), then `macos/run_tests.sh`.
 4. Build a TEST app, start the TEST licence server, run all gates; fix anything red.

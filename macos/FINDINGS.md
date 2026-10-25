@@ -5,10 +5,11 @@ outside `macos/`, so they were **not changed** here (the Mac folder is the only 
 between the machines). Each has the evidence and a recommendation; nothing here blocks the Mac
 release unless it says so. Where the Mac needed a workaround, it is inside `macos/` and named.
 
-> **Status 17 October 2026.** Windows adopted F13, F15 and F18–F22 (`9aeda0a`) and fixed F2–F8, F10–F12, F14, F16,
-> F17 and F25–F36 (commits of 16–17 October; `git log` names each F number). F1 stays as it is (decided), F9 is
-> Mac-only (done here). **F23 and F24 are in progress.** The Mac side verifies F2/F3 (Mac licensing) on the next
-> Mac build. The 22 Mac build-time corrections were removed from `release/mac_text_patches.json`.
+> **Status 26 October 2026.** Windows adopted F13, F15 and F18–F22 (`9aeda0a`) and fixed F2–F8, F10–F12, F14, F16,
+> F17 and F23–F36 (commits of 16–17 October; F23 `d910ae6`, F24 `ea7a549`; `git log` names each F number). F1 stays
+> as it is (decided), F9 is Mac-only (done here). The Mac 2.1.0 build verified the fixes on a real Mac (`PARITY.md`,
+> `Mac_Progress.md`), F2 and F3 included. The 22 Mac build-time corrections were removed from
+> `release/mac_text_patches.json` (17 October). **New: F37** (small, for the Windows side to decide).
 
 **In order of importance:**
 
@@ -23,6 +24,7 @@ release unless it says so. Where the Mac needed a workaround, it is inside `maco
 | F18–F21 | Collapsed sidebar, button names, Safari Tab in dialogs, env-key panel | `web/src` | corrected |
 | F1–F6, F12, F13 | legacy crop check, fingerprint disk, key in argv, Mac wording, resource root, tamper suffixes, TEST-build keys | shared | F13 corrected |
 | F25–F36 rest, F7–F11, F14, F16, F17 | smaller UI, Guide, notices, tests, logging | shared | reported only |
+| F37 | Mac fingerprint reads `diskutil` twice: +about 0.2 s per app, batch and grading-worker start | `src/licensing/fingerprint.py` | reported only |
 
 ## BLOCKER (fixed in the Mac build; please fix in the shared source)
 
@@ -291,6 +293,15 @@ F19 and F22 (F20 shows in Safari only, F21 is the Mac panel).
   load on macOS 27 (`__thread_bss`), so the Mac test environment pins SciPy 1.14.1.
 
 ## Small things noticed
+- **F37 (26 October 2026, Mac 2.1.0).** Since F2 (`bb23d25`), `src/licensing/fingerprint.fingerprint()` on macOS
+  reads `diskutil info /System/Volumes/Data` (the disk part) and then `diskutil info /` (the previous disk part, only
+  needed for the one-time state migration), one after the other. On the M1 Pro (median of 5): `ioreg` 17 ms, Data
+  210 ms, `/` 161 ms, so about 390 ms instead of about 180 ms. It is paid once per agent start (the licence says
+  "checking" about 0.1–0.2 s longer; the Mac gates asked once and failed until they waited), once per runner start
+  (`main.py` loads the licence before the first sheet), and once per grading worker (`src/scoring/checked_sheets.py`,
+  `agent/eval_worker.py`). Never per sheet: reading speed is unchanged. Recommendation (low priority): read `/` only
+  when the state does not verify with the current fingerprint (the migration case), or run the two `diskutil` calls
+  at the same time.
 - **F16.** `agent/run_server.setup_environment` calls `logging.config.dictConfig` without
   `"disable_existing_loggers": False`, so uvicorn's own `uvicorn.error` logger (created at import) is
   disabled: "Started server process", "Shutting down" and uvicorn errors never reach `CRATOR.log`

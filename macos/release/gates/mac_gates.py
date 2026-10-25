@@ -132,6 +132,7 @@ def running(app: App, user: Path, evidence: Path, *, real_keychain=False, home=N
         health_seconds = time.perf_counter() - started
         health = wait_for(lambda: (lambda h: h if h.get("integrity") != "pending" else None)(request(base, "/health")), 120)
         timing = {"healthSeconds": round(health_seconds, 3), "integritySeconds": round(time.perf_counter() - started, 3)}
+        licence_ready(base)
         yield base, health, timing, process
     finally:
         try:
@@ -145,6 +146,14 @@ def running(app: App, user: Path, evidence: Path, *, real_keychain=False, home=N
             process.wait()
         log.close()
         wait_for(lambda: port_free(port), 30)
+
+
+def licence_ready(base, timeout=60):
+    """The licence status once the app has read it. Until then /api/licence says "checking" (the UI waits too):
+    a Mac reads its fingerprint with ioreg and two diskutil calls (F2), which can end just after the integrity
+    check that `running` waits for."""
+    return wait_for(lambda: (lambda status: status if status["state"] != "checking" else None)(
+        request(base, "/api/licence")), timeout)
 
 
 def batch(base, scans, output, *, template="olympiad-50", workers=4, formats="csv,xlsx", handwriting="off",
@@ -694,8 +703,16 @@ def gate_launcher(app: App, evidence: Path, work: Path):
     """Open the real app through LaunchServices (Dock), then Quit it: the agent and launcher both end."""
     port = free_port()
     user = work / "launcher-user"
+    # Opened through LaunchServices, the app is its own "responsible process" for macOS privacy: running the
+    # Keychain stand-in from the checkout (in ~/Documents) makes macOS ask the owner for Documents access, on
+    # screen, and the stand-in waits for the answer. A private copy outside the protected folders asks nothing.
+    fake_bin = work / "launcher-bin"
+    fake_bin.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(FAKE_BIN / "security", fake_bin / "security")
     env_args = []
     for key, value in child_environment(user, port).items():
+        if key == "PATH":
+            value = value.replace(str(FAKE_BIN), str(fake_bin), 1)
         if key.startswith("CRATOR_") or key in ("GEMINI_API_KEY", "PATH"):
             env_args += ["--env", f"{key}={value}"]
     subprocess.run(["/usr/bin/open", "-g", "-n", *env_args, str(app.app)], check=True)
@@ -703,6 +720,7 @@ def gate_launcher(app: App, evidence: Path, work: Path):
     report = {}
     try:
         health = wait_for(lambda: request(base, "/health"), 90)
+        licence_ready(base, 90)
         launcher = [p for p in crator_processes(str(app.app)) if "OMR CRATOR" in p and "payload" not in p]
         assert launcher, "the native launcher is not running"
         if app.test:
