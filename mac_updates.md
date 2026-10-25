@@ -4,7 +4,7 @@ Status (17 October 2026): **the owner accepted the Mac verification of every ite
 on the Mac 2.0.0 app on 15 October 2026, item by item in `macos/PARITY.md`, full record in `macos/Mac_Progress.md`);
 those items are cleared from this file. CHG-20261016-01 and -02 are verified on the rebuilt Mac 2.0.0 (`a3ca2e2`,
 published 17 October) and stay until the owner accepts them. The items from CHG-20261017-01 on are Windows changes
-after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is not committed yet.
+after `a3ca2e2`: they are in no Mac build yet. CHG-20261025-01 (the inspection fixes) is committed as `3f7368f` and `ccf3f41`.
 
 This file records shared or Windows-side changes that still need replication
 and verification on a real Apple-silicon Mac. Items stay until the owner accepts
@@ -225,8 +225,8 @@ process handling and verification.
 
 ## CHG-20261025-01: Inspection fixes of 24 to 25 October 2026 (shared code, UI and Guide)
 
-- Status: Pending Mac replication. **Not committed yet** (waiting for the owner's approval); when committed, the
-  commits are listed here.
+- Status: Pending Mac replication. Commits: `3f7368f` (source, tests, notes) and `ccf3f41` (UI build), pushed to
+  `launch` on 25 October 2026.
 - Windows/shared change: the fixes in
   [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]. Shared: reading box sums on
   very large pages (E1), a worker-pool failure keeps the sheets read (E5 part), the end-of-run record swap retries up

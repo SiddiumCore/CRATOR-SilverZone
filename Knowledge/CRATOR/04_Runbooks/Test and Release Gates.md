@@ -318,7 +318,7 @@ node tools/guide/check_content.mjs              # when Guide chapters or screens
     workers and 8,848 with 24 (old engine 3,831 and 4,701); the owner's 1,289
     EBSR scans with `ebsr0021273` 6,942 with 8 and 11,546 with 24 (old 4,001 and
     5,106). Whole command: 5,506 / 7,280 and 6,607 / 10,650;
-  - the inspection fixes (25 October 2026, `a48ffc6` against the uncommitted fixes, swapped in place, 3 alternating
+  - the inspection fixes (25 October 2026, `a48ffc6` against the fixes committed as `3f7368f`, swapped in place, 3 alternating
     rounds, each the best of 2, mean of the rounds): EBSR002 with `ebsr0021273` 6,538 / 9,608 / 9,999 with 8 / 18 / 24 workers, the 400 Olympiad
     sheets 5,127 / 6,777 / 6,698, each within -0.54% to +0.63% of the committed code, answers identical
     ([[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]]). Both versions were below

@@ -1,6 +1,6 @@
 # CRATOR current handoff
 
-Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are in the working copy, tested, **not committed**; the last committed source change is from 17 October 2026)  
+Last updated: 25 October 2026 (the inspection fixes of 24 to 25 October 2026 are committed and pushed to `launch` as `3f7368f` (source, tests, notes) and `ccf3f41` (UI build); not built or released)  
 Canonical version: `2.0.0`, **published** for Windows on 13 October 2026 and for Mac on 16 October 2026 (public `SiddiumCore/CRATOR-releases` v2.0.0)
 Source state: branch `launch` = GitHub `origin/launch`; generic platform plus licensing, integrity, v2 launcher/updater, lifetime licence and the self-serve demo with contact details. Release facts below; build and gate evidence in [[Knowledge/CRATOR/03_Architecture/Release Build|Release Build]]. Older Windows 1.2.0 and Mac parity records below are historical.
 Application identity: `crator-omr` / `CRATOR`
@@ -17,7 +17,7 @@ Read this file first when continuing the project. It contains the current design
   [[Knowledge/CRATOR/04_Runbooks/Recreate CRATOR from Scratch|Recreate CRATOR from Scratch]] (conda envs including
   `crator_train`); unverified facts and pending owner decisions are in
   [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
-- **Inspection fixes (24 to 25 October 2026, uncommitted, not built).** The read-only `inspection.md` of 24 October
+- **Inspection fixes (24 to 25 October 2026, committed `3f7368f` and `ccf3f41`, pushed; not built).** The read-only `inspection.md` of 24 October
   (64 findings) was triaged finding by finding: 36 fixed in source (updater and launcher, agent, designer and
   printing, reading and runner, Evaluate, licensing, web UI), the deliberate ones kept with their reason, and the rest
   waiting for the owner, all in [[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection findings]].

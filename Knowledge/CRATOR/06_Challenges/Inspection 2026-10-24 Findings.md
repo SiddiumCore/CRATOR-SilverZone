@@ -1,6 +1,6 @@
 ---
 type: challenge
-status: implemented-source-only
+status: committed-not-released
 platforms: [shared, windows]
 last_verified: 2026-10-25
 tags: [crator, challenge/inspection, review]
@@ -14,7 +14,8 @@ P6). Atlas triaged every one on 24 and 25 October 2026 against the code, git his
 chats, fixed those that are right and safe, and left the rest with a reason or a question: 36 fixed (E5 and D9 in
 part; Lc3 is A2), 14 kept with their reason, the rest waiting for the owner.
 
-**State: source only.** Edited and tested in `OMR_launch` on `launch`, **not committed, not built, not released**.
+**State: committed, not built, not released.** Committed and pushed to `launch` on 25 October 2026 as `3f7368f`
+(source, tests, notes) and `ccf3f41` (UI build).
 The fixes reach users with the next release (see [[Current_Progress]]).
 
 Owner instructions for this work (24 October 2026, verbatim):
@@ -28,6 +29,9 @@ Owner instructions for this work (24 October 2026, verbatim):
 - Answers of 24 October 2026: run the full suite (1b); fix U2, U4, U5 in the next release and freeze the launcher
   (2a); a validation session for E2, P1 and E8, no reading change now (3a); Multiple marks and Invalid in Excel, CSV,
   report card and the app (4a).
+- Answers of 25 October 2026 to the report: "1 A 2 A 3 A", that is: commit and push the fixes to `launch`; hold the
+  reading validation session for E2, E8, P1 and P4 now; look into the lower absolute speed (below) later, read-only,
+  on an idle PC.
 - Answers of 25 October 2026: "1. all the three sessions are done you are free to test 2. Whatever you think is best
   3. a 4. a" (benchmark approved; E1 left to Atlas; keep the launcher's waiting message; keep Lc1 on the PC side).
 
@@ -97,7 +101,7 @@ These rules are also in [[Knowledge/CRATOR/00_Governance/Owner Rules and Definit
 
 | Id | What it needs |
 |---|---|
-| E2, E8, P1, P4 | The reading validation session the owner chose for E2, E8 and P1 (24 October 2026): the marker-size floor, the size-selection rule and a faster marker search. Atlas proposes adding P4 (the handwriting folder polling interval) to the same session. Old against new on every sample design and his batches, with `tools/bench_speed.py`. |
+| E2, E8, P1, P4 | The reading validation session the owner chose for E2, E8 and P1 (24 October 2026): the marker-size floor, the size-selection rule and a faster marker search; P4 (the handwriting folder polling interval) added by the owner on 25 October 2026. Started 25 October 2026. Old against new on every sample design and his batches, with `tools/bench_speed.py`. |
 | E5 (rest) | Keeping the read sheets when Stop is clicked (today Stop means "start again from the beginning") and resuming after a crash or power cut (the run already journals `sheets.jsonl`). Product decisions; must cost no speed. |
 | D4 | Regenerating the built-in designer preset images (writes into the repository; `reference.jpg` feeds ADR-035's page check). |
 | U8 | A signed launcher hash per asset in `release.json`, so a PC knows before the download that it needs the installer. Changes the feed format and the signing step. |

@@ -23,7 +23,7 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   next Windows release: the new grievance e-mail in the app's legal pages and the 22 Mac corrections of
   `macos/WINDOWS_HANDOFF.md` task 1 (`9aeda0a`, `ff3fbb8`), plus Tab in dialogs with a closed section
   (`71f0b5d`, `e4fc176`); since 17 October the owner-approved Mac findings (F23, F24, F27, F33, F36 and the
-  smaller ones; see "macOS 2.0.0" below). Since 24 to 25 October 2026, tested but **not committed**: the fixes from
+  smaller ones; see "macOS 2.0.0" below). Since 24 to 25 October 2026 (`3f7368f`, `ccf3f41`): the fixes from
   the inspection of 24 October ([[Knowledge/CRATOR/06_Challenges/Inspection 2026-10-24 Findings|Inspection
   findings]]). The next Windows build uses `-NewLauncher` once, so 2.0.0 users install it with the installer
   ([[Knowledge/CRATOR/05_Decisions/ADR-037 - Frozen Windows Launcher|ADR-037]]).
