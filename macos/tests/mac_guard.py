@@ -40,35 +40,11 @@ def pytest_configure(config):
     os.environ.pop("GOOGLE_API_KEY", None)
 
 
-# Shared tests of Windows-only behaviour. On a Mac the shared code takes its deliberate macOS branch
-# (or never runs the Windows code at all), so these assert a Windows convention. Each is skipped only
-# on macOS, and the Mac behaviour has its own test (named in the reason) where it exists on a Mac.
-WINDOWS_ONLY = {
-    "tests/test_nuitka_build.py::test_compile_resource_and_dependency_contract":
-        "Windows Nuitka command (MSVC, R: drive); Mac: macos/tests/test_release_build_mac.py",
-    "tests/test_update_attacks.py::test_registry_reader_visits_each_hive_and_view_without_real_registry":
-        "Windows registry policy; a Mac has no registry",
-    "tests/test_update_attacks.py::test_entitlement_direct_install_endpoint_has_no_uncovered_zip":
-        "patches the Windows UpdateManager; Mac: test_mac_updater_counterparts.py",
-    "tests/test_update_attacks.py::test_lab_mode_start_status_manual_and_install_have_empty_log":
-        "registry/Windows UpdateManager; Mac: test_mac_it_managed_setting_blocks_every_update_request",
-    "tests/test_update_hardening.py::test_cleanup_skips_links_in_roots_and_inside_work":
-        "Windows versioned-update cleanup (never started on macOS, agent/run_server.py)",
-    "tests/test_update_hardening.py::test_agent_start_schedules_cleanup_once_without_waiting":
-        "Windows versioned-update cleanup (never started on macOS, agent/run_server.py)",
-    "tests/test_update_hardening.py::test_gate_storage_checks_and_environment_are_exercised_with_fakes":
-        "Windows release-gate environment (SystemRoot)",
-    "tests/test_runtime_paths.py::test_frozen_logging_and_cache_are_selected_before_handler":
-        "Windows Local AppData cache; Mac: macos/tests/test_launcher.py (Library/Caches)",
-    "tests/test_runtime_paths.py::test_gemini_settings_copy_once_keeps_old_file":
-        "Windows settings-file migration; a Mac keeps the key in the Keychain",
-    "tests/test_runtime_paths.py::test_blank_default_generated_without_old_config":
-        "Windows settings-file migration; a Mac keeps the key in the Keychain",
-    "tests/test_runtime_paths.py::test_packaged_detection_and_resource_paths_without_sys_frozen":
-        "Windows ignores CRATOR_RESOURCE_ROOT when packaged; macOS honours it (src/runtime_paths.py)",
-    "tests/test_local_data_paths.py::test_all_moved_and_retained_data_paths_with_split_folders":
-        "Windows Local\\logs; a Mac logs to ~/Library/Logs/CRATOR (src/runtime_paths.py)",
-}
+# Shared tests of Windows-only behaviour that the shared files do not mark themselves, as
+# "tests/<file>.py::<test>": reason. Each is skipped only on macOS. Empty since CHG-20261017-01: the
+# shared tests carry their own skipif(sys.platform == "darwin") with the reasons that were here, and the
+# packaged-paths test holds on a Mac since F5.
+WINDOWS_ONLY: dict[str, str] = {}
 
 
 def pytest_collection_modifyitems(config, items):

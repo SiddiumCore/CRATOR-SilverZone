@@ -4,39 +4,58 @@
 # suite that would add hundreds of items to the owner's real login Keychain. macos/run_tests.sh
 # puts this folder first on PATH, so the same commands store the key in CRATOR_TEST_KEYCHAIN_DIR.
 # It supports only the generic-password commands CRATOR uses and refuses to run without that folder.
+#
+# `security -i` reads one command per line from standard input (the store sends the key that way, so
+# it never appears on a command line, FINDINGS F3). As in Apple's tool, blank lines are skipped, a
+# failed command does not stop the next one, and the exit status is the last command's. Words are
+# split at spaces: CRATOR's values (licence key, install UUID) never contain spaces or quotes.
 set -u
 dir="${CRATOR_TEST_KEYCHAIN_DIR:-}"
 if [ -z "$dir" ]; then
   echo "security (CRATOR test stand-in): CRATOR_TEST_KEYCHAIN_DIR is not set" >&2
   exit 2
 fi
-command="${1:-}"
-[ $# -gt 0 ] && shift
-service=""; account=""; password=""; has_password=0
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -s) service="${2:-}"; shift 2 ;;
-    -a) account="${2:-}"; shift 2 ;;
-    -w) if [ $# -ge 2 ]; then password="$2"; has_password=1; shift 2; else shift; fi ;;
-    *) shift ;;
+
+run() {
+  local command="${1:-}"
+  [ $# -gt 0 ] && shift
+  local service="" account="" password="" has_password=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      -s) service="${2:-}"; shift 2 ;;
+      -a) account="${2:-}"; shift 2 ;;
+      -w) if [ $# -ge 2 ]; then password="$2"; has_password=1; shift 2; else shift; fi ;;
+      *) shift ;;
+    esac
+  done
+  local item="$dir/$(printf '%s\0%s' "$service" "$account" | /usr/bin/shasum -a 256 | cut -c1-64).item"
+  case "$command" in
+    add-generic-password)
+      [ "$has_password" = 1 ] || { echo "security: a password is required" >&2; return 2; }
+      mkdir -p "$dir" && printf '%s' "$password" > "$item" ;;
+    find-generic-password)
+      if [ -f "$item" ]; then cat "$item"; echo; else
+        echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
+        return 44
+      fi ;;
+    delete-generic-password)
+      if [ -f "$item" ]; then rm -f "$item"; else
+        echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
+        return 44
+      fi ;;
+    *)
+      echo "security (CRATOR test stand-in): unsupported command '$command'" >&2
+      return 2 ;;
   esac
-done
-item="$dir/$(printf '%s\0%s' "$service" "$account" | /usr/bin/shasum -a 256 | cut -c1-64).item"
-case "$command" in
-  add-generic-password)
-    [ "$has_password" = 1 ] || { echo "security: a password is required" >&2; exit 2; }
-    mkdir -p "$dir" && printf '%s' "$password" > "$item" ;;
-  find-generic-password)
-    if [ -f "$item" ]; then cat "$item"; echo; else
-      echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
-      exit 44
-    fi ;;
-  delete-generic-password)
-    if [ -f "$item" ]; then rm -f "$item"; else
-      echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
-      exit 44
-    fi ;;
-  *)
-    echo "security (CRATOR test stand-in): unsupported command '$command'" >&2
-    exit 2 ;;
-esac
+}
+
+if [ "${1:-}" = "-i" ]; then
+  status=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    read -r -a words <<< "$line"
+    [ ${#words[@]} -gt 0 ] || continue
+    run "${words[@]}" && status=0 || status=$?
+  done
+  exit "$status"
+fi
+run "$@"
