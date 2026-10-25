@@ -2,7 +2,7 @@
 type: plan
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-23
+last_verified: 2026-10-26
 tags: [crator, product/launch, licensing, demo]
 ---
 
@@ -118,7 +118,7 @@ serial numbers never leave the PC:
 | Part | Windows source | Mac source |
 |---|---|---|
 | `uuid` | SMBIOS type 1 UUID via `GetSystemFirmwareTable('RSMB')` | `IOPlatformUUID` (`ioreg`) |
-| `disk` | System disk serial via `IOCTL_STORAGE_QUERY_PROPERTY` | Internal disk / volume UUID (`diskutil info /`) |
+| `disk` | System disk serial via `IOCTL_STORAGE_QUERY_PROPERTY` | Data volume UUID (`diskutil info /System/Volumes/Data`) since 2.1.0; `diskutil info /` before, still read once to open an older state ([[Knowledge/CRATOR/05_Decisions/ADR-025 - Licensing and Demo|ADR-025]]) |
 | `guid` | `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid` | — (empty) |
 | `board` | SMBIOS type 2 serial | `IOPlatformSerialNumber` |
 

@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared, windows, macos]
-last_verified: 2026-10-09
+last_verified: 2026-10-26
 tags: [crator, decision/adr, licensing, demo]
 ---
 
@@ -42,7 +42,10 @@ offline permissions never renew automatically. Manual refresh remains available.
 Four identifiers are independently hashed with
 `SHA-256("crator-fp-v1|<part>|<value>")[:32]`. Windows uses SMBIOS, the system
 volume's physical disk, and the 64-bit MachineGuid registry view; WMI is a
-fallback only. Mac uses ioreg's UUID/serial and diskutil's volume UUID. Drop
+fallback only. Mac uses ioreg's UUID/serial and diskutil's volume UUID: since 2.1.0 the Data volume
+(`diskutil info /System/Volumes/Data`, FINDINGS F2), because `/` is the sealed system snapshot whose UUID
+changes with macOS updates; `/` is still read as the previous disk part, so a state signed by 2.0.0 opens once
+and is re-signed (`LicenceStore.load_state`, verified on the Mac on 26 October 2026). Drop
 placeholder values. At least two recorded parts must match; if fewer than two
 were recorded, every recorded part must match. Zero recorded parts grant nothing.
 VM detection uses system/BIOS text, never the hypervisor flag alone.
