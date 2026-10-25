@@ -20,7 +20,7 @@ from tools.nuitka.release_build import json_file
 from src.release_paths import audit_zip_paths, path_length
 from agent.update_resources import STAGING_PATTERN, INCOMING_PATTERN
 from tools.nuitka.smoke_release import (
-    batch, child_environment, install_archive, request, running, self_tests, ui_routes, wait_for,
+    batch, child_environment, current_terms, install_archive, request, running, self_tests, ui_routes, wait_for,
 )
 
 BUILD_PYTHON = Path.home() / ".conda/envs/crator_build/python.exe"
@@ -76,10 +76,7 @@ def new_key(kind):
 
 
 def activate(base, key):
-    status = request(base, "/api/licence/activate", {"key": key["key"], "terms": {
-        "version": "2026-10-2", "privacyVersion": "2026-10-2", "acceptedAt": int(time.time()),
-        "institution": "TEST School",
-    }})
+    status = request(base, "/api/licence/activate", {"key": key["key"], "terms": current_terms()})
     assert status["state"] in ("licensed", "demo"), status
     return status
 
@@ -317,6 +314,7 @@ def update(archive, install, user, key, evidence, *, fail_health=False):
         activate(base, key)
         checked = request(base, "/updater/check", {})
         assert checked["state"] == "available", checked
+        assert checked["latestVersion"] != manifest["version"], checked  # the feed must offer another version
         thread = threading.Thread(target=stop_candidate) if fail_health else None
         if thread:
             thread.start()
@@ -334,7 +332,7 @@ def update(archive, install, user, key, evidence, *, fail_health=False):
             assert killed.is_set() and not monitor_error, monitor_error
         expected = "rolled_back" if fail_health else "committed"
         assert journal["phase"] == expected, journal
-        expected_version = manifest["version"] if fail_health else "2.0.1"
+        expected_version = manifest["version"] if fail_health else checked["latestVersion"]
         def ready():
             result = request(base, "/health")
             return result if result["version"] == expected_version and result["integrity"] == "ok" else None

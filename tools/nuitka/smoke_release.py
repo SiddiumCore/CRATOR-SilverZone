@@ -19,6 +19,17 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def current_terms(institution="TEST School"):
+    """An acceptance of the current bundled Terms and Privacy policy, read from the front matter of
+    legal/terms.md and legal/privacy.md as the app does (src/licensing/legal.py versions()). A fixed
+    version goes stale with the next legal update, and the app then refuses to scan (terms_required)."""
+    def version(name):
+        front = (ROOT / "legal" / f"{name}.md").read_text(encoding="utf-8").split("---", 2)[1]
+        return dict(line.split(": ", 1) for line in front.strip().splitlines() if ": " in line)["version"]
+    return {"version": version("terms"), "privacyVersion": version("privacy"), "acceptedAt": int(time.time()),
+            "institution": institution}
+
+
 def request(base, path, data=None, *, form=None):
     headers = {"Origin": base}
     body = None
@@ -223,10 +234,7 @@ def main():
             if options.input:
                 if not options.licence_key:
                     raise ValueError("OMR smoke requires a paid TEST key for the local Worker")
-                request(base, "/api/licence/activate", {"key": options.licence_key, "terms": {
-                    "version": "2026-10-2", "privacyVersion": "2026-10-2", "acceptedAt": int(time.time()),
-                    "institution": "TEST School",
-                }})
+                request(base, "/api/licence/activate", {"key": options.licence_key, "terms": current_terms()})
                 output = options.evidence / "omr-output"
                 result["batch"] = batch(base, options.input.resolve(), output, template=options.template, access=options.access)
                 result["outputs"] = check_omr_output(output, options.sheets, options.columns, options.answers, access=options.access)

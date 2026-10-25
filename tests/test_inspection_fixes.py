@@ -816,6 +816,22 @@ def test_the_launcher_icon_is_fingerprinted_byte_for_byte(tmp_path):
     assert second["build/launcher/crator.ico"] != first["build/launcher/crator.ico"]
 
 
+def test_the_release_harnesses_accept_the_current_terms():
+    # The gate harness and the OMR smoke accepted a fixed "2026-10-2"; after the 13 October legal update the app
+    # refused their batches with terms_required (found running the 2.1.0 release gates, 25 October 2026).
+    from src.licensing.legal import current_terms as app_check, versions
+    from tools.nuitka.smoke_release import current_terms
+
+    terms = current_terms()
+    assert (terms["version"], terms["privacyVersion"]) == (versions()["version"], versions()["privacyVersion"])
+    assert app_check(terms) == terms  # the app's own check accepts it
+    source = (ROOT / "tools/nuitka/release_gates.py").read_text(encoding="utf-8") + (
+        ROOT / "tools/nuitka/smoke_release.py").read_text(encoding="utf-8")
+    assert '"version": "20' not in source  # no fixed terms version left in either harness
+    # The update gate expected a fixed "2.0.1" after updating; it now expects the version the feed offered.
+    assert 'else "2.0.1"' not in source and 'checked["latestVersion"]' in source
+
+
 def test_the_app_icon_files_have_every_windows_size_and_the_mac_tile():
     from PIL import Image
 
