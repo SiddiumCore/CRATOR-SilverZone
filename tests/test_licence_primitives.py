@@ -183,6 +183,50 @@ def test_mac_disk_part_is_the_data_volume_and_the_old_one_is_previous(monkeypatc
         assert "previous" not in result
 
 
+
+@pytest.mark.parametrize("failing", [None, "ioreg", "/System/Volumes/Data", "/"])
+def test_mac_identity_reads_run_at_the_same_time_with_unchanged_results(monkeypatch, failing):
+    # FINDINGS F37: the reads used to run one after another (about 0.4 s per start on an M1 Pro).
+    import threading
+
+    from src.licensing import fingerprint as module
+
+    outputs = {
+        ("ioreg", "-rd1", "-c", "IOPlatformExpertDevice"):
+            '"IOPlatformUUID" = "TEST-PLATFORM-UUID"\n"IOPlatformSerialNumber" = "TESTSERIAL1"\n',
+        ("diskutil", "info", "/System/Volumes/Data"): "Volume UUID: DATA-VOLUME-UUID\n",
+        ("diskutil", "info", "/"): "Volume UUID: SNAPSHOT-UUID\n",
+    }
+    # Every read waits until all three have started; reads one after another would break the barrier.
+    barrier = threading.Barrier(len(outputs), timeout=5)
+    broken = []
+
+    def check_output(command, **kwargs):
+        assert kwargs == {"text": True, "timeout": 5}
+        try:
+            barrier.wait()
+        except threading.BrokenBarrierError:
+            broken.append(tuple(command))
+        if failing and failing in (command[-1], command[0]):
+            raise OSError("not available")
+        return outputs[tuple(command)]
+
+    monkeypatch.setattr(module.sys, "platform", "darwin")
+    monkeypatch.delenv("CRATOR_FAKE_FINGERPRINT", raising=False)
+    monkeypatch.setattr(module.subprocess, "check_output", check_output)
+    result = module.fingerprint()
+    assert not broken
+    fp = result["fp"]
+    assert fp["uuid"] == ("" if failing == "ioreg" else hash_part("uuid", "TEST-PLATFORM-UUID"))
+    assert fp["board"] == ("" if failing == "ioreg" else hash_part("board", "TESTSERIAL1"))
+    assert fp["disk"] == ("" if failing == "/System/Volumes/Data" else hash_part("disk", "DATA-VOLUME-UUID"))
+    assert fp["guid"] == ""
+    if failing == "/":
+        assert "previous" not in result
+    else:
+        assert result["previous"] == [dict(fp, disk=hash_part("disk", "SNAPSHOT-UUID"))]
+
+
 def test_state_signed_with_a_previous_fingerprint_opens_once_and_is_resigned(tmp_path):
     previous = dict(FP_A, disk=hash_part("disk", "OLD-SNAPSHOT"))
     store = LicenceStore(tmp_path)

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 from src.runtime_paths import is_packaged
 
@@ -241,16 +242,25 @@ def fingerprint() -> dict:
         elif sys.platform == "darwin":
             # The disk part is the Data volume's UUID. "/" is the sealed system snapshot, whose UUID changes with
             # macOS updates (FINDINGS F2); it is still read once as the previous disk part (below).
-            for command, parser in (
+            # The three reads run at the same time (FINDINGS F37): each diskutil call takes about 0.2 s, and this
+            # runs at every agent, runner and grading-worker start. Results are applied in the listed order.
+            reads = (
                 (["ioreg", "-rd1", "-c", "IOPlatformExpertDevice"], parse_ioreg),
                 (["diskutil", "info", "/System/Volumes/Data"], parse_diskutil),
                 (["diskutil", "info", "/"], lambda text: {"previous_disk": parse_diskutil(text)}),
-            ):
+            )
+
+            def read(command, parser):
                 try:
-                    value = parser(subprocess.check_output(command, text=True, timeout=5))
-                    raw.update(value) if isinstance(value, dict) else raw.update(disk=value)
+                    return parser(subprocess.check_output(command, text=True, timeout=5))
                 except (OSError, subprocess.SubprocessError):
-                    pass
+                    return None
+
+            with ThreadPoolExecutor(max_workers=len(reads), thread_name_prefix="crator-fp") as pool:
+                values = list(pool.map(lambda item: read(*item), reads))
+            for value in values:
+                if value is not None:
+                    raw.update(value) if isinstance(value, dict) else raw.update(disk=value)
         parts = {p: hash_part(p, raw[p]) for p in PARTS}
         vm = vm_verdict(raw.get("manufacturer", ""), raw.get("product", ""), raw.get("bios", ""))
         previous = hash_part("disk", raw.get("previous_disk", ""))
