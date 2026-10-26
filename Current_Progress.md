@@ -54,7 +54,8 @@ Read this file first when continuing the project. It contains the current design
   **Mac 2.1.0** (build `2.1.0-541c77c-20261025T211119Z`) replaced it on 26 October 2026; the website offers 2.1.0 since
   that morning (see "Current release state").
 - **For Windows:** `macos/WINDOWS_HANDOFF.md`. Tasks of 26 October 2026: 1 to 3 done that morning (the website's Mac
-  download, [[mac_updates]] evidence and records); 4 (FINDINGS F37) waits for the owner's decision. Task 1 of 16 October done on 16 October 2026: the 22 Mac corrections are in the
+  download, [[mac_updates]] evidence and records); 4 (FINDINGS F37): the owner chose "1. a" (the reads at the same
+  time), in the shared source for the next release, Mac check [[mac_updates]] CHG-20261026-01. Task 1 of 16 October done on 16 October 2026: the 22 Mac corrections are in the
   shared source exactly as written (`9aeda0a`, UI build `ff3fbb8`; F13, F15, F18–F22), plus a follow-up so Tab
   no longer stops at a closed section of a dialog in Edge/Chrome (`71f0b5d`, `e4fc176`); the Mac build reports all
   22 "already in the shared source" ([[mac_updates]] CHG-20261016-01/02).
