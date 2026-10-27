@@ -9,8 +9,8 @@ export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; descr
 	{
 		value: "decide", label: "Decide",
 		description: "Answers every question by the team's marking rules and never stops to ask. Two fills give both letters; "
-			+ "a lighter or erased fill beside a darker one, a dot or a single line is left out; a tick counts; "
-			+ "a cross on an empty bubble cancels it.",
+			+ "a lighter or erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, "
+			+ "are left out; a tick counts; a cross on an empty bubble cancels it.",
 	},
 	{
 		value: "ignore", label: "Ignore it",

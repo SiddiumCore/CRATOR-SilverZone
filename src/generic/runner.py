@@ -172,10 +172,15 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     for key, value in LIGHT_MARK_LEVELS.get(level, {}).items():
         config.light_marks[key] = value
     meta = document.get("crator") or {}
+    mode = second_mark(meta)
     config.second_mark = {
-        "MODE": second_mark(meta),
+        "MODE": mode,
+        # Decide answers questions; a code's positions (a joined roll number, paper type or date) keep
+        # the ordinary reading, where two marks are flagged for a person.
         "SINGLE_LABELS": [
-            label for field in meta.get("fields") or [] if not field.get("multi") for label in engine_labels(field)
+            label for field in meta.get("fields") or []
+            if not field.get("multi") and not (mode == "decide" and field.get("join") is not None)
+            for label in engine_labels(field)
         ],
     }
     return config

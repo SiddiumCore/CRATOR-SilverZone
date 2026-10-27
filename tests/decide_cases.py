@@ -31,8 +31,11 @@ EXPECTED = dict(D01="A", D02="A", D03="A", D04="A", D05="", D06="A", D07="A", D0
                 D11="A", D12="A", D13="A", D14="AB", D15="A", D16="A", D17="AB", D18="AB", D19="A",
                 D20="AB", D21="AB", D22="AB", D23="ABC", D24="ABCD", D25="AB", D26="B", D27="AB",
                 D28="AB", D29="", D30="", D31="", D32="B", D33="A", D34="")
-# Owner's answer (27 Oct 2026): a full fill beside a small dot or a thin slash keeps only the fill.
-EXTRA = dict(X01="A", X02="A")
+# Owner's answers (27 Oct 2026): a full fill beside a small dot or a thin slash keeps only the fill
+# (X01, X02); beside a circle, an arc or a small loop drawn in another bubble, too (X03, X04, X09).
+# From the owner's real batches: a shadow over a row is no mark (X05, X06); a long line struck through
+# the row is no answer (X07, X08).
+EXTRA = dict(X01="A", X02="A", X03="A", X04="A", X05="", X06="B", X07="", X08="", X09="A")
 
 
 def load_template():
@@ -173,6 +176,44 @@ def ring_around(img, c, g, rng, value=None):
                 shift=3)
 
 
+def arc(img, c, g, rng, value=None):
+    """A "C" drawn in the bubble: most of a circle, open on one side."""
+    v = value if value is not None else _ink(rng)[0]
+    rad = g.r_out * rng.uniform(0.6, 0.85)
+    gap = rng.uniform(0, 360)
+    cv2.ellipse(img, (int(c[0] * 8), int(c[1] * 8)), (int(rad * 8), int(rad * rng.uniform(0.9, 1.1) * 8)), 0,
+                gap + rng.uniform(40, 70), gap + rng.uniform(290, 320), int(v), rng.randint(2, 3), cv2.LINE_AA, shift=3)
+
+
+def loop(img, c, g, rng, value=None):
+    """A small closed loop drawn inside the bubble."""
+    v = value if value is not None else _ink(rng)[0]
+    rad = g.r_out * rng.uniform(0.4, 0.6)
+    cv2.ellipse(img, (int((c[0] + rng.uniform(-2, 2)) * 8), int((c[1] + rng.uniform(-2, 2)) * 8)),
+                (int(rad * 8), int(rad * rng.uniform(0.85, 1.15) * 8)), rng.uniform(0, 180), 0, 360, int(v),
+                rng.randint(2, 3), cv2.LINE_AA, shift=3)
+
+
+def shadow(img, g, row, rng):
+    """A scanner shadow over the row (paper and print 10-14% darker, soft top and bottom)."""
+    A, D = g.centre(row, 0), g.centre(row, 3)
+    x0, x1 = max(0, int(A[0] - 1.8 * g.r_out)), min(img.shape[1], int(D[0] + 1.8 * g.r_out))
+    y0, y1 = max(0, int(A[1] - 1.5 * g.r_out)), min(img.shape[0], int(A[1] + 1.5 * g.r_out))
+    ys = np.arange(y0, y1)
+    ramp = np.clip(np.minimum(ys - y0, y1 - 1 - ys) / (0.4 * g.r_out), 0, 1)
+    gain = 1 - (1 - rng.uniform(0.86, 0.9)) * ramp
+    img[y0:y1, x0:x1] = (img[y0:y1, x0:x1].astype(np.float32) * gain[:, None]).astype(np.uint8)
+
+
+def struck(img, g, row, rng, slope):
+    """A long thin line across the whole row, from beyond A to beyond D (level or slanting)."""
+    A, D = g.centre(row, 0), g.centre(row, 3)
+    rise = rng.uniform(0.8, 1.4) * g.r_out * slope
+    jitter = rng.uniform(-0.25, 0.25) * g.r_out
+    _line(img, (A[0] - 2.2 * g.r_out, A[1] + rise + jitter), (D[0] + 2.2 * g.r_out, D[1] - rise + jitter),
+          _ink(rng)[0], rng.randint(1, 2))
+
+
 def erasure(img, c, g, rng, dense=False):
     """Erased pencil: a faint haze with patchy grey remnants, most of the bubble still near white."""
     haze = rng.randint(222, 236)
@@ -269,6 +310,13 @@ def draw_case(img, case, geo, row, rng, page_below=None):
         _poly(img, [(end[0] - 4, end[1] - 3), end, (end[0] - 4, end[1] + 3)], v, 1)
     elif case == "X01": full_fill(img, A, g, rng); dot(img, B, g, rng)
     elif case == "X02": full_fill(img, A, g, rng); slash(img, B, g, rng)
+    elif case == "X03": full_fill(img, A, g, rng); ring_around(img, B, g, rng)
+    elif case == "X04": full_fill(img, A, g, rng); arc(img, B, g, rng)
+    elif case == "X05": shadow(img, g, row, rng)
+    elif case == "X06": full_fill(img, B, g, rng); shadow(img, g, row, rng)
+    elif case == "X07": struck(img, g, row, rng, slope=1 if rng.random() < 0.5 else -1)
+    elif case == "X08": struck(img, g, row, rng, slope=0)
+    elif case == "X09": full_fill(img, A, g, rng); loop(img, B, g, rng)
     else:
         raise KeyError(case)
 

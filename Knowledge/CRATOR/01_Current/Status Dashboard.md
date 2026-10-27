@@ -16,8 +16,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   `SiddiumCore/CRATOR-SilverZone` ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]). In source, not built: Second mark **Decide** answers every bubble
   question by the team's workbook without review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); result files have an `Error` column (1 = goes to a
   person, answers blank); alignment-unsure sheets are errors; builds need no licence and update only from the
-  edition's own repository. Pending: the owner's real batches and speed check, the first build, two Guide
-  screenshots ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
+  edition's own repository. Checked on the owner's real batches on 27 October 2026 (review pile 276 to 67 sheets on
+  EBSR002; reading 11-16% slower). Pending: the owner's own test in the app, the first build, two Guide screenshots
+  ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 
 ## Windows and Mac 2.1.0 (26 October 2026)

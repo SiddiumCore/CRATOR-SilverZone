@@ -14,9 +14,13 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 
 ## In-house edition (27 October 2026)
 
-- [ ] **Real batches with Decide.** Run the owner's EBSR002 (1,289 sheets) and Input (about 1,992) batches old against
-  new (counts only), look at every changed answer, and measure `tools/bench_speed.py`, when the owner says the PC is
-  free ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]).
+- [x] **Real batches with Decide.** Done 27 October 2026 ("Go ahead the PC is free"): EBSR002 (1,289), EBSR125 (447)
+  and RBSR018 (543) old against new, every changed answer looked at, Decide revised (shadows, stray lines, ticks, rings
+  beside fills, codes), `tools/bench_speed.py` reading 11-16% slower; owner's answers recorded in
+  [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] (fill beside a drawn circle: fill only;
+  lone dots: count every dot).
+- [ ] **Owner's own test in the app** before the first build ("then i will test ... if then everything works we will
+  make the exe and the zip"). His saved template "Testing it now" is on **Ignore it**: switch it to Decide.
 - [ ] **First build.** Version number and when to build and publish to `SiddiumCore/CRATOR-SilverZone` ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo.

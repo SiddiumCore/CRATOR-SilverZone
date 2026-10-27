@@ -51,8 +51,9 @@ def test_decide_is_the_default_for_every_template():
 
 @pytest.mark.parametrize("seed,harsh,shift", [(1, False, 0.0), (2, True, 0.0), (3, False, 2.5)])
 def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, shift):
-    """Measured 27 Oct 2026 on 10 pages per scan kind: 547-548 of 550 rows right, ordinary fills and
-    blanks all right. A bold tick drawn over a cross (D10) is the known weak case (7-8 of 10)."""
+    """Measured 27 Oct 2026, after the owner's real batches, with five seeds per scan kind: 2,986 of 3,000
+    rows right, ordinary fills and blanks all right. The weak cases: a bold tick drawn over a cross (D10)
+    and two ticks joined by a line ending at a ring beside printed text (D28), each 42-43 of 45."""
     template, clean = bench
     _use(template, "decide")
     score = collections.defaultdict(lambda: [0, 0])
@@ -142,6 +143,23 @@ def test_an_id_position_with_two_marks_is_still_flagged():
     values, issues, _ = assemble_values(meta, {"roll_1": "4", "roll_2": "37"}, stats)
     assert list(values.values()) == ["4*"]
     assert [item["code"] for item in issues] == ["multi"]
+
+
+def test_decide_leaves_code_positions_to_the_ordinary_reader(tmp_path):
+    """A roll number's or paper type's positions are a code (joined into one column): under Decide they keep
+    the ordinary reading, where two marks are flagged for a person (the owner's EBSR002 paper type: a
+    handwritten box above option A, read as a second mark by the policy's look)."""
+    from src.generic.runner import build_tuning_config
+
+    meta = normalize_crator({"name": "T", "zones": [], "fields": [
+        {"id": "q", "kind": "mcq", "origin": [20, 20], "bubble": [20, 20], "rows": 2, "cols": 4, "labels": ["Q1", "Q2"],
+         "colGap": 30, "rowGap": 30},
+        {"id": "roll", "kind": "id", "origin": [200, 20], "bubble": [20, 20], "rows": 10, "cols": 2, "colGap": 30, "rowGap": 30},
+    ]}, [400, 400])
+    assert [field["id"] for field in meta["fields"] if field.get("join") is not None] == ["roll"]
+    for mode, labels in (("decide", ["Q1", "Q2"]), ("strong", ["Q1", "Q2", "roll_1", "roll_2"])):
+        document = {"crator": dict(meta, review={"secondMark": mode})}
+        assert build_tuning_config(tmp_path, document).second_mark == {"MODE": mode, "SINGLE_LABELS": labels}
 
 
 def _sheet(status, values, issues=()):

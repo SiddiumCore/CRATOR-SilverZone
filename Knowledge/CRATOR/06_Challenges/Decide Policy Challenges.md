@@ -8,7 +8,7 @@ tags: [crator, challenge, omr, accuracy, edition]
 
 # Challenge — Deciding every answer by the team's policy
 
-- Status: solved in source (27 October 2026); real-batch check pending the owner's go
+- Status: solved in source (27 October 2026); revised after the owner's real batches the same day (causes 13-19)
 - Platforms: shared engine
 - First seen / resolved: 27 October 2026
 
@@ -59,6 +59,38 @@ fills (flagged, or ABCD read as two letters when every option is dark) and pen b
 12. **The ring finder's outline profiles are sharpness-sensitive** (olympiad-50 questions 31-40 found at 0.8 and 1.5 px
    blur, not 1.0). The decider retries once on a softened crop of the block.
 
+Found on the owner's real batches (EBSR002, EBSR125, RBSR018; 27 October 2026). The first Decide version changed 139
+answers on EBSR002; every one was looked at on crops of the real scans: about 55 followed the workbook, about 35 were
+wrong, about 25 were a case the workbook does not cover (a fill beside a drawn circle, which the owner then decided:
+fill only), the rest messy sheets.
+
+13. **Synthetic sheets have no shadows, folds or stray lines.** Real scans do: a scanner shadow or page curl over the
+   last rows read as ink 26-33 deep in every option (`ABCD` on a blank question), long pencil lines across the answer
+   area (a student striking out unused questions) read as an answer in every row they cross, and folds as thin lines.
+   Fixes: the window's paper brought to the reference's level (75th percentile of print-free pixels within the
+   collar; a 90th percentile over the whole window was fooled by a shadow over one row only), slender lines whose ink
+   runs to the window's edge at both ends taken out, and faint strokes that hardly shade the bubble ignored.
+14. **Print hides a line where it crosses a ring.** `added` subtracts the print, so a line crossing a printed ring or
+   letter breaks there and seemed to end before the edge (shifted synthetic pages). The line is followed through print,
+   but its own ink must come within 0.6 radii of each end: a stroke ending at the ring beside a printed question number
+   (D28) would otherwise be carried to the edge by the number.
+15. **A thick ring is a "line".** A projection band grows while the profile stays above half its peak; across a thick
+   drawn ring that is the whole ring (band 1.3-1.9 radii), holding 90% of the ink. A line now needs a band of at most
+   0.8 radii.
+16. **"Drawn" was too broad beside a fill.** Circles, "C" curves, loops, erased rings and scribbled-out crosses beside a
+   fill all counted as drawn marks. A tick is now its own shape (two straight thin strokes meeting at a corner, no
+   hole, not an arc); beside a fill only another fill and a tick count. Arcs that also look like a V are told apart by
+   the circle fit (mean error 0.078-0.143 of the radius against 0.215-0.27 for ticks); erased rings and light scribbles
+   by stroke width across (0.52-0.67 against at most 0.36).
+17. **Some fills fail the fill test.** A loose scribble or a narrow pencil fill shades the bubble 91-129 but leaves gaps.
+   It counts as a fill when it shades 85 or more, but only at 75% of the strongest mark: at 85 with the solid-fill
+   exception, dense small rings and scribbled-out crosses (106-132) beside solid fills counted.
+18. **A code is not an answer.** The Paper Type box has a handwritten letter right above option A; the policy's look took
+   it for a second mark (`*B` instead of `BB`). Roll number, paper type, name and date positions keep the ordinary
+   reading under Decide.
+19. **Dots and pen touches cannot be told apart** by size, darkness or position at this resolution (deliberate centre
+   dots 13-32 px, darkest tenth 55-132; touches and dust 13-36 px, 52-97). The owner chose "count every dot" (D03).
+
 ## Rejected approaches and why
 
 See ADR-040 "Alternatives considered": Ignore it plus no flags (310/350), absolute faint class, middle-of-stroke
@@ -72,7 +104,9 @@ own clean print and decided by `_choose` (ADR-040).
 ## Why it is safe
 
 - Ordinary rows never reach the decider: identical answers on 4,000 synthetic answers and on both real scans' plain
-  rows; the cost there is about 0.3 ms a page.
+  rows; the cost there is about 0.3 ms a page. Real sheets send about 4 rows a page to it: reading 11-16% slower on
+  EBSR002 (ADR-040), which the owner accepted.
+- With Flag if strong or Ignore it the new code reads the owner's 3,991 sheet reads exactly as before.
 - Synthetic fills are more solid than real ones (centre ink 0.99 against 0.76-0.85 on real pen fills): a fast-path
   limit tuned on synthetic fills (0.8) would have sent most real rows to the 2 ms slow path. Check speed limits on
   real scans.
@@ -88,7 +122,9 @@ assembly without flags, Error column), `tests/test_second_mark.py` (examples tab
 
 Before changing a threshold in `decide.py`, run the bench on normal, harsh and shifted scans (10 pages each), both
 real scans and the second-mark examples, and look at every changed row. Never tune on one sheet design only; when
-unsure, a mark should count rather than cancel.
+unsure, a mark should count rather than cancel. Then run the owner's real batches old against new through
+`main.py --generic` and look at every changed answer on crops of the scans (bubble rows only, kept outside the
+repository and deleted afterwards): synthetic sheets miss shadows, folds, stray lines and real pens.
 
 ## Related code, ADRs, and release
 

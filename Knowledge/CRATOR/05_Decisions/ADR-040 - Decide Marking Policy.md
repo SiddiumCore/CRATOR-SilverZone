@@ -8,7 +8,7 @@ tags: [crator, decision/adr, accuracy, omr, engine, edition]
 
 # ADR-040: Second mark "Decide": the team's marking policy answers every question
 
-- Status: accepted and in source on 27 October 2026 (in-house edition, [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]); validated on synthetic sheets and the two real repository scans; the owner's real batches are still to be run (he asked to wait while his PC is busy).
+- Status: accepted and in source on 27 October 2026 (in-house edition, [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]); revised the same day after the owner's real batches (EBSR002, EBSR125, RBSR018: every changed answer looked at, see Validation); waiting for the owner's own test before the first build.
 - Date: 2026-10-27
 - Platforms: shared engine; this edition is built for Windows only
 - Builds on: [[Knowledge/CRATOR/05_Decisions/ADR-030 - Second Mark Setting|ADR-030]], [[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027]]
@@ -23,7 +23,11 @@ absolutely bad sheets go to the people for human correction." The policy is his 
 sheet ... there is no differentiation between junior and senior ... ignore [the correct option]". Its 34 cases
 (D01-D34, column H, pictures in column B) are the policy; the generated "Variant Matrix" sheet (1,394 rows, no team
 overrides) is not. For a case the workbook does not cover the owner answered, 27 October 2026: a full fill beside a
-small dot or a thin slash keeps **only the fill** (a tick still counts, as D17/D18).
+small dot or a thin slash keeps **only the fill** (a tick still counts, as D17/D18). After the first real batches he
+answered two more (27 October 2026): a fill beside a **circle or "C" curve drawn in another bubble** keeps only the fill
+(about 25 such questions in EBSR002; students circle first and fill their final answer), and a **lone dot or pen touch**
+inside a bubble counts however small, as D03 says ("Count every dot"; about a third of them in EBSR002 look
+deliberate, the rest are pen touches or eraser dust that size and darkness cannot tell apart).
 
 The team's decisions, read together:
 
@@ -44,7 +48,12 @@ The team's decisions, read together:
 
 A fourth Second mark value, **Decide** (`review.secondMark: "decide"`), is the default of this edition
 (`fields.DEFAULT_SECOND_MARK`; stored only when another value is chosen). It applies to the engine labels of every
-single-answer field (`SINGLE_LABELS`, as ADR-030). `src/engine/decide.py`:
+single-answer field (`SINGLE_LABELS`, as ADR-030) **except a code's positions**: a joined field (roll number, paper
+type, name, date) keeps the ordinary reading under Decide (`runner.build_tuning_config`), so two marks there are still
+flagged for a person. On EBSR002 the policy's look read a handwritten "B" box above Paper Type option A as a second mark
+(4 sheets flagged `*B` that the ordinary reader reads `BB`). A template saved earlier with another Second mark value
+keeps it (the owner's "Testing it now" is saved on **Ignore it**; switch it to Decide in **How marks are read**).
+`src/engine/decide.py`:
 
 1. **Settled rows keep the ordinary reading** (identical answers, about 0.3 ms a page extra): a row is
    settled when either no option is marked and every option is *quiet*, or exactly one option is dark, at least 72% ink
@@ -55,27 +64,39 @@ single-answer field (`SINGLE_LABELS`, as ADR-030). `src/engine/decide.py`:
 2. **Every other row is decided from added ink.** Each option's window (1.6 outer ring radii) minus this page's
    median clean window of the same option (dilated a pixel), so the print, letters and scan level cancel. Ring geometry
    from the block's ring finder, tried once more on a softened crop of the block when it misses (it misses on
-   olympiad-50 questions 31-40 at some sharpness levels), else box-based.
+   olympiad-50 questions 31-40 at some sharpness levels), else box-based. **Shadows:** before the subtraction, a window
+   whose paper (75th percentile of the print-free pixels within the collar) is darker than the reference's is
+   brightened to match, at most 1.5 times (EBSR002's bottom rows under a scanner shadow or page curl read as ink 26-33
+   deep in every option, `ABCD`, otherwise).
 3. **Each option is classified** (`_classify`): none; *circle* (ink around 60% of the directions just outside the ring,
    nothing inside); *fill* (ink deeper than 0.28 ring radii over 12% of the bubble after closing 5-px gaps, or ink of
    30+ deeper than 0.4 radii: a light fill under a dark cross); *cancel* (the two strongest strokes cross near the
    centre with four inked arms, each at least 1.2 and together 2.6 radii long, slender (total length at least 6.5
    band widths), holding 85% of the ink, and both steeper than 30 degrees from horizontal (an upright X; a flat
    stroke belongs to a plus, hash or star); the meeting point is looked for up to 0.15 radii around where the two
-   lines cross, because lines close in direction cross imprecisely); else *stroke*: dot (needs a darkest tenth of at
-   least 50: paper specks reach 48, faint pencil dots on harsh scans 51), single line, or drawn (tick, loop,
-   scribble, star, hash). Ink pieces that do not reach the bubble (printed letters above a block's first
-   row, question numbers) and specks under 6 pixels are left out; a non-fill option's ink that crosses the midline
-   towards a filled option is that fill's tail.
+   lines cross, because lines close in direction cross imprecisely). Then **stray lines** are taken out: a slender line
+   (band at most 0.8 radii) whose ink, followed with 5-px gaps, down to half the mark's ink level and through printed
+   rings and letters, runs to the window's edge at both ends (its own ink within 0.6 radii of each end) passes through
+   the bubble's surroundings, a long stroke across rows or options or a fold; the rest is read again. A stroke fainter
+   than a darkest tenth of 40 that hardly shades the bubble (mean under 12) is no mark (a fold, a faded line end).
+   Else *stroke*: dot (needs a darkest tenth of at least 50: paper specks reach 48, faint pencil dots on harsh scans
+   51), single line (one slender band holds 90% of the ink: a thick ring's band is 1.3-1.9 radii wide and is not a
+   line), **tick** (two straight strokes at least 35 degrees apart holding 90% of the ink, meeting within 0.45 radii of
+   an end of each, each at most 0.45 radii wide across, no enclosed hole, and not an arc: the ink keeps a mean 18% of
+   its best circle's radius away from it; with the third stroke when the first two are one split arm), or drawn (loop,
+   scribble, star, hash, circle or curve). Ink pieces that do not reach the bubble (printed letters above a block's
+   first row, question numbers) and specks under 6 pixels are left out; a non-fill option's ink that crosses the
+   midline towards a filled option is that fill's tail.
 4. **The row's answer** (`_choose`): cancelled and empty options never count. With one mark left, it counts. With
    several: fills count when at least 70% as strong (mean added darkness inside the ring) as the strongest fill or
-   solid (120+); beside a fill, a drawn stroke or circle counts when its darkest tenth reaches 70 and 45% of the fill's
-   darkness, while dots and single lines never do; without a fill, marks count when their darkest tenth reaches 45% of
-   the darkest mark's.
+   solid (120+); a drawn mark that shades the bubble 85 or more (a loose scribble or narrow pencil fill that fails the
+   fill test) is a fill too, but counts only when 75% as strong as the strongest (no solid exception). Beside a fill,
+   **only a tick** also counts (darkest tenth at least 70 and 45% of the fill's darkness); dots, lines, circles,
+   curves and loops never do. Without a fill, marks count when their darkest tenth reaches 45% of the darkest mark's.
 5. **No flags.** The answer goes out as the letters chosen (`AB` for two). `assemble.py` raises no *Multiple marks*,
    *Unclear mark*, *Light mark* or *Read from centre* for a decided label (stats index 6); a required field left blank
-   still raises *Required but blank*, and a roll number, name or date position with two marks still raises
-   *Multiple marks* (`*`), because it holds one character.
+   still raises *Required but blank*. A code's positions are not decided (above): two marks there raise *Multiple
+   marks* (`*`) and a doubtful mark *Unclear mark*, because a position holds one character.
 6. **Light marks does not apply** to decided rows; the UI greys it out under Decide. A row without clean references
    (a single **Absent** bubble, a block whose every bubble is marked) is read by the ordinary reader, still marked
    decided, so without flags.
@@ -107,11 +128,19 @@ single-answer field (`SINGLE_LABELS`, as ADR-030). `src/engine/decide.py`:
   about 2% of crosses on skewed scans (4 of about 200 readings) are read as marks instead. A cancel is decided only
   when the shape is clear, because cancelling a real answer is worse.
 - Erasure residue beside a light fill is a fine line (D32, 9-10 of 10).
-- Speed: on ordinary pages Decide costs 0.28-0.32 ms a page more (best of 15 alternating runs on 8 pages: strong 7.7,
-  Decide 8.0 ms for bubble reading), well under 1% of a sheet; an unsettled row costs about 2 ms. The fast path's 72%
-  matters: real pen fills measure 0.76-0.85 centre ink (an 80% limit sent most real rows to the slow path), crosses at
-  most 0.53, a heavy tick and cross up to 0.7. To be measured with `tools/bench_speed.py` on the owner's batches.
-- Not yet run on the owner's real batches (EBSR002 1,289 sheets, Input about 1,992): pending his go.
+- Known limits on real sheets (EBSR002, after the fixes): a stray stroke that starts outside a bubble and ends inside it
+  reads as a mark there (3 rows: it looks like a slash); ink between two rows (D31) can read in both; a loop with a
+  tail beside a fill passes as a tick (1 row); a lone pen touch or eraser dust counts (the owner's choice); messy rows
+  (a whole row hatched, arrows pointing at an answer) read every marked option. Two ticks joined by a line ending at a
+  ring beside printed text (D28) lose one tick 3 times in 45.
+- Speed (owner's EBSR002, `tools/bench_speed.py`, old code against new alternating, two rounds of best-of-2, PC free,
+  27 October 2026): reading 14,200 / 19,270 / 20,240 to 11,990 / 17,200 / 17,760 sheets a minute at 8 / 18 / 24
+  workers (-15.5 / -10.7 / -12.2%); whole command -13 / -8.6 / -9.5%. About 4 rows a page reach the policy's look on
+  real sheets (synthetic ordinary sheets: none, 0.3 ms a page); its Python work holds the interpreter lock, so two
+  threads per process share it. The owner accepted a slower read for this ("Try to maintain the speed, but if it
+  reduces do this process no problem"). A template that does not fit the batch (every row unsettled: EBJR002 read
+  with the senior template) reads about 3 times slower. The fast path's 72% matters: real pen fills measure 0.76-0.85
+  centre ink, crosses at most 0.53, a heavy tick and cross up to 0.7.
 
 ## Invariants
 
@@ -122,9 +151,19 @@ single-answer field (`SINGLE_LABELS`, as ADR-030). `src/engine/decide.py`:
 
 ## Validation (27 October 2026)
 
-- Bench (`tests/decide_cases.py`): all 34 cases plus X01/X02 drawn on the olympiad-50 reference scan, pen or pencil
-  per row, through the straightened-scan size; 10 pages each (550 rows): normal 548/550, harsh 547/550 (two seeds),
-  2.5 px shift 548/550; ordinary fills and blanks all right.
+- **Owner's real batches** (template "Testing it now" with Second mark unset, 8 workers, `main.py --generic`, old code
+  `d90a1ee` against new; counts only, every changed answer looked at on crops of the scans kept outside the
+  repository). With **Flag if strong** and **Ignore it** the new code reads every sheet exactly as the old (0
+  differences on 2,702 + 1,289 sheets). With **Decide**: EBSR002 (1,289) review 276 to 67 sheets, 105 answers changed
+  on 78 sheets; EBSR125 (447) review 135 to 55, 54 answers; RBSR018 (543) review 64 to 18, 21 answers. The sheets
+  still for review hold an unread barcode or a doubtful paper type, not an answer. The changed answers follow the
+  workbook (erased and lighter fills dropped, crosses cancelled, ticks and two fills kept, rings beside fills dropped,
+  shadows and strike-through lines blank) except the known limits above. The first version (before the fixes in the
+  challenge note) changed 139 EBSR002 answers, about 35 of them wrongly.
+- Bench (`tests/decide_cases.py`): all 34 cases plus X01-X09 (fill beside dot, slash, ring, arc, loop; shadow over an
+  empty and a filled row; level and slanting strike-through lines) drawn on the olympiad-50 reference scan, pen or
+  pencil per row, through the straightened-scan size; five seeds on normal, harsh and 2.5 px shifted scans: 2,986 of
+  3,000 rows; ordinary fills and blanks all right.
 - Skew and geometry: both scans straight and skewed by 2-6 degrees, read by the built-in template and by templates
   drawn on either scan: no mark cancelled or dropped, nothing extra read; 4 of about 200 cross readings read as `A`
   (`test_no_real_mark_is_cancelled_on_drawn_templates_or_skewed_scans`). The built-in template cannot align the
