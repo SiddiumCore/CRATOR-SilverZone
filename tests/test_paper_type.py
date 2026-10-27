@@ -95,9 +95,14 @@ def test_paper_type_read_down_columns_and_joined(client):
 
 
 def test_paper_type_read_across_rows_is_flagged(client):
-    """The setup that flags every sheet: rows as answers puts B and B in one answer."""
+    """The setup that flags every sheet: rows as answers puts B and B in one answer. With Second mark
+    Decide (the in-house default, ADR-040) that answer reads as both values instead, without a flag."""
     template_id, document = _drawn(client)
     across = _with_block(document, _block(document, kind="mcq", role="question", axis="rows", values=["1", "2"], labels={"prefix": "PT", "start": 1}))
+    decided = _read(client, template_id, across)
+    assert not any(issue["code"] == "multi" for issue in decided["issues"]), decided["issues"]
+    assert "12" in decided["values"].values()
+    across["crator"]["review"] = dict(across["crator"].get("review") or {}, secondMark="strong")
     sheet = _read(client, template_id, across)
     assert any(issue["code"] == "multi" for issue in sheet["issues"]), sheet["issues"]
 

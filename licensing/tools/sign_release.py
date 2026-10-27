@@ -71,7 +71,7 @@ def upload_steps(payload: dict, manifest: Path) -> str:
     names = ", ".join(asset["name"] for asset in payload["assets"])
     aliases = ["CRATOR.zip" if item["platform"] == "win-x64" else "CRATOR-macOS-arm64.zip" for item in payload["assets"]]
     return (
-        f"1. Create stable tag v{payload['version']} in public SiddiumCore/CRATOR-releases.\n"
+        f"1. Create stable tag v{payload['version']} in SiddiumCore/CRATOR-SilverZone (make it public while PCs update).\n"
         f"2. Upload {manifest.name}, {manifest.name}.sig and the ZIPs named exactly: {names}.\n"
         f"3. Upload byte-identical copies as stable aliases: {', '.join(aliases)}.\n"
         "4. Confirm all assets are present before publishing as the latest stable release; enable release immutability.\n"

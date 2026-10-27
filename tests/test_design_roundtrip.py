@@ -8,7 +8,8 @@ For every built-in preset (and the all-elements showcase):
 4. verify every bubble we are about to fill is PRINTED where the design says
    (ring detection on the raster, independent of the template);
 5. simulate a student with dark solid marks (r = 0.42 d) at those centres,
-   including blank questions and one multi-mark;
+   including blank questions and one multi-mark (read as both letters without a flag: Second mark
+   "Decide" is the in-house edition's default, ADR-040);
 6. save one clean scan and two "scanner" variants (rotation, 0.97 scale,
    translation, grey background, blur, noise, gamma, JPEG);
 7. run ``src.generic.runner.GenericRun`` and compare ``sheets.jsonl`` with
@@ -332,7 +333,7 @@ def test_roundtrip_exact(case: str, tmp_path: Path) -> None:
                 mismatches.append((name, column, value, got))
         for column, marked in multi.items():
             codes = [issue["code"] for issue in record["issues"] if issue["col"] == column]
-            assert "multi" in codes, f"{case}/{name}: multi-mark in {column} not reported ({record['issues']})"
+            assert codes == [], f"{case}/{name}: decided multi-mark in {column} flagged ({record['issues']})"
             assert set(values.get(column, "")) == marked, f"{case}/{name}: {column} = {values.get(column)!r}"
         unexpected = [issue for issue in record["issues"] if issue["col"] not in multi]
         assert not unexpected, f"{case}/{name}: unexpected review issues {unexpected}"

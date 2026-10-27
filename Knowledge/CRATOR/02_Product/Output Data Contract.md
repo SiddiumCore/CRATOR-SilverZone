@@ -15,7 +15,13 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
 - Files are named after the output folder: `<folder>.csv`, `<folder>.xlsx`, and
   an optional `<folder>.accdb` (Access is off by default).
 - Columns: `File`, then the template's output columns in template order, then
-  `Status`, `Review Notes`, `Folder`, `File Path`.
+  `Error`, `Status`, `Review Notes`, `Folder`, `File Path` (`Error` added in the in-house edition, [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
+- `Error` is `1` for a sheet with status `error` (unreadable image, markers not found or refused frame, alignment
+  unsure) and `0` otherwise; Excel writes it as a number. An Error row leaves every bubble column blank
+  (`fields.answer_columns`: every output column that is not a zone's); barcode, ICR and handwriting columns stay.
+  A reviewer's verify or edit resolves the error (`Error` 0, answers exported).
+- With Second mark **Decide** (the edition's default, [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]) a single-answer question with several marks exports
+  the letters the policy keeps (for example `AB`) and raises no review issue.
 - For the built-in Olympiad template the template columns are `F001`–`F050`,
   the barcode columns, then `Parent_Name`, `Mobile_No`, `Email`,
   `Whatsapp_Username` (62 template columns).
@@ -26,7 +32,8 @@ Defined in [[Knowledge/CRATOR/05_Decisions/ADR-014 - Run Record and Output Contr
 - Row order follows the input order even when the run is parallel; nested
   input paths are kept (`Folder`, `File Path`).
 - `Status` is `ok`, `review` or `error`; `Review Notes` explains every issue and
-  every reviewer edit.
+  every reviewer edit. In the in-house edition an alignment-unsure sheet (`frame_check`) is `error`; its read answers
+  stay in the run record for the reviewer.
 - With handwriting reading off, handwriting columns are blank. A per-sheet
   Gemini or offline-reader failure leaves that sheet's handwriting cells blank
   and listed for review; final outputs are still produced.

@@ -214,7 +214,8 @@ def test_runner_wrong_frame_without_reference_flags_both_metadata_branches(desig
         write_template(path.parent, document)
     (path.parent / 'reference.jpg').unlink()
     record = _read(_processor(designer, tmp_path), tmp_path, _wrong_frame(image))
-    assert record['status'] == 'review' and record['M'] is not None
+    # In-house edition (ADR-039): alignment unsure is an error; the read answers are kept for the reviewer.
+    assert record['status'] == 'error' and record['M'] is not None
     assert {'col': '', 'code': 'frame_check', 'msg': 'Alignment unsure: ' + frame.NO_REFERENCE_DETAIL} in record['issues']
 
 

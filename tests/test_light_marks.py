@@ -218,6 +218,8 @@ def test_test_window_reads_with_the_level_and_reports_it(client, tmp_path):
     cv2.imwrite(str(folder / "sheet.png"), image)
     saved = client.post("/api/design/save", json={"design": design, "name": "Light marks"}, headers=ORIGIN)
     template_id = saved.json()["template"]["id"]
+    # Light marks applies to the flagging Second mark modes, not to Decide (the in-house default, ADR-040).
+    client.post(f"/api/templates/{template_id}/calibrate", json={"secondMark": "strong"}, headers=ORIGIN)
     column = placed["thin-circle"]
     plain = client.post("/api/templates/test", json={"templateId": template_id, "paths": [str(folder / "sheet.png")]}, headers=ORIGIN).json()
     assert plain["lightMarks"] == "standard" and plain["sheets"][0]["values"][column] == ""
@@ -237,7 +239,7 @@ def test_test_window_reads_with_the_level_and_reports_it(client, tmp_path):
     again = client.post("/api/design/save", json={"design": design, "name": "Light marks", "templateId": template_id}, headers=ORIGIN)
     assert again.status_code == 200 and again.json()["template"]["id"] == template_id
     review = client.get(f"/api/templates/{template_id}").json()["document"]["crator"]["review"]
-    assert review == {"lowConfidenceMargin": 11.0, "lightMarks": "sensitive"}
+    assert review == {"lowConfidenceMargin": 11.0, "lightMarks": "sensitive", "secondMark": "strong"}
 
 
 def test_test_window_reports_defaults_for_odd_saved_values(client, tmp_path):

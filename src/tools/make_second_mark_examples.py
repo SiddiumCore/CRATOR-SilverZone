@@ -21,7 +21,7 @@ from src.tools.make_light_mark_examples import (
     DPI, LEVELS, PERTURBATIONS, ROOT, SEED, draw_mark, example_design, scan,
 )
 
-MODES = ("ignore", "strong", "always")
+MODES = ("decide", "ignore", "strong", "always")
 OUT_DIR = ROOT / "web" / "src" / "components" / "second-mark"
 EXAMPLES = [
     ("two-fills", "Two pen fills", "pen_fill", 1.0),
@@ -139,7 +139,12 @@ def build_table(seed=SEED, blur=0.7, quality=86):
                     default_codes = [i["code"] for i in default["issues"] if i["col"] == column]
                     if len(default_value) == 1 and (value, codes) != (default_value, default_codes):
                         raise RuntimeError(f"{label}/{level}: Ignore changed a single default mark")
-                if value == "BC" and codes == ["multi"] or value in ("B", "C") and codes == ["low_conf"]:
+                if mode == "decide":
+                    # Decide never flags: it counts the fill alone, or both marks (BC).
+                    if codes or value not in ("B", "BC"):
+                        raise RuntimeError(f"{label} at decide/{level}: unexpected {value!r}, {codes}")
+                    outcome = "one" if value == "B" else "both"
+                elif value == "BC" and codes == ["multi"] or value in ("B", "C") and codes == ["low_conf"]:
                     outcome = "flagged"
                 elif value == "B" and not codes:
                     outcome = "one"
@@ -157,6 +162,8 @@ def build_table(seed=SEED, blur=0.7, quality=86):
 def check_order(table):
     problems = []
     for mode in MODES:
+        if mode == "decide":  # follows the marking policy, not the darkness order
+            continue
         for level in LEVELS:
             flags = [e["outcomes"][mode][level] != "one" for e in table["examples"]]
             count = sum(flags)

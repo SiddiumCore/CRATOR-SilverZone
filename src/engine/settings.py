@@ -150,7 +150,7 @@ def default_settings() -> Settings:
 
 def _value_problem(value: Any, kind: str, lowest: Any, highest: Any) -> str:
     if kind == "second":
-        return "" if value in ("ignore", "strong", "always") else "must be ignore, strong or always"
+        return "" if value in ("decide", "ignore", "strong", "always") else "must be decide, ignore, strong or always"
     if kind == "labels":
         return "" if isinstance(value, list) and all(isinstance(label, str) for label in value) else "must be a list of labels"
     if kind == "bool":

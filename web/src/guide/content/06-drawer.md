@@ -513,7 +513,7 @@ With the Select tool, click empty space on the sheet (or press [[Esc]] until not
 - **Reading**: the frame size and alignment, for example "Frame 1240 × 1356 px · aligned by corner markers (ratio 21.74)" (the ratio is a technical value used to find the markers).
 - **How marks are read**: click to open or close **Light marks** and **Second mark**. It starts closed, with one line showing both choices. It shares its remembered open or closed state with Process and the sample test window.
 - **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How light a mark can be and still count." See [Light marks](guide:drawer-light-marks).
-- **Second mark** (**Ignore it**, **Flag if strong** or **Always flag**, default **Flag if strong**): "When a student fills one bubble and leaves a lighter mark on another." See [Second mark](guide:drawer-second-mark).
+- **Second mark** (**Decide**, **Ignore it**, **Flag if strong** or **Always flag**, default **Decide**): "When a question has more than one mark, or a mark that is hard to judge." See [Second mark](guide:drawer-second-mark).
 - **Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
 
 For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Light marks**, **Second mark**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
@@ -535,6 +535,7 @@ The pictures go from dark marks to light marks, ending with an erased mark and a
 
 What a higher level never does:
 
+- With Second mark set to **Decide** it is not used (greyed out): Decide counts every mark the marking rules count, however light.
 - With Second mark set to **Flag if strong**, it never changes an answer that **Standard** reads. It only takes a second look at answers that would otherwise be blank. **Always flag** also uses it to look for a lighter second mark.
 - It never reads an answer silently. Every answer it reads that way is flagged for review as *Light mark, read because Light marks is set to Sensitive* (or *Very sensitive*), so it shows up under the Results filter **Light marks**.
 - It never reads an empty bubble with only its printed letter or digit. A cleanly erased mark is ignored at every level; a badly erased one can be read at **Very sensitive**.
@@ -554,28 +555,39 @@ What a higher level never does:
 A changed level applies to batches processed after you save the template; results that already exist keep the reading they were made with.
 
 ### Second mark {#drawer-second-mark}
-<!-- keywords: second mark, erased answer, double mark, ignore it, flag if strong, always flag, strict exams -->
+<!-- keywords: second mark, decide, marking rules, cancel, cross, erased answer, double mark, ignore it, flag if strong, always flag, strict exams -->
 
-**Second mark** decides what happens "When a student fills one bubble and leaves a lighter mark on another." Open **How marks are read** to choose:
+**Second mark** decides what happens "When a question has more than one mark, or a mark that is hard to judge." Open **How marks are read** to choose:
 
 | Value | Behaviour |
 |---|---|
+| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters; a lighter or erased fill beside a darker one, a dot or a single line is left out; a tick counts; a cross on an empty bubble cancels it. |
 | **Ignore it** | Keeps the darker answer when the other mark is clearly lighter. If the marks look alike, or the darker answer looks crossed out, it still shows you the question. |
-| **Flag if strong** (default) | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
+| **Flag if strong** | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
 | **Always flag** | Shows you questions with a second mark it can see, even a small dot or tick. More to check, fewer misses. Very small or faint marks can still be missed. |
 
-Each picture shows a filled bubble beside another mark. **Counted** means the darker answer is kept. **Shown to you** means you check the question. The teal tick and amber flag also show these outcomes. Point at a pair for its name and outcome. The line below says, for example, **Shows you 3 of these 6 examples.**
+Each picture shows a filled bubble beside another mark. **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide**, **Fill only** means only the filled bubble counts and **Both count** means the answer has both letters. The teal tick and amber flag also show these outcomes. Point at a pair for its name and outcome. The line below says, for example, **Shows you 3 of these 6 examples.**
 
 These six pairs come from a made-up test sheet that CRATOR has read. Their outcomes are the same at Standard, Sensitive and Very sensitive:
 
-| Example | Ignore it | Flag if strong | Always flag |
-|---|---|---|---|
-| Two filled bubbles | Shown to you | Shown to you | Shown to you |
-| Filled bubble and crossed-out answer | Shown to you | Shown to you | Shown to you |
-| Filled bubble and half-filled bubble | Counted | Shown to you | Shown to you |
-| Filled bubble and light pencil mark | Counted | Counted | Shown to you |
-| Filled bubble and tick | Counted | Counted | Shown to you |
-| Filled bubble and small dot | Counted | Counted | Shown to you |
+| Example | Decide | Ignore it | Flag if strong | Always flag |
+|---|---|---|---|---|
+| Two filled bubbles | Both count | Shown to you | Shown to you | Shown to you |
+| Filled bubble and crossed-out answer | Both count | Shown to you | Shown to you | Shown to you |
+| Filled bubble and half-filled bubble | Fill only | Counted | Shown to you | Shown to you |
+| Filled bubble and light pencil mark | Fill only | Counted | Counted | Shown to you |
+| Filled bubble and tick | Both count | Counted | Counted | Shown to you |
+| Filled bubble and small dot | Fill only | Counted | Counted | Shown to you |
+
+**Decide** follows the team's decision workbook, the same for every class:
+
+- Any deliberate mark inside one bubble selects it: a full, light or half fill, a tick, a slash, a dot, a loop, a scribble or star, a circle drawn around the bubble, or what is left of an erased answer.
+- A cross (two strokes crossing over the bubble, and little else) over an empty bubble or over a tick cancels that bubble. A cross over a filled bubble does not: the fill still counts.
+- With marks in several bubbles every one counts (*AB*, *ABC*, *ABCD*), except a fill clearly lighter than another fill (an erased or half-hearted answer), a dot or a single straight line beside a fill, and a mark much fainter than the darkest one. A tick beside a fill counts.
+- Ink between bubbles, and a fill's tail or bar running into the next bubble, belong to no answer.
+- Nothing is flagged: Results lists no *Multiple marks* or *Unclear marks* for these answers. A roll number, name or date position with two marks is still listed, because it can hold only one character.
+
+A cross must be large and clear to cancel: a small *x* drawn inside the bubble, or a cross with a tick drawn heavily over it, can be read as a mark instead.
 
 **Always flag** looks for extra marks by comparing bubbles with empty ones elsewhere on the sheet. It needs enough empty examples to make that comparison. Very small or faint marks, or marks hidden by the bubble's label, can still be missed. Try it on sample sheets first.
 
@@ -585,7 +597,7 @@ A question with an extra second mark is shown as **Multiple marks**. If the mark
 
 Before keeping the darker answer, CRATOR looks for signs that it was crossed out. A cross hidden inside a filled bubble can look like a darker answer and be missed. If the sheet does not give a clear enough comparison, the usual answers are kept for you to check. Use **Flag if strong** when students cross out answers instead of erasing them.
 
-This setting applies only to single-answer questions with at least two options. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
+This setting applies only to single-answer questions with at least two options; with **Decide**, a question that has too few clean bubbles on the sheet to compare with (for example a single **Absent** bubble) is read the usual way, without flags. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
 
 ## Use defaults {#drawer-use-defaults}
 <!-- keywords: use defaults, reset, restore defaults, default settings -->

@@ -20,7 +20,7 @@ Think of a template as a transparent overlay laid on top of every scan. It marks
 | Fields (bubble blocks) | Rectangular grids of bubbles and what each bubble means | 50 questions with options A B C D; a 6-digit roll number grid |
 | Zones | Rectangles read by something other than bubble reading | A barcode, a QR code, a row of boxes with a handwritten mobile number, a name written by hand, a photo area |
 | Alignment | How each scan is straightened and lined up before reading | Four printed corner markers |
-| Reading settings | How faint a mark may be, what happens to a lighter second mark, and how cautious CRATOR is about unclear marks | Light marks Standard, Second mark Flag if strong and Unclear-mark sensitivity 8 (the defaults) |
+| Reading settings | How faint a mark may be, what happens to a lighter second mark, and how cautious CRATOR is about unclear marks | Light marks Standard, Second mark Decide and Unclear-mark sensitivity 8 (the defaults) |
 | Reference image | A picture of the sheet, aligned, shown in the editor and in previews | The scan you drew the template on |
 
 Templates made in the sheet designer also contain the printable design of the sheet, so you can print more copies.
@@ -329,7 +329,7 @@ The Calibrate bar has **How marks are read**. Click it to open or close **Light 
 
 Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): "How light a mark can be and still count." The example pictures say **Counted** or **Left out**, and the line below says, for example, **Counts 7 of these 13 example marks.** Choose a level and the same sample sheets are read again. Extra answers found at a higher level are shown to you to check. **Save calibration** keeps the level with the template. See [Light marks](guide:drawer-light-marks).
 
-**Second mark** is beside it: "When a student fills one bubble and leaves a lighter mark on another." Each pair says **Counted** or **Shown to you**. The line below says, for example, **Shows you 3 of these 6 examples.** See [Second mark](guide:drawer-second-mark).
+**Second mark** is beside it: "When a question has more than one mark, or a mark that is hard to judge." Each pair says **Fill only** or **Both count** with **Decide**, and **Counted** or **Shown to you** with the other choices. The line below says, for example, **Shows you 3 of these 6 examples.** See [Second mark](guide:drawer-second-mark).
 
 > [!EXAMPLE]
 > A student drew a thin pen circle inside the bubble for the fourth digit of the roll number, and the test shows the roll number as `004?11` (*Incomplete*). Choose **Sensitive**: the roll number is read as `004311` and flagged as a light mark, so a reviewer confirms it.
@@ -342,7 +342,7 @@ As soon as something changed, two buttons appear:
 - **Discard** goes back to the calibration saved in the template.
 - **Save calibration** writes the shift, the Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
 
-**Use defaults** in the Calibrate bar sets the shift to zero, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Flag if strong** (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
+**Use defaults** in the Calibrate bar sets the shift to zero, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Decide** (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
 
 ## Where templates are stored {#templates-storage}
 <!-- keywords: folder, location, appdata, where saved, backup, templates folder, user data -->

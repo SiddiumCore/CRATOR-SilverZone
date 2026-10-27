@@ -152,7 +152,8 @@ def self_tests(install, manifest, user, evidence):
 def ui_routes(base, health, manifest):
     assert health["status"] == "ok" and health["appId"] == "crator-omr", health
     assert health["version"] == manifest["version"] and health["build"] == manifest["buildId"], health
-    assert health["integrity"] == "ok", health
+    # "disabled": the in-house edition is built without licensing, which also leaves out the tamper check.
+    assert health["integrity"] in ("ok", "disabled"), health
     html = request(base, "/")
     assets = re.findall(r'(?:src|href)="\./(assets/[^" ]+\.(?:js|css))"', html)
     assert any(name.endswith(".js") for name in assets) and any(name.endswith(".css") for name in assets)

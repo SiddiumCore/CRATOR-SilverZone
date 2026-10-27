@@ -4,8 +4,14 @@ import type { LightMarksLevel, SecondMark } from "../api/platform";
 import { Segmented } from "../ui";
 import table from "./second-mark/examples.json";
 
-export const DEFAULT_SECOND_MARK: SecondMark = "strong";
+export const DEFAULT_SECOND_MARK: SecondMark = "decide";
 export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; description: string }> = [
+	{
+		value: "decide", label: "Decide",
+		description: "Answers every question by the team's marking rules and never stops to ask. Two fills give both letters; "
+			+ "a lighter or erased fill beside a darker one, a dot or a single line is left out; a tick counts; "
+			+ "a cross on an empty bubble cancels it.",
+	},
 	{
 		value: "ignore", label: "Ignore it",
 		description: "Keeps the darker answer when the other mark is clearly lighter. "
@@ -28,7 +34,7 @@ export function secondMark(value: unknown): SecondMark {
 }
 
 export function secondMarkLabel(value: SecondMark): string {
-	return SECOND_MARK_VALUES.find((item) => item.value === value)?.label ?? "Flag if strong";
+	return SECOND_MARK_VALUES.find((item) => item.value === value)?.label ?? "Decide";
 }
 
 export function withSecondMark<T extends { secondMark?: SecondMark }>(review: T | undefined, value: SecondMark): T {
@@ -36,7 +42,8 @@ export function withSecondMark<T extends { secondMark?: SecondMark }>(review: T 
 	return (value === DEFAULT_SECOND_MARK ? rest : { ...rest, secondMark: value }) as T;
 }
 
-type Outcome = "one" | "flagged";
+/** "one": only the fill counts; "both": both marks count (Decide); "flagged": the question is shown to you. */
+type Outcome = "one" | "both" | "flagged";
 type Example = { id: string; label: string; outcomes: Record<SecondMark, Record<LightMarksLevel, Outcome>> };
 const EXAMPLE_LABELS: Record<string, string> = {
 	"two-fills": "Two filled bubbles",
@@ -50,14 +57,20 @@ const EXAMPLES = (table.examples as Example[]).map((example) => ({ ...example, l
 const swatches = import.meta.glob("./second-mark/*.webp", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 const OUTCOME_TEXT: Record<Outcome, string> = {
 	one: "Counted",
+	both: "Both count",
 	flagged: "Shown to you",
 };
+const DECIDE_TEXT: Record<Outcome, string> = { ...OUTCOME_TEXT, one: "Fill only" };
 
 export function SecondMarkPicker({
 	value, level, onChange, disabled,
 }: { value: SecondMark; level: LightMarksLevel; onChange: (value: SecondMark) => void; disabled?: boolean }) {
-	const choice = SECOND_MARK_VALUES.find((item) => item.value === value) ?? SECOND_MARK_VALUES[1];
-	const count = EXAMPLES.filter((example) => example.outcomes[choice.value][level] !== "one").length;
+	const choice = SECOND_MARK_VALUES.find((item) => item.value === value) ?? SECOND_MARK_VALUES[0];
+	const decide = choice.value === "decide";
+	// Decide reads every mark itself, at every Light marks level (src/engine/decide.py).
+	const outcome = (example: Example) => example.outcomes[choice.value][decide ? "standard" : level];
+	const count = EXAMPLES.filter((example) => outcome(example) !== "one").length;
+	const texts = decide ? DECIDE_TEXT : OUTCOME_TEXT;
 	return (
 		<div className="second-mark">
 			<Segmented
@@ -72,12 +85,12 @@ export function SecondMarkPicker({
 					aria-label="Examples, darkest second mark first"
 				>
 					{EXAMPLES.map((example, index) => {
-						const outcome = example.outcomes[choice.value][level];
-						const description = OUTCOME_TEXT[outcome];
+						const result = outcome(example);
+						const description = texts[result];
 						return (
 							<Fragment key={example.id}>
-								{index === count && index > 0 && <li className="lm-cut sm-cut" aria-hidden />}
-								<li className={"sm-item " + outcome} data-tip={example.label} data-tip-desc={description}>
+								{!decide && index === count && index > 0 && <li className="lm-cut sm-cut" aria-hidden />}
+								<li className={"sm-item " + result} data-tip={example.label} data-tip-desc={description}>
 									<span className="sm-picture">
 										<img
 											src={swatches["./second-mark/" + example.id + ".webp"]}
@@ -86,9 +99,9 @@ export function SecondMarkPicker({
 										/>
 										<span className="sm-veil" aria-hidden />
 										<span className="sm-ring b" aria-hidden />
-										{outcome !== "one" && <span className="sm-ring c" aria-hidden />}
+										{result !== "one" && <span className="sm-ring c" aria-hidden />}
 										<span className="lm-tick sm-badge" aria-hidden>
-											{outcome === "one" ? <Check size={8} weight="bold" /> : <Flag size={9} weight="fill" />}
+											{result === "flagged" ? <Flag size={9} weight="fill" /> : <Check size={8} weight="bold" />}
 										</span>
 									</span>
 									<span className="mark-outcome">{description}</span>
@@ -96,10 +109,12 @@ export function SecondMarkPicker({
 							</Fragment>
 						);
 					})}
-					{count === EXAMPLES.length && <li className="lm-cut sm-cut" aria-hidden />}
+					{!decide && count === EXAMPLES.length && <li className="lm-cut sm-cut" aria-hidden />}
 				</ul>
 				<figcaption className="xsmall muted">
-					Shows you {count} of these {EXAMPLES.length} examples.
+					{decide
+						? `Counts both marks in ${count} of these ${EXAMPLES.length} examples and never shows you the question.`
+						: `Shows you ${count} of these ${EXAMPLES.length} examples.`}
 				</figcaption>
 			</figure>
 		</div>

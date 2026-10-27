@@ -234,8 +234,8 @@ The files are named after the results folder:
 
 | File | What it holds |
 |---|---|
-| `Class 10 Maths.csv` | Always written. One row per sheet: `File`, then the template's columns in order, then `Status`, `Review Notes`, `Folder`, `File Path`. Every value is text, so leading zeros in roll numbers are kept. |
-| `Class 10 Maths.xlsx` | Written when **Excel (.xlsx)** is ticked (the default). The **Results** sheet has the same columns, with cells coloured yellow (needs review), red (error) or blue (edited by a reviewer), and filters on the header row. The **Run info** sheet lists the template, folders, start time, counts and speed. |
+| `Class 10 Maths.csv` | Always written. One row per sheet: `File`, then the template's columns in order, then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. Every value is text, so leading zeros in roll numbers are kept. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet. |
+| `Class 10 Maths.xlsx` | Written when **Excel (.xlsx)** is ticked (the default). The **Results** sheet has the same columns (`Error` as the number 1 or 0), with cells coloured yellow (needs review), red (error) or blue (edited by a reviewer), and filters on the header row. The **Run info** sheet lists the template, folders, start time, counts and speed. |
 | `Class 10 Maths.accdb` | Only when **Access (.accdb)** is ticked. If Access cannot be created, a text file ending in `_ACCESS_EXPORT_WARNING.txt` says why; CSV and Excel are still written. |
 | `zone_images\<zone name>\` | Pictures cut from every sheet by image crop zones (for example a photo or signature), when the template has them. |
 | `.crator\` | The batch's record. See below. |

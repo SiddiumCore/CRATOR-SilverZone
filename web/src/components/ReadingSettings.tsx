@@ -19,6 +19,9 @@ export function ReadingSettings({
 }) {
 	const [open, toggle] = useReadingDisclosure();
 	const id = useId();
+	// Decide reads every mark the team's rules count, however light: Light marks does not apply.
+	const decide = second === "decide";
+	const lightReason = decide ? "Not used with Decide: it counts every mark the marking rules count, however light." : disabledReason;
 	return (
 		<section className="reading-settings" aria-labelledby={`${id}-title`}>
 			<div className="section-head">
@@ -30,7 +33,11 @@ export function ReadingSettings({
 				</h3>
 				{actions}
 			</div>
-			{!open && <p className="xsmall secondary-text reading-summary">Light marks: {lightMarksLabel(light)} · Second mark: {secondMarkLabel(second)}</p>}
+			{!open && (
+				<p className="xsmall secondary-text reading-summary">
+					{decide ? "Second mark: Decide (every answer by the marking rules)" : `Light marks: ${lightMarksLabel(light)} · Second mark: ${secondMarkLabel(second)}`}
+				</p>
+			)}
 			<div id={`${id}-body`} className="reading-body" hidden={!open}>
 				{children}
 				<div className="reading-row">
@@ -38,14 +45,14 @@ export function ReadingSettings({
 						<span className="field-label">Light marks</span>
 						<span className="field-help">How light a mark can be and still count.</span>
 					</div>
-					<div className="reading-controls" data-tip={disabledReason}>
-						<LightMarksPicker value={light} onChange={onLightChange} disabled={disabled} />
+					<div className="reading-controls" data-tip={lightReason}>
+						<LightMarksPicker value={light} onChange={onLightChange} disabled={disabled || decide} />
 					</div>
 				</div>
 				<div className="reading-row">
 					<div className="reading-label">
 						<span className="field-label">Second mark</span>
-						<span className="field-help">When a student fills one bubble and leaves a lighter mark on another.</span>
+						<span className="field-help">When a question has more than one mark, or a mark that is hard to judge.</span>
 					</div>
 					<div className="reading-controls" data-tip={disabledReason}>
 						<SecondMarkPicker value={second} level={light} onChange={onSecondChange} disabled={disabled} />

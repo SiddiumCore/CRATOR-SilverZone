@@ -279,8 +279,10 @@ def read_levels(image: np.ndarray, design: Dict[str, Any]) -> Dict[str, Dict[str
             source = temp / level
             source.mkdir()
             document = compile_design(design, name="Light marks examples")
+            # Light marks applies to the flagging Second mark modes, not to Decide (ADR-040).
+            document["crator"].setdefault("review", {})["secondMark"] = "strong"
             if level != "standard":
-                document["crator"].setdefault("review", {})["lightMarks"] = level
+                document["crator"]["review"]["lightMarks"] = level
             write_marker(source / "omr_marker.jpg")
             template_path = write_template(source, document, indent=None, ensure_ascii=True)
             snapshot = snapshot_template(template_path, temp / f"{level}-run")

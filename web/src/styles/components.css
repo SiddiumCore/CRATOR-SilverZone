@@ -1376,12 +1376,12 @@ table.table {
 	box-shadow: 0 0 0 2px var(--warning);
 }
 
-.sm-item:not(.one) .sm-badge,
+.sm-item.flagged .sm-badge,
 .sm-cut {
 	background: var(--warning);
 }
 
-.sm-item:not(.one) .sm-badge {
+.sm-item.flagged .sm-badge {
 	color: var(--surface);
 }
 

@@ -8,6 +8,11 @@ tags: [crator, reference/tests]
 
 # Test samples and expected results
 
+In-house edition, Second mark **Decide** ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]], `tests/test_decide_policy.py`): `Input_2.jpeg` reads
+`DDCCBBAADD`, questions 11-19 blank (crosses over empty bubbles cancel), 20 `A` (a small x inside the bubble),
+`ABCDABCDAB` (scribbles), `BBBBBCCCCC` (hashes), `C` x10 (loops); `Input_1.jpeg` reads exactly as the ordinary reader.
+`tests/test_current_omr_samples.py` reads the legacy `templates/main` without Decide and keeps the values below.
+
 Baseline inputs are `inputs/Input_1.jpeg` (flat scan) and `inputs/Input_2.jpeg`
 (phone photo, outlined pen marks). Sheets with student details are personal
 data: blur school and student details in anything shared (owner decision).

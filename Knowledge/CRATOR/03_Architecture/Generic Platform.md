@@ -66,7 +66,8 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
    marker centres (`Straightened`). One template per process, shared by its
    threads.
 2. Bubble reading by `SheetTemplate.read` (`src/engine/marks.py`, per-field
-   stats).
+   stats). With Second mark **Decide** (in-house edition default) rows the ordinary reader does not settle are
+   answered by `src/engine/decide.py` ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); their stats carry a seventh value, `decided`.
 3. Zones cut from the **original** scan through the inverse transform (they
    may extend beyond the marker frame by up to `fields.ZONE_MARGIN` = 0.5, half
    the page width/height): barcodes/QR (zxing-cpp), boxed ICR,

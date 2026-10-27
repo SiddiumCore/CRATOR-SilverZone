@@ -54,22 +54,22 @@ The panel header has two buttons:
 Both are unavailable while a run is going ("Wait for the current run to finish"). **Test on samples** is also unavailable when the template has a problem.
 
 ### How marks are read {#process-reading}
-<!-- keywords: light marks, second mark, ignore it, flag if strong, always flag, reading settings, defaults -->
+<!-- keywords: light marks, second mark, decide, marking rules, ignore it, flag if strong, always flag, reading settings, defaults -->
 
-Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices, for example **Light marks: Standard · Second mark: Flag if strong**. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
+Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices: **Second mark: Decide (every answer by the marking rules)** with the default, or for example **Light marks: Standard · Second mark: Flag if strong** with another choice. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
 
 ![How marks are read opened: Light marks and Second mark with word captions under each example](shot:process-reading)
 
 The section has two settings with pictures from a test scan:
 
-- **Light marks**: "How light a mark can be and still count." Choose **Standard**, **Sensitive** or **Very sensitive**. See [Light marks](guide:drawer-light-marks).
-- **Second mark**: "When a student fills one bubble and leaves a lighter mark on another." Choose **Ignore it**, **Flag if strong** (the default) or **Always flag**. See [Second mark](guide:drawer-second-mark).
+- **Light marks**: "How light a mark can be and still count." Choose **Standard**, **Sensitive** or **Very sensitive**. It is greyed out with **Decide**, which counts every mark the marking rules count, however light. See [Light marks](guide:drawer-light-marks).
+- **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. See [Second mark](guide:drawer-second-mark).
 
 A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
 
-For a built-in template, a change is saved as your own copy and that copy is selected for processing. **Use defaults** restores Light marks to **Standard** and Second mark to **Flag if strong**; the message offers **Undo**.
+For a built-in template, a change is saved as your own copy and that copy is selected for processing. **Use defaults** restores Light marks to **Standard** and Second mark to **Decide**; the message offers **Undo**.
 
-Each picture says what happens: **Counted**, **Left out** or **Shown to you**. For a pair, **Counted** means the darker answer is kept. **Shown to you** means you check the question. The lines below the pictures show the number counted or shown, for example **Counts 7 of these 13 example marks.** and **Shows you 3 of these 6 examples.**
+Each picture says what happens: **Counted**, **Left out** or **Shown to you**. For a pair, **Counted** means the darker answer is kept. **Shown to you** means you check the question. With **Decide** a pair says **Fill only** (the second mark is left out) or **Both count** (the answer has both letters). The lines below the pictures show the number counted or shown, for example **Counts 7 of these 13 example marks.**, **Shows you 3 of these 6 examples.** or, with Decide, **Counts both marks in 3 of these 6 examples and never shows you the question.**
 
 ### Choose a template {#process-template-change}
 <!-- keywords: change template, choose template, pick template, select template, search templates, template picker, manage templates -->
@@ -223,7 +223,7 @@ It changes only which marks are flagged, not which bubble is read as marked. To 
 
 Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**): "How light a mark can be and still count." Each example says **Counted** or **Left out**. The line below says, for example, **Counts 7 of these 13 example marks.** Choose **Sensitive** when you can see a light answer on a sample scan but its value says "blank". The same samples are read again and any extra answers are shown to you to check. See [Light marks](guide:drawer-light-marks).
 
-You can also change **Second mark** here. Its pictures say **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
+You can also change **Second mark** here. Its pictures say **Fill only** or **Both count** with **Decide**, **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
 
 ### Save, discard or use defaults {#process-calibrate-save}
 <!-- keywords: save calibration, discard, calibrated copy, built-in copy, use defaults calibration -->
@@ -233,7 +233,7 @@ As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark diff
 - **Discard**: "Goes back to the calibration saved in the template."
 - **Save calibration**: writes the offset, Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Olympiad, 50 questions (calibrated)" and says "Saved as "Olympiad, 50 questions (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
-**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Flag if strong**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
+**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Decide**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
 
 ## Sheets panel {#process-sheets}
 <!-- keywords: sheets panel, folders, input, output, scans folder -->
@@ -302,7 +302,7 @@ The Output panel decides which files are written, how handwriting is read, and h
 | **Excel (.xlsx)** | On | `<folder>.xlsx`: the same table with coloured cells (yellow needs review, red error, blue edited) and a **Run info** sheet. |
 | **Access (.accdb)** | Off | `<folder>.accdb`: the same table as an Access database. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
-Columns: `File`, then the template's columns in order, then `Status`, `Review Notes`, `Folder`, `File Path`.
+Columns: `File`, then the template's columns in order, then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet.
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` explains why, and the finished panel may show "Access database was not created: ...".
 

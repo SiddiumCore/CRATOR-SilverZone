@@ -47,7 +47,9 @@ from .update_resources import (
 from src.release_paths import check_target
 
 
-RELEASES_BASE = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download"
+# In-house edition: its own release feed, the private SiddiumCore/CRATOR-SilverZone repository (made public
+# only while company PCs update), never the product feed, whose updates would replace this edition.
+RELEASES_BASE = "https://github.com/SiddiumCore/CRATOR-SilverZone/releases/latest/download"
 ASSET_NAME = "CRATOR.zip"
 MAC_ASSET_NAME = "CRATOR-macOS-arm64.zip"
 ALLOWED_HOSTS = {

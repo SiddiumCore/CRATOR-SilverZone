@@ -7,6 +7,26 @@ Application identity: `crator-omr` / `CRATOR`
 
 Read this file first when continuing the project. It contains the current design, required behavior, release contract, and owner decisions. `Full_History_progress_Do_Not_delete.md` is the preserved detailed archive; consult it only when investigating an old decision. Do not append repetitive session logs here—edit the relevant current section instead.
 
+## In-house (SilverZone) edition (27 October 2026) — read this first
+
+- **What this folder is.** The owner's in-house edition of CRATOR for SilverZone, copied from the product on
+  27 October 2026 and now a separate project: `origin` = private `https://github.com/SiddiumCore/CRATOR-SilverZone`
+  (branch `launch`); the link to `SiddiumCore/OMR` was removed the same day ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]). Do not push to the product
+  repository, publish to `SiddiumCore/CRATOR-releases` or touch the website from here. The product facts below are
+  history up to the copy.
+- **Answers decided by the program.** Second mark **Decide** (default) answers every single-answer bubble question by
+  the team's workbook `OMR_Junior_Senior_Decision_Workbook_Final.xlsx` (Decision Review, Final Decision) and the
+  owner's answer for a fill beside a dot or slash (fill only), with no review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]],
+  `src/engine/decide.py`). Ordinary rows read exactly as before.
+- **Error column.** CSV, Excel and Access get `Error` after the template's columns: 1 for an error sheet (unreadable,
+  markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
+- **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
+  the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. Not built yet.
+- **Evidence (27 October 2026).** Synthetic bench of all 34 workbook cases: 547-548 of 550 rows on normal, harsh and
+  shifted scans; 4,000 ordinary answers identical; both real repository scans as the policy says; second-mark
+  examples on a designer sheet as the policy says. Full test suite: see the result recorded with the commit.
+  Pending (owner's go): real batches EBSR002 and Input, `tools/bench_speed.py`.
+
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
 - **Vault notes added or edited by Atlas (23 October 2026).** Atlas made these edits unasked on 23 October 2026;

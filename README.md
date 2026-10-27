@@ -1,5 +1,10 @@
 # CRATOR — OMR studio
 
+> **In-house (SilverZone) edition.** A separate copy of CRATOR for in-house use, backed up to the private
+> `SiddiumCore/CRATOR-SilverZone`: every bubble answer is decided by the team's marking policy
+> (`OMR_Junior_Senior_Decision_Workbook_Final.xlsx`), result files carry an `Error` column, and builds need no licence.
+> See `Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition.md` and `ADR-040 - Decide Marking Policy.md`.
+
 CRATOR reads scanned bubble answer sheets fast and accurately, grades them and explains the results. It runs
 entirely on the user's computer: a local Python agent does the work and a browser UI drives it (Windows `.exe`,
 and a macOS app built from `macos/`).

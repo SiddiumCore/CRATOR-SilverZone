@@ -46,19 +46,21 @@ def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
     return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
 
 
-def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool]:
-    """(marked, margin, stroke, light, unsure, centre) of a field label.
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool, bool]:
+    """(marked, margin, stroke, light, unsure, centre, decided) of a field label.
 
-    Missing light/unsure/centre values in older stats are False.
+    Missing light/unsure/centre/decided values in older stats are False. A decided
+    label was answered by the marking policy (Second mark "Decide", src/engine/decide.py).
     """
     value = stats.get(label)
     if not value:
-        return 0, 999.0, False, False, False, False
+        return 0, 999.0, False, False, False, False, False
     marked, margin, stroke = value[0], value[1], value[2]
     light = len(value) > 3 and bool(value[3])
     unsure = len(value) > 4 and bool(value[4])
     centre = len(value) > 5 and bool(value[5])
-    return int(marked), float(margin), bool(stroke), light, unsure, centre
+    decided = len(value) > 6 and bool(value[6])
+    return int(marked), float(margin), bool(stroke), light, unsure, centre, decided
 
 
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
@@ -88,14 +90,17 @@ def _assemble_joined(
     for index, label in enumerate(labels):
         if index in literals:
             parts.append(("lit", literals[index]))
-        marked, margin, _stroke, light, unsure, centre = _stat(stats, label)
+        marked, margin, _stroke, light, unsure, centre, decided = _stat(stats, label)
         if marked == 0:
             parts.append(("val", _BLANK))
         elif marked > 1 and not field.get("multi"):
+            # An ID, name or date position holds one character even when the policy decided it.
             parts.append(("val", _MULTI))
             multi_positions.append(index + 1)
         else:
             parts.append(("val", str(response.get(label, ""))))
+        if decided:
+            continue
         if centre and marked > 0:
             centre_positions.append(index + 1)
         elif light and marked > 0:
@@ -212,11 +217,16 @@ def assemble_values(
             continue
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
-            marked, margin, stroke, light_mark, unsure, centre_mark = _stat(stats, label)
+            marked, margin, stroke, light_mark, unsure, centre_mark, decided = _stat(stats, label)
             light_mark = light_mark and marked > 0
             centre_mark = centre_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
+            if decided:
+                # The marking policy chose this answer (several marks give "AB"): nothing to check.
+                if marked == 0 and field.get("required"):
+                    issues.append(issue(label, "blank"))
+                continue
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))
             elif marked == 0 and field.get("required"):

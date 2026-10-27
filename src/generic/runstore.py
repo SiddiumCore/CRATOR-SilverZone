@@ -199,9 +199,11 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     except (OSError, json.JSONDecodeError):
         meta = None
     identity = identity_columns(meta)
-    from src.generic.fields import quiet_columns, same_value_columns
+    from src.generic.fields import answer_columns, quiet_columns, same_value_columns
 
     same = same_value_columns(meta)
+    # The bubble answers an Error row leaves blank in the result files (src/generic/export.py).
+    summary["answerColumns"] = answer_columns(meta) if meta else None
 
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)
@@ -340,7 +342,7 @@ def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
         resolved_error = was_error and (sheet["verified"] or bool(sheet["edited"]))
         if was_error and not resolved_error:
             # Keep the engine failure visible until a reviewer resolves it.
-            if not any(item.get("code") in ("no_markers", "unreadable") for item in sheet["issues"]):
+            if not any(item.get("code") in ("no_markers", "unreadable", "frame_check") for item in sheet["issues"]):
                 sheet["issues"].insert(0, issue("", "no_markers"))
             sheet["status"] = "error"
         else:

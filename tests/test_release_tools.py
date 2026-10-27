@@ -123,7 +123,7 @@ def test_cli_builds_sizes_hashes_and_prints_exact_upload_steps(tmp_path, monkeyp
     assert data["assets"][0]["size"] == len(b"TEST binary ZIP")
     assert data["notes"] == notes.read_text()
     steps = capsys.readouterr().out
-    assert "SiddiumCore/CRATOR-releases" in steps
+    assert "SiddiumCore/CRATOR-SilverZone" in steps
     assert f"CRATOR-{sign_release.APP_VERSION}-win-x64.zip" in steps
     assert "CRATOR.zip" in steps and "Never replace bytes" in steps
 

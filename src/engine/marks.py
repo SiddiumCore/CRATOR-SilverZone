@@ -26,6 +26,7 @@ from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 import cv2
 import numpy as np
 
+from src.engine.decide import PageDecider
 from src.engine.imaging import scale_to, stretch_contrast
 
 # The question's paper level for the Light marks look: this percentile of the
@@ -494,6 +495,7 @@ def read_marks(
     second = settings.get("second_mark") or {}
     mode = second.get("MODE", "strong")
     single_labels = set(second.get("SINGLE_LABELS") or []) if mode != "strong" else set()
+    decide_details = second_mark_stats.get("decide") if second_mark_stats is not None else None
 
     image = scale_to(page, template.page_size[0], template.page_size[1])
     if image.max() > image.min():
@@ -504,16 +506,18 @@ def read_marks(
     # Measure every bubble, block by block, question by question.
     block_measurements = {}
     questions = []  # (block, row, averages, ink)
+    row_numbers = {}  # id(row) -> its index in the block
     for block in template.blocks:
         bubbles = [bubble for row in block.rows for bubble in row]
         xs = np.array([bubble.x for bubble in bubbles], dtype=np.int64)
         ys = np.array([bubble.y for bubble in bubbles], dtype=np.int64)
         averages, ink = _measure_block(image, totals, dark, xs, ys, block.bubble_size, margin_ratio)
-        block_measurements[id(block)] = (bubbles, averages)
+        block_measurements[id(block)] = (bubbles, averages, ink)
         start = 0
-        for row in block.rows:
+        for index, row in enumerate(block.rows):
             end = start + len(row)
             questions.append((block, row, averages[start:end], ink[start:end]))
+            row_numbers[id(row)] = index
             start = end
 
     spreads = [round(np.std(averages), 2) for _, _, averages, _ in questions]
@@ -527,11 +531,18 @@ def read_marks(
     columns = {}  # Lazy, page-local option references; never compare different printed letters.
     interior_references = {}  # Ignore-only pixel references, shared by multiple-mark rows.
 
-    def region_mask(block, ratio):
+    def ring_of(block):
         key = id(block)
         if key not in rings:
-            bubbles, averages = block_measurements[key]
+            bubbles, averages, _ = block_measurements[key]
             rings[key] = ring_inside(image, bubbles, averages, block.bubble_size)
+        return rings[key]
+
+    decider = PageDecider(image, totals, ring_of, ring_inside, block_measurements, decide_details) if mode == "decide" else None
+
+    def region_mask(block, ratio):
+        key = id(block)
+        ring_of(block)
         mask_key = (key, ratio)
         if mask_key not in masks:
             masks[mask_key] = _ink_region_mask(block.bubble_size, ratio, rings[key])
@@ -559,7 +570,7 @@ def read_marks(
             # Some imported templates read only the middle of a bubble. A
             # reading-box edge is not the printed ring's edge. Probe a wider
             # window for cancellation geometry without changing ink reading.
-            bubbles, _ = block_measurements[key]
+            bubbles = block_measurements[key][0]
             neighbour_span = min(nearest * 2, 3 * max(width, height)) if np.isfinite(nearest) else 0
             probe_w, probe_h = round(max(width * 1.8, neighbour_span)), round(max(height * 1.8, neighbour_span))
             offset_x, offset_y = round((probe_w - width) / 2), round((probe_h - height) / 2)
@@ -861,6 +872,22 @@ def read_marks(
         unsure = False
         margin = min(abs(threshold - value) for value in values) if values else 0.0
 
+        decide_row = decider is not None and label in single_labels
+        if decide_row:
+            # Decide: the ordinary darkness answer when the row is settled, else the
+            # policy's answer (src/engine/decide.py). No flags either way; a row the
+            # policy cannot judge (no clean references) keeps the ordinary reading below.
+            index = row_numbers[id(row)]
+            decided = dark_marks if decider.settled(block, index, dark_marks) else decider.decide(block, index)
+            if decided is not None:
+                if field_stats is not None:
+                    field_stats[label] = (sum(1 for mark in decided if mark), round(float(margin), 1),
+                                          False, False, False, False, True)
+                picked = [bubble.value for bubble, mark in zip(row, decided) if mark]
+                answers[label] = "".join(picked) if picked else block.empty_value
+                multi_marked = multi_marked or len(picked) > 1
+                continue
+
         def row_crops():
             nonlocal crops
             if crops is None:
@@ -1023,7 +1050,7 @@ def read_marks(
             used_centre = any(marks)
         if field_stats is not None:
             field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1),
-                                  used_ink, used_light, bool(unsure), used_centre)
+                                  used_ink, used_light, bool(unsure), used_centre) + ((True,) if decide_row else ())
         chosen = [bubble.value for bubble, mark in zip(row, marks) if mark]
         if chosen:
             answers[label] = "".join(chosen)

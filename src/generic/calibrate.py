@@ -23,7 +23,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import numpy as np
 
 from src.engine.template_documents import read_template
-from src.generic.fields import LIGHT_MARK_LEVELS, SECOND_MARK_VALUES
+from src.generic.fields import DEFAULT_SECOND_MARK, LIGHT_MARK_LEVELS, SECOND_MARK_VALUES
 
 MAX_OFFSET = 40
 
@@ -74,9 +74,9 @@ def apply_calibration(document: Dict[str, Any], calibration: Optional[Dict[str, 
     mode = calibration.get("secondMark")
     if mode is not None:
         if mode not in SECOND_MARK_VALUES:
-            raise ValueError("Second mark must be ignore, strong or always")
+            raise ValueError("Second mark must be decide, ignore, strong or always")
         review = dict(meta.get("review") or {})
-        if mode == "strong":
+        if mode == DEFAULT_SECOND_MARK:
             review.pop("secondMark", None)
         else:
             review["secondMark"] = mode

@@ -12,7 +12,18 @@ Source development uses the untouched `omr` environment. Release compilation use
 `crator_build`, created/verified by `build/nuitka/make_build_env.ps1`. The v2 application
 version is 2.0.0. Never use the legacy PyInstaller batch script for a v2 release.
 
-## Publish a production release
+## In-house edition release (27 October 2026)
+
+Same two steps, different destination ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]): `.\build\nuitka\build_release.ps1 -Production -Unsigned -Version <x.y.z>`
+(writes `LICENSING = "off"`), then the owner runs `build\nuitka\Publish-CRATOR.ps1`, which now signs, checks,
+smoke-tests (accepting `integrity: "disabled"`), uploads to the private `SiddiumCore/CRATOR-SilverZone` and checks the
+upload with the GitHub CLI. It has no website step. To update the company PCs: make the repository public
+(`gh repo edit SiddiumCore/CRATOR-SilverZone --visibility public --accept-visibility-change-consequences`), update each
+PC from Settings > Updates, then make it private again. A new PC runs the installer from the release page. Test-mode
+builds (`-Test`) still enforce licensing for `tools/nuitka/release_gates.py`. Choose a version newer than any CRATOR
+already installed on those PCs. Ask before building: it loads the PC.
+
+## Publish a production release (product, history for this edition)
 
 Two steps (since 13 October 2026; CRATOR 2.0.0 was published this way). First, unattended:
 `.\build\nuitka\build_release.ps1 -Production -Unsigned` (it writes `pending-signature.json` in the evidence folder).

@@ -12,6 +12,15 @@ Facts that could not be verified, and decisions only the owner can make.
 When one is answered: record the answer, its date and the owner's words, move the outcome into its
 canonical note, and tick it here. Raised on 23 October 2026 during the vault reconciliation unless stated otherwise.
 
+## In-house edition (27 October 2026)
+
+- [ ] **Real batches with Decide.** Run the owner's EBSR002 (1,289 sheets) and Input (about 1,992) batches old against
+  new (counts only), look at every changed answer, and measure `tools/bench_speed.py`, when the owner says the PC is
+  free ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]).
+- [ ] **First build.** Version number and when to build and publish to `SiddiumCore/CRATOR-SilverZone` ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
+- [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
+  strong); re-capture with the synthetic `tools/guide` demo.
+
 ## Unverified facts (notes left unchanged until confirmed)
 
 - [ ] **Production shop secrets.** The git-ignored names-only inventory `licensing/worker/secret-names.production.json`

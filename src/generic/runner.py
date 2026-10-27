@@ -488,7 +488,9 @@ class SheetProcessor:
         record = self._record(
             index,
             path,
-            status=sheet_status(problems),
+            # In-house rule (owner, 27 October 2026): a sheet whose alignment is unsure is an error
+            # like one without markers; its answers are kept here for the reviewer but not exported.
+            status=sheet_status(problems, error=frame_action == "flag"),
             issues=problems,
             values=values,
             raw=raw,

@@ -8,7 +8,14 @@ tags: [crator, reference/workspace]
 
 # Workspace and local files
 
-## The project folder
+## In-house edition folder (27 October 2026)
+
+This copy is `D:\AI_Models\OMR_SILVERZONE\OMR_launch`, a separate project ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]): remote `origin` =
+private `https://github.com/SiddiumCore/CRATOR-SilverZone` (branch `launch`), no remote to `SiddiumCore/OMR`. The
+team's policy workbook `OMR_Junior_Senior_Decision_Workbook_Final.xlsx` is committed at the repository root. The
+owner backs the folder up to his Drive. The section below describes the product folder this copy came from.
+
+## The project folder (product)
 
 - One folder on each computer: Windows `D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch`, Mac
   `~/Documents/OMR_CRATOR_GENERIC_MODE/OMR_launch`. It is a complete git repository whose remote is the private

@@ -216,8 +216,8 @@ Your choices on Settings and on the Process screen (theme, template, scans and r
 
 ## Licence {#settings-licence}
 
-The **Licence** section shows activation, dates and PC allowance. Development
-builds show only **Development build**. For activation, moving a key, offline
+The **Licence** section shows activation, dates and PC allowance. This in-house
+edition needs no licence key and shows only **In-house edition: no licence needed**. For activation, moving a key, offline
 files and read-only mode, see [Activate CRATOR](guide:licence).
 
 ## Updates managed by IT staff {#settings-it-updates}

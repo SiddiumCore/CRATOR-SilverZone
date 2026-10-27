@@ -492,8 +492,11 @@ def build(options):
                     "API_BASE": "http://127.0.0.1:18791", "SITE_BASE": "http://127.0.0.1:18790",
                 })
         with builder.step("04-write-staged-build-info"):
+            # In-house edition (owner, 27 October 2026): the production build needs no licence key and works
+            # on any PC; Test builds keep enforcing, as tools/nuitka/release_gates.py expects.
             metadata_args = [
-                "--licensing", "enforce", "--channel", "test" if options.mode == "test" else "stable",
+                "--licensing", "enforce" if options.mode == "test" else "off",
+                "--channel", "test" if options.mode == "test" else "stable",
                 "--build-id", build_id, "--release-date", now.date().isoformat(),
                 "--entitlement", options.entitlement, "--output", str(source / "src/build_info.py"),
             ]

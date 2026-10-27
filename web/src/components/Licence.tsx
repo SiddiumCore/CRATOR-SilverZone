@@ -545,12 +545,12 @@ export function LicenceSettings() {
 		}
 	};
 	const names = {
-		dev: "Development build", checking: "Checking your licence…", unlicensed: "Not activated",
+		dev: "In-house edition: no licence needed", checking: "Checking your licence…", unlicensed: "Not activated",
 		licensed: "Activated", demo: "Demo", readonly: "Read-only",
 	};
 	return <div ref={section} id="licence-settings"><Panel title="Licence">
 		{!licence ? <p>Checking your licence…</p> : !licence.enforced
-			? <p className="small muted">Development build</p>
+			? <p className="small muted">In-house edition: no licence needed</p>
 			: <div className="col gap-4">
 			<dl className="licence-details">
 				<dt>State</dt><dd>{names[licence.state]}</dd>

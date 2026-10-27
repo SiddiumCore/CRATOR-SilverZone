@@ -5,7 +5,7 @@ import { BASE } from "../api/http";
 import { Button, Dialog, Panel, ProgressBar } from "../ui";
 import { useApp } from "../lib/store";
 
-const MAC_ZIP_URL = "https://github.com/SiddiumCore/CRATOR-releases/releases/latest/download/CRATOR-macOS-arm64.zip";
+const MAC_ZIP_URL = "https://github.com/SiddiumCore/CRATOR-SilverZone/releases/latest/download/CRATOR-macOS-arm64.zip";
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 const informationStates = new Set([
 	"idle", "checking", "available", "current", "renewal_required", "blocked", "verification_failed",

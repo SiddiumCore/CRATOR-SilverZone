@@ -17,6 +17,11 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from src.generic.runstore import load_run, write_current_counts
 
 LEAD_COLUMNS = ["File"]
+# In-house edition (owner, 27 October 2026): after the template's columns, "Error" is 1 for a
+# sheet that goes to people (unreadable, no markers, alignment unsure; status "error") and 0
+# otherwise. An Error row leaves every bubble answer blank; codes and handwriting stay, so the
+# sheet can still be identified. Once a reviewer verifies or edits it, it is no longer an error.
+ERROR_COLUMN = "Error"
 TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
 STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
 
@@ -50,13 +55,16 @@ def notes_for(sheet: Dict[str, Any]) -> str:
 
 def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
     columns = list(summary.get("columns") or [])
-    header = LEAD_COLUMNS + columns + TRAIL_COLUMNS
+    header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS
+    answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
         values = sheet.get("values") or {}
+        error = sheet.get("status") == "error"
         rows.append(
             [sheet.get("file", "")]
-            + [str(values.get(column, "")) for column in columns]
+            + ["" if error and column in answers else str(values.get(column, "")) for column in columns]
+            + ["1" if error else "0"]
             + [
                 STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
                 notes_for(sheet),
@@ -126,6 +134,8 @@ def write_xlsx(
         text = workbook.add_format({"num_format": "@"})
         review = workbook.add_format({"num_format": "@", "bg_color": "#FEF3C7"})
         error = workbook.add_format({"num_format": "@", "bg_color": "#FEE2E2"})
+        flag = workbook.add_format({"num_format": "0", "align": "center"})
+        flag_error = workbook.add_format({"num_format": "0", "align": "center", "bg_color": "#FEE2E2"})
         edited = workbook.add_format({"num_format": "@", "bg_color": "#DBEAFE"})
         worksheet = workbook.add_worksheet("Results")
         worksheet.freeze_panes(1, 1)
@@ -147,6 +157,9 @@ def write_xlsx(
                         cell_format = edited
                     elif column in issue_columns:
                         cell_format = error if status == "error" else review
+                elif column_index == column_offset + len(columns):  # Error: a number, for the ERP and filters
+                    worksheet.write_number(row_index, column_index, int(value), flag_error if status == "error" else flag)
+                    continue
                 elif column_index == len(header) - len(TRAIL_COLUMNS):
                     cell_format = error if status == "error" else (review if status == "review" else text)
                 worksheet.write_string(row_index, column_index, str(value), cell_format)

@@ -14,7 +14,8 @@ A CRATOR template.json keeps the keys the proven OMR core reads
       "groups": [ {"column": "Roll", "labels": ["r1", "r2"]} ],   # legacy only
       "columns": [ optional explicit output column order ],
       "review": {"lowConfidenceMargin": 8.0,
-                 "lightMarks": "sensitive"},     # optional: "sensitive" | "very-sensitive" (absent = standard)
+                 "lightMarks": "sensitive",      # optional: "sensitive" | "very-sensitive" (absent = standard)
+                 "secondMark": "strong"},        # optional: "ignore" | "strong" | "always" (absent = decide)
       "reference": "reference.jpg",
       "referenceFull": {"file": "reference_full.jpg", "rect": [x, y, w, h]},  # optional
       "design": { designer document, designer templates only }
@@ -137,8 +138,13 @@ DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
 # src/engine/settings.py LIGHT_MARK_LEVELS.
 LIGHT_MARK_LEVELS = ("standard", "sensitive", "very-sensitive")
 LIGHT_MARK_LABELS = {"standard": "Standard", "sensitive": "Sensitive", "very-sensitive": "Very sensitive"}
-SECOND_MARK_VALUES = ("ignore", "strong", "always")
-SECOND_MARK_LABELS = {"ignore": "Ignore it", "strong": "Flag if strong", "always": "Always flag"}
+# "Second mark" (``review.secondMark``): what happens when a question has more than
+# one mark. "decide" (this in-house edition's default, stored only when not the
+# default) answers every question by the team's marking policy without flags
+# (src/engine/decide.py); the other three are the product's flagging rules.
+SECOND_MARK_VALUES = ("decide", "ignore", "strong", "always")
+DEFAULT_SECOND_MARK = "decide"
+SECOND_MARK_LABELS = {"decide": "Decide", "ignore": "Ignore it", "strong": "Flag if strong", "always": "Always flag"}
 
 
 class TemplateModelError(ValueError):
@@ -434,10 +440,10 @@ def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
 
 
 def second_mark(meta: Optional[Dict[str, Any]]) -> str:
-    """The single-answer second-mark rule; unknown, missing or malformed means strong."""
+    """The single-answer second-mark rule; unknown, missing or malformed means the default (decide)."""
     review = meta.get("review") if isinstance(meta, dict) else None
     value = review.get("secondMark") if isinstance(review, dict) else None
-    return value if isinstance(value, str) and value in SECOND_MARK_VALUES else "strong"
+    return value if isinstance(value, str) and value in SECOND_MARK_VALUES else DEFAULT_SECOND_MARK
 
 
 def same_value_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
@@ -541,7 +547,7 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
     else:
         review["lightMarks"] = level
     mode = second_mark({"review": review})
-    if mode == "strong":
+    if mode == DEFAULT_SECOND_MARK:
         review.pop("secondMark", None)
     else:
         review["secondMark"] = mode
@@ -614,6 +620,12 @@ def output_columns(meta: Dict[str, Any]) -> List[str]:
     ordered_set = set(ordered)
     ordered.extend(column for column in natural if column not in ordered_set)
     return ordered
+
+
+def answer_columns(meta: Dict[str, Any]) -> List[str]:
+    """Output columns read from bubbles (every column that is not a zone's), in output order."""
+    zones = {column for zone in meta.get("zones", []) for column in zone_columns(zone)}
+    return [column for column in output_columns(meta) if column not in zones]
 
 
 def question_columns(meta: Dict[str, Any]) -> List[Dict[str, Any]]:

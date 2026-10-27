@@ -44,7 +44,7 @@ def printed(request):
     return design, page, bubble_map(design)
 
 
-def _document(design, scale, shift, level):
+def _document(design, scale, shift, level, second=None):
     document = compile_design(design, name="Ring test")
     for field in document["crator"]["fields"]:
         w, h = field["bubble"]
@@ -54,6 +54,8 @@ def _document(design, scale, shift, level):
         field["bubble"] = [nw, nh]
     if level != "standard":
         document["crator"].setdefault("review", {})["lightMarks"] = level
+    if second is not None:
+        document["crator"].setdefault("review", {})["secondMark"] = second
     return compile_template(document)
 
 
@@ -262,15 +264,15 @@ def marked_scan(printed):
     return design, scan(page, rng)
 
 
-def _processor(tmp_path, design, image, scale, shift, level):
-    source = tmp_path / f"source-{scale}-{level}"
+def _processor(tmp_path, design, image, scale, shift, level, second=None):
+    source = tmp_path / f"source-{scale}-{level}-{second}"
     source.mkdir(exist_ok=True)
     path = source / "template.json"
-    path.write_text(json.dumps(_document(design, scale, shift, level)), encoding="utf-8")
+    path.write_text(json.dumps(_document(design, scale, shift, level, second)), encoding="utf-8")
     write_marker(source / "omr_marker.jpg")
     sheet = tmp_path / "sheet.png"
     cv2.imwrite(str(sheet), image)
-    snapshot = snapshot_template(path, tmp_path / f"run-{scale}-{level}")
+    snapshot = snapshot_template(path, tmp_path / f"run-{scale}-{level}-{second}")
     return SheetProcessor(str(snapshot), str(source), None, str(tmp_path), str(tmp_path / "out"),
                           False, False, False, False), sheet
 
@@ -291,14 +293,27 @@ def test_shifted_drawer_boxes_never_read_empty_printed_bubbles(tmp_path, marked_
 
 @pytest.mark.parametrize("level", LEVELS)
 def test_tight_answers_and_stats_match_the_old_reading(tmp_path, marked_scan, level):
+    """The ring changes of ADR-027 in the flagging Second mark modes (Decide reads below)."""
     design, image = marked_scan
-    processor, sheet = _processor(tmp_path, design, image, 1.0, (0, 0), level)
+    processor, sheet = _processor(tmp_path, design, image, 1.0, (0, 0), level, "strong")
     template = processor.template()
     page = template.straighten(image, sheet).page
     before, after = {}, {}
     assert marks.read_marks(template, page, after) == _old_read(template, page, before)
     assert before == {label: stat[:4] for label, stat in after.items()}
     assert all(stat[4] is False for stat in after.values())
+
+
+@pytest.mark.parametrize("scale", (1.0, 1.44))
+@pytest.mark.parametrize("shift", ((0, 0), (3, -3)))
+def test_decide_reads_every_mark_on_tight_and_drawer_boxes(tmp_path, marked_scan, scale, shift):
+    """Second mark Decide (ADR-040): a dot, a tick and a light pencil mark alone count; a pen fill
+    beside a dot keeps only the fill; empty printed bubbles stay empty."""
+    design, image = marked_scan
+    processor, sheet = _processor(tmp_path, design, image, scale, shift, "standard")
+    record = processor.process(0, sheet)
+    assert [record["values"][f"Q{i}"] for i in range(1, 13)] == ["B", "C", "D", "A"] + [""] * 8
+    assert record["issues"] == []
 
 
 @pytest.mark.parametrize("scale", (1.0, 1.44))

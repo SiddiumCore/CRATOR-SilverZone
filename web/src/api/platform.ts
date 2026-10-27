@@ -63,7 +63,7 @@ export type IcrFormat = "full" | "date-dmy" | "date-mdy" | "date-ymd" | "class";
 
 /** How faint a mark may be and still be read (template setting "Light marks"). */
 export type LightMarksLevel = "standard" | "sensitive" | "very-sensitive";
-export type SecondMark = "ignore" | "strong" | "always";
+export type SecondMark = "decide" | "ignore" | "strong" | "always";
 
 export type CratorMeta = {
 	schema?: number;

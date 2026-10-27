@@ -8,6 +8,12 @@ tags: [crator, architecture/updater]
 
 # Updater architecture
 
+## In-house edition feed
+
+The in-house edition reads only `https://github.com/SiddiumCore/CRATOR-SilverZone/releases/latest/download`
+([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]): a private repository the owner makes public while company PCs update. It never reads the product feed
+below, whose releases would replace this edition. Without licensing, every signed newer release counts as covered.
+
 ## Shared release feed
 
 Both platforms use the latest stable semantic-version GitHub Release. Drafts/prereleases are not production updates. A shared latest tag should contain exactly one canonical asset per supported platform:

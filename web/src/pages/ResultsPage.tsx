@@ -76,7 +76,7 @@ type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf"
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
 	{ key: "all", label: "All", tip: "Every sheet in this batch" },
 	{ key: "attention", label: "Needs attention", status: "review,error", tip: "Sheets to check", tipDesc: "Every sheet with at least one issue, plus the sheets that could not be read. Open a sheet to see why it is listed." },
-	{ key: "error", label: "Errors", status: "error", tip: "Sheets that could not be read", tipDesc: "The corner markers were not found or the image could not be opened. Type the values by hand, or scan the sheet again." },
+	{ key: "error", label: "Errors", status: "error", tip: "Sheets that go to a person (Error = 1 in the result files)", tipDesc: "The corner markers were not found, the alignment is unsure, or the image could not be opened. Their answers are blank in the result files until you correct or verify them, or scan the sheet again." },
 	{ key: "frame_check", label: "Alignment unsure", issue: "frame_check" },
 	{ key: "multi", label: "Multiple marks", issue: "multi" },
 	{ key: "low_conf", label: "Unclear marks", issue: "low_conf" },
@@ -208,9 +208,13 @@ function issueList(groups: IssueGroup[]): string {
 const StatusReasons = memo(function StatusReasons({ status, issues, lead }: { status: SheetRow["status"]; issues: Issue[]; lead: string | null }) {
 	const groups = groupIssues(issues, lead);
 	const error = status === "error";
+	// An alignment-unsure sheet is an error too (in-house rule): it was read, but its answers stay out of the result files.
+	const unsure = error && issues.some((item) => item.code === "frame_check");
 	const Icon = error ? XCircle : WarningCircle;
-	const title = error ? "Error: the sheet was not read" : `Needs review: ${plural(issues.length, "issue")}`;
-	const desc = issueList(groups) + (error ? "\nType its values by hand and mark it verified, or scan it again." : "");
+	const title = unsure ? "Error: the alignment is unsure" : error ? "Error: the sheet was not read" : `Needs review: ${plural(issues.length, "issue")}`;
+	const desc = issueList(groups) + (unsure
+		? "\nIts answers are shown here but left blank in the result files. Check them against the scan and mark the sheet verified, or scan it again."
+		: error ? "\nType its values by hand and mark it verified, or scan it again." : "");
 	return (
 		<span className="status-cell" data-tip={title} data-tip-desc={desc} data-tip-side="right">
 			<span className={`badge ${status} badge-icon`} role="img" aria-label={error ? "Error" : "Needs review"}>
@@ -2048,7 +2052,9 @@ function FieldEditor({
 		<div className="field-editor">
 			{sheetIssues.map((item, index) => (
 				<Notice key={index} tone={detail.status === "error" ? "error" : "warning"}>
-					{issueLine(item)}.{detail.status === "error" && " You can still type the values by hand and mark the sheet verified."}
+					{issueLine(item)}.{detail.status === "error" && (item.code === "frame_check"
+						? " Its answers are left blank in the result files until you check them and mark the sheet verified."
+						: " You can still type the values by hand and mark the sheet verified.")}
 				</Notice>
 			))}
 			<SheetReasons detail={detail} column={column} lead={lead} onSelectColumn={onSelectColumn} />

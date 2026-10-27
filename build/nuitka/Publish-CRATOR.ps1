@@ -1,18 +1,17 @@
-# Publishes the CRATOR release build that Claude compiled:
+# Publishes the in-house (SilverZone) CRATOR release build that Claude compiled:
 #   1. signs it with your release key (asks for the passphrase once; nothing you type is shown or saved),
-#   2. checks the signed copy (signature, hashes, and the app starts and passes its own integrity check),
+#   2. checks the signed copy (signature, hashes, and the app starts and its pages load),
 #   3. waits for you to press Enter,
-#   4. uploads it to GitHub (SiddiumCore/CRATOR-releases),
-#   5. switches on the website download and deploys the website.
+#   4. uploads it to the private GitHub repository SiddiumCore/CRATOR-SilverZone.
+# It never touches the CRATOR product feed (SiddiumCore/CRATOR-releases) or the website.
+# Company PCs update from inside CRATOR only while that repository is public (see the end).
 # Run: right-click this file > Run with PowerShell
 #  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\build\nuitka\Publish-CRATOR.ps1"
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$site = Join-Path $repo 'website'
 $key = Join-Path $env:USERPROFILE 'Documents\CRATOR-secrets\release-keys\rel-2026a.pem'
-$releases = 'SiddiumCore/CRATOR-releases'
+$releases = 'SiddiumCore/CRATOR-SilverZone'
 $python = 'C:\Users\Siddh\.conda\envs\omr\python.exe'
-$wrangler = Join-Path $repo 'licensing\worker\node_modules\.bin\wrangler.cmd'
 
 function Step([string]$text) { Write-Host ''; Write-Host "== $text" -ForegroundColor Cyan }
 function Test-Quiet([scriptblock]$command) {
@@ -46,7 +45,7 @@ try {
 
     Write-Host "CRATOR $version, build $($state.build)" -ForegroundColor Green
 
-    Step "1/5  Sign CRATOR $version - type or paste your release-key passphrase and press Enter (it stays hidden)"
+    Step "1/4  Sign CRATOR $version - type or paste your release-key passphrase and press Enter (it stays hidden)"
     $env:CRATOR_PUBLISHER = 'Eleway'
     & (Join-Path $repo 'build\nuitka\build_release.ps1') -SignPending $pending.FullName -ReleaseKeyFile $key -Installer
     if ($LASTEXITCODE -ne 0) { Stop-Publish 'Signing or packaging failed (see above).' }
@@ -57,7 +56,7 @@ try {
         if (-not (Test-Path $file)) { Stop-Publish "Missing after signing: $file" }
     }
 
-    Step '2/5  Check the signed copy'
+    Step '2/4  Check the signed copy'
     & $python (Join-Path $repo 'tools\release\publish_checks.py') verify --release $release --zip $zip --installer $installer --version $version
     if ($LASTEXITCODE -ne 0) { Stop-Publish 'The signed files did not pass the checks.' }
     $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
@@ -65,62 +64,41 @@ try {
     Write-Host 'Starting the signed copy in a private test folder (about a minute)...'
     & $python (Join-Path $repo 'tools\nuitka\smoke_release.py') --zip $zip --version $version --port $port --evidence (Join-Path $evidence 'publish-smoke') | Out-Null
     if ($LASTEXITCODE -ne 0) { Stop-Publish "The signed copy did not start cleanly. Details: $evidence\publish-smoke" }
-    Write-Host 'The signed copy starts, its pages load and its integrity check says ok.' -ForegroundColor Green
+    Write-Host 'The signed copy starts and its pages load.' -ForegroundColor Green
     $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     $size = [math]::Round((Get-Item $installer).Length / 1MB, 1)
 
-    Step '3/5  Ready to publish'
+    Step '3/4  Ready to publish'
     Write-Host "Installer: CRATOR-Setup-$version-win-x64.exe ($size MB)"
     Write-Host "SHA-256:   $hash"
-    Read-Host 'Press Enter to upload it and switch on the website download (or close this window to stop)'
+    Read-Host 'Press Enter to upload it (or close this window to stop)'
 
-    Step '4/5  Upload to GitHub'
-    if (-not (Test-Quiet { gh repo view $releases })) {
-        & gh repo create $releases --public --add-readme --description 'CRATOR for Windows: installers and signed update files'
-        if ($LASTEXITCODE -ne 0) { Stop-Publish "Could not create $releases on GitHub." }
-    }
+    Step '4/4  Upload to GitHub'
+    if (-not (Test-Quiet { gh repo view $releases })) { Stop-Publish "$releases is not reachable with this GitHub sign-in." }
     $alias = Join-Path ([IO.Path]::GetTempPath()) "CRATOR-publish-$version"
     New-Item -ItemType Directory -Force $alias | Out-Null
     Copy-Item $zip (Join-Path $alias 'CRATOR.zip') -Force
-    $notes = "CRATOR $version for Windows.`n`nDownload CRATOR-Setup-$version-win-x64.exe and start the free demo, or activate your licence key.`n`nAlready using CRATOR 2.0.0 on Windows? Close CRATOR, then run this installer once: CRATOR 2.0.0 cannot install this version by itself and asks you to. Your licence and settings stay. Later updates install from inside CRATOR again.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
+    $notes = "CRATOR $version, in-house (SilverZone) edition, for Windows. No licence key is needed.`n`nNew PC: run CRATOR-Setup-$version-win-x64.exe. Installed PCs update from inside CRATOR (Settings > Updates) while this repository is public.`n`nInstaller SHA-256: $hash`n`nThe ZIP, release.json and release.json.sig files are used by CRATOR's own updater."
     & gh release create "v$version" $installer "$installer.sha256" $zip (Join-Path $alias 'CRATOR.zip') $release "$release.sig" `
         --repo $releases --title "CRATOR $version" --notes $notes --latest
-    if ($LASTEXITCODE -ne 0) { Stop-Publish 'The GitHub upload failed. The website was not changed.' }
+    if ($LASTEXITCODE -ne 0) { Stop-Publish 'The GitHub upload failed.' }
     Remove-Item $alias -Recurse -Force
-    $served = Join-Path ([IO.Path]::GetTempPath()) "CRATOR-served-release-$version.json"
-    $same = $false
-    foreach ($attempt in 1..10) {
-        try {
-            Invoke-WebRequest "https://github.com/$releases/releases/latest/download/release.json" -UseBasicParsing -OutFile $served
-            $same = (Get-FileHash $served).Hash -eq (Get-FileHash $release).Hash
-            if ($same) { break }
-        } catch { }
-        Start-Sleep -Seconds 3
-    }
-    Remove-Item $served -ErrorAction SilentlyContinue
-    if (-not $same) { Stop-Publish 'GitHub does not serve the new release.json as the latest release yet. The website was not changed.' }
-    Write-Host 'Uploaded. CRATOR updates now see this release.' -ForegroundColor Green
-
-    Step '5/5  Switch on the website download'
-    $url = "https://github.com/$releases/releases/download/v$version/CRATOR-Setup-$version-win-x64.exe"
-    & $python (Join-Path $repo 'tools\release\publish_checks.py') website --config (Join-Path $site 'config.json') --url $url --sha256 $hash
-    if ($LASTEXITCODE -ne 0) { Stop-Publish 'Could not update the website settings.' }
-    Push-Location $site
-    try {
-        & npm.cmd run build:staging
-        if ($LASTEXITCODE -ne 0) { Stop-Publish 'The website build failed. The live website was not changed.' }
-        & npm.cmd test
-        if ($LASTEXITCODE -ne 0) { Stop-Publish 'The website tests failed. The live website was not changed.' }
-        & $wrangler deploy
-        if ($LASTEXITCODE -ne 0) { Stop-Publish 'The website deploy failed.' }
-    } finally { Pop-Location }
-    $page = (Invoke-WebRequest 'https://crator.eleway.in/download/' -UseBasicParsing).Content
-    if (-not $page.Contains($url)) { Stop-Publish 'The live Download page does not show the new installer link yet.' }
+    # The repository is usually private, so check through the signed-in GitHub CLI instead of the public link.
+    $served = Join-Path ([IO.Path]::GetTempPath()) "CRATOR-served-release-$version"
+    Remove-Item $served -Recurse -Force -ErrorAction SilentlyContinue
+    & gh release download "v$version" --repo $releases --pattern 'release.json' --dir $served
+    $same = ($LASTEXITCODE -eq 0) -and ((Get-FileHash (Join-Path $served 'release.json')).Hash -eq (Get-FileHash $release).Hash)
+    Remove-Item $served -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not $same) { Stop-Publish 'GitHub does not hold the new release.json yet.' }
+    Write-Host 'Uploaded.' -ForegroundColor Green
 
     Write-Host ''
-    Write-Host "Done. CRATOR $version is published and the website download is on." -ForegroundColor Green
-    Write-Host "Download page: https://crator.eleway.in/download/"
-    Write-Host 'Tell Claude "published" so it can commit the website change and check everything.'
+    Write-Host "Done. CRATOR $version (in-house edition) is in $releases." -ForegroundColor Green
+    Write-Host 'To update the company PCs:'
+    Write-Host "  1. gh repo edit $releases --visibility public --accept-visibility-change-consequences"
+    Write-Host '  2. On each PC: CRATOR > Settings > Updates > Check for updates, then install.'
+    Write-Host "  3. gh repo edit $releases --visibility private --accept-visibility-change-consequences"
+    Write-Host 'A new PC: copy the installer from the release page and run it.'
 } catch {
     Stop-Publish "Unexpected error: $($_.Exception.Message)"
 } finally {

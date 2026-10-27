@@ -60,23 +60,24 @@ def _read(template, page, meta):
     return values["Q1"], [i["code"] for i in issues if i["col"] == "Q1"], stats["Q1"]
 
 
-@pytest.mark.parametrize("value", ("ignore", "always"))
+# The in-house edition's default is "decide" (ADR-040): it is the value never stored.
+@pytest.mark.parametrize("value", ("ignore", "strong", "always"))
 def test_setting_storage_and_defaults(value):
     meta = {"name": "T", "fields": [], "zones": [], "review": {"secondMark": value}}
     compiled = compile_template({"pageDimensions": [300, 300], "crator": meta})
     assert compiled["crator"]["review"]["secondMark"] == value
     assert compile_template(compiled) == compiled
-    cleared = apply_calibration(compiled, {"secondMark": "strong"})
+    cleared = apply_calibration(compiled, {"secondMark": "decide"})
     assert "secondMark" not in cleared["crator"]["review"]
     assert "secondMark" in compiled["crator"]["review"]
 
 
-@pytest.mark.parametrize("value", (None, "", "strong", "bad", ["ignore"], 3, {"mode": "always"}))
+@pytest.mark.parametrize("value", (None, "", "decide", "bad", ["ignore"], 3, {"mode": "always"}))
 def test_unknown_second_mark_is_not_stored(value):
     meta = {"name": "T", "fields": [], "zones": [], "review": {"secondMark": value}}
-    assert second_mark(meta) == "strong"
+    assert second_mark(meta) == "decide"
     assert "secondMark" not in normalize_crator(meta, [300, 300])["review"]
-    assert second_mark(None) == second_mark({"review": "ignore"}) == second_mark("bad") == "strong"
+    assert second_mark(None) == second_mark({"review": "ignore"}) == second_mark("bad") == "decide"
 
 
 def test_config_uses_internal_joined_labels_and_excludes_multi(tmp_path):
@@ -90,7 +91,7 @@ def test_config_uses_internal_joined_labels_and_excludes_multi(tmp_path):
     settings = build_tuning_config(tmp_path, {"crator": meta})
     assert settings.second_mark.MODE == "always"
     assert settings.second_mark.SINGLE_LABELS == ["id_1", "id_2"]
-    assert build_tuning_config(tmp_path, {}).second_mark.MODE == "strong"
+    assert build_tuning_config(tmp_path, {}).second_mark.MODE == "decide"
 
 
 def test_ignore_erased_fill_removes_the_near_threshold_margin(square_boxes):
@@ -476,7 +477,7 @@ def client(tmp_path, monkeypatch):
 def test_calibration_api_validates_before_copy_and_preserves_the_other_key(client):
     before = client.get("/api/templates").json()["templates"]
     builtin = next(t for t in before if t["id"] == "olympiad-50")
-    assert builtin["lightMarks"] == "standard" and builtin["secondMark"] == "strong"
+    assert builtin["lightMarks"] == "standard" and builtin["secondMark"] == "decide"
     rejected = client.post("/api/templates/olympiad-50/calibrate", json={"secondMark": "sometimes"}, headers=ORIGIN)
     assert rejected.status_code == 400 and "ignore, strong or always" in rejected.text
     assert len(client.get("/api/templates").json()["templates"]) == len(before)
@@ -484,7 +485,7 @@ def test_calibration_api_validates_before_copy_and_preserves_the_other_key(clien
                         json={"lightMarks": "sensitive", "secondMark": "always"}, headers=ORIGIN).json()
     assert saved["copied"] is True and saved["template"]["secondMark"] == "always"
     target = saved["template"]["id"]
-    for mode in ("ignore", "strong"):
+    for mode in ("ignore", "strong", "decide"):
         saved = client.post(f"/api/templates/{target}/calibrate", json={"secondMark": mode}, headers=ORIGIN).json()
         assert saved["template"]["secondMark"] == mode and saved["template"]["lightMarks"] == "sensitive"
     review = client.get(f"/api/templates/{target}").json()["document"]["crator"]["review"]
@@ -504,7 +505,7 @@ def test_test_endpoint_uses_unsaved_second_mark_and_reports_the_saved_setting(cl
     }, headers=ORIGIN)
     assert tested.status_code == 200, tested.text
     result = tested.json()
-    assert result["secondMark"] == "strong"
+    assert result["secondMark"] == "decide"
     assert result["sheets"][0]["values"][placed["dot"]] == "BC"
     assert [i["code"] for i in result["sheets"][0]["issues"] if i["col"] == placed["dot"]] == ["multi"]
     client.post(f"/api/templates/{template_id}/calibrate", json={"secondMark": "always"}, headers=ORIGIN)
@@ -520,11 +521,16 @@ def test_second_mark_pictures_match_the_real_engine():
     table, *_ = build_table()
     assert table == committed
     assert check_order(table) == []
-    assert all(outcome in ("one", "flagged") for example in table["examples"]
-               for levels in example["outcomes"].values() for outcome in levels.values())
+    assert all(outcome in (("one", "both") if mode == "decide" else ("one", "flagged"))
+               for example in table["examples"] for mode, levels in example["outcomes"].items() for outcome in levels.values())
     by_id = {example["id"]: example for example in table["examples"]}
+    # Decide (ADR-040): both fills count, a cross over a fill still counts, a tick beside a fill counts;
+    # a half fill, light pencil or dot beside a fill is left out.
+    decide = {"two-fills": "both", "crossed-fill": "both", "half-fill": "one", "light-pencil": "one", "tick": "both", "dot": "one"}
     for level in table["levels"]:
-        for mode in table["values"]:
+        for example_id, outcome in decide.items():
+            assert by_id[example_id]["outcomes"]["decide"][level] == outcome
+        for mode in ("ignore", "strong", "always"):
             assert by_id["two-fills"]["outcomes"][mode][level] == "flagged"
             assert by_id["crossed-fill"]["outcomes"][mode][level] == "flagged"
         assert by_id["half-fill"]["outcomes"]["ignore"][level] == "one"

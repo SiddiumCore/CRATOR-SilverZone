@@ -157,7 +157,7 @@ If every sheet is flagged, check the order: a date written DD MM YYYY needs **Da
 ### Alignment unsure {#troubleshooting-alignment-unsure}
 <!-- keywords: alignment unsure, frame_check, skewed sheet, wrong corner marks -->
 
-The corner marks are far from square, and the page only partly matches the template or there is no template picture to compare. The answers are kept for you to check.
+The corner marks are far from square, and the page only partly matches the template or there is no template picture to compare. The sheet is an **Error** (`Error` 1 in the result files): its answers are kept on screen for you to check, but left blank in the result files until you verify or correct the sheet.
 
 Usual causes are a phone photo taken at a steep angle, a curled or folded sheet, a sheet of another design, or a dark square near a corner. Check the answers against the sheet; rescan flat and straight. A sheet that clearly does not match is not read at all and shows *Alignment markers not found*.
 

@@ -65,7 +65,7 @@ const offlineURL = "https://site.test/activate#" + Buffer.from(JSON.stringify(of
       });
       const load = async (patch) => { status = { ...BASE_STATUS, ...patch }; await page.goto(`http://127.0.0.1:18792/?agent=18793&case=${scene++}#/settings?section=licence`); await page.locator("#licence-settings").waitFor(); };
       await load({ state: "dev", enforced: false });
-      await page.getByText("Development build", { exact: true }).waitFor();
+      await page.getByText("In-house edition: no licence needed", { exact: true }).waitFor();
       assert.equal(await page.locator(".licence-banner").count(), 0); checks++;
       await load({ state: "checking" });
       await page.getByText("Checking your licence…", { exact: true }).waitFor(); checks++;

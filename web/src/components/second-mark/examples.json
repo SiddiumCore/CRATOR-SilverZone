@@ -6,6 +6,7 @@
     "very-sensitive"
   ],
   "values": [
+    "decide",
     "ignore",
     "strong",
     "always"
@@ -15,6 +16,11 @@
       "id": "two-fills",
       "label": "Two pen fills",
       "outcomes": {
+        "decide": {
+          "standard": "both",
+          "sensitive": "both",
+          "very-sensitive": "both"
+        },
         "ignore": {
           "standard": "flagged",
           "sensitive": "flagged",
@@ -36,6 +42,11 @@
       "id": "crossed-fill",
       "label": "Pen fill + crossed-out fill",
       "outcomes": {
+        "decide": {
+          "standard": "both",
+          "sensitive": "both",
+          "very-sensitive": "both"
+        },
         "ignore": {
           "standard": "flagged",
           "sensitive": "flagged",
@@ -57,6 +68,11 @@
       "id": "half-fill",
       "label": "Pen fill + half-filled bubble",
       "outcomes": {
+        "decide": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
         "ignore": {
           "standard": "one",
           "sensitive": "one",
@@ -78,6 +94,11 @@
       "id": "light-pencil",
       "label": "Pen fill + light pencil",
       "outcomes": {
+        "decide": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
         "ignore": {
           "standard": "one",
           "sensitive": "one",
@@ -99,6 +120,11 @@
       "id": "tick",
       "label": "Pen fill + tick",
       "outcomes": {
+        "decide": {
+          "standard": "both",
+          "sensitive": "both",
+          "very-sensitive": "both"
+        },
         "ignore": {
           "standard": "one",
           "sensitive": "one",
@@ -120,6 +146,11 @@
       "id": "dot",
       "label": "Pen fill + small dot",
       "outcomes": {
+        "decide": {
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
+        },
         "ignore": {
           "standard": "one",
           "sensitive": "one",

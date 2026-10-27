@@ -8,6 +8,23 @@ tags: [crator, governance/rules]
 
 # Owner rules and definition of done
 
+## In-house (SilverZone) edition: rules that override the product rules below (owner, 27 October 2026)
+
+- This folder, `D:\AI_Models\OMR_SILVERZONE\OMR_launch`, is its own project: "This is a seperate project and only this
+  copy of this will remain for this project." Its git remote `origin` is the private
+  `https://github.com/SiddiumCore/CRATOR-SilverZone` (branch `launch`). **Never push to, pull from or re-add
+  `SiddiumCore/OMR`, and never publish to `SiddiumCore/CRATOR-releases` or the website** from here; the rules below
+  about the product repository, the Mac app, the website, the shop and the Mac parity queue do not apply to this
+  edition. The owner also backs the folder up to his Drive himself.
+- Only the knowledge vault of this folder is updated for this edition ("only update the knowledge vault in this one").
+- A build of this edition contains no licence key and works on any PC without activation ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]); it contains no
+  Gemini key either (ADR-026 still applies).
+- Every bubble answer is decided by the team's workbook `OMR_Junior_Senior_Decision_Workbook_Final.xlsx` (sheet
+  "Decision Review", Final Decision; Junior and Senior alike; the correct option ignored) ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]). Only error
+  sheets (unreadable, markers not found, alignment unsure) go to people, with `Error` 1 and blank answers.
+- The PC may be busy with the owner's other work: ask before running the real batches or benchmarks (owner,
+  27 October 2026: "first lets make it perfect and then we will test or improve on benchmarks").
+
 ## Non-negotiable working rules
 
 - **One project folder, synced through GitHub (owner, 16 October 2026).** The whole project lives in one
