@@ -21,7 +21,17 @@ upload with the GitHub CLI. It has no website step. To update the company PCs: m
 (`gh repo edit SiddiumCore/CRATOR-SilverZone --visibility public --accept-visibility-change-consequences`), update each
 PC from Settings > Updates, then make it private again. A new PC runs the installer from the release page. Test-mode
 builds (`-Test`) still enforce licensing for `tools/nuitka/release_gates.py`. Choose a version newer than any CRATOR
-already installed on those PCs. Ask before building: it loads the PC.
+already installed on those PCs. Ask before building: it loads the PC. First in-house build: **2.2.0** (product latest
+2.1.0), 29 October 2026.
+
+**`crator_build` location (29 October 2026).** It now lives in `C:\Users\Siddh\.conda\envs\crator_build` (conda's first
+environment folder, where the smoke scripts and `release_gates.py` look). The old one in
+`C:\ProgramData\miniconda3\envs\crator_build` was made from an elevated prompt (owned by Administrators); the old
+`make_build_env.ps1` looked only in the first folder, ran `conda create --name crator_build` and conda began replacing the
+ProgramData copy (its `python.exe` removed) before stopping on a locked file. The script now finds the environment the way
+`conda activate` does (first folder that has it) and creates only with `--prefix`. The damaged ProgramData folder
+(`crator_build`, no `python.exe`) is harmless (the user folder comes first) and can be deleted from an administrator
+prompt: `rmdir /s /q C:\ProgramData\miniconda3\envs\crator_build`.
 
 ## Publish a production release (product, history for this edition)
 

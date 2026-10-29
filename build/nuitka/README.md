@@ -65,6 +65,11 @@ Never archive the staging source/C build tree as a release. No Gemini config is 
 
 Known pitfalls:
 
+- **Only one `crator_build`, in the first folder conda searches.** `make_build_env.ps1` uses the environment
+  `conda activate crator_build` would use (the first of conda's environment folders that has it) and creates a missing
+  one with `--prefix`. Before 29 October 2026 it looked only in the first folder and ran `conda create --name` when
+  the environment was elsewhere (ProgramData), which began replacing that environment.
+
 - **Activate `crator_build` before compiling.** Directly invoking its Python while base
   is active omits `Library/bin` from Nuitka's DLL search. `_ctypes` then lacks `ffi-8.dll`
   and compiled NumPy aborts. This was the earlier failure; NumPy was not downgraded.
