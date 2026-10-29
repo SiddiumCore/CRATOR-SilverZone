@@ -6,7 +6,7 @@
 # It never touches the CRATOR product feed (SiddiumCore/CRATOR-releases) or the website.
 # Company PCs update from inside CRATOR only while that repository is public (see the end).
 # Run: right-click this file > Run with PowerShell
-#  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_CRATOR_GENERIC_MODE\OMR_launch\build\nuitka\Publish-CRATOR.ps1"
+#  or: powershell -ExecutionPolicy Bypass -File "D:\AI_Models\OMR_SILVERZONE\OMR_launch\build\nuitka\Publish-CRATOR.ps1"
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $key = Join-Path $env:USERPROFILE 'Documents\CRATOR-secrets\release-keys\rel-2026a.pem'
