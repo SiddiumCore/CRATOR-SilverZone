@@ -143,6 +143,10 @@ def local_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     ]
 
 
+# The offline reader grows after the bubble reading only when at least this many sheets are left per added process.
+GROW_MIN_SHEETS_PER_PROCESS = 8
+
+
 def default_local_processes() -> int:
     """Offline reader processes when nothing else competes for the CPU."""
     override = os.environ.get("CRATOR_HW_PROCESSES", "").strip()
@@ -199,24 +203,55 @@ class LocalZoneReader:
         self.targets = [target for zone in zones for target in local_text_targets(zone)]
         self.charsets = [target[2] for target in self.targets]
         self.processes = max(0, int(processes))
-        self._pool: Optional[ProcessPoolExecutor] = None
+        # One pool, and a second one once the bubble reading of the same run is done (grow).
+        self._pools: List[ProcessPoolExecutor] = []
+        self._sizes: List[int] = []
+        self._load: List[int] = []  # crops handed to each pool and not answered yet
+        self._closed = False
         self._lock = threading.Lock()
         if self.processes > 0:
-            self._pool = ProcessPoolExecutor(
-                max_workers=self.processes,
-                mp_context=multiprocessing.get_context("spawn"),
-                initializer=_local_init,
-                initargs=(registered_codec(),),
-            )
+            self._add_pool(self.processes)
         else:
             _local_init(registered_codec())
+
+    def _add_pool(self, size: int) -> None:
+        self._pools.append(ProcessPoolExecutor(
+            max_workers=size,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=_local_init,
+            initargs=(registered_codec(),),
+        ))
+        self._sizes.append(size)
+        self._load.append(0)
+
+    def grow(self, total: int) -> int:
+        """More reader processes, up to ``total`` in all (a second pool beside the first); returns how
+        many were added. Used once the bubble reading of the same run is done and its CPU is free."""
+        with self._lock:
+            if self._closed or not self._pools or total <= self.processes:
+                return 0
+            added = total - self.processes
+            self._add_pool(added)
+            self.processes = total
+            return added
 
     def crops(self, image: np.ndarray, page_to_original: np.ndarray) -> List[np.ndarray]:
         return offline_target_crops(image, page_to_original, self.targets)
 
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
-        if self._pool is not None:
-            return self._pool.submit(_local_read, crops, self.charsets)
+        if self._pools:
+            with self._lock:
+                # The pool with the least work per process (a new pool, still starting, fills up first).
+                index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
+                self._load[index] += 1
+                future = self._pools[index].submit(_local_read, crops, self.charsets)
+
+            def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index) -> None:
+                with self._lock:
+                    self._load[index] -= 1
+
+            future.add_done_callback(answered)
+            return future
         future: "Future[List[Dict[str, Any]]]" = Future()
         try:
             with self._lock:
@@ -238,9 +273,11 @@ class LocalZoneReader:
         return values, uncertain, crossed
 
     def close(self) -> None:
-        if self._pool is not None:
-            self._pool.shutdown(wait=True, cancel_futures=True)
-            self._pool = None
+        with self._lock:
+            self._closed = True
+            pools, self._pools = self._pools, []
+        for pool in pools:
+            pool.shutdown(wait=True, cancel_futures=True)
 
 
 def _json_key(name: str, used: set) -> str:
@@ -718,6 +755,13 @@ class StagedMatrices:
             # busy; a folder of up to about 2,500 files is still listed every 50 ms.
             time.sleep(max(0.05, 20 * (now - listed)))
 
+    def wait_done(self) -> bool:
+        """Wait until the watch ends; True when the bubble reading said it is done (``STAGE_DONE``)."""
+        with self._cond:
+            while not self._finished and not self._closed:
+                self._cond.wait(0.5)
+            return self._done_seen
+
     def take(self, path: object) -> Optional[np.ndarray]:
         """The page -> scan matrix of this sheet, or None (straighten it here)."""
         target = stage_file(self.folder, path)
@@ -967,6 +1011,7 @@ def run_handwriting_extraction(
     crops_from: Optional[Path] = None,
     record_path: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
+    local_processes_after: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
@@ -979,7 +1024,10 @@ def run_handwriting_extraction(
     then only opens the scan and cuts the boxes. Sheets without one are
     straightened here. ``record_path``: reading a processed batch again, the
     run record (``sheets.jsonl``) whose saved straightening is reused for every
-    scan unchanged since (``recorded_matrices``).
+    scan unchanged since (``recorded_matrices``). ``local_processes_after``: with
+    ``crops_from``, the offline reader processes in all once the bubble reading is
+    done (its workers' share of the CPU is then free; owner, 1 November 2026: the
+    handwriting finished long after the bubbles).
     """
     from src.build_info import licensing_enforced
 
@@ -1063,6 +1111,7 @@ def run_handwriting_extraction(
                 done.pop(_path_key(path), None)
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
+    after = 0  # offline reader processes once the bubble reading is done (0: no more)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
     if offline and pending_count:
         processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
@@ -1070,13 +1119,15 @@ def run_handwriting_extraction(
             processes = 0  # starting worker processes costs more than a few sheets
         local_reader = LocalZoneReader(offline, min(processes, pending_count))
         # Sheet threads only align and cut crops; keep enough of them to feed
-        # every reader process.
-        workers = max(workers, min(24, local_reader.processes + 2))
+        # every reader process, those added after the bubble reading too.
+        after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
+        workers = max(workers, min(24, max(local_reader.processes, after) + 2))
     # Aligning holds a whole page and a template copy per thread, so it runs on
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
     staged = StagedMatrices(Path(crops_from), aligner.page_dimensions) if crops_from is not None and pending_count else None
+    grower: Optional[threading.Thread] = None
     recorded = recorded_matrices(Path(record_path)) if record_path is not None and pending_count else {}
     straightened = {"before": 0, "here": 0}  # sheets straightened by the bubble reading (now or when processed) / here
     lock = threading.Lock()
@@ -1176,6 +1227,21 @@ def run_handwriting_extraction(
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]
+    if staged is not None and local_reader is not None and after > local_reader.processes:
+        # Once the bubble reading is done, its workers' CPU reads handwriting too: a second pool of
+        # reader processes, when enough sheets are left to repay starting them (about a second each).
+        def grow_after_bubbles() -> None:
+            if not staged.wait_done():
+                return
+            with lock:
+                left = total - counters["processed"]
+            if left >= GROW_MIN_SHEETS_PER_PROCESS * (after - local_reader.processes):
+                added = local_reader.grow(after)
+                if added:
+                    emit(f"CRATOR_STAGE status=extracting_contact_info message=Bubbles done: {added} more offline readers")
+
+        grower = threading.Thread(target=grow_after_bubbles, name="crator-hw-grow", daemon=True)
+        grower.start()
     try:
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-handwriting") as executor:
             futures = {executor.submit(work, path): path for path in pending}

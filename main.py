@@ -122,6 +122,7 @@ _OPTIONS = [
     (("--hwRecord",), dict(dest="hw_record", default=None, help="With --handwritingOnly, reading a processed batch again: its run record (sheets.jsonl), whose straightening is reused for every unchanged scan.")),
     (("--infoThreads",), dict(dest="info_threads", type=int, default=8, help="AI requests at once (default 8, 1 to 268: about 7,000 requests a minute at the top; src/utils/ai_rate.py).")),
     (("--hwProcesses",), dict(dest="hw_processes", type=int, default=None, help="Offline handwriting reader processes (default: CPU count - 2, at most 12; 0 = in this process).")),
+    (("--hwProcessesAfter",), dict(dest="hw_processes_after", type=int, default=None, help="With --hwCropsFrom: offline reader processes in all once the bubble reading is done.")),
     (("--contactInfoOnly",), dict(
         dest="contact_info_only", action="store_true",
         help="(olympiad template) Read only the contact band of each sheet with AI, without bubbles.")),
@@ -227,6 +228,7 @@ def _run_for_args(args):
                 crops_from=Path(args["hw_crops_from"]) if args.get("hw_crops_from") else None,
                 record_path=Path(args["hw_record"]) if args.get("hw_record") else None,
                 ticket_path=Path(args["ticket_path"]) if args.get("ticket_path") else None,
+                local_processes_after=max(0, min(16, int(args["hw_processes_after"]))) if args.get("hw_processes_after") is not None else None,
             )
         elif args.get("contact_info_only"):
             from src.standalone_contact import run_standalone_contact_extraction

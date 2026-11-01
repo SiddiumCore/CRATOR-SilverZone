@@ -956,6 +956,9 @@ def test_unsure_boxes_are_sent_to_ai_after_an_offline_batch_when_asked(after_bat
     status = _wait_done(client, session_id)
     assert status["state"] == "done", status
     assert _engine_of(fake_handwriting_worker[0]) == "local" and fake_handwriting_worker[0][-1] == "KEY=none"
+    command = fake_handwriting_worker[0]
+    # Once the bubble workers are done, their CPU reads handwriting too (more reader processes).
+    assert int(command[command.index("--hwProcessesAfter") + 1]) >= int(command[command.index("--hwProcesses") + 1])
     assert status["aiUnsure"] == {"started": True, "jobId": "job-after-batch"}
     folder, body = after_batch_ai[0]
     assert folder == tmp_path / "u" / "results" and body["engine"] == "ai-unsure" and body["formats"] == ["csv"]

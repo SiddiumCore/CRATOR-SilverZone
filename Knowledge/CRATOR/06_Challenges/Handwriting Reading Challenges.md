@@ -2,7 +2,7 @@
 type: challenge
 status: resolved-pending-mac-rerun
 platforms: [shared, windows, macos]
-last_verified: 2026-10-04
+last_verified: 2026-11-01
 tags: [crator, challenge/handwriting, challenge/concurrency]
 ---
 
@@ -95,6 +95,24 @@ Windows-verified; the process-tree stop still needs an actual-Mac check
   `tests/test_followups_round3.py::test_summary_survives_a_checkpoint_cut_inside_a_character`.
 - **Do not regress:** treat the checkpoint as append-only and possibly
   truncated; never rewrite it in place while a worker may be writing.
+
+## Offline handwriting finished long after the bubbles (1 November 2026)
+
+Owner: "OMR is getting processed very fast and we have to wait for the writing part to be processed." Measured on his
+EBSR002 (1,289 sheets) with the template EBSR0021278 (five offline boxes), i7-14700K (8 performance and 12 efficiency
+cores, 28 logical), through the agent: bubbles done at 9.0 s, handwriting at 30.8 s; 7 reader processes (a quarter of
+the machine) kept reading for 21.9 s after the bubble workers had stopped.
+
+- **Fix:** the agent passes `--hwProcessesAfter` (the reserve plus the bubble workers, at most 16 and below the
+  processors); once the bubble reading's `.done` marker appears the reader adds a second process pool up to that
+  count (`LocalZoneReader.grow`), when at least 8 sheets per added process are left. Work goes to the pool with the
+  least work per process. Result: 27.5 s (twice), every value identical (`tests/test_handwriting_grow.py`).
+- **Why not more:** the cost is the PP-OCR recognition model, about 22 ms of one core per box (113 ms a five-box
+  sheet); cutting the boxes takes 4 ms and the checkpoint 2 ms. Alone, the reader reads 52 sheets a second with 7
+  processes, 64 with 16 and the same with 24: each process slows from about 135 to 250 ms a sheet once the 8
+  performance cores are taken. Batching lines of several sheets into one model run was no faster (113 against 109 ms a
+  sheet) and changed 7% of the texts (padding), so it was not used. A faster reader needs a lighter or quantised
+  recognition model, which must be validated for accuracy first (not done; the owner puts accuracy first).
 
 ## Related code
 

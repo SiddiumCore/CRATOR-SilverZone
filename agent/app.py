@@ -2473,6 +2473,9 @@ public static class ModernFolderPicker
 						"--hwEngine", hw_engine or "template",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
+						# Once the bubble workers are done their share of the CPU reads handwriting too (owner,
+						# 1 November 2026): the reserve plus the bubble workers, at most 16 and below the processors.
+						"--hwProcessesAfter", str(max(cpu_budget.offline_handwriting_reserve, min(16, cpu_budget.offline_handwriting_reserve + num_threads, cpu_budget.logical_processors - 1))),
 						"--hwCropsFrom", str(handwriting_boxes),
 					] + config_args + ticket_args
 					contact_env = dict(base_env)
