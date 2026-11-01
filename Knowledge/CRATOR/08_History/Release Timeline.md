@@ -100,4 +100,19 @@ tags: [crator, history/releases]
   website's Mac download switched to 2.1.0 and deployed the same morning. Details: [[Current_Progress]],
   `macos/Mac_Progress.md` section 9.
 
+### In-house (SilverZone) edition ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]])
+
+- **29 October 2026: CRATOR 2.2.0, in-house edition, published** in the private `SiddiumCore/CRATOR-SilverZone`
+  v2.2.0 (first in-house build), from build `2.2.0-fdbc15e-20261029T084034Z`, signed by the owner with `rel-2026a`
+  (publisher Eleway) through `build/nuitka/Publish-CRATOR.ps1`: `CRATOR-Setup-2.2.0-win-x64.exe` 199,189,174 bytes,
+  SHA-256 `a2ff6918...a0252ef`; `CRATOR-2.2.0-win-x64.zip` = `CRATOR.zip` 230,173,284 bytes. No licence; Second
+  mark Decide (ADR-040); `Error` column.
+- **2 November 2026: CRATOR 2.3.0, in-house edition, compiled, not signed or published.** Build
+  `2.3.0-b75be87-20261101T193322Z` from `launch` `b75be87` (the owner's three lists of 1 November, ADR-041 to ADR-043,
+  and the Intelligence switch, ADR-044). The payload passed the pre-signing check (self-tests; the samples, EBSR002 and
+  MBDL001 equal to the source cell for cell; the switch through the packaged agent), which also found the crossed-out
+  notes' order (`Update_this.md` item 20, fixed after). Microsoft Defender's definitions of 1 November 2026 then
+  detected the frozen launcher (`Program:Win32/Contebrew.A!ml`) and removed the package's root `CRATOR.exe`: to be
+  compiled again once the detection is cleared ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
+
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

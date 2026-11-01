@@ -2,7 +2,7 @@
 type: runbook
 status: current
 platforms: [windows]
-last_verified: 2026-10-23
+last_verified: 2026-11-02
 tags: [crator, runbook/windows]
 ---
 
@@ -22,7 +22,16 @@ upload with the GitHub CLI. It has no website step. To update the company PCs: m
 PC from Settings > Updates, then make it private again. A new PC runs the installer from the release page. Test-mode
 builds (`-Test`) still enforce licensing for `tools/nuitka/release_gates.py`. Choose a version newer than any CRATOR
 already installed on those PCs. Ask before building: it loads the PC. First in-house build: **2.2.0** (product latest
-2.1.0), 29 October 2026.
+2.1.0), 29 October 2026. `-Version` sets the version only in the staged copy: bump `agent/version.py` and the
+`ExpectedVersion` of `agent/smoke_release.ps1` and `agent/smoke_omr_release.ps1` in source as well.
+
+**Microsoft Defender and the launcher (2 November 2026).** Definitions 1.463.73.0 (1 November 2026) detect the frozen
+launcher as `Program:Win32/Contebrew.A!ml` (a machine-learning verdict): Defender removed the 2.3.0 build's root
+`CRATOR.exe` and blocks reading `build/launcher/frozen/CRATOR.exe`, so neither a build nor `Publish-CRATOR.ps1` can
+finish until it is cleared; the owner's options are in [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]].
+Before a build, a read-only verdict: `& "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File
+<file> -DisableRemediation` (exit 2 = detected) and `Get-MpThreatDetection`. Never add exclusions or restore files
+without the owner.
 
 **`crator_build` location (29 October 2026).** It now lives in `C:\Users\Siddh\.conda\envs\crator_build` (conda's first
 environment folder, where the smoke scripts and `release_gates.py` look). The old one in

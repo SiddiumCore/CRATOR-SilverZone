@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-10-25
+last_verified: 2026-11-02
 tags: [crator, status/questions]
 ---
 
@@ -19,9 +19,26 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   beside fills, codes), `tools/bench_speed.py` reading 11-16% slower; owner's answers recorded in
   [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]] (fill beside a drawn circle: fill only;
   lone dots: count every dot).
-- [ ] **Owner's own test in the app** before the first build ("then i will test ... if then everything works we will
-  make the exe and the zip"). His saved template "Testing it now" is on **Ignore it**: switch it to Decide.
-- [ ] **First build.** Version number and when to build and publish to `SiddiumCore/CRATOR-SilverZone` ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
+- [x] **Owner's own test in the app.** Done: he tested 2.2.0 on MBDL001 (1 November 2026) and gave the lists of
+  ADR-041 to ADR-044; his saved templates are on Decide.
+- [x] **First build.** 2.2.0, published to `SiddiumCore/CRATOR-SilverZone` on 29 October 2026 ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
+- [ ] **Microsoft Defender flags the launcher (2 November 2026).** Definitions 1.463.73.0 (1 November 2026, 11:29 IST)
+  detect the frozen root `CRATOR.exe` (SHA-256 `99f911ac...a49162`, shipped since 2.1.0) as
+  `Program:Win32/Contebrew.A!ml`, a machine-learning verdict, not a named threat. On this PC Defender removed the
+  2.3.0 build's copy (`dist/nuitka/package-2.3.0/CRATOR.exe`) and blocks reading `build/launcher/frozen/CRATOR.exe`;
+  the 2.3.0 app files (`versions/.../CRATOR.exe`, `CRATORRunner.exe`) and the 2.2.0 installer scan clean. Until it is
+  cleared, `Publish-CRATOR.ps1` cannot sign 2.3.0 (the launcher is missing) or start the signed copy, the
+  launcher the tests compile is blocked too (`tests/test_launcher.py` and the `test_native_launcher_*` tests of
+  `tests/test_inspection_fixes.py`; the suite was run without them: `--ignore=tests/test_launcher.py -k "not
+  native_launcher"`), and company PCs with current definitions may block the installed
+  2.2.0 `CRATOR.exe`. Owner's choice: report it to Microsoft as a false positive
+  (https://www.microsoft.com/wdsi/filesubmission, "Software developer"; usually a few days) and then restore the file
+  (Windows Security > Protection history > Allow on device, or `CRATOR.exe` from the v2.2.0 ZIP) and update the
+  definitions; or a changed launcher (`-NewLauncher`; installed PCs then run the installer once, and a new launcher
+  may be flagged as well); or Authenticode code signing (a paid certificate), the lasting fix. Nothing was allowed or
+  restored by Claude. **The owner allowed it on this PC on 2 November 2026** (Windows Security); both copies are back
+  with the pinned SHA-256. Other PCs still need the Microsoft report (or the same allowance on each).
+- [ ] **Sign and publish 2.3.0** (built 2 November 2026 from `b75be87`, waiting on the Defender item above).
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo.
 

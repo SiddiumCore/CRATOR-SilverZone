@@ -23,7 +23,8 @@ Read this file first when continuing the project. It contains the current design
 - **Error column.** CSV, Excel and Access get `Error` after the template's columns: 1 for an error sheet (unreadable,
   markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
-  the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. Not built yet.
+  the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
+  29 October 2026; 2.3.0 compiled on 2 November 2026 (last bullet of this section).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -59,7 +60,20 @@ Read this file first when continuing the project. It contains the current design
   result files hold both as `normal|intelligent` (`AB|B`, `B|B`, `|B`), Status from the standard reading
   ([[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044]]). Proven equal to the previous Decide and
   Flag-if-strong runs on 7,584 of the owner's sheets; +1-2% reading time.
-  Next: the owner's test, then the next build.
+- **Build 2.3.0 (2 November 2026; owner: "make the installer and everything").** Compiled unsigned from `b75be87`
+  (`build_release.ps1 -Production -Unsigned -Version 2.3.0`; build `2.3.0-b75be87-20261101T193322Z`, Nuitka 9 min
+  10 s; `dist/nuitka/package-2.3.0`, 559 MB). Pre-signing check of the payload in a private folder (scratch scripts;
+  real scans only read, outputs deleted): both self-tests, health 2.3.0 with `integrity: ok`; the bundled samples,
+  EBSR002 (1,289, "Testing it now") and MBDL001 (2,727, "Final_Template"), every handwriting box offline, through the
+  packaged app and through the source: bubbles, codes, Status and the `normal|intelligent` cells equal cell for cell;
+  the Intelligence switch through the packaged agent: to review 580 to 46 (MBDL001) and 276 to 67 (EBSR002), back when
+  off; handwriting equal except the order of "possibly crossed out" notes in 45 MBDL001 cells, now fixed in source
+  (`Update_this.md` item 20; that package does not have it). Source version bumped to 2.3.0.
+  **Blocked:** Microsoft Defender's definitions of 1 November 2026 detect the frozen launcher as
+  `Program:Win32/Contebrew.A!ml` and removed the package's root `CRATOR.exe`; the owner's options are in
+  [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]. Once cleared: compile 2.3.0 again from the current
+  `launch` (it has item 20), then the owner runs `build\nuitka\Publish-CRATOR.ps1`, which signs, makes the installer
+  `CRATOR-Setup-2.3.0-win-x64.exe`, checks it and uploads it.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
