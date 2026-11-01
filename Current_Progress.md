@@ -42,6 +42,13 @@ Read this file first when continuing the project. It contains the current design
   folds line angles, a corner matched on a filled bubble is repaired when the print confirms it (MBDL001: 386 to 1 error
   sheets; [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]]). Decide: three or more
   marks at least half as dark as the darkest all count (ADR-040). Auto-detect circle size left as it is (owner).
+- **Owner's second list of 1 November 2026 (after making a template and running MBDL001)** (`Update_this.md` items
+  13-18; [[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043]]). A blank box drawn
+  taller than its printed box is blank, not unclear (offline: MBDL001 2,146 boxes; the unsure-AI pass clears a blank AI
+  is sure of). Drawer: Layers in any order by dragging or Alt+Up/Down (`layerOrder`; result columns follow; ⓘ explains
+  the columns); the inspector's link centred. Results: Enter steps through a sheet's problems then to the next sheet,
+  an answer's key picks it and moves on; OK sheets open on the whole page. Settings' Updates toggle uses the app's
+  switch. "Add value" answered (several AI columns from one box; offline reads one line).
   Next: the owner's test, then the next build.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)

@@ -449,6 +449,9 @@ Each box is read the way it is set in the template; Offline only stops a run fro
 
 The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) and AI is set up does a new handwriting zone start on **AI (most accurate)** instead.
 
+> [!TIP]
+> Draw the zone a little taller than the printed box or line when the writing reaches below it (the tails of g, j, p, q and y). A printed box with nothing written in it is still read as blank, not flagged as unclear: the offline reader recognises the box's own sides and border, and only ink inside the box counts as writing.
+
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->
 
@@ -709,9 +712,19 @@ Pressing [[Del]] on locked items says "This item is locked - Unlock first to del
 **Hide on the page** (the eye button in the options bar or the layers list) hides an item from the sheet while you edit, for example to see the printed sheet under a block. "Only while editing: hidden items are still read and saved." Hidden items are not snapped to and not selected by the selection box or [[Ctrl+A]]. **Show all** at the top of the layers list shows everything again. Hiding is forgotten when you leave the drawer.
 
 ## The layers list {#drawer-layers}
-<!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item -->
+<!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item, column order, reorder layers, drag layers, result columns order, sort top to bottom, alt up, alt down -->
 
-The **Layers** panel lists every field and zone (with the count beside the title) in reading order: top to bottom, then left to right. **The result files (CSV, Excel, Access) list the columns in this order**, and the line under the title says so: "The result files list the columns in this order, top to bottom." Move an item on the sheet and its columns move with it. When an order was saved on the Results screen (see [Column order](guide:results-column-order)), the line says "The result files use a column order saved for this template." with **Follow this list**, which goes back to this order (save the template). Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
+The **Layers** panel lists every field and zone (with the count beside the title). **The result files (CSV, Excel, Access) list the columns in the order of this list**, and the line under the title says so. Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
+
+**The order of the list, and of the result columns:**
+
+- **Page order** (a new template): top to bottom, then left to right. Move an item on the sheet and its columns move with it. The line says "The result files list the columns in this order. Drag a layer by its handle to move its columns."
+- **Your order**: point at a row and drag it by its handle (⠿, at the left of the row) to another place, or select items and press [[Alt+↑]] or [[Alt+↓]] to move them one place up or down. Dragging a row that is part of a selection moves the whole selection. The line then says "The result files list the columns in this order, as you arranged it. New items join the bottom." Items added later (drawn, pasted or found by **Auto-detect**) join the bottom of the list, and **Sort top to bottom** puts the list back in page order. Save the template to keep the order; [[Ctrl+Z]] undoes a move.
+- **An order saved on the Results screen** (see [Column order](guide:results-column-order)): the line says "The result files use a column order saved for this template." with **Follow this list**, which goes back to the list's order. Moving a layer does the same, and a message says that the saved order gave way to the list (**Undo** brings it back).
+
+A layer's columns stay together and in their own order: a block of questions writes Q1, Q2 … in order wherever the block is in the list, and a handwriting box with several values writes them in the order of its values. A combined column (one column made from several blocks) comes where its first block is.
+
+The ⓘ button at the end of the line opens **How the result columns are arranged**: this template's result columns as the files will list them, numbered (**File** first, then each layer's columns, for example *10–19 F001 … F010 (10)* for a block of ten questions, then **Error**, **Status**, **Review Notes**, **Folder** and **File Path**, which CRATOR adds), and how to change the order.
 
 | Action | Result |
 |---|---|
@@ -720,6 +733,8 @@ The **Layers** panel lists every field and zone (with the count beside the title
 | [[Ctrl]]+click a row | Adds the item to the selection, or removes it. |
 | Double-click a row | Zooms the sheet to the item. |
 | Hover over a row | Highlights the item on the sheet. |
+| Drag a row by its handle (⠿) | Moves it (or the selection it is part of) in the list, and its columns in the result files. |
+| [[Alt+↑]] / [[Alt+↓]] | Moves the selected items one place up / down the list. |
 | Lock toggle | Locks or unlocks the item. |
 | Eye toggle | Hides or shows the item on the page. |
 
@@ -815,7 +830,7 @@ Press [[?]] or click the keyboard button in the options bar to open the **Keyboa
 | Tools | [[V]] Select, [[H]] Hand (or hold [[Space]]), [[M]] Questions, [[R]] Roll / ID, [[N]] Name grid, [[D]] Date, [[C]] Choice, [[X]] Matrix, [[U]] Numeric, [[F]] True / False, [[B]] Barcode, [[Q]] QR code, [[K]] ICR boxes, [[W]] Handwriting, [[G]] Image crop, [[Esc]] back to Select or clear the selection |
 | Selection | [[Shift]]+click or [[Ctrl]]+click add or remove, drag on empty space to select an area, [[Ctrl+A]] select all (except locked and hidden), arrow keys nudge 1 px, [[Shift]]+arrow keys nudge 10 px, [[Shift]]+drag moves straight across or down, [[Ctrl]]+drag moves without snapping to guides |
 | Edit | [[Ctrl+Z]] undo, [[Ctrl+Shift+Z]] or [[Ctrl+Y]] redo, [[Ctrl+C]] copy, [[Ctrl+V]] paste, [[Ctrl+D]] duplicate, [[Del]] delete, [[Ctrl+/]] lock or unlock, [[Ctrl+S]] save |
-| Arrange | [[Alt+A]] [[Alt+H]] [[Alt+D]] align left, centre, right; [[Alt+W]] [[Alt+V]] [[Alt+S]] align top, middle, bottom; [[Alt+Shift+H]] [[Alt+Shift+V]] distribute |
+| Arrange | [[Alt+A]] [[Alt+H]] [[Alt+D]] align left, centre, right; [[Alt+W]] [[Alt+V]] [[Alt+S]] align top, middle, bottom; [[Alt+Shift+H]] [[Alt+Shift+V]] distribute; [[Alt+↑]] [[Alt+↓]] move up or down the Layers list (and the result columns) |
 | View | [[Ctrl+=]] zoom in, [[Ctrl+-]] zoom out, [[Ctrl+0]] fit, [[Shift+0]] or [[Ctrl+1]] 100%, [[Ctrl]]+wheel zoom at the pointer, wheel or [[Space]]+drag move around, [[?]] this list, [[F1]] this guide chapter in a new browser tab |
 
 ## Worked example: a 50-question sheet with roll number, paper type and name {#drawer-example}

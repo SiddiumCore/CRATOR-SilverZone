@@ -114,6 +114,27 @@ the machine) kept reading for 21.9 s after the bubble workers had stopped.
   sheet) and changed 7% of the texts (padding), so it was not used. A faster reader needs a lighter or quantised
   recognition model, which must be validated for accuracy first (not done; the owner puts accuracy first).
 
+## A blank box drawn below its line came back unclear (1 November 2026)
+
+Owner: "I put the box a little bit down so that i get all the characters like g and all. But ai treat this as unclear".
+His MBDL001 e-mail zone (481 x 65 page px) holds the printed box in rows 6-41. The reader keeps a vertical line out of
+the ink only when it runs 85% of the zone's height, so the box's sides were ink; nothing was read; the blank box was
+flagged (1,673 of 1,804 blank e-mail boxes). The unsure-AI pass then kept the flag, because it replaced only boxes AI
+returned text for and AI answers a blank box with "".
+
+- **Fix:** `empty_box` (`handwriting_local.py`): a printed box shorter than the zone (two horizontal lines over 80% of
+  its width that start and end together, sides at their ends) whose inside holds at most 20 page px of ink, no speck
+  over 10, at a finer threshold than the reader's, makes an "ink, no text" box blank. The AI pass clears the flag of a
+  box AI is sure is empty when the offline reading is empty too
+  ([[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043]]).
+- **What did not work:** treating the short sides as printed lines in the ink mask (it also moves the crop of written
+  boxes: 1,131 values changed, one cut short unflagged); deciding blank from the reader's own ink (dark lines set its
+  threshold, so faint pencil vanished: 26 written boxes made blank); sides anywhere between two lines (a written
+  "III" with bars passed as a box).
+- **Result:** MBDL001 2,146 and EBSR002 ("Testing it now") 42 blank boxes no longer flagged, nothing else changed.
+  A letter tail from the line above that reaches into the box still flags it: from inside the box it cannot be told
+  from writing.
+
 ## Related code
 
 `src/generic/handwriting.py`, `src/generic/handwriting_local.py`,

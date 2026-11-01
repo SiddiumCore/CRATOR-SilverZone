@@ -142,13 +142,13 @@ An Access file is only written when Microsoft Access or its database engine is i
 ### Column order {#results-column-order}
 <!-- keywords: column order, reorder columns, drag columns, output columns, csv column order, excel column order, layers order -->
 
-The result files list the template's columns in the order of the drawer's **Layers** list (top to bottom, then left to right), unless another order was saved. To change it, click the columns button (**Column order**) beside **Save result files**:
+The result files list the template's columns in the order of the drawer's **Layers** list (top to bottom, then left to right, or as arranged there by dragging), unless another order was saved. To change it, click the columns button (**Column order**) beside **Save result files**:
 
 1. The dialog lists this batch's columns in the order of its result files, numbered. Drag a column to its place, or use its up and down arrows (the keyboard stays on the column you move).
 2. **Also use this order for the template “Name” (the next batches)** is ticked: the template keeps the order, so the next batches use it too. Untick it to change only this batch's files.
 3. Click **Save order**. The batch's result files (CSV, and Excel and Access when the batch has them) are written again in the new order, and *Column order saved* says which. The sheet table then shows the columns in that order too.
 
-`File`, `Error`, `Status` and the other columns CRATOR adds stay where they are. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, the **Layers** list then says *The result files use a column order saved for this template.*, with **Follow this list** to go back to the Layers order (see [The layers list](guide:drawer-layers)). If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
+`File`, `Error`, `Status` and the other columns CRATOR adds stay where they are. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, the **Layers** list then says *The result files use a column order saved for this template.*, with **Follow this list** to go back to the Layers order (see [The layers list](guide:drawer-layers)); moving a layer in the drawer does the same. If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
 
 ### Open files menu {#results-open-files}
 <!-- keywords: open folder, open excel, open csv, open access, open file -->
@@ -201,10 +201,10 @@ The offline reader flags handwriting it is unsure of, including writing that may
 Nothing is sent when the strip appears. CRATOR sends the images only after you click the button and complete the paid-request confirmation:
 
 1. If AI is not set up, a **Set up AI handwriting** dialog asks for the Gemini API key. The field hides the key and says, *Requests are paid by this key's account. The key is stored securely on this computer.* **Save** stores it using the same secure setting as [Settings > AI handwriting](guide:settings-gemini); an invalid key or storage error stays in the dialog. **Cancel** sends nothing.
-2. CRATOR then asks **Read N unsure handwriting boxes with AI?** The message gives the exact request count: one paid AI request for each sheet that has an unsure box. It also says that only unsure and crossed-out boxes are replaced; confident readings and values you corrected are kept.
+2. CRATOR then asks **Read N unsure handwriting boxes with AI?** The message gives the exact request count: one paid AI request for each sheet that has an unsure box. It also says that only unsure and crossed-out boxes are replaced, that a box AI finds empty, where nothing was read offline either, is left blank and no longer flagged, and that confident readings and values you corrected are kept.
 3. Click **Read with AI** in that confirmation to start. The normal handwriting progress button, progress bar and **Stop reading** controls show while it runs.
 
-Each request contains that sheet's flagged handwriting and boxed-character fields; values you corrected are left out. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. For boxed fields, CRATOR removes spaces and separators from the answer and uses it only when its length and letters or digits fit the field. A date must also be a real calendar date in the field's order; a class must be from 1 to 12. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check. If AI returns nothing or an answer that does not fit a boxed field, its offline reading and flag stay as they were.
+Each request contains that sheet's flagged handwriting and boxed-character fields; values you corrected are left out. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. For boxed fields, CRATOR removes spaces and separators from the answer and uses it only when its length and letters or digits fit the field. A date must also be a real calendar date in the field's order; a class must be from 1 to 12. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check. If AI is sure a box is empty and the offline reader read nothing in it either, the box stays blank and its flag is cleared. If AI returns nothing for a box the offline reader read something in, is unsure the box is empty, or gives an answer that does not fit a boxed field, the offline reading and its flag stay as they were.
 
 This action is separate from the template's Offline/AI setting. It never starts automatically, never runs as a fallback or retry, and never changes the batch's normal handwriting reader.
 
@@ -338,12 +338,14 @@ A sheet can have more than one problem, and then it is listed under every matchi
 ### Opening a sheet from an issue filter {#results-filter-zoom}
 <!-- keywords: zoom to issue, first issue, open sheet, filter zoom -->
 
-When you open a sheet, the viewer zooms to its first problem. With an issue filter selected (for example **Unclear handwriting**), it zooms to that kind of problem first, so you see the handwriting box straight away instead of an unread barcode elsewhere on the sheet. That kind of problem is also named first in the Status column and in the reasons list. Switching to an issue filter while a sheet is open zooms to that sheet's problem of the new kind, if it has one.
+When you open a sheet, the viewer zooms to its first problem: the first one in its **Needs review because** list, which names the most important kind first (for example **More than one bubble marked** before **Unclear mark**). With an issue filter selected (for example **Unclear handwriting**), it zooms to that kind of problem first, so you see the handwriting box straight away instead of an unread barcode elsewhere on the sheet. That kind of problem is also named first in the Status column and in the reasons list. Switching to an issue filter while a sheet is open zooms to that sheet's problem of the new kind, if it has one. [[Enter]] then steps through the rest (see [Review with the keyboard](guide:results-keyboard-review)).
+
+An **OK** sheet opens showing the whole page, not the part the last sheet was zoomed to: when you click its row, move to it with [[J]] or [[K]], or reach it with [[Enter]]. Clicking the row of the OK sheet that is already open shows the whole page again. Clicking one value in the table still zooms to that field.
 
 ### When the list changes under you {#results-filter-refresh}
 <!-- keywords: sheet disappeared, sheet left the list, next sheet, list refreshed -->
 
-When you fix a sheet (press [[Enter]] in the value box after a correction, or verify it), the list is asked for again. If the sheet no longer matches the filter, it leaves the list and the sheet that now sits in its place opens. Working through **Needs attention** therefore moves you on to the next problem by itself. A bubble click or a value saved by itself does not refresh the list: the sheet stays where it is until the next [[Enter]] in the value box, verify, bulk action or change of filter or search.
+When you fix a sheet (press [[Enter]] in the value box after a correction, or verify it), the list is asked for again, and also when [[Enter]] (outside the value box) moves on to the next sheet. If the sheet no longer matches the filter, it leaves the list and the sheet that now sits in its place opens. Working through **Needs attention** therefore moves you on to the next problem by itself. A bubble click or a value saved by itself does not refresh the list: the sheet stays where it is until the next [[Enter]] in the value box, verify, bulk action or change of filter or search.
 
 ## The sheet table {#results-table}
 <!-- keywords: table, grid, rows, columns, spreadsheet view -->
@@ -603,9 +605,24 @@ Use it when the values read are right even though something was flagged (a light
 | [[X]] | Tick or untick the open sheet. |
 | [[Ctrl+A]] (in the table) | Tick every sheet in the list. |
 | [[Esc]] | Clear the ticks (in the value box: undo typing). |
+| [[Enter]] | The sheet's next problem; after its last one, the next sheet. |
+| [[Shift+Enter]] | The sheet's problem before. |
+| An answer's key ([[A]], [[B]], [[1]], [[2]] …) | Sets that answer on the field shown and moves to the next problem. |
 | [[Enter]] (in the value box) | Save and move to the next field. |
 
-While the cursor is in the value box, letters are typed into it. Click the scan or the table first to use [[J]], [[K]], [[V]] and [[X]]. Key combinations with [[Ctrl]] or [[Alt]] (such as [[Ctrl+V]] to paste) are never taken as review shortcuts.
+While the cursor is in the value box, letters are typed into it. Click the scan or the table first to use [[J]], [[K]], [[V]], [[X]], [[Enter]] and the answer keys. Key combinations with [[Ctrl]] or [[Alt]] (such as [[Ctrl+V]] to paste) are never taken as review shortcuts. [[Enter]] on another button (the top bar, a dialog) presses that button as usual.
+
+### Review with the keyboard {#results-keyboard-review}
+<!-- keywords: keyboard review, enter next problem, next problem, answer keys, press letter, a b c d keys, 1 2 3 4 keys, fast review, shift enter -->
+
+With a sheet open and the cursor not in a box (click the scan or the table first):
+
+1. The sheet opens at the first problem of its **Needs review because** list.
+2. Press the right answer's key ([[A]], [[B]], [[C]], [[D]], or [[1]], [[2]] … when the answers are digits): it is set, saved, and the next problem in the list is shown. On a question that takes several answers, the key adds or removes that answer instead and stays.
+3. If the reading is right, press [[Enter]]: the next problem, without changing anything. [[Shift+Enter]] goes back one.
+4. After the last problem, the answer key sets it and stays there; [[Enter]] then opens the next sheet in the list (the list is asked for again, so a sheet with nothing left leaves a filtered list). On a sheet with nothing to check, [[Enter]] opens the next sheet at once.
+
+[[Enter]] follows the order of the **Needs review because** list, left to right and top to bottom. A problem you put right drops out of the list; from a problem you put right, [[Enter]] goes to the first problem still left (one you skipped), and from the last problem left to the next sheet. An answer's key acts on bubble answers with one-character options (A to D, 1 to 4, T/F …); on a field that has an answer with the same letter as a shortcut (a class written **V** or **X**), the answer wins. For free text (a name, a barcode) click the value box and type.
 
 ## Act on several sheets at once {#results-bulk}
 <!-- keywords: bulk, bulk actions, many sheets, batch edit, select several, mass verify -->
@@ -685,7 +702,7 @@ CRATOR remembers the last 20 bulk actions until it is closed. After the message 
 
 1. Open the batch and click **Needs attention**.
 2. The first sheet opens, zoomed to its first problem. Read the reason in the Status column or the reasons list.
-3. If the value is wrong, correct it (click the right bubble or type the right value) and press [[Enter]] in the value box. If it is right, press [[V]]. The cursor stays in the value box after [[Enter]], where [[V]] would type a letter: click the scan or the table first.
+3. If the value is wrong, correct it (click the right bubble or type the right value) and press [[Enter]] in the value box. If it is right, press [[V]]. The cursor stays in the value box after [[Enter]], where [[V]] would type a letter: click the scan or the table first. For bubble answers the keyboard is quicker: press the right answer's key, or [[Enter]] to keep it, problem after problem (see [Review with the keyboard](guide:results-keyboard-review)).
 4. The fixed sheet leaves the list and the next one opens. Repeat until the list says *Nothing needs attention*.
 5. Click **Save result files**.
 

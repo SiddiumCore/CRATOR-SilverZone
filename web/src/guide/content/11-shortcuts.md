@@ -92,6 +92,9 @@ The Process screen has no letter shortcuts. The usual keys apply:
 | [[K]], [[↑]] or [[Page Up]] | Previous sheet. | |
 | [[V]] | Marks the open sheet verified, or not verified again. | Same as **Mark verified (V)**. |
 | [[X]] | Ticks or unticks the open sheet. | For acting on several sheets at once. |
+| [[Enter]] | The open sheet's next problem; after its last one, the next sheet. | In the order of the sheet's **Needs review because** list. Not while typing in a box, and not on another focused button (which [[Enter]] presses). |
+| [[Shift+Enter]] | The open sheet's problem before. | |
+| An answer's key ([[A]], [[B]], [[1]], [[2]] …) | Sets that answer on the field shown and moves to the next problem. | Bubble answers with one-character options. On a question that takes several answers it adds or removes that answer and stays. |
 | [[Ctrl+A]] | Ticks every sheet shown in the list. | Only when the sheet table has focus (click in it first). |
 | [[Esc]] | Clears all ticks. | When a menu is open, [[Esc]] closes the menu first. |
 | [[Ctrl]] + click a row | Ticks or unticks that row. | Clicking a row without [[Ctrl]] opens the sheet. |
@@ -205,6 +208,7 @@ Select two or more items to align, three or more to distribute. The [[Alt]] keys
 | [[Alt+S]] | Align bottom edges. | |
 | [[Alt+Shift+H]] | Distribute horizontally (equal gaps, left to right). | Three or more items. |
 | [[Alt+Shift+V]] | Distribute vertically (equal gaps, top to bottom). | Three or more items. |
+| [[Alt+↑]] / [[Alt+↓]] | Moves the selected items one place up / down the **Layers** list. | The result columns follow the list. |
 
 ## Template drawer: view {#shortcuts-drawer-view}
 <!-- keywords: zoom, fit, 100%, pan, wheel, space drag -->

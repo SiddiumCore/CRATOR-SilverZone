@@ -1,10 +1,13 @@
-# Update_this.md: changes to port into the main CRATOR (owner's list of 1 November 2026)
+# Update_this.md: changes to port into the main CRATOR (owner's lists of 1 November 2026)
 
 These changes were built, tested and committed in the in-house SilverZone edition (private repository
 `CRATOR-SilverZone`, branch `launch`). This document says, item by item, what to change in the main CRATOR so that it
 behaves the same way, why, how it was verified, and what to watch out for. The main CRATOR's code has diverged from the
 SilverZone edition in places (licensing, the in-house Error column, the Decide marking policy), so it names the
 functions and behaviour to change and gives the code; match it to the main code rather than copying files over.
+
+Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
+(SilverZone commits `cbc9158` and `2e8db9e`).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -25,6 +28,12 @@ darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no
 | 10 | Overwrite warning, suggest a new folder | Ask whenever the folder holds results; offer "Name (2)"; Replace; Cancel | "Output columns follow the Layers list" |
 | 11 | Markers not detected on the new dataset | Crop check folds line angles; a corner matched on a filled bubble is repaired (print-confirmed) | `c7209bf` |
 | 12 | Auto-detect draws circles bigger than print | **No change** (reading box is 1.44x the ring on purpose; tighter read worse) | - |
+| 13 | What is "Add value" on a handwriting box, and why not offline? | **Answer only, no change**: one box, several AI columns; the offline reader reads one line per box | - |
+| 14 | Drag the Layers into any order, with an explainer | Layers list arranged by dragging a handle or Alt+Up/Down (`layerOrder`); result columns follow it; "How the result columns are arranged" dialog | `2e8db9e` |
+| 15 | Results: Enter to the next problem, then the next sheet; an answer's key picks it and moves on | Keyboard review in the order of the sheet's "Needs review because" list; a sheet opens at that list's first entry | `2e8db9e` |
+| 16 | The link button is slightly offset; check every design | Inspector link centred between the two boxes; the Settings toggles that showed a plain browser checkbox use the app's Switch | `2e8db9e` |
+| 17 | Clicking an OK sheet should show the whole page | An OK sheet opens on the whole page (viewer `fit` focus); a clicked value cell still zooms to its field | `2e8db9e` |
+| 18 | A handwriting box drawn lower (for the tails of g, y) comes back "unclear" | Offline reader: an empty printed box inside a taller zone is blank. AI pass: an empty answer AI is sure of clears an offline "ink, no text" flag | `cbc9158` |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -923,15 +932,432 @@ bigger then leave it as is." Nothing to port.
 
 ---
 
+## 13. "Add value" on a handwriting box: an answer, no change
+
+The owner asked what **Add value** does and why the offline reader does not have it. **Add value** (drawer, a handwriting
+box set to **AI (most accurate)**) adds another output column read from the same box: for example one box printed
+"Mother's / Father's name" can give `Mother_Name` and `Father_Name`, each with its own custom instructions. AI reads
+the picture and returns one value per key (`outputs[]` in the zone, `build_request_plan` in `src/generic/handwriting.py`).
+The offline reader (PP-OCR) recognises one line of text per box and returns it as one string; it cannot know where one
+value ends and the next begins, so an offline box has one value (the drawer says "Offline reading gives one value per
+box ... draw one zone for each value", and greys out **Offline** while a box holds several values). Nothing to port.
+
+---
+
+## 14. The Layers list in any order (drag), and how the result columns are arranged
+
+### What the owner asked
+
+"The layer order should also be manageable in the template maker, in the layers fields, i can drag and drop the
+layers in any order i want. (There should be an explainer for this too, so that user understands how the final
+output columns will be arranged)"
+
+### Behaviour
+
+- The drawer's **Layers** list is either in **page order** (as before: top to bottom, then left to right) or in the
+  **order you set**. Point at a row: a handle (⠿, `DotsSixVertical`) shows at its left; drag it to another place (a
+  2 px accent line shows where it lands, above or below the row under the pointer). Dragging a row that is part of
+  the selection moves the whole selection. **Alt+Up / Alt+Down** moves the selected items one place up / down
+  (listed in the drawer's shortcut list under Arrange).
+- The template saves the order as `crator.layerOrder`: the item ids (fields and zones), top first. Items not in it
+  (drawn, pasted or auto-detected later) follow in page order, so they "join the bottom". **Sort top to bottom**
+  removes `layerOrder`. Undo/redo cover every move.
+- The result columns follow the list (item 9: `output_columns` → `_natural_order` → `layer_order`), so the backend
+  applies the same rule. A column order saved on the Results screen (`crator.columns`, item 9) still wins over the
+  list; **moving a layer removes it** (the list is what the user is arranging) and a toast says so: "The result columns
+  follow the layers list again — The column order saved on the Results screen gave way to this list. Undo brings it back."
+- The line under **Layers** has three states: page order ("The result files list the columns in this order. Drag a
+  layer by its handle to move its columns."), your order ("The result files list the columns in this order, as you
+  arranged it. New items join the bottom." + **Sort top to bottom**), saved Results order (as before, + **Follow this
+  list**). Each ends with an ⓘ button, **How the result columns are arranged**: a dialog listing this template's
+  result columns as the files will have them, numbered, one row per layer (`10–19 F001 … F010 (10)` with the layer's
+  name, which is left out when it is the column's own name), `File` first and `Error, Status, Review Notes, Folder,
+  File Path` last (marked "added by CRATOR"; **use the main CRATOR's own lead/trail columns**: the `Error` column is
+  SilverZone-only), and three rules on changing the order.
+- Only the drawer: the designer's Layers list is a stacking order (later elements draw over earlier ones), not a
+  column order.
+
+### Code
+
+`src/generic/fields.py`:
+
+```python
+# normalize_crator, after the duplicate-id check:
+    if meta.get("layerOrder") is not None:
+        if not isinstance(meta["layerOrder"], list):
+            raise TemplateModelError("'layerOrder' must be a list of field and zone ids")
+        known, kept = set(ids), []
+        for value in (str(item) for item in meta["layerOrder"]):
+            if value in known and value not in kept:  # a deleted item's id is dropped
+                kept.append(value)
+        if kept:
+            meta["layerOrder"] = kept
+        else:
+            meta.pop("layerOrder", None)
+
+# layer_order(meta), after `compare` (the page-order comparison, unchanged):
+    index_of = {str(item.get("id")): index for index, (_, item) in enumerate(items)}
+    listed: List[int] = []
+    for item_id in meta.get("layerOrder") or []:
+        index = index_of.get(str(item_id))
+        if index is not None and index not in listed:
+            listed.append(index)
+    rest = sorted((index for index in range(len(items)) if index not in listed), key=cmp_to_key(compare))
+    return [items[index] for index in listed + rest]
+```
+
+The web side applies the identical rule (`web/src/editor/model.ts`):
+
+```ts
+export function layerSequence<T>(items: T[], idOf: (item: T) => string, rectOf: (item: T) => Rect, order?: string[]): T[] {
+	if (!order?.length) return readingOrder(items, rectOf);
+	const byId = new Map(items.map((item) => [idOf(item), item]));
+	const listed = [...new Set(order)].filter((id) => byId.has(id)).map((id) => byId.get(id) as T);
+	const seen = new Set(listed);
+	return [...listed, ...readingOrder(items.filter((item) => !seen.has(item)), rectOf)];
+}
+
+/** ``keys`` (in their list order) moved to ``index`` of the list as it was before the move. */
+export function movedKeys(keys: string[], moving: Set<string>, index: number): string[] {
+	const kept = keys.filter((key) => !moving.has(key));
+	const at = keys.slice(0, index).filter((key) => !moving.has(key)).length;
+	return [...kept.slice(0, at), ...keys.filter((key) => moving.has(key)), ...kept.slice(at)];
+}
+```
+
+plus `itemColumns` and `resultColumns(meta, layers)` (the explainer's list; the same rule as `output_columns`: each
+layer's columns, a combined column where its first block is, a saved `columns` order first). `platform.ts`:
+`CratorMeta.layerOrder?: string[]`.
+
+`web/src/editor/DrawerEditor.tsx`: `layers` = `layerSequence([...], (item) => item.ref.id, (item) => item.rect,
+document.crator.layerOrder)` (the items also carry `field` / `zone` for the explainer); `moveLayers(moving, index)`
+(`movedKeys` → `update(meta => ({ ...meta without columns, layerOrder: ids }))`, toast when a saved order was
+removed); `sortLayersByPage` (removes `layerOrder`); `layerReorder(key, index)` returns the row's drag props
+(`onDragStart` picks the selection when the row is in it, `onDragOver` sets above/below from the pointer's half of the
+row, `onDrop` → `moveLayers(…, index + (after ? 1 : 0))`); in the keyboard handler's `event.altKey` block, before the
+align keys: Alt+ArrowUp → `moveLayers(moving, max(0, first - 1))`, Alt+ArrowDown → `moveLayers(moving, min(n, last + 2))`.
+`readingOrder` is no longer imported there.
+
+`web/src/ui/workspace.tsx` `LayerRow`: optional `reorder` prop (`onDragStart`, `onDragOver`, `onDrop`, `onDragEnd`,
+`drop: "before" | "after" | null`, `dragging`). Only the handle is `draggable` (a click on the row still selects; a
+drag cannot start by accident); it uses the row as the drag image (`setDragImage(row, 10, 17)`). CSS in
+`workspace.css` (`.ws-layer-grip` shows on hover, `.ws-layer.drop-before/after` inset accent line, `.dragging` 50%).
+New `web/src/editor/LayerColumns.tsx` (`LayerColumnsDialog`) and its CSS in `editor.css` (`.layer-columns…`).
+
+### Guide
+
+06-drawer "The layers list" (rewritten: page order, your order, saved order, the handle, Alt+Up/Down, the explainer,
+two table rows) and the drawer shortcut table (Arrange); 11-shortcuts (drawer arrange table); 01 and 02 (the result
+file columns: "in the order of the drawer's Layers list: top to bottom, or as arranged there by dragging; or the
+order saved on the Results screen"); 03-results "Column order" (moving a layer drops a saved order).
+
+### Verified
+
+- `tests/test_column_order.py`: 4 new tests (arranged order sets the columns; missing items follow in page order and
+  unknown/repeated ids are dropped on save; a non-list is refused; a saved Results order still wins). 12 passed.
+- `web/tests/LayerOrder.test.ts` (new, run by `npm test` through `tests/run.mjs`): page order, arranged order with
+  missing/unknown/repeated ids, `movedKeys` (single, several, Alt+Up/Down cases), `resultColumns` (page order,
+  arranged, saved order, a combined column). 16 passed with the existing ones.
+- Headless Edge against an isolated agent (a copy of the built-in olympiad template, which has a saved Results
+  order): the note states it; the handle shows on hover; dragging the 4th row's handle to the top moves it and the
+  toast says the saved order gave way; the note changes to "as you arranged it" with **Sort top to bottom**; the
+  explainer lists `File` first, the moved layer's column second and the added columns last; Alt+Down / Alt+Up move
+  the selected layer; Ctrl+S saves `layerOrder` in the same order as the list and `output_columns` of the saved file
+  starts with the moved layer; **Sort top to bottom** restores page order, Ctrl+Z brings the arrangement back, and
+  saving after **Sort top to bottom** removes `layerOrder`.
+
+---
+
+## 15. Results: review with Enter and the answer keys
+
+### What the owner asked
+
+"While on the results page when the first sheet is selected that has a problem Pressing enter on that sheet
+automatically sends to the next problem and this happens until all of the problems on the sheet are solved and then
+pressing Enter next will go to the next sheet. Also while selecting the right option from ABCD or 1234 pressing the
+right letter on the keyboard will automatically send it to the next Problem."
+
+### Behaviour
+
+With a sheet open and the cursor not in a text box (on the page, in the sheet table or the open sheet's pane):
+
+- **Enter**: the sheet's next problem, in the order of its **Needs review because** list (`groupIssues(issues, lead)`:
+  the filtered kind first, then the most important kind; left to right, top to bottom). A problem put right drops out
+  of the list; from a problem put right, Enter goes to the first problem still left (one that was skipped); with no
+  problem left after the current one, Enter opens the next sheet (`go(1)`) and asks for the list again once the saves
+  have landed (`queue.idle().then(refreshRows)`), so a sheet with nothing left leaves a filtered list. A sheet with
+  no problem: Enter opens the next sheet. **Shift+Enter**: the problem before (never changes sheet).
+- **An answer's key** (one character, any case: A-D, 1-4, T/F …; only on a bubble column whose options include it):
+  sets that answer on the field shown (`saveSheet`), then shows the next problem in the list; on the last one it
+  stays (Enter then moves on). On a question that takes several answers (`options.multi`) the key adds or removes
+  that answer and does not move. A key that is not an answer of the field falls through to the existing shortcuts
+  (J, K, V, X); when it is one (a class box with answers I, V, X), the answer wins.
+- A sheet opens at the **first entry of that same list** (was: the first issue in record order, or the filtered kind
+  first). Without this the first Enter could skip problems listed before the one shown (the owner's test sheet listed
+  "More than one bubble marked: Q5" before "Unclear mark: Q2, Q9" but opened at Q2).
+- Unchanged: in the value box Enter saves and moves to the next field (typing a whole sheet by hand), Esc undoes
+  typing; Enter on any other focused button (top bar, a dialog, a menu) presses that button.
+
+### Code (`web/src/pages/ResultsPage.tsx`)
+
+```tsx
+const sheetPaneRef = useRef<HTMLElement>(null);   // <section className="review-sheet-pane" ref={sheetPaneRef}>
+
+const problemColumns = (sheet: SheetDetail): string[] =>
+	sheet.verified ? [] : [...new Set(groupIssues(sheet.issues.filter((item) => item.col), lead).flatMap((group) => group.items.map((item) => item.col)))];
+const currentColumn = (): string | null => {
+	const columns = summary?.summary.columns ?? [];
+	return selectedColumn && columns.includes(selectedColumn) ? selectedColumn : columns[0] ?? null;
+};
+const showColumn = (column: string) => {
+	setSelectedColumn(column);
+	setFocus({ column, nonce: Date.now() });
+};
+const stepProblem = (back: boolean) => {
+	if (!detail) return;
+	const problems = problemColumns(detail);
+	const at = problems.indexOf(currentColumn() ?? "");
+	const next = back ? (at > 0 ? problems[at - 1] : at < 0 ? problems[problems.length - 1] : undefined) : at >= 0 ? problems[at + 1] : problems[0];
+	if (next) showColumn(next);
+	else if (!back) {
+		go(1);
+		void queue.idle().then(refreshRows);
+	}
+};
+const answerKey = (key: string): boolean => {
+	if (!detail || !summary) return false;
+	const column = currentColumn();
+	const options = column ? columnOptions(summary.overlay, column) : null;
+	const option = options?.values.find((value) => value.length === 1 && value.toUpperCase() === key.toUpperCase());
+	if (!column || !options || !option) return false;
+	const value = detail.values[column] ?? "";
+	const next = options.multi ? toggleOption(option, options, parseMarked(value, options.values)) : option;
+	if (next !== value) saveSheet(detail.i, { values: { [column]: next } });
+	if (!options.multi) {
+		const problems = problemColumns(detail);
+		const at = problems.indexOf(column);
+		if (at >= 0 && problems[at + 1]) showColumn(problems[at + 1]);
+	}
+	return true;
+};
+```
+
+In the window `keydown` handler, after the existing typing / menu / modifier checks and before Escape:
+
+```tsx
+const reviewing = !target || target === document.body || inTable || Boolean(sheetPaneRef.current?.contains(target));
+if (event.key === "Enter" && detail && reviewing) { event.preventDefault(); stepProblem(event.shiftKey); return; }
+if (event.key.length === 1 && reviewing && answerKey(event.key)) { event.preventDefault(); return; }
+```
+
+(`preventDefault` also stops a focused reason button inside the pane from being pressed by the same Enter.) The sheet
+load effect: `const firstIssue = groupIssues(sheet.issues.filter((item) => item.col), kind)[0]?.items[0];`. The
+**Next field** button no longer shows Enter as its key (Enter is the value box's next field). The help line under the
+editor names the new keys.
+
+### Guide
+
+03-results: "Opening a sheet from an issue filter" (first entry of the list; OK sheets, item 17), "When the list
+changes under you", "Keyboard shortcuts" (three rows, note), new section **Review with the keyboard**
+(`#results-keyboard-review`), "Review every flagged sheet" (step 3); 11-shortcuts "Results: reviewing sheets" (three rows).
+
+### Verified
+
+Headless Edge, a copy of a real batch with answer flags added on three sheets (local test data only): the flagged
+sheet opens at Q5 (its list: Q5, Q2, Q9); Enter → Q2; "c" sets Q2 = C and shows Q9; Shift+Enter → Q5 (Q2 put right);
+Enter → Q9; Enter → the next sheet at its problem Q1; "b" sets Q1 = B and stays; Enter → the next sheet at Q3; Enter
+on the focused **Column order** button opens that dialog (not taken over); Enter in the value box moves to the next
+field (Q4). No page errors.
+
+---
+
+## 16. The link button, and the other designs
+
+### What the owner asked
+
+"The link button is slightly offset, use vision if you want to, ensure all design are correct."
+
+### Measured (headless Edge, 2x screenshots)
+
+- Top bar (X, Y, W, link, H): 2 px each side, vertical centres equal: right as it was.
+- Inspector (**Bubble width**, link, **Bubble height**): the link sat 4 px after the width box and 25.5 px before the
+  height box (it was inside the width field's cell, against the box), about 11 px left of centre.
+
+### Change
+
+The width cell's `.linked-size` gets a second class, `with-link` (`Inspector.tsx`), and `editor.css`:
+
+```css
+@media (min-width: 901px) {
+	.inspector .linked-size.with-link {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 0;
+	}
+
+	.inspector .linked-size.with-link .link-toggle {
+		justify-self: center;
+		translate: calc(var(--s-4) / 2) 0;
+	}
+}
+```
+
+The link is centred in the rest of its cell and moved across by half the grid gap (`.grid-2` gap is `--s-4`), so it
+sits midway between the two boxes whatever the panel's width (14.8 / 14.8 px). Below 901 px `.grid-2` is one column
+and the link stays beside the width box.
+
+A visual pass over every screen changed that day (drawer inspector and pop-up, Layers panel and explainer, Process
+handwriting section and replace dialog, Results editor and Column order dialog, Settings) found one more: the
+**Updates** toggle ("Let IT staff manage updates (turn off update checks)", `Updater.tsx`) and the **Usage statistics**
+toggle (`Privacy.tsx`) were raw `<input type="checkbox" role="switch">` elements, shown as a plain browser checkbox.
+They now use the app's `Switch` component (same label, state and `role="switch"`). Check whether the main CRATOR
+has the same two raw inputs.
+
+### Verified
+
+Measured again after the change (14.8 / 14.8 px, centres equal); screenshots of each screen above looked at.
+
+---
+
+## 17. An OK sheet shows the whole page
+
+### What the owner asked
+
+"If i click on an ok, so it should reset the screen canvas to display the whole page and not the previous zoomed in
+part, ONly in the ok sheets."
+
+### Behaviour and code
+
+`web/src/components/SheetViewer.tsx`: `ViewerFocus` gains a second form, `{ fit: true; nonce: number }`; the focus
+effect calls `fit(true)` for it (otherwise zooms to the column, as before).
+`ResultsPage.tsx`, the sheet load effect: `const ok = sheet.status === "ok";` a requested column (a value cell clicked
+in the table) still zooms to it; otherwise a problem sheet zooms to its first problem (`firstIssue && !ok`), and an OK
+sheet gets `setFocus({ fit: true, nonce: Date.now() })` (a sheet that is neither keeps the old `null`). The row's
+`open` action also sends `{ fit: true }` when the row clicked is the OK sheet already open (so a second click shows
+the whole page again). Problem sheets are unchanged.
+
+### Verified
+
+Headless Edge: a problem sheet zoomed to 222%; clicking an OK sheet's row shows 47%, the same as **Fit page**; zooming
+in and clicking that row again → 47%; J to the next OK sheet → 47%; clicking a value cell of an OK sheet → zoomed to
+that field.
+
+---
+
+## 18. A box drawn below its line is "unclear": blank boxes, offline and after the AI pass
+
+### What the owner asked
+
+"I put the box a little bit down so that i get all the characters like g and all. But ai treat this as unclear which
+is not ideal" (the screenshot: the e-mail box of MBDL001, drawn from the printed box's top down past its bottom line).
+
+### Diagnosis (the owner's run, no request sent)
+
+- The run was read **offline** (`run.json` `handwriting.engine = "local"`; the box is set to AI, read offline), then
+  the owner ran **Read with AI** on the unsure sheets (`handwriting.ai-unsure.result.json`: 2,683 sheets, 3,851 boxes
+  replaced). Afterwards 1,671 of 1,802 blank e-mail boxes and 1,452 of 2,266 blank WhatsApp boxes were still unclear.
+- Offline: the box is 481 x 65 page px; the printed box occupies rows 6-41. `_ink_analysis` ignores vertical printed
+  lines only when they run 85% of the zone's height (55 px); the printed box's sides (35 px) therefore counted as
+  ink. The recogniser read nothing, and `low = inked and not text` flagged the blank box.
+- After the AI pass: `_run_ai_unsure_extraction` replaced only boxes AI returned text for ("an empty answer keeps the
+  offline reading and its flag"). AI answered blank boxes with an empty string (the blank-box rule of item 5), so their
+  offline flag stayed: the owner saw it as "AI treats it as unclear".
+
+### Change 1: the offline reader (`src/generic/handwriting_local.py`)
+
+Only the "ink, no text" case changes, and only when the "ink" is a printed box's own frame. Locating and reading
+writing is untouched (a first attempt that also used the box's sides to locate the writing changed 1,131 written
+values on MBDL001, some for the worse: rejected).
+
+- `_box_sides(sens, hl)`: the upright sides of a printed box shorter than the zone. A box = two horizontal printed
+  lines (`hl`, as in `_ink_analysis`) that each run over 80% of the zone's width and start and end within
+  `max(6, 2% of width)` of each other; a side = an upright run over 85% of the way between them
+  (`MORPH_OPEN` with `borderType=BORDER_CONSTANT, borderValue=0`, so a stroke standing on the bottom line must itself
+  reach up; the default border counts the outside as ink), only within 4 px of the lines' ends. (A first version
+  without the 80%/ends conditions took the bars and strokes of a written "III" in a class box for a box: rejected.)
+- `box_interior_ink(gray)`: ink inside that box, `{"total", "largest"}` in pixels, at a finer threshold than the
+  reader's own (`paper - max(15, 0.15 * contrast)`; the reader's `0.25 * contrast` is pushed down by the dark printed
+  lines, and faint pencil fell below it), with the printed lines, sides and full-height scanner streaks (vertical runs
+  over 85% of the zone at the fine threshold) and a 5 x 5 halo left out. None when there is no such box.
+- `empty_box(gray, scale)`: `total <= EMPTY_BOX_INK * scale²` and `largest <= EMPTY_BOX_SPECK * scale²`
+  (`EMPTY_BOX_INK = 20`, `EMPTY_BOX_SPECK = 10` page pixels).
+- `LocalTextReader.read(crops, charsets, scales=None)`: after recognition,
+  `if inked[i] and not raw and empty_box(crop, scale): inked[i] = crossed[i] = False` (blank, not low, not crossed).
+  `raw` is the recogniser's text before post-fixes: anything read keeps the old behaviour.
+- `scales[i]` = crop pixels per page pixel (`crop.shape[1] / rect width`): crops are cut at the scan's resolution
+  (EBSR125 is scanned at 1648 px wide against 1240-px templates). `src/generic/handwriting.py` `crop_scales(crops,
+  rects)`, passed by `LocalZoneReader.submit` → `_local_read(crops, charsets, scales)`; `src/generic/review.py`
+  `_read_offline_handwriting` (template test) passes them too.
+
+Thresholds measured on the owner's MBDL001 (9,650 boxes with a printed box; real data, nothing kept): blank boxes
+hold a median 7 px inside the box; the least ink in a box with writing or a stray pen mark was a single 17-px stroke
+(hence the speck limit as well as the total), faint written words 27 px and more at the reader's threshold (well above
+at the finer one). The tail of a letter from the line above that reaches into the box is ink inside the box and keeps
+the flag; one that only touches the box's top line does not.
+
+### Change 2: the after-batch AI pass (`src/generic/handwriting.py` `_run_ai_unsure_extraction.work`)
+
+```python
+replaced = [column for column in replace if str(values.get(column) or "").strip()]
+offline = row.get("values") or {}
+emptied = [
+    column for column in replace
+    if column not in replaced and column not in uncertain and column not in boxed
+    and not str(offline.get(column) or "").strip()
+]
+for column in replaced:
+    row.setdefault("values", {})[column] = values[column]
+for column in emptied:
+    row.setdefault("values", {})[column] = ""
+resolved = replaced + emptied
+row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & boxed.keys()))
+old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
+row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
+row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
+return row, True, len(resolved), boxes_read
+```
+
+An empty answer AI is sure of (not in `uncertain_fields`) clears the flag only where the offline reading is empty too;
+a box the offline reader read text in keeps its reading and flag (as before), and so does a boxed (ICR) field, whose
+empty normalised answer can mean "did not fit the field". Such boxes count in `boxesReplaced`. The Results
+confirmation says it: "…a box AI finds empty, where nothing was read offline either, is left blank and no longer flagged."
+
+### Guide
+
+06-drawer "Handwriting zones" (tip: draw the zone taller for the tails of g and y; an empty printed box is still
+blank); 03-results "Read only unsure handwriting with AI" (steps 2 and the last paragraph); 12-troubleshooting
+"Many sheets are under Unclear handwriting" (the offline bullet).
+
+### Verified
+
+- `tests/test_handwriting_empty_box.py` (new, 11 tests, synthetic crops): the sides of a shorter box used to read as
+  ink; an empty box with dust, a tail above it and a mark below it is blank; faint written text inside keeps the flag
+  even when nothing is read; a single short stroke keeps it; anything read keeps the old result; a tail reaching into
+  the box keeps it; a written "III" with bars is not a box (and inside a printed box it is not empty); a zone that is
+  the box reads as before; the dust allowed follows the scan's resolution.
+- `tests/test_ai_unsure.py`: 2 new tests (AI sure the box is empty and nothing read offline → blank, unflagged,
+  counted; AI unsure → the flag stays) beside the existing "keeps the offline value when the AI reads nothing".
+- The owner's four real batches, every offline box read before and after (local only): MBDL001 (24,534 boxes): 2,146
+  blank boxes no longer flagged, no other box changed; EBSR002 with "Testing it now": 42 blank boxes no longer
+  flagged; EBSR002 with "EBSR0021278" and the EBSR125/RBSR018 batch: nothing changed. Every box made blank was
+  checked by eye in samples (40 spread through, the 20 with the most ink): all empty (marks outside the box, scanner
+  streaks, print showing through from the back).
+- 158 handwriting tests passed (`test_handwriting_*`, `test_ai_unsure`, `test_icr_*`).
+
+---
+
 ## Checklist after porting
 
-In the SilverZone edition after all of the above: Python suite 11,408 passed (9 skipped, 2 expected failures), web
-tests 9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 screenshots).
+In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
+9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 screenshots). After items 13-18: Python suite 11,425 passed (9 skipped, 2 expected failures),
+web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 72 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
-   `test_output_folder_warning`, `test_marker_repair`, the additions to `test_handwriting_choice`) and the full suite.
+   `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, the additions to
+   `test_handwriting_choice` and `test_ai_unsure`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
-   settings' buttons; adjust only if the main CRATOR's option count differs).
+   settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
+   added to `tests/run.mjs`).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
@@ -939,5 +1365,8 @@ tests 9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 sc
 4. Browser, against an isolated agent (`CRATOR_USER_DATA` and `CRATOR_AGENT_PORT` set, `?agent=<port>` in the page URL,
    `CRATOR_NO_BROWSER=1`): the checks listed under each item. Answer `GET/PUT /gemini/settings` in the browser test
    rather than letting a test save a key, and never start a run that reads AI boxes.
-5. Release notes: result columns now follow the Layers order for drawer templates without a saved order; the AI key is
-   pasted in Settings (the key file still works; the newer key wins); Process asks before replacing any results.
+5. Release notes: result columns now follow the Layers order for drawer templates without a saved order, and the
+   Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
+   wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
+   key picks it; OK sheets open on the whole page; blank handwriting boxes drawn taller than their printed box are no
+   longer flagged, and the unsure-AI pass clears blanks AI is sure of.
