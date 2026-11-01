@@ -38,7 +38,8 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   may be flagged as well); or Authenticode code signing (a paid certificate), the lasting fix. Nothing was allowed or
   restored by Claude. **The owner allowed it on this PC on 2 November 2026** (Windows Security); both copies are back
   with the pinned SHA-256. Other PCs still need the Microsoft report (or the same allowance on each).
-- [ ] **Sign and publish 2.3.0** (built 2 November 2026 from `b75be87`, waiting on the Defender item above).
+- [ ] **Sign and publish 2.3.0** (rebuilt 2 November 2026 from `b82c1de` and checked; the owner runs
+  `build\nuitka\Publish-CRATOR.ps1`).
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo.
 

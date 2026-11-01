@@ -112,7 +112,10 @@ tags: [crator, history/releases]
   and the Intelligence switch, ADR-044). The payload passed the pre-signing check (self-tests; the samples, EBSR002 and
   MBDL001 equal to the source cell for cell; the switch through the packaged agent), which also found the crossed-out
   notes' order (`Update_this.md` item 20, fixed after). Microsoft Defender's definitions of 1 November 2026 then
-  detected the frozen launcher (`Program:Win32/Contebrew.A!ml`) and removed the package's root `CRATOR.exe`: to be
-  compiled again once the detection is cleared ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
+  detected the frozen launcher (`Program:Win32/Contebrew.A!ml`) and removed the package's root `CRATOR.exe`
+  ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]). After the owner allowed it on this PC, compiled
+  again as `2.3.0-b82c1de-20261101T201630Z` from `b82c1de` (with item 20): started through the root launcher from a
+  temporary install, equal to the source cell for cell on the three batches with handwriting offline; unsigned,
+  waiting for the owner's `Publish-CRATOR.ps1`.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

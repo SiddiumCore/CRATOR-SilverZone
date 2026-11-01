@@ -69,11 +69,18 @@ Read this file first when continuing the project. It contains the current design
   the Intelligence switch through the packaged agent: to review 580 to 46 (MBDL001) and 276 to 67 (EBSR002), back when
   off; handwriting equal except the order of "possibly crossed out" notes in 45 MBDL001 cells, now fixed in source
   (`Update_this.md` item 20; that package does not have it). Source version bumped to 2.3.0.
-  **Blocked:** Microsoft Defender's definitions of 1 November 2026 detect the frozen launcher as
-  `Program:Win32/Contebrew.A!ml` and removed the package's root `CRATOR.exe`; the owner's options are in
-  [[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]. Once cleared: compile 2.3.0 again from the current
-  `launch` (it has item 20), then the owner runs `build\nuitka\Publish-CRATOR.ps1`, which signs, makes the installer
-  `CRATOR-Setup-2.3.0-win-x64.exe`, checks it and uploads it.
+  Microsoft Defender's definitions of 1 November 2026 then detected the frozen launcher as
+  `Program:Win32/Contebrew.A!ml` and removed the package's root `CRATOR.exe`; the owner allowed it on this PC
+  ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]: other PCs still need the Microsoft report).
+  **Rebuilt and ready to sign:** build `2.3.0-b82c1de-20261101T201630Z` from `b82c1de` (item 20 and the version
+  bump; Nuitka 8 min 15 s; the old build's `pending-signature.json` renamed `.superseded.json`). Full suite 11,405
+  passed (9 skipped, 2 expected failures) plus the 42 native-launcher tests on their own. Final check, the whole
+  package zipped, installed in a temporary folder and started through the root launcher as `Publish-CRATOR.ps1`'s
+  smoke test does (no Defender detection): self-tests 14 + 8, healthy in 1.6 s with `integrity: ok`, the three
+  pages; the samples, EBSR002 and MBDL001 with handwriting Offline only through it and through an isolated source
+  agent: **0 cells differ** (MBDL001: 380 dashes read as "-"); the Intelligence switch on and off through the
+  packaged agent. Next: the owner runs `build\nuitka\Publish-CRATOR.ps1` (passphrase), which signs, makes the
+  installer `CRATOR-Setup-2.3.0-win-x64.exe`, checks it and uploads it.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

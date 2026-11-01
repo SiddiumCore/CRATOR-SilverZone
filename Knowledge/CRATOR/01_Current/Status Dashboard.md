@@ -15,12 +15,13 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
 - This folder is the owner's in-house edition, a separate project backed up to the private
   `SiddiumCore/CRATOR-SilverZone` ([[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039]]).
   **2.2.0** published there on 29 October 2026; **2.3.0** (the owner's lists of 1 November, the Intelligence switch of
-  [[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044]]) compiled on 2 November 2026 and checked, but
-  blocked by a Microsoft Defender detection of the launcher ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]). Second mark **Decide** answers every bubble
+  [[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044]]) compiled and checked on 2 November 2026
+  (`b82c1de`), waiting for the owner's signing; Microsoft Defender now flags the launcher, allowed on the owner's PC
+  only ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]). Second mark **Decide** answers every bubble
   question by the team's workbook without review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); result files have an `Error` column (1 = goes to a
   person, answers blank); alignment-unsure sheets are errors; builds need no licence and update only from the
   edition's own repository. Checked on the owner's real batches on 27 October 2026 (review pile 276 to 67 sheets on
-  EBSR002; reading 11-16% slower). Pending: clearing the Defender detection, then signing and publishing 2.3.0; two Guide screenshots
+  EBSR002; reading 11-16% slower). Pending: signing and publishing 2.3.0, the Defender report for the other PCs, two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 
