@@ -7,7 +7,9 @@ SilverZone edition in places (licensing, the in-house Error column, the Decide m
 functions and behaviour to change and gives the code; match it to the main code rather than copying files over.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
-(SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`).
+(SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
+not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2 November 2026); the code it fixes is
+the same in the main CRATOR.
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -35,6 +37,7 @@ darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no
 | 17 | Clicking an OK sheet should show the whole page | An OK sheet opens on the whole page (viewer `fit` focus); a clicked value cell still zooms to its field | `2e8db9e` |
 | 18 | A handwriting box drawn lower (for the tails of g, y) comes back "unclear" | Offline reader: an empty printed box inside a taller zone is blank. AI pass: an empty answer AI is sure of clears an offline "ink, no text" flag | `cbc9158` |
 | 19 | Section "-" and hand-drawn dashes flagged; tell AI too; an empty box read as "i" still unclear | A lone dash reads as "-" without a flag (offline and AI prompt); AI's sure blank also clears an offline mark of up to 2 characters | `c6f80c3` |
+| 20 | (Found by the 2.3.0 pre-signing check) the same batch's "possibly crossed out" flags came out in a different order each time | Crossed-out flags in the reader's order (`runstore.load_run`) | "Crossed-out handwriting flags in the reader's order" |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1420,16 +1423,51 @@ unsure handwriting with AI" (step 2, last paragraph); 12-troubleshooting (the of
 
 ---
 
+## 20. "Possibly crossed out" flags in the same order every time
+
+### Found
+
+The pre-signing check of the SilverZone 2.3.0 build read the owner's MBDL001 (2,727 sheets, handwriting offline)
+through the packaged app and through the source, and compared every cell: all equal except 45 `Review Notes` cells,
+which held the same notes in a different order, always among the "possibly crossed out or overwritten" ones, e.g.
+`Email_ID: possibly crossed out or overwritten; Participant_Name: ...` against `Participant_Name: ...; Email_ID: ...`.
+
+### Cause and change (`src/generic/runstore.py` `load_run`)
+
+The handwriting layer's crossed-out columns were put in a `set` and the `hw_crossed` issues added in the set's order.
+Python randomises string hashing per process, so every process that loads the batch (the agent after a restart, the
+export, the packaged app) can order those issues differently: the Review Notes, the flags listed on Results and the
+order Enter steps through them (item 15) changed from one load to the next. Keep the reader's order:
+
+```python
+            # In the reader's order: a set's order changes from one process to the next, and so would the
+            # flags and the Review Notes of the same batch.
+            crossed = list(dict.fromkeys(written.get("crossed") or []))
+```
+
+(`column not in crossed` in the `uncertain` loop just above works the same on the list.) Nothing else in
+`src/generic`, `src/scoring` or `agent/api.py` writes output in a set's order (checked with an AST scan for loops
+over a name assigned a set).
+
+### Verified
+
+`tests/test_runstore.py::test_crossed_flags_keep_the_readers_order` (six crossed columns, two also uncertain): fails
+on the old code under `PYTHONHASHSEED` 1, 2 and 3, passes with the change.
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
 9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 screenshots). After items 13-18: Python suite 11,425 passed (9 skipped, 2 expected failures),
 web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 72 screenshots). After item 19:
-Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean.
+Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean. After item 20: Python suite 11,405
+passed (9 skipped, 2 expected failures) without the 42 tests that compile the native launcher (Microsoft Defender
+blocked it that night, see the SilverZone Open Questions), which then passed on their own (42 passed).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, the additions to
-   `test_handwriting_choice` and `test_ai_unsure`) and the full suite.
+   `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
    added to `tests/run.mjs`).
@@ -1444,4 +1482,5 @@ Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean.
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
    key picks it; OK sheets open on the whole page; blank handwriting boxes drawn taller than their printed box are no
-   longer flagged, and the unsure-AI pass clears blanks AI is sure of; a dash for "none" reads as "-" without a flag.
+   longer flagged, and the unsure-AI pass clears blanks AI is sure of; a dash for "none" reads as "-" without a flag;
+   a batch's "possibly crossed out" notes keep the same order every time it is opened or saved.

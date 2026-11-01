@@ -70,6 +70,24 @@ def test_handwriting_matches_differently_spelled_paths(tmp_path):
     assert sheets[0]["status"] == "review"
 
 
+def test_crossed_flags_keep_the_readers_order(tmp_path):
+    # A set's order depends on the process's string hashing: the packaged app and the source wrote the same
+    # batch's Review Notes in different orders (2.3.0 pre-signing check, MBDL001).
+    out = _make_run(tmp_path, [tmp_path / "a.jpg"])
+    columns = ["Zeta", "Name", "Mid", "Alpha", "Kappa", "Beta"]
+    record = out / ".crator" / "sheets.jsonl"
+    row = json.loads(record.read_text(encoding="utf-8"))
+    row["values"].update({column: "" for column in columns})
+    record.write_text(json.dumps(row) + "\n", encoding="utf-8")
+    runstore.write_handwriting_results(out, [{
+        "path": str(tmp_path / "a.jpg"), "values": {column: "x" for column in columns},
+        "uncertain": ["Mid", "Beta"], "crossed": columns + ["Name"],
+    }])
+    _summary, sheets = runstore.load_run(out)
+    issues = [(item["col"], item["code"]) for item in sheets[0]["issues"] if item["code"] in ("icr_low", "hw_crossed")]
+    assert issues == [(column, "hw_crossed") for column in columns]  # once each; a crossed box is not also unclear
+
+
 def test_edit_overlays_and_audit(tmp_path):
     out = _make_run(tmp_path, [tmp_path / "a.jpg", tmp_path / "b.jpg"])
     updated = runstore.save_edit(out, "a.jpg", values={"Q1": "C"})

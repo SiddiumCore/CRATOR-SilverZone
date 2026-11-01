@@ -348,7 +348,9 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             ]
             if written.get("error"):
                 sheet["hwError"] = str(written["error"])[:200]
-            crossed = set(written.get("crossed") or [])
+            # In the reader's order: a set's order changes from one process to the next, and so would the
+            # flags and the Review Notes of the same batch.
+            crossed = list(dict.fromkeys(written.get("crossed") or []))
             for column in written.get("uncertain") or []:
                 if column in sheet["values"] and column not in handwriting.quiet and column not in crossed:
                     sheet["issues"].append(issue(column, "icr_low"))
