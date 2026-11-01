@@ -1206,3 +1206,12 @@
 	flex-shrink: 0;
 	color: var(--info);
 }
+
+/* Results top bar: the in-house Intelligence switch (which reading the review shows). */
+.intelligence-switch {
+	display: inline-flex;
+	align-items: center;
+	padding: 0 var(--s-2);
+	font-size: var(--text-sm);
+	white-space: nowrap;
+}

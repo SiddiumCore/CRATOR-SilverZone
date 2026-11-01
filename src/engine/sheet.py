@@ -354,16 +354,17 @@ class SheetTemplate:
             if isinstance(step, MarkerCrop):
                 step.size_hint = factor
 
-    def read(self, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None) -> Tuple[Dict[str, str], bool]:
+    def read(self, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None, normal: Optional[Dict[str, Dict]] = None) -> Tuple[Dict[str, str], bool]:
         """Read every field on a straightened page: ``(answers, any_field_multi_marked)``.
 
         ``field_stats`` (optional) receives per label ``(marks found, margin to
         the threshold, centre-ink look used, Light marks look used, unsure,
-        solid-centre look used)``.
+        solid-centre look used)``. ``normal`` (optional, Second mark "decide"):
+        receives the ordinary ("Flag if strong") reading too (``read_marks``).
         """
         from src.engine.marks import read_marks
 
-        return read_marks(self, page, field_stats)
+        return read_marks(self, page, field_stats, normal=normal)
 
     def draw_layout(self, page: np.ndarray) -> np.ndarray:
         """The page at template size with each block outlined and each bubble boxed (a preview)."""

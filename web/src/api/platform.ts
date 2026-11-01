@@ -272,6 +272,10 @@ export type RunSummary = {
 		sheetsPerMinute: number | null;
 		/** The columns' order was saved on the Results screen: the review grid shows them in that order too. */
 		columnsOrdered?: boolean;
+		/** In-house: the questions read both the ordinary way and by the marking rules (Second mark "Decide"). */
+		intelligenceColumns?: string[];
+		/** The Intelligence switch: the review, the status and grading use the rules' answers. */
+		intelligenceOn?: boolean;
 	};
 	statusCounts: { ok: number; review: number; error: number };
 	issueCounts: Record<string, number>;
@@ -414,6 +418,8 @@ export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: bool
 /** A new order of the batch's result columns; ``template`` also saves it as the template's order. */
 export const orderRunColumns = (dir: string, columns: string[], template: boolean) =>
 	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>("/api/runs/columns", { dir, columns, template });
+/** The Results screen's Intelligence switch (in-house): which reading the review, the status and grading use. */
+export const setRunIntelligence = (dir: string, on: boolean) => sendJson<{ ok: boolean; on: boolean }>("/api/runs/intelligence", { dir, on });
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
 /** `again`: read every sheet, not only the ones not read yet or that failed. */

@@ -1025,6 +1025,22 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         exported(written)
         return {"ok": True, "files": written, **output_notes(written)}
 
+    @router.post("/runs/intelligence")
+    async def set_run_intelligence(request: Request):
+        """The Results screen's Intelligence switch (in-house; owner, 1 November 2026): whether the
+        review, the status and grading use the policy's answers ("Decide") or the ordinary reading.
+        The result files hold both either way, so they are not written again."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        try:
+            on = runstore.set_intelligence(folder, bool(body.get("on")))
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        cache.invalidate(folder)
+        _summary, bundle, _ = cache.load(folder)
+        runstore.write_current_counts(folder, bundle["sheets"])  # the run list counts as the screen shows
+        return {"ok": True, "on": on}
+
     @router.post("/runs/columns")
     async def order_run_columns(request: Request):
         """Save the order of a batch's result columns (Results, "Column order"; owner, 1 November 2026):

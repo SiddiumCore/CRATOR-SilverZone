@@ -711,6 +711,23 @@ def output_columns(meta: Dict[str, Any]) -> List[str]:
     return ordered
 
 
+def intelligence_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """Result columns that carry two readings (in-house "intelligence"; owner, 1 November 2026): with
+    Second mark "decide", the single-answer bubble questions the policy answers, read both the ordinary
+    way ("Flag if strong") and by the policy. A code's positions (a joined roll number, paper type or
+    date) keep the ordinary reading only, as ``build_tuning_config`` sets the engine. In output order."""
+    if not meta or second_mark(meta) != "decide":
+        return []
+    grouped = {label: group["column"] for group in meta.get("groups", []) for label in group["labels"]}
+    chosen = {
+        grouped.get(label, label)
+        for field in meta.get("fields", [])
+        if not field.get("multi") and field.get("join") is None
+        for label in engine_labels(field)
+    }
+    return [column for column in output_columns(meta) if column in chosen]
+
+
 def answer_columns(meta: Dict[str, Any]) -> List[str]:
     """Output columns read from bubbles (every column that is not a zone's), in output order."""
     zones = {column for zone in meta.get("zones", []) for column in zone_columns(zone)}

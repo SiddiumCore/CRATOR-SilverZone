@@ -370,6 +370,15 @@ def test_template_on_sheets(
         with ThreadPoolExecutor(max_workers=min(6, max(1, len(paths)))) as executor:
             records = list(executor.map(lambda item: processor.process(item[0], item[1]), enumerate(paths)))
         compiled = read_template(template_path)
+    # A Decide template is tested as it reads by its rules (the in-house Intelligence switch is a Results
+    # screen choice; the test shows what the template's Second mark setting gives, as before).
+    for record in records:
+        layer = record.pop("ai", None)
+        if layer:
+            record["values"] = dict(record.get("values") or {}, **(layer.get("values") or {}))
+            record["issues"] = list(layer.get("issues") or [])
+            record["status"] = layer.get("status", record.get("status"))
+            record["light"] = layer.get("light", record.get("light"))
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
     handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset)

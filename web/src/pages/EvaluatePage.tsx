@@ -422,6 +422,18 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 					<GuideLink id={GUIDE_SECTION[tab]} title={GUIDE_TITLE[tab]} newTab />
 				</div>
 				<div className="topbar-actions">
+					{context.intelligence != null && (
+						// In-house: grading follows the batch's Intelligence switch on the Results screen.
+						<span
+							className="badge info"
+							data-tip={context.intelligence ? "Grading the intelligent answers" : "Grading the normal answers"}
+							data-tip-desc={context.intelligence
+								? "The answers by the team's marking rules (Decide), because Intelligence is on for this batch on the Results screen."
+								: "The standard reading, where two answers to a question are both kept. Turn on Intelligence on the Results screen to grade the marking rules' answers."}
+						>
+							{context.intelligence ? "Intelligent answers" : "Normal answers"}
+						</span>
+					)}
 					<span className={`save-state small ${dirty ? "dirty" : ""}`}>
 						{dirty ? (
 							<>
@@ -454,6 +466,13 @@ function EvaluateWorkspace({ dir, query }: { dir: string; query: URLSearchParams
 				))}
 			</div>
 			<div className="eval-body" ref={bodyRef}>
+				{context.intelligence != null && result?.meta?.intelligence != null && result.meta.intelligence !== context.intelligence && (
+					<div className="page-inner wide" style={{ marginBottom: 16 }}>
+						<Notice tone="warning" title="These grades use the other answers">
+							They were made with the {result.meta.intelligence ? "intelligent" : "normal"} answers, but Intelligence is now {context.intelligence ? "on" : "off"} for this batch on the Results screen. Click <strong>Grade again</strong> to grade the {context.intelligence ? "intelligent" : "normal"} answers.
+						</Notice>
+					</div>
+				)}
 				{validation && (!validation.ok || validation.warnings.length > 0) && tab !== "results" && (
 					<div className="page-inner wide" style={{ marginBottom: 16 }}>
 						{!validation.ok ? (

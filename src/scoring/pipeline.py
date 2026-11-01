@@ -348,6 +348,11 @@ def run_evaluation(
         "templateName": run_summary.get("templateName"),
         "outputDir": str(output_dir),
     }
+    if run_summary.get("intelligenceColumns"):
+        # In-house: which reading these grades used (the batch's Intelligence switch at grading time).
+        from src.generic.runstore import intelligence_on
+
+        result["meta"]["intelligence"] = intelligence_on(run_summary)
 
     stem = result_stem(output_dir)
     paths: Dict[str, Optional[str]] = {}

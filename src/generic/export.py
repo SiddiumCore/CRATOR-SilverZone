@@ -53,17 +53,40 @@ def notes_for(sheet: Dict[str, Any]) -> str:
     return "; ".join(notes)
 
 
-def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
+# A question read both ways (in-house "intelligence"; owner, 1 November 2026): the cell holds the
+# ordinary reading, then this mark, then the policy's answer ("AB|B", also "B|B"); blank in both, blank.
+INTELLIGENCE_MARK = "|"
+
+
+def table_rows(
+    summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], intelligent: Optional[Sequence[Dict[str, Any]]] = None,
+) -> (List[str], List[List[str]]):
+    """Header and rows of the result files. ``sheets``: the ordinary reading (status, notes, colours);
+    ``intelligent``: the same sheets in the policy's reading, whose answers follow INTELLIGENCE_MARK
+    in the batch's ``intelligenceColumns``."""
     columns = list(summary.get("columns") or [])
     header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
+    both = set(summary.get("intelligenceColumns") or []) if intelligent is not None else set()
+    smart_by_index = {sheet.get("i"): sheet for sheet in intelligent or []}
     rows = []
     for sheet in sheets:
         values = sheet.get("values") or {}
         error = sheet.get("status") == "error"
+        smart = (smart_by_index.get(sheet.get("i")) or {}).get("values") or {}
+
+        def cell(column: str) -> str:
+            if error and column in answers:
+                return ""
+            value = str(values.get(column, ""))
+            if column not in both:
+                return value
+            other = str(smart.get(column, ""))
+            return f"{value}{INTELLIGENCE_MARK}{other}" if value or other else ""
+
         rows.append(
             [sheet.get("file", "")]
-            + ["" if error and column in answers else str(values.get(column, "")) for column in columns]
+            + [cell(column) for column in columns]
             + ["1" if error else "0"]
             + [
                 STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
@@ -225,7 +248,15 @@ def export_selected(
     output_dir = Path(output_dir)
     if not sheets:
         raise ValueError("No sheets to export.")
-    header, rows = table_rows(summary, sheets)
+    intelligent = None
+    if summary.get("intelligenceColumns"):
+        # Both readings, as in the full result files (status, notes and colours: the ordinary one).
+        wanted = [sheet.get("i") for sheet in sheets]
+        ordinary = {sheet["i"]: sheet for sheet in load_run(output_dir, intelligent=False)[1]}
+        smart = {sheet["i"]: sheet for sheet in load_run(output_dir, intelligent=True)[1]}
+        sheets = [ordinary[i] for i in wanted if i in ordinary]
+        intelligent = [smart[i] for i in wanted if i in smart]
+    header, rows = table_rows(summary, sheets, intelligent)
     stem = selected_stem(output_dir, len(sheets))
     csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
     info = dict(summary)
@@ -256,8 +287,13 @@ def build_outputs(
     """
     output_dir = Path(output_dir)
     summary, sheets = load_run(output_dir)
-    write_current_counts(output_dir, sheets)
-    header, rows = table_rows(summary, sheets)
+    shown = write_current_counts(output_dir, sheets)  # as the Results screen shows them (its Intelligence switch)
+    intelligent = None
+    if summary.get("intelligenceColumns"):
+        # The files hold both readings; status, notes and colours follow the ordinary one.
+        summary, sheets = load_run(output_dir, intelligent=False)
+        intelligent = load_run(output_dir, intelligent=True)[1]
+    header, rows = table_rows(summary, sheets, intelligent)
     stem = result_stem(output_dir)
     written: Dict[str, Any] = {}
     formats = [str(item).lower() for item in formats]
@@ -309,10 +345,5 @@ def build_outputs(
             written["accessWarning"] = str(exc)[:300]
             if progress:
                 progress("CRATOR_STAGE status=access_warning message=Access export needs installation or attention")
-    written["counts"] = {
-        "total": len(sheets),
-        "ok": sum(1 for sheet in sheets if sheet.get("status") == "ok"),
-        "review": sum(1 for sheet in sheets if sheet.get("status") == "review"),
-        "error": sum(1 for sheet in sheets if sheet.get("status") == "error"),
-    }
+    written["counts"] = {key: shown.get(key, 0) for key in ("total", "ok", "review", "error")}
     return written

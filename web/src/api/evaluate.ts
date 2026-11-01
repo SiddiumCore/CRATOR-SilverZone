@@ -59,6 +59,8 @@ export type EvalContext = {
 	saved: boolean;
 	warnings: string[];
 	last: EvalLast | null;
+	/** In-house: the batch's Intelligence switch, which grading follows; null when the batch has one reading only. */
+	intelligence?: boolean | null;
 };
 
 export type EvalStats = {
@@ -140,6 +142,8 @@ export type EvalResult = {
 	studentColumns: string[];
 	groupBy: string | null;
 	last: EvalLast | null;
+	/** In-house: the reading these grades used (true: the marking rules' answers); absent: one reading only. */
+	meta?: { intelligence?: boolean } | null;
 };
 export type StudentRow = {
 	index: number;

@@ -323,7 +323,11 @@ def test_roundtrip_exact(case: str, tmp_path: Path) -> None:
     for name, (expected, multi) in expectations.items():
         record = records[name]
         assert record["status"] != "error", f"{case}/{name}: {record['issues']}"
-        values = record["values"]
+        # Second mark Decide (the default) reads each sheet twice (ADR-044): the rules' answers are the
+        # record's "ai" layer; the standard reading keeps both marks and flags them.
+        layer = record.get("ai") or {}
+        values = dict(record["values"], **(layer.get("values") or {}))
+        issues = layer.get("issues", record["issues"])
         for column, value in expected.items():
             got = values.get(column)
             if value == "<image>":
@@ -332,10 +336,12 @@ def test_roundtrip_exact(case: str, tmp_path: Path) -> None:
             elif got != value:
                 mismatches.append((name, column, value, got))
         for column, marked in multi.items():
-            codes = [issue["code"] for issue in record["issues"] if issue["col"] == column]
-            assert codes == [], f"{case}/{name}: decided multi-mark in {column} flagged ({record['issues']})"
+            codes = [issue["code"] for issue in issues if issue["col"] == column]
+            assert codes == [], f"{case}/{name}: decided multi-mark in {column} flagged ({issues})"
             assert set(values.get(column, "")) == marked, f"{case}/{name}: {column} = {values.get(column)!r}"
-        unexpected = [issue for issue in record["issues"] if issue["col"] not in multi]
+            standard = [issue["code"] for issue in record["issues"] if issue["col"] == column]
+            assert standard == ["multi"] and set(record["values"].get(column, "")) == marked, f"{case}/{name}: standard {column} {standard}"
+        unexpected = [issue for issue in issues if issue["col"] not in multi]
         assert not unexpected, f"{case}/{name}: unexpected review issues {unexpected}"
         # every template column was checked
         assert set(values) <= set(expected) | set(multi), f"{case}: unchecked columns {set(values) - set(expected) - set(multi)}"

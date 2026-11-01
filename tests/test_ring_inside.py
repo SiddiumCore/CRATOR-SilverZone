@@ -312,8 +312,10 @@ def test_decide_reads_every_mark_on_tight_and_drawer_boxes(tmp_path, marked_scan
     design, image = marked_scan
     processor, sheet = _processor(tmp_path, design, image, scale, shift, "standard")
     record = processor.process(0, sheet)
-    assert [record["values"][f"Q{i}"] for i in range(1, 13)] == ["B", "C", "D", "A"] + [""] * 8
-    assert record["issues"] == []
+    # The rules' answers are the record's "ai" layer (ADR-044); ``values`` hold the standard reading.
+    decided = dict(record["values"], **record["ai"]["values"])
+    assert [decided[f"Q{i}"] for i in range(1, 13)] == ["B", "C", "D", "A"] + [""] * 8
+    assert record["ai"]["issues"] == []
 
 
 @pytest.mark.parametrize("scale", (1.0, 1.44))

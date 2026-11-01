@@ -38,7 +38,7 @@ from src.engine.template_documents import (
 )
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
-from src.generic.fields import compile_template, output_columns
+from src.generic.fields import compile_template, intelligence_columns, output_columns
 from src.generic.frame_check import LazyReference, check_frame, confirms
 from src.generic.zones import read_code_zone
 
@@ -364,6 +364,10 @@ class SheetProcessor:
         self._template.set_marker_size_hint(marker_hint)
         self.exclude = [str(item) for item in self._template.excluded_files()]
         self.columns = output_columns(self.meta) if self.meta is not None else list(self._template.output_columns)
+        # Second mark "decide": every sheet is read the ordinary way and by the policy (the in-house
+        # "intelligence"; owner, 1 November 2026). ``values`` keep the ordinary reading, ``ai`` the
+        # policy's answers of these columns with their own issues and status.
+        self.intelligence = intelligence_columns(self.meta)
         self.raw_labels: List[str] = []
         if self.meta is not None:
             from src.generic.fields import engine_labels
@@ -484,8 +488,9 @@ class SheetProcessor:
         stats: Dict[str, Any] = {}
         response: Dict[str, str] = {}
         multi_marked = False
+        normal = {"answers": {}, "stats": {}} if self.intelligence and template.blocks else None
         if template.blocks:
-            response, multi_marked = template.read(straightened.page, stats)
+            response, multi_marked = template.read(straightened.page, stats, normal)
         if self.profile:
             timings["bubbles"] = time.perf_counter() - mark
 
@@ -509,7 +514,15 @@ class SheetProcessor:
         if self.profile:
             timings["zones"] = time.perf_counter() - mark
 
-        if self.meta is not None:
+        smart: Optional[Dict[str, Any]] = None
+        if self.meta is not None and normal is not None:
+            values, problems, light = assemble_values(self.meta, normal["answers"], normal["stats"], zone_results)
+            smart_values, smart_problems, smart_light = assemble_values(self.meta, response, stats, zone_results)
+            smart = {"values": {column: smart_values.get(column, "") for column in self.intelligence}, "issues": smart_problems, "light": smart_light}
+            stats = normal["stats"]
+            # A code's positions are read the same way in both readings.
+            raw = {label: response.get(label, "") for label in self.raw_labels}
+        elif self.meta is not None:
             values, problems, light = assemble_values(self.meta, response, stats, zone_results)
             # Joined grids (roll/name/date) and legacy groups only keep their
             # assembled value in ``values``; keep the per-column reads for the
@@ -524,6 +537,10 @@ class SheetProcessor:
             raw = {}
         if frame_action == "flag":
             problems.append(issue("", "frame_check", frame_detail))
+            if smart is not None:
+                smart["issues"].append(issue("", "frame_check", frame_detail))
+        if smart is not None:
+            smart["status"] = sheet_status(smart["issues"], error=frame_action == "flag")
         record = self._record(
             index,
             path,
@@ -540,6 +557,8 @@ class SheetProcessor:
             M=geometry.matrix_to_list(page_to_original, digits=None),
             size=[int(image.shape[1]), int(image.shape[0])],
         )
+        if smart is not None:
+            record["ai"] = smart
         if self.profile:
             timings["total"] = time.perf_counter() - started
             record["t"] = {key: round(value * 1000, 2) for key, value in timings.items()}
@@ -935,6 +954,11 @@ class GenericRun:
             "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
+        if processor.intelligence:
+            # Columns with both readings; the Results screen's Intelligence switch (off at first)
+            # chooses which one the review, the status and grading use (runstore.load_run).
+            summary["intelligenceColumns"] = list(processor.intelligence)
+            summary["intelligenceOn"] = False
         if self.demo_ticket is not None:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

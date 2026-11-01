@@ -32,6 +32,7 @@ import {
 	editSheet,
 	exportRun,
 	orderRunColumns,
+	setRunIntelligence,
 	exportSelectedSheets,
 	followJob,
 	forgetRun,
@@ -71,7 +72,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
-import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
+import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
@@ -584,6 +585,9 @@ function ReviewView({
 	const [aiKeyOpen, setAiKeyOpen] = useState(false);
 	const [orderOpen, setOrderOpen] = useState(false);
 	const [ordering, setOrdering] = useState(false);
+	const [switchingIntelligence, setSwitchingIntelligence] = useState(false);
+	/** Read the open sheet again (after the Intelligence switch). */
+	const [sheetVersion, setSheetVersion] = useState(0);
 	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
 	const afterAiKey = useRef<(() => void) | null>(null);
 	const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -812,7 +816,7 @@ function ReviewView({
 		return () => {
 			cancelled = true;
 		};
-	}, [dir, selectedIndex, toast, freshen]);
+	}, [dir, selectedIndex, toast, freshen, sheetVersion]);
 
 	const position = rows.findIndex((row) => row.i === selectedIndex);
 	if (position >= 0) positionRef.current = position;
@@ -871,6 +875,23 @@ function ReviewView({
 			if (at >= 0 && problems[at + 1]) showColumn(problems[at + 1]);
 		}
 		return true;
+	};
+
+	/** The Intelligence switch (in-house; owner, 1 November 2026): the review, the status and grading
+	 * show the marking rules' answers (on) or the ordinary reading (off). Saves land first. */
+	const switchIntelligence = async (on: boolean) => {
+		setSwitchingIntelligence(true);
+		try {
+			await queue.idle();
+			await setRunIntelligence(dir, on);
+			await reload();
+			refreshRows();
+			setSheetVersion((version) => version + 1);
+		} catch (error) {
+			toast("error", "Intelligence could not be switched", errorMessage(error));
+		} finally {
+			setSwitchingIntelligence(false);
+		}
 	};
 
 	/** V and the Verified button: the sheet may then leave a filtered list, so the list is asked for again. */
@@ -1494,6 +1515,15 @@ function ReviewView({
 							<GuideLink id="results-review-tour" title="The review screen" />
 						</div>
 						<div className="topbar-actions">
+							{Boolean(summary.summary.intelligenceColumns?.length) && (
+								<span
+									className="intelligence-switch"
+									data-tip="Intelligence"
+									data-tip-desc="On: the answers by the team's marking rules (Decide), without their review flags. Off: the standard reading, where every mark dark enough to be an answer counts and two answers are flagged for review. The review, the counts and the grades follow this switch; the result files always hold both, as normal|intelligent (AB|B)."
+								>
+									<Switch checked={Boolean(summary.summary.intelligenceOn)} onChange={(on) => void switchIntelligence(on)} disabled={switchingIntelligence} label="Intelligence" />
+								</span>
+							)}
 							<div className="review-counts">
 								<span className="badge ok">{formatNumber(counts.ok)} OK</span>
 								<span className="badge review">{formatNumber(counts.review)} to review</span>

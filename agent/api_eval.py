@@ -212,6 +212,8 @@ def build_eval_router(ctx: SimpleNamespace) -> APIRouter:
             "saved": saved,
             "warnings": list(dict.fromkeys(warnings)),
             "last": last,
+            # In-house: the batch's Intelligence switch, which grading follows (None: one reading only).
+            "intelligence": runstore.intelligence_on(summary) if summary.get("intelligenceColumns") else None,
         }
 
     @router.post("/validate")

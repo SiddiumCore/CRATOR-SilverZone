@@ -289,22 +289,52 @@ def _merge_handwriting(values: Dict[str, Any], written: Optional[Dict[str, Any]]
             values[column] = str(value or "")
 
 
-def load_run(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+def intelligence_on(summary: Dict[str, Any]) -> bool:
+    """Whether the batch shows the intelligent reading (only a batch read with both has one)."""
+    return bool(summary.get("intelligenceColumns")) and bool(summary.get("intelligenceOn"))
+
+
+def set_intelligence(output_dir: Path, on: bool) -> bool:
+    """The Results screen's Intelligence switch (in-house; owner, 1 November 2026): which reading
+    of the questions Decide answers the review, the status and grading use. Stored in run.json."""
+    summary = read_summary(output_dir)
+    if not summary.get("intelligenceColumns"):
+        raise ValueError("This batch was read before the intelligence switch: process it again to see both readings.")
+    summary["intelligenceOn"] = bool(on)
+    _write_json_atomic(run_dir(output_dir) / "run.json", summary)
+    return bool(on)
+
+
+def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     """Return ``(summary, sheets)`` with every overlay applied.
 
     Each call returns fresh sheet dicts with their own ``values`` and ``issues``;
     the nested engine data (stats, zones, M, ...) is shared and read-only.
+
+    ``intelligent``: which reading of a batch read with both (Second mark "decide") to show: the
+    policy's answers, issues and status (True) or the ordinary reading (False); by default the
+    batch's Intelligence switch (``intelligence_on``). Handwriting, corrections, duplicate and
+    same-value checks and the status are then worked out the same way on either reading, so a
+    reviewer's correction stands in both.
     """
     output_dir = Path(output_dir)
     base_summary, rows, handwriting, identity, same = _base_layer(output_dir)
     summary = dict(base_summary)
     edits = read_edits(output_dir)
+    smart = intelligence_on(summary) if intelligent is None else bool(intelligent) and bool(summary.get("intelligenceColumns"))
 
     sheets: List[Dict[str, Any]] = []
     for row in rows:
         sheet = dict(row)
+        layer = sheet.pop("ai", None) if smart else None
+        sheet.pop("ai", None)
         sheet["values"] = dict(row.get("values") or {})
         sheet["issues"] = list(row.get("issues") or [])
+        if layer:
+            sheet["values"].update(layer.get("values") or {})
+            sheet["issues"] = list(layer.get("issues") or [])
+            sheet["status"] = layer.get("status", sheet.get("status"))
+            sheet["light"] = layer.get("light", sheet.get("light"))
         sheets.append(sheet)
         written = handwriting.get(str(sheet.get("path", "")))
         if written:

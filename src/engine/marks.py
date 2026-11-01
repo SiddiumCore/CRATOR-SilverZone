@@ -482,8 +482,11 @@ def _crossing_strokes(
 
 def read_marks(
     template, page: np.ndarray, field_stats: Optional[Dict[str, tuple]] = None,
-    second_mark_stats: Optional[Dict] = None,
+    second_mark_stats: Optional[Dict] = None, normal: Optional[Dict[str, Dict]] = None,
 ) -> Tuple[Dict[str, str], bool]:
+    """``normal`` (Second mark "decide" only): receives ``{"answers": …, "stats": …}`` of the
+    ordinary reading of every question, the one "Flag if strong" gives, beside the policy's
+    answers returned as usual (the in-house "intelligence" toggle; owner, 1 November 2026)."""
     settings = template.settings
     stroke = dict(STROKE_DEFAULTS)
     stroke.update({key: value for key, value in (settings.get("stroke_params") or {}).items() if value is not None})
@@ -539,6 +542,10 @@ def read_marks(
         return rings[key]
 
     decider = PageDecider(image, totals, ring_of, ring_inside, block_measurements, decide_details) if mode == "decide" else None
+    # Under Decide the ordinary path below is the "Flag if strong" reading (it differs only for
+    # Ignore and Always flag), so one pass gives both readings.
+    if decider is None:
+        normal = None
 
     def region_mask(block, ratio):
         key = id(block)
@@ -873,6 +880,7 @@ def read_marks(
         margin = min(abs(threshold - value) for value in values) if values else 0.0
 
         decide_row = decider is not None and label in single_labels
+        decided = None
         if decide_row:
             # Decide: the ordinary darkness answer when the row is settled, else the
             # policy's answer (src/engine/decide.py). No flags either way; a row the
@@ -886,7 +894,8 @@ def read_marks(
                 picked = [bubble.value for bubble, mark in zip(row, decided) if mark]
                 answers[label] = "".join(picked) if picked else block.empty_value
                 multi_marked = multi_marked or len(picked) > 1
-                continue
+                if normal is None:
+                    continue
 
         def row_crops():
             nonlocal crops
@@ -1048,10 +1057,15 @@ def read_marks(
                 masks[key] = _centre_mask(block.bubble_size, rings[id(block)])
             marks = _centre_marks(row_crops(), masks[key], dark_below)
             used_centre = any(marks)
-        if field_stats is not None:
-            field_stats[label] = (sum(1 for mark in marks if mark), round(float(margin), 1),
-                                  used_ink, used_light, bool(unsure), used_centre) + ((True,) if decide_row else ())
+        ordinary = (sum(1 for mark in marks if mark), round(float(margin), 1), used_ink, used_light, bool(unsure), used_centre)
         chosen = [bubble.value for bubble, mark in zip(row, marks) if mark]
+        if normal is not None:
+            normal["answers"][label] = "".join(chosen) if chosen else block.empty_value
+            normal["stats"][label] = ordinary
+        if decided is not None:
+            continue  # the policy's answer stands for this question
+        if field_stats is not None:
+            field_stats[label] = ordinary + ((True,) if decide_row else ())
         if chosen:
             answers[label] = "".join(chosen)
             multi_marked = multi_marked or len(chosen) > 1
