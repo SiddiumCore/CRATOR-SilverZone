@@ -135,6 +135,23 @@ returned text for and AI answers a blank box with "".
   A letter tail from the line above that reaches into the box still flags it: from inside the box it cannot be told
   from writing.
 
+## A dash for "none" read as I, =, 1 or _ (1 November 2026)
+
+MBDL001's sheets are pre-printed (school, name, class, section); a sheet without a section has a printed "-", a solid
+12-13 x 7 px bar. PP-OCR, given one bar in a box, read it as I, =, -, 1, m or a with a confidence of 0.0-0.25 (285
+flagged); hand-drawn dashes in empty WhatsApp and e-mail boxes went the same way (92).
+
+- **Fix:** `lone_dash` reads one flat, even stroke with nothing else in the box as "-", unflagged; the AI prompt
+  answers such a box "-" too ([[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043]],
+  addendum).
+- **What the shape test must not take for a dash, each seen on a real box:** a stroke beside faint writing (only the
+  dark stroke is "good" ink at the reader's threshold: check the rest at a finer one); the loop of a g from the line
+  above, cut by the box's top line; marks at the zone's edge or below the box; a class "10" whose faint 1 runs the
+  box's full height (it passed as a "scanner streak" while streaks were any 85%-high run); a small "m" (stems and
+  tops alternate 10 and 3 px: compare the longest run with the shortest, not with the median).
+- **Not solved offline:** print showing through from the back of an empty box (80 px, largest 32) looks like faint
+  writing (a real faint "A…": 104 / 26); it stays flagged, and AI's sure blank clears it.
+
 ## Related code
 
 `src/generic/handwriting.py`, `src/generic/handwriting_local.py`,

@@ -7,7 +7,7 @@ SilverZone edition in places (licensing, the in-house Error column, the Decide m
 functions and behaviour to change and gives the code; match it to the main code rather than copying files over.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
-(SilverZone commits `cbc9158` and `2e8db9e`).
+(SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -34,6 +34,7 @@ darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no
 | 16 | The link button is slightly offset; check every design | Inspector link centred between the two boxes; the Settings toggles that showed a plain browser checkbox use the app's Switch | `2e8db9e` |
 | 17 | Clicking an OK sheet should show the whole page | An OK sheet opens on the whole page (viewer `fit` focus); a clicked value cell still zooms to its field | `2e8db9e` |
 | 18 | A handwriting box drawn lower (for the tails of g, y) comes back "unclear" | Offline reader: an empty printed box inside a taller zone is blank. AI pass: an empty answer AI is sure of clears an offline "ink, no text" flag | `cbc9158` |
+| 19 | Section "-" and hand-drawn dashes flagged; tell AI too; an empty box read as "i" still unclear | A lone dash reads as "-" without a flag (offline and AI prompt); AI's sure blank also clears an offline mark of up to 2 characters | `c6f80c3` |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1346,14 +1347,88 @@ blank); 03-results "Read only unsure handwriting with AI" (steps 2 and the last 
 
 ---
 
+## 19. A dash for "none" reads as "-"; AI's sure blank clears a mark read offline
+
+### What the owner asked
+
+After testing items 13-18 on MBDL001 (offline, then **Read with AI** on the unsure sheets): an empty e-mail box
+still "unclear" (read as `i`), "section can be -, But is saying unclear", and "Some people put - in the handwriting
+and its coming in needs attention, so we can tell the ai that also, no need to flag".
+
+### Diagnosis (his run, read locally)
+
+- Items 13-18 worked: unclear e-mail boxes 2,437 → 102, WhatsApp 1,778 → 75 (after his AI pass).
+- **Section**: the sheets are pre-printed (school, name, class, section); a sheet without a section has a printed
+  `-` (a solid 12-13 x 7 px bar). The offline reader read it as `I`, `=`, `-`, `1`, `m` or `a`, always with a very low
+  confidence (0.0-0.25): 285 boxes flagged.
+- **WhatsApp / e-mail**: students drew a dash or a line in an empty box; read `_`, `1`, `-` or nothing, flagged (92).
+- **The e-mail box of the screenshot**: empty, but print showing through from the back of the sheet leaves 80 px of
+  faint ink inside the box (largest piece 32 px); real faint writing ("A…", MBDL0010751) measures 104 / 26. They
+  cannot be told apart offline, so offline it stays flagged. The AI pass kept it too, because its offline reading
+  was `i` (not empty) and item 18 cleared only boxes read as empty offline.
+
+### Change 1: a lone dash reads as "-" (`src/generic/handwriting_local.py`)
+
+`lone_dash(gray, scale)`; in `LocalTextReader.read`, for a box with ink: `dashes[i] = lone_dash(crop, scale)`; a
+dash box skips recognition and gives `{"text": "-", "conf": 1.0, "low": False, "blank": False, "crossed": False}`.
+A dash is:
+
+1. exactly one good ink piece (`_ink_analysis`; a printed box's own sides, `_box_sides`, left out);
+2. clear of the zone's edges (more than 2 px), and when the zone shows a printed box, inside it and at least
+   `DASH_CLEAR` = 5 page px from its top and bottom lines (the loop of a g from the line above, cut off by the top
+   line, is not a dash);
+3. lower than `DASH_HEIGHT` = 0.45 of the box, at least `DASH_LENGTH` = 8 page px long (dust is not a dash);
+4. one stroke: one run of ink in at least 95% of its columns (o, c, e, a have two), longer than 1.5 x its median
+   thickness, and of even thickness away from its tapered ends (the middle 80% of the columns: longest run at most
+   2 x the shortest + 2 px; m, n, u, h alternate 3 and 10 px), flat (`DASH_SLOPE` 0.5, its middle within `DASH_RISE`
+   0.25 of its length from a straight line);
+5. **nothing else** (`_nothing_else`): at the finer threshold of `box_interior_ink`, with printed rules, a 5 x 5 halo,
+   the dash itself and scanner streaks left out, the rest of the box holds no more than an empty box may
+   (`EMPTY_BOX_INK` / `EMPTY_BOX_SPECK`, scaled). Streaks here are vertical runs over the **whole** zone (`H - 3`): a
+   written "1" standing from a small box's top line to its bottom line is writing (a class box "10" whose 1 and the
+   sides of its 0 were faint, and whose only dark ink was a fragment of the 0, passed for a dash before this).
+
+Every rule above came from a box on the owner's batches that a looser rule got wrong (the faint mobile number and
+faint e-mail beside a stroke; marks at the zone's edge and below the box; loops through the top line; "10"; "m").
+The value is `-` for every kind of text (it means "none" whatever the box asks for).
+
+### Change 2: the AI prompt and the AI pass (`src/generic/handwriting.py`)
+
+- A rule after the blank-box rule: "A zone holding only a dash or a line drawn to mean "none" (-, _, a long or wavy
+  line) is a normal answer too: return "-" for its keys and do not list them in "uncertain_fields"." (No request was
+  sent to test it: the owner's run is the test.)
+- `_run_ai_unsure_extraction`: an empty answer AI is sure of now clears the flag when the offline reading is at most
+  `AI_BLANK_OVER` = 2 characters (`len(offline value.strip()) <= AI_BLANK_OVER`; was: empty). A longer offline
+  reading keeps its value and flag. The Results confirmation and the Guide say "where nothing (or only a mark) was
+  read offline".
+
+### Guide
+
+06-drawer "Handwriting zones" (the AI rules sentence; a paragraph on dashes after the tip); 03-results "Read only
+unsure handwriting with AI" (step 2, last paragraph); 12-troubleshooting (the offline bullet).
+
+### Verified
+
+- `tests/test_handwriting_dash.py` (new, 7 tests, synthetic crops of each case above: printed and hand-drawn dashes,
+  a long slanting and a wavy line read as dashes; I, o, m, n, u, A and a slash, a class "10" with a faint 1, a stroke
+  beside faint writing, marks below the box / through its top line / at the zone's edge, dust and two strokes are
+  not); `tests/test_ai_instructions.py` (the dash rule in both prompts); `tests/test_ai_unsure.py` (AI's sure blank
+  clears an offline "i"; a real reading keeps its flag). 175 handwriting tests passed.
+- The owner's batches, the committed reader against the new one, every offline box: MBDL001 376 boxes read as a
+  dash, each one flagged before (Section 285, WhatsApp 74, e-mail 17); all 91 WhatsApp/e-mail ones looked at and a
+  spread of the Section ones: all dashes or lines for "none". EBSR002 (two templates) and EBSR125/RBSR018: none.
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
 9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 screenshots). After items 13-18: Python suite 11,425 passed (9 skipped, 2 expected failures),
-web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 72 screenshots).
+web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 72 screenshots). After item 19:
+Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean.
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
-   `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, the additions to
+   `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, the additions to
    `test_handwriting_choice` and `test_ai_unsure`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
@@ -1369,4 +1444,4 @@ web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 7
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
    key picks it; OK sheets open on the whole page; blank handwriting boxes drawn taller than their printed box are no
-   longer flagged, and the unsure-AI pass clears blanks AI is sure of.
+   longer flagged, and the unsure-AI pass clears blanks AI is sure of; a dash for "none" reads as "-" without a flag.

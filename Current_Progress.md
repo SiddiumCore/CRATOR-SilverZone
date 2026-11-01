@@ -49,6 +49,10 @@ Read this file first when continuing the project. It contains the current design
   the columns); the inspector's link centred. Results: Enter steps through a sheet's problems then to the next sheet,
   an answer's key picks it and moves on; OK sheets open on the whole page. Settings' Updates toggle uses the app's
   switch. "Add value" answered (several AI columns from one box; offline reads one line).
+- **Third round, same day** (`Update_this.md` item 19): a lone dash, printed or drawn for "none", reads as "-" without
+  a flag (offline and the AI prompt; MBDL001: 376 boxes, 285 of them a printed section dash); AI's sure blank also
+  clears an offline mark of up to 2 characters (an empty box read as "i"). Offline, print showing through cannot be
+  told from faint writing, so such a box stays flagged until AI or a person looks.
   Next: the owner's test, then the next build.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)

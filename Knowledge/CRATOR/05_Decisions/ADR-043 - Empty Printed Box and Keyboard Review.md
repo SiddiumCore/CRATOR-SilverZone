@@ -53,6 +53,24 @@ still unclear afterwards. Two causes:
    Enter = next field.
 5. **OK sheets** open on the whole page; a clicked value cell still zooms to its field.
 
+## Addendum, same day: a dash for "none"; AI's sure blank over a mark
+
+After testing the above on MBDL001 the owner reported a printed section "-" and hand-drawn dashes flagged unclear,
+and an empty e-mail box still unclear after the AI pass (read offline as "i").
+
+6. **A lone dash reads as "-"**, not flagged (`lone_dash`): one stroke, flat, of even thickness, at least 8 page px
+   long, clear of the zone's edges and of a printed box's lines, and nothing else in the box at the finer threshold.
+   The AI prompt says the same ("return "-" … do not list them in uncertain_fields"). MBDL001: 376 boxes (285 printed
+   section dashes, 91 hand-drawn), each flagged before; none on EBSR002 or EBSR125/RBSR018.
+7. **AI's sure blank clears a mark**: an offline reading of at most 2 characters gives way to it (was: only an empty
+   one). Offline, print showing through from the back cannot be told from faint writing (80 px of ink, largest piece
+   32, against a real faint "A" at 104 / 26), so such a box stays flagged until AI or a person looks.
+
+Rejected on the way, each from a real box: a dash test on the reader's own ink only (a faint mobile number and a faint
+e-mail beside a stroke became "-"); no gap from the box's lines (a g's loop cut by the top line); treating vertical
+runs over 85% of a small box as scanner streaks (a class "10" became "-"); evenness against the median run (a small
+"m" passed).
+
 ## Alternatives rejected
 
 - **Treat the short sides as printed lines everywhere** (in the ink mask that also locates the writing): changed 1,131
