@@ -384,6 +384,64 @@ export function readingOrder<T>(items: T[], rectOf: (item: T) => Rect): T[] {
 }
 
 /**
+ * The drawer's Layers list (owner, 1 November 2026): in the order arranged by dragging (``layerOrder``,
+ * item ids) with items not in it after them in page order, or all in page order. The result columns
+ * follow it (src/generic/fields.py layer_order, the same rule).
+ */
+export function layerSequence<T>(items: T[], idOf: (item: T) => string, rectOf: (item: T) => Rect, order?: string[]): T[] {
+	if (!order?.length) return readingOrder(items, rectOf);
+	const byId = new Map(items.map((item) => [idOf(item), item]));
+	const listed = [...new Set(order)].filter((id) => byId.has(id)).map((id) => byId.get(id) as T);
+	const seen = new Set(listed);
+	return [...listed, ...readingOrder(items.filter((item) => !seen.has(item)), rectOf)];
+}
+
+/** ``keys`` (in their list order) moved to ``index`` of the list as it was before the move. */
+export function movedKeys(keys: string[], moving: Set<string>, index: number): string[] {
+	const kept = keys.filter((key) => !moving.has(key));
+	const at = keys.slice(0, index).filter((key) => !moving.has(key)).length;
+	return [...kept.slice(0, at), ...keys.filter((key) => moving.has(key)), ...kept.slice(at)];
+}
+
+/** The columns one item writes to the result files (src/generic/fields.py zone_columns, engine labels or the joined column). */
+export function itemColumns(item: { field: BubbleField } | { zone: Zone }): string[] {
+	if ("zone" in item) return item.zone.kind === "handwriting" && item.zone.outputs?.length ? item.zone.outputs.map((output) => output.name) : [item.zone.name];
+	return fieldColumns(item.field);
+}
+
+/**
+ * The template's columns in the result files, in order (src/generic/fields.py output_columns): each
+ * layer's columns in the Layers order, a group's column where its first block is, or the order saved
+ * on the Results screen (``columns``) with any column it does not name after it.
+ */
+export function resultColumns(meta: TemplateDocument["crator"], layers: Array<{ field: BubbleField } | { zone: Zone }>): Array<{ item: number; column: string }> {
+	const grouped = new Map<string, string>();
+	for (const group of meta.groups ?? []) for (const label of group.labels) grouped.set(label, group.column);
+	const placed = new Set<string>();
+	const natural: Array<{ item: number; column: string }> = [];
+	layers.forEach((layer, item) => {
+		if ("zone" in layer || layer.field.join) {
+			for (const column of itemColumns(layer)) natural.push({ item, column });
+			return;
+		}
+		for (const label of generateLabels(layer.field)) {
+			const column = grouped.get(label);
+			if (column === undefined) natural.push({ item, column: label });
+			else if (!placed.has(column)) {
+				placed.add(column);
+				natural.push({ item, column });
+			}
+		}
+	});
+	for (const group of meta.groups ?? []) if (!placed.has(group.column)) natural.push({ item: -1, column: group.column });
+	if (!meta.columns?.length) return natural;
+	const byColumn = new Map(natural.map((entry) => [entry.column, entry]));
+	const ordered = meta.columns.filter((column) => byColumn.has(column)).map((column) => byColumn.get(column) as { item: number; column: string });
+	const named = new Set(ordered.map((entry) => entry.column));
+	return [...ordered, ...natural.filter((entry) => !named.has(entry.column))];
+}
+
+/**
  * Items that may overlap anything: an image crop saves a picture of an area, and a handwriting box may cover
  * other print (owner, 1 November 2026). Any other two items must not overlap, or the same bubbles or code
  * would be read twice, or the wrong ink read. Touching edges (as smart guides leave them) do not overlap.

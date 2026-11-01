@@ -504,7 +504,7 @@ export function FieldInspector({
 						<NumberStepper value={field.origin[1]} onChange={(y) => onChange({ origin: [field.origin[0], y] })} min={0} max={9999} ariaLabel="Origin Y" disabled={locked || readOnly} />
 					</Field>
 					<Field label="Bubble width">
-						<div className="linked-size">
+						<div className="linked-size with-link">
 							<NumberStepper value={field.bubble[0]} onChange={(w) => resizeBubble(0, w)} min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly} />
 							<LinkToggle linked={bubbleLinked} onToggle={() => setBubbleLinked(!bubbleLinked)} disabled={locked || readOnly} />
 						</div>

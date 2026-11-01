@@ -538,6 +538,17 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
         raise TemplateModelError(f"Duplicate field/zone ids: {', '.join(duplicates)}")
     meta["fields"] = fields
     meta["zones"] = zones
+    if meta.get("layerOrder") is not None:
+        if not isinstance(meta["layerOrder"], list):
+            raise TemplateModelError("'layerOrder' must be a list of field and zone ids")
+        known, kept = set(ids), []
+        for value in (str(item) for item in meta["layerOrder"]):
+            if value in known and value not in kept:  # a deleted item's id is dropped
+                kept.append(value)
+        if kept:
+            meta["layerOrder"] = kept
+        else:
+            meta.pop("layerOrder", None)
     groups = []
     for group in meta.get("groups") or []:
         groups.append(
@@ -618,9 +629,11 @@ def _layer_rect(kind: str, item: Dict[str, Any]) -> Optional[Tuple[float, float,
 
 
 def layer_order(meta: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
-    """Fields and zones as the drawer's Layers list shows them (``readingOrder`` in
-    web/src/editor/model.ts, the same comparison on the same input order): top to bottom,
-    and left to right among items whose tops are within 60% of the smaller height."""
+    """Fields and zones as the drawer's Layers list shows them (``layerSequence`` in
+    web/src/editor/model.ts, the same rule): in the order arranged by dragging (``layerOrder``,
+    item ids; owner, 1 November 2026), then every item not in it in page order. Page order
+    (``readingOrder``, the same comparison on the same input order): top to bottom, and left
+    to right among items whose tops are within 60% of the smaller height."""
     items = [("field", field) for field in meta.get("fields", [])] + [("zone", zone) for zone in meta.get("zones", [])]
     rects = [_layer_rect(kind, item) for kind, item in items]
     if any(rect is None for rect in rects):
@@ -633,7 +646,14 @@ def layer_order(meta: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
             return ax - bx
         return ay - by
 
-    return [items[index] for index in sorted(range(len(items)), key=cmp_to_key(compare))]
+    index_of = {str(item.get("id")): index for index, (_, item) in enumerate(items)}
+    listed: List[int] = []
+    for item_id in meta.get("layerOrder") or []:
+        index = index_of.get(str(item_id))
+        if index is not None and index not in listed:
+            listed.append(index)
+    rest = sorted((index for index in range(len(items)) if index not in listed), key=cmp_to_key(compare))
+    return [items[index] for index in listed + rest]
 
 
 def _natural_order(meta: Dict[str, Any]) -> List[str]:

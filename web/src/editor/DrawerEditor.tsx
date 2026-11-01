@@ -20,6 +20,7 @@ import {
 	Hash,
 	IdentificationCard,
 	Image as ImageIcon,
+	Info,
 	Keyboard,
 	ListNumbers,
 	Lock,
@@ -58,6 +59,7 @@ import {
 } from "../api/drawer";
 import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
 import { TestDialog } from "../components/TestDialog";
+import { LayerColumnsDialog } from "./LayerColumns";
 import { GuideLink } from "../guide/GuideLink";
 import { useLeaveGuard } from "../lib/leaveGuard";
 import { navigate } from "../lib/router";
@@ -91,12 +93,13 @@ import {
 	fitFieldToRect,
 	gridPatch,
 	kindDefaults,
+	layerSequence,
 	linkedSize,
+	movedKeys,
 	newId,
 	newOverlap,
 	nextQuestionNumber,
 	plural,
-	readingOrder,
 	refKey,
 	renameAutoZones,
 	renamePatch,
@@ -224,6 +227,7 @@ const SHORTCUTS: ShortcutGroup[] = [
 			...ALIGN_COMMANDS.map((command) => ({ keys: [command.keys], label: command.label })),
 			{ keys: ["Alt+Shift+H"], label: "Distribute horizontally" },
 			{ keys: ["Alt+Shift+V"], label: "Distribute vertically" },
+			{ keys: ["Alt+↑", "Alt+↓"], label: "Move up or down the Layers list (and the result columns)" },
 		],
 	},
 	{
@@ -1151,17 +1155,71 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	// ------------------------------------------------------------- selection helpers
 
+	// The Layers list: in page order, or as arranged by dragging (layerOrder). The result columns follow it.
+	const layerOrder = document?.crator.layerOrder;
 	const layers = useMemo(
 		() =>
-			readingOrder(
+			layerSequence(
 				[
-					...fields.map((field) => ({ ref: { type: "field" as const, id: field.id }, rect: fieldBounds(field), name: field.name, detail: fieldSummary(field), kind: field.kind as string, locked: Boolean(field.locked) })),
-					...zones.map((zone) => ({ ref: { type: "zone" as const, id: zone.id }, rect: zone.rect, name: zone.name, detail: ZONE_LABEL[zone.kind] ?? zone.kind, kind: zone.kind as string, locked: Boolean(zone.locked) })),
+					...fields.map((field) => ({ ref: { type: "field" as const, id: field.id }, rect: fieldBounds(field), name: field.name, detail: fieldSummary(field), kind: field.kind as string, locked: Boolean(field.locked), field })),
+					...zones.map((zone) => ({ ref: { type: "zone" as const, id: zone.id }, rect: zone.rect, name: zone.name, detail: ZONE_LABEL[zone.kind] ?? zone.kind, kind: zone.kind as string, locked: Boolean(zone.locked), zone })),
 				],
+				(item) => item.ref.id,
 				(item) => item.rect,
+				layerOrder,
 			),
-		[fields, zones],
+		[fields, zones, layerOrder],
 	);
+	const [layerDrag, setLayerDrag] = useState<Set<string> | null>(null);
+	const [layerDrop, setLayerDrop] = useState<{ key: string; after: boolean } | null>(null);
+	const [columnsHelp, setColumnsHelp] = useState(false);
+
+	/** Put layers at ``index`` of the list (drag, Alt+Up/Down): the result columns follow the list
+	 * (owner, 1 November 2026), so a column order saved on the Results screen gives way to it. */
+	const moveLayers = (moving: Set<string>, index: number) => {
+		const keys = layers.map((layer) => refKey(layer.ref));
+		const next = movedKeys(keys, moving, index);
+		if (next.every((key, at) => key === keys[at])) return;
+		const idOf = new Map(layers.map((layer) => [refKey(layer.ref), layer.ref.id]));
+		const replacedSaved = Boolean(document?.crator.columns?.length);
+		const moved = update((meta) => {
+			const { columns: _saved, ...rest } = meta;
+			return { ...rest, layerOrder: next.map((key) => idOf.get(key) as string) };
+		});
+		if (moved && replacedSaved) toast("info", "The result columns follow the layers list again", "The column order saved on the Results screen gave way to this list. Undo brings it back.");
+	};
+	const sortLayersByPage = () =>
+		update((meta) => {
+			const { layerOrder: _order, ...rest } = meta;
+			return rest;
+		});
+	/** Drag a layer by its handle: the selection moves with it when the row is part of it. */
+	const layerReorder = (key: string, index: number) =>
+		readOnly
+			? undefined
+			: {
+					onDragStart: () => setLayerDrag(selected.some((ref) => refKey(ref) === key) ? new Set(selected.map(refKey)) : new Set([key])),
+					onDragOver: (event: React.DragEvent) => {
+						if (!layerDrag) return;
+						event.preventDefault();
+						event.dataTransfer.dropEffect = "move";
+						const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+						const after = event.clientY > box.top + box.height / 2;
+						if (layerDrop?.key !== key || layerDrop.after !== after) setLayerDrop({ key, after });
+					},
+					onDrop: (event: React.DragEvent) => {
+						event.preventDefault();
+						if (layerDrag && layerDrop) moveLayers(layerDrag, index + (layerDrop.after ? 1 : 0));
+						setLayerDrag(null);
+						setLayerDrop(null);
+					},
+					onDragEnd: () => {
+						setLayerDrag(null);
+						setLayerDrop(null);
+					},
+					drop: layerDrag && layerDrop?.key === key && !layerDrag.has(key) ? (layerDrop.after ? ("after" as const) : ("before" as const)) : null,
+					dragging: Boolean(layerDrag?.has(key)),
+				};
 
 	const selectFromLayers = (ref: ItemRef, event: React.MouseEvent) => {
 		const key = refKey(ref);
@@ -1270,6 +1328,15 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			}
 			// Arrange (Alt + letter, by physical key so it works on every keyboard layout)
 			if (event.altKey && !mod) {
+				// Alt+Up/Down: the selection up or down the Layers list (and the result columns).
+				if ((event.key === "ArrowUp" || event.key === "ArrowDown") && selected.length && !readOnly) {
+					event.preventDefault();
+					const keys = layers.map((layer) => refKey(layer.ref));
+					const moving = new Set(selected.map(refKey));
+					const at = keys.flatMap((key, index) => (moving.has(key) ? [index] : []));
+					if (at.length) moveLayers(moving, event.key === "ArrowUp" ? Math.max(0, at[0] - 1) : Math.min(keys.length, at[at.length - 1] + 2));
+					return;
+				}
 				const align: Record<string, AlignEdge> = { KeyA: "left", KeyD: "right", KeyH: "center", KeyW: "top", KeyS: "bottom", KeyV: "middle" };
 				if (event.shiftKey && (event.code === "KeyH" || event.code === "KeyV")) {
 					event.preventDefault();
@@ -1575,26 +1642,42 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 									type="button"
 									className="link-button"
 									disabled={readOnly}
-									onClick={() => update((meta) => ({ ...meta, columns: undefined }))}
+									onClick={() =>
+										update((meta) => {
+											const { columns: _saved, ...rest } = meta;
+											return rest;
+										})
+									}
 									data-tip="Follow the layers"
-									data-tip-desc="The result columns then follow this list, top to bottom, as you move items."
+									data-tip-desc="The result columns then follow this list again."
 								>
 									Follow this list
 								</button>
 							</>
+						) : layerOrder?.length ? (
+							<>
+								The result files list the columns in this order, as you arranged it. New items join the bottom.{" "}
+								<button type="button" className="link-button" disabled={readOnly} onClick={sortLayersByPage} data-tip="Sort top to bottom" data-tip-desc="The list, and the result columns, follow the page again: top to bottom, then left to right.">
+									Sort top to bottom
+								</button>
+							</>
 						) : (
-							"The result files list the columns in this order, top to bottom."
-						)}
+							"The result files list the columns in this order. Drag a layer by its handle to move its columns."
+						)}{" "}
+						<IconButton size="sm" label="How the result columns are arranged" onClick={() => setColumnsHelp(true)}>
+							<Info size={13} />
+						</IconButton>
 					</p>
 				)}
 				{layers.length ? (
 					<div className="ws-layers" role="list">
-						{layers.map((layer) => {
+						{layers.map((layer, index) => {
 							const key = refKey(layer.ref);
 							return (
 								<LayerRow
 									key={key}
 									layerKey={key}
+									reorder={layerReorder(key, index)}
 									icon={TOOL_ICONS[layer.kind] ?? TOOL_ICONS.mcq}
 									name={layer.name}
 									detail={layer.detail}
@@ -1701,6 +1784,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			</div>
 			{testOpen && <TestDialog open onClose={() => setTestOpen(false)} templateId={templateId ?? undefined} draftId={draft?.info.draftId} document={document} />}
 			<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SHORTCUTS} />
+			{document && <LayerColumnsDialog open={columnsHelp} onClose={() => setColumnsHelp(false)} meta={document.crator} layers={layers} manual={Boolean(layerOrder?.length)} />}
 		</div>
 	);
 }

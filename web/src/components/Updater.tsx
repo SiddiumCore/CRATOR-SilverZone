@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowsClockwise, DownloadSimple } from "@phosphor-icons/react";
 import { checkForUpdates, getUpdaterStatus, installUpdate, saveUpdateSettings, type UpdaterStatus } from "../api/agent";
 import { BASE } from "../api/http";
-import { Button, Dialog, Panel, ProgressBar } from "../ui";
+import { Button, Dialog, Panel, ProgressBar, Switch } from "../ui";
 import { useApp } from "../lib/store";
 
 const MAC_ZIP_URL = "https://github.com/SiddiumCore/CRATOR-SilverZone/releases/latest/download/CRATOR-macOS-arm64.zip";
@@ -325,16 +325,12 @@ export function UpdateSettings() {
 	};
 	return (
 		<Panel title="Updates">
-			<label className="row gap-3">
-				<input
-					type="checkbox" role="switch"
-					aria-label="Let IT staff manage updates (turn off update checks)"
-					checked={Boolean(status?.updatePolicyOn || status?.updatesDisabled)}
-					disabled={!status || saving || status.updatePolicyOn}
-					onChange={(event) => void save(event.target.checked)}
-				/>
-				Let IT staff manage updates (turn off update checks)
-			</label>
+			<Switch
+				label="Let IT staff manage updates (turn off update checks)"
+				checked={Boolean(status?.updatePolicyOn || status?.updatesDisabled)}
+				disabled={!status || saving || status.updatePolicyOn}
+				onChange={(on) => void save(on)}
+			/>
 			{(status?.updatePolicyOn || status?.updatesDisabled) && (
 				<p className="small muted">Updates are managed by your IT team.</p>
 			)}

@@ -41,6 +41,32 @@ def test_a_saved_order_still_wins_and_new_columns_follow_it():
     assert output_columns(_meta(columns=["Q3", "Code"])) == ["Q3", "Code", "Top", "Q1", "Q2"]
 
 
+def test_layers_arranged_by_dragging_set_the_columns():
+    """Owner, 1 November 2026: the Layers list can be put in any order by dragging (``layerOrder``)."""
+    meta = _meta(layerOrder=["q", "top", "z"])
+    assert [item["name"] for _kind, item in layer_order(meta)] == ["Q", "Top", "Code"]
+    assert output_columns(meta) == ["Q1", "Q2", "Q3", "Top", "Code"]
+
+
+def test_items_missing_from_the_arranged_order_follow_in_page_order():
+    # An item added after the list was arranged joins the bottom; a deleted item's id is dropped on save.
+    fields = [_choice("q", "Q", [100, 900], rows=3), _choice("top", "Top", [100, 100]), _choice("mid", "Mid", [100, 700])]
+    zones = [{"id": "z", "kind": "barcode", "name": "Code", "rect": [100, 500, 300, 60]}]
+    meta = normalize_crator({"fields": fields, "zones": zones, "layerOrder": ["q", "gone", "q", "top"]}, PAGE)
+    assert meta["layerOrder"] == ["q", "top"]
+    assert [item["name"] for _kind, item in layer_order(meta)] == ["Q", "Top", "Code", "Mid"]
+
+
+def test_an_arranged_order_naming_no_item_is_dropped():
+    assert "layerOrder" not in _meta(layerOrder=["gone"])
+    with pytest.raises(Exception, match="layerOrder"):
+        _meta(layerOrder="q,top")
+
+
+def test_a_saved_results_order_still_wins_over_the_arranged_layers():
+    assert output_columns(_meta(layerOrder=["q", "top", "z"], columns=["Code"])) == ["Code", "Q1", "Q2", "Q3", "Top"]
+
+
 def test_a_group_column_sits_where_its_first_block_is():
     fields = [_choice("q", "Q", [100, 900], rows=2), _choice("top", "Top", [100, 100])]
     meta = normalize_crator({"fields": fields, "zones": [], "groups": [{"column": "Both", "labels": ["Q1", "Q2"]}]}, PAGE)

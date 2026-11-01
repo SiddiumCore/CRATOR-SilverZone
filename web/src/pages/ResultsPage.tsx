@@ -588,6 +588,7 @@ function ReviewView({
 	const afterAiKey = useRef<(() => void) | null>(null);
 	const [saveState, setSaveState] = useState<SaveState>("idle");
 	const tableRef = useRef<HTMLDivElement>(null);
+	const sheetPaneRef = useRef<HTMLElement>(null);
 	// A cell click selects a sheet AND a column; keep that column when the sheet loads.
 	const pendingColumn = useRef<string | null>(initialColumn);
 	const positionRef = useRef(0);
@@ -788,19 +789,23 @@ function ReviewView({
 				setDetail(freshen(sheet, since));
 				const requested = pendingColumn.current;
 				pendingColumn.current = null;
-				// Under an issue filter the sheet opens at that issue (a sheet listed
-				// under "Unclear handwriting" may also have an unread barcode).
+				// The sheet opens at the first entry of its "Needs review because" list, the order Enter then
+				// steps through (the filtered kind first: a sheet listed under "Unclear handwriting" may also
+				// have an unread barcode).
 				const kind = leadRef.current;
-				const firstIssue = (kind ? sheet.issues.find((item) => item.col && item.code === kind) : undefined) ?? sheet.issues.find((item) => item.col);
+				const firstIssue = groupIssues(sheet.issues.filter((item) => item.col), kind)[0]?.items[0];
+				// An OK sheet opens on the whole page, not where the last sheet was zoomed (owner, 1 November
+				// 2026); a value cell clicked in the table still shows that field.
+				const ok = sheet.status === "ok";
 				if (requested) {
 					setSelectedColumn(requested);
 					setFocus({ column: requested, nonce: Date.now() });
-				} else if (firstIssue) {
+				} else if (firstIssue && !ok) {
 					setSelectedColumn(firstIssue.col);
 					setFocus({ column: firstIssue.col, nonce: Date.now() });
 				} else {
 					setSelectedColumn(null);
-					setFocus(null);
+					setFocus(ok ? { fit: true, nonce: Date.now() } : null);
 				}
 			})
 			.catch((error) => toast("error", "Sheet could not be loaded", errorMessage(error)));
@@ -822,6 +827,51 @@ function ReviewView({
 		},
 		[rows, position],
 	);
+
+	// Keyboard review (owner, 1 November 2026): Enter steps through the open sheet's problems, in the order
+	// its "Needs review because" list shows them, then opens the next sheet; an answer's key (A, B, 1, 2…)
+	// picks that answer and moves to the next problem.
+	const problemColumns = (sheet: SheetDetail): string[] =>
+		sheet.verified ? [] : [...new Set(groupIssues(sheet.issues.filter((item) => item.col), lead).flatMap((group) => group.items.map((item) => item.col)))];
+	const currentColumn = (): string | null => {
+		const columns = summary?.summary.columns ?? [];
+		return selectedColumn && columns.includes(selectedColumn) ? selectedColumn : columns[0] ?? null;
+	};
+	const showColumn = (column: string) => {
+		setSelectedColumn(column);
+		setFocus({ column, nonce: Date.now() });
+	};
+	/** Enter: the next problem (Shift+Enter: the one before); with none left after this one, the next sheet. */
+	const stepProblem = (back: boolean) => {
+		if (!detail) return;
+		const problems = problemColumns(detail);
+		const at = problems.indexOf(currentColumn() ?? "");
+		const next = back ? (at > 0 ? problems[at - 1] : at < 0 ? problems[problems.length - 1] : undefined) : at >= 0 ? problems[at + 1] : problems[0];
+		if (next) showColumn(next);
+		else if (!back) {
+			go(1);
+			// A sheet put right leaves a filtered list once the list is asked for again.
+			void queue.idle().then(refreshRows);
+		}
+	};
+	/** An answer's key on a bubble column: one answer is set and the next problem shown; on a
+	 * question that takes several answers the key adds or removes that one. False: not an answer here. */
+	const answerKey = (key: string): boolean => {
+		if (!detail || !summary) return false;
+		const column = currentColumn();
+		const options = column ? columnOptions(summary.overlay, column) : null;
+		const option = options?.values.find((value) => value.length === 1 && value.toUpperCase() === key.toUpperCase());
+		if (!column || !options || !option) return false;
+		const value = detail.values[column] ?? "";
+		const next = options.multi ? toggleOption(option, options, parseMarked(value, options.values)) : option;
+		if (next !== value) saveSheet(detail.i, { values: { [column]: next } });
+		if (!options.multi) {
+			const problems = problemColumns(detail);
+			const at = problems.indexOf(column);
+			if (at >= 0 && problems[at + 1]) showColumn(problems[at + 1]);
+		}
+		return true;
+	};
 
 	/** V and the Verified button: the sheet may then leave a filtered list, so the list is asked for again. */
 	const toggleVerified = () => {
@@ -911,7 +961,10 @@ function ReviewView({
 	// Stable callbacks for the memoised rows (a click on one row re-renders only that row).
 	const rowActionsRef = useRef<RowActions>(null!);
 	rowActionsRef.current = {
-		open: (i) => setSelectedIndex(i),
+		open: (i) => {
+			if (i === selectedRef.current && detail?.i === i && detail.status === "ok") setFocus({ fit: true, nonce: Date.now() });
+			setSelectedIndex(i);
+		},
 		openCell: (i, column) => {
 			if (i !== selectedRef.current) pendingColumn.current = column;
 			setSelectedIndex(i);
@@ -1208,7 +1261,7 @@ function ReviewView({
 			body: (
 				<div className="col gap-2">
 					<p>This sends {plural(sheets, "AI request")} (one per sheet with unsure boxes), paid by the AI key&apos;s account.</p>
-					<p>Only the unsure and possibly crossed-out boxes are replaced, and only where AI reads them. Values you corrected and confident readings are kept.</p>
+					<p>Only the unsure and possibly crossed-out boxes are replaced, and only where AI reads them; a box AI finds empty, where nothing was read offline either, is left blank and no longer flagged. Values you corrected and confident readings are kept.</p>
 				</div>
 			),
 			confirmLabel: "Read with AI",
@@ -1303,6 +1356,9 @@ function ReviewView({
 		const onKey = (event: KeyboardEvent) => {
 			const target = event.target instanceof Element ? event.target : null;
 			const inTable = Boolean(target && tableRef.current?.contains(target));
+			// Enter and the answer keys act while reviewing: on the page, the sheet list or the open sheet
+			// (another button keeps its own Enter).
+			const reviewing = !target || target === document.body || inTable || Boolean(sheetPaneRef.current?.contains(target));
 			if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "a" && inTable) {
 				event.preventDefault();
 				selectAllOnPage();
@@ -1314,6 +1370,15 @@ function ReviewView({
 			if (document.querySelector("[role='menu']")) return;
 			// Ctrl/Cmd/Alt combinations (Ctrl+V paste, Ctrl+J…) are not review shortcuts.
 			if (event.ctrlKey || event.metaKey || event.altKey) return;
+			if (event.key === "Enter" && detail && reviewing) {
+				event.preventDefault();
+				stepProblem(event.shiftKey);
+				return;
+			}
+			if (event.key.length === 1 && reviewing && answerKey(event.key)) {
+				event.preventDefault();
+				return;
+			}
 			if (event.key === "Escape") {
 				// An open menu takes Esc first.
 				if (selectionCount > 0 && !document.querySelector(".menu")) {
@@ -1686,7 +1751,7 @@ function ReviewView({
 						{total > rows.length && <div className="table-more small muted">Showing the first {formatNumber(rows.length)} of {formatNumber(total)}. Narrow the filter or search to see others.</div>}
 					</div>
 				</section>
-				<section className="review-sheet-pane">
+				<section className="review-sheet-pane" ref={sheetPaneRef}>
 					{detail ? (
 						<>
 							<div className="sheet-head">
@@ -2073,7 +2138,7 @@ function FieldEditor({
 						<CaretLeft size={14} />
 					</IconButton>
 					<strong className="editor-column">{column}</strong>
-					<IconButton label="Next field" data-tip-key="Enter" size="sm" onClick={() => move(1)} disabled={columnIndex >= columns.length - 1}>
+					<IconButton label="Next field" size="sm" onClick={() => move(1)} disabled={columnIndex >= columns.length - 1}>
 						<CaretRight size={14} />
 					</IconButton>
 				</div>
@@ -2142,7 +2207,7 @@ function FieldEditor({
 			/>
 			{inputError && <p className="field-error small">{inputError}</p>}
 			<p className="xsmall muted">
-				Click a bubble or type a value: changes save by themselves. <kbd>Enter</kbd> moves to the next field, <kbd>Esc</kbd> undoes typing. <kbd>J</kbd>/<kbd>K</kbd> change sheet, <kbd>V</kbd> marks it verified.
+				Click a bubble or type a value: changes save by themselves. In the box, <kbd>Enter</kbd> moves to the next field and <kbd>Esc</kbd> undoes typing. Elsewhere, an answer&apos;s key (<kbd>A</kbd>, <kbd>1</kbd>…) picks it and moves to the next problem, and <kbd>Enter</kbd> moves to the next problem, then the next sheet. <kbd>J</kbd>/<kbd>K</kbd> change sheet, <kbd>V</kbd> marks it verified.
 			</p>
 			<div className="editor-columns">
 				{columns.map((name) => {

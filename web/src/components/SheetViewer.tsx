@@ -3,7 +3,8 @@ import { ArrowsIn, CornersOut, MagnifyingGlassMinus, MagnifyingGlassPlus } from 
 import type { Issue, Overlay, OverlayField } from "../api/platform";
 import { IconButton, Spinner, useElementSize } from "../ui";
 
-export type ViewerFocus = { column: string; nonce: number } | null;
+/** What the viewer shows next: one column's field, or (``fit``) the whole page (an OK sheet; owner, 1 November 2026). */
+export type ViewerFocus = { column: string; nonce: number } | { fit: true; nonce: number } | null;
 
 /** Split an engine response ("AB", "PCB") into the option values that were marked. */
 export function parseMarked(response: string | undefined, options: string[]): Set<string> {
@@ -130,9 +131,13 @@ export function SheetViewer({
 
 	useEffect(() => {
 		if (!focus) return;
+		if ("fit" in focus) {
+			fit(true);
+			return;
+		}
 		const rect = columnRect(focus.column);
 		if (rect) zoomToRect(rect);
-	}, [focus, columnRect, zoomToRect]);
+	}, [focus, columnRect, zoomToRect]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const zoomBy = (factor: number, cx = size.width / 2, cy = size.height / 2) => {
 		setAnimate(true);

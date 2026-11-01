@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getUsage, setUsage, usagePreview, type UsageSetting } from "../api/usage";
 import { useRoute } from "../lib/router";
 import { useApp } from "../lib/store";
-import { Button, Dialog, Panel } from "../ui";
+import { Button, Dialog, Panel, Switch } from "../ui";
 
 export type LegalName = "privacy" | "terms" | "refund" | "contact" | "open-source";
 export const openLegal = (name: LegalName) => window.dispatchEvent(new CustomEvent("crator-legal", { detail: name }));
@@ -51,14 +51,11 @@ export function PrivacySettings() {
         {setting?.required ? <p>
           Usage statistics: <strong>Required during the demo</strong>.{" "}
           <button className="btn ghost sm" onClick={() => openLegal("privacy")}>Why?</button>
-        </p> : licence.type === "paid" ? <label className="row gap-3">
-          <input
-            type="checkbox" role="switch" aria-label="Usage statistics"
-            checked={setting?.enabled ?? false} disabled={busy || !setting || licence.type !== "paid"}
-            onChange={(event) => void change(event.target.checked)}
-          />
-          Usage statistics
-        </label> : null}
+        </p> : licence.type === "paid" ? <Switch
+          label="Usage statistics"
+          checked={setting?.enabled ?? false} disabled={busy || !setting || licence.type !== "paid"}
+          onChange={(on) => void change(on)}
+        /> : null}
         <p className="small muted">
           Completed days are sent once a day when online. Today is saved for tomorrow.
           Turning statistics off deletes pending statistics; licence checks continue.

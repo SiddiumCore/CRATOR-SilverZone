@@ -78,6 +78,9 @@ export type CratorMeta = {
 	zones: Zone[];
 	groups?: Array<{ column: string; labels: string[] }>;
 	columns?: string[];
+	/** The Layers list as arranged by dragging (field and zone ids, top first); the result columns follow it.
+	 * Without it the list is in page order (src/generic/fields.py layer_order). */
+	layerOrder?: string[];
 	/** Instructions for AI sent with every sheet's request, for all boxes read with AI (src/generic/fields.py). */
 	handwritingInstructions?: string;
 	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */

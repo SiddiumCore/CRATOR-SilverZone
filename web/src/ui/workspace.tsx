@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { CaretDoubleLeft, CaretDoubleRight, Eye, EyeSlash, LinkSimple, LinkSimpleBreak, Lock, LockSimpleOpen } from "@phosphor-icons/react";
+import { CaretDoubleLeft, CaretDoubleRight, DotsSixVertical, Eye, EyeSlash, LinkSimple, LinkSimpleBreak, Lock, LockSimpleOpen } from "@phosphor-icons/react";
 import { Dialog, IconButton } from "./index";
 
 /**
@@ -174,6 +174,7 @@ export function LayerRow({
 	onReveal,
 	layerKey,
 	lockDisabled,
+	reorder,
 }: {
 	icon: ReactNode;
 	name: string;
@@ -191,9 +192,46 @@ export function LayerRow({
 	layerKey?: string;
 	/** Why the lock cannot be changed (read-only templates); the button stays hoverable so the reason shows. */
 	lockDisabled?: string;
+	/** The list can be put in order by dragging the row's handle (the drawer: the result columns follow it). */
+	reorder?: {
+		onDragStart: (event: React.DragEvent) => void;
+		onDragOver: (event: React.DragEvent) => void;
+		onDrop: (event: React.DragEvent) => void;
+		onDragEnd: () => void;
+		/** Where a dragged row would land: above or below this one. */
+		drop: "before" | "after" | null;
+		dragging: boolean;
+	};
 }) {
 	return (
-		<div className={`ws-layer ${selected ? "selected" : ""} ${hidden ? "is-hidden" : ""} ${locked ? "is-locked" : ""}`} data-layer={layerKey} onMouseEnter={() => onHover?.(true)} onMouseLeave={() => onHover?.(false)}>
+		<div
+			className={`ws-layer ${selected ? "selected" : ""} ${hidden ? "is-hidden" : ""} ${locked ? "is-locked" : ""} ${reorder ? "reorderable" : ""} ${reorder?.dragging ? "dragging" : ""} ${reorder?.drop ? `drop-${reorder.drop}` : ""}`}
+			data-layer={layerKey}
+			onMouseEnter={() => onHover?.(true)}
+			onMouseLeave={() => onHover?.(false)}
+			onDragOver={reorder?.onDragOver}
+			onDrop={reorder?.onDrop}
+		>
+			{reorder && (
+				<span
+					className="ws-layer-grip"
+					draggable
+					onDragStart={(event) => {
+						const row = (event.currentTarget as HTMLElement).closest(".ws-layer");
+						if (row) event.dataTransfer.setDragImage(row, 10, 17);
+						event.dataTransfer.effectAllowed = "move";
+						event.dataTransfer.setData("text/plain", name);
+						reorder.onDragStart(event);
+					}}
+					onDragEnd={reorder.onDragEnd}
+					data-tip="Drag to reorder"
+					data-tip-desc="The result columns follow this list."
+					data-tip-key="Alt+↑ ↓"
+					data-tip-side="left"
+				>
+					<DotsSixVertical size={12} weight="bold" aria-hidden />
+				</span>
+			)}
 			<button type="button" className="ws-layer-main" aria-pressed={selected} onClick={onSelect} onDoubleClick={onReveal} data-tip={name} data-tip-desc="Click to select · Shift or Ctrl+click to add · double-click to zoom to it" data-tip-side="left">
 				<span className="ws-layer-icon">{icon}</span>
 				<span className="ws-layer-text">
