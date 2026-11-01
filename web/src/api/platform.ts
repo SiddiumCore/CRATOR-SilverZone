@@ -267,6 +267,8 @@ export type RunSummary = {
 		workers?: { processes: number; threadsPerProcess: number; threads?: number };
 		seconds: number;
 		sheetsPerMinute: number | null;
+		/** The columns' order was saved on the Results screen: the review grid shows them in that order too. */
+		columnsOrdered?: boolean;
 	};
 	statusCounts: { ok: number; review: number; error: number };
 	issueCounts: Record<string, number>;
@@ -347,7 +349,21 @@ export type SheetDetail = SheetRow & {
 export const listRuns = () => getJson<{ runs: RunEntry[] }>("/api/runs");
 export const openRun = (body: { dir?: string; pick?: boolean }) => sendJson<{ ok: boolean; dir: string; summary: RunSummary["summary"] }>("/api/runs/open", body);
 export const forgetRun = (dir: string) => sendJson<{ ok: boolean }>("/api/runs/forget", { dir });
-export const peekRun = (dir: string) => getJson<{ exists: boolean; sheets?: number; corrected?: number; verified?: number; graded?: boolean }>("/api/runs/peek", { dir });
+/** What an output folder already holds (before processing into it), and a free folder beside it. */
+export type FolderResults = {
+	exists: boolean;
+	sheets?: number;
+	corrected?: number;
+	verified?: number;
+	graded?: boolean;
+	/** The scans folder those results came from, when, with which template (older agents: missing). */
+	inputDir?: string;
+	created?: string | null;
+	templateName?: string;
+	/** "<folder> (2)", "(3)" ...: the first folder beside it that does not exist yet. */
+	suggestion?: string | null;
+};
+export const peekRun = (dir: string) => getJson<FolderResults>("/api/runs/peek", { dir });
 export const runSummary = (dir: string) => getJson<RunSummary>("/api/runs/summary", { dir });
 export const runSheets = (dir: string, params: { status?: string; issue?: string; q?: string; offset?: number; limit?: number; columns?: string } = {}) =>
 	getJson<{ total: number; offset: number; columns: string[]; sheets: SheetRow[] }>("/api/runs/sheets", { dir, ...params });
@@ -392,6 +408,9 @@ export type OutputNotes = {
 	warnings: string[];
 };
 export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> } & OutputNotes>("/api/runs/export", { dir, formats });
+/** A new order of the batch's result columns; ``template`` also saves it as the template's order. */
+export const orderRunColumns = (dir: string, columns: string[], template: boolean) =>
+	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>("/api/runs/columns", { dir, columns, template });
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
 /** `again`: read every sheet, not only the ones not read yet or that failed. */

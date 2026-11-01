@@ -39,6 +39,18 @@ def _candidates(base: Path, name: str):
         yield base / f"{name} ({index})"
 
 
+def next_free_folder(folder: Path) -> Path:
+    """``<folder> (2)``, ``(3)`` ...: the first folder beside ``folder`` that does not exist yet (a new results
+    folder offered instead of replacing the results ``folder`` holds; owner, 1 November 2026)."""
+    folder = Path(folder)
+    candidates = _candidates(folder.parent, folder.name)
+    next(candidates)  # the folder itself
+    for candidate in candidates:
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"Too many results folders named '{folder.name}' in {folder.parent}")
+
+
 def dated_run_folder(base: Path, input_name: str, when: Optional[datetime] = None) -> Path:
     """A results folder inside ``base`` that does not exist yet, named after the scans folder and the time."""
     base = Path(base)

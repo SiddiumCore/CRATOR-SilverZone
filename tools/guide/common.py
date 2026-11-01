@@ -97,9 +97,10 @@ def prefs(**patch):
     return base
 
 
-# GET /gemini/settings as the screens see it: AI not set up (the default experience), or set up with a key file.
+# GET /gemini/settings as the screens see it: AI not set up (the default experience), or set up with a key
+# pasted in Settings (stored in Windows Credential Manager; 1 November 2026, before: the key file).
 AI_OFF = {"configured": False, "source": "none", "model": "gemini-3.1-flash-lite", "configPath": str(REPO / "gemini_config.json")}
-AI_ON = {"configured": True, "source": "config_file", "model": "gemini-3.1-flash-lite", "configPath": str(REPO / "gemini_config.json")}
+AI_ON = {"configured": True, "source": "windows_credential", "model": "gemini-3.1-flash-lite", "configPath": str(REPO / "gemini_config.json")}
 
 
 @contextmanager

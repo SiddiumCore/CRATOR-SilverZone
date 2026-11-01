@@ -316,7 +316,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		except (OSError, ValueError, TypeError):
 			pass
 		stored, stored_time = windows_gemini_credential()
-		if stored and (not config_value or stored_time >= config_time):
+		# A tie (both save times unknown) keeps the file, as before.
+		if stored and (not config_value or stored_time > config_time):
 			return stored, "windows_credential"
 		if config_value:
 			return config_value, "config_file"

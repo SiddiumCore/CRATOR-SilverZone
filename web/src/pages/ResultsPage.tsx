@@ -8,6 +8,7 @@ import {
 	ChartBar,
 	Check,
 	CheckCircle,
+	Columns,
 	Database,
 	DotsThree,
 	FileCsv,
@@ -30,6 +31,7 @@ import {
 	cancelJob,
 	editSheet,
 	exportRun,
+	orderRunColumns,
 	exportSelectedSheets,
 	followJob,
 	forgetRun,
@@ -60,6 +62,7 @@ import {
 	type SheetSelection,
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
+import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
 import { SheetViewer, parseMarked, type ViewerFocus } from "../components/SheetViewer";
@@ -579,6 +582,8 @@ function ReviewView({
 	const [bulkBusy, setBulkBusy] = useState<BulkBusy>(null);
 	const [setValueOpen, setSetValueOpen] = useState(false);
 	const [aiKeyOpen, setAiKeyOpen] = useState(false);
+	const [orderOpen, setOrderOpen] = useState(false);
+	const [ordering, setOrdering] = useState(false);
 	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
 	const afterAiKey = useRef<(() => void) | null>(null);
 	const [saveState, setSaveState] = useState<SaveState>("idle");
@@ -1044,6 +1049,26 @@ function ReviewView({
 
 	// ------------------------------------------------------- other actions
 
+	/** Save a new order of the result columns (and, ticked, the template's), then show it (owner, 1 November 2026). */
+	const saveColumnOrder = async (columns: string[], template: boolean) => {
+		setOrdering(true);
+		try {
+			await queue.idle(); // the files must include the edit made a moment ago
+			const result = await orderRunColumns(dir, columns, template);
+			setOrderOpen(false);
+			const names = writtenNames(result.files);
+			const where = result.template.saved ? ` The template “${result.template.name}” uses it for the next batches.` : "";
+			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${where}`);
+			if (template && !result.template.saved && result.template.reason) toast("info", "Template not changed", result.template.reason);
+			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
+			void reload();
+		} catch (error) {
+			toast("error", "Column order not saved", errorMessage(error));
+		} finally {
+			setOrdering(false);
+		}
+	};
+
 	const doExport = async () => {
 		setExporting(true);
 		// Refresh every file this run already has (plus the formats chosen in
@@ -1457,6 +1482,9 @@ function ReviewView({
 							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting}>
 								Save result files
 							</Button>
+							<IconButton label="Column order" data-tip-desc="The order of the columns in the result files: drag to change it, for this batch and the template." onClick={() => setOrderOpen(true)}>
+								<Columns size={16} />
+							</IconButton>
 							<Menu
 								trigger={(props) => (
 									<IconButton label="Open files" {...props}>
@@ -1556,6 +1584,16 @@ function ReviewView({
 						</Button>
 					)}
 				</div>
+			)}
+			{summary && (
+				<ColumnOrderDialog
+					open={orderOpen}
+					onClose={() => setOrderOpen(false)}
+					columns={summary.summary.columns}
+					templateName={summary.summary.templateName}
+					saving={ordering}
+					onSave={(columns, template) => void saveColumnOrder(columns, template)}
+				/>
 			)}
 			<AiKeyDialog
 				open={aiKeyOpen}
@@ -1807,6 +1845,8 @@ function baseName(path: string): string {
 
 function pickTableColumns(summary: RunSummary): string[] {
 	const columns = summary.summary.columns;
+	// An order saved on this screen is shown as the files list it; otherwise details first, then questions.
+	if (summary.summary.columnsOrdered) return columns;
 	const questionSet = new Set(summary.questions.map((q) => q.column));
 	const leading = columns.filter((column) => !questionSet.has(column));
 	const questions = columns.filter((column) => questionSet.has(column));

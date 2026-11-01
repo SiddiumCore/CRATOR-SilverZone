@@ -112,11 +112,12 @@ def test_source_settings_use_resource_root_without_creating_file(tmp_path):
 @pytest.mark.skipif(os.name != "nt", reason="Windows Credential Manager seam")
 @pytest.mark.parametrize("packaged,env,file_key,credential,expected,credential_read", [
     (True, "TEST env", "TEST file", "TEST credential", "environment", False),
-    # The settings file wins over Credential Manager, installed and source alike, so a rotated
-    # gemini_config.json key is never shadowed by an old stored credential.
-    (True, "", "TEST file", "TEST credential", "config_file", False),
+    # Both are read and the one saved last wins (owner, 1 November 2026: the key is pasted in Settings);
+    # a stored credential without a save time, as here, never hides the settings file, so a rotated
+    # gemini_config.json key is not shadowed by an old one (tests/test_ai_key_precedence.py: the times).
+    (True, "", "TEST file", "TEST credential", "config_file", True),
     (True, "", "", "TEST credential", "windows_credential", True),
-    (False, "", "TEST file", "TEST credential", "config_file", False),
+    (False, "", "TEST file", "TEST credential", "config_file", True),
     (False, "", "", "TEST credential", "windows_credential", True),
 ])
 def test_gemini_precedence_and_paths_before_first_load(

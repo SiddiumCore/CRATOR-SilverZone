@@ -693,10 +693,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     @router.get("/runs/peek")
     def peek_run(dir: str):
-        """Counts only: does this output folder already hold results with reviewer work?
-
-        Used before processing into a folder so the user can be warned that the
-        previous results will be replaced. Reveals nothing beyond counts.
+        """Does this output folder already hold results, and which (sheet count, the scans folder they
+        came from, when), with reviewer work? Used before processing into a folder: the Process screen
+        warns that they would be replaced and offers ``suggestion``, a new folder beside it (owner,
+        1 November 2026: two bundles processed into one folder replaced the first one's files).
         """
         path = Path(dir).expanduser()
         if not path.is_absolute() or not runstore.has_run(path):
@@ -705,11 +705,25 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         corrected = sum(1 for entry in edits.values() if (entry.get("values") or {}))
         verified = sum(1 for entry in edits.values() if entry.get("verified"))
         try:
-            total = int((runstore.read_summary(path).get("counts") or {}).get("total") or 0)
+            summary = runstore.read_summary(path)
+        except Exception:
+            summary = {}
+        try:
+            total = int((summary.get("counts") or {}).get("total") or 0)
         except Exception:
             total = 0
         graded = (path / runstore.RUN_DIR_NAME / "evaluation.json").is_file()
-        return {"exists": True, "sheets": total, "corrected": corrected, "verified": verified, "graded": graded}
+        from src.generic.run_folders import next_free_folder
+
+        try:
+            suggestion = str(next_free_folder(path))
+        except OSError:
+            suggestion = None
+        return {
+            "exists": True, "sheets": total, "corrected": corrected, "verified": verified, "graded": graded,
+            "inputDir": str(summary.get("inputDir") or ""), "created": summary.get("created") or summary.get("finished"),
+            "templateName": summary.get("templateName") or "", "suggestion": suggestion,
+        }
 
     @router.post("/runs/forget")
     async def forget_run(request: Request):
@@ -1010,6 +1024,59 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(409, "A result file is open in another program (Excel?). Close it and try again.") from None
         exported(written)
         return {"ok": True, "files": written, **output_notes(written)}
+
+    @router.post("/runs/columns")
+    async def order_run_columns(request: Request):
+        """Save the order of a batch's result columns (Results, "Column order"; owner, 1 November 2026):
+        the batch's result files are written again in that order. ``template: true`` also makes it the
+        order of the batch's template (``crator.columns``), so the next batches use it too."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        columns = body.get("columns")
+        if not isinstance(columns, list) or not all(isinstance(column, str) for column in columns):
+            raise _error(400, "columns must be a list of column names.")
+        from src.generic.export import build_outputs, result_stem
+        from src.generic.fields import output_columns
+        from src.generic.runstore import ColumnOrderError, set_column_order
+
+        try:
+            ordered = set_column_order(folder, columns)
+        except ColumnOrderError as exc:
+            raise _error(400, str(exc)) from None
+        cache.invalidate(folder)
+        template: Dict[str, Any] = {"saved": False}
+        if body.get("template"):
+            template_id = str(runstore.read_summary(folder).get("templateId") or "")
+            try:
+                if not template_id:
+                    raise FileNotFoundError(template_id)
+                document = library.load(template_id)
+                meta = document["crator"]
+                if meta.get("builtin"):
+                    template = {"saved": False, "reason": "Built-in templates are read-only: the order was saved for this batch only."}
+                else:
+                    # The template's own columns in the new order; columns added to it since keep their place after them.
+                    natural = output_columns(meta)
+                    known = set(natural)
+                    order = [column for column in ordered if column in known]
+                    order += [column for column in natural if column not in set(order)]
+                    document["crator"] = dict(meta, columns=order)
+                    library.save(document, template_id)
+                    template = {"saved": True, "name": meta.get("name") or template_id}
+            except FileNotFoundError:
+                template = {"saved": False, "reason": "The template of this batch no longer exists: the order was saved for this batch only."}
+            except TemplateLocked:
+                raise
+            except Exception as exc:
+                template = {"saved": False, "reason": f"The template could not be saved: {exc}"}
+        stem = result_stem(folder)
+        present = [kind for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()] or ["csv"]
+        try:
+            written = await run_in_threadpool(build_outputs, folder, formats=present)
+        except PermissionError:
+            raise _error(409, "The order is saved, but a result file is open in another program (Excel?). Close it and save the result files again.") from None
+        exported(written)
+        return {"ok": True, "columns": ordered, "template": template, "files": written, **output_notes(written)}
 
     @router.post("/runs/open-path")
     async def open_run_path(request: Request):

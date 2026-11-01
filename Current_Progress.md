@@ -30,6 +30,19 @@ Read this file first when continuing the project. It contains the current design
   cases): 2,986 of 3,000 rows on normal, harsh and shifted scans. Speed (`tools/bench_speed.py`, EBSR002): reading
   11-16% slower, accepted by the owner. Full suite: 11,378 tests, no failures.
   Pending: the owner's own test in the app, then the first build (version number to choose).
+- **Owner's list of 1 November 2026 (after testing 2.2.0 on MBDL001).** Built and tested in source, committed on
+  `launch`; the porting guide for the main CRATOR is `Update_this.md` (repository root; items 1-12 except the
+  SilverZone-only Decide rule). Drawer: items move/resize with any tool, Alt draws, no overlaps except image crops and
+  handwriting boxes, linked width/height, Snap keeps the bubble size. AI: key pasted in Settings (masked, eye), newest of
+  stored key and key file wins, "Add an AI key" pop-up wherever AI is chosen, blank-box rule and instructions for AI
+  ([[Knowledge/CRATOR/05_Decisions/ADR-042 - AI Key in Settings and Unsure-only AI|ADR-042]]). Process: send only unsure
+  sheets to AI (optionally automatic after the batch), ask before replacing any results with a "Name (2)" folder offered.
+  Offline handwriting grows into the bubble workers' CPU once they are done (EBSR002: 30.8 to 27.5 s). Result columns
+  follow the drawer's Layers order; Results can reorder them (batch, and the template by default). Markers: crop check
+  folds line angles, a corner matched on a filled bubble is repaired when the print confirms it (MBDL001: 386 to 1 error
+  sheets; [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]]). Decide: three or more
+  marks at least half as dark as the darkest all count (ADR-040). Auto-detect circle size left as it is (owner).
+  Next: the owner's test, then the next build.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

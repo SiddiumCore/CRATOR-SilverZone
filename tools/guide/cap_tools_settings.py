@@ -79,13 +79,13 @@ def ai_panel(page, shot_id):
 
 
 def settings_gemini():
-	"""The AI panel before AI is set up (Windows: the key file to add the key to)."""
+	"""The AI panel before AI is set up: the key box (masked, with the eye button)."""
 	with session(scale=2) as page:
 		ai_panel(page, "settings-gemini")
 
 
 def settings_ai_on():
-	"""The AI panel once AI is set up (a key in the key file)."""
+	"""The AI panel once AI is set up (a key pasted in Settings)."""
 	with session(scale=2, ai=True) as page:
 		ai_panel(page, "settings-ai-on")
 

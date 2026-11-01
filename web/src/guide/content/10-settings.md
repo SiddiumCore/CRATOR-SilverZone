@@ -90,9 +90,9 @@ The **AI handwriting (optional)** panel shows where you are:
 - **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, a box to paste the key (see below).
 - **Set up**: a green **AI is set up** badge with "Google Gemini, model gemini-3.1-flash-lite", **AI requests at once**, how the key is kept on this computer, and "Key from: ..." (where the key was found).
 
-![The AI handwriting panel before AI is set up: what AI does, and the key file to add the key to (Windows)](shot:settings-gemini)
+![The AI handwriting panel before AI is set up: what AI does, and the box to paste the key into](shot:settings-gemini)
 
-![The AI handwriting panel once AI is set up: the provider and model, AI requests at once, and the key file](shot:settings-ai-on)
+![The AI handwriting panel once AI is set up: the provider and model, AI requests at once, and the box to replace the key](shot:settings-ai-on)
 
 ### What happens without a key {#settings-ai-without}
 <!-- keywords: no key, without ai, offline only, ai not set up, several values blank -->

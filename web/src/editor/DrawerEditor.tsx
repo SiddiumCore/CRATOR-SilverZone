@@ -1565,6 +1565,28 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				)}
 			</div>
 			<div className="ws-panel-body">
+				{layers.length > 0 && (
+					// The result files list the columns in this order (owner, 1 November 2026), unless an order was saved from Results.
+					<p className="layers-columns-note xsmall muted">
+						{document?.crator.columns?.length ? (
+							<>
+								The result files use a column order saved for this template.{" "}
+								<button
+									type="button"
+									className="link-button"
+									disabled={readOnly}
+									onClick={() => update((meta) => ({ ...meta, columns: undefined }))}
+									data-tip="Follow the layers"
+									data-tip-desc="The result columns then follow this list, top to bottom, as you move items."
+								>
+									Follow this list
+								</button>
+							</>
+						) : (
+							"The result files list the columns in this order, top to bottom."
+						)}
+					</p>
+				)}
 				{layers.length ? (
 					<div className="ws-layers" role="list">
 						{layers.map((layer) => {

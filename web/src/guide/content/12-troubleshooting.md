@@ -223,7 +223,7 @@ To apply a template change to scans you already processed:
 
 1. Save the changed template and check it with **Test on samples**.
 2. On the Process screen, choose the same scans folder and the same template, and click **Start processing**.
-3. If you choose the same results folder, the batch is replaced. CRATOR warns you first when it has corrections, verified sheets or grading settings (*Replace the results in this folder?*). To keep both, choose another results folder.
+3. If you choose the same results folder, CRATOR says what it holds and offers a new folder beside it (**Save to “Name (2)”**), or **Replace them** (see [When the folder already has results](guide:process-replace-warning)).
 
 > [!WARNING]
 > Processing again into the same results folder replaces reviewer corrections. Finish reviewing after the final processing, not before.

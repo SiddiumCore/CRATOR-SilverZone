@@ -711,7 +711,7 @@ Pressing [[Del]] on locked items says "This item is locked - Unlock first to del
 ## The layers list {#drawer-layers}
 <!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item -->
 
-The **Layers** panel lists every field and zone (with the count beside the title) in reading order: top to bottom, then left to right. Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
+The **Layers** panel lists every field and zone (with the count beside the title) in reading order: top to bottom, then left to right. **The result files (CSV, Excel, Access) list the columns in this order**, and the line under the title says so: "The result files list the columns in this order, top to bottom." Move an item on the sheet and its columns move with it. When an order was saved on the Results screen (see [Column order](guide:results-column-order)), the line says "The result files use a column order saved for this template." with **Follow this list**, which goes back to this order (save the template). Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
 
 | Action | Result |
 |---|---|

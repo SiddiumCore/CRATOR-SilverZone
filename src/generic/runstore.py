@@ -124,6 +124,25 @@ def read_edits(output_dir: Path) -> Dict[str, Any]:
         return {}
 
 
+class ColumnOrderError(ValueError):
+    """A column order that does not list each of the batch's columns exactly once."""
+
+
+def set_column_order(output_dir: Path, columns: Sequence[str]) -> List[str]:
+    """Store a new order of the batch's result columns in run.json (the same columns, each once), so
+    every result file written from now on lists them in that order (Results, "Column order"; owner,
+    1 November 2026). ``columnsOrdered`` tells the review grid to show them in that order too."""
+    summary = read_summary(output_dir)
+    current = [str(column) for column in summary.get("columns") or []]
+    ordered = [str(column) for column in columns]
+    if len(set(ordered)) != len(ordered) or sorted(ordered) != sorted(current):
+        raise ColumnOrderError("The new order must list each of this batch's columns once.")
+    summary["columns"] = ordered
+    summary["columnsOrdered"] = True
+    _write_json_atomic(run_dir(output_dir) / "run.json", summary)
+    return ordered
+
+
 def _write_json_atomic(path: Path, payload: Any) -> None:
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")

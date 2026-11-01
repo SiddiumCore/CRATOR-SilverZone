@@ -259,7 +259,7 @@ Rules:
 - On Windows the full path must be shorter than 180 characters.
 - The result files are named after this folder (for example `Final Exam.csv` and `Final Exam.xlsx`).
 
-The help line under it says "Results in this folder are replaced when you run again." Processing into a folder that already has results replaces them once the new run finishes. If the old results were corrected, verified or graded, CRATOR asks first: see [Replacing reviewed results](guide:process-replace-warning). To keep every run instead, choose **New dated folder for each run** (below).
+The help line under it says "Results in this folder are replaced when you run again." When the folder already has results, CRATOR asks first and offers a new folder beside it: see [When the folder already has results](guide:process-replace-warning). To keep every run instead, choose **New dated folder for each run** (below).
 
 ### Replace previous results, or a new dated folder for each run {#process-output-dated}
 <!-- keywords: new dated folder, dated folder, keep previous results, replace previous results, each run new folder, date and time folder, history -->
@@ -268,7 +268,7 @@ Under **Save results to** you choose what happens when you process again:
 
 | Option | What happens |
 |---|---|
-| **Replace previous results** (default) | Each run writes into the results folder itself and replaces the results that were there (with the question first when they were reviewed or graded, and a backup in `.crator.prev`). |
+| **Replace previous results** (default) | Each run writes into the results folder itself. When it already has results CRATOR asks first, offering a new folder beside it; replaced results are kept as a backup in `.crator.prev`. |
 | **New dated folder for each run** | Each run writes into a new folder inside the results folder, named after the scans folder with the date and time of the run, for example `Final Exam 2026-10-05 14.30`. Nothing is replaced, so CRATOR does not ask. |
 
 With **New dated folder for each run**, the help line shows the name the next run gets ("Each run gets a new folder inside it, for example “Final Exam 2026-10-05 14.30”. Earlier results are kept."), and the start bar shows it after the arrow. A second run in the same minute gets " (2)" added. The result files are named after the dated folder (for example `Final Exam 2026-10-05 14.30.csv`), every dated folder appears on its own in **Recent results** and on the Results screen, and each can be graded on its own. The folder path must still be shorter than 180 characters on Windows, so keep the results folder short (for example `D:\Results`).
@@ -302,7 +302,7 @@ The Output panel decides which files are written, how handwriting is read, and h
 | **Excel (.xlsx)** | On | `<folder>.xlsx`: the same table with coloured cells (yellow needs review, red error, blue edited) and a **Run info** sheet. |
 | **Access (.accdb)** | Off | `<folder>.accdb`: the same table as an Access database. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
-Columns: `File`, then the template's columns in order, then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet.
+Columns: `File`, then the template's columns (in the order of the drawer's **Layers** list, top to bottom, or the order saved on the Results screen), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet.
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` explains why, and the finished panel may show "Access database was not created: ...".
 
@@ -439,21 +439,18 @@ When all three are ticked, **Start processing** is available.
 
 If something is wrong, a red message appears above the start bar; see [Troubleshooting](guide:process-troubleshooting).
 
-### Replacing reviewed results {#process-replace-warning}
-<!-- keywords: replace results, overwrite, process and replace, existing results, corrected sheets, verified, graded, .crator.prev, backup -->
+### When the folder already has results {#process-replace-warning}
+<!-- keywords: replace results, overwrite, process and replace, existing results, new folder, (2), corrected sheets, verified, graded, .crator.prev, backup, two bundles -->
 
-If the results folder already has results with corrected sheets, verified sheets or grading settings, CRATOR asks:
+If the results folder already has results, whatever they are, CRATOR says what is there before it processes, for example:
 
-![The warning before replacing results that were corrected, verified or graded](shot:process-replace-warning)
+**This folder already has results** *“Exam” holds the results of 1,289 sheets from the scans folder “EBSR002”, processed 1 Nov 2026, 2:30 pm with “Testing it now”. They include 12 corrected sheets, 30 verified, grading settings. Processing into it replaces those results and their files; they are kept as a backup only until the next run. To keep both, save this batch to a new folder beside it, “Exam (2)”.*
 
-**Replace the results in this folder?** *This output folder already has results with 12 corrected sheets, 30 verified, grading settings. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.*
+- **Save to “Exam (2)”** (the main button): this batch goes to a new folder beside the chosen one, named after it with the next free number ("(2)", "(3)" ...). The old results stay as they are. Only this run goes there: **Save results to** keeps the folder you chose.
+- **Replace them**: processes into the folder and, when the run finishes, replaces the old results (including any corrections, verified marks and grading settings, which belong to the old results).
+- **Cancel**: nothing happens.
 
-- **Process and replace**: processes and, when the run finishes, replaces the old results (including the corrections, verified marks and grading settings, which belong to the old results).
-- **Cancel**: nothing happens. Choose another folder in **Save results to** to keep both.
-
-The previous results are kept once, in `.crator.prev`, until the next run into the same folder. A run that is stopped or fails never replaces the old results.
-
-Results without any review or grading work are replaced without asking. With **New dated folder for each run** nothing is replaced, so this question never comes.
+This keeps a second bundle from replacing the first one's files when both are processed into the same folder by mistake: the message names the scans folder the existing results came from. The previous results are kept once, in `.crator.prev`, until the next run into the same folder; a run that is stopped or fails never replaces them. With **New dated folder for each run** nothing is replaced, so the question never comes.
 
 ## Live progress {#process-progress}
 <!-- keywords: progress, sheets per minute, rate, time left, ETA, elapsed, speed, remaining -->

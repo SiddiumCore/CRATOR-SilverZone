@@ -363,6 +363,12 @@
 	width: 34px;
 }
 
+/* Under the Layers heading: the result columns follow this list. */
+.layers-columns-note {
+	margin: 0;
+	padding: var(--s-2) var(--s-3) var(--s-1);
+}
+
 /* Bubble width and height, with the link between them (a narrower box leaves it room in the column). */
 .linked-size {
 	display: flex;

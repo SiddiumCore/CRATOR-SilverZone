@@ -21,7 +21,7 @@ import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPa
 import { errorMessage, isLicenceBlocked } from "../api/http";
 import {
 	listRuns, listTemplates, openRunPath, peekRun, pickFolder, saveCalibration,
-	type Calibration, type RunEntry, type TemplateSummary,
+	type Calibration, type FolderResults, type RunEntry, type TemplateSummary,
 } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
@@ -35,7 +35,7 @@ import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } fro
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
-import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, Switch, useConfirm } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, Switch } from "../ui";
 import { AiKeyDialog } from "../components/AiKey";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
@@ -80,7 +80,6 @@ function useMinuteClock(active: boolean): Date {
 
 export function ProcessPage({ route: _route }: { route: Route }) {
 	const { prefs, setPrefs, toast, setReviewCount, ai, refreshAi, platform, licence, refreshLicenceStatus } = useApp();
-	const confirm = useConfirm();
 	const [templates, setTemplates] = useState<TemplateSummary[]>([]);
 	const [templatesLoaded, setTemplatesLoaded] = useState(false);
 	const [capabilities, setCapabilities] = useState<SystemCapabilities | null>(null);
@@ -108,6 +107,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const unsureOnly = hasHandwriting && handwriting !== "off" && offer.offline > 0 && prefs.aiUnsureOnly;
 	const shownChoice = unsureOnly ? "local" : handwriting;
 	const [keyOpen, setKeyOpen] = useState(false);
+	// The question asked before processing into a folder that holds results (a new folder, replace, or cancel).
+	const [replaceAsk, setReplaceAsk] = useState<{ existing: FolderResults; folder: string; resolve: (choice: "new" | "replace" | null) => void } | null>(null);
+	const askReplace = (existing: FolderResults) =>
+		new Promise<"new" | "replace" | null>((resolve) => setReplaceAsk({ existing, folder: outputDir ?? "", resolve }));
+	const answerReplace = (choice: "new" | "replace" | null) => {
+		replaceAsk?.resolve(choice);
+		setReplaceAsk(null);
+	};
 	const running = Boolean(status && ACTIVE.has(status.state));
 
 	useEffect(() => {
@@ -266,25 +273,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		startingRef.current = true;
 		setStarting(true);
 		setStartError(null);
+		// Where this run writes: the chosen folder, or a new one beside it when that one holds results.
+		let target = outputDir;
 		try {
-			// Warn before replacing results that a reviewer has corrected or graded
-			// (a new dated folder replaces nothing).
+			// Warn before replacing any results (owner, 1 November 2026: a second bundle processed into the
+			// same folder replaced the first one's files), and offer a new folder beside it. A new dated
+			// folder replaces nothing.
 			if (!dated) {
 				try {
 					const existing = await peekRun(outputDir);
-					if (existing.exists && (existing.corrected || existing.verified || existing.graded)) {
-						const parts = [
-							existing.corrected ? `${existing.corrected} corrected sheet${existing.corrected === 1 ? "" : "s"}` : "",
-							existing.verified ? `${existing.verified} verified` : "",
-							existing.graded ? "grading settings" : "",
-						].filter(Boolean);
-						const ok = await confirm({
-							title: "Replace the results in this folder?",
-							body: `This output folder already has results with ${parts.join(", ")}. Processing again replaces them; the previous results are kept as a backup (.crator.prev) until the next run. To keep both, choose another output folder.`,
-							confirmLabel: "Process and replace",
-							danger: true,
-						});
-						if (!ok) return;
+					if (existing.exists) {
+						const choice = await askReplace(existing);
+						if (!choice) return;
+						if (choice === "new" && existing.suggestion) target = existing.suggestion;
 					}
 				} catch {
 					/* the check is advisory */
@@ -298,7 +299,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				await startRun(id, {
 					templateId: template.id,
 					inputDirPath: prefs.inputDir,
-					outputDirPath: outputDir,
+					outputDirPath: target,
 					numThreads: requestedWorkers(),
 					outputFormats: prefs.formats,
 					// A run that reads nothing (only AI can read the boxes) still records them as
@@ -740,6 +741,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					onTemplateChanged={templateChanged}
 				/>
 			)}
+			{replaceAsk && <ReplaceResultsDialog ask={replaceAsk} onAnswer={answerReplace} />}
 			<AiKeyDialog
 				open={keyOpen}
 				onClose={() => setKeyOpen(false)}
@@ -868,6 +870,55 @@ function handwritingReaders(record: HandwritingRecord | undefined): string {
 	if (!record) return "";
 	if (record.ai.length && record.offline.length) return " (AI and offline)";
 	return record.ai.length ? " (AI)" : record.offline.length ? " (offline)" : "";
+}
+
+/** Before processing into a folder that holds results: what it holds, and the choice of a new folder beside it
+ * (the default), replacing them, or cancelling (owner, 1 November 2026). */
+function ReplaceResultsDialog({ ask, onAnswer }: { ask: { existing: FolderResults; folder: string }; onAnswer: (choice: "new" | "replace" | null) => void }) {
+	const { existing, folder } = ask;
+	const name = baseName(folder) || folder;
+	const from = existing.inputDir ? baseName(existing.inputDir) : "";
+	const when = existing.created ? formatDate(existing.created) : "";
+	const work = [
+		existing.corrected ? `${formatNumber(existing.corrected)} corrected ${existing.corrected === 1 ? "sheet" : "sheets"}` : "",
+		existing.verified ? `${formatNumber(existing.verified)} verified` : "",
+		existing.graded ? "grading settings" : "",
+	].filter(Boolean);
+	const suggestion = existing.suggestion ? baseName(existing.suggestion) : null;
+	return (
+		<Dialog
+			open
+			onClose={() => onAnswer(null)}
+			title="This folder already has results"
+			footer={
+				<>
+					<Button onClick={() => onAnswer(null)}>Cancel</Button>
+					<Button variant="danger" onClick={() => onAnswer("replace")}>
+						Replace them
+					</Button>
+					{suggestion && (
+						<Button variant="primary" onClick={() => onAnswer("new")} data-autofocus>
+							Save to “{suggestion}”
+						</Button>
+					)}
+				</>
+			}
+		>
+			<div className="col gap-3">
+				<p>
+					“{name}” holds the results of {plural(existing.sheets ?? 0, "sheet")}
+					{from ? <> from the scans folder “{from}”</> : null}
+					{when ? <>, processed {when}</> : null}
+					{existing.templateName ? <> with “{existing.templateName}”</> : null}.
+					{work.length ? <> They include {work.join(", ")}.</> : null}
+				</p>
+				<p className="secondary-text">
+					Processing into it replaces those results and their files; they are kept as a backup only until the next run.
+					{suggestion ? <> To keep both, save this batch to a new folder beside it, “{suggestion}”.</> : <> To keep both, choose another folder.</>}
+				</p>
+			</div>
+		</Dialog>
+	);
 }
 
 function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriting, idle }: { status: Status | null; running: boolean; rate: number | null; startedAt: number | null; sessionId: string | null; onStopHandwriting: () => void; idle: ReactNode }) {

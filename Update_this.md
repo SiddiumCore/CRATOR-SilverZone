@@ -1,0 +1,943 @@
+# Update_this.md: changes to port into the main CRATOR (owner's list of 1 November 2026)
+
+These changes were built, tested and committed in the in-house SilverZone edition (private repository
+`CRATOR-SilverZone`, branch `launch`). This document says, item by item, what to change in the main CRATOR so that it
+behaves the same way, why, how it was verified, and what to watch out for. The main CRATOR's code has diverged from the
+SilverZone edition in places (licensing, the in-house Error column, the Decide marking policy), so it names the
+functions and behaviour to change and gives the code; match it to the main code rather than copying files over.
+
+**Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
+darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
+
+## Contents
+
+| # | Owner's item | What it becomes | SilverZone commit |
+|---|---|---|---|
+| 1 | Drawer: with a drawing tool, press on an item to move or resize it | Items move/resize with any tool; Alt draws; items may not overlap (image crops and handwriting boxes excepted) | `0ca05c0` |
+| 2 | Link or lock between paired values | Link button between Bubble width/height and between W/H in the options bar, on by default | `0ca05c0` |
+| 3 | Snap to bubbles resets customised geometry | Snap keeps the bubble (reading-box) size | `0ca05c0` |
+| 4 | Paste the API key in a field | Masked key box with an eye button (Windows too); newest of stored key and key file wins | `173c519` |
+| 5 | AI handwriting: blank fields, instructions layout, one instruction for all | Blank-box rule in the prompt; field name above expandable custom instructions; template-wide instructions | `173c519` |
+| 6 | Process: send unsure sheets to AI (cost saving) + automatic option | Switch (offline first) + checkbox (agent starts the unsure AI pass after the batch) | `173c519` |
+| 7 | No API key: lead to the key, preferably a pop-up | One "Add an AI key" pop-up from the drawer, designer, Process and Results | `173c519` |
+| 8 | Faster offline handwriting | Reader grows into the bubble workers' CPU once they are done (-11% on the test batch) | `2291886` |
+| 9 | Output columns follow the Layers; reorder in Results | Default order = Layers (reading) order; Results "Column order" dialog, batch + template | "Output columns follow the Layers list" |
+| 10 | Overwrite warning, suggest a new folder | Ask whenever the folder holds results; offer "Name (2)"; Replace; Cancel | "Output columns follow the Layers list" |
+| 11 | Markers not detected on the new dataset | Crop check folds line angles; a corner matched on a filled bubble is repaired (print-confirmed) | `c7209bf` |
+| 12 | Auto-detect draws circles bigger than print | **No change** (reading box is 1.44x the ring on purpose; tighter read worse) | - |
+
+General rules that held for all of this work and should hold in the port:
+
+- No test ever calls Gemini. Every AI test builds the request and parses a canned answer, or replaces the AI step with
+  a stand-in. Tests never read or write the real key file or Windows Credential Manager (the main CRATOR's
+  `tests/conftest.py` already guards `gemini_config.json`; the new tests also replace `win32cred.CredRead/CredWrite/CredDelete`).
+- Real student data never goes into the repository, the docs or the Guide screenshots.
+- Text files keep their line endings (the repository uses LF; a Python `write_text` on Windows writes CRLF unless
+  bytes are written: check `git diff --stat` for whole-file changes before committing).
+- Every user-visible change has its Guide text updated (sections named below) and the Guide check passes
+  (`node tools/guide/check_content.mjs`).
+
+---
+
+## 1. Drawer: move and resize with any tool; items may not overlap
+
+### What the owner asked
+
+"While I am in any of the functions in template builder, like in barcode, questions, anything, I can draw more of that
+but I cannot resize or move it even when I place my mouse on the little square, or on the drawn thing ... if I cannot
+overlap elements, I should not be able to redraw on those right? ... Currently when I am making a questions box, I see
+the pointer change to a moving pointer but it just redraws."
+
+Asked whether overlapping should be allowed at all, he answered: "Leave it for image crops and handwriting, leave the
+other." So: **no two items may overlap, except image crops and handwriting boxes**, which may overlap anything.
+
+### Behaviour
+
+- With any drawing tool active (Questions, Roll/ID, Barcode, Handwriting, Image crop ...):
+  - a press on an existing item **moves** it (as with Select), a press on a selected item's handle **resizes** it;
+  - a press on empty paper draws a new box, as before;
+  - holding **Alt** when the press starts draws a new box even over an item (the canvas shows the crosshair over items
+    while Alt is held). This replaces FINDINGS F30's recommendation ("handles should not capture"), now superseded.
+- No change may leave two items overlapping unless one of them is an image crop or a handwriting box. Refused changes
+  are not applied and a toast says which: **Items cannot overlap** – "“Paper Type” would overlap “Class S No”. Only
+  image crops and handwriting boxes may overlap other items." This covers: drag-move, drag-resize (the item goes back
+  to where the drag started), arrow nudges, align/distribute/match size, typed X/Y/W/H, inspector geometry fields,
+  a newly drawn bubble block or zone, and a zone's "Read code"/"Detect boxes" snap (the snap is kept only if it
+  overlaps nothing). Overlaps that already exist in an old template are not reported; only new ones are refused.
+- Touching edges (as smart guides leave them) are not overlaps: overlap needs more than 1 px both ways.
+
+### Code (web/src/editor)
+
+`model.ts`:
+
+```ts
+/**
+ * Items that may overlap anything: an image crop saves a picture of an area, and a handwriting box may cover
+ * other print (owner, 1 November 2026). Any other two items must not overlap, or the same bubbles or code
+ * would be read twice, or the wrong ink read. Touching edges (as smart guides leave them) do not overlap.
+ */
+export const OVERLAP_FREE: ReadonlySet<string> = new Set(["image", "handwriting"]);
+const OVERLAP_SLACK = 1;
+
+/** Overlapping pairs of items that must not overlap, keyed "a|b" (item keys, sorted), with their names. */
+export function overlaps(meta: TemplateDocument["crator"]): Map<string, [string, string]> {
+	const items = [
+		...meta.fields.map((field) => ({ key: `field:${field.id}`, name: field.name, rect: fieldBounds(field) })),
+		...meta.zones.filter((zone) => !OVERLAP_FREE.has(zone.kind)).map((zone) => ({ key: `zone:${zone.id}`, name: zone.name, rect: zone.rect as Rect })),
+	];
+	const pairs = new Map<string, [string, string]>();
+	for (let i = 0; i < items.length; i += 1) {
+		for (let j = i + 1; j < items.length; j += 1) {
+			const [a, b] = [items[i], items[j]];
+			const across = Math.min(a.rect[0] + a.rect[2], b.rect[0] + b.rect[2]) - Math.max(a.rect[0], b.rect[0]);
+			const down = Math.min(a.rect[1] + a.rect[3], b.rect[1] + b.rect[3]) - Math.max(a.rect[1], b.rect[1]);
+			if (across > OVERLAP_SLACK && down > OVERLAP_SLACK) pairs.set([a.key, b.key].sort().join("|"), [a.name, b.name]);
+		}
+	}
+	return pairs;
+}
+
+/** The first pair that overlaps in ``after`` but did not in ``before`` (names from ``after``), or null. */
+export function newOverlap(before: TemplateDocument["crator"], after: TemplateDocument["crator"]): [string, string] | null {
+	const old = overlaps(before);
+	for (const [key, names] of overlaps(after)) if (!old.has(key)) return names;
+	return null;
+}
+```
+
+`DrawerEditor.tsx`:
+
+- `refuseOverlap(names)` shows the toast above.
+- `commit(next, { coalesce?, guard? }): boolean` — with `guard: true`, `newOverlap(before.crator, next.crator)`
+  refuses the change (returns false, toast). `update(mutator, options)` passes the options on and returns the boolean.
+- `finishDrag()` (end of a move or resize): if `newOverlap(dragStart.crator, current.crator)` → `setDocument(before)`
+  and the toast; nothing enters the undo history.
+- Pass `{ guard: true }` from: arrow-key nudge, arrange (align), distribute, match size, `changeField`,
+  `changeZone` (inspector edits), the options bar's X/Y/W/H, `addFieldFromProposal` (now returns a boolean; the
+  "Check this block"/"Bubbles not detected" toasts only appear when the block was added), and adding a drawn zone.
+- Zone snap after drawing: build the snapped zones first and only `setDocument` them when
+  `!newOverlap(current.crator, { ...current.crator, zones: snappedZones })`.
+
+`EditorCanvas.tsx` (pointer down):
+
+```ts
+// With a drawing tool, a press on an item moves it and one on its handles resizes it, as with
+// Select (owner, 1 November 2026); Alt+drag draws anyway (an image crop around other items, F30).
+const forceDraw = tool !== "select" && event.altKey;
+if (handle && selection.length === 1 && !readOnly && !forceDraw) { /* resize, as before */ }
+const group = target.closest("[data-kind]");
+if (tool !== "select" && (forceDraw || !group)) { /* draw, as before */ }
+/* otherwise the existing select/move code runs */
+```
+
+and track Alt for the cursor: `const [altDown, setAltDown] = useState(false)`; in pointer move
+`if (event.altKey !== altDown) setAltDown(event.altKey)`; add `forcing` to the canvas class when `altDown`.
+
+`editor.css`: remove `.ed-canvas.creating .ed-handle { pointer-events: none; }` (handles must receive presses with a
+drawing tool) and add:
+
+```css
+/* With a drawing tool active, items and handles still move and resize (owner, 1 November 2026);
+   Alt held draws over them instead (FINDINGS F30), so they show the drawing cursor then. */
+.ed-canvas.creating.forcing .ed-field,
+.ed-canvas.creating.forcing .ed-zone,
+.ed-canvas.creating.forcing .ed-handle {
+	cursor: crosshair;
+}
+```
+
+Shortcuts sheet (`SHORTCUTS` in DrawerEditor, "Selection"): `{ keys: ["Alt+Drag"], label: "With a drawing tool: draw over an item instead of moving it" }`.
+
+### Guide
+
+- 06-drawer "Tools and their keys": with a drawing tool, a drag that starts on an item moves it and one on a handle
+  resizes it, as items cannot be drawn over; Alt held as the drag starts draws a new box there (it stays only when one
+  of the two is an image crop or a handwriting box).
+- 06-drawer "Moving and resizing": Move/Resize "with any tool"; new paragraph "Items cannot overlap ..." (the toast,
+  and the image crop / handwriting exception).
+- 11-shortcuts "Template drawer: selecting and editing": row `Alt + drag on an item, with a drawing tool`.
+- macOS/FINDINGS F30: add "Superseded (owner, 1 November 2026) ...".
+
+### Verified
+
+Headless browser against an isolated agent (own port, own user-data folder, built UI): with the Questions tool, a
+drag on a barcode zone moved it (fields and zones unchanged in number), undo put it back, a drag on its south-east
+handle resized it, a drag onto another zone was refused with the toast and the zone went back, Alt+drag with Image crop
+over the handwriting box drew a new crop, a plain drag on the handwriting box with Image crop moved it and drew nothing.
+No page errors.
+
+---
+
+## 2. Link between width and height
+
+### What the owner asked
+
+"Find and analyse the values where there should be a link or a lock which changes the values together. It's on by
+default but can be toggled off, simply by clicking the link icon between those two value boxes." He chose:
+**Bubble width + height** (field inspector) and **W + H in the top bar** (drawer options bar). (The sheet designer's
+W/H was not part of the request and was left as it is.)
+
+### Behaviour
+
+- A link button between the two boxes; on (pressed, accent colour, `LinkSimple` icon) by default; off shows
+  `LinkSimpleBreak`. Tooltip: "Width and height linked" – "Changing one keeps the proportion. Click to change them
+  separately." / "Width and height separate" – "Click to keep their proportion."
+- While linked, changing one value scales the other by the same factor (rounded; Bubble 3–200 px; W/H at least 4),
+  in one undo step. Bubble width/height keep each bubble's centre, as before.
+- The setting is remembered on the computer (localStorage keys `crator-drawer-link-bubble`, `crator-drawer-link-size`).
+
+### Code
+
+`model.ts`:
+
+```ts
+/** A linked width and height: side ``index`` set to ``value``, the other scaled by the same factor and kept within
+ *  ``min``-``max`` (the link keeps the proportion; owner, 1 November 2026). */
+export function linkedSize(size: readonly [number, number], index: 0 | 1, value: number, min = 1, max = Infinity): [number, number] {
+	const next: [number, number] = [size[0], size[1]];
+	next[index] = value;
+	if (size[index] > 0) next[1 - index] = Math.min(max, Math.max(min, Math.round((size[1 - index] * value) / size[index])));
+	return next;
+}
+```
+
+`ui/workspace.tsx` (shared by the editors; uses the existing `useStoredState`):
+
+```tsx
+/** The link between a width and a height: while on (the default), changing one keeps their proportion. */
+export function LinkToggle({ linked, onToggle, disabled, tipSide }: { linked: boolean; onToggle: () => void; disabled?: boolean; tipSide?: "top" | "bottom" }) {
+	return (
+		<IconButton size="sm" className="link-toggle"
+			label={linked ? "Width and height linked" : "Width and height separate"}
+			data-tip-desc={linked ? "Changing one keeps the proportion. Click to change them separately." : "Click to keep their proportion."}
+			tipSide={tipSide} aria-pressed={linked} active={linked} onClick={onToggle} disabled={disabled}>
+			{linked ? <LinkSimple size={14} weight="bold" /> : <LinkSimpleBreak size={14} />}
+		</IconButton>
+	);
+}
+```
+
+`Inspector.tsx` (FieldInspector, Geometry):
+
+```tsx
+const [bubbleLinked, setBubbleLinked] = useStoredState("crator-drawer-link-bubble", true);
+/** A new bubble width or height, the other following it while linked; the bubbles keep their centres. */
+const resizeBubble = (index: 0 | 1, value: number) => {
+	const bubble: [number, number] = bubbleLinked ? linkedSize(field.bubble, index, value, 3, 200) : index ? [field.bubble[0], value] : [value, field.bubble[1]];
+	onChange({ bubble, origin: [keepCentre(field.origin[0], field.bubble[0], bubble[0]), keepCentre(field.origin[1], field.bubble[1], bubble[1])] });
+};
+...
+<Field label="Bubble width">
+	<div className="linked-size">
+		<NumberStepper value={field.bubble[0]} onChange={(w) => resizeBubble(0, w)} min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly} />
+		<LinkToggle linked={bubbleLinked} onToggle={() => setBubbleLinked(!bubbleLinked)} disabled={locked || readOnly} />
+	</div>
+</Field>
+<Field label="Bubble height">
+	<div className="linked-size">
+		<NumberStepper value={field.bubble[1]} onChange={(h) => resizeBubble(1, h)} min={3} max={200} ariaLabel="Bubble height" disabled={locked || readOnly} />
+	</div>
+</Field>
+```
+
+```css
+/* Bubble width and height, with the link between them (a narrower box leaves it room in the column). */
+.linked-size { display: flex; align-items: center; gap: var(--s-1); }
+.inspector .linked-size .number-input input { width: 44px; }
+```
+
+`DrawerEditor.tsx` options bar: `const [sizeLinked, setSizeLinked] = useStoredState("crator-drawer-link-size", true);`;
+render the X/Y/W/H boxes in a `Fragment`, with `{label === "H" && <LinkToggle ... tipSide="bottom" />}` before H; in
+the change handler for W/H: `if (index >= 2 && sizeLinked) [rect[2], rect[3]] = linkedSize([singleRect[2], singleRect[3]], (index - 2) as 0 | 1, value, 4); else rect[index] = value;`.
+(For a bubble block W/H change the spacing between bubbles, as before; linked, both spacings scale.)
+
+### Guide
+
+06-drawer: Geometry table (Bubble width/height: the link button, on by default, remembered), "Exact position with
+numbers" (the link between W and H), options bar description ("with the link between **W** and **H**").
+
+### Verified
+
+Browser: link shown and on by default; 47x47 → width 43 → height 43; one undo restored both; link off → height
+stayed; options bar W 191 → 171 made H 560 → 501; unlinked H stayed.
+
+---
+
+## 3. Snap to bubbles keeps the bubble size
+
+### What the owner asked
+
+"I use snap to bubbles, it resets my customised geometry to default values, which should not be the case."
+
+### Behaviour and code
+
+Snap to bubbles still moves the block onto the printed bubbles (centres, row and column spacing) but keeps the
+reading-box size the user set, centred on the detected bubbles. In the drawer's redetect handler:
+
+```ts
+// The block moves onto the printed bubbles (their centres and spacing) but keeps the reading-box
+// size set for it: Snap used to replace it with the detected size (owner, 1 November 2026).
+const [bw, bh] = singleField.bubble;
+const origin: [number, number] = [
+	Math.round(proposal.origin[0] + (proposal.bubble[0] - bw) / 2),
+	Math.round(proposal.origin[1] + (proposal.bubble[1] - bh) / 2),
+];
+const geometry = { origin, bubble: singleField.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap };
+```
+
+### Verified
+
+Browser: bubbles set to 38x38 (detected 47), Snap → 38x38 kept, spacing refitted (48 → 47.43, 57 → 56.388), origin
+moved onto the print.
+
+---
+
+## 4. Paste the AI key in Settings (masked, with an eye button)
+
+### What the owner asked
+
+"Instead of telling the user to put the API key in the predetermined file, make an option that user can paste the API
+key in a field, the key should be masked by default but with a toggle view."
+
+### Behaviour
+
+- Settings > AI handwriting has a key box on Windows too (before: only the Mac had one; Windows showed the key-file
+  instructions). **Add key** (no key) / **Replace key** (a key is set); masked (`type="password"`); the eye button
+  (**Show the key** / **Hide the key**, `aria-pressed`) switches it to plain text; **Save** or Enter (at least 16
+  characters) stores it through the existing `PUT /gemini/settings` (Windows Credential Manager, Mac Keychain);
+  "AI key saved securely". **Remove stored key** when the key came from Credential Manager or the Keychain.
+- Windows: the key file is still read; a muted line under the box says "A key can also be kept in <file> as
+  {"gemini_api_key": "your-key"}; when both are set, the one saved last is used. Check again".
+- **Precedence on Windows: newest wins.** Before, `gemini_config.json` always won over Credential Manager, so a key
+  pasted in Settings would have been ignored while the file had a key. Now: environment variable first, then whichever
+  of the stored credential (`LastWritten`) and the key file (modification time) was saved last. A stored key whose save
+  time cannot be read does not hide the file (a tie keeps the file). Both are now read whenever there is no environment
+  variable: the main CRATOR's `tests/test_runtime_paths.py::test_gemini_precedence_and_paths_before_first_load`
+  asserted that Credential Manager is not read when the file has a key; its file-and-credential rows now expect the
+  credential to be read (and the file still to win, its stand-in credential having no save time).
+
+### Code
+
+`agent/app.py`:
+
+```python
+config_value, config_time = "", 0.0
+try:
+	config_payload = json.loads(gemini_config_path.read_text(encoding="utf-8"))
+	config_value = str(config_payload.get("gemini_api_key", "")).strip() if isinstance(config_payload, dict) else ""
+	config_time = gemini_config_path.stat().st_mtime if config_value else 0.0
+except (OSError, ValueError, TypeError):
+	pass
+stored, stored_time = windows_gemini_credential()
+# A tie (both save times unknown) keeps the file, as before.
+if stored and (not config_value or stored_time > config_time):
+	return stored, "windows_credential"
+if config_value:
+	return config_value, "config_file"
+return "", "none"
+
+def windows_gemini_credential() -> tuple[str, float]:
+	"""The key in Credential Manager and when it was saved (seconds since 1970), or ("", 0)."""
+	...
+	credential = win32cred.CredRead(gemini_credential_target, win32cred.CRED_TYPE_GENERIC, 0)
+	value = decode_credential_blob(credential.get("CredentialBlob"))
+	try:
+		written = float(credential["LastWritten"].timestamp())   # pywin32 returns a datetime
+	except Exception:
+		written = 0.0
+	return value, written
+```
+
+`web/src/components/AiKey.tsx` (new, shared): `AiKeyInput` (the masked box + eye; props value, onChange, onEnter,
+id, ariaLabel, placeholder, invalid, autoFocus, disabled), `AiKeyDialog` (see item 7), `keyStore(platform)` ("your
+login Keychain" / "Windows Credential Manager"), `MIN_KEY_LENGTH = 16`. CSS `.ai-key-input { display: flex;
+align-items: center; gap: var(--s-1); min-width: 0; flex: 1 1 auto; }`.
+
+`SettingsPage.tsx`: one branch for both platforms (no platform split); help text by source:
+environment → "CRATOR uses the key in the GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, which always comes
+first ..."; config_file → "CRATOR uses the key in <file>. A key saved here replaces it (when both are set, the one
+saved last is used) and is stored securely in <store>."; otherwise "Stored securely in <store>; CRATOR never shows a
+stored key. The eye button shows what you pasted."
+
+### Guide
+
+10-settings: "Add, replace or remove the key" (keeps the anchor `settings-gemini-windows`), "On a Mac"
+(`settings-gemini-mac`), the storage order table (row 2: saved key or file, whichever was saved last), "Not set up"
+line, Results pop-up wording; 01-getting-started "where things are kept" (Credential Manager or the key file). The
+two Settings screenshots were retaken with the capture tool (`tools/guide/cap_tools_settings.py`, `AI_ON` now
+`source: "windows_credential"`).
+
+### Verified
+
+`tests/test_ai_key_precedence.py` (7 tests, stand-ins only): no key; only file; only stored; stored newer wins; file
+newer wins; stored key without save time does not hide the file; environment always first. Browser: key box masked,
+eye shows/hides, Save sends `{"apiKey": ...}` (the key endpoint answered by the test), then "AI is set up", Replace key
+masked, Remove stored key shown. `LastWritten` checked on a session-only throwaway credential.
+
+---
+
+## 5. AI handwriting: blank boxes, instructions per value and for the whole template
+
+### What the owner asked
+
+"We are seeing errors when the field is empty and when I put, that this field can be empty in the hint then the
+errors were gone. So include (better formed) line in general instructions so that AI can know that field can remain
+empty also. Instead of two boxes side by side, make it vertical. In the first box write in grey, field name. In the
+second Custom instructions, the second box can be expanded if the instructions are long. As we send custom
+instructions only once and not separate with each image as we have combined image. If custom instruction is set in
+one, then if I choose another handwriting box it should show the previous instructions because all the instructions
+go in one. Is there a way I can send custom for each handwriting field without increasing the cost."
+
+### Diagnosis (no request was sent to Gemini)
+
+The prompt said "Return an empty string for a value that is blank or that you cannot read confidently" and "List the
+keys whose values were hard to read in uncertain_fields". A blank box can be listed as hard to read; every listed key
+becomes an *Unclear handwriting* review flag. A hint "can be empty" stopped that. The rule is now explicit for every
+box. A second cause, an answer cut off (`finishReason` `MAX_TOKENS`) or with no text, now names its reason in the
+error so it can be told apart next time.
+
+Cost answer for the owner: all of a sheet's boxes set to AI already go in **one request** (one joined picture).
+Per-value instructions are a few words beside each key, and the template-wide instructions are added once; neither
+adds a request. Text costs about one token per four characters, a small fraction of the picture. So per-field
+instructions do not noticeably increase the cost.
+
+### Behaviour
+
+- Prompt rules (`_PROMPT`, and so `_JOINED_PROMPT`):
+
+```
+Rules:
+- Read only what is written in the zones. Do not invent, infer, autocorrect or complete anything.
+- Any zone may be left blank on purpose. A zone with no writing in it (only printed text, lines or
+  boxes) is a normal answer, not a problem: return an empty string for its keys and do not list them
+  in "uncertain_fields".
+- Return an empty string for writing you cannot read confidently, and list its key in "uncertain_fields".
+- Preserve digits exactly, including leading zeros and a leading + sign.
+- Ignore printed labels, instructions, box borders and guide lines.
+- If writing is crossed out or overwritten, ignore the struck-through writing and give only the final replacement.
+- List in "uncertain_fields" only the keys whose writing was hard to read.
+- Where a key below has instructions in brackets, follow them for that key.
+```
+
+- Template-wide instructions: new template key `crator.handwritingInstructions` (string, trimmed, at most 2,000
+  characters; removed when empty). Sent once per request, after the rules and before "Zones and keys":
+  `"\nInstructions for this form (every zone):\n{text}\n"`. Per-value instructions stay `outputs[].hint` (limit raised
+  from 200 to 1,000 characters), shown after the key: `"key" (hint)`.
+- Drawer, handwriting zone set to AI: **Values in this box** lists each value as a small card: the **Field name** box
+  (placeholder "Field name", grey when empty) above a **Custom instructions** text area (placeholder "Custom
+  instructions", grows with the text with `field-sizing: content`, up to about ten lines, and can be pulled taller),
+  with the bin button for a second and later value. Help: "AI returns one column per value. Custom instructions tell AI
+  how to read that value (optional)." Below: **Instructions for every AI box**, the template's text, shown on every
+  handwriting box set to AI and editable from any of them; help: "Saved with the template and shown on each
+  handwriting box set to AI. Sent once in each sheet's request, beside each value's own instructions: no extra request,
+  only a few words of text."
+- The template-wide instructions are passed to the AI reader in all three places it is created: processing
+  (`run_handwriting_extraction`), the unsure-boxes AI pass (`_run_ai_unsure_extraction`) and Test on samples
+  (`review._read_ai_handwriting`).
+
+### Code
+
+`src/generic/fields.py`: `HINT_LIMIT = 1000`, `INSTRUCTIONS_LIMIT = 2000`; in the output normalisation
+`"hint": str(output.get("hint", ""))[:HINT_LIMIT]`; in `normalize_crator` after `validation`:
+
+```python
+instructions = str(meta.get("handwritingInstructions") or "").strip()[:INSTRUCTIONS_LIMIT]
+if instructions:
+    meta["handwritingInstructions"] = instructions
+else:
+    meta.pop("handwritingInstructions", None)
+```
+
+`src/generic/handwriting.py`:
+
+```python
+_INSTRUCTIONS = "\nInstructions for this form (every zone):\n{text}\n"
+
+def ai_instructions(meta: Optional[Dict[str, Any]]) -> str:
+    """The template's instructions for every box read with AI (``handwritingInstructions``), or ""."""
+    return str((meta or {}).get("handwritingInstructions") or "").strip()[:INSTRUCTIONS_LIMIT]
+
+class GeminiZoneExtractor:
+    def __init__(self, api_key, zones, model=GEMINI_MODEL, timeout_seconds=45.0, max_retries=2, instructions: str = ""):
+        ...
+        text = str(instructions or "").strip()[:INSTRUCTIONS_LIMIT]
+        self.instructions = _INSTRUCTIONS.format(text=text) if text else ""
+    # _payload: _PROMPT + self.instructions + "\nZones and keys:\n" + ...  (both the one-picture and joined branches)
+
+    def parse(self, body):
+        reason = ""
+        try:
+            envelope = json.loads(body.decode("utf-8"))
+            candidate = ((envelope.get("candidates") or [None])[0] or {}) if isinstance(envelope, dict) else {}
+            reason = _clean(candidate.get("finishReason") or (envelope.get("promptFeedback") or {}).get("blockReason"), 40)
+            parts = (candidate.get("content") or {}).get("parts") or []
+            text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+            if not text:
+                raise HandwritingError(f"The AI reader returned no answer{f' ({reason})' if reason else ''}")
+            ...  # strip ``` fences, json.loads as before
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            cut = reason and reason != "STOP"
+            raise HandwritingError(f"The AI reader returned an unreadable answer{f' ({reason})' if cut else ''}") from exc
+```
+
+Callers: `GeminiZoneExtractor(key, zones, instructions=ai_instructions(document.get("crator")))` in processing and
+the unsure pass; `_read_ai_handwriting(..., instructions=ai_instructions(meta))` in `review.py`.
+
+Web: `CratorMeta.handwritingInstructions?: string` (api/platform.ts); `TextArea` in the drawer Inspector gains
+`placeholder`, `rows`, `maxLength`, `className`; `ZoneInspector` gains `instructions` and `onInstructions` props, and
+DrawerEditor passes `instructions={document?.crator.handwritingInstructions ?? ""}` and
+`onInstructions={(text) => update((meta) => ({ ...meta, handwritingInstructions: text.trim() ? text : undefined }), { coalesce: "template:ai-instructions" })}`.
+CSS: `.ai-value` (column card), `.textarea.ai-instructions { min-height: 34px; max-height: 240px; field-sizing: content; font-size: var(--text-sm); }`.
+
+### Guide
+
+06-drawer, handwriting zones: the values list (Field name, Custom instructions), **Instructions for every AI box**,
+the cost explanation, the blank-box rule.
+
+### Verified
+
+`tests/test_ai_instructions.py` (8 tests: the blank rule in both prompts; template instructions once, after the rules,
+for one box and for joined boxes; the cap; blank values come back empty and not unsure; no-text answers name
+`MAX_TOKENS`/`SAFETY`/a blocked prompt; cut JSON names `MAX_TOKENS`; template normalisation). Browser: values stacked
+with the placeholders; the instructions typed on one box showed on a second handwriting box and were saved in the
+template with the value instructions.
+
+---
+
+## 6. Process: "Send unsure sheets to AI (cost saving)", and the automatic option
+
+### What the owner asked
+
+"One more toggle in the main screen, which says, send unsure sheets to AI (cost saving). This will override each
+handwriting box to local and then in the results it will show the error sheets and the user can then run it with AI.
+Also another check box which is off by default, which does the error sheet send to AI automatically after the batch
+is processed."
+
+### Behaviour
+
+- Process screen, Output > Handwriting, under the As set in the template / Offline only / Off choice, shown when a box
+  can be read offline and Handwriting is not Off: a switch **Send unsure sheets to AI (cost saving)**, off by default.
+  Its description: "Every handwriting box is read offline first, free. Then only the sheets with unsure handwriting go
+  to AI, one request per such sheet: Results offers it, and lists those sheets."
+- On: the run is sent with `handwritingEngine=local` (every box the offline reader can read is read offline, boxes set
+  to AI included; a box that holds several values stays blank, as with Offline only). The line under the choice starts
+  "First, no AI: ...", and the note about several-value boxes says "Turn off “Send unsure sheets to AI” to read it with
+  AI." Results already lists the unsure sheets and offers **Read with AI** (`POST /api/runs/handwriting`
+  `engine: "ai-unsure"`), which replaces only the flagged values.
+- Under the switch, when it is on: **Send them to AI automatically when the batch is done** (checkbox, off by default;
+  disabled until an AI key is set up and while the agent does not report the feature). Ticked, the run request carries
+  `aiUnsureAfter=true`; when the run is done the **agent** starts the same unsure AI pass (so it also happens if the user
+  leaves the Process screen), and the run status carries `aiUnsure: {started: true, jobId}` or
+  `{started: false, reason}` (for example "This batch has no unsure or crossed-out handwriting boxes to read with AI."
+  or the no-key message). The finished panel says "The unsure handwriting is being read with AI now; Results shows its
+  progress." or "Nothing was sent to AI: <reason>"; Results attaches to the running job as for any handwriting job.
+- Without a key, with the switch on: "This computer has no AI key yet: the batch is read offline, and nothing goes to
+  AI until a key is added." + **Add an AI key** (pop-up, item 7).
+- Both are preferences (`aiUnsureOnly`, `aiUnsureAuto`, default false, validated in `migratePreferences`) and are reset
+  by the Output panel's **Use defaults** (add them to `PROCESSING_DEFAULTS` and to the restore/isDefault code).
+
+### Code
+
+`agent/api.py`: factor the body of `POST /runs/handwriting` (everything after the licence check and `known_run`) into
+`start_handwriting(folder: Path, body: dict) -> dict` (returns the job); the endpoint calls it. Expose it on the router:
+`router.start_handwriting = start_handwriting`.
+
+`agent/app.py`:
+
+- `start_run(..., aiUnsureAfter: bool = Form(default=False))`; `/system/paths` `features` gains `"aiUnsureAfter"`.
+- In the run watcher, after the run is recorded (`run_registry.add`) and only for a combined run that ended `done`:
+
+```python
+def start_ai_unsure() -> Dict[str, Any]:
+	"""The Process screen's "send the unsure boxes to AI when the batch is done" (owner, 1 November 2026)."""
+	try:
+		job = api_router.start_handwriting(outputs_dir, {"engine": "ai-unsure", "infoThreads": info_threads, "formats": formats})
+		return {"started": True, "jobId": job.get("id")}
+	except HTTPException as exc:
+		return {"started": False, "reason": str(exc.detail)}
+	except Exception as exc:
+		logging.getLogger(__name__).exception("Unsure handwriting could not be sent to AI")
+		return {"started": False, "reason": f"Unsure handwriting could not be sent to AI: {exc}"}
+...
+if aiUnsureAfter and combined_mode and state.get("state") == "done":
+	state["aiUnsure"] = start_ai_unsure()
+```
+
+**Main CRATOR only:** the internal call skips `require_batch(request, folder, handwriting=True)`, the licence check the
+HTTP endpoint makes. The SilverZone edition has no licence. In the main CRATOR, make the internal path apply the same
+check (the licence manager's batch/handwriting check without a `Request`), or count the reading as the HTTP endpoint
+does, before starting the job; a demo licence must not get a free AI pass through this route.
+
+Web: `startRun(..., { aiUnsureAfter })` appends `aiUnsureAfter=true`; `Status.aiUnsure?: { started; jobId?; reason? }`;
+ProcessPage: `unsureOnly = hasHandwriting && handwriting !== "off" && offer.offline > 0 && prefs.aiUnsureOnly`,
+`shownChoice = unsureOnly ? "local" : handwriting` for the help lines, `handwritingRequest()` returns
+`{ handwritingEngine: "local", extractContactInfo: true }` when `unsureOnly`, and
+`aiUnsureAfter: unsureOnly && prefs.aiUnsureAuto && ai.configured && agentSendsUnsure`.
+
+### Guide
+
+02-process: a paragraph after the handwriting choice lines (switch, automatic option, finished-panel messages, no-key
+note, remembered, Use defaults).
+
+### Verified
+
+`tests/test_handwriting_choice.py` (agent with the real bubble reading, the handwriting worker and the AI pass replaced
+by stand-ins): the batch read offline (`--hwEngine local`, no key passed) and the pass started with `engine: ai-unsure`
+and the run's formats; without the option nothing started; without a key the batch finished and said why. Browser:
+switch off by default; the automatic choice appears, off and disabled without a key; the pop-up saved a key; then the
+checkbox could be ticked; both remembered.
+
+---
+
+## 7. No AI key: a pop-up instead of a greyed-out button
+
+### What the owner asked
+
+"When API key is not set, then button in the template handwriting box menu, instead of being greyed out and showing a
+cross it should lead the user to the setting the API key can be put. But doing this the template should be saved and
+the user should know that he is operating on the local until the API key is set. This option should also be available
+in the process tab ... if a pop up comes on screen ... that is also a viable option."
+
+### Behaviour
+
+- `AiKeyDialog` (components/AiKey.tsx): title (by default "Add an AI key"), description, optional body, the masked key
+  box with the eye button, **Not now** and **Save key** (16+ characters); saves with `PUT /gemini/settings`, refreshes
+  the app's AI state, toast "AI key saved securely", closes, then calls `onSaved` (so the caller continues what was
+  asked). "Stored securely in <store>; CRATOR never shows a stored key. Requests are paid by the key's account. Change
+  or remove it later in Settings." No navigation: the drawer keeps its unsaved work.
+- Drawer (and the sheet designer's Data tab) handwriting box: **AI (most accurate)** is never disabled. Chosen without
+  a key, the box is set to AI (it is saved that way with the template when the template is saved) and the pop-up opens
+  ("Add an AI key to read this box with AI" – "The box is set to AI in this template (save the template as usual)." –
+  "Until a key is added, processing reads this box offline, on this computer. Nothing is lost by adding the key
+  later, in Settings or here."). The line under **Read with** says "Set to AI, but this computer has no AI key
+  yet: until a key is added, processing reads this box offline, on this computer." (several values: "... this box is
+  left blank when sheets are processed (it holds several values, which only AI can read).") followed by **Add AI key**.
+  The AI option's tooltip without a key: "... This computer has no AI key yet: choosing AI asks for one."
+- Process: the "Set up AI in Settings" links became **Add an AI key** (pop-up), in the no-key line, the
+  nothing-to-choose note, and the cost-saving switch note.
+- Results: the existing key dialog for unsure boxes is replaced by `AiKeyDialog`; the "holds several values" strip's
+  link became **Add an AI key**; after saving, Results continues: the unsure-boxes confirmation, or "Read the boxes set
+  to AI with AI?" (a ref `afterAiKey` holds the next step).
+
+### Guide
+
+06-drawer (AI option without a key; the table of lines under Read with), 07-designer, 02-process, 03-results,
+10-settings ("the same key box opens as a pop-up ..."), 12-troubleshooting (Read with AI not shown).
+
+### Verified
+
+Browser (key endpoint answered by the test, nothing stored): drawer **Add AI key** opened the pop-up with a masked box;
+choosing AI on a new box opened it, Not now kept the box on AI; Process **Add an AI key** opened it and Save key saved.
+
+---
+
+## 8. Offline handwriting: more reader processes once the bubbles are done
+
+### What the owner asked
+
+"Is it possible that handwriting on the local can be scanned a little faster; this can happen after the OMR is
+processed. If not, can we make it faster with OMR too because OMR is getting processed very fast and we have to wait
+for the writing part to be processed."
+
+### Measured first
+
+EBSR002 (1,289 sheets), template with five offline handwriting boxes, i7-14700K (8 performance + 12 efficiency cores,
+28 logical), through the agent: bubbles done at 9.0 s, handwriting at 30.8 s (twice). The offline reader had a quarter
+of the machine (7 processes) and kept reading 21.9 s after the bubble workers stopped.
+
+- Per sheet: opening the scan 3.5 ms, cutting the five boxes 0.8 ms, pickling 0.05 ms, the checkpoint (fsync) 2 ms,
+  **recognition 113 ms** (PP-OCR recogniser, one thread, about 22 ms a box). Cleaning 6 ms and the crossed-out test 9 ms.
+- The reader alone (straightening reused): 26.6 s with 7 processes, 22.1 s with 16, 22.1 s with 24; steady 52 sheets/s
+  with 7 and 64 with 16: each process slows from about 135 to 250 ms a sheet once the 8 performance cores are taken.
+- Batching lines of several sheets into one model run: 113 ms a sheet against 109 (no gain) and 7% of texts changed
+  (padding): rejected.
+
+### Change
+
+- The agent passes `--hwProcessesAfter N` to the handwriting worker of a combined run:
+  `max(reserve, min(16, reserve + bubble workers, logical processors - 1))` (the reserve is `--hwProcesses`). It follows
+  the user's Processing performance choice through the bubble worker count.
+- `main.py`: `--hwProcessesAfter` (int, 0-16) → `run_handwriting_extraction(local_processes_after=...)`.
+- `LocalZoneReader` keeps a list of process pools (`_pools`, `_sizes`, `_load`); `grow(total)` adds a second pool of
+  `total - processes` (never shrinks; 0 when closed or reading in-process); `submit` sends to the pool with the least
+  work per process (a done callback decrements the load); `close` shuts every pool down.
+- `StagedMatrices.wait_done()` waits until the watch ends and returns True when the bubble reading's `.done` marker was
+  seen.
+- `run_handwriting_extraction`: `after = local_processes_after` only with `crops_from` (a combined run) and a reader
+  in processes; feeding threads `max(workers, min(24, max(processes, after) + 2))`; a daemon thread waits for
+  `staged.wait_done()` and calls `local_reader.grow(after)` when at least `GROW_MIN_SHEETS_PER_PROCESS = 8` sheets per
+  added process are left (starting a process costs about a second); it logs
+  `CRATOR_STAGE ... Bubbles done: N more offline readers`.
+
+### Result
+
+30.8 s → 27.5 s (twice) on the same batch, every handwriting value identical (1,289 of 1,289). The rest is the
+recogniser's compute on the performance cores. A faster offline reader needs a lighter or quantised recognition
+model; that would need its own accuracy validation (not done: the owner puts accuracy first).
+
+### Verified
+
+`tests/test_handwriting_grow.py` (second pool, load sharing, never grows twice or after close, in-process reader never
+grows, `wait_done` on the marker and when closed); `tests/test_handwriting_choice.py` checks the agent passes
+`--hwProcessesAfter` ≥ `--hwProcesses`.
+
+---
+
+## 9. Result columns follow the Layers list; reorder them on the Results screen
+
+### What the owner asked
+
+"Output CSV, Excel or Access columns should follow the Layers – it is important to notify the user (while making
+template). The output column can also be modified in the results menu by dragging the orders of the columns and save
+the desired outputs." Asked where a saved order applies, he chose: **this batch, with a box (ticked by default) that
+also saves it to the template**.
+
+### Behaviour
+
+- Default column order = the drawer's **Layers** order: items sorted top to bottom, and left to right among items whose
+  tops are within 60% of the smaller height (the Layers list's `readingOrder`), a bubble block's own columns in their
+  order, a group's column where its first block is. Before: creation order (all fields, then groups, then zones).
+  An explicit `crator.columns` list still wins (the sheet designer writes one; so does Results, below). This changes the
+  column order of existing drawer templates without `columns` on their next run (say so in the release notes).
+  A template whose items lack geometry (a bare field/zone list, as some callers and tests build) keeps the creation order
+  exactly as before (`_creation_order`): fields, groups, zones.
+- Drawer, under the Layers heading: "The result files list the columns in this order, top to bottom." When the
+  template has a saved order: "The result files use a column order saved for this template." + **Follow this list**
+  (removes `columns`; save the template).
+- Results, top bar: a columns button (**Column order**, tooltip "The order of the columns in the result files: drag to
+  change it, for this batch and the template.") opens **Column order**: the batch's columns in file order, numbered,
+  draggable (HTML5 drag and drop, drop marker line) and with up/down arrow buttons per column (keyboard friendly); a
+  box **Also use this order for the template “Name” (the next batches)**, ticked by default; **Save order**.
+  Saving writes the batch's run record and rewrites its result files (CSV, and Excel/Access when the batch has them) in
+  that order; ticked, the template stores `crator.columns` (its own columns in the new order; columns added to the
+  template since keep their place after them). A built-in template is not changed ("Built-in templates are read-only:
+  the order was saved for this batch only."); a deleted template likewise. The review grid shows the saved order
+  (before: details first, then questions; that stays the default when no order was saved).
+
+### Code
+
+`src/generic/fields.py`:
+
+```python
+def _layer_rect(kind, item):
+    if kind == "field":
+        x0, y0, x1, y1 = field_bounds(item)
+        return x0, y0, x1 - x0, y1 - y0
+    x, y, w, h = (float(value) for value in item["rect"])
+    return x, y, w, h
+
+
+def layer_order(meta):
+    """Fields and zones as the drawer's Layers list shows them (``readingOrder`` in web/src/editor/model.ts, the
+    same comparison on the same input order): top to bottom, and left to right among items whose tops are within
+    60% of the smaller height."""
+    items = [("field", field) for field in meta.get("fields", [])] + [("zone", zone) for zone in meta.get("zones", [])]
+    rects = [_layer_rect(kind, item) for kind, item in items]
+
+    def compare(a, b):
+        ax, ay, _, ah = rects[a]
+        bx, by, _, bh = rects[b]
+        if abs(ay - by) < min(ah, bh) * 0.6:
+            return ax - bx
+        return ay - by
+
+    return [items[index] for index in sorted(range(len(items)), key=cmp_to_key(compare))]
+
+
+def _natural_order(meta):
+    columns = []
+    groups = meta.get("groups", [])
+    grouped = {label: group["column"] for group in groups for label in group["labels"]}
+    placed = set()
+    for kind, item in layer_order(meta):
+        if kind == "zone":
+            columns.extend(zone_columns(item))
+        elif item.get("join") is not None:
+            columns.append(join_column(item))
+        else:
+            for label in engine_labels(item):
+                column = grouped.get(label)
+                if column is None:
+                    columns.append(label)
+                elif column not in placed:
+                    placed.add(column)
+                    columns.append(column)
+    columns.extend(group["column"] for group in groups if group["column"] not in placed)
+    return columns
+```
+
+(JavaScript's `Array.prototype.sort` and Python's `sorted` are both stable TimSorts; with the same comparator and the
+same input order (fields, then zones) they give the same order.)
+
+`src/generic/runstore.py`: `ColumnOrderError(ValueError)`; `set_column_order(output_dir, columns)` checks the new list
+holds each of the batch's `run.json` columns exactly once, writes `columns` and `columnsOrdered: true` atomically, and
+returns the list.
+
+`agent/api.py`: `POST /api/runs/columns {dir, columns, template}`: 400 for a bad list; `set_column_order`;
+`cache.invalidate`; with `template: true` load the batch's template by `templateId` (refuse built-in / missing with a
+reason, never an error), set `crator.columns` and `library.save(document, template_id)`; rebuild every result file the
+batch has (`build_outputs(folder, formats=present)`); 409 when a file is open ("The order is saved, but a result file is
+open in another program (Excel?). Close it and save the result files again."). Answer:
+`{ok, columns, template: {saved, name?, reason?}, files, ...output notes}`.
+
+Web: `orderRunColumns(dir, columns, template)` (api/platform.ts); `RunSummary.summary.columnsOrdered?: boolean`;
+`components/ColumnOrder.tsx` (`ColumnOrderDialog`); ResultsPage: the button, `saveColumnOrder` (waits for pending edits,
+toasts "Column order saved" – "<files> list the columns in the new order. The template “Name” uses it for the next
+batches.", "Template not changed" with the reason, reloads the summary); `pickTableColumns` returns the saved order
+as-is when `columnsOrdered`; DrawerEditor Layers note; CSS `.column-order*`, `.layers-columns-note`.
+
+### Guide
+
+03-results "Column order" (new section) and the table's Columns note; 06-drawer "The layers list"; 01-getting-started
+and 02-process (the CSV columns' order).
+
+### Verified
+
+`tests/test_column_order.py` (8 tests: top-to-bottom order across fields and zones created in another order; one row
+left to right; a saved order wins and new columns follow it; a group column at its first block; the batch order must be
+a permutation; the API rewrites the CSV header; the template keeps the order; a built-in template is refused with the
+reason). Browser: the dialog listed the file order; arrows and dragging moved columns; the box was ticked; Save rewrote
+the CSV header and the template's `columns`; the drawer note then offered **Follow this list**, which removed it.
+
+---
+
+## 10. Warn before replacing results; offer a new folder
+
+### What the owner asked
+
+"Two different bundles in the same folder were scanned by mistake and it renamed the previous files with the new files
+and gave them same names so the old files were overwritten with the new files. So create an override warning, also if
+possible suggest an automation that can automatically make a different named folder as a suggestion to the user so
+that the user knows what the next steps are, or if they want to override that's a possible option too."
+
+### Behaviour
+
+- Before processing into a results folder that already holds a batch (any batch; before, only one with corrections,
+  verified sheets or grading settings), the Process screen asks **This folder already has results**: "“Exam” holds the
+  results of 1,289 sheets from the scans folder “EBSR002”, processed 1 Nov 2026, 2:30 pm with “Testing it now”. They
+  include 12 corrected sheets, 30 verified, grading settings. Processing into it replaces those results and their
+  files; they are kept as a backup only until the next run. To keep both, save this batch to a new folder beside it,
+  “Exam (2)”." Buttons: **Cancel**, **Replace them** (danger), **Save to “Exam (2)”** (primary, focused).
+- **Save to “Exam (2)”** processes this batch into the first free sibling `<folder> (2)`, `(3)` ...; only this run goes
+  there (the **Save results to** preference is not changed). **Replace them** processes into the folder as before.
+- With **New dated folder for each run** nothing is replaced and nothing is asked.
+
+### Code
+
+`src/generic/run_folders.py`:
+
+```python
+def next_free_folder(folder: Path) -> Path:
+    """``<folder> (2)``, ``(3)`` ...: the first folder beside ``folder`` that does not exist yet."""
+    folder = Path(folder)
+    candidates = _candidates(folder.parent, folder.name)
+    next(candidates)  # the folder itself
+    for candidate in candidates:
+        if not candidate.exists():
+            return candidate
+    raise FileExistsError(f"Too many results folders named '{folder.name}' in {folder.parent}")
+```
+
+`agent/api.py` `GET /api/runs/peek`: besides `exists, sheets, corrected, verified, graded` it returns `inputDir` (the
+scans folder of the batch there), `created`, `templateName` and `suggestion` (`next_free_folder`, or null).
+
+Web: `FolderResults` type and `peekRun`; ProcessPage `start()`: `let target = outputDir;` if not dated and
+`existing.exists`, `await askReplace(existing)` → `"new"` (target = suggestion), `"replace"`, or null (stop);
+`startRun({ outputDirPath: target, ... })`. `ReplaceResultsDialog` (a three-button dialog; the confirm helper has two).
+
+### Guide
+
+02-process "When the folder already has results" (anchor `process-replace-warning` kept; the old screenshot reference
+removed), "Save results to" help, the Replace/dated table; 12-troubleshooting step 3.
+
+### Verified
+
+`tests/test_output_folder_warning.py` (next free folder skips taken names and files; peek tells what the folder holds
+and suggests "<name> (2)"; nothing for an empty or relative folder). Browser (the run request intercepted): the dialog
+named 1,289 sheets, the scans folder and the template; Cancel started nothing; **Save to “before1 (2)”** sent the run to
+`before1 (2)`; **Replace them** to the folder itself.
+
+---
+
+## 11. Corner markers not found on the new dataset
+
+### What the owner asked
+
+"I have a new dataset in the input and sometimes it's not detecting the markers even when there are markers. Fix this.
+Also test everything on this new dataset and fix problems. (The fixes should not be made to design to solve a problem in
+this dataset only, but it should solve in all.)"
+
+### Causes (MBDL001, 2,727 sheets)
+
+1. **The legacy crop check refused straight sheets** (`src/generic/crop_check.py`, used by templates with
+   `"validation": "legacy"`, i.e. olympiad-50): it measured raw line angles (-90..90) and refused when their spread passed
+   35 degrees. A straight sheet with many vertical lines (box edges, the marker strip, pen strokes) has angles near 0 and
+   90, so 374 sheets were refused although every line turned at most 13.6 degrees from its axis (99%: 1.9).
+2. **A corner matched a filled bubble.** The bottom corner regions (bottom 3/10 of the page) include the last answer
+   rows; a dark filled bubble there can correlate better than the marker. The frame check refused or flagged the sheet:
+   12 sheets with olympiad-50, 62 with a template drawn on one of the sheets.
+
+### Changes
+
+- `crop_check.py`: fold each line to its turn from the nearest axis, `turns = (angles + 45) % 90 - 45`; refuse when the
+  median turn passes 15 degrees or the turns' standard deviation passes 20 (evenly spread lines measure about 26).
+- `MarkerCrop.repairs(page, found)` (`src/engine/steps.py`): for each corner, the other three predict it as a
+  parallelogram's fourth corner (partners `{0: (1, 2, 3), 1: (0, 3, 2), 2: (0, 3, 1), 3: (1, 2, 0)}`: x = a + b - c);
+  the best marker match within `reach = max(2 * marker size, 0.05 * larger page side)` of that point, if not the same
+  place, replaces the corner when it scores at least `min_score + HINT_MARGIN` and `REPAIR_SHARE (0.6)` x the weakest
+  other corner, and the four still pass `_finds_all`; options sorted by total score. `apply(page, source, repair=k)`
+  uses the k-th option (None when there are fewer). `SheetTemplate.straighten(image, source, repair=0)` passes `repair`
+  only to `MarkerCrop`.
+- `frame_check.confirms(sheet, reference)`: the template picture's print support on the straightened page is at least
+  `PAGE_FLAG_BELOW` (0.59).
+- `runner.straighten_checked(template, image, source, *, uses_markers, legacy, page_dimensions, reference)`, used by the
+  bubble reader (`SheetProcessor._process`) and the handwriting reader (`handwriting.align`): straighten; without
+  markers return; if the crop check passes and the frame check says ok, return it; otherwise try repairs 1-4 and return
+  the first that passes the crop check, the frame check ("ok") **and** `confirms`; else a flagged frame is returned as it
+  was (still flagged) and a refused one stays refused. The print test is essential: without it a template that does not
+  fit the batch (olympiad-50 on junior sheets) was "repaired" into a square but misaligned frame. No reference picture,
+  no repairs.
+
+### Result
+
+MBDL001 with olympiad-50: 386 error sheets → 1 (a back page); with the drawn template: 65 → 3 (a back page, a sheet with
+two wrong corners, a real marker scoring 0.39). Real markers found by a repair score 0.44-0.66 and at least 0.71 of the
+weakest other corner; the bubbles they replace 0.44-0.68; repaired frames' print support 0.60-0.89 (0.18-0.42 before).
+Fifteen other batch/template groups (EBSR002, EBSR125, RBSR018, EBJR002, Mix, inputs, samples): no sheet that read
+before reads differently.
+
+### Verified
+
+`tests/test_marker_repair.py` (8 tests: vertical-lines page valid, 25-degree page refused; a decoy marker pasted at a
+bottom corner is repaired to the clean frame with the same answers; no repair without a reference picture; ordinary
+sheets never repaired; asking a clean frame for repairs gives none). SilverZone ADR-041.
+
+---
+
+## 12. Auto-detect draws circles larger than the print: no change
+
+The drawer's reading box is deliberately larger than the printed ring (`BOX_MARGIN` 0.22, about 1.44x; the engine's
+centre look uses the same 1.44 scale) so a slightly misaligned scan still has the whole mark inside the box. A test with
+a tighter box (0.10) read worse on the owner's sheets. The owner: "I cannot afford to lose accuracy, if the circles are
+bigger then leave it as is." Nothing to port.
+
+---
+
+## Checklist after porting
+
+In the SilverZone edition after all of the above: Python suite 11,408 passed (9 skipped, 2 expected failures), web
+tests 9 + 12 passed, `tsc` clean, Guide check clean (16 chapters, 637 ids, 72 screenshots).
+
+1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
+   `test_output_folder_warning`, `test_marker_repair`, the additions to `test_handwriting_choice`) and the full suite.
+2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
+   settings' buttons; adjust only if the main CRATOR's option count differs).
+3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
+   settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
+   (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
+   (`make_guide_demo.py`, `make_copy.py`, `dev_agent.py`, Vite, `cap_drawer.py`, `cap_process.py`).
+4. Browser, against an isolated agent (`CRATOR_USER_DATA` and `CRATOR_AGENT_PORT` set, `?agent=<port>` in the page URL,
+   `CRATOR_NO_BROWSER=1`): the checks listed under each item. Answer `GET/PUT /gemini/settings` in the browser test
+   rather than letting a test save a key, and never start a run that reads AI boxes.
+5. Release notes: result columns now follow the Layers order for drawer templates without a saved order; the AI key is
+   pasted in Settings (the key file still works; the newer key wins); Process asks before replacing any results.

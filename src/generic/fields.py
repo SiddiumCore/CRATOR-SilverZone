@@ -74,6 +74,7 @@ from __future__ import annotations
 
 import copy
 import re
+from functools import cmp_to_key
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from src.engine.labels import FIELD_TYPES
@@ -604,7 +605,66 @@ def field_bounds(field: Dict[str, Any]) -> Tuple[float, float, float, float]:
 # ---------------------------------------------------------------------------
 
 
+def _layer_rect(kind: str, item: Dict[str, Any]) -> Optional[Tuple[float, float, float, float]]:
+    """The item's box on the page, or None when it has no geometry (a bare column list)."""
+    try:
+        if kind == "field":
+            x0, y0, x1, y1 = field_bounds(item)
+            return x0, y0, x1 - x0, y1 - y0
+        x, y, w, h = (float(value) for value in item["rect"])
+        return x, y, w, h
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+def layer_order(meta: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
+    """Fields and zones as the drawer's Layers list shows them (``readingOrder`` in
+    web/src/editor/model.ts, the same comparison on the same input order): top to bottom,
+    and left to right among items whose tops are within 60% of the smaller height."""
+    items = [("field", field) for field in meta.get("fields", [])] + [("zone", zone) for zone in meta.get("zones", [])]
+    rects = [_layer_rect(kind, item) for kind, item in items]
+    if any(rect is None for rect in rects):
+        return items  # without geometry: as created
+
+    def compare(a: int, b: int) -> float:
+        ax, ay, _, ah = rects[a]
+        bx, by, _, bh = rects[b]
+        if abs(ay - by) < min(ah, bh) * 0.6:
+            return ax - bx
+        return ay - by
+
+    return [items[index] for index in sorted(range(len(items)), key=cmp_to_key(compare))]
+
+
 def _natural_order(meta: Dict[str, Any]) -> List[str]:
+    """Output columns in the order of the drawer's Layers list (owner, 1 November 2026; creation order
+    before): a bubble block's own columns in their order, a group's column where its first block is.
+    Items without geometry (a bare column list) keep the creation order: fields, groups, zones."""
+    if any(_layer_rect(kind, item) is None for kind, item in
+           [("field", field) for field in meta.get("fields", [])] + [("zone", zone) for zone in meta.get("zones", [])]):
+        return _creation_order(meta)
+    columns: List[str] = []
+    groups = meta.get("groups", [])
+    grouped = {label: group["column"] for group in groups for label in group["labels"]}
+    placed: set = set()
+    for kind, item in layer_order(meta):
+        if kind == "zone":
+            columns.extend(zone_columns(item))
+        elif item.get("join") is not None:
+            columns.append(join_column(item))
+        else:
+            for label in engine_labels(item):
+                column = grouped.get(label)
+                if column is None:
+                    columns.append(label)
+                elif column not in placed:
+                    placed.add(column)
+                    columns.append(column)
+    columns.extend(group["column"] for group in groups if group["column"] not in placed)
+    return columns
+
+
+def _creation_order(meta: Dict[str, Any]) -> List[str]:
     columns: List[str] = []
     grouped = {label for group in meta.get("groups", []) for label in group["labels"]}
     for field in meta.get("fields", []):

@@ -615,7 +615,7 @@ export function ZoneInspector({
 	const engine = zone.engine ?? "gemini";
 	// AI chosen without a key: the box is set to AI all the same, and the key is asked for here (owner, 1 November 2026).
 	const [keyOpen, setKeyOpen] = useState(false);
-	const offlineUntilKey = outputs.length > 1 ? "until a key is added, this box is left blank when sheets are processed (it holds several values, which only AI can read)" : "until a key is added, processing reads this box offline, on this computer";
+	const offlineUntilKey = outputs.length > 1 ? "this box is left blank when sheets are processed (it holds several values, which only AI can read)" : "processing reads this box offline, on this computer";
 	return (
 		<div className="inspector-body">
 			{readOnly ? <ReadOnlyNote /> : locked && <LockedNote onUnlock={onToggleLock} />}
@@ -684,7 +684,7 @@ export function ZoneInspector({
 								? !ai.configured
 									? (
 										<>
-											Set to AI, but this computer has no AI key yet: {offlineUntilKey}.{" "}
+											Set to AI, but this computer has no AI key yet: until a key is added, {offlineUntilKey}.{" "}
 											<button type="button" className="link-button" onClick={() => setKeyOpen(true)} disabled={readOnly}>
 												Add AI key
 											</button>
@@ -796,7 +796,7 @@ export function ZoneInspector({
 			</div>
 			{zone.kind === "handwriting" && (
 				<AiKeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} title="Add an AI key to read this box with AI" description="The box is set to AI in this template (save the template as usual).">
-					<p className="small secondary-text">Without a key, {offlineUntilKey}. Nothing is lost by adding the key later, in Settings or here.</p>
+					<p className="small secondary-text">Until a key is added, {offlineUntilKey}. Nothing is lost by adding the key later, in Settings or here.</p>
 				</AiKeyDialog>
 			)}
 		</div>

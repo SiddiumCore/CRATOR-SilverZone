@@ -139,6 +139,17 @@ An Access file is only written when Microsoft Access or its database engine is i
 > [!NOTE]
 > Grading on the Evaluate screen always uses the latest values, corrections included, even if you have not clicked **Save result files**.
 
+### Column order {#results-column-order}
+<!-- keywords: column order, reorder columns, drag columns, output columns, csv column order, excel column order, layers order -->
+
+The result files list the template's columns in the order of the drawer's **Layers** list (top to bottom, then left to right), unless another order was saved. To change it, click the columns button (**Column order**) beside **Save result files**:
+
+1. The dialog lists this batch's columns in the order of its result files, numbered. Drag a column to its place, or use its up and down arrows (the keyboard stays on the column you move).
+2. **Also use this order for the template “Name” (the next batches)** is ticked: the template keeps the order, so the next batches use it too. Untick it to change only this batch's files.
+3. Click **Save order**. The batch's result files (CSV, and Excel and Access when the batch has them) are written again in the new order, and *Column order saved* says which. The sheet table then shows the columns in that order too.
+
+`File`, `Error`, `Status` and the other columns CRATOR adds stay where they are. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, the **Layers** list then says *The result files use a column order saved for this template.*, with **Follow this list** to go back to the Layers order (see [The layers list](guide:drawer-layers)). If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
+
 ### Open files menu {#results-open-files}
 <!-- keywords: open folder, open excel, open csv, open access, open file -->
 
@@ -351,6 +362,8 @@ One row per sheet, in the order the scans were read (folder by folder, file name
 | **Status** | *OK*, *Verified*, or why the sheet needs review or could not be read (see below). |
 | Detail columns | ID, name, paper type or set, barcodes, handwriting and other non-question columns, in template order. |
 | Question columns | The answers, in template order. |
+
+After a **Column order** was saved for the batch (see [Column order](guide:results-column-order)) the table shows every column in that order instead.
 
 A blank value shows as a small dot `·`. Hover over a column heading to read a long name. The first three columns stay in place while you scroll sideways.
 
