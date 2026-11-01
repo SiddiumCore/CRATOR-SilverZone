@@ -61,9 +61,28 @@ class MarkerCrop(Step):
     its two neighbours are measured first, and it is kept only when it beats
     both neighbours and every corner clears the threshold by ``HINT_MARGIN``;
     otherwise the full search runs as above, reusing what was measured.
+
+    ``repair`` (1 November 2026): when the frame found is refused or flagged, the
+    reader asks for repairs one by one. A corner's best match can be a dark filled
+    bubble in the last answer rows inside its corner region, beating the real marker
+    (the owner's MBDL001 sheets: 12 of 2,727 with the built-in olympiad template, 62
+    with a template drawn on one of them, whose processing height reaches further
+    down). Each repair
+    takes one corner as the suspect, puts it where the other three say it is (the
+    marker centres form a near-parallelogram) and keeps the best match within
+    ``REPAIR_REACH`` of that point when it is as marker-like as the other three:
+    at least ``min_matching_threshold + HINT_MARGIN`` and ``REPAIR_SHARE`` of the
+    weakest of them (measured on those sheets: real markers found there score
+    0.44-0.66 and at least 0.71 of the weakest other corner; the bubbles they
+    replace 0.44-0.68). The reader keeps a repair only when the frame check then
+    accepts the straightened sheet and its print lines up with the template's
+    picture (``src.generic.runner.straighten_checked``; repaired MBDL001 frames
+    0.60-0.89 against 0.18-0.42 before the repair).
     """
 
     HINT_MARGIN = 0.10
+    REPAIR_REACH = 0.05  # share of the page's larger side searched around a corner's predicted place
+    REPAIR_SHARE = 0.6
 
     OPTIONS = (
         "relativePath",
@@ -193,11 +212,52 @@ class MarkerCrop(Step):
             return found[0]
         return None
 
-    def apply(self, page: np.ndarray, source: object) -> Outcome:
+    def repairs(self, page: np.ndarray, found) -> List[List[Tuple[int, int, float]]]:
+        """Other marker positions for a refused frame, best first (see the class docstring):
+        each moves one corner to the best match near where the other three put it."""
+        _, _, hits, marker = found
+        search = self.search_image(page)
+        rows, cols = search.shape[:2]
+        height, width = marker.shape[:2]
+        reach = int(round(max(2 * max(height, width), self.REPAIR_REACH * max(rows, cols))))
+        # Corners in corner_regions order: top-left, top-right, bottom-left, bottom-right.
+        # A parallelogram's corners satisfy top-left + bottom-right = top-right + bottom-left.
+        partners = {0: (1, 2, 3), 1: (0, 3, 2), 2: (0, 3, 1), 3: (1, 2, 0)}  # (plus, plus, minus)
+        options = []
+        for corner, (a, b, c) in partners.items():
+            x = hits[a][0] + hits[b][0] - hits[c][0]
+            y = hits[a][1] + hits[b][1] - hits[c][1]
+            x0, y0 = max(0, x - reach), max(0, y - reach)
+            x1, y1 = min(cols, x + reach + width), min(rows, y + reach + height)
+            window = search[y0:y1, x0:x1]
+            if window.shape[0] < height or window.shape[1] < width:
+                continue
+            scores = cv2.matchTemplate(window, marker, cv2.TM_CCOEFF_NORMED)
+            score = float(scores.max())
+            row, col = np.argwhere(scores == scores.max())[0]
+            moved = (int(col) + x0, int(row) + y0, score)
+            if abs(moved[0] - hits[corner][0]) <= width and abs(moved[1] - hits[corner][1]) <= height:
+                continue  # the same place: nothing to repair at this corner
+            weakest = min(hits[a][2], hits[b][2], hits[c][2])
+            if score < max(self.min_score + self.HINT_MARGIN, self.REPAIR_SHARE * weakest):
+                continue  # not as marker-like as the other three corners
+            repaired = list(hits)
+            repaired[corner] = moved
+            if self._finds_all(max(hit[2] for hit in repaired), repaired):
+                options.append((sum(hit[2] for hit in repaired), repaired))
+        options.sort(key=lambda option: -option[0])
+        return [repaired for _, repaired in options]
+
+    def apply(self, page: np.ndarray, source: object, repair: int = 0) -> Outcome:
         found = self.best_size(page, self.size_hint)
         if found is None:
             logger.warning(f"{source}: the marker did not match at any size that fits a corner of the page (check sheetToMarkerWidthRatio)")
             return None
+        if repair:
+            options = self.repairs(page, found)
+            if repair > len(options):
+                return None
+            found = (found[0], max(hit[2] for hit in options[repair - 1]), options[repair - 1], found[3])
         _, best_score, best_hits, best_marker = found
         if best_score < self.min_score:
             logger.warning(f"{source}: marker matches are weak (best {best_score:.2f}); check the steps before this one")

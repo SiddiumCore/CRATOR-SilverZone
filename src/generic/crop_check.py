@@ -117,34 +117,24 @@ def is_valid_crop(image) -> bool:
             angles = []
             for line in lines:
                 x1, y1, x2, y2 = line[0]
-                # Calculate angle in degrees
-                angle = np.degrees(np.arctan2(y2 - y1, x2 - x1))
-                # Normalize to -90 to 90
-                if angle > 90:
-                    angle -= 180
-                elif angle < -90:
-                    angle += 180
-                angles.append(angle)
-            
-            # Calculate median angle (more robust than mean)
-            median_angle = np.median(angles)
-            
+                angles.append(np.degrees(np.arctan2(y2 - y1, x2 - x1)))
+            # Each line's turn away from the nearest axis (-45..45 degrees): a sheet's horizontal and
+            # vertical lines both measure about 0. The angles themselves were used until 1 November
+            # 2026: an upright sheet with many vertical lines (box edges, the marker strip, long pen
+            # strokes) then spread over 0 and 90 degrees (std above 35) and was refused, 374 of the
+            # owner's 2,727 MBDL001 sheets; their turns spread at most 13.6 degrees (99%: 1.9).
+            turns = (np.asarray(angles) + 45.0) % 90.0 - 45.0
+            median_turn = float(np.median(turns))
+
             # OMR sheets should be mostly horizontal/vertical (within ±15 degrees)
-            # If median angle is significantly off from 0° or 90°, it's rotated
-            min_deviation = min(
-                abs(median_angle),           # Deviation from horizontal (0°)
-                abs(median_angle - 90),      # Deviation from vertical (90°)
-                abs(median_angle + 90)       # Deviation from vertical (-90°)
-            )
-            
-            if min_deviation > 15:  # More than 15° rotation
-                logger.debug(f"Invalid crop: content is rotated (median angle={median_angle:.1f}°, deviation={min_deviation:.1f}°)")
+            if abs(median_turn) > 15:  # More than 15° rotation
+                logger.debug(f"Invalid crop: content is rotated (median turn={median_turn:.1f}°)")
                 return False
-            
-            # Also check for high variance in angles (chaotic/skewed content)
-            angle_std = np.std(angles)
-            if angle_std > 35:  # Lines point in many different directions
-                logger.debug(f"Invalid crop: inconsistent line angles (std={angle_std:.1f}°)")
+
+            # Lines turned in many different directions: chaotic/skewed content (evenly spread turns: about 26°)
+            turn_std = float(np.std(turns))
+            if turn_std > 20:
+                logger.debug(f"Invalid crop: inconsistent line angles (std of turns={turn_std:.1f}°)")
                 return False
     except Exception as e:
         logger.debug(f"Rotation detection failed (non-critical): {e}")

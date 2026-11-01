@@ -39,7 +39,7 @@ from src.engine.template_documents import (
 from src.generic import geometry
 from src.generic.assemble import assemble_values, issue, legacy_values, sheet_status
 from src.generic.fields import compile_template, output_columns
-from src.generic.frame_check import LazyReference, check_frame
+from src.generic.frame_check import LazyReference, check_frame, confirms
 from src.generic.zones import read_code_zone
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp"}
@@ -245,6 +245,51 @@ def generic_crop_is_valid(
     return float(np.std(image)) >= 10.0
 
 
+MARKER_REPAIRS = 4  # one per corner (MarkerCrop.repairs)
+
+
+def straighten_checked(template, image: np.ndarray, source: object, *, uses_markers: bool, legacy: bool,
+                       page_dimensions: Sequence[int], reference: LazyReference):
+    """Straighten a sheet as every reader does: ``(sheet or None, frame action, detail)``.
+
+    A marker frame must pass the crop check (``is_valid_crop`` for a legacy template, else
+    ``generic_crop_is_valid``) and the frame check (``check_frame``: ok, flag or refuse).
+    When it fails or is only flagged, a corner may have matched a filled bubble instead of its
+    marker: the marker step's repaired frames are tried in turn (``MarkerCrop.repairs``: one
+    corner moved to a match as strong as the other three where they put it), and the first
+    that passes both checks with "ok" and lines up with the template's print (``confirms``)
+    is used; without one, a flagged frame is kept as it was. The print test is what keeps a
+    template that does not fit the batch refused: the built-in olympiad template squared up
+    on junior sheets, or a template drawn on another sheet design, while their print does
+    not line up (owner's EBJR002 and MBDL001 batches, 1 November 2026). A template without
+    a picture of its sheet gets no repairs.
+    """
+    def crop_valid(sheet) -> bool:
+        if legacy:
+            from src.generic.crop_check import is_valid_crop
+
+            return is_valid_crop(sheet.page)
+        return generic_crop_is_valid(sheet.page, page_dimensions, sheet.marker_centres)
+
+    straightened = template.straighten(image, source)
+    if straightened is None or not uses_markers:
+        return straightened, "ok", ""
+    action, detail = "ok", ""
+    if crop_valid(straightened):
+        action, detail = check_frame(straightened, reference)
+        if action == "ok":
+            return straightened, action, detail
+    for repair in range(1, MARKER_REPAIRS + 1):
+        repaired = template.straighten(image, source, repair=repair)
+        if repaired is None:
+            break
+        if crop_valid(repaired) and check_frame(repaired, reference)[0] == "ok" and confirms(repaired, reference):
+            return repaired, "ok", ""
+    if action == "flag":
+        return straightened, action, detail
+    return None, action, detail
+
+
 # ---------------------------------------------------------------------------
 # Per-sheet processing (shared by threads and worker processes)
 # ---------------------------------------------------------------------------
@@ -421,21 +466,10 @@ class SheetProcessor:
             return self._record(index, path, status="error", issues=problems, values=self._blank_values(), stats={}, zones={}, M=None)
 
         mark = time.perf_counter()
-        straightened = template.straighten(image, path)
-        frame_action, frame_detail = "ok", ""
-        if straightened is not None and self.uses_markers:
-            if self.legacy_validation:
-                from src.generic.crop_check import is_valid_crop
-
-                valid = is_valid_crop(straightened.page)
-            else:
-                valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
-            if not valid:
-                straightened = None
-            else:
-                frame_action, frame_detail = check_frame(straightened, self._frame_reference)
-                if frame_action == "refuse":
-                    straightened = None
+        straightened, frame_action, frame_detail = straighten_checked(
+            template, image, path, uses_markers=self.uses_markers, legacy=self.legacy_validation,
+            page_dimensions=self.page_dimensions, reference=self._frame_reference,
+        )
         if self.profile:
             timings["align"] = time.perf_counter() - mark
         if straightened is None:

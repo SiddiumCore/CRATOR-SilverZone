@@ -48,5 +48,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-038 - Marker Size Hint per Batch|ADR-038: Each batch tries its own marker size first]] (builds on ADR-024)
 - [[Knowledge/CRATOR/05_Decisions/ADR-039 - In-house SilverZone Edition|ADR-039: The in-house (SilverZone) edition is a separate project: no licence, own update feed, Error column]]
 - [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040: Second mark "Decide": the team's marking policy answers every question]] (builds on ADR-030)
+- [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041: A corner matched on a filled bubble is repaired; upright sheets with many vertical lines pass the crop check]] (builds on ADR-024, ADR-035)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

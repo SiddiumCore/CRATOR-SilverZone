@@ -293,14 +293,17 @@ class SheetTemplate:
             files.extend(step.excluded_files())
         return files
 
-    def straighten(self, image: np.ndarray, source: object = "") -> Optional[Straightened]:
+    def straighten(self, image: np.ndarray, source: object = "", repair: int = 0) -> Optional[Straightened]:
         """Resize a grey scan to the processing size and run the template's steps.
 
         Returns None when a step cannot find what it needs (markers, page edges).
+        ``repair`` (1, 2, ...) asks the marker step for its next repaired frame
+        (``MarkerCrop.repairs``); None when it has no more.
         """
         import cv2
 
         from src.engine.imaging import corners_in_order, scale_to, scaling_matrix
+        from src.engine.steps import MarkerCrop
 
         rows, cols = image.shape[:2]
         width = self.settings.dimensions.processing_width
@@ -310,7 +313,7 @@ class SheetTemplate:
         centres = None
         centres_original = None
         for step in self.steps:
-            outcome = step.apply(page, source)
+            outcome = step.apply(page, source, repair=repair) if repair and isinstance(step, MarkerCrop) else step.apply(page, source)
             if outcome is None:
                 return None
             page, transform, found = outcome

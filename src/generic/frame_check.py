@@ -91,6 +91,13 @@ class LazyReference:
             return self._ink
 
 
+def confirms(sheet: Straightened, reference: LazyReference) -> bool:
+    """The page lines up with the template's print as well as a correct frame does: a repaired
+    marker frame must (``MarkerCrop.repairs``). False without a template picture to compare."""
+    ink = reference.get()
+    return ink is not None and print_support_1(sheet.page, ink) >= PAGE_FLAG_BELOW
+
+
 def check_frame(sheet: Straightened, reference: LazyReference) -> Tuple[str, str]:
     """Return (ok / flag / refuse, detail), after the existing marker-crop validity check."""
     if sheet.marker_centres_original is None:

@@ -57,9 +57,9 @@ from src.generic.runner import (
     build_tuning_config,
     discover_sheets,
     emit,
-    generic_crop_is_valid,
     load_template_document,
     scan_fingerprint,
+    straighten_checked,
 )
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
@@ -768,24 +768,12 @@ class _Aligner:
         image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
         if image is None:
             raise HandwritingError("Image could not be opened")
-        straightened = self.template().straighten(image, path)
-        if straightened is not None and self.uses_markers:
-            if self.legacy:
-                from src.generic.crop_check import is_valid_crop
-
-                valid = is_valid_crop(straightened.page)
-            else:
-                valid = generic_crop_is_valid(straightened.page, self.page_dimensions, straightened.marker_centres)
-            if not valid:
-                straightened = None
-            else:
-                from src.generic.frame_check import check_frame
-
-                action, detail = check_frame(straightened, self._frame_reference)
-                if action == "refuse":
-                    raise HandwritingError("Alignment markers not found: " + detail)
+        straightened, action, detail = straighten_checked(
+            self.template(), image, path, uses_markers=self.uses_markers, legacy=self.legacy,
+            page_dimensions=self.page_dimensions, reference=self._frame_reference,
+        )
         if straightened is None:
-            raise HandwritingError("Alignment markers not found")
+            raise HandwritingError("Alignment markers not found" + (": " + detail if action == "refuse" else ""))
         page_matrix = geometry.original_to_page(straightened.matrix, straightened.shape, self.page_dimensions)
         page_to_original = geometry.invert(page_matrix)
         if page_to_original is None:
