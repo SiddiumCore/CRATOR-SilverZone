@@ -153,7 +153,8 @@ def extract(self, crops):
     calls_path.write_text(json.dumps(calls), encoding="utf-8")
     empty = os.environ.get("FAKE_AI_EMPTY") == "1"  # the AI read nothing
     answers = json.loads(os.environ.get("FAKE_AI_ANSWERS", "{}"))
-    return ({name: "" if empty else answers.get(name, "AI-" + name) for name in self.key_to_name.values()}, [])
+    unsure = json.loads(os.environ.get("FAKE_AI_UNSURE", "[]"))  # keys the AI lists as hard to read
+    return ({name: "" if empty else answers.get(name, "AI-" + name) for name in self.key_to_name.values()}, [n for n in unsure if n in self.key_to_name.values()])
 
 handwriting._Aligner = Aligner
 handwriting.GeminiZoneExtractor.extract = extract
@@ -227,6 +228,52 @@ def test_ai_unsure_keeps_the_offline_value_when_the_ai_reads_nothing(client, tmp
     # nothing read: the unsure offline reading and its flag stay, and nothing counts as replaced
     assert rows[0]["values"]["Name"] == "offline-0"
     assert any(item["code"] in ("icr_low", "hw_crossed") and item.get("col") == "Name" for item in rows[0]["issues"])
+    reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
+    assert reading["boxesReplaced"] == 0
+
+
+def _blank_offline_name(out: Path) -> None:
+    """Sheet 0's Name read offline as "ink, no text": empty, flagged unclear and possibly crossed out."""
+    path = out / ".crator" / "handwriting.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows[0]["values"]["Name"] = ""
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+
+def test_ai_unsure_clears_a_box_ai_finds_empty_when_nothing_was_read_offline(client, tmp_path, monkeypatch, fake_ai_worker):
+    """Owner, 1 November 2026: blank boxes drawn taller than their printed line stayed "unclear" after
+    the AI pass, because an empty answer kept the offline flag. AI sure the box is empty, and nothing
+    read offline: the box is blank and no longer flagged."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
+    monkeypatch.setenv("FAKE_AI_EMPTY", "1")
+    out = _seed_run(tmp_path)
+    _blank_offline_name(out)
+    run = _open(client, out)
+    started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
+    assert started.status_code == 200, started.text
+    assert _finish(client, started.json()["id"])["state"] == "done"
+    rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
+    assert rows[0]["values"]["Name"] == ""
+    assert not any(item.get("col") == "Name" and item["code"] in ("icr_low", "hw_crossed") for item in rows[0]["issues"])
+    # sheet 2 read "offline-2" offline: an empty answer keeps that reading and its flag
+    assert rows[2]["values"]["Name"] == "offline-2"
+    assert any(item.get("col") == "Name" and item["code"] == "icr_low" for item in rows[2]["issues"])
+    reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
+    assert reading["boxesReplaced"] == 1
+
+
+def test_ai_unsure_keeps_the_flag_when_ai_is_unsure_the_box_is_empty(client, tmp_path, monkeypatch, fake_ai_worker):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
+    monkeypatch.setenv("FAKE_AI_EMPTY", "1")
+    monkeypatch.setenv("FAKE_AI_UNSURE", json.dumps(["Name"]))
+    out = _seed_run(tmp_path)
+    _blank_offline_name(out)
+    run = _open(client, out)
+    started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
+    assert started.status_code == 200, started.text
+    assert _finish(client, started.json()["id"])["state"] == "done"
+    rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
+    assert any(item.get("col") == "Name" and item["code"] in ("icr_low", "hw_crossed") for item in rows[0]["issues"])
     reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
     assert reading["boxesReplaced"] == 0
 

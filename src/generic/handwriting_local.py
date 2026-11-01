@@ -41,6 +41,12 @@ LOW_CONFIDENCE = 0.90
 # misreads, shifted or crossed-out names.
 SEPARATORS = {"name": frozenset(" .'-,"), "text": frozenset(" .'-,")}
 _SPACE_ONLY = frozenset(" ")
+# An empty printed box in a zone drawn taller than it (empty_box): the ink it may hold, in page
+# pixels. Owner's MBDL001 batch, 1 November 2026, 9,650 boxes with such a box (box_interior_ink):
+# two in three blank boxes hold no more (dust); every box with writing or a stray pen mark more,
+# the least a single 17-pixel stroke (hence the speck limit as well as the total).
+EMPTY_BOX_INK = 20
+EMPTY_BOX_SPECK = 10
 REC_HEIGHT = 48
 MIN_WIDTH = 160
 MAX_WIDTH = 1600
@@ -123,6 +129,90 @@ def _levels(gray: np.ndarray) -> Tuple[float, float]:
     paper = float(np.searchsorted(cum, max(1, int(0.85 * total))))
     dark = float(np.searchsorted(cum, max(1, int(0.005 * total))))
     return paper, dark
+
+
+def _box_sides(sens: np.ndarray, hl: np.ndarray) -> np.ndarray:
+    """Upright sides of a printed box that is shorter than the zone.
+
+    A zone drawn taller than its printed box, to take in the tails of g and y
+    (owner, 1 November 2026), holds the box's sides only between the box's top
+    and bottom lines: too short for the 85 %-of-the-zone test below, so a blank
+    box read as "ink, no text" and was flagged unclear. The box: two horizontal
+    lines that each run over 80 % of the zone's width and start and end at the
+    same places (a handwritten bar, as in a written "III", does not). Its sides:
+    a straight upright run over 85 % of the way from the one line to the other
+    at either end of them, nowhere else.
+    """
+    width = sens.shape[1]
+    sides = np.zeros_like(sens)
+    rows = np.flatnonzero(hl.any(axis=1))
+    if rows.size < 2:
+        return sides
+    breaks = np.flatnonzero(np.diff(rows) > 2)
+    lines = []
+    for first, last in zip(np.concatenate(([rows[0]], rows[breaks + 1])), np.concatenate((rows[breaks], [rows[-1]]))):
+        cols = np.flatnonzero(hl[first:last + 1].any(axis=0))
+        if cols[-1] - cols[0] + 1 >= 0.8 * width:
+            lines.append((int(first), int(last), int(cols[0]), int(cols[-1])))
+    reach = max(6, int(0.02 * width))
+    for (top, _, left_a, right_a), (_, bottom, left_b, right_b) in zip(lines, lines[1:]):
+        span = bottom - top + 1
+        if span < 12 or abs(left_a - left_b) > reach or abs(right_a - right_b) > reach:
+            continue  # a double rule, or two lines that are not one box's top and bottom
+        ends = np.zeros(width, bool)
+        ends[max(0, min(left_a, left_b) - 4):max(left_a, left_b) + 5] = True
+        ends[max(0, min(right_a, right_b) - 4):max(right_a, right_b) + 5] = True
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(10, int(0.85 * span))))
+        # Rows outside the band count as paper: a stroke standing on the bottom line must itself
+        # reach 85 % of the way up (the default border would count them as ink).
+        run = cv2.morphologyEx(sens[top:bottom + 1], cv2.MORPH_OPEN, kernel, borderType=cv2.BORDER_CONSTANT, borderValue=0)
+        run[:, ~ends] = 0
+        sides[top:bottom + 1] |= run
+    return sides
+
+
+def empty_box(gray: np.ndarray, scale: float = 1.0) -> bool:
+    """A zone drawn taller than its printed box, the box itself empty: at most EMPTY_BOX_INK page
+    pixels of ink inside it, none in a speck above EMPTY_BOX_SPECK (the caller has read no text)."""
+    inner = box_interior_ink(gray)
+    area = max(0.1, float(scale)) ** 2
+    return inner is not None and inner["total"] <= EMPTY_BOX_INK * area and inner["largest"] <= EMPTY_BOX_SPECK * area
+
+
+def box_interior_ink(gray: np.ndarray) -> Optional[Dict[str, int]]:
+    """Ink inside a printed box shorter than the zone: ``{"total", "largest"}`` in pixels, or None
+    when the zone shows no such box. Measured finer than the reader's own threshold (which dark
+    printed lines push down), so faint pencil the reader cannot read still counts; the printed
+    lines, their halo and full-height scanner streaks are left out."""
+    if gray.ndim == 3:
+        gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+    H, W = gray.shape[:2]
+    if H < 8 or W < 8:
+        return None
+    paper, dark = _levels(gray)
+    contrast = paper - dark
+    if contrast < 40:
+        return None
+    sens = (gray < paper - max(20.0, 0.25 * contrast)).astype(np.uint8)
+    hl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, int(0.5 * W)), 1)))
+    vl = cv2.morphologyEx(sens, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
+    sides = _box_sides(sens, hl)
+    if not sides.any():
+        return None
+    rows = np.flatnonzero(sides.any(axis=1))
+    cols = np.flatnonzero(sides.any(axis=0))
+    left, right = cols[cols < W // 2], cols[cols >= W // 2]
+    x0 = int(left.max()) + 1 if left.size else 0
+    x1 = int(right.min()) if right.size else W
+    fine = (gray < paper - max(15.0, 0.15 * contrast)).astype(np.uint8)
+    streaks = cv2.morphologyEx(fine, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
+    printed = cv2.dilate(hl | vl | sides | streaks, np.ones((5, 5), np.uint8))
+    inside = (fine & (1 - printed))[int(rows[0]):int(rows[-1]) + 1, x0:x1]
+    if inside.size == 0:
+        return {"total": 0, "largest": 0}
+    count, _labels, stats, _ = cv2.connectedComponentsWithStats(inside, connectivity=8)
+    areas = stats[1:count, 4]
+    return {"total": int(areas.sum()), "largest": int(areas.max()) if areas.size else 0}
 
 
 def _ink_analysis(gray: np.ndarray) -> Optional[Dict[str, Any]]:
@@ -521,8 +611,12 @@ class LocalTextReader:
                 results[i] = ctc_decode(probs[j], self._table(charsets[i]))
         return [r if r is not None else ("", []) for r in results]
 
-    def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str]) -> List[Dict[str, Any]]:
-        """Read handwriting crops. ``charsets[i]`` in text|name|digits|email|alnum."""
+    def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
+        """Read handwriting crops. ``charsets[i]`` in text|name|digits|email|alnum.
+
+        ``scales[i]``: crop pixels per page pixel (the scan's resolution against the template's),
+        which sizes the ink an empty printed box may hold (``empty_box``); 1 when not given.
+        """
         charsets = [c if c in CHARSETS else "text" for c in charsets]
         jobs: List[Tuple[int, np.ndarray]] = []
         inked: List[bool] = []
@@ -545,6 +639,8 @@ class LocalTextReader:
         out = []
         for i, cs in enumerate(charsets):
             raw = " ".join(texts[i])
+            if inked[i] and not raw and empty_box(np.asarray(crops[i]), scales[i] if scales else 1.0):
+                inked[i] = crossed[i] = False  # the "ink" was the box's own sides: blank, not unclear
             text = postfix(raw, cs)
             conf = float(min(probs[i])) if probs[i] else (0.0 if inked[i] else 1.0)
             out.append(

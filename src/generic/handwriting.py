@@ -177,10 +177,15 @@ def _local_init(codec=None) -> None:
     _LOCAL_READER = LocalTextReader.load()
 
 
-def _local_read(crops: List[np.ndarray], charsets: List[str]) -> List[Dict[str, Any]]:
+def _local_read(crops: List[np.ndarray], charsets: List[str], scales: Optional[List[float]] = None) -> List[Dict[str, Any]]:
     if _LOCAL_READER is None:
         _local_init(registered_codec())
-    return _LOCAL_READER.read(crops, charsets)  # type: ignore[union-attr]
+    return _LOCAL_READER.read(crops, charsets, scales)  # type: ignore[union-attr]
+
+
+def crop_scales(crops: Sequence[np.ndarray], rects: Sequence[Sequence[float]]) -> List[float]:
+    """Crop pixels per page pixel of each crop (``rects``: the page rectangles they were cut from)."""
+    return [float(np.asarray(crop).shape[1]) / max(1.0, float(rect[2])) for crop, rect in zip(crops, rects)]
 
 
 class LocalZoneReader:
@@ -239,12 +244,13 @@ class LocalZoneReader:
         return offline_target_crops(image, page_to_original, self.targets)
 
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
+        scales = crop_scales(crops, [target[1] for target in self.targets])
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
                 index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
                 self._load[index] += 1
-                future = self._pools[index].submit(_local_read, crops, self.charsets)
+                future = self._pools[index].submit(_local_read, crops, self.charsets, scales)
 
             def answered(_future: "Future[List[Dict[str, Any]]]", index: int = index) -> None:
                 with self._lock:
@@ -255,7 +261,7 @@ class LocalZoneReader:
         future: "Future[List[Dict[str, Any]]]" = Future()
         try:
             with self._lock:
-                future.set_result(_local_read(crops, self.charsets))
+                future.set_result(_local_read(crops, self.charsets, scales))
         except Exception as exc:
             future.set_exception(exc)
         return future
@@ -948,15 +954,26 @@ def _run_ai_unsure_extraction(
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
             # Only a box AI actually read is replaced; an empty answer keeps the offline
-            # reading and its flag (nothing is lost).
+            # reading and its flag (nothing is lost), unless AI is sure the box is empty and
+            # nothing was read in it offline either: then it is blank, no longer flagged (a box
+            # drawn taller than its printed line stayed "unclear" after AI, owner 1 November 2026).
             replaced = [column for column in replace if str(values.get(column) or "").strip()]
+            offline = row.get("values") or {}
+            emptied = [
+                column for column in replace
+                if column not in replaced and column not in uncertain and column not in boxed
+                and not str(offline.get(column) or "").strip()
+            ]
             for column in replaced:
                 row.setdefault("values", {})[column] = values[column]
+            for column in emptied:
+                row.setdefault("values", {})[column] = ""
+            resolved = replaced + emptied
             row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & boxed.keys()))
-            old_uncertain = [column for column in row.get("uncertain") or [] if column not in replaced]
+            old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
             row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
-            row["crossed"] = [column for column in row.get("crossed") or [] if column not in replaced]
-            return row, True, len(replaced), boxes_read
+            row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
+            return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
 

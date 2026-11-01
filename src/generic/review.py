@@ -206,7 +206,8 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dic
             if image is None:
                 continue
             crops = [geometry.warp_page_rect(image, matrix, rect, max_side=1600) for _, rect, _ in targets]
-            results = _TEST_READER.read(crops, [target[2] for target in targets])
+            scales = [crop.shape[1] / max(1.0, float(rect[2])) for crop, (_, rect, _) in zip(crops, targets)]
+            results = _TEST_READER.read(crops, [target[2] for target in targets], scales)
             values = {name: str(result.get("text") or "") for (name, _, _), result in zip(targets, results)}
             uncertain = [name for (name, _, _), result in zip(targets, results) if result.get("low")]
             crossed = [name for (name, _, _), result in zip(targets, results) if result.get("crossed")]
