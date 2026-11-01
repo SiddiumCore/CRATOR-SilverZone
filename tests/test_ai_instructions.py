@@ -43,6 +43,13 @@ def test_the_rules_say_a_blank_box_is_a_normal_answer():
         assert 'List in "uncertain_fields" only the keys whose writing was hard to read.' in prompt
 
 
+def test_the_rules_say_a_dash_for_none_is_answered_with_a_dash():
+    # Owner, 1 November 2026: "Some people put - in the handwriting ... no need to flag".
+    for prompt in (hw._PROMPT, hw._JOINED_PROMPT):
+        assert 'A zone holding only a dash or a line drawn to mean "none"' in prompt
+        assert 'return "-" for its keys and do not list them in "uncertain_fields"' in prompt
+
+
 @pytest.mark.parametrize("boxes", [1, 3])
 def test_template_instructions_are_sent_once_after_the_rules(boxes):
     names = ["Name", "Mobile", "Class"][:boxes]

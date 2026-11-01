@@ -68,6 +68,9 @@ GEMINI_MODEL = "gemini-3.1-flash-lite"
 FINAL_FILE = "handwriting.jsonl"
 CHECKPOINT_FILE = "handwriting.checkpoint.jsonl"
 AI_UNSURE_RESULT_FILE = "handwriting.ai-unsure.result.json"
+# The unsure-AI pass: AI sure a box is empty clears it when the offline reading is no longer than this
+# (nothing, or a mark read as "i", "1" or "_"; owner, 1 November 2026). A longer reading keeps its flag.
+AI_BLANK_OVER = 2
 IMAGE_CHANGED = "The image changed after it was read; read it again in a new batch."
 
 
@@ -90,6 +93,8 @@ Rules:
 - Any zone may be left blank on purpose. A zone with no writing in it (only printed text, lines or
   boxes) is a normal answer, not a problem: return an empty string for its keys and do not list them
   in "uncertain_fields".
+- A zone holding only a dash or a line drawn to mean "none" (-, _, a long or wavy line) is a normal answer
+  too: return "-" for its keys and do not list them in "uncertain_fields".
 - Return an empty string for writing you cannot read confidently, and list its key in "uncertain_fields".
 - Preserve digits exactly, including leading zeros and a leading + sign.
 - Ignore printed labels, instructions, box borders and guide lines.
@@ -98,7 +103,7 @@ Rules:
 - Where a key below has instructions in brackets, follow them for that key.
 """
 # Owner, 1 November 2026: blank boxes came back as problems until a hint said "can be empty"; the
-# rule above says it for every box. The template's own instructions follow the rules, once a request.
+# rule above says it for every box. A dash for "none" is answered "-", as the offline reader reads it. The template's own instructions follow the rules, once a request.
 _INSTRUCTIONS = "\nInstructions for this form (every zone):\n{text}\n"
 # Two or more boxes are sent joined into one picture (see _joined_pictures): an
 # image costs the same tokens whatever its size, so this costs about half
@@ -954,15 +959,16 @@ def _run_ai_unsure_extraction(
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
             # Only a box AI actually read is replaced; an empty answer keeps the offline
-            # reading and its flag (nothing is lost), unless AI is sure the box is empty and
-            # nothing was read in it offline either: then it is blank, no longer flagged (a box
-            # drawn taller than its printed line stayed "unclear" after AI, owner 1 November 2026).
+            # reading and its flag (nothing is lost), unless AI is sure the box is empty and the
+            # offline reader read nothing or a mere mark in it (AI_BLANK_OVER characters): then it is
+            # blank, no longer flagged (a box drawn taller than its printed line stayed "unclear"
+            # after AI, owner 1 November 2026).
             replaced = [column for column in replace if str(values.get(column) or "").strip()]
             offline = row.get("values") or {}
             emptied = [
                 column for column in replace
                 if column not in replaced and column not in uncertain and column not in boxed
-                and not str(offline.get(column) or "").strip()
+                and len(str(offline.get(column) or "").strip()) <= AI_BLANK_OVER
             ]
             for column in replaced:
                 row.setdefault("values", {})[column] = values[column]

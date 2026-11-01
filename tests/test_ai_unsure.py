@@ -232,11 +232,11 @@ def test_ai_unsure_keeps_the_offline_value_when_the_ai_reads_nothing(client, tmp
     assert reading["boxesReplaced"] == 0
 
 
-def _blank_offline_name(out: Path) -> None:
-    """Sheet 0's Name read offline as "ink, no text": empty, flagged unclear and possibly crossed out."""
+def _blank_offline_name(out: Path, value: str = "") -> None:
+    """Sheet 0's Name read offline as "ink, no text" (or a mark read as ``value``), flagged unclear and possibly crossed out."""
     path = out / ".crator" / "handwriting.jsonl"
     rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    rows[0]["values"]["Name"] = ""
+    rows[0]["values"]["Name"] = value
     path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
 
 
@@ -260,6 +260,23 @@ def test_ai_unsure_clears_a_box_ai_finds_empty_when_nothing_was_read_offline(cli
     assert any(item.get("col") == "Name" and item["code"] == "icr_low" for item in rows[2]["issues"])
     reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
     assert reading["boxesReplaced"] == 1
+
+
+def test_ai_unsure_clears_a_mark_read_offline_when_ai_finds_the_box_empty(client, tmp_path, monkeypatch, fake_ai_worker):
+    """An empty e-mail box whose print showing through was read offline as "i" stayed unclear after AI."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
+    monkeypatch.setenv("FAKE_AI_EMPTY", "1")
+    out = _seed_run(tmp_path)
+    _blank_offline_name(out, "i")
+    run = _open(client, out)
+    started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
+    assert started.status_code == 200, started.text
+    assert _finish(client, started.json()["id"])["state"] == "done"
+    rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
+    assert rows[0]["values"]["Name"] == ""
+    assert not any(item.get("col") == "Name" and item["code"] in ("icr_low", "hw_crossed") for item in rows[0]["issues"])
+    assert rows[2]["values"]["Name"] == "offline-2"  # a real reading is kept, and stays flagged
+    assert any(item.get("col") == "Name" and item["code"] == "icr_low" for item in rows[2]["issues"])
 
 
 def test_ai_unsure_keeps_the_flag_when_ai_is_unsure_the_box_is_empty(client, tmp_path, monkeypatch, fake_ai_worker):

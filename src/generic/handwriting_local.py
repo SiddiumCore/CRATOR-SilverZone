@@ -47,6 +47,14 @@ _SPACE_ONLY = frozenset(" ")
 # the least a single 17-pixel stroke (hence the speck limit as well as the total).
 EMPTY_BOX_INK = 20
 EMPTY_BOX_SPECK = 10
+# A lone dash (lone_dash): lower than this share of the box, at least this many page px long, at most this steep,
+# its middle at most this share of its length off a straight line. A dash means "none": read as "-", without a flag.
+DASH_HEIGHT = 0.45
+DASH_LENGTH = 8
+DASH_CLEAR = 5  # page px between a dash and a printed box's top or bottom line
+DASH_SLOPE = 0.5
+DASH_RISE = 0.25
+DASH = "-"
 REC_HEIGHT = 48
 MIN_WIDTH = 160
 MAX_WIDTH = 1600
@@ -215,6 +223,26 @@ def box_interior_ink(gray: np.ndarray) -> Optional[Dict[str, int]]:
     return {"total": int(areas.sum()), "largest": int(areas.max()) if areas.size else 0}
 
 
+def _nothing_else(gray: np.ndarray, piece: np.ndarray, found: Dict[str, Any], sides: np.ndarray, top: int, bottom: int, size: float) -> bool:
+    """No ink in the box but ``piece``: at the finer threshold (as ``box_interior_ink``), printed lines,
+    their halo, scanner streaks and the piece itself left out, at most an empty box's dust remains."""
+    H = found["height"]
+    paper, dark = _levels(gray)
+    contrast = paper - dark
+    fine = (gray < paper - max(15.0, 0.15 * contrast)).astype(np.uint8)
+    W = found["width"]
+    lines = cv2.morphologyEx(fine, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (max(25, int(0.5 * W)), 1)))
+    # Scanner streaks and printed rules cross the whole zone; a written 1 standing from a small box's top
+    # line to its bottom line does not, and is writing (a class box "10" is not a dash).
+    streaks = cv2.morphologyEx(fine, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, H - 3))))
+    printed = cv2.dilate(found["hl"] | lines | streaks | sides | piece.astype(np.uint8), np.ones((5, 5), np.uint8))
+    rest = (fine & (1 - printed))[top:bottom, 2:W - 2]
+    count, _labels, stats, _ = cv2.connectedComponentsWithStats(rest, connectivity=8)
+    areas = stats[1:count, 4]
+    area = size ** 2
+    return int(areas.sum()) <= EMPTY_BOX_INK * area and (int(areas.max()) if areas.size else 0) <= EMPTY_BOX_SPECK * area
+
+
 def _ink_analysis(gray: np.ndarray) -> Optional[Dict[str, Any]]:
     """The thresholded ink and components shared by cleaning and cross-out detection."""
     if gray.ndim == 3:
@@ -257,8 +285,73 @@ def _ink_analysis(gray: np.ndarray) -> Optional[Dict[str, Any]]:
     return {
         "gray": gray, "height": H, "width": W, "raw": raw_ink, "ink": ink,
         "labels": labels, "count": count, "x": x, "y": y, "w": w, "h": h,
-        "area": area, "good": good,
+        "area": area, "good": good, "sens": sens, "hl": hl,
     }
+
+
+def lone_dash(gray: np.ndarray, scale: float = 1.0, _analysis: Optional[Dict[str, Any]] = None) -> bool:
+    """The box holds one short horizontal stroke and nothing else: a dash, written or printed for "none"
+    (owner, 1 November 2026: a section printed as "-" was read as "=", "-", "I" or "1" and flagged unclear;
+    a WhatsApp box with a hand-drawn dash as "_" or "1").
+
+    One piece of ink (a printed box's own sides left out), clear of the zone's edges and inside the
+    printed box when the zone shows one, at least DASH_LENGTH page px long, that is a single stroke:
+    one run of ink in almost every column, of even thickness (no letter stems), longer than it is
+    thick, lying flat (its middle within DASH_RISE of the length from a straight line, at most
+    DASH_SLOPE steep), lower than DASH_HEIGHT of the box (a capital I or V is as tall as the writing).
+    And nothing else: at the finer threshold of ``box_interior_ink`` the rest of the box holds no more
+    than an empty box may (faint writing beside a stroke is writing, not a dash).
+    """
+    gray = np.asarray(gray)
+    if gray.ndim == 3:
+        gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
+    found = _analysis if _analysis is not None else _ink_analysis(gray)
+    if found is None:
+        return False
+    labels, good, area = found["labels"], found["good"], found["area"]
+    H, W = found["height"], found["width"]
+    pieces = list(np.flatnonzero(good))
+    sides = _box_sides(found["sens"], found["hl"])
+    top, bottom = 0, H
+    if sides.any():
+        near = cv2.dilate(sides, np.ones((3, 3), np.uint8)).astype(bool)
+        on_side = np.bincount(labels[near], minlength=found["count"])[1:]
+        pieces = [i for i in pieces if on_side[i] < 0.9 * area[i]]
+        rows = np.flatnonzero(sides.any(axis=1))
+        top, bottom = int(rows[0]), int(rows[-1]) + 1
+    if len(pieces) != 1:
+        return False
+    i = pieces[0]
+    x, y, w, h = (int(found[key][i]) for key in ("x", "y", "w", "h"))
+    size = max(0.1, float(scale))
+    clear = int(round(DASH_CLEAR * size)) if sides.any() else 0
+    if x <= 2 or y <= 2 or x + w >= W - 2 or y + h >= H - 2 or y < top + clear or y + h > bottom - clear:
+        # Cut by the zone's edge, outside the printed box, or touching its top or bottom line (the loop of
+        # a g or y from the line above, cut off by the line): not a dash written in the box.
+        return False
+    if h > DASH_HEIGHT * (bottom - top) or w < DASH_LENGTH * size:
+        return False
+    stroke = labels[y:y + h, x:x + w] == i + 1
+    columns = stroke.any(axis=0)
+    starts = (np.diff(stroke.astype(np.int8), axis=0, prepend=0) == 1).sum(axis=0)
+    if (starts[columns] == 1).mean() < 0.95:
+        return False  # two runs in a column: a loop or a curve doubling back (o, c, e, a)
+    lengths = stroke.sum(axis=0)[columns].astype(float)
+    thickness = float(np.median(lengths))
+    trim = len(lengths) // 10
+    body = lengths[trim:len(lengths) - trim] if len(lengths) - 2 * trim >= 3 else lengths
+    if columns.sum() < 1.5 * thickness or body.max() > 2.0 * body.min() + 2:
+        # Not longer than thick, or of uneven thickness away from its tapered ends: stems and
+        # joins (m, n, u, h: runs of 3 and 10 px side by side), not one even stroke.
+        return False
+    rows = np.arange(h, dtype=float)[:, None]
+    middles = (stroke * rows).sum(axis=0)[columns] / lengths
+    xs = np.flatnonzero(columns).astype(float)
+    slope, offset = np.polyfit(xs, middles, 1) if len(xs) > 1 else (0.0, float(middles[0]))
+    rise = float(np.abs(middles - (slope * xs + offset)).max())
+    if abs(slope) > DASH_SLOPE or rise > max(3.0, DASH_RISE * w):
+        return False
+    return _nothing_else(gray, labels == i + 1, found, sides, top, bottom, size)
 
 
 def crossed_out(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) -> bool:
@@ -621,11 +714,15 @@ class LocalTextReader:
         jobs: List[Tuple[int, np.ndarray]] = []
         inked: List[bool] = []
         crossed: List[bool] = []
+        dashes: List[bool] = []
         for i, crop in enumerate(crops):
             array = np.asarray(crop)
             lines, has_ink = clean_crop(array)
+            dashes.append(has_ink and lone_dash(array, scales[i] if scales else 1.0))
             inked.append(has_ink)
-            crossed.append(crossed_out(array) if has_ink else False)
+            crossed.append(crossed_out(array) if has_ink and not dashes[i] else False)
+            if dashes[i]:
+                continue  # a dash needs no reading
             for line in lines:
                 jobs.append((i, line))
         decoded = self.recognise_lines([j[1] for j in jobs], [charsets[j[0]] for j in jobs]) if jobs else []
@@ -638,6 +735,9 @@ class LocalTextReader:
                 probs[i].extend(prob for ch, prob in zip(text, p) if ch not in skip)
         out = []
         for i, cs in enumerate(charsets):
+            if dashes[i]:
+                out.append({"text": DASH, "conf": 1.0, "low": False, "blank": False, "crossed": False})
+                continue
             raw = " ".join(texts[i])
             if inked[i] and not raw and empty_box(np.asarray(crops[i]), scales[i] if scales else 1.0):
                 inked[i] = crossed[i] = False  # the "ink" was the box's own sides: blank, not unclear
