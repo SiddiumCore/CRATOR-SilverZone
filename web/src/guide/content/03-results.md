@@ -99,6 +99,7 @@ From left to right:
 | **<** (*All results*) | Back to the results list. When you came from a student on the Evaluate screen, a **Back to …** button takes its place (see [Back to Evaluate](guide:results-back-to-evaluate)). |
 | Batch name | The results folder name. The template name is shown next to it in grey. |
 | **?** (*Guide: The review screen*) | Opens this guide at [The review screen at a glance](guide:results-review-tour). |
+| **Intelligence** | A switch, on batches read with Second mark **Decide**: off (the standard reading) or on (the answers by the team's marking rules). See [Intelligence](guide:results-intelligence). |
 | Counts | **N OK**, **N to review** and, when there are any, **N errors** (see below). |
 | **Read handwriting**, **Continue reading handwriting (n left)** or **Retry handwriting (n)** | Reads the handwriting boxes of this batch now. Shown only when it is useful; see [Which button you see](guide:results-handwriting-buttons). While a reading runs, the button shows its progress (*Reading 120/1,289*) and **Stop reading** appears beside it. |
 | **Grade** | Opens this batch on the Evaluate screen. |
@@ -117,7 +118,21 @@ While you have sheets ticked, the top bar turns into the bulk-action bar (same h
 - **N to review**: sheets with at least one flag (status *Needs review*).
 - **N errors**: sheets CRATOR could not read at all (corner markers not found, or the image could not be opened). Hidden when there are none.
 
-The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*.
+The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*. They also follow the **Intelligence** switch.
+
+### Intelligence: the standard reading and the marking rules {#results-intelligence}
+<!-- keywords: intelligence, intelligent answers, normal answers, decide, marking rules, two readings, AB|B, pipe, switch, toggle, standard reading, flag if strong -->
+
+A batch processed with Second mark **Decide** (the default) is read twice, at the same time: the standard way (as **Flag if strong**: every mark dark enough to be an answer counts, and two answers to a question are flagged *Multiple marks*) and by the team's marking rules (**Decide**: every question answered, without flags; see [Second mark](guide:drawer-second-mark)). The **Intelligence** switch in the top bar chooses which one the screen shows:
+
+- **Off** (the start): the standard reading. A question with a light A and a dark B reads *AB* and is listed under **Multiple marks**.
+- **On**: the marking rules' answers. The same question reads *B*, not flagged.
+
+The answers in the table and the editor, the marks on the scan, the flags, the filters and the counts all follow the switch, and so does grading on the Evaluate screen. The switch is kept with the batch: it is the same when you open the batch again, and the Evaluate screen says which answers it grades (**Normal answers** or **Intelligent answers**). A correction you make stands in both readings.
+
+The result files always hold both readings, whatever the switch: each question the rules answer has the standard answer, a `|`, and the rules' answer, for example `AB|B`, `B|B`, or `|B` when only the rules count a light mark; a question blank in both stays empty. A roll number, paper type, name or date is read the usual way only, so it has one answer. The `Status` column and the cell colours follow the standard reading.
+
+A batch processed before this version, or with another Second mark (**Ignore it**, **Flag if strong**, **Always flag**), has one reading and no switch: process it again with **Decide** to get both.
 
 ### Save result files {#results-save-files}
 <!-- keywords: save result files, export, update csv, update excel, write corrections, re-export, refresh files -->
@@ -137,7 +152,7 @@ If a file is open in Excel, Windows does not allow it to be replaced and you see
 An Access file is only written when Microsoft Access or its database engine is installed (see [Access database was not created](guide:troubleshooting-access)). When the Access file cannot be written, the other files are still updated and a red message *Access database was not created* gives the reason and the files that were written, for example *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again. CSV and Excel now include every correction; the Access database in the folder is the older one.* Close the database in Access and click **Save result files** again.
 
 > [!NOTE]
-> Grading on the Evaluate screen always uses the latest values, corrections included, even if you have not clicked **Save result files**.
+> Grading on the Evaluate screen always uses the latest values, corrections included, even if you have not clicked **Save result files**, in the reading the **Intelligence** switch shows.
 
 ### Column order {#results-column-order}
 <!-- keywords: column order, reorder columns, drag columns, output columns, csv column order, excel column order, layers order -->
@@ -312,7 +327,7 @@ The chips next to the search box show only the sheets with a certain kind of pro
 | **Needs attention** | *Sheets to check* | Its status is *Needs review* or *Error*. This is the list to work through. |
 | **Errors** | *Sheets that go to a person (Error = 1 in the result files)* | The corner markers were not found (or the marks found clearly do not line up the sheet with its template), the alignment is unsure, or the image could not be opened. Their bubble answers are blank in the result files (`Error` 1) until you correct or verify the sheet. |
 | **Alignment unsure** | *Sheets whose corner marks leave the alignment unsure: check that the answers line up* | The corner marks are far from square and the page only partly matches the template, or there is no template picture to compare. The sheet is an **Error**: its answers are shown for you to check, but the result files leave them blank until you verify or correct the sheet. See [Alignment unsure](guide:troubleshooting-alignment-unsure). |
-| **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). **Always flag** also looks for lighter second marks. **Ignore it** keeps the darker answer only when the other is clearly lighter and it finds no sign that the darker answer was crossed out. With **Decide** (the default) an answer is never listed here: the marking rules give both letters (for example *AB*) or keep one; only a roll number, name or date position with two marks is listed. |
+| **Multiple marks** | *Sheets with more than one bubble marked in a question* | Two or more bubbles are marked in an answer that allows only one (the field's **Several marks allowed** is off). **Always flag** also looks for lighter second marks. **Ignore it** keeps the darker answer only when the other is clearly lighter and it finds no sign that the darker answer was crossed out. With **Decide** (the default) the standard reading lists it here while **Intelligence** is off; with **Intelligence** on an answer is never listed here (the marking rules give both letters, for example *AB*, or keep one), only a roll number, name or date position with two marks. |
 | **Unclear marks** | *Sheets with a bubble marked lightly or only partly filled* | A mark is close to the line between marked and not marked. **Ignore it** also flags marks at 62% to below 67% of the strongest mark's darkness, and visible outside-ring cancellation when only one option was read. Without enough clean references or a reliable ring, it keeps the usual marked options. **Always flag** flags a remaining row too messy to separate. The Second mark pictures show either Multiple marks or Unclear mark with the same amber flag. With **Decide** nothing is listed here. |
 | **Light marks** | *Sheets with a faint mark that is read only because the template's Light marks setting is above Standard* | The template's [Light marks](guide:drawer-light-marks) is **Sensitive** or **Very sensitive**, and an answer was read only because of it (**Standard** would have left it blank). The reason says the level, for example *Light mark, read because Light marks is set to Sensitive*. Check the scan: confirm a real answer, or clear a smudge. |
 | **Read from centre** | *Sheets with a one- or two-bubble question (such as Absent) read only because its bubble's centre is filled: check it* | A question with only one or two bubbles was blank to every other look, but its bubble's centre is almost completely filled. Such a question has no unmarked neighbour to compare with, so a fill in a reading box larger than the printed bubble could read blank before. Check the scan and verify the sheet. |

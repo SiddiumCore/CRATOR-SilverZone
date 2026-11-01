@@ -77,6 +77,7 @@ The small **?** next to the **Evaluate** title opens this chapter of the guide. 
 | **‹** (All batches) | Goes back to the batch list. If you have unsaved changes CRATOR asks first. |
 | Batch name, template · sheets | Which batch you are grading, the template it was read with and how many sheets it has. |
 | **?** | Opens the guide section for the tab you are on (for example "Guide: Answer key"). It opens in a new browser tab, so your unsaved changes stay open here. |
+| **Normal answers** / **Intelligent answers** | On a batch read with Second mark **Decide**: which answers grading uses, as set by the **Intelligence** switch on the Results screen (see [Intelligence](guide:results-intelligence)). If you change the switch after grading, a note says *These grades use the other answers*: click **Grade again**. |
 | Save state | **Not saved yet**, **Unsaved changes** or **Saved** (see below). |
 | **Save** | Saves the answer key and all settings of this batch. Greyed out when there is nothing new to save (on a batch that was never saved it stays available, so you can save the default settings). Shows "Evaluation settings saved". |
 | **Grade** | Saves the settings, then scores every sheet and writes the files you chose. Reads **Grade again** once the batch has a result, and **Grading…** while it runs. When grading is not possible the button is greyed out; point at it to see why (for example "Enter or import the answer key first."). |

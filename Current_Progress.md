@@ -53,6 +53,12 @@ Read this file first when continuing the project. It contains the current design
   a flag (offline and the AI prompt; MBDL001: 376 boxes, 285 of them a printed section dash); AI's sure blank also
   clears an offline mark of up to 2 characters (an empty box read as "i"). Offline, print showing through cannot be
   told from faint writing, so such a box stays flagged until AI or a person looks.
+- **Intelligence switch (SilverZone only, not in `Update_this.md`; 2 November 2026)**: a Decide template's sheets are
+  read both ways in one pass (the standard "Flag if strong" reading and the marking rules); Results shows the standard
+  reading until **Intelligence** is turned on (kept with the batch; the review, counts and grading follow it); the
+  result files hold both as `normal|intelligent` (`AB|B`, `B|B`, `|B`), Status from the standard reading
+  ([[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044]]). Proven equal to the previous Decide and
+  Flag-if-strong runs on 7,584 of the owner's sheets; +1-2% reading time.
   Next: the owner's test, then the next build.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)

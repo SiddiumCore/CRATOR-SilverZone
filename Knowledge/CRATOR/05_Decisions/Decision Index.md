@@ -51,5 +51,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041: A corner matched on a filled bubble is repaired; upright sheets with many vertical lines pass the crop check]] (builds on ADR-024, ADR-035)
 - [[Knowledge/CRATOR/05_Decisions/ADR-042 - AI Key in Settings and Unsure-only AI|ADR-042: The AI key is pasted where it is needed; instructions for AI; only unsure sheets go to AI]] (builds on ADR-023)
 - [[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043: An empty printed box is blank in a taller zone; the Layers can be put in any order; review with Enter]] (builds on ADR-023, ADR-042)
+- [[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044: Both readings of every Decide sheet; an Intelligence switch on Results; "normal|intelligent" cells]] (builds on ADR-040; SilverZone only)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
