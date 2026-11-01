@@ -34,8 +34,12 @@ EXPECTED = dict(D01="A", D02="A", D03="A", D04="A", D05="", D06="A", D07="A", D0
 # Owner's answers (27 Oct 2026): a full fill beside a small dot or a thin slash keeps only the fill
 # (X01, X02); beside a circle, an arc or a small loop drawn in another bubble, too (X03, X04, X09).
 # From the owner's real batches: a shadow over a row is no mark (X05, X06); a long line struck through
-# the row is no answer (X07, X08).
-EXTRA = dict(X01="A", X02="A", X03="A", X04="A", X05="", X06="B", X07="", X08="", X09="A")
+# the row is no answer (X07, X08). Owner, 1 November 2026: a dark and a lighter fill keep only the dark
+# one when they are the only marks (D15, D16), but three marks at least half as dark as the darkest all
+# count: a dot on a third bubble (X10), a loop drawn in every option beside a fill (X11, sheet MBDL0010079);
+# erasure residue beside the refilled answer (X12) and pen-rest dots beside a pen fill (X13) do not.
+EXTRA = dict(X01="A", X02="A", X03="A", X04="A", X05="", X06="B", X07="", X08="", X09="A", X10="ABC", X11="ABCD",
+             X12="D", X13="C")
 
 
 def load_template():
@@ -161,11 +165,18 @@ def slash(img, c, g, rng, value=None):
           v, rng.randint(2, 3))
 
 
-def dot(img, c, g, rng, value=None):
+def dot(img, c, g, rng, value=None, smallest=1.6):
     v = value if value is not None else _ink(rng)[0]
-    rad = rng.uniform(1.6, 3.0)
+    rad = rng.uniform(smallest, 3.0)
     cv2.circle(img, (int((c[0] + rng.uniform(-3, 3)) * 8), int((c[1] + rng.uniform(-3, 3)) * 8)), int(rad * 8), int(v), -1,
                cv2.LINE_AA, shift=3)
+
+
+def pen_rest(img, c, g, rng, value=None):
+    """The pen's tip rested in the bubble: a speck about a pixel across (EBSR002)."""
+    v = value if value is not None else _ink(rng)[0]
+    cv2.circle(img, (int((c[0] + rng.uniform(-3, 3)) * 8), int((c[1] + rng.uniform(-3, 3)) * 8)), int(rng.uniform(0.8, 1.2) * 8),
+               int(v), -1, cv2.LINE_AA, shift=3)
 
 
 def ring_around(img, c, g, rng, value=None):
@@ -317,6 +328,21 @@ def draw_case(img, case, geo, row, rng, page_below=None):
     elif case == "X07": struck(img, g, row, rng, slope=1 if rng.random() < 0.5 else -1)
     elif case == "X08": struck(img, g, row, rng, slope=0)
     elif case == "X09": full_fill(img, A, g, rng); loop(img, B, g, rng)
+    elif case == "X10":
+        v, _ = _ink(rng)
+        full_fill(img, A, g, rng, value=v)
+        full_fill(img, B, g, rng, value=round(255 - (255 - v) * rng.uniform(0.55, 0.65)))
+        dot(img, C, g, rng, value=v, smallest=2.4)  # a smaller dot blurs to under half the fill's darkness
+    elif case == "X11":
+        v, _ = _ink(rng)
+        full_fill(img, B, g, rng, value=v)
+        for p in (A, C, D): loop(img, p, g, rng, value=v)
+    elif case == "X12":
+        erasure(img, B, g, rng, dense=True); erasure(img, C, g, rng); full_fill(img, D, g, rng)
+    elif case == "X13":
+        v = rng.randint(25, 70)
+        full_fill(img, C, g, rng, value=v)
+        for p in (A, D): pen_rest(img, p, g, rng, value=v)
     else:
         raise KeyError(case)
 

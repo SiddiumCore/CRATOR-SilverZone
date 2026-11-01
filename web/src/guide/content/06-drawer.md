@@ -561,7 +561,7 @@ A changed level applies to batches processed after you save the template; result
 
 | Value | Behaviour |
 |---|---|
-| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters; a lighter or erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts; a cross on an empty bubble cancels it. |
+| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, and three or more marks at least half as dark as the darkest all count. Otherwise a lighter or erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts; a cross on an empty bubble cancels it. |
 | **Ignore it** | Keeps the darker answer when the other mark is clearly lighter. If the marks look alike, or the darker answer looks crossed out, it still shows you the question. |
 | **Flag if strong** | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
 | **Always flag** | Shows you questions with a second mark it can see, even a small dot or tick. More to check, fewer misses. Very small or faint marks can still be missed. |
@@ -584,6 +584,7 @@ These six pairs come from a made-up test sheet that CRATOR has read. Their outco
 - Any deliberate mark inside one bubble selects it: a full, light or half fill, a tick, a slash, a dot, a loop, a scribble or star, a circle drawn around the bubble, or what is left of an erased answer.
 - A cross (two strokes crossing over the bubble, and little else) over an empty bubble or over a tick cancels that bubble. A cross over a filled bubble does not: the fill still counts.
 - With marks in several bubbles every one counts (*AB*, *ABC*, *ABCD*), with two exceptions. Beside a fill, only another fill as dark (not an erased or half-hearted one) and a tick count: a dot, a line, or a circle or curve drawn in another bubble is left out. Without a fill, a mark much fainter than the darkest one is left out.
+- Neither exception applies when three or more bubbles hold marks at least half as dark as the darkest one: all of them count, whatever their shape, so a squiggle in every bubble reads *ABCD*. What is left of an erased answer stays out, because an eraser leaves less than half the darkness of the answer filled after it; so does a tiny pen touch beside a solid pen fill.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a long line struck through the row or across several rows belong to no answer. A scanner shadow or fold over the paper is not a mark.
 - Nothing is flagged: Results lists no *Multiple marks* or *Unclear marks* for these answers. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character.
 

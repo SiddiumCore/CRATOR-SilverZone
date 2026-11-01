@@ -126,7 +126,7 @@ test("disabled settings keep the disclosure available", () => {
 	act(() => toggle(renderer).props.onClick());
 	assert.equal(toggle(renderer).props["aria-expanded"], true);
 	const buttons = renderer.root.findAllByType("button").filter((button) => button !== toggle(renderer));
-	assert.equal(buttons.length, 6);
+	assert.equal(buttons.length, 7); // three light-mark levels and four second-mark choices (Decide, 27 October 2026)
 	assert.ok(buttons.every((button) => button.props.disabled));
 });
 

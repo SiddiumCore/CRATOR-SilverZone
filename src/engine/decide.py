@@ -11,9 +11,12 @@ arc drawn in another bubble keeps only the fill, and a lone dot counts however s
   tick, a slash, a dot, a loop, a scribble or star, a circle drawn around it, erasure residue.
 - A cross (two strokes crossing in the middle, and little else) over an unfilled bubble or
   a tick cancels it. A cross over a fill does not: the fill still counts.
-- With marks in several bubbles every one counts (AB, ABC, ABCD), except that beside a fill
+- With marks in several bubbles every one counts (AB, ABC, ABCD), except: beside a fill
   only another fill (not clearly lighter: an erased or half-hearted answer is left out) and
-  a tick count; and without a fill, a mark much fainter than the row's darkest is left out.
+  a tick count; and without a fill, a mark much fainter than the other is left out. Three or
+  more marks at least half as dark as the row's darkest all count, whatever their shape: a
+  squiggle or loop in every option is ABCD (owner, 1 November 2026); erasure residue and a
+  pen-rest dot beside a solid fill stay out.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a line that
   runs straight through the bubble's surroundings (a long stroke across rows or options)
   belong to no answer of their own. A shadow or curl over the paper is not a mark.
@@ -102,6 +105,12 @@ SCRIBBLE_KEEP = 0.75
 STROKE_BESIDE_FILL = 0.45  # a tick beside a fill counts when its peak reaches this share of the fill's darkness
 STROKE_FLOOR = 70.0  # ...and at least this (residue never does)
 FAINT_SHARE = 0.45  # without a fill, a mark whose peak is below this share of the darkest peak is left out
+# Three or more marks whose peak is at least MANY_SHARE of the row's darkest all count, whatever the
+# rules above say (owner, 1 November 2026). MBDL001, 53 rows judged by eye: squiggles and loops drawn in
+# every option measure 0.50-0.97 (three loops drawn mostly outside the ring 0.27-0.49); erasure residue
+# beside the refilled answer 0.17-0.55, nearly all at most 0.46 (an eraser lifts most of the graphite);
+# EBSR002 pen-rest dots beside a solid pen fill mostly under 0.6, which the owner wants left out.
+MANY_SHARE = 0.5
 
 # Lines (pen strokes) in a mark, from a projection histogram over 45 directions.
 LINE_ANGLE_STEP = 4  # degrees
@@ -753,6 +762,8 @@ def _choose(marks: Sequence[Mark]) -> List[bool]:
     """The row's answer from its marks (see the module notes)."""
     live = [c for c, mark in enumerate(marks) if mark.kind not in ("none", "cancel")]
     if len(live) > 1:
+        top_peak = max(marks[c].peak for c in live)
+        many = {c for c in live if marks[c].peak >= MANY_SHARE * top_peak}
         solid = [c for c in live if marks[c].kind == "fill"]
         scribbles = [c for c in live if marks[c].shape == "drawn" and marks[c].strength >= SCRIBBLE_FILL]
         fills = solid + scribbles
@@ -764,7 +775,8 @@ def _choose(marks: Sequence[Mark]) -> List[bool]:
             keep |= {c for c in live if marks[c].shape == "tick"
                      and marks[c].peak >= max(STROKE_FLOOR, STROKE_BESIDE_FILL * top_darkness)}
         else:
-            top_peak = max(marks[c].peak for c in live)
             keep = {c for c in live if marks[c].peak >= FAINT_SHARE * top_peak}
+        if len(many) >= 3:
+            keep |= many
         live = sorted(keep)
     return [c in live for c in range(len(marks))]

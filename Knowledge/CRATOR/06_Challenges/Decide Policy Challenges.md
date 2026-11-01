@@ -2,13 +2,13 @@
 type: challenge
 status: current
 platforms: [shared]
-last_verified: 2026-10-27
+last_verified: 2026-11-01
 tags: [crator, challenge, omr, accuracy, edition]
 ---
 
 # Challenge — Deciding every answer by the team's policy
 
-- Status: solved in source (27 October 2026); revised after the owner's real batches the same day (causes 13-19)
+- Status: solved in source (27 October 2026); revised after the owner's real batches the same day (causes 13-19) and on 1 November 2026 (cause 20)
 - Platforms: shared engine
 - First seen / resolved: 27 October 2026
 
@@ -90,6 +90,17 @@ fill only), the rest messy sheets.
    reading under Decide.
 19. **Dots and pen touches cannot be told apart** by size, darkness or position at this resolution (deliberate centre
    dots 13-32 px, darkest tenth 55-132; touches and dust 13-36 px, 52-97). The owner chose "count every dot" (D03).
+
+Found on the owner's MBDL001 batch (2,727 sheets, olympiad-50; 1 November 2026):
+
+20. **Squiggles in every option read as one letter.** "Beside a fill, only fills of 70% the strength" drops loops: a loop
+   leaves most of the bubble white, 45-65% of a solid fill (MBDL0010079 questions 36-49: `B`, `D`, `AD` for four
+   squiggles). The owner asked that three or more marks all count. Counting **any** third mark turned erase-and-refill
+   rows into `BCD` (458 answers changed, most of them residue): residue is a mark by the workbook (D08) and by the 2.2.0
+   classifier. Absolute floors did not separate them either: erased pencil fills peak 30-100, light pencil loops
+   50-100 (MBDL0011798). What does is the share of the row's darkest mark: an eraser lifts most of the graphite, so the
+   residue stays under about half the refilled answer (17-55%, nearly all at most 46%), while squiggles in every
+   option are 50-97%. Rule: three or more marks at least half as dark as the row's darkest all count (ADR-040).
 
 ## Rejected approaches and why
 

@@ -1,9 +1,10 @@
 """The in-house marking policy: Second mark "Decide" (src/engine/decide.py) and the Error column.
 
 The policy is the team's decision workbook (OMR_Junior_Senior_Decision_Workbook_Final.xlsx,
-"Decision Review", Final Decision) plus the owner's answer of 27 October 2026 (a full fill
-beside a dot or a thin slash keeps only the fill). tests/decide_cases.py draws every case on
-the built-in olympiad-50 sheet.
+"Decision Review", Final Decision) plus the owner's answers of 27 October 2026 (a full fill
+beside a dot or a thin slash keeps only the fill) and 1 November 2026 (three or more marks at
+least half as dark as the darkest all count). tests/decide_cases.py draws every case on the
+built-in olympiad-50 sheet.
 """
 
 import collections
@@ -53,7 +54,9 @@ def test_decide_is_the_default_for_every_template():
 def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, shift):
     """Measured 27 Oct 2026, after the owner's real batches, with five seeds per scan kind: 2,986 of 3,000
     rows right, ordinary fills and blanks all right. The weak cases: a bold tick drawn over a cross (D10)
-    and two ticks joined by a line ending at a ring beside printed text (D28), each 42-43 of 45."""
+    and two ticks joined by a line ending at a ring beside printed text (D28), each 42-43 of 45.
+    1 Nov 2026, every case 60 times (seeds 1-5, plain, harsh and shifted scans): 2,783 of 2,820 right; the
+    same pages under the earlier rule 2,666, every case the same except X10 (0 of 60) and X11 (0 of 60)."""
     template, clean = bench
     _use(template, "decide")
     score = collections.defaultdict(lambda: [0, 0])

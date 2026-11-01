@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-10-27
+last_verified: 2026-11-01
 tags: [crator, decision/adr, accuracy, omr, engine, edition]
 ---
 
@@ -92,7 +92,9 @@ keeps it (the owner's "Testing it now" is saved on **Ignore it**; switch it to D
    solid (120+); a drawn mark that shades the bubble 85 or more (a loose scribble or narrow pencil fill that fails the
    fill test) is a fill too, but counts only when 75% as strong as the strongest (no solid exception). Beside a fill,
    **only a tick** also counts (darkest tenth at least 70 and 45% of the fill's darkness); dots, lines, circles,
-   curves and loops never do. Without a fill, marks count when their darkest tenth reaches 45% of the darkest mark's.
+   curves and loops do not. Without a fill, marks count when their darkest tenth reaches 45% of the darkest mark's.
+   **Three or more real marks:** when three or more options hold a mark whose darkest tenth reaches **half** the row's
+   darkest, all of those count as well, whatever their shape (owner, 1 November 2026; see Validation).
 5. **No flags.** The answer goes out as the letters chosen (`AB` for two). `assemble.py` raises no *Multiple marks*,
    *Unclear mark*, *Light mark* or *Read from centre* for a decided label (stats index 6); a required field left blank
    still raises *Required but blank*. A code's positions are not decided (above): two marks there raise *Multiple
@@ -179,6 +181,30 @@ keeps it (the owner's "Testing it now" is saved on **Ignore it**; switch it to D
   value exactly with the planted double fill as both letters (`tests/test_design_roundtrip.py`); a dot, a tick and a
   light pencil mark alone and a fill beside a dot read B, C, D, A on tight boxes and on the drawer's 1.44x boxes
   shifted 3 px (`tests/test_ring_inside.py`).
+
+## Three or more marks (1 November 2026)
+
+Owner, testing 2.2.0 on a new batch (MBDL001, 2,727 sheets, olympiad-50): "one student filled all four bubbles in
+squiggly way and CRATOR only took one as an answer". Confirmed: on MBDL0010079 questions 36-49 (pen squiggles and loops
+in every option) and MBDL0011798 (pencil loops) 2.2.0 gave one or two letters, because beside a fill only fills of 70%
+the strength count and a loop leaves most of the bubble white (45-65% of a solid fill). He asked that "a dark and a light
+fill keep the dark" apply to two marked bubbles only: "if a single dot is on the third bubble then detect all".
+
+Taken literally (any third mark), that changed 458 MBDL answers, most of them erase-and-refill rows (B filled and
+erased, C filled and erased, D filled) that became `BCD`: the faint residue counts as a mark. On 53 MBDL rows judged by
+eye: 2.2.0 right on 27, the literal rule 25, "three marks at least half as dark as the darkest" 46, the same with every
+dot counted 48. Erasure residue measures 17-55% of the refilled answer's darkest tenth (nearly all at most 46%);
+squiggles drawn in every option 50-97% (three loops drawn mostly outside the ring 27-49%). Shown the erasure rows and
+EBSR002's pen fills with pen-rest dots in two other bubbles, the owner chose "only real marks" (at least half as dark)
+and "only the fill" for the pen-rest dots (no exception for dots): `MANY_SHARE = 0.5` in `_choose`.
+
+Effect against 2.2.0 (counts only; every changed answer on the validated batches looked at on crops kept outside the
+repository): MBDL001@olympiad-50 62 answers of 15,028 decided rows; EBSR002 1, EBSR125 3, RBSR018 1 (dark pen dots or
+an arc beside fills, three or more at half the fill's darkness or more); EBJR002 0. Bench: X10 (dark fill, a fill 55-65%
+as dark and a dot) 57 of 60, X11 (a fill and a loop in every other option) 60, X12 (erase and refill) 60, X13 (pen fill
+and pen-rest specks) 60; every other case reads exactly as before on the same 2,820 rows (2,783 right, 2.2.0 2,666).
+Known limit: a loop drawn mostly outside its bubble may stay out of a row of squiggles (0079 questions 43, 46, 49 read
+`ABC`); three faint marks in a row with nothing darker (a whole sheet in light pencil) all count.
 
 ## Related code and notes
 
