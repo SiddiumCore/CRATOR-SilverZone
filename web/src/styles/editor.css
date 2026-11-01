@@ -238,9 +238,12 @@
 	cursor: ew-resize;
 }
 
-/* With a drawing tool active a drag that starts on a handle draws the new box (FINDINGS F30). */
-.ed-canvas.creating .ed-handle {
-	pointer-events: none;
+/* With a drawing tool active, items and handles still move and resize (owner, 1 November 2026);
+   Alt held draws over them instead (FINDINGS F30), so they show the drawing cursor then. */
+.ed-canvas.creating.forcing .ed-field,
+.ed-canvas.creating.forcing .ed-zone,
+.ed-canvas.creating.forcing .ed-handle {
+	cursor: crosshair;
 }
 
 .ed-draw {
@@ -358,6 +361,17 @@
 
 .inspector .grid-3 .number-input input {
 	width: 34px;
+}
+
+/* Bubble width and height, with the link between them (a narrower box leaves it room in the column). */
+.linked-size {
+	display: flex;
+	align-items: center;
+	gap: var(--s-1);
+}
+
+.inspector .linked-size .number-input input {
+	width: 44px;
 }
 
 .inspector .grid-3 .number-input button {

@@ -135,6 +135,8 @@ release unless it says so. Where the Mac needed a workaround, it is inside `maco
 - With a zone selected and another tool chosen (e.g. Image crop), a drag that starts on the selected
   zone's handle resizes it instead of drawing the new zone (both engines). Minor: start the drag
   elsewhere, or deselect first. Recommendation: with a creating tool active, handles should not capture.
+- Superseded (owner, 1 November 2026): with any tool a drag on an item or a handle moves or resizes it, because
+  items may not overlap (image crops and handwriting boxes excepted); Alt held draws a new box there instead.
 
 ### F31. Drawer: "Read code" shows raw Code 39 escapes for Code 39 Extended
 - The reference sheet's Read code shows `Q+A-+X` for the Code 39 Extended value `Qa-x`; sample tests

@@ -19,7 +19,8 @@ import {
 } from "@phosphor-icons/react";
 import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zone } from "../api/platform";
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
-import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
+import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, linkedSize, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
+import { LinkToggle, useStoredState } from "../ui/workspace";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
@@ -260,6 +261,12 @@ export function FieldInspector({
 	const sharedValues = perColumnValues ? [] : (field.values as string[]);
 	const labels = Array.isArray(field.labels) ? null : field.labels ?? { prefix: "Q", start: 1 };
 	const generated = joined ? [] : generateLabels(field);
+	const [bubbleLinked, setBubbleLinked] = useStoredState("crator-drawer-link-bubble", true);
+	/** A new bubble width or height, the other following it while linked; the bubbles keep their centres. */
+	const resizeBubble = (index: 0 | 1, value: number) => {
+		const bubble: [number, number] = bubbleLinked ? linkedSize(field.bubble, index, value, 3, 200) : index ? [field.bubble[0], value] : [value, field.bubble[1]];
+		onChange({ bubble, origin: [keepCentre(field.origin[0], field.bubble[0], bubble[0]), keepCentre(field.origin[1], field.bubble[1], bubble[1])] });
+	};
 
 	const setKind = (kind: FieldKind) => {
 		const defaults = kindDefaults(kind);
@@ -492,24 +499,15 @@ export function FieldInspector({
 						<NumberStepper value={field.origin[1]} onChange={(y) => onChange({ origin: [field.origin[0], y] })} min={0} max={9999} ariaLabel="Origin Y" disabled={locked || readOnly} />
 					</Field>
 					<Field label="Bubble width">
-						<NumberStepper
-							value={field.bubble[0]}
-							onChange={(w) => onChange({
-								bubble: [w, field.bubble[1]],
-								origin: [keepCentre(field.origin[0], field.bubble[0], w), field.origin[1]],
-							})}
-							min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly}
-						/>
+						<div className="linked-size">
+							<NumberStepper value={field.bubble[0]} onChange={(w) => resizeBubble(0, w)} min={3} max={200} ariaLabel="Bubble width" disabled={locked || readOnly} />
+							<LinkToggle linked={bubbleLinked} onToggle={() => setBubbleLinked(!bubbleLinked)} disabled={locked || readOnly} />
+						</div>
 					</Field>
 					<Field label="Bubble height">
-						<NumberStepper
-							value={field.bubble[1]}
-							onChange={(h) => onChange({
-								bubble: [field.bubble[0], h],
-								origin: [field.origin[0], keepCentre(field.origin[1], field.bubble[1], h)],
-							})}
-							min={3} max={200} ariaLabel="Bubble height" disabled={locked || readOnly}
-						/>
+						<div className="linked-size">
+							<NumberStepper value={field.bubble[1]} onChange={(h) => resizeBubble(1, h)} min={3} max={200} ariaLabel="Bubble height" disabled={locked || readOnly} />
+						</div>
 					</Field>
 					<Field label="Column spacing">
 						<NumberStepper value={field.colGap} onChange={(colGap) => onChange({ colGap })} min={1} max={500} step={0.5} decimals={2} ariaLabel="Column spacing" disabled={locked || readOnly} />

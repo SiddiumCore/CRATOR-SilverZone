@@ -1,6 +1,6 @@
 import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { CaretDoubleLeft, CaretDoubleRight, Eye, EyeSlash, Lock, LockSimpleOpen } from "@phosphor-icons/react";
-import { Dialog } from "./index";
+import { CaretDoubleLeft, CaretDoubleRight, Eye, EyeSlash, LinkSimple, LinkSimpleBreak, Lock, LockSimpleOpen } from "@phosphor-icons/react";
+import { Dialog, IconButton } from "./index";
 
 /**
  * Shared pieces of the two sheet editors (template drawer, sheet designer),
@@ -35,6 +35,25 @@ export function useStoredState<T>(key: string, fallback: T): [T, (value: T | ((c
 		[key],
 	);
 	return [value, update];
+}
+
+/** The link between a width and a height: while on (the default), changing one keeps their proportion. */
+export function LinkToggle({ linked, onToggle, disabled, tipSide }: { linked: boolean; onToggle: () => void; disabled?: boolean; tipSide?: "top" | "bottom" }) {
+	return (
+		<IconButton
+			size="sm"
+			className="link-toggle"
+			label={linked ? "Width and height linked" : "Width and height separate"}
+			data-tip-desc={linked ? "Changing one keeps the proportion. Click to change them separately." : "Click to keep their proportion."}
+			tipSide={tipSide}
+			aria-pressed={linked}
+			active={linked}
+			onClick={onToggle}
+			disabled={disabled}
+		>
+			{linked ? <LinkSimple size={14} weight="bold" /> : <LinkSimpleBreak size={14} />}
+		</IconButton>
+	);
 }
 
 // ---------------------------------------------------------------- tool rail

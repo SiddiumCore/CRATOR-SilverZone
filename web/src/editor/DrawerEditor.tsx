@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowArcLeft,
 	ArrowArcRight,
@@ -63,7 +63,7 @@ import { useLeaveGuard } from "../lib/leaveGuard";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
-import { LayerRow, PanelSplit, scrollLayerIntoView, ShortcutsDialog, ToolRail, unionBox, useStoredState, type RailSection, type ShortcutGroup } from "../ui/workspace";
+import { LayerRow, LinkToggle, PanelSplit, scrollLayerIntoView, ShortcutsDialog, ToolRail, unionBox, useStoredState, type RailSection, type ShortcutGroup } from "../ui/workspace";
 import { EditorCanvas, MAX_SCALE, MIN_SCALE, type CanvasApi } from "./EditorCanvas";
 import {
 	ALIGN_COMMANDS,
@@ -91,7 +91,9 @@ import {
 	fitFieldToRect,
 	gridPatch,
 	kindDefaults,
+	linkedSize,
 	newId,
+	newOverlap,
 	nextQuestionNumber,
 	plural,
 	readingOrder,
@@ -200,6 +202,7 @@ const SHORTCUTS: ShortcutGroup[] = [
 			{ keys: ["Shift+Arrows"], label: "Nudge 10 px" },
 			{ keys: ["Shift+Drag"], label: "Move straight across or down" },
 			{ keys: ["Ctrl+Drag"], label: "Move without snapping to guides" },
+			{ keys: ["Alt+Drag"], label: "With a drawing tool: draw over an item instead of moving it" },
 		],
 	},
 	{
@@ -466,6 +469,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [cursor, setCursor] = useState<[number, number] | null>(null);
 	const [railExpanded, setRailExpanded] = useStoredState("crator-drawer-rail-expanded", true);
 	const [snapOn, setSnapOn] = useStoredState("crator-drawer-snap", true);
+	const [sizeLinked, setSizeLinked] = useStoredState("crator-drawer-link-size", true);
 	const canvas = useRef<CanvasApi>(null);
 	const dragStart = useRef<TemplateDocument | null>(null);
 	// ``pastes``: how often this copy was pasted, so each paste lands further along.
@@ -529,11 +533,24 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	// ------------------------------------------------------------- history
 
+	/** Two items that must not overlap would (``newOverlap``): say so; the change is not made. */
+	const refuseOverlap = useCallback(
+		(names: [string, string]) =>
+			toast("info", "Items cannot overlap", `“${names[0]}” would overlap “${names[1]}”. Only image crops and handwriting boxes may overlap other items.`),
+		[toast],
+	);
+
+	/** Apply a change as one undo step. ``guard``: refuse it (false) when it makes two items overlap. */
 	const commit = useCallback(
-		(next: TemplateDocument, options: { coalesce?: string } = {}) => {
-			if (readOnlyRef.current) return; // built-ins are read-only: no edits, no "unsaved" state
+		(next: TemplateDocument, options: { coalesce?: string; guard?: boolean } = {}): boolean => {
+			if (readOnlyRef.current) return false; // built-ins are read-only: no edits, no "unsaved" state
 			const before = docRef.current;
-			if (!before || sameDocument(next, before)) return; // one undo step per real change
+			if (!before || sameDocument(next, before)) return false; // one undo step per real change
+			const clash = options.guard ? newOverlap(before.crator, next.crator) : null;
+			if (clash) {
+				refuseOverlap(clash);
+				return false;
+			}
 			const now = Date.now();
 			// A run of edits to one control (typing a name) is one undo step.
 			const merge = Boolean(options.coalesce) && lastCommit.current.key === options.coalesce && now - lastCommit.current.time < 1500;
@@ -541,15 +558,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			setHistory(merge ? { past: current.past, future: [] } : { past: [...current.past.slice(-100), before], future: [] });
 			lastCommit.current = { key: options.coalesce ?? null, time: now };
 			setDocument(next);
+			return true;
 		},
-		[setDocument, setHistory],
+		[setDocument, setHistory, refuseOverlap],
 	);
 
 	const update = useCallback(
-		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], options: { coalesce?: string } = {}) => {
+		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], options: { coalesce?: string; guard?: boolean } = {}): boolean => {
 			const current = docRef.current;
-			if (!current || readOnlyRef.current) return;
-			commit({ ...current, crator: mutator(current.crator) }, options);
+			if (!current || readOnlyRef.current) return false;
+			return commit({ ...current, crator: mutator(current.crator) }, options);
 		},
 		[commit],
 	);
@@ -646,19 +664,26 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		[page, limits],
 	);
 
-	/** End of a drag: the pre-drag state is the undo point; auto-named zones follow their new position. */
+	/** End of a drag: the pre-drag state is the undo point; auto-named zones follow their new position.
+	 *  A move or resize that leaves two items overlapping goes back to where it started. */
 	const finishDrag = useCallback(() => {
 		const before = dragStart.current;
 		dragStart.current = null;
 		const current = docRef.current;
 		if (!before || !current) return;
+		const clash = newOverlap(before.crator, current.crator);
+		if (clash) {
+			setDocument(before);
+			refuseOverlap(clash);
+			return;
+		}
 		const renamed = { ...current, crator: { ...current.crator, zones: renameAutoZones(current.crator.zones) } };
 		setDocument(renamed);
 		if (sameDocument(renamed, before)) return; // a click on a handle, a nudge against the page edge
 		const h = historyRef.current;
 		setHistory({ past: [...h.past.slice(-100), before], future: [] });
 		lastCommit.current = { key: null, time: 0 };
-	}, [setDocument, setHistory]);
+	}, [setDocument, setHistory, refuseOverlap]);
 
 	const onMove = useCallback(
 		(refs: ItemRef[], dx: number, dy: number, done: boolean) => {
@@ -683,7 +708,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const nudge = (dx: number, dy: number) => {
 		const current = docRef.current;
 		if (!current || !movable.length) return;
-		commit(translate(current, movable, dx, dy), { coalesce: `nudge:${movable.map(refKey).join(",")}` });
+		commit(translate(current, movable, dx, dy), { coalesce: `nudge:${movable.map(refKey).join(",")}`, guard: true });
 	};
 
 	const arrange = (edge: AlignEdge) => {
@@ -704,7 +729,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			if (edge === "middle") dy = group[1] + group[3] / 2 - (rect[1] + rect[3] / 2);
 			if (dx || dy) next = translate(next, [ref], dx, dy);
 		});
-		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } });
+		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } }, { guard: true });
 	};
 
 	const distribute = (axis: "x" | "y") => {
@@ -723,7 +748,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			if (Math.round(delta)) next = translate(next, [ref], axis === "x" ? delta : 0, axis === "y" ? delta : 0);
 			cursorAt += rect[i + 2] + gap;
 		}
-		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } });
+		commit({ ...next, crator: { ...next.crator, zones: renameAutoZones(next.crator.zones) } }, { guard: true });
 	};
 
 	const matchSize = (dimension: "width" | "height") => {
@@ -736,7 +761,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			const target: Rect = dimension === "width" ? [rect[0], rect[1], reference[2], rect[3]] : [rect[0], rect[1], rect[2], reference[3]];
 			next = reshape(next, ref, target);
 		}
-		commit(next);
+		commit(next, { guard: true });
 	};
 
 	const setLocked = (refs: ItemRef[], locked: boolean) => {
@@ -872,7 +897,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	// ------------------------------------------------------------- add items
 
-	const addFieldFromProposal = (proposal: Proposal | null, kind: FieldKind, rect: Rect) => {
+	/** Add a drawn bubble block (false when it would overlap another item). */
+	const addFieldFromProposal = (proposal: Proposal | null, kind: FieldKind, rect: Rect): boolean => {
 		const defaults = kindDefaults(kind);
 		const start = nextQuestionNumber(fields);
 		let field: BubbleField;
@@ -909,8 +935,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			field.name = DEFAULT_NAMES[kind];
 		}
 		// Unique against the template as it is now (the bubble detection took a moment).
-		update((meta) => ({ ...meta, fields: [...meta.fields, withUniqueName(field, usedNames(meta.fields, meta.zones), usedColumns(meta.fields, meta.zones))] }));
+		if (!update((meta) => ({ ...meta, fields: [...meta.fields, withUniqueName(field, usedNames(meta.fields, meta.zones), usedColumns(meta.fields, meta.zones))] }), { guard: true })) return false;
 		setSelection([{ type: "field", id: field.id }]);
+		return true;
 	};
 
 	const onDraw = async (rawRect: Rect) => {
@@ -926,11 +953,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			setBusyRect(rect);
 			try {
 				const proposal = await proposeField({ ...source, rect, kind, startLabel: nextQuestionNumber(fields) });
-				addFieldFromProposal(proposal, kind, rect);
-				if (proposal.confidence !== undefined && proposal.confidence < 0.5) toast("info", "Check this block", "Bubble detection was unsure. Adjust rows, columns or spacing if the circles do not line up.");
+				if (addFieldFromProposal(proposal, kind, rect) && proposal.confidence !== undefined && proposal.confidence < 0.5) toast("info", "Check this block", "Bubble detection was unsure. Adjust rows, columns or spacing if the circles do not line up.");
 			} catch {
-				addFieldFromProposal(null, kind, rect);
-				toast("info", "Bubbles not detected", "A default grid was placed. Set rows, columns and spacing so the circles line up with the sheet.");
+				if (addFieldFromProposal(null, kind, rect)) toast("info", "Bubbles not detected", "A default grid was placed. Set rows, columns and spacing so the circles line up with the sheet.");
 			} finally {
 				setBusyRect(null);
 			}
@@ -949,7 +974,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			...(kind === "handwriting" ? { ...zoneDefaultsPatch({ id: "", kind, name: kind, rect }, handwritingEngine), outputs: [] } : {}),
 			...(kind === "barcode" ? { symbology: "any" } : {}),
 		};
-		update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }));
+		if (!update((meta) => ({ ...meta, zones: renameAutoZones([...meta.zones, zone]) }), { guard: true })) return;
 		setSelection([{ type: "zone", id: zone.id }]);
 		if (kind === "barcode" || kind === "qr" || kind === "icr") {
 			setSnapping(true);
@@ -959,13 +984,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				// The snap result belongs to the zone just drawn; merge it into the drawing step.
 				const current = docRef.current;
 				if (current) {
-					setDocument({
-						...current,
-						crator: {
-							...current.crator,
-							zones: renameAutoZones(current.crator.zones.map((item) => (item.id === zone.id ? { ...item, rect: snapped.rect ?? item.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) } : item))),
-						},
-					});
+					// The snap is kept only when its outline overlaps nothing it must not; else the zone stays as drawn.
+					const snappedZones = renameAutoZones(current.crator.zones.map((item) => (item.id === zone.id ? { ...item, rect: snapped.rect ?? item.rect, ...(snapped.value ? { value: snapped.value } : {}), ...(snapped.boxes ? { boxes: snapped.boxes } : {}) } : item)));
+					if (!newOverlap(current.crator, { ...current.crator, zones: snappedZones })) setDocument({ ...current, crator: { ...current.crator, zones: snappedZones } });
 				}
 				if (kind !== "icr" && !snapped.value) toast("info", "No code read here yet", "That is fine for blank sheets. On filled sheets the code is read from each scan.");
 			} catch {
@@ -982,7 +1003,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const changeField = (patch: Partial<BubbleField>, coalesce?: string) => {
 		if (!singleField) return;
 		const id = singleField.id;
-		update((meta) => ({ ...meta, fields: meta.fields.map((field) => (field.id === id ? { ...field, ...patch } : field)) }), { coalesce: coalesce ? `field:${id}:${coalesce}` : undefined });
+		update((meta) => ({ ...meta, fields: meta.fields.map((field) => (field.id === id ? { ...field, ...patch } : field)) }), { coalesce: coalesce ? `field:${id}:${coalesce}` : undefined, guard: true });
 	};
 	/** A typed field name: column names made from the old name follow it, clear of every other output column. */
 	const renameField = (name: string) => {
@@ -999,7 +1020,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => {
 		if (!singleZone) return;
 		const id = singleZone.id;
-		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? { ...zone, ...patch } : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined });
+		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? { ...zone, ...patch } : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined, guard: true });
 	};
 
 	const redetect = async () => {
@@ -1009,7 +1030,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		const pad = Math.max(singleField.bubble[0], 12);
 		try {
 			const proposal = await proposeField({ ...source, rect: clampRect([x - pad, y - pad, w + pad * 2, h + pad * 2], page), kind: singleField.kind });
-			const geometry = { origin: proposal.origin, bubble: proposal.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap };
+			// The block moves onto the printed bubbles (their centres and spacing) but keeps the reading-box
+			// size set for it: Snap used to replace it with the detected size (owner, 1 November 2026).
+			const [bw, bh] = singleField.bubble;
+			const origin: [number, number] = [
+				Math.round(proposal.origin[0] + (proposal.bubble[0] - bw) / 2),
+				Math.round(proposal.origin[1] + (proposal.bubble[1] - bh) / 2),
+			];
+			const geometry = { origin, bubble: singleField.bubble, rowGap: proposal.rowGap, colGap: proposal.colGap };
 			// A different grid keeps one value per bubble and one column name per answer, as the Rows and Columns boxes do.
 			const grid = proposal.rows !== singleField.rows || proposal.cols !== singleField.cols ? gridPatch(singleField, proposal.rows, proposal.cols) : {};
 			changeField({ ...grid, ...geometry });
@@ -1362,19 +1390,22 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					{singleRect && (
 						<span className="ws-options-group" aria-label="Position and size">
 							{(["X", "Y", "W", "H"] as const).map((label, index) => (
-								<OptionNumber
-									key={label}
-									label={label}
-									value={Math.round(singleRect[index])}
-									disabled={readOnly || isLocked(selected[0])}
-									onChange={(value) => {
-										const current = docRef.current;
-										if (!current) return;
-										const rect = [...singleRect] as Rect;
-										rect[index] = value;
-										commit(index < 2 ? translate(current, [selected[0]], rect[0] - singleRect[0], rect[1] - singleRect[1]) : reshape(current, selected[0], rect));
-									}}
-								/>
+								<Fragment key={label}>
+									{label === "H" && <LinkToggle linked={sizeLinked} onToggle={() => setSizeLinked(!sizeLinked)} disabled={readOnly || isLocked(selected[0])} tipSide="bottom" />}
+									<OptionNumber
+										label={label}
+										value={Math.round(singleRect[index])}
+										disabled={readOnly || isLocked(selected[0])}
+										onChange={(value) => {
+											const current = docRef.current;
+											if (!current) return;
+											const rect = [...singleRect] as Rect;
+											if (index >= 2 && sizeLinked) [rect[2], rect[3]] = linkedSize([singleRect[2], singleRect[3]], (index - 2) as 0 | 1, value, 4);
+											else rect[index] = value;
+											commit(index < 2 ? translate(current, [selected[0]], rect[0] - singleRect[0], rect[1] - singleRect[1]) : reshape(current, selected[0], rect), { guard: true });
+										}}
+									/>
+								</Fragment>
 							))}
 						</span>
 					)}

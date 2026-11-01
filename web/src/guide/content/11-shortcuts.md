@@ -179,6 +179,7 @@ The drawer is the editor for drawing a template on a scanned sheet. In the drawe
 | [[Shift]] + arrows | Nudge by 10 page pixels. | |
 | [[Shift]] + drag an item | Moves the selection straight across or straight down (one direction only). | Press [[Shift]] before or during the drag. An item that was not selected joins the selection first. |
 | [[Ctrl]] + drag an item | Moves the selection without snapping to the smart guides. | Press [[Ctrl]] before or during the drag. An item that was not selected joins the selection first. |
+| [[Alt]] + drag on an item, with a drawing tool | Draws a new box there instead of moving or resizing the item. | Hold [[Alt]] as the drag starts. The box stays only if it or the item is an image crop or a handwriting box. |
 | [[Ctrl+Z]] | Undo. | |
 | [[Ctrl+Shift+Z]] or [[Ctrl+Y]] | Redo. | |
 | [[Ctrl+C]] | Copies the selected items. | |

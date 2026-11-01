@@ -121,6 +121,8 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 	interactionRef.current = interaction;
 	const [guides, setGuides] = useState<SnapResult["guides"]>([]);
 	const [spaceDown, setSpaceDown] = useState(false);
+	// Alt held over the page with a drawing tool: a drag draws even over an item (crosshair shown there too).
+	const [altDown, setAltDown] = useState(false);
 	// The URL whose image has loaded. Comparing URLs (instead of resetting a flag
 	// in an effect) cannot hide an image that loaded from cache before the effect ran.
 	const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -288,18 +290,21 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		}
 		const point = toPage(event.clientX, event.clientY);
 		const handle = target.getAttribute("data-handle") as Handle | null;
-		if (handle && tool === "select" && selection.length === 1 && !readOnly) {
+		// With a drawing tool, a press on an item moves it and one on its handles resizes it, as with
+		// Select (owner, 1 November 2026); Alt+drag draws anyway (an image crop around other items, F30).
+		const forceDraw = tool !== "select" && event.altKey;
+		if (handle && selection.length === 1 && !readOnly && !forceDraw) {
 			const rect = rectOf(selection[0], fields, zones);
 			if (rect) setInteraction({ mode: "resize", ref: selection[0], handle, rect, others: snapTargets(new Set([refKey(selection[0])])) });
 			return;
 		}
-		if (tool !== "select") {
+		const group = target.closest("[data-kind]");
+		if (tool !== "select" && (forceDraw || !group)) {
 			if (readOnly) return;
 			setInteraction({ mode: "draw", start: point, current: point });
 			return;
 		}
 		const additive = event.shiftKey || event.ctrlKey || event.metaKey;
-		const group = target.closest("[data-kind]");
 		if (group) {
 			const hit: ItemRef = { type: group.getAttribute("data-kind") as "field" | "zone", id: group.getAttribute("data-id")! };
 			const key = refKey(hit);
@@ -328,6 +333,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 
 	const onPointerMove = (event: React.PointerEvent) => {
 		const state = interactionRef.current;
+		if (event.altKey !== altDown) setAltDown(event.altKey);
 		if (!state) {
 			if (onCursor) {
 				const point = toPage(event.clientX, event.clientY);
@@ -449,7 +455,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 
 	return (
 		<div
-			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""} ${tool !== "select" && tool !== "hand" ? "creating" : ""}`}
+			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""} ${tool !== "select" && tool !== "hand" ? "creating" : ""} ${altDown ? "forcing" : ""}`}
 			ref={containerRef}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}

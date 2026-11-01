@@ -146,7 +146,7 @@ The bar under the top bar changes with what you are doing:
 - **Nothing selected**: "Select" and a hint ("Click an item to select it · Shift+click to add · drag on empty space to select an area · Space+drag to move around").
 - **A drawing tool is active**: the tool name and "Drag a box over the area on the sheet." followed by the tool's description and "Esc to stop."
 - **Hand tool**: "Drag to move around the sheet. Ctrl+wheel to zoom. V for Select."
-- **One item selected**: its name, the number boxes **X**, **Y**, **W**, **H** (see [Exact position with numbers](guide:drawer-exact-position)), then **Lock in place**, **Hide on the page**, **Duplicate** and **Delete**.
+- **One item selected**: its name, the number boxes **X**, **Y**, **W**, **H** with the link between **W** and **H** (see [Exact position with numbers](guide:drawer-exact-position)), then **Lock in place**, **Hide on the page**, **Duplicate** and **Delete**.
 - **Several items selected**: "N selected", the six align buttons and two distribute buttons (see [Align, distribute and match size](guide:drawer-arrange)), then lock, hide, duplicate and delete.
 
 On the right, always: the magnet button (**Smart guides on** / **Smart guides off**, see [Smart guides](guide:drawer-smart-guides)) and the keyboard button (**Keyboard shortcuts**, [[?]]).
@@ -183,7 +183,7 @@ What Properties shows depends on the selection:
 ## Tools and their keys {#drawer-tools}
 <!-- keywords: tools list, keys, shortcuts, V, H, M, R, N, D, C, X, U, F, B, Q, K, W, G -->
 
-Press the key (without [[Ctrl]]) or click the tool. A drawing tool stays active, so you can draw several boxes in a row; press [[Esc]] or [[V]] to go back to Select.
+Press the key (without [[Ctrl]]) or click the tool. A drawing tool stays active, so you can draw several boxes in a row; press [[Esc]] or [[V]] to go back to Select. While it is active, a drag that starts on an item still moves it and a drag on a handle still resizes it, as items cannot be drawn over (see [Moving and resizing](guide:drawer-move-resize)); hold [[Alt]] as you start the drag to draw a new box over an item instead (it stays only when one of the two is an image crop or a handwriting box).
 
 | Tool | Key | What it is for |
 |---|---|---|
@@ -337,7 +337,7 @@ All in page pixels:
 | Setting | Meaning | Range |
 |---|---|---|
 | **X**, **Y** | Top-left corner of the first bubble's reading box. | 0 to 9999 |
-| **Bubble width**, **Bubble height** | Size of each bubble's reading box. Changing it keeps each bubble's centre in place. | 3 to 200 |
+| **Bubble width**, **Bubble height** | Size of each bubble's reading box. Changing it keeps each bubble's centre in place. While the link button between them is on (the default), changing one changes the other in proportion; click it to change them separately. CRATOR remembers the setting. | 3 to 200 |
 | **Column spacing**, **Row spacing** | Distance from one bubble's centre to the next, across and down. | 1 to 500, in steps of 0.5 |
 
 "Arrow keys nudge the selection by 1 px (Shift: 10 px)." These boxes are disabled while the block is locked.
@@ -638,13 +638,15 @@ You can also select in the layers list, see [The layers list](guide:drawer-layer
 ## Moving and resizing {#drawer-move-resize}
 <!-- keywords: move, drag, resize, handles, nudge, arrow keys, straight line, shift drag -->
 
-- **Move**: drag a selected item. Dragging any item of a selection moves the whole selection; locked items in it stay where they are. Dragging an item that is not selected selects it and moves it alone.
+- **Move**: drag a selected item, with any tool. Dragging any item of a selection moves the whole selection; locked items in it stay where they are. Dragging an item that is not selected selects it and moves it alone.
 - **Move straight**: hold [[Shift]] to keep the move horizontal or vertical.
 - **Move without smart guides**: hold [[Ctrl]] (see [Smart guides](guide:drawer-smart-guides)).
 - **Nudge**: arrow keys move the selection 1 px, [[Shift]]+arrow keys 10 px.
-- **Resize**: when one unlocked item is selected, eight square handles appear around it. Drag a handle with the **Select** tool (while a drawing tool is active, a drag that starts on a handle draws a new box). For a bubble block, resizing changes the spacing between bubbles (rows, columns and bubble size stay the same); for a zone it changes the rectangle.
+- **Resize**: when one unlocked item is selected, eight square handles appear around it. Drag a handle, with any tool (hold [[Alt]] to draw a new box there instead). For a bubble block, resizing changes the spacing between bubbles (rows, columns and bubble size stay the same); for a zone it changes the rectangle.
 
 Bubble blocks cannot be moved or resized beyond the marker frame; zones cannot go beyond the shown scan (half a page around the frame at most).
+
+Items cannot overlap: a move, resize, nudge, typed value or new box that would put two items over each other goes back, and CRATOR says which two ("Items cannot overlap"). Image crops and handwriting boxes are the exception: they may overlap anything, for example a photo crop over the whole header.
 
 > [!TIP]
 > [[Shift]] and [[Ctrl]] work whether you press them before or during the drag. On an item, a click with [[Shift]] or [[Ctrl]] held (the pointer moves less than about 3 screen pixels) adds the item to the selection or removes it; a drag with the key held moves the selection, and an item that was not selected joins it first.
@@ -657,7 +659,7 @@ While you move, resize or draw, edges and centres snap to the edges and centres 
 ### Exact position with numbers {#drawer-exact-position}
 <!-- keywords: x y w h, exact position, type coordinates, pixel position, options bar numbers -->
 
-With one item selected, the options bar shows **X** (Left edge), **Y** (Top edge), **W** (Width) and **H** (Height) in page pixels. Type a value and press [[Enter]] (or click elsewhere); [[Esc]] puts the old value back; the up and down arrow keys change the value by 1 ([[Shift]]: 10). For a bubble block, **W** and **H** change the spacing between bubbles, like resizing.
+With one item selected, the options bar shows **X** (Left edge), **Y** (Top edge), **W** (Width) and **H** (Height) in page pixels. Type a value and press [[Enter]] (or click elsewhere); [[Esc]] puts the old value back; the up and down arrow keys change the value by 1 ([[Shift]]: 10). For a bubble block, **W** and **H** change the spacing between bubbles, like resizing. While the link button between **W** and **H** is on (the default), changing one changes the other in proportion; click it to change them separately. CRATOR remembers the setting.
 
 ## Align, distribute and match size {#drawer-arrange}
 <!-- keywords: align, align left, align top, distribute, equal spacing, match width, match height, arrange -->

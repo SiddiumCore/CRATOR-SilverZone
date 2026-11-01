@@ -296,6 +296,15 @@ export function fitFieldToRect(field: BubbleField, rect: Rect): BubbleField {
 	return { ...field, origin: [Math.round(x), Math.round(y)], colGap: round3(colGap), rowGap: round3(rowGap) };
 }
 
+/** A linked width and height: side ``index`` set to ``value``, the other scaled by the same factor and kept within
+ *  ``min``-``max`` (the link keeps the proportion; owner, 1 November 2026). */
+export function linkedSize(size: readonly [number, number], index: 0 | 1, value: number, min = 1, max = Infinity): [number, number] {
+	const next: [number, number] = [size[0], size[1]];
+	next[index] = value;
+	if (size[index] > 0) next[1 - index] = Math.min(max, Math.max(min, Math.round((size[1 - index] * value) / size[index])));
+	return next;
+}
+
 export function round3(value: number): number {
 	return Math.round(value * 1000) / 1000;
 }
@@ -372,6 +381,39 @@ export function readingOrder<T>(items: T[], rectOf: (item: T) => Rect): T[] {
 		if (sameRow) return ax - bx;
 		return ay - by;
 	});
+}
+
+/**
+ * Items that may overlap anything: an image crop saves a picture of an area, and a handwriting box may cover
+ * other print (owner, 1 November 2026). Any other two items must not overlap, or the same bubbles or code
+ * would be read twice, or the wrong ink read. Touching edges (as smart guides leave them) do not overlap.
+ */
+export const OVERLAP_FREE: ReadonlySet<string> = new Set(["image", "handwriting"]);
+const OVERLAP_SLACK = 1;
+
+/** Overlapping pairs of items that must not overlap, keyed "a|b" (item keys, sorted), with their names. */
+export function overlaps(meta: TemplateDocument["crator"]): Map<string, [string, string]> {
+	const items = [
+		...meta.fields.map((field) => ({ key: `field:${field.id}`, name: field.name, rect: fieldBounds(field) })),
+		...meta.zones.filter((zone) => !OVERLAP_FREE.has(zone.kind)).map((zone) => ({ key: `zone:${zone.id}`, name: zone.name, rect: zone.rect as Rect })),
+	];
+	const pairs = new Map<string, [string, string]>();
+	for (let i = 0; i < items.length; i += 1) {
+		for (let j = i + 1; j < items.length; j += 1) {
+			const [a, b] = [items[i], items[j]];
+			const across = Math.min(a.rect[0] + a.rect[2], b.rect[0] + b.rect[2]) - Math.max(a.rect[0], b.rect[0]);
+			const down = Math.min(a.rect[1] + a.rect[3], b.rect[1] + b.rect[3]) - Math.max(a.rect[1], b.rect[1]);
+			if (across > OVERLAP_SLACK && down > OVERLAP_SLACK) pairs.set([a.key, b.key].sort().join("|"), [a.name, b.name]);
+		}
+	}
+	return pairs;
+}
+
+/** The first overlap ``after`` has that ``before`` did not (a pasted copy may start on its original), or null. */
+export function newOverlap(before: TemplateDocument["crator"], after: TemplateDocument["crator"]): [string, string] | null {
+	const old = overlaps(before);
+	for (const [key, names] of overlaps(after)) if (!old.has(key)) return names;
+	return null;
 }
 
 const ZONE_PREFIX: Record<ZoneKind, string> = { barcode: "barcode", qr: "qr", icr: "icr", handwriting: "handwriting", image: "image" };
