@@ -25,7 +25,6 @@ import {
 	XCircle,
 } from "@phosphor-icons/react";
 import { errorMessage, isLicenceBlocked } from "../api/http";
-import { saveGeminiApiKey } from "../api/agent";
 import {
 	bulkEditSheets,
 	cancelJob,
@@ -60,6 +59,7 @@ import {
 	type SheetRow,
 	type SheetSelection,
 } from "../api/platform";
+import { AiKeyDialog } from "../components/AiKey";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
 import { SheetViewer, parseMarked, type ViewerFocus } from "../components/SheetViewer";
@@ -68,7 +68,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
-import { Button, Dialog, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
+import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, useConfirm } from "../ui";
 
 type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
@@ -538,7 +538,7 @@ function ReviewView({
 	/** Opened from a student in Evaluate: the way back there. */
 	back?: { href: string; label: string } | null;
 }) {
-	const { toast, refreshReviewCount, prefs, ai, refreshAi, setAiSettings, licence } = useApp();
+	const { toast, refreshReviewCount, prefs, ai, licence } = useApp();
 	const confirm = useConfirm();
 	const [summary, setSummary] = useState<RunSummary | null>(null);
 	// Bumped whenever the summary changes, so a slow seal-poll answer cannot replace counts that an
@@ -579,9 +579,8 @@ function ReviewView({
 	const [bulkBusy, setBulkBusy] = useState<BulkBusy>(null);
 	const [setValueOpen, setSetValueOpen] = useState(false);
 	const [aiKeyOpen, setAiKeyOpen] = useState(false);
-	const [aiKey, setAiKey] = useState("");
-	const [aiKeyError, setAiKeyError] = useState<string | null>(null);
-	const [aiKeyBusy, setAiKeyBusy] = useState(false);
+	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
+	const afterAiKey = useRef<(() => void) | null>(null);
 	const [saveState, setSaveState] = useState<SaveState>("idle");
 	const tableRef = useRef<HTMLDivElement>(null);
 	// A cell click selects a sheet AND a column; keep that column when the sheet loads.
@@ -1195,30 +1194,11 @@ function ReviewView({
 	const offerAiUnsure = (hw: RunHandwriting) => {
 		if (ai.configured) void confirmAiUnsure(hw);
 		else {
-			setAiKey("");
-			setAiKeyError(null);
+			afterAiKey.current = () => void confirmAiUnsure(hw);
 			setAiKeyOpen(true);
 		}
 	};
 
-	const saveAiKeyAndContinue = async () => {
-		if (!summary?.handwriting || aiKeyBusy) return;
-		setAiKeyBusy(true);
-		setAiKeyError(null);
-		try {
-			const settings = await saveGeminiApiKey(aiKey.trim());
-			setAiSettings(settings);
-			refreshAi();
-			setAiKeyOpen(false);
-			setAiKey("");
-			toast("success", "AI key saved securely");
-			void confirmAiUnsure(summary.handwriting);
-		} catch (error) {
-			setAiKeyError(errorMessage(error));
-		} finally {
-			setAiKeyBusy(false);
-		}
-	};
 
 	/** Stop reading. The agent keeps what a stopped reading read (a "read again" is put back as it was); the follow then says what is left. */
 	const stopHandwriting = async () => {
@@ -1556,8 +1536,15 @@ function ReviewView({
 						{!ai.configured && (
 							<>
 								{" "}
-								<button type="button" className="link-button" onClick={() => navigate("settings")}>
-									Set up AI in Settings
+								<button
+									type="button"
+									className="link-button"
+									onClick={() => {
+										afterAiKey.current = () => void confirmReading(hw, "template");
+										setAiKeyOpen(true);
+									}}
+								>
+									Add an AI key
 								</button>{" "}
 								to read {hwAiOnly.length === 1 ? "it" : "them"}.
 							</>
@@ -1570,35 +1557,17 @@ function ReviewView({
 					)}
 				</div>
 			)}
-			<Dialog
+			<AiKeyDialog
 				open={aiKeyOpen}
-				onClose={() => !aiKeyBusy && setAiKeyOpen(false)}
-				title="Set up AI handwriting"
-				description="Enter the Gemini API key to read these unsure boxes with AI."
-				dismissable={!aiKeyBusy}
-				footer={
-					<>
-						<Button onClick={() => setAiKeyOpen(false)} disabled={aiKeyBusy}>Cancel</Button>
-						<Button variant="primary" onClick={() => void saveAiKeyAndContinue()} disabled={!aiKey.trim()} loading={aiKeyBusy}>Save</Button>
-					</>
-				}
-			>
-				<div className="col gap-3">
-					<p className="secondary-text">Requests are paid by this key&apos;s account. The key is stored securely on this computer.</p>
-					<label className="field-label" htmlFor="results-ai-key">Gemini API key</label>
-					<input
-						id="results-ai-key"
-						className="input mono"
-						type="password"
-						autoComplete="off"
-						data-autofocus
-						value={aiKey}
-						onChange={(event) => setAiKey(event.target.value)}
-						aria-invalid={Boolean(aiKeyError)}
-					/>
-					{aiKeyError && <Notice tone="error">{aiKeyError}</Notice>}
-				</div>
-			</Dialog>
+				onClose={() => setAiKeyOpen(false)}
+				onSaved={() => {
+					const next = afterAiKey.current;
+					afterAiKey.current = null;
+					next?.();
+				}}
+				title="Add an AI key"
+				description="Add a Google Gemini API key to read these handwriting boxes with AI."
+			/>
 			<div className="review-layout">
 				<section className="review-table-pane">
 					<div className="review-toolbar">

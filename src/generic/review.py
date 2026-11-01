@@ -232,7 +232,8 @@ def _ai_cache_key(path: Path, zones: Sequence[Dict[str, Any]], matrix: Any, offs
     return json.dumps([path_key(path), stat.st_size, stat.st_mtime_ns, aligned, plan], sort_keys=True)
 
 
-def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], page: Sequence[int], quiet: set, api_key: str, extractor: Any = None, offset: Sequence[int] = (0, 0)) -> Dict[str, Any]:
+def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], page: Sequence[int], quiet: set, api_key: str, extractor: Any = None, offset: Sequence[int] = (0, 0),
+                         instructions: str = "") -> Dict[str, Any]:
     """Read the AI zones of the sample sheets (one request per sheet; answers are kept for
     re-tests). Returns ``{"failed": sheets the AI could not read, "error": the first reason}``."""
     from concurrent.futures import ThreadPoolExecutor
@@ -244,7 +245,7 @@ def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str
     if not zones:
         return outcome
     if extractor is None:
-        extractor = GeminiZoneExtractor(api_key, zones)
+        extractor = GeminiZoneExtractor(api_key, zones, instructions=instructions)
 
     def read(record: Dict[str, Any]) -> None:
         matrix = geometry.matrix_from_list(record.get("M"))
@@ -318,7 +319,9 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     quiet = quiet_columns(meta)
     _read_offline_handwriting(records, offline_zones, quiet)
     if ai_zones:
-        info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset))
+        from src.generic.handwriting import ai_instructions
+
+        info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset, ai_instructions(meta)))
     for record in records:
         if record.pop("_hwRead", False) and record.get("status") != "error":
             record["status"] = sheet_status(record.get("issues") or [])

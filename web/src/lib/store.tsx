@@ -27,6 +27,10 @@ export type Preferences = {
 	outputMode: OutputMode;
 	/** AI requests at once (handwriting read with AI). */
 	infoThreads: number;
+	/** Process: read every handwriting box offline, then send only the unsure ones to AI (owner, 1 November 2026). */
+	aiUnsureOnly: boolean;
+	/** ...and send them to AI by itself when the batch is done (off: Results offers it). */
+	aiUnsureAuto: boolean;
 	sidebarCollapsed: boolean;
 	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
 	handwritingRules: number;
@@ -45,6 +49,8 @@ export const DEFAULT_PREFS: Preferences = {
 	workers: null,
 	outputMode: "replace",
 	infoThreads: 8,
+	aiUnsureOnly: false,
+	aiUnsureAuto: false,
 	sidebarCollapsed: false,
 	handwritingRules: HANDWRITING_RULES,
 };
@@ -69,6 +75,8 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	if (rules < HANDWRITING_RULES && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
 	prefs.handwritingRules = HANDWRITING_RULES;
 	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
+	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
+	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
 	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
 	let checkWorkers = false;
 	if (!("workersMode" in raw)) {

@@ -52,7 +52,7 @@ import numpy as np
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, registered_codec, template_file, write_template
 from src.generic import geometry
-from src.generic.fields import compile_template, local_text_targets
+from src.generic.fields import INSTRUCTIONS_LIMIT, compile_template, local_text_targets
 from src.generic.runner import (
     build_tuning_config,
     discover_sheets,
@@ -87,12 +87,19 @@ values as JSON using exactly the given keys.
 
 Rules:
 - Read only what is written in the zones. Do not invent, infer, autocorrect or complete anything.
-- Return an empty string for a value that is blank or that you cannot read confidently.
+- Any zone may be left blank on purpose. A zone with no writing in it (only printed text, lines or
+  boxes) is a normal answer, not a problem: return an empty string for its keys and do not list them
+  in "uncertain_fields".
+- Return an empty string for writing you cannot read confidently, and list its key in "uncertain_fields".
 - Preserve digits exactly, including leading zeros and a leading + sign.
 - Ignore printed labels, instructions, box borders and guide lines.
 - If writing is crossed out or overwritten, ignore the struck-through writing and give only the final replacement.
-- List the keys whose values were hard to read in "uncertain_fields".
+- List in "uncertain_fields" only the keys whose writing was hard to read.
+- Where a key below has instructions in brackets, follow them for that key.
 """
+# Owner, 1 November 2026: blank boxes came back as problems until a hint said "can be empty"; the
+# rule above says it for every box. The template's own instructions follow the rules, once a request.
+_INSTRUCTIONS = "\nInstructions for this form (every zone):\n{text}\n"
 # Two or more boxes are sent joined into one picture (see _joined_pictures): an
 # image costs the same tokens whatever its size, so this costs about half
 # (owner-approved test, 7 October 2026: 1,355 instead of about 3,700 input
@@ -113,6 +120,11 @@ JOIN_MAX_PIXELS = 1_000_000
 
 class HandwritingError(RuntimeError):
     """A safe extraction failure (never contains the API key)."""
+
+
+def ai_instructions(meta: Optional[Dict[str, Any]]) -> str:
+    """The template's instructions for every box read with AI (``handwritingInstructions``), or ""."""
+    return str((meta or {}).get("handwritingInstructions") or "").strip()[:INSTRUCTIONS_LIMIT]
 
 
 def gemini_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -326,7 +338,8 @@ def _clean(value: Any, limit: int = 320) -> str:
 
 
 class GeminiZoneExtractor:
-    def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2):
+    def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2,
+                 instructions: str = ""):
         api_key = (api_key or "").strip()
         if not api_key:
             raise HandwritingError("No AI key is set up")
@@ -337,17 +350,19 @@ class GeminiZoneExtractor:
         self.max_retries = max(0, int(max_retries))
         self.key_to_name, self.schema, self.zone_text = build_request_plan(self.zones)
         self.joined_text = build_request_plan(self.zones, label="ZONE")[2]
+        text = str(instructions or "").strip()[:INSTRUCTIONS_LIMIT]
+        self.instructions = _INSTRUCTIONS.format(text=text) if text else ""
 
     def _payload(self, crops: Sequence[np.ndarray]) -> bytes:
         if len(crops) == 1:  # one box: one picture, as always
-            parts: List[Dict[str, Any]] = [{"text": _PROMPT + "\nZones and keys:\n" + self.zone_text}, {"text": "Image 1:"}, _jpeg_part(crops[0])]
+            parts: List[Dict[str, Any]] = [{"text": _PROMPT + self.instructions + "\nZones and keys:\n" + self.zone_text}, {"text": "Image 1:"}, _jpeg_part(crops[0])]
         else:  # several boxes: joined into as few pictures as fit (usually one)
             groups = _joined_groups(crops)
             prompt = _JOINED_PROMPT if len(groups) == 1 else _JOINED_PROMPT.replace(
                 "The image below holds several zones of the same sheet, stacked top to bottom.",
                 "The images below hold the zones of the same sheet, stacked top to bottom in each image.",
             )
-            parts = [{"text": prompt + "\nZones and keys:\n" + self.joined_text}]
+            parts = [{"text": prompt + self.instructions + "\nZones and keys:\n" + self.joined_text}]
             for picture, group in enumerate(groups, start=1):
                 parts.append({"text": f"Image {picture}:"})
                 parts.append(_jpeg_part(_joined_picture([crops[i] for i in group], group[0] + 1)))
@@ -363,17 +378,25 @@ class GeminiZoneExtractor:
         return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
     def parse(self, body: bytes) -> Tuple[Dict[str, str], List[str]]:
+        # Why an answer has no text or no whole JSON (finishReason MAX_TOKENS, SAFETY, a blocked
+        # prompt) is named in the error, so a failed sheet says what happened.
+        reason = ""
         try:
             envelope = json.loads(body.decode("utf-8"))
-            parts = (envelope.get("candidates") or [])[0]["content"]["parts"]
+            candidate = ((envelope.get("candidates") or [None])[0] or {}) if isinstance(envelope, dict) else {}
+            reason = _clean(candidate.get("finishReason") or (envelope.get("promptFeedback") or {}).get("blockReason"), 40)
+            parts = (candidate.get("content") or {}).get("parts") or []
             text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+            if not text:
+                raise HandwritingError(f"The AI reader returned no answer{f' ({reason})' if reason else ''}")
             if text.startswith("```"):
                 text = text.strip("`").strip()
                 if text.lower().startswith("json"):
                     text = text[4:].strip()
             payload = json.loads(text)
-        except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise HandwritingError("The AI reader returned an unreadable answer") from exc
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+            cut = reason and reason != "STOP"
+            raise HandwritingError(f"The AI reader returned an unreadable answer{f' ({reason})' if cut else ''}") from exc
         if not isinstance(payload, dict):
             raise HandwritingError("The AI reader returned an unexpected answer")
         values = {name: _clean(payload.get(key)) for key, name in self.key_to_name.items()}
@@ -874,7 +897,7 @@ def _run_ai_unsure_extraction(
                     boxed[zone["name"]] = field
                     target["outputs"] = [{"name": zone["name"], "hint": field.hint}]
                 sheet_zones.append(target)
-            reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones)
+            reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones, instructions=ai_instructions(document.get("crator")))
             crops = align_pool.submit(prepare, Path(str(base["path"])), sheet_zones).result()
             boxes_read = len(crops) if count_reading else 0
             values, uncertain = reader.extract(crops)
@@ -1018,7 +1041,7 @@ def run_handwriting_extraction(
     carried = carried_values(final_path, planned)
 
     if zones and extractor is None:
-        extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones)
+        extractor = GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), zones, instructions=ai_instructions(document.get("crator")))
 
     snapshot_dir = output_dir / "handwriting_template"
     snapshot_dir.mkdir(parents=True, exist_ok=True)

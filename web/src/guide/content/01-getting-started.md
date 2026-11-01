@@ -186,7 +186,7 @@ CRATOR also checks once by itself when the window opens.
 
 **On a Mac**, CRATOR downloads and checks the new ZIP, saves it in your Downloads folder and opens it. Quit CRATOR, open the ZIP, and replace OMR CRATOR in Applications.
 
-Your templates, settings, scans, results and AI key file are kept by every update.
+Your templates, settings, scans, results and AI key are kept by every update.
 
 > [!NOTE]
 > Updates cannot start while sheets are being processed, handwriting is being read, JPGs are being compressed, a batch is being graded or sheets are being prepared for printing. Wait for the work to finish, then click the button again. When CRATOR runs from source code (developers) you see "Updates install from the packaged app".
@@ -273,7 +273,7 @@ Templates you create, import, duplicate or calibrate are saved in your user data
 | Template drafts, designer images, print data lists | Sub-folders of the user data folder (old drafts are cleaned up). |
 | Your choices on Process and Settings (template, folders, file types, handwriting, processing performance, theme) | Stored by the browser on this computer. Another browser starts with the defaults. |
 | Compressed JPGs (Tools) | **Downloads > CRATOR-Compressed-JPG**, unless you choose another folder. |
-| The AI key (only if you set up AI) | Windows: a key file in the `CRATOR_Files` folder next to `CRATOR.exe`. Mac: your login Keychain. See [Set up AI (optional)](guide:settings-gemini). |
+| The AI key (only if you set up AI) | Windows: Windows Credential Manager when pasted in Settings (or a key file, `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe`). Mac: your login Keychain. See [Set up AI (optional)](guide:settings-gemini). |
 
 ## Tips for good scans {#getting-started-scan-tips}
 <!-- keywords: scanning, scanner settings, dpi, resolution, image quality, mobile photo, crooked, skewed, markers, best practice -->

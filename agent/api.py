@@ -1062,6 +1062,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
+        return start_handwriting(folder, body)
+
+    def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Start reading an existing run's handwriting as POST /runs/handwriting describes (``body``
+        without ``dir``); the agent also calls it after a batch read offline whose unsure boxes are
+        to be sent to AI automatically (the Process screen's choice, owner, 1 November 2026)."""
         again = body.get("again", False)
         if not isinstance(again, bool):
             raise _error(400, "again must be true or false.")
@@ -1345,4 +1351,5 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return {"path": path}
 
     router.cache = cache  # type: ignore[attr-defined]
+    router.start_handwriting = start_handwriting  # type: ignore[attr-defined]  (after a batch: app.start_run)
     return router

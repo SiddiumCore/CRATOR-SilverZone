@@ -106,7 +106,7 @@ From left to right:
 | Folder icon (*Open files*) | Opens the results folder or one of its files. |
 | **⋯** (*More actions*) | **Read handwriting again offline…** and **Read the boxes set to AI with AI…** (when a box is set to AI and AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). |
 
-Under the top bar a line may say that a handwriting box holds several values, which only AI can read, with **Read with AI** (or **Set up AI in Settings**); see [Boxes only AI can read](guide:results-handwriting-ai).
+Under the top bar a line may say that a handwriting box holds several values, which only AI can read, with **Read with AI** (or **Add an AI key**); see [Boxes only AI can read](guide:results-handwriting-ai).
 
 While you have sheets ticked, the top bar turns into the bulk-action bar (same height, so nothing jumps). See [Act on several sheets at once](guide:results-bulk).
 
@@ -220,7 +220,7 @@ When the batch is read offline (processed with **Offline only**, **Off**, or wit
 ![The line under the top bar for a box only AI can read, with Read with AI](shot:results-hw-ai)
 
 - **When AI is set up**, the line has **Read with AI** (pointing at it says *Read the boxes set to AI with AI*). It asks first, with the same confirmation as **Read the boxes set to AI with AI…** in the **⋯** menu (see below): *Read the boxes set to AI with AI?*, or *Read the boxes set to AI with AI again?* when the batch already has handwriting values. It reads the boxes set to AI with AI on every sheet, naming them, and the boxes set to Offline offline again, on this computer (free; this keeps one simple reading of every box, as set in the template). It says that values read before are replaced (a sheet whose new reading fails keeps them) and that values you corrected are kept, and gives the number of requests (*This sends up to 1,288 AI requests (one per sheet), paid by the AI key's account. Later retries of this batch also read the boxes set to AI with AI.*). Click **Read with AI** (or **Read again with AI**) to go ahead. From then on the batch's reader reads each box as set in the template.
-- **When AI is not set up**, the line ends with **Set up AI in Settings** *to read it*; the link opens Settings (see [Set up AI (optional)](guide:settings-gemini)). Until then the box's columns stay blank: type the values while reviewing if you need them.
+- **When AI is not set up**, the line ends with **Add an AI key** *to read it*; the link opens the key pop-up (see [Set up AI (optional)](guide:settings-gemini)), and once the key is saved CRATOR asks whether to read the boxes set to AI with AI. Until then the box's columns stay blank: type the values while reviewing if you need them.
 
 ### Read all handwriting again {#results-handwriting-again}
 <!-- keywords: read handwriting again, read again offline, read again with ai, more actions, switch reader -->

@@ -98,6 +98,10 @@ ICR_CHARSETS = ("digits", "letters", "alnum")
 ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd", "class")
 HANDWRITING_ENGINES = ("gemini", "local")
 LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
+# AI instructions: per value (``outputs[].hint``) and for the whole template (``handwritingInstructions``),
+# sent once with each sheet's request (src/generic/handwriting.py).
+HINT_LIMIT = 1000
+INSTRUCTIONS_LIMIT = 2000
 # How far (fraction of the page size) a zone may extend beyond the marker frame
 # on each side. Half the page: e.g. a date comb ~25% below the bottom markers.
 ZONE_MARGIN = 0.5
@@ -402,7 +406,7 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 output = {"name": output}
             item = {
                 "name": _clean_label(output.get("name"), f"Zone '{zone['name']}' output"),
-                "hint": str(output.get("hint", ""))[:200],
+                "hint": str(output.get("hint", ""))[:HINT_LIMIT],
             }
             if engine == "local":
                 if output.get("rect") is not None:
@@ -520,6 +524,11 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
     meta["name"] = str(meta.get("name") or "Untitled template").strip()[:120]
     meta["description"] = str(meta.get("description") or "")[:2000]
     meta["validation"] = "legacy" if meta.get("validation") == "legacy" else "standard"
+    instructions = str(meta.get("handwritingInstructions") or "").strip()[:INSTRUCTIONS_LIMIT]
+    if instructions:
+        meta["handwritingInstructions"] = instructions
+    else:
+        meta.pop("handwritingInstructions", None)
     fields = [normalize_field(item) for item in (meta.get("fields") or [])]
     zones = [normalize_zone(item) for item in (meta.get("zones") or [])]
     ids = [item["id"] for item in fields + zones]

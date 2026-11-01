@@ -1510,7 +1510,11 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 						<DefaultsButton isDefault={zoneIsDefault(singleZone, handwritingEngine)} onClick={() => changeZone(zoneDefaultsPatch(singleZone, handwritingEngine))} disabled={readOnly} disabledReason={READ_ONLY_REASON} what="this zone's options (its position, size and name stay)" />
 					</div>
 				</div>
-				<ZoneInspector zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly} />
+				<ZoneInspector
+					zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly}
+					instructions={document?.crator.handwritingInstructions ?? ""}
+					onInstructions={(text) => update((meta) => ({ ...meta, handwritingInstructions: text.trim() ? text : undefined }), { coalesce: "template:ai-instructions" })}
+				/>
 			</>
 		);
 	} else if (selected.length > 1) {

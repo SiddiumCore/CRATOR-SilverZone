@@ -78,6 +78,8 @@ export type CratorMeta = {
 	zones: Zone[];
 	groups?: Array<{ column: string; labels: string[] }>;
 	columns?: string[];
+	/** Instructions for AI sent with every sheet's request, for all boxes read with AI (src/generic/fields.py). */
+	handwritingInstructions?: string;
 	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */
 	review?: { lowConfidenceMargin?: number; lightMarks?: LightMarksLevel; secondMark?: SecondMark };
 	reference?: string;

@@ -28,6 +28,7 @@ import { errorMessage } from "../api/http";
 import { designAssetUrl, uploadDesignAsset, type CodeSource, type Design, type DesignElement, type DesignSchema, type ElementType, type LayoutElement, type LintItem } from "../api/design";
 import { ALIGN_COMMANDS, LockedNote, type AlignEdge } from "../editor/Inspector";
 import { useApp } from "../lib/store";
+import { AiKeyDialog } from "../components/AiKey";
 import { BubbleCheck, Button, DefaultsButton, IconButton, Segmented, Spinner, Switch } from "../ui";
 import { LayerRow } from "../ui/workspace";
 import { elementName, TypeIcon, typeLabel } from "./catalog";
@@ -897,6 +898,8 @@ function LayoutTab({ el, schema, onChange, layoutEl, keptInside = false }: { el:
 
 function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: DesignElement; schema: DesignSchema; onChange: Change; layoutEl: LayoutElement | undefined; knownColumns: string[]; focus: { id: string; nonce: number } | null }) {
 	const { ai } = useApp();
+	// AI chosen for a handwriting box without a key: it is set to AI all the same, and the key is asked for (owner, 1 November 2026).
+	const [keyOpen, setKeyOpen] = useState(false);
 	const nameRef = useFocusRequest(focus, el);
 	const type = el.type;
 	const columns = layoutEl?.columns ?? [];
@@ -1032,22 +1035,33 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 						engine === "gemini"
 							? ai.configured
 								? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
-								: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+								: (
+									<>
+										Set to AI, but this computer has no AI key yet: until one is added, processing reads this box offline.{" "}
+										<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
+											Add AI key
+										</button>
+									</>
+								)
 							: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
 					}
 				>
 					<Segmented
 						size="sm"
 						value={engine}
-						onChange={(next) => onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next })}
+						onChange={(next) => {
+							onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next });
+							if (next === "gemini" && !ai.configured) setKeyOpen(true);
+						}}
 						options={[
 							{ value: "local", label: "Offline (on this computer)", tip: "Offline (on this computer)", tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. Kind of text limits what the reader may return." },
 							{
 								value: "gemini",
 								label: "AI (most accurate)",
 								tip: "AI (most accurate)",
-								tipDesc: "Best on messy writing. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen.",
-								disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
+								tipDesc: ai.configured
+									? "Best on messy writing. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen."
+									: "Best on messy writing. This computer has no AI key yet: choosing AI asks for one.",
 							},
 						]}
 					/>
@@ -1061,6 +1075,9 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 						<TextInput value={str(el, schema, "hint")} onCommit={(hint, session) => onChange({ hint }, session)} placeholder="None" ariaLabel="Hint" maxLength={200} />
 					</Row>
 				)}
+				<AiKeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} title="Add an AI key to read this box with AI" description="The box is set to AI in this design (save it as usual).">
+					<p className="small secondary-text">Without a key, processing reads this box offline, on this computer. Nothing is lost by adding the key later, in Settings or here.</p>
+				</AiKeyDialog>
 			</Section>
 		);
 	}

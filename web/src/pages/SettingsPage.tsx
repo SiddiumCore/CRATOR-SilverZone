@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { ArrowClockwise, FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
+import { FolderOpen, Key, Moon, Sun } from "@phosphor-icons/react";
 import { getSystemPaths, removeGeminiApiKey, saveGeminiApiKey, type SystemCapabilities } from "../api/agent";
 import { errorMessage } from "../api/http";
+import { AiKeyInput, keyStore, MIN_KEY_LENGTH } from "../components/AiKey";
 import { UpdateSettings } from "../components/Updater";
 import { PrivacySettings } from "../components/Privacy";
 import { LicenceSettings } from "../components/Licence";
@@ -11,7 +12,7 @@ import { GuideLink } from "../guide/GuideLink";
 import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } from "../lib/aiRate";
 import { handwritingOptions } from "../lib/handwriting";
 import { formatNumber, useApp, type Theme } from "../lib/store";
-import { BubbleCheck, Button, DefaultsButton, Field, Notice, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, Field, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
 /** The theme CRATOR starts with when none was chosen: the system's (see initialTheme in lib/store.tsx). */
 function systemTheme(): Theme {
@@ -113,11 +114,12 @@ export function SettingsPage() {
 	};
 
 	const keyFile = gemini?.configPath ?? "gemini_config.json in the CRATOR_Files folder";
-	const checkAgain = (
-		<Button size="sm" icon={<ArrowClockwise size={14} />} onClick={refreshAi}>
-			Check again
-		</Button>
-	);
+	const replaceHelp =
+		gemini?.source === "environment"
+			? "CRATOR uses the key in the GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, which always comes first: a key saved here is used only after that variable is removed and CRATOR is restarted."
+			: gemini?.source === "config_file"
+				? `CRATOR uses the key in ${keyFile}. A key saved here replaces it (when both are set, the one saved last is used) and is stored securely in ${keyStore(platform)}.`
+				: `Stored securely in ${keyStore(platform)}; CRATOR never shows a stored key. The eye button shows what you pasted.`;
 
 	return (
 		<div className="page">
@@ -202,40 +204,15 @@ export function SettingsPage() {
 							>
 								<NumberStepper value={prefs.infoThreads} onChange={(value) => setPrefs({ infoThreads: value })} min={1} max={AI_MAX_AT_ONCE} ariaLabel="AI requests at once" />
 							</Field>
-							{platform === "macos" ? (
-								<>
-									<Field label="Replace key" help={gemini?.source === "environment" ? "CRATOR uses the key in the GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, which always comes first: a key saved here is used only after that variable is removed and CRATOR is restarted." : "Stored in your login Keychain. CRATOR never shows a stored key."}>
-										<div className="row">
-											<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a new Google Gemini API key" aria-label="New Google Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
-											<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < 16}>
-												Save
-											</Button>
-										</div>
-									</Field>
-									{gemini?.source === "macos_keychain" && (
-										<div>
-											<Button variant="danger" onClick={remove} disabled={busy}>
-												Remove stored key
-											</Button>
-										</div>
-									)}
-								</>
-							) : (
-								<Notice tone="info" action={checkAgain}>
-									{gemini?.source === "environment" ? (
-										<>This computer has a GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, and CRATOR uses that key. To use the key file instead, remove the variable and restart CRATOR.</>
-									) : gemini?.source === "windows_credential" ? (
-										<>The key is stored in Windows Credential Manager.</>
-									) : (
-										<>
-											CRATOR reads the key from this file each time it reads handwriting:
-											<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{keyFile}</code>
-											To change the key, replace it in the file; to stop using AI, remove it. There is no need to restart.
-										</>
-									)}
-								</Notice>
-							)}
-							{platform !== "macos" && gemini?.source === "windows_credential" && (
+							<Field label="Replace key" help={replaceHelp}>
+								<div className="row">
+									<AiKeyInput value={key} onChange={setKey} onEnter={() => void save()} ariaLabel="New Google Gemini API key" placeholder="Paste a new Google Gemini API key" disabled={busy} />
+									<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < MIN_KEY_LENGTH}>
+										Save
+									</Button>
+								</div>
+							</Field>
+							{(gemini?.source === "windows_credential" || gemini?.source === "macos_keychain") && (
 								<div>
 									<Button variant="danger" onClick={remove} disabled={busy}>
 										Remove stored key
@@ -251,21 +228,21 @@ export function SettingsPage() {
 							<p className="small secondary-text text-pretty">
 								Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini.
 							</p>
-							{platform === "macos" ? (
-								<Field label="Add key" help="A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key.">
-									<div className="row">
-										<input className="input mono grow" type="password" autoComplete="off" placeholder="Paste a Google Gemini API key" aria-label="Google Gemini API key" value={key} onChange={(event) => setKey(event.target.value)} />
-										<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < 16}>
-											Save
-										</Button>
-									</div>
-								</Field>
-							) : (
-								<Notice tone="info" action={checkAgain}>
-									To add a Google Gemini API key, save it in this file:
-									<code className="mono break-anywhere" style={{ display: "block", margin: "6px 0" }}>{keyFile}</code>
-									as <code className="mono">{'{"gemini_api_key": "your-key"}'}</code>. CRATOR reads the file each time it reads handwriting; there is no need to restart.
-								</Notice>
+							<Field label="Add key" help={`A Google Gemini API key. Stored securely in ${keyStore(platform)}; CRATOR never shows a stored key. The eye button shows what you pasted.`}>
+								<div className="row">
+									<AiKeyInput value={key} onChange={setKey} onEnter={() => void save()} disabled={busy} />
+									<Button variant="primary" onClick={save} loading={busy} disabled={key.trim().length < MIN_KEY_LENGTH}>
+										Save
+									</Button>
+								</div>
+							</Field>
+							{platform !== "macos" && (
+								<p className="xsmall muted break-anywhere">
+									A key can also be kept in <span className="mono">{keyFile}</span> as <span className="mono">{'{"gemini_api_key": "your-key"}'}</span>; when both are set, the one saved last is used.{" "}
+									<button type="button" className="link-button" onClick={refreshAi}>
+										Check again
+									</button>
+								</p>
 							)}
 							<p className="xsmall muted">Only the handwriting boxes set to AI are sent, never the whole page. Google may charge the key's account for each request (one per sheet with boxes set to AI).</p>
 						</div>

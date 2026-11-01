@@ -87,7 +87,7 @@ Bubbles, barcodes, QR codes, ICR boxes and image crops are always read on this c
 
 The **AI handwriting (optional)** panel shows where you are:
 
-- **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, how to add the key on this computer (see below).
+- **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, a box to paste the key (see below).
 - **Set up**: a green **AI is set up** badge with "Google Gemini, model gemini-3.1-flash-lite", **AI requests at once**, how the key is kept on this computer, and "Key from: ..." (where the key was found).
 
 ![The AI handwriting panel before AI is set up: what AI does, and the key file to add the key to (Windows)](shot:settings-gemini)
@@ -99,7 +99,7 @@ The **AI handwriting (optional)** panel shows where you are:
 
 Nothing changes for bubbles, codes and ICR boxes. For handwriting:
 
-- The Process screen offers the same choices, and a run never fails for lack of a key: with **As set in the template**, the line under the choice says so, for example "AI is not set up, so the boxes set to AI are read offline. Set up AI in Settings to read them with AI."
+- The Process screen offers the same choices, and a run never fails for lack of a key: with **As set in the template**, the line under the choice says so, for example "AI is not set up, so the boxes set to AI are read offline. Add an AI key to read them with AI." (the link opens the key pop-up)
 - Every handwriting box that holds one value is read offline, boxes set to AI too.
 - A box set to AI that holds several values is left blank, and the Process screen names it, for example "AI is not set up: boxes set to AI that hold one value are read offline, and “Contact details” (several values) stays blank." If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
 
@@ -108,28 +108,26 @@ Nothing changes for bubbles, codes and ICR boxes. For handwriting:
 
 You need a Google Gemini API key from your own Google account. You can create one in Google AI Studio (`aistudio.google.com`, **Get API key**). Keep it private, like a password: anyone with the key can make requests charged to your account.
 
-### Add the key on Windows {#settings-gemini-windows}
-<!-- keywords: windows, gemini_config.json, add key, rotate key, change key, new key, config file, check again -->
+### Add, replace or remove the key {#settings-gemini-windows}
+<!-- keywords: windows, add key, paste key, replace key, remove key, show key, eye, credential manager, rotate key, change key, new key -->
 
-On Windows, CRATOR reads the key from a small file. The panel says "To add a Google Gemini API key, save it in this file:", then the full path of the file on this computer (for example `C:\CRATOR\CRATOR_Files\gemini_config.json`), "as `{"gemini_api_key": "your-key"}`."
+The panel has a key box, on Windows and on a Mac:
 
-1. Open the file shown in the panel with Notepad (it is `CRATOR_Files\gemini_config.json` next to `CRATOR.exe`).
-2. Make its content exactly one line: `{"gemini_api_key": "your-key-here"}`, with your key between the second pair of quotes. Save the file.
-3. Click **Check again** in the panel (or open Settings again). The badge changes to **AI is set up**. There is no need to restart CRATOR.
+1. Paste the key into **Add key** (or **Replace key** once AI is set up). The key is hidden as dots; the eye button (**Show the key**, then **Hide the key**) shows what you pasted so you can check it. Help: "A Google Gemini API key. Stored securely in Windows Credential Manager; CRATOR never shows a stored key." (on a Mac: "in your login Keychain").
+2. Click **Save**, or press [[Enter]] (available once at least 16 characters are entered). "AI key saved securely" confirms it and the panel shows **AI is set up**. There is no need to restart CRATOR. A key with spaces, or shorter than 16 or longer than 512 characters, is refused: "Enter a valid Gemini API key."
 
-To change the key later, replace it in the file; the next handwriting reading uses the new key. To stop using AI, remove the key from the file (leave `{"gemini_api_key": ""}`). In-app updates keep your file.
+To change the key later, paste the new one into **Replace key** and save; the next handwriting reading uses it. The same key box opens as a pop-up (**Add an AI key**) wherever AI is chosen without a key: a handwriting box's **AI (most accurate)** in the drawer or the designer, the **Add an AI key** links on the Process screen, and the AI actions on the Results screen. Saving there is the same as saving here, and you stay where you were.
 
-Instead of the file you can set a Windows environment variable `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) to the key and restart CRATOR. When one is set, it is used instead of the file, and the panel says "This computer has a GEMINI_API_KEY (or GOOGLE_API_KEY) environment variable, and CRATOR uses that key."
+On Windows a key can also be kept in a small file, `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe`, as one line `{"gemini_api_key": "your-key-here"}` (the panel shows the file's full path under the key box; click **Check again** after changing it). When both the file and a saved key exist, the one saved last is used. In-app updates keep the file.
 
-### Add, replace or remove the key on a Mac {#settings-gemini-mac}
+Instead of either you can set an environment variable `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) to the key and restart CRATOR. When one is set it always comes first, and the help under **Replace key** says so.
+
+### On a Mac {#settings-gemini-mac}
 <!-- keywords: mac, macOS, keychain, add key, replace key, remove key, paste key -->
 
-On a Mac the panel has a key box:
+On a Mac the key box works the same way and stores the key in your login Keychain. There is no key file.
 
-1. Paste the key into **Add key** (or **Replace key** once AI is set up). The box hides what you paste. Help: "A Google Gemini API key. Stored in your login Keychain; CRATOR never shows a stored key."
-2. Click **Save** (available once at least 16 characters are entered). "AI key saved securely" confirms it and the panel shows **AI is set up**. A key with spaces, or shorter than 16 or longer than 512 characters, is refused: "Enter a valid Gemini API key."
-
-**Remove stored key** (shown when the key comes from the Keychain) asks first: "Remove the stored AI key?" "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again." Click **Remove key** to confirm.
+**Remove stored key** (shown when the key was saved from this panel or a key pop-up) asks first: "Remove the stored AI key?" "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again." Click **Remove key** to confirm.
 
 ### Where the key is stored {#settings-gemini-storage}
 <!-- keywords: key storage, where is the key, gemini_config.json, keychain, credential manager, environment variable, GEMINI_API_KEY -->
@@ -139,12 +137,11 @@ CRATOR looks for the key in this order and uses the first one it finds:
 | Order | Windows | Mac |
 |---|---|---|
 | 1 | Environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Environment variable `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
-| 2 | `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe` | Your login Keychain (saved from this panel) |
-| 3 | Windows Credential Manager (a key stored by an older CRATOR version; the panel then offers **Remove stored key**) | - |
+| 2 | The key saved from this panel or a key pop-up (Windows Credential Manager) or the key in `gemini_config.json` next to `CRATOR.exe`, whichever was saved last; **Remove stored key** is offered for the saved one | Your login Keychain (saved from this panel or a key pop-up) |
 
 The key is used only when handwriting is read with AI (the panel only checks whether one exists). It is handed to the handwriting process and is never shown in the CRATOR window.
 
-The Results screen can ask for the same key in a password dialog when you click **Read with AI** on its unsure-handwriting strip. Saving there uses this setting, then continues to the separate paid-request confirmation; cancelling or closing either dialog sends no request. See [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai).
+The Results screen can ask for the same key in a pop-up when you click **Read with AI** on its unsure-handwriting strip. Saving there uses this setting, then continues to the separate paid-request confirmation; cancelling or closing either dialog sends no request. See [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai).
 
 ### AI requests at once {#settings-gemini-concurrency}
 <!-- keywords: AI requests at once, concurrency, parallel requests, info threads, AI speed -->

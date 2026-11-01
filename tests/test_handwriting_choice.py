@@ -918,3 +918,61 @@ def test_a_dated_folder_too_long_for_windows_says_what_the_folder_may_have(clien
     form["newFolderPerRun"] = "false"
     assert client.post(f"/session/{session_id}/run", data=form, headers=ORIGIN).status_code == 200
     _wait_done(client, session_id)
+
+
+# ------------------------------------------- unsure boxes to AI after the batch
+
+@pytest.fixture()
+def after_batch_ai(monkeypatch):
+    """The AI pass started after a batch is recorded, not run (no request leaves this computer).
+    Listed before ``client`` so the agent is built with it."""
+    import agent.app as agent_app
+
+    calls = []
+    real_build = agent_app.build_api_router
+
+    def build(context):
+        router = real_build(context)
+
+        def start_handwriting(folder, body):
+            calls.append((Path(folder), dict(body)))
+            return {"id": "job-after-batch", "state": "queued"}
+
+        router.start_handwriting = start_handwriting
+        return router
+
+    monkeypatch.setattr(agent_app, "build_api_router", build)
+    return calls
+
+
+def test_unsure_boxes_are_sent_to_ai_after_an_offline_batch_when_asked(after_batch_ai, client, tmp_path, fake_handwriting_worker, monkeypatch):
+    """Process: "Send unsure sheets to AI (cost saving)" reads offline, and "send them automatically"
+    starts Results' Read with AI on the unsure boxes once the batch is done (owner, 1 November 2026)."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    assert "aiUnsureAfter" in client.get("/system/paths").json()["features"]
+    template_id = _mixed_template(client, (LOCAL_ONE, AI_ONE), name="Unsure after")
+    session_id, started = _run(client, tmp_path, "u", handwritingEngine="local", templateId=template_id, aiUnsureAfter="true")
+    assert started.status_code == 200, started.text
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert _engine_of(fake_handwriting_worker[0]) == "local" and fake_handwriting_worker[0][-1] == "KEY=none"
+    assert status["aiUnsure"] == {"started": True, "jobId": "job-after-batch"}
+    folder, body = after_batch_ai[0]
+    assert folder == tmp_path / "u" / "results" and body["engine"] == "ai-unsure" and body["formats"] == ["csv"]
+
+
+def test_without_the_choice_nothing_is_sent_to_ai_after_the_batch(after_batch_ai, client, tmp_path, fake_handwriting_worker, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    template_id = _mixed_template(client, (LOCAL_ONE, AI_ONE), name="Unsure not asked")
+    session_id, _started = _run(client, tmp_path, "v", handwritingEngine="local", templateId=template_id)
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done" and "aiUnsure" not in status and after_batch_ai == []
+
+
+def test_after_the_batch_without_a_key_the_run_says_why(client, tmp_path, fake_handwriting_worker, no_ai_key):
+    """The real AI pass refuses without a key: the batch is done all the same and says why."""
+    template_id = _mixed_template(client, (LOCAL_ONE, AI_ONE), name="Unsure no key")
+    session_id, _started = _run(client, tmp_path, "w", handwritingEngine="local", templateId=template_id, aiUnsureAfter="true")
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert status["aiUnsure"]["started"] is False and "No AI key" in status["aiUnsure"]["reason"]

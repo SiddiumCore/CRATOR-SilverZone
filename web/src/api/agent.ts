@@ -55,6 +55,8 @@ export async function startRun(
 		handwritingEngine?: HandwritingChoice;
 		/** Write into "<output>/<scans folder> YYYY-MM-DD HH.MM" instead of replacing the output folder's results. */
 		newFolderPerRun?: boolean;
+		/** When the batch is done, read its unsure handwriting with AI (agents with the "aiUnsureAfter" feature). */
+		aiUnsureAfter?: boolean;
 	},
 ): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord }> {
 	const fd = new FormData();
@@ -72,6 +74,7 @@ export async function startRun(
 	if (opts.reserveForJpg) fd.append("reserveForJpg", "true");
 	if (opts.handwritingEngine) fd.append("handwritingEngine", opts.handwritingEngine);
 	if (opts.newFolderPerRun) fd.append("newFolderPerRun", "true");
+	if (opts.aiUnsureAfter) fd.append("aiUnsureAfter", "true");
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -93,6 +96,8 @@ export type Status = {
 	outputs?: { path: string; type: string }[];
 	error?: string;
 	warnings?: string[];
+	/** After the batch: whether its unsure handwriting was sent to AI (a handwriting job Results follows), or why not. */
+	aiUnsure?: { started: boolean; jobId?: string; reason?: string };
 	returnCode?: number;
 	progress?: RunProgress;
 	contactProgress?: ContactProgress;

@@ -600,7 +600,7 @@ Each box is read the way it is set in the template; Offline only stops a run fro
 
 - **Offline (on this computer)** (the default for a new box): the box is read with its **Kind of text**, with no internet and no cost, and it is never sent to AI. Under the choice: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
 - **AI (most accurate)**: the box carries a **Hint** for the AI reader and is read with AI. With **Offline only** on the Process screen, it is read offline (as **Any text**), because it holds one value. Under the choice: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
-- Without AI set up on this computer, **AI (most accurate)** is greyed out on a box that is not already set to it; pointing at it says "Set up AI in Settings first." A box that already uses it (for example in a starter) says "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+- Without an AI key on this computer, **AI (most accurate)** can still be chosen: the box is set to AI and a pop-up asks for the key (**Add an AI key to read this box with AI**; **Not now** keeps the box set to AI). A box set to AI says "Set to AI, but this computer has no AI key yet: until one is added, processing reads this box offline." with **Add AI key**, which opens the same pop-up.
 
 Point at an option for a short explanation. When you switch a box from AI to **Offline** and its **Kind of text** is still **Any text**, CRATOR picks a kind of text from the column name (`Mobile_No` becomes digits, `Email` an e-mail address, `Name` a name).
 

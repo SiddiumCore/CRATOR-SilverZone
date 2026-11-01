@@ -35,7 +35,8 @@ import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } fro
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
-import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, useConfirm } from "../ui";
+import { BubbleCheck, Button, DefaultsButton, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, Switch, useConfirm } from "../ui";
+import { AiKeyDialog } from "../components/AiKey";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
 
@@ -102,6 +103,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const offer = handwritingOffer(template, prefs.handwriting, ai.configured);
 	const hasHandwriting = offer.zones > 0;
 	const handwriting = offer.effective;
+	// "Send unsure sheets to AI (cost saving)": every box is read offline first, then only the unsure ones
+	// go to AI, from Results or by itself when the batch is done (owner, 1 November 2026).
+	const unsureOnly = hasHandwriting && handwriting !== "off" && offer.offline > 0 && prefs.aiUnsureOnly;
+	const shownChoice = unsureOnly ? "local" : handwriting;
+	const [keyOpen, setKeyOpen] = useState(false);
 	const running = Boolean(status && ACTIVE.has(status.state));
 
 	useEffect(() => {
@@ -163,6 +169,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
 	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
 	const agentKnowsTemplate = Boolean(capabilities?.features?.includes("handwritingTemplate"));
+	const agentSendsUnsure = Boolean(capabilities?.features?.includes("aiUnsureAfter"));
+	const sendsUnsureAfter = unsureOnly && prefs.aiUnsureAuto && ai.configured && agentSendsUnsure;
 	const dated = datedAvailable && prefs.outputMode === "dated";
 	const now = useMinuteClock(dated && !running);
 	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
@@ -180,10 +188,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 
 	// "Use defaults" for the Output panel: result files, handwriting and processing performance.
 	const restoreDefaults = useRestoreDefaults();
-	const handwritingIsDefault = !hasHandwriting || handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective;
+	const handwritingIsDefault = !hasHandwriting || (handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective && prefs.aiUnsureOnly === PROCESSING_DEFAULTS.aiUnsureOnly && prefs.aiUnsureAuto === PROCESSING_DEFAULTS.aiUnsureAuto);
 	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwritingIsDefault;
 	const restoreOutputDefaults = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers, aiUnsureOnly: prefs.aiUnsureOnly, aiUnsureAuto: prefs.aiUnsureAuto };
 		restoreDefaults(
 			() =>
 				setPrefs({
@@ -191,6 +199,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					handwriting: PROCESSING_DEFAULTS.handwriting,
 					workersMode: PROCESSING_DEFAULTS.workersMode,
 					workers: PROCESSING_DEFAULTS.workers,
+					aiUnsureOnly: PROCESSING_DEFAULTS.aiUnsureOnly,
+					aiUnsureAuto: PROCESSING_DEFAULTS.aiUnsureAuto,
 				}),
 			() => setPrefs(previous),
 		);
@@ -296,6 +306,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					...handwritingRequest(),
 					infoThreads: prefs.infoThreads,
 					newFolderPerRun: dated,
+					aiUnsureAfter: sendsUnsureAfter,
 				});
 				setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 				if (licence?.enforced) void refreshLicenceStatus();
@@ -336,6 +347,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	 * refuses "template" with a message instead of reading less than was chosen).
 	 */
 	const handwritingRequest = (): { handwritingEngine?: "template" | "local" | "off"; extractContactInfo: boolean } => {
+		if (unsureOnly && (agentKnowsChoice || !capabilities)) return { handwritingEngine: "local", extractContactInfo: true };
 		if (agentKnowsTemplate || !capabilities) return { handwritingEngine: handwriting, extractContactInfo: handwriting !== "off" };
 		if (agentKnowsChoice) {
 			if (handwriting === "template" && offer.readsAi) return { extractContactInfo: true };
@@ -358,11 +370,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const them = aiOnly === 1 ? "it" : "them";
 	const readers = `${capabilities?.offline_handwriting_reserve || "a few"} reader processes`;
 	// As set in the template while AI is not set up: the boxes set to AI are read offline, or stay blank (one line, with the link).
-	const noAiLine = handwriting === "template" && offer.aiBoxes > 0 && !ai.configured;
+	const noAiLine = shownChoice === "template" && offer.aiBoxes > 0 && !ai.configured;
 	const handwritingHelp =
-		handwriting === "local"
-			? `No AI this run: boxes set to Offline, and boxes set to AI that hold one value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
-			: handwriting === "template"
+		shownChoice === "local"
+			? `${unsureOnly ? "First, no AI" : "No AI this run"}: boxes set to Offline, and boxes set to AI that hold one value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
+			: shownChoice === "template"
 				? offer.aiBoxes === 0
 					? `Every handwriting box on this template is set to Offline: read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
 					: noAiLine
@@ -375,7 +387,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							? "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key."
 							: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key."
 				: "Handwriting columns stay blank. You can read them later on the Results screen.";
-	const skippedNote = handwriting === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values, which only AI can read: ${aiOnly === 1 ? "it stays" : "they stay"} blank.${ai.configured ? ` Choose As set in the template to read ${them} with AI.` : ""}` : null;
+	const skippedNote = shownChoice === "local" && aiOnly > 0 ? `${boxesHold(aiOnlyNames)} several values, which only AI can read: ${aiOnly === 1 ? "it stays" : "they stay"} blank.${ai.configured ? (unsureOnly ? ` Turn off “Send unsure sheets to AI” to read ${them} with AI.` : ` Choose As set in the template to read ${them} with AI.`) : ""}` : null;
 
 	// Windows refuses long paths mid-run: the agent checks the results folder (with the dated
 	// folder when there is one) against 180 characters; the checklist says it before Start.
@@ -510,8 +522,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 													{noAiLine && (
 														<>
 															{" "}
-															<button type="button" className="link-button" onClick={() => navigate("settings")}>
-																Set up AI in Settings
+															<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
+																Add an AI key
 															</button>{" "}
 															to read {offer.aiBoxes === 1 ? "it" : "them"} with AI.
 														</>
@@ -523,14 +535,45 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 														<span>{skippedNote}</span>
 													</p>
 												)}
+												{handwriting !== "off" && offer.offline > 0 && (
+													<div className="col gap-2 hw-unsure">
+														<Switch
+															checked={prefs.aiUnsureOnly}
+															onChange={(on) => setPrefs({ aiUnsureOnly: on })}
+															disabled={running}
+															label="Send unsure sheets to AI (cost saving)"
+															description="Every handwriting box is read offline first, free. Then only the sheets with unsure handwriting go to AI, one request per such sheet: Results offers it, and lists those sheets."
+														/>
+														{prefs.aiUnsureOnly && (
+															<BubbleCheck
+																square
+																checked={prefs.aiUnsureAuto && ai.configured && agentSendsUnsure}
+																onChange={(on) => setPrefs({ aiUnsureAuto: on })}
+																disabled={running || !ai.configured || !agentSendsUnsure}
+																label="Send them to AI automatically when the batch is done"
+															/>
+														)}
+														{prefs.aiUnsureOnly && !ai.configured && (
+															<p className="field-help hw-note">
+																<Info size={13} weight="fill" aria-hidden />
+																<span>
+																	This computer has no AI key yet: the batch is read offline, and nothing goes to AI until a key is added.{" "}
+																	<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
+																		Add an AI key
+																	</button>
+																</span>
+															</p>
+														)}
+													</div>
+												)}
 											</>
 										) : (
 											<p className="small secondary-text hw-note">
 												<Info size={14} weight="fill" aria-hidden />
 												<span>
 													{boxesHold(aiOnlyNames)} several values, which only AI can read, so {aiOnly === 1 ? "its columns are" : "their columns are"} left blank.{" "}
-													<button type="button" className="link-button" onClick={() => navigate("settings")}>
-														Set up AI in Settings
+													<button type="button" className="link-button" onClick={() => setKeyOpen(true)}>
+														Add an AI key
 													</button>{" "}
 													to read {them}.
 												</span>
@@ -697,6 +740,12 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					onTemplateChanged={templateChanged}
 				/>
 			)}
+			<AiKeyDialog
+				open={keyOpen}
+				onClose={() => setKeyOpen(false)}
+				title="Add an AI key"
+				description="Handwriting boxes set to AI are read offline (or left blank when they hold several values) until a key is added."
+			/>
 		</div>
 	);
 }
@@ -934,6 +983,11 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 							{warning}
 						</Notice>
 					))}
+					{status.aiUnsure && (
+						<Notice tone="info">
+							{status.aiUnsure.started ? "The unsure handwriting is being read with AI now; Results shows its progress." : `Nothing was sent to AI: ${status.aiUnsure.reason ?? "the reading could not start."}`}
+						</Notice>
+					)}
 					<div className="col gap-2">
 						{runDir && (
 							<Button variant={flagged ? "primary" : "default"} icon={<ListChecks size={15} />} onClick={() => navigate("results", { dir: runDir, filter: flagged ? "attention" : "" })} block>

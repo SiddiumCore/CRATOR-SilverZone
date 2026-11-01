@@ -288,9 +288,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			env_value = os.environ.get(env_name, "").strip()
 			if env_value:
 				return env_value, "environment"
-		# Mac keeps Keychain-only credentials. Windows looks at the settings file before
-		# Credential Manager, so the owner's daily gemini_config.json rotation cannot be
-		# shadowed by an old Credential Manager value (installed and source alike).
+		# Mac keeps Keychain-only credentials. On Windows the newer of the settings file and
+		# Credential Manager wins: a key pasted in Settings replaces the file's, and the owner's
+		# daily gemini_config.json rotation replaces an older stored key (installed and source alike).
 		if sys.platform == "darwin":
 			try:
 				from macos.platform import read_keychain_secret
@@ -304,6 +304,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# login Keychain.  In particular, a source launch must never fall
 			# through to the repository-root Windows gemini_config.json.
 			return "", "none"
+		config_value, config_time = "", 0.0
 		try:
 			config_payload = json.loads(gemini_config_path.read_text(encoding="utf-8"))
 			config_value = (
@@ -311,16 +312,18 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				if isinstance(config_payload, dict)
 				else ""
 			)
-			if config_value:
-				return config_value, "config_file"
+			config_time = gemini_config_path.stat().st_mtime if config_value else 0.0
 		except (OSError, ValueError, TypeError):
 			pass
-		value = windows_gemini_credential()
-		if value:
-			return value, "windows_credential"
+		stored, stored_time = windows_gemini_credential()
+		if stored and (not config_value or stored_time >= config_time):
+			return stored, "windows_credential"
+		if config_value:
+			return config_value, "config_file"
 		return "", "none"
 
-	def windows_gemini_credential() -> str:
+	def windows_gemini_credential() -> tuple[str, float]:
+		"""The key in Credential Manager and when it was saved (seconds since 1970), or ("", 0)."""
 		if os.name == "nt":
 			try:
 				import win32cred
@@ -329,10 +332,14 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					gemini_credential_target, win32cred.CRED_TYPE_GENERIC, 0
 				)
 				value = decode_credential_blob(credential.get("CredentialBlob"))
-				return value
+				try:
+					written = float(credential["LastWritten"].timestamp())
+				except Exception:
+					written = 0.0
+				return value, written
 			except Exception:
 				pass
-		return ""
+		return "", 0.0
 
 	def save_gemini_api_key(api_key: str) -> None:
 		if sys.platform == "darwin":
@@ -1751,7 +1758,8 @@ public static class ModernFolderPicker
 			# What POST /session/{id}/run understands beyond the original contract (a newer
 			# published UI must not rely on an older agent for these).
 			# "handwritingTemplate": handwritingEngine takes "template" (each box as set in the template).
-			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun"],
+			# "aiUnsureAfter": after a batch read offline, its unsure handwriting is sent to AI.
+			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter"],
 			**budget.as_dict(),
 		}
 
@@ -2171,6 +2179,7 @@ public static class ModernFolderPicker
 		outputFormats: Optional[str] = Form(default=None),
 		handwritingEngine: Optional[str] = Form(default=None),
 		newFolderPerRun: bool = Form(default=False),
+		aiUnsureAfter: bool = Form(default=False),
 	):
 		from agent.licence import require_scan
 
@@ -2587,6 +2596,21 @@ public static class ModernFolderPicker
 				warnings.append(f"Access database was not created: {reason}")
 			return {"warnings": warnings, "written": written, "handwritingFailed": failed, "handwritingStoppedNote": stopped_note}
 
+		def start_ai_unsure() -> Dict[str, Any]:
+			"""The Process screen's "send the unsure boxes to AI when the batch is done" (owner,
+			1 November 2026): the batch was read offline, and its unsure handwriting is now read
+			with AI exactly as Results' Read with AI does (a job of its own, which Results follows)."""
+			try:
+				job = api_router.start_handwriting(  # type: ignore[attr-defined]
+					outputs_dir, {"engine": "ai-unsure", "infoThreads": info_threads, "formats": formats},
+				)
+				return {"started": True, "jobId": job.get("id")}
+			except HTTPException as exc:
+				return {"started": False, "reason": str(exc.detail)}
+			except Exception as exc:
+				logging.getLogger(__name__).exception("Unsure handwriting could not be sent to AI")
+				return {"started": False, "reason": f"Unsure handwriting could not be sent to AI: {exc}"}
+
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
 			with processes_lock:
@@ -2659,6 +2683,8 @@ public static class ModernFolderPicker
 					run_registry.add(outputs_dir)
 				except Exception:
 					pass
+			if aiUnsureAfter and combined_mode and state.get("state") == "done":
+				state["aiUnsure"] = start_ai_unsure()
 			state["progress"] = read_run_progress(log_file, force_done=state.get("omrState") == "done")
 			return state
 

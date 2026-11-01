@@ -389,11 +389,27 @@
 	font-size: var(--text-xs);
 }
 
-.output-row {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+/* One value of a handwriting box read with AI: its field name above its custom instructions. */
+.ai-value {
+	display: flex;
+	flex-direction: column;
 	gap: 6px;
-	align-items: center;
+	padding: var(--s-2);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	background: var(--surface-2);
+}
+
+.ai-value .row > .input {
+	flex: 1 1 auto;
+}
+
+/* Instructions grow with their text (and can be pulled taller), up to about ten lines. */
+.textarea.ai-instructions {
+	min-height: 34px;
+	max-height: 240px;
+	field-sizing: content;
+	font-size: var(--text-sm);
 }
 
 .quick-setup {

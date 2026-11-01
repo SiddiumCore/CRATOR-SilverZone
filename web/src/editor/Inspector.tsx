@@ -25,7 +25,12 @@ import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
+import { AiKeyDialog } from "../components/AiKey";
 import { useApp } from "../lib/store";
+
+/** Longest AI instructions for one value and for the whole template (src/generic/fields.py HINT_LIMIT, INSTRUCTIONS_LIMIT). */
+const HINT_LIMIT = 1000;
+const INSTRUCTIONS_LIMIT = 2000;
 
 /** Kinds whose answers are always joined into one value (digits of a roll number, letters of a name). */
 const JOINED_KINDS: FieldKind[] = ["id", "alpha", "date", "numeric"];
@@ -589,6 +594,8 @@ export function ZoneInspector({
 	snapping,
 	onToggleLock,
 	readOnly,
+	instructions = "",
+	onInstructions,
 }: {
 	zone: Zone;
 	symbologies: Record<string, string>;
@@ -598,11 +605,17 @@ export function ZoneInspector({
 	snapping: boolean;
 	onToggleLock: () => void;
 	readOnly?: boolean;
+	/** The template's instructions for every box read with AI (``handwritingInstructions``), shown on each such box. */
+	instructions?: string;
+	onInstructions?: (text: string) => void;
 }) {
 	const { ai } = useApp();
 	const outputs = zone.outputs ?? [{ name: zone.name, hint: "" }];
 	const locked = Boolean(zone.locked);
 	const engine = zone.engine ?? "gemini";
+	// AI chosen without a key: the box is set to AI all the same, and the key is asked for here (owner, 1 November 2026).
+	const [keyOpen, setKeyOpen] = useState(false);
+	const offlineUntilKey = outputs.length > 1 ? "until a key is added, this box is left blank when sheets are processed (it holds several values, which only AI can read)" : "until a key is added, processing reads this box offline, on this computer";
 	return (
 		<div className="inspector-body">
 			{readOnly ? <ReadOnlyNote /> : locked && <LockedNote onUnlock={onToggleLock} />}
@@ -669,9 +682,14 @@ export function ZoneInspector({
 						help={
 							engine === "gemini"
 								? !ai.configured
-									? outputs.length > 1
-										? "AI is not set up on this computer, so this box is left blank when sheets are processed. Set up AI in Settings to read it."
-										: "AI is not set up on this computer, so processing reads this box offline. Set up AI in Settings to read it with AI."
+									? (
+										<>
+											Set to AI, but this computer has no AI key yet: {offlineUntilKey}.{" "}
+											<button type="button" className="link-button" onClick={() => setKeyOpen(true)} disabled={readOnly}>
+												Add AI key
+											</button>
+										</>
+									)
 									: outputs.length > 1
 										? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values)."
 										: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
@@ -682,9 +700,10 @@ export function ZoneInspector({
 							size="sm"
 							value={engine}
 							disabled={readOnly}
-							onChange={(next) =>
-								onChange(next === "local" ? { engine: next, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine: next, outputs: outputs.map(({ name, hint }) => ({ name, hint })) })
-							}
+							onChange={(next) => {
+								onChange(next === "local" ? { engine: next, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine: next, outputs: outputs.map(({ name, hint }) => ({ name, hint })) });
+								if (next === "gemini" && !ai.configured) setKeyOpen(true);
+							}}
 							options={[
 								{
 									value: "local",
@@ -697,8 +716,9 @@ export function ZoneInspector({
 									value: "gemini",
 									label: "AI (most accurate)",
 									tip: "AI (most accurate)",
-									tipDesc: "Best on messy writing, and can read several values from one box. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen.",
-									disabledReason: !ai.configured && engine !== "gemini" ? "Set up AI in Settings first." : undefined,
+									tipDesc: ai.configured
+										? "Best on messy writing, and can read several values from one box. Read with AI when sheets are processed, unless Offline only is chosen on the Process screen."
+										: "Best on messy writing, and can read several values from one box. This computer has no AI key yet: choosing AI asks for one.",
 								},
 							]}
 						/>
@@ -719,17 +739,20 @@ export function ZoneInspector({
 							</p>
 						</>
 					) : (
-					<Field label="Values in this box" help={outputs.length > 1 ? "AI returns one column per value. Add hints so it knows what to read. (Offline reading needs one zone per value.)" : "AI returns one column per value. Add hints so it knows what to read."}>
+					<>
+					<Field label="Values in this box" help={`AI returns one column per value. Custom instructions tell AI how to read that value (optional).${outputs.length > 1 ? " Offline reading needs one zone per value." : ""}`}>
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
-								<div key={index} className="output-row">
-									<TextInput value={output.name} onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false }, `output-${index}`)} ariaLabel="Output column" disabled={readOnly} />
-									<TextInput value={output.hint ?? ""} placeholder="hint, e.g. mobile number" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel="Output hint" disabled={readOnly} />
-									{outputs.length > 1 && (
-										<button type="button" className="icon-btn sm" aria-label="Remove value" onClick={() => onChange({ outputs: outputs.filter((_, i) => i !== index) })} disabled={readOnly}>
-											<Trash size={13} />
-										</button>
-									)}
+								<div key={index} className="ai-value">
+									<div className="row gap-1">
+										<TextInput value={output.name} placeholder="Field name" onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false }, `output-${index}`)} ariaLabel="Field name" disabled={readOnly} />
+										{outputs.length > 1 && (
+											<button type="button" className="icon-btn sm" aria-label="Remove value" data-tip="Remove value" onClick={() => onChange({ outputs: outputs.filter((_, i) => i !== index) })} disabled={readOnly}>
+												<Trash size={13} />
+											</button>
+										)}
+									</div>
+									<TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />
 								</div>
 							))}
 							<Button size="sm" variant="ghost" onClick={() => onChange({ outputs: [...outputs, { name: `${zone.name}_${outputs.length + 1}`, hint: "" }] })} disabled={readOnly}>
@@ -737,6 +760,13 @@ export function ZoneInspector({
 							</Button>
 						</div>
 					</Field>
+					<Field
+						label="Instructions for every AI box"
+						help="Saved with the template and shown on each handwriting box set to AI. Sent once in each sheet's request, beside each value's own instructions: no extra request, only a few words of text."
+					>
+						<TextArea value={instructions} placeholder="e.g. Names are written in capital letters." rows={1} maxLength={INSTRUCTIONS_LIMIT} className="ai-instructions" onCommit={(text) => onInstructions?.(text)} ariaLabel="Instructions for every AI box" disabled={readOnly || !onInstructions} />
+					</Field>
+					</>
 					)}
 				</div>
 			)}
@@ -764,12 +794,17 @@ export function ZoneInspector({
 					Delete
 				</Button>
 			</div>
+			{zone.kind === "handwriting" && (
+				<AiKeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} title="Add an AI key to read this box with AI" description="The box is set to AI in this template (save the template as usual).">
+					<p className="small secondary-text">Without a key, {offlineUntilKey}. Nothing is lost by adding the key later, in Settings or here.</p>
+				</AiKeyDialog>
+			)}
 		</div>
 	);
 }
 
 /** Description box that applies while typing (like TextInput) without resetting the caret. */
-function TextArea({ value, onCommit, ariaLabel, disabled }: { value: string; onCommit: (value: string) => void; ariaLabel?: string; disabled?: boolean }) {
+function TextArea({ value, onCommit, ariaLabel, disabled, placeholder, rows = 3, maxLength, className = "" }: { value: string; onCommit: (value: string) => void; ariaLabel?: string; disabled?: boolean; placeholder?: string; rows?: number; maxLength?: number; className?: string }) {
 	const [draft, setDraft] = useState(value);
 	const timer = useRef<number | undefined>(undefined);
 	const typing = useRef(false);
@@ -779,9 +814,11 @@ function TextArea({ value, onCommit, ariaLabel, disabled }: { value: string; onC
 	useEffect(() => () => window.clearTimeout(timer.current), []);
 	return (
 		<textarea
-			className="textarea"
+			className={`textarea ${className}`}
 			value={draft}
-			rows={3}
+			rows={rows}
+			placeholder={placeholder}
+			maxLength={maxLength}
 			aria-label={ariaLabel}
 			disabled={disabled}
 			onFocus={() => (typing.current = true)}
