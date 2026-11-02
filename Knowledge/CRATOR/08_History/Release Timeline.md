@@ -121,5 +121,12 @@ tags: [crator, history/releases]
   again as `2.3.0-b82c1de-20261101T201630Z` from `b82c1de` (with item 20): started through the root launcher from a
   temporary install, equal to the source cell for cell on the three batches with handwriting offline; that build is
   the one published. It does not have the one-marker-search fix ported the same afternoon (ADR-041).
+- **2 November 2026: CRATOR 2.3.1, in-house edition, compiled, not signed or published.** 2.3.0 plus one marker
+  search per sheet ([[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]], `ac79c86`,
+  ported from the main CRATOR; owner: "Yes, build 2.3.1 after checks"). Build `2.3.1-6c39330-20261102T073518Z` from
+  `launch` `6c39330`. Pre-signing check: installed in a temporary folder and started through the root launcher;
+  self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the samples, EBSR002, MBDL001
+  (handwriting offline) and EBSR002 with olympiad-50 (every sheet refused): 0 cells differ; the Intelligence switch
+  through the packaged agent. Waiting for the owner's `Publish-CRATOR.ps1`.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

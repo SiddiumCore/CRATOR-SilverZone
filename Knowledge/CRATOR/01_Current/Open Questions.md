@@ -41,10 +41,11 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [x] **Sign and publish 2.3.0.** Done 2 November 2026: the owner signed build `2.3.0-b82c1de-20261101T201630Z` with
   `build\nuitka\Publish-CRATOR.ps1` and published v2.3.0 at 12:10 IST
   ([[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]]).
-- [ ] **Build again with the one-marker-search fix?** Owner, 2 November 2026: "I signed and uploaded the build but we
-  might have to build again". The fix (ADR-041, ported from the main CRATOR the same day) makes batches read with a
-  template that does not fit them fast again; 2.3.0 does not have it. **Owner's answer (2 November 2026): "Yes,
-  build 2.3.1 after checks".** The checks passed (ADR-041); left open until the owner signs and publishes 2.3.1.
+- [ ] **Sign and publish 2.3.1.** Owner, 2 November 2026: "I signed and uploaded the build but we might have to build
+  again", then "Yes, build 2.3.1 after checks". 2.3.1 is 2.3.0 plus one marker search per sheet (ADR-041, ported from
+  the main CRATOR the same day: batches read with a template that does not fit them are fast again). Build
+  `2.3.1-6c39330-20261102T073518Z` was compiled and checked the same day; the owner runs
+  `build\nuitka\Publish-CRATOR.ps1`.
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo.
 

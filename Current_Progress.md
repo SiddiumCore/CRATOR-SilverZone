@@ -24,7 +24,8 @@ Read this file first when continuing the project. It contains the current design
   markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
-  29 October 2026; 2.3.0 published there on 2 November 2026 (the build bullet below).
+  29 October 2026; 2.3.0 published there on 2 November 2026; 2.3.1 compiled the same day, waiting for the owner's
+  signing (the build bullets below).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -99,6 +100,18 @@ Read this file first when continuing the project. It contains the current design
   - The fitting template's 2.3-4.9% below 2.2.0's source comes from the Intelligence switch (bisect; ADR-044 had
     +1-2%).
   - Owner, after the question: build 2.3.1 with it once the checks pass.
+- **Build 2.3.1 (2 November 2026; owner: "Yes, build 2.3.1 after checks").** Version bump `6c39330` (`agent/version.py`,
+  the smoke scripts' `ExpectedVersion`). Compiled unsigned (`build_release.ps1 -Production -Unsigned -Version 2.3.1`;
+  build `2.3.1-6c39330-20261102T073518Z`, Nuitka 7 min 58 s; `dist/nuitka/package-2.3.1`). The root launcher is the
+  pinned one (SHA-256 `99f911ac...a49162`).
+  - Pre-signing check (scratch scripts; real scans only read, outputs deleted): the whole package was zipped,
+    installed in a temporary folder and started through the root launcher, as `Publish-CRATOR.ps1`'s smoke test does.
+    No Defender detection. Self-tests 14 + 8 passed; healthy in 1.5 s with `integrity: ok`; the three pages load.
+  - Read through it and through an isolated source agent, **0 cells differ** on four batches: the samples, EBSR002
+    and MBDL001 with handwriting Offline only, and EBSR002 with olympiad-50 (all 1,289 sheets refused, 3.2 s).
+  - The Intelligence switch through the packaged agent: EBSR002 to review 1,240 to 1,234, MBDL001 2,478 to 2,428,
+    back when off.
+  - Next: the owner runs `build\nuitka\Publish-CRATOR.ps1` (it signs the newest pending build, this one).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
