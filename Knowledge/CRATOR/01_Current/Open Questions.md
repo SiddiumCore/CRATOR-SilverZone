@@ -38,8 +38,13 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   may be flagged as well); or Authenticode code signing (a paid certificate), the lasting fix. Nothing was allowed or
   restored by Claude. **The owner allowed it on this PC on 2 November 2026** (Windows Security); both copies are back
   with the pinned SHA-256. Other PCs still need the Microsoft report (or the same allowance on each).
-- [ ] **Sign and publish 2.3.0** (rebuilt 2 November 2026 from `b82c1de` and checked; the owner runs
-  `build\nuitka\Publish-CRATOR.ps1`).
+- [x] **Sign and publish 2.3.0.** Done 2 November 2026: the owner signed build `2.3.0-b82c1de-20261101T201630Z` with
+  `build\nuitka\Publish-CRATOR.ps1` and published v2.3.0 at 12:10 IST
+  ([[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]]).
+- [ ] **Build again with the one-marker-search fix?** Owner, 2 November 2026: "I signed and uploaded the build but we
+  might have to build again". The fix (ADR-041, ported from the main CRATOR the same day) makes batches read with a
+  template that does not fit them fast again; 2.3.0 does not have it. **Owner's answer (2 November 2026): "Yes,
+  build 2.3.1 after checks".** The checks passed (ADR-041); left open until the owner signs and publishes 2.3.1.
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo.
 

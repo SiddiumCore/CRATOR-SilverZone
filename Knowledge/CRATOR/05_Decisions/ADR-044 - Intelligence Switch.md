@@ -51,7 +51,9 @@ files follows the normal reading.
   sheet by sheet: MBDL001 (2,727), EBSR002 with three templates (3 x 1,289), EBSR125/RBSR018 (990): the new `ai`
   layer equals the previous Decide record and the new ordinary record equals the previous Flag-if-strong record
   (values, issues, status, statistics) on all 7,584 sheets; a template set to Ignore it reads exactly as before
-  with no `ai` layer. Reading time +1-2% (MBDL001 12.35 → 12.57 s).
+  with no `ai` layer. Reading time +1-2% (MBDL001 12.35 → 12.57 s). On EBSR002 with the owner's `ebsr0021278-2`
+  the switch costs more: 4.86% fewer sheets a minute with 8 workers and 2.34% with 24 (bisect of 2 November 2026,
+  [[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]]).
 - MBDL001's files: 618 cells blank in the standard reading but answered by the rules (`|B`: a dot or light mark),
   and `CD|C`, `AB|B`, `B|ABCD` (three or more marks) and the like; Status: 580 Needs review (the policy's view: 46).
 - `tests/test_intelligence.py` (11: one pass equals Decide alone and Flag if strong alone on the workbook bench;

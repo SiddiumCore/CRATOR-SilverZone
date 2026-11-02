@@ -925,6 +925,16 @@ before reads differently.
 bottom corner is repaired to the clean frame with the same answers; no repair without a reference picture; ordinary
 sheets never repaired; asking a clean frame for repairs gives none). SilverZone ADR-041.
 
+### Speed (2 November 2026): already in the main CRATOR
+
+The main CRATOR's old-against-new check of this item found the repairs slow on sheets a template does not fit. Every
+repair attempt straightened the sheet again, including the full marker search, even when there was no repair to try:
+EBSR002 read with olympiad-50 (every sheet refused) was 29-32% slower. It was fixed there (CRATOR `eae8f1e`,
+`eb6ae00`: one marker search per sheet, `MarkerCrop.apply(memo=)`, `repair_options`, `straighten(memo=)`, two more
+tests in `tests/test_marker_repair.py`). The SilverZone edition has the same change since `ac79c86` (SilverZone
+ADR-041). Nothing more to port. Verified here the same way: 13,569 sheet records and 5,429 handwriting rows equal
+before and after; EBSR002 with olympiad-50 back to its speed before item 11 (within 0.4%).
+
 ---
 
 ## 12. Auto-detect draws circles larger than the print: no change
@@ -1463,7 +1473,9 @@ In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skippe
 web tests 9 + 16 passed, `tsc` clean, Guide check clean (16 chapters, 638 ids, 72 screenshots). After item 19:
 Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean. After item 20: Python suite 11,405
 passed (9 skipped, 2 expected failures) without the 42 tests that compile the native launcher (Microsoft Defender
-blocked it that night, see the SilverZone Open Questions), which then passed on their own (42 passed).
+blocked it that night, see the SilverZone Open Questions), which then passed on their own (42 passed). After
+the speed fix of item 11 (`ac79c86`): Python suite 11,448 passed (9 skipped, 2 expected failures), the native-launcher
+tests included.
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, the additions to

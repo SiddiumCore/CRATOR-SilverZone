@@ -107,7 +107,11 @@ tags: [crator, history/releases]
   (publisher Eleway) through `build/nuitka/Publish-CRATOR.ps1`: `CRATOR-Setup-2.2.0-win-x64.exe` 199,189,174 bytes,
   SHA-256 `a2ff6918...a0252ef`; `CRATOR-2.2.0-win-x64.zip` = `CRATOR.zip` 230,173,284 bytes. No licence; Second
   mark Decide (ADR-040); `Error` column.
-- **2 November 2026: CRATOR 2.3.0, in-house edition, compiled, not signed or published.** Build
+- **2 November 2026: CRATOR 2.3.0, in-house edition, published** (12:10 IST) in the private
+  `SiddiumCore/CRATOR-SilverZone` v2.3.0, signed by the owner with `rel-2026a` through `build/nuitka/Publish-CRATOR.ps1`
+  (12:02 IST; its smoke test: self-tests 14 + 8, `integrity: ok`, healthy in 1.6 s):
+  `CRATOR-Setup-2.3.0-win-x64.exe` 199,396,679 bytes, SHA-256 `7013bf29...8d178d09`; `CRATOR-2.3.0-win-x64.zip` =
+  `CRATOR.zip` 230,382,213 bytes, SHA-256 `bf0553a5...718ec714ef`. How it was built and checked: a first build
   `2.3.0-b75be87-20261101T193322Z` from `launch` `b75be87` (the owner's three lists of 1 November, ADR-041 to ADR-043,
   and the Intelligence switch, ADR-044). The payload passed the pre-signing check (self-tests; the samples, EBSR002 and
   MBDL001 equal to the source cell for cell; the switch through the packaged agent), which also found the crossed-out
@@ -115,7 +119,7 @@ tags: [crator, history/releases]
   detected the frozen launcher (`Program:Win32/Contebrew.A!ml`) and removed the package's root `CRATOR.exe`
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]). After the owner allowed it on this PC, compiled
   again as `2.3.0-b82c1de-20261101T201630Z` from `b82c1de` (with item 20): started through the root launcher from a
-  temporary install, equal to the source cell for cell on the three batches with handwriting offline; unsigned,
-  waiting for the owner's `Publish-CRATOR.ps1`.
+  temporary install, equal to the source cell for cell on the three batches with handwriting offline; that build is
+  the one published. It does not have the one-marker-search fix ported the same afternoon (ADR-041).
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

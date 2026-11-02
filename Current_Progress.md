@@ -24,7 +24,7 @@ Read this file first when continuing the project. It contains the current design
   markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
-  29 October 2026; 2.3.0 compiled on 2 November 2026 (last bullet of this section).
+  29 October 2026; 2.3.0 published there on 2 November 2026 (the build bullet below).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -79,8 +79,26 @@ Read this file first when continuing the project. It contains the current design
   smoke test does (no Defender detection): self-tests 14 + 8, healthy in 1.6 s with `integrity: ok`, the three
   pages; the samples, EBSR002 and MBDL001 with handwriting Offline only through it and through an isolated source
   agent: **0 cells differ** (MBDL001: 380 dashes read as "-"); the Intelligence switch on and off through the
-  packaged agent. Next: the owner runs `build\nuitka\Publish-CRATOR.ps1` (passphrase), which signs, makes the
-  installer `CRATOR-Setup-2.3.0-win-x64.exe`, checks it and uploads it.
+  packaged agent. **Published:** the owner signed it with `build\nuitka\Publish-CRATOR.ps1` (12:02 IST; its smoke
+  test: self-tests 14 + 8, `integrity: ok`) and published v2.3.0 at 12:10 IST: `CRATOR-Setup-2.3.0-win-x64.exe`
+  199,396,679 bytes, SHA-256 `7013bf29b60e05a995dafae79c14b17f256f34eff99d7f8b5cf55dbf8d178d09`;
+  `CRATOR-2.3.0-win-x64.zip` = `CRATOR.zip` 230,382,213 bytes, SHA-256
+  `bf0553a57ca8125358d50fbab2967311a451bbdcc1351e6bda3177718ec714ef`.
+- **One marker search per sheet (2 November 2026, after 2.3.0; ported from the main CRATOR).** CRATOR's
+  old-against-new check of its port of item 11 found that every marker-repair attempt searched the page again, even
+  when there was no repair to try: a batch read with a template that does not fit it (every sheet refused, EBSR002
+  with olympiad-50) read 29-32% slower than before item 11. CRATOR's patch (`eae8f1e`, `eb6ae00`) is ported unchanged
+  as `ac79c86` ([[Knowledge/CRATOR/05_Decisions/ADR-041 - Marker Repair and Upright Crop Check|ADR-041]]).
+  Checked (owner: "Yes, run all now"):
+  - Tests: the three marker test files (36 tests) and the full suite (11,448 passed, 9 skipped, 2 expected failures,
+    the native-launcher tests included).
+  - Old against new on 22 batch/template groups of the owner's batches: all 13,569 sheet records and 5,429
+    handwriting rows are equal.
+  - Speed: EBSR002 with olympiad-50 is 40-44% faster, back to its speed before item 11 (within 0.4%). The owner's
+    template and the repairs case are unchanged (-0.25% to +0.66%).
+  - The fitting template's 2.3-4.9% below 2.2.0's source comes from the Intelligence switch (bisect; ADR-044 had
+    +1-2%).
+  - Owner, after the question: build 2.3.1 with it once the checks pass.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
