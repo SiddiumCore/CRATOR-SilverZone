@@ -271,7 +271,9 @@ def straighten_checked(template, image: np.ndarray, source: object, *, uses_mark
             return is_valid_crop(sheet.page)
         return generic_crop_is_valid(sheet.page, page_dimensions, sheet.marker_centres)
 
-    straightened = template.straighten(image, source)
+    # One marker search per sheet: the repairs below reuse it (MarkerCrop.apply ``memo``).
+    memo: Dict[int, Dict[str, Any]] = {}
+    straightened = template.straighten(image, source, memo=memo)
     if straightened is None or not uses_markers:
         return straightened, "ok", ""
     action, detail = "ok", ""
@@ -280,10 +282,12 @@ def straighten_checked(template, image: np.ndarray, source: object, *, uses_mark
         if action == "ok":
             return straightened, action, detail
     for repair in range(1, MARKER_REPAIRS + 1):
-        repaired = template.straighten(image, source, repair=repair)
+        repaired = template.straighten(image, source, repair=repair, memo=memo)
         if repaired is None:
             break
-        if crop_valid(repaired) and check_frame(repaired, reference)[0] == "ok" and confirms(repaired, reference):
+        # The same three tests, cheapest first (the legacy crop check takes about 17 ms, the other
+        # two under 1 ms and most repairs fail them): the answer is the same, found sooner.
+        if check_frame(repaired, reference)[0] == "ok" and confirms(repaired, reference) and crop_valid(repaired):
             return repaired, "ok", ""
     if action == "flag":
         return straightened, action, detail

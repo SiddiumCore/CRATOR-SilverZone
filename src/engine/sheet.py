@@ -293,18 +293,28 @@ class SheetTemplate:
             files.extend(step.excluded_files())
         return files
 
-    def straighten(self, image: np.ndarray, source: object = "", repair: int = 0) -> Optional[Straightened]:
+    def straighten(self, image: np.ndarray, source: object = "", repair: int = 0,
+                   memo: Optional[Dict[int, Dict[str, Any]]] = None) -> Optional[Straightened]:
         """Resize a grey scan to the processing size and run the template's steps.
 
         Returns None when a step cannot find what it needs (markers, page edges).
         ``repair`` (1, 2, ...) asks the marker step for its next repaired frame
         (``MarkerCrop.repairs``); None when it has no more.
+        ``memo``: one dict per sheet, passed to every call for the same ``image``
+        (``straighten_checked``); the marker step keeps its search there, so a repair
+        does not search again, and a sheet without repairs returns at once.
         """
         import cv2
 
         from src.engine.imaging import corners_in_order, scale_to, scaling_matrix
         from src.engine.steps import MarkerCrop
 
+        if repair and memo is not None:
+            for step in self.steps:
+                if isinstance(step, MarkerCrop):
+                    options = step.repair_options(memo.get(id(step)))
+                    if options is not None and repair > len(options):
+                        return None
         rows, cols = image.shape[:2]
         width = self.settings.dimensions.processing_width
         height = self.settings.dimensions.processing_height
@@ -313,7 +323,10 @@ class SheetTemplate:
         centres = None
         centres_original = None
         for step in self.steps:
-            outcome = step.apply(page, source, repair=repair) if repair and isinstance(step, MarkerCrop) else step.apply(page, source)
+            if isinstance(step, MarkerCrop) and (repair or memo is not None):
+                outcome = step.apply(page, source, repair=repair, memo=None if memo is None else memo.setdefault(id(step), {}))
+            else:
+                outcome = step.apply(page, source)
             if outcome is None:
                 return None
             page, transform, found = outcome

@@ -168,12 +168,13 @@ class MarkerCrop(Step):
         """Every corner matches (``apply``'s test; ``margin`` raises the threshold)."""
         return all(score >= self.min_score + margin and abs(top - score) < self.max_spread for _, _, score in hits)
 
-    def best_size(self, page: np.ndarray, hint: Optional[float] = None):
+    def best_size(self, page: np.ndarray, hint: Optional[float] = None, search: Optional[np.ndarray] = None):
         """``(factor, best score, [(x, y, score)] per corner, scaled marker)`` at the
         marker size matching best in any corner, or None when nothing matches.
         With ``hint`` (a factor of ``sizes``) that size is kept when it clearly finds
-        all four markers and beats both neighbours (see the class docstring)."""
-        regions, offsets = self.corner_regions(self.search_image(page))
+        all four markers and beats both neighbours (see the class docstring).
+        ``search``: ``search_image(page)`` when the caller already made it."""
+        regions, offsets = self.corner_regions(self.search_image(page) if search is None else search)
         room = min(region.shape[0] for region in regions), min(region.shape[1] for region in regions)
         measured: Dict[int, Any] = {}
 
@@ -212,11 +213,13 @@ class MarkerCrop(Step):
             return found[0]
         return None
 
-    def repairs(self, page: np.ndarray, found) -> List[List[Tuple[int, int, float]]]:
+    def repairs(self, page: Optional[np.ndarray], found, search: Optional[np.ndarray] = None) -> List[List[Tuple[int, int, float]]]:
         """Other marker positions for a refused frame, best first (see the class docstring):
-        each moves one corner to the best match near where the other three put it."""
+        each moves one corner to the best match near where the other three put it.
+        ``search``: ``search_image(page)`` when the caller already made it (then ``page`` is not used)."""
         _, _, hits, marker = found
-        search = self.search_image(page)
+        if search is None:
+            search = self.search_image(page)
         rows, cols = search.shape[:2]
         height, width = marker.shape[:2]
         reach = int(round(max(2 * max(height, width), self.REPAIR_REACH * max(rows, cols))))
@@ -248,13 +251,33 @@ class MarkerCrop(Step):
         options.sort(key=lambda option: -option[0])
         return [repaired for _, repaired in options]
 
-    def apply(self, page: np.ndarray, source: object, repair: int = 0) -> Outcome:
-        found = self.best_size(page, self.size_hint)
+    def repair_options(self, memo: Optional[Dict[str, Any]]):
+        """The repairs of the frame ``apply`` found for this sheet (kept in ``memo``), or None
+        when ``apply`` has not searched this sheet yet."""
+        if memo is None or memo.get("found") is None:
+            return None
+        if "options" not in memo:
+            memo["options"] = self.repairs(None, memo["found"], memo["search"])
+        return memo["options"]
+
+    def apply(self, page: np.ndarray, source: object, repair: int = 0, memo: Optional[Dict[str, Any]] = None) -> Outcome:
+        """``memo`` (one dict per sheet, ``SheetTemplate.straighten``): the first call keeps its
+        marker search there and a repair (``repair`` 1, 2, ...) reuses it and the repairs found,
+        instead of searching the same page again (2 November 2026: a refused sheet cost a second
+        full search, about 54 ms, even with no repair to try). The same page gives the same search,
+        so the frames are unchanged."""
+        if memo is not None and "found" in memo:
+            found = memo["found"]
+        else:
+            search = self.search_image(page)
+            found = self.best_size(page, self.size_hint, search)
+            if memo is not None:
+                memo["found"], memo["search"] = found, search
         if found is None:
             logger.warning(f"{source}: the marker did not match at any size that fits a corner of the page (check sheetToMarkerWidthRatio)")
             return None
         if repair:
-            options = self.repairs(page, found)
+            options = self.repair_options(memo) if memo is not None else self.repairs(page, found)
             if repair > len(options):
                 return None
             found = (found[0], max(hit[2] for hit in options[repair - 1]), options[repair - 1], found[3])

@@ -119,3 +119,51 @@ def test_ordinary_sheets_are_never_repaired():
 def test_a_clean_frame_has_nothing_to_repair(repair):
     template = _template()
     assert template.straighten(cv2.imread(str(SCAN), cv2.IMREAD_GRAYSCALE), "Input_2", repair=repair) is None
+
+
+def _count_searches(monkeypatch):
+    calls = []
+    original = MarkerCrop.best_size
+
+    def counted(self, *args, **kwargs):
+        calls.append(1)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(MarkerCrop, "best_size", counted)
+    return calls
+
+
+def test_a_refused_sheet_is_searched_once(monkeypatch):
+    """A sheet the template does not fit is refused after one marker search: asking for repairs
+    reuses it (2 November 2026; a second full search per refused sheet made a batch read with a
+    template that did not fit it about 30% slower)."""
+    template = _template()
+    image = cv2.imread(str(ROOT / "tests" / "fixtures" / "ebsr" / "ebsr_filled.jpg"), cv2.IMREAD_GRAYSCALE)
+    before = _checked(template, image)
+    calls = _count_searches(monkeypatch)
+    sheet, action, detail = _checked(template, image)
+    assert sheet is None and (action, detail) == before[1:]
+    assert len(calls) == 1
+
+
+def test_a_repaired_sheet_is_searched_once_with_the_same_frame(monkeypatch):
+    template = _template()
+    image = _decoy(template, cv2.imread(str(SCAN), cv2.IMREAD_GRAYSCALE))
+    fresh = [template.straighten(image, "decoy", repair=repair) for repair in range(1, 5)]
+    memo = {}
+    first = template.straighten(image, "decoy", memo=memo)
+    plain = template.straighten(image, "decoy")
+    assert (first is None) == (plain is None)
+    if first is not None:
+        assert np.array_equal(first.page, plain.page) and np.array_equal(first.matrix, plain.matrix)
+    calls = _count_searches(monkeypatch)
+    for repair, expected in enumerate(fresh, start=1):
+        reused = template.straighten(image, "decoy", repair=repair, memo=memo)
+        assert (reused is None) == (expected is None)
+        if expected is not None:  # byte for byte the frame a fresh search gives
+            assert np.array_equal(reused.page, expected.page)
+            assert np.array_equal(reused.matrix, expected.matrix)
+            assert reused.marker_centres == expected.marker_centres
+    assert calls == []  # every repair reused the first search
+    sheet, action, _ = _checked(template, image)
+    assert action == "ok" and len(calls) == 1
