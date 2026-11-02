@@ -24,8 +24,8 @@ Read this file first when continuing the project. It contains the current design
   markers not found, alignment unsure; owner's choice of 27 October 2026), its bubble answers blank; 0 otherwise.
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
-  29 October 2026; 2.3.0 published there on 2 November 2026; 2.3.1 compiled the same day, waiting for the owner's
-  signing (the build bullets below).
+  29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
+  (13:29 IST; the build bullets below).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -111,7 +111,11 @@ Read this file first when continuing the project. It contains the current design
     and MBDL001 with handwriting Offline only, and EBSR002 with olympiad-50 (all 1,289 sheets refused, 3.2 s).
   - The Intelligence switch through the packaged agent: EBSR002 to review 1,240 to 1,234, MBDL001 2,478 to 2,428,
     back when off.
-  - Next: the owner runs `build\nuitka\Publish-CRATOR.ps1` (it signs the newest pending build, this one).
+  - **Published:** the four commits were pushed first (owner: "push"), so the tag `v2.3.1` is on `cc0c0a2`. The owner
+    signed with `build\nuitka\Publish-CRATOR.ps1` (13:25 IST; its smoke test: self-tests 14 + 8, `integrity: ok`) and
+    published v2.3.1 at 13:29 IST, marked Latest: `CRATOR-Setup-2.3.1-win-x64.exe` 199,400,208 bytes, SHA-256
+    `32ea82158d3801ad8f67d192c7753fb590e55fa00d9a96b250c19d1aa7ef32ff`; `CRATOR-2.3.1-win-x64.zip` = `CRATOR.zip`
+    230,385,713 bytes, SHA-256 `5cfdb8545fb3f5074201c73479851d52b7402298e4ca616ce8793b43cf7037dd`.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
