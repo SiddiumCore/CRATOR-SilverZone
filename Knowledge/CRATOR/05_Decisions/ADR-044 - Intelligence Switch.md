@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-11-02
+last_verified: 2026-11-04
 tags: [crator, decision/adr, decide, marking-policy, results, export, edition/silverzone]
 ---
 
@@ -11,6 +11,8 @@ tags: [crator, decision/adr, decide, marking-policy, results, export, edition/si
 - Status: built and tested in source on 1-2 November 2026. **SilverZone edition only** (the Decide policy is
   in-house, ADR-040); not in `Update_this.md`.
 - Builds on: [[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]
+- Amended 4 November 2026: the result files hold one reading (the switch's), no "|"; the switch is on for a new
+  batch; **Save readings**; Light marks no longer greyed out with Decide (see the amendment below).
 
 ## Context
 
@@ -60,3 +62,42 @@ files follows the normal reading.
   columns; review, corrections, files, selected export, API, grading follow the switch); the Decide, Results,
   drawer and grading suites; headless Edge on a copy of the MBDL001 run (switch, counts 580 → 46 to review, a
   sheet's Q22 `BD` → `B`, kept after reload, Evaluate's label, no switch on an older batch).
+
+## Amendment (4 November 2026): one reading per result file, on at first, Save readings, Light marks with Decide
+
+Owner, 4 November 2026: "the developers want that the excel will comprise only of intelligence and no "|" between
+the answers. So for this the user can decide if he wants the intelligent answers or the pre intelligent asnwers.
+Intellegence selected by default." All three files ("All three files"); the status and notes: "do what you think is
+the best and would cause no problem"; Light marks with Decide: "Yes"; an export of both readings: "Yes, it can be
+check boxes, which ones the user want". This replaces decision 4 and the "off at first" of decisions 2 and 5.
+
+1. **Result files** (`export.table_rows(summary, sheets)`; `INTELLIGENCE_MARK` removed): one answer per cell, from the
+   reading `load_run` gives, the batch's switch by default; `Status`, `Review Notes`, the `Error` column and the Excel
+   colours are of the same reading, so a file never says "Needs review" for an answer it does not hold. The Excel
+   **Run info** adds *Answers*: "Intelligent: by the marking rules (Intelligence on)" or "Standard reading
+   (Intelligence off)" (`export.reading_info`; batches read once have no such line). CSV, Excel and Access alike; the
+   selected-sheets export follows the switch too.
+2. **On at first**: the runner stores `intelligenceOn: true` and counts the policy's statuses in `run.json`.
+   Batches read before keep the switch they stored (false), and their old files keep `AB|B` until written again.
+3. **Switching writes the files** (`POST /api/runs/intelligence` runs `build_outputs` for the files the batch has,
+   with `keep_locked`): a file open in another program keeps its contents and is named in `fileWarnings`; Results
+   says which files now hold which answers ("CSV and Excel now hold the intelligent answers.").
+4. **Save readings** (Results top bar, two-pages icon, batches with `intelligenceColumns` only;
+   `export.export_readings`, `POST /api/runs/export-readings`): check boxes for the answers (Intelligent, Standard)
+   and the files (Excel, CSV), all ticked at first; each ticked pair is a new file `<batch> - Intelligent - <date
+   time>.xlsx` / `<batch> - Standard - ...csv` beside the result files, which are not touched; never overwrites
+   (`(2)`), and nothing is left behind when one file fails.
+5. **Light marks with Decide** (`ReadingSettings`): no longer greyed out. The engine always applied the saved level
+   with Decide (`build_tuning_config`): to codes (roll number, paper type, date) in both readings, to the standard
+   reading, and to the rare question the rules cannot judge; only the screen hid it. A line under the levels says so;
+   the collapsed summary shows both choices.
+
+Validation: `tests/test_intelligence.py` (17: the files hold the switch's reading with its status, notes and colours;
+a batch read once has no *Answers* line; selected export; Save readings (names, contents, corrections, ticked only,
+never overwrites, errors, nothing left after a failure); a new batch read by the runner opens on with the policy's
+counts and answers; the API switch writes the files and names one open elsewhere; the Save readings endpoint), the
+web `ReadingSettings` test for Decide, Guide check, the full suite (11,459 passed); headless Edge against a private
+agent on a new two-sheet batch: the switch on at first, Save readings (four boxes ticked, Save greyed out with no answers
+ticked, one Standard Excel file written, its message), switching off and on ("CSV and Excel now hold the standard
+reading.", stored, no `|` in the CSV), Light marks usable with Decide. Not measured again: reading time (the reading
+did not change).

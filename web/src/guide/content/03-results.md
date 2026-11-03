@@ -99,11 +99,13 @@ From left to right:
 | **<** (*All results*) | Back to the results list. When you came from a student on the Evaluate screen, a **Back to …** button takes its place (see [Back to Evaluate](guide:results-back-to-evaluate)). |
 | Batch name | The results folder name. The template name is shown next to it in grey. |
 | **?** (*Guide: The review screen*) | Opens this guide at [The review screen at a glance](guide:results-review-tour). |
-| **Intelligence** | A switch, on batches read with Second mark **Decide**: off (the standard reading) or on (the answers by the team's marking rules). See [Intelligence](guide:results-intelligence). |
+| **Intelligence** | A switch, on batches read with Second mark **Decide**: on (the answers by the team's marking rules; how a new batch opens) or off (the standard reading). The result files follow it. See [Intelligence](guide:results-intelligence). |
 | Counts | **N OK**, **N to review** and, when there are any, **N errors** (see below). |
 | **Read handwriting**, **Continue reading handwriting (n left)** or **Retry handwriting (n)** | Reads the handwriting boxes of this batch now. Shown only when it is useful; see [Which button you see](guide:results-handwriting-buttons). While a reading runs, the button shows its progress (*Reading 120/1,289*) and **Stop reading** appears beside it. |
 | **Grade** | Opens this batch on the Evaluate screen. |
 | **Save result files** | Rewrites the result files (CSV, Excel, Access) with every correction. |
+| Columns icon (*Column order*) | The order of the columns in the result files. See [Column order](guide:results-column-order). |
+| Two-pages icon (*Save readings*) | On batches read with Second mark **Decide**: saves the batch with the intelligent answers, the standard reading or both, as Excel or CSV files of their own. See [Save readings](guide:results-save-readings). |
 | Folder icon (*Open files*) | Opens the results folder or one of its files. |
 | **⋯** (*More actions*) | **Read handwriting again offline…** and **Read the boxes set to AI with AI…** (when a box is set to AI and AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). |
 
@@ -121,18 +123,30 @@ While you have sheets ticked, the top bar turns into the bulk-action bar (same h
 The counts change as you work: correct the last flagged field of a sheet, or verify it, and it moves from *to review* to *OK*. They also follow the **Intelligence** switch.
 
 ### Intelligence: the standard reading and the marking rules {#results-intelligence}
-<!-- keywords: intelligence, intelligent answers, normal answers, decide, marking rules, two readings, AB|B, pipe, switch, toggle, standard reading, flag if strong -->
+<!-- keywords: intelligence, intelligent answers, normal answers, decide, marking rules, two readings, AB|B, pipe, switch, toggle, standard reading, flag if strong, pre-intelligence, result files, excel answers -->
 
 A batch processed with Second mark **Decide** (the default) is read twice, at the same time: the standard way (as **Flag if strong**: every mark dark enough to be an answer counts, and two answers to a question are flagged *Multiple marks*) and by the team's marking rules (**Decide**: every question answered, without flags; see [Second mark](guide:drawer-second-mark)). The **Intelligence** switch in the top bar chooses which one the screen shows:
 
-- **Off** (the start): the standard reading. A question with a light A and a dark B reads *AB* and is listed under **Multiple marks**.
-- **On**: the marking rules' answers. The same question reads *B*, not flagged.
+- **On** (how a new batch opens): the marking rules' answers. A question with a light A and a dark B reads *B*, not flagged.
+- **Off**: the standard reading. The same question reads *AB* and is listed under **Multiple marks**.
 
-The answers in the table and the editor, the marks on the scan, the flags, the filters and the counts all follow the switch, and so does grading on the Evaluate screen. The switch is kept with the batch: it is the same when you open the batch again, and the Evaluate screen says which answers it grades (**Normal answers** or **Intelligent answers**). A correction you make stands in both readings.
+The answers in the table and the editor, the marks on the scan, the flags, the filters, the counts and the result files all follow the switch, and so does grading on the Evaluate screen. The switch is kept with the batch: it is the same when you open the batch again, and the Evaluate screen says which answers it grades (**Normal answers** or **Intelligent answers**). A correction you make stands in both readings.
 
-The result files always hold both readings, whatever the switch: each question the rules answer has the standard answer, a `|`, and the rules' answer, for example `AB|B`, `B|B`, or `|B` when only the rules count a light mark; a question blank in both stays empty. A roll number, paper type, name or date is read the usual way only, so it has one answer. The `Status` column and the cell colours follow the standard reading.
+The result files (CSV, Excel and Access) hold the reading the switch shows: one answer per question, with the `Status`, `Review Notes` and Excel colours of that reading, and the Excel **Run info** sheet says which (*Answers*). Turning the switch writes the batch's result files again, and a message says so, for example *CSV and Excel now hold the intelligent answers.* A file open in Excel keeps its previous answers and the message names it: close it, then click **Save result files**. A roll number, paper type, name or date is read the usual way in both readings. To keep both readings side by side, use [Save readings](guide:results-save-readings).
 
-A batch processed before this version, or with another Second mark (**Ignore it**, **Flag if strong**, **Always flag**), has one reading and no switch: process it again with **Decide** to get both.
+A batch processed with another Second mark (**Ignore it**, **Flag if strong**, **Always flag**), or before both readings existed, has one reading and no switch: process it again with **Decide** to get both. A batch read with both readings by an earlier version keeps its switch as it was saved (off at first), and its result files keep the older `AB|B` form until they are written again (**Save result files**, or turning the switch).
+
+### Save readings {#results-save-readings}
+<!-- keywords: save readings, both readings, intelligent answers file, standard reading file, export both, pre-intelligence, compare readings -->
+
+On a batch read with Second mark **Decide**, the two-pages icon (*Save readings*) in the top bar saves the whole batch with the answers you tick, each as a file of its own:
+
+1. Click the icon. The **Save readings** window opens.
+2. Under **Answers**, tick **Intelligent: by the marking rules (Intelligence on)**, **Standard reading (Intelligence off)** or both.
+3. Under **Files**, tick **Excel**, **CSV** or both.
+4. Click **Save**.
+
+Each file holds one answer per question, with that reading's `Status` and `Review Notes`, and every correction. The files go into the results folder under new names, for example `Exam-Oct - Intelligent - 2026-11-04 15.30.12.xlsx` and `Exam-Oct - Standard - 2026-11-04 15.30.12.xlsx`; an existing file is never overwritten. The message (*Saved 4 files*) names them and has an **Open folder** button. The batch's result files (the ones the **Intelligence** switch chooses) are not changed. **Save** is greyed out until one kind of answers and one kind of file are ticked.
 
 ### Save result files {#results-save-files}
 <!-- keywords: save result files, export, update csv, update excel, write corrections, re-export, refresh files -->

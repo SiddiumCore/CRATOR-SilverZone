@@ -20,7 +20,7 @@ Think of a template as a transparent overlay laid on top of every scan. It marks
 | Fields (bubble blocks) | Rectangular grids of bubbles and what each bubble means | 50 questions with options A B C D; a 6-digit roll number grid |
 | Zones | Rectangles read by something other than bubble reading | A barcode, a QR code, a row of boxes with a handwritten mobile number, a name written by hand, a photo area |
 | Alignment | How each scan is straightened and lined up before reading | Four printed corner markers |
-| Reading settings | How faint a mark may be, what happens to a lighter second mark, and how cautious CRATOR is about unclear marks | Light marks Standard, Second mark Decide and Unclear-mark sensitivity 8 (the defaults) |
+| Reading settings | How faint a mark may be, what happens to a lighter second mark, and how cautious CRATOR is about unclear marks | Light marks Standard, Second mark Decide and Unclear-mark sensitivity 10 (the defaults) |
 | Reference image | A picture of the sheet, aligned, shown in the editor and in previews | The scan you drew the template on |
 
 Templates made in the sheet designer also contain the printable design of the sheet, so you can print more copies.
@@ -317,17 +317,17 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 ### Unclear-mark sensitivity {#templates-flag-sensitivity}
 <!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, too many flags, faint marks -->
 
-**Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." Higher numbers show more sheets as **Unclear mark**; lower numbers show fewer. It does not change which answers count. It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 10): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." Higher numbers show more sheets as **Unclear mark**; lower numbers show fewer. It does not change which answers count. It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 > [!EXAMPLE]
-> Students used light pencils and almost every sheet needs review although the answers look clear: try 6 and run the test again. If wrong answers slip through without a flag, go back to 8 or higher.
+> Students used light pencils and almost every sheet needs review although the answers look clear: try 8 and run the test again. If wrong answers slip through without a flag, go back to 10 or higher.
 
 The Calibrate bar has **How marks are read**. Click it to open or close **Light marks** and **Second mark**. It starts closed, showing both choices in one line. Process, this test window and the drawer share its remembered open or closed state. A change to either setting tests the same sheets again. **Save calibration** keeps both choices with the template.
 
 ### Light marks while testing {#templates-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, test light marks, marked but blank, re-test -->
 
-Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): "How light a mark can be and still count." The example pictures say **Counted** or **Left out**, and the line below says, for example, **Counts 7 of these 13 example marks.** Choose a level and the same sample sheets are read again. Extra answers found at a higher level are shown to you to check. **Save calibration** keeps the level with the template. See [Light marks](guide:drawer-light-marks).
+Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**): "How faint a mark can be and still count. It only fills in blank answers." The example pictures say **Counted** or **Left out**, and the line below says, for example, **Counts 7 of these 13 example marks.** Choose a level and the same sample sheets are read again. Extra answers found at a higher level are shown to you to check. **Save calibration** keeps the level with the template. See [Light marks](guide:drawer-light-marks).
 
 **Second mark** is beside it: "When a question has more than one mark, or a mark that is hard to judge." Each pair says **Fill only** or **Both count** with **Decide**, and **Counted** or **Shown to you** with the other choices. The line below says, for example, **Shows you 3 of these 6 examples.** See [Second mark](guide:drawer-second-mark).
 
@@ -342,7 +342,7 @@ As soon as something changed, two buttons appear:
 - **Discard** goes back to the calibration saved in the template.
 - **Save calibration** writes the shift, the Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". For a built-in template CRATOR saves your own copy instead, with " (calibrated)" added to the name, and says so, for example: Saved as "Quick test - 50 questions (calibrated)". When you calibrate from the Process screen, the copy is chosen for processing; on the Templates screen, click the copy's card to use it.
 
-**Use defaults** in the Calibrate bar sets the shift to zero, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Decide** (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
+**Use defaults** in the Calibrate bar sets the shift to zero, Unclear-mark sensitivity to 10, Light marks to **Standard** and Second mark to **Decide** (with an Undo in the message). On the Process screen, **Looks right - process all** is disabled while a calibration is not saved yet ("Save the calibration first").
 
 ## Where templates are stored {#templates-storage}
 <!-- keywords: folder, location, appdata, where saved, backup, templates folder, user data -->

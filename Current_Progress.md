@@ -117,6 +117,27 @@ Read this file first when continuing the project. It contains the current design
     `32ea82158d3801ad8f67d192c7753fb590e55fa00d9a96b250c19d1aa7ef32ff`; `CRATOR-2.3.1-win-x64.zip` = `CRATOR.zip`
     230,385,713 bytes, SHA-256 `5cfdb8545fb3f5074201c73479851d52b7402298e4ca616ce8793b43cf7037dd`.
 
+- **Owner's list of 4 November 2026 (after testing 2.3.1 on MBDL001).** Built and tested in source; the owner tests it
+  next, then 2.3.2 is built and pushed.
+  - **Result files with one reading** (SilverZone only; ADR-044 amendment): CSV, Excel and Access hold the reading the
+    Results **Intelligence** switch shows, one answer per cell, no `|`, with that reading's Status, Review Notes and
+    colours; the Excel Run info says which (*Answers*). New batches open with Intelligence **on**; switching writes
+    the files again (a file open in Excel is named). Batches read before keep their switch (off).
+  - **Save readings** (SilverZone only): Results top bar, check boxes for the answers (Intelligent, Standard) and the
+    files (Excel, CSV); new files `<batch> - Intelligent - <date time>.xlsx` etc.; the result files are not touched.
+  - **Light marks with Decide** is no longer greyed out (SilverZone only): it was always applied to codes and the
+    standard reading; a line under the levels says so.
+  - **"Flag unclear or double marks for review"** on each bubble block, on by default (`Update_this.md` item 21;
+    [[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045]]): off for a
+    paper type the barcode also gives. MBDL001 with Intelligence on: 46 sheets to review → 20 (all unread barcodes).
+  - **Unclear-mark sensitivity 10 by default** (item 22): new templates, Use defaults and the built-ins; a saved
+    template keeps its value (the owner's six hold 8). MBDL001 standard reading: 579 → 706 sheets to review (684 with
+    the paper type unflagged).
+  - **Plain words** for Light marks and Unclear-mark sensitivity (item 23), kept both (owner: "Keep it with more clear
+    wording").
+  - Owner's answers: grading is always done by the ERP; the developers should take the paper type from the barcode
+    column (read on 2,706 of 2,727 MBDL001 sheets).
+
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
 - **Vault notes added or edited by Atlas (23 October 2026).** Atlas made these edits unasked on 23 October 2026;

@@ -324,10 +324,11 @@ What the block writes into the results:
 How combined values are written: an empty column inside the value appears as `?` (a space in a name), two marks in one column appear as `*`, and empty columns at the start or end are dropped. Example: a roll number with the third digit left empty reads `20?517` and is flagged for review (Results filter **Incomplete IDs**).
 
 ### Several marks and blank answers {#drawer-field-flags}
-<!-- keywords: several marks allowed, multi, multiple marks, flag when left blank, required, blank answer -->
+<!-- keywords: several marks allowed, multi, multiple marks, flag when left blank, required, blank answer, flag unclear or double marks, flag for review, paper type, ignore double marks -->
 
 - **Several marks allowed** (not shown for combined blocks): "Off: two marks in one answer are flagged for review." (Results filter **Multiple marks**). Turn it on for questions where more than one option may be right (Matrix match has it on by default). The value then holds every marked option, for example `AC`.
 - **Flag when left blank** (off by default): on means an unanswered question (or an empty combined value) sends the sheet to review (Results filter **Required blanks**). Use it for the roll number and paper type, not for questions students may skip.
+- **Flag unclear or double marks for review** (on by default; **Flag unclear marks for review** when **Several marks allowed** is on): off means the block is still read and written to the result files, but an unclear mark, a light mark or two marks in it never send a sheet to review. **Flag when left blank** and **Expected format** still apply, and so does the check for an empty column inside a number. Turn it off for a block another part of the sheet already gives, such as a paper type the barcode also holds. It applies to batches processed after you save the template.
 
 ### Geometry {#drawer-field-geometry}
 <!-- keywords: geometry, x, y, bubble width, bubble height, column spacing, row spacing, position, size -->
@@ -519,9 +520,9 @@ With the Select tool, click empty space on the sheet (or press [[Esc]] until not
 - **Description**: a note for yourself and for search on the Templates screen.
 - **Reading**: the frame size and alignment, for example "Frame 1240 × 1356 px · aligned by corner markers (ratio 21.74)" (the ratio is a technical value used to find the markers).
 - **How marks are read**: click to open or close **Light marks** and **Second mark**. It starts closed, with one line showing both choices. It shares its remembered open or closed state with Process and the sample test window.
-- **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How light a mark can be and still count." See [Light marks](guide:drawer-light-marks).
+- **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How faint a mark can be and still count. It only fills in blank answers." See [Light marks](guide:drawer-light-marks).
 - **Second mark** (**Decide**, **Ignore it**, **Flag if strong** or **Always flag**, default **Decide**): "When a question has more than one mark, or a mark that is hard to judge." See [Second mark](guide:drawer-second-mark).
-- **Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
+- **Unclear-mark sensitivity** (0 to 40, default 10): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** it adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
 
 For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Light marks**, **Second mark**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
 
@@ -542,7 +543,7 @@ The pictures go from dark marks to light marks, ending with an erased mark and a
 
 What a higher level never does:
 
-- With Second mark set to **Decide** it is not used (greyed out): Decide counts every mark the marking rules count, however light.
+- With Second mark set to **Decide** it never changes the marking rules' answers to questions: the rules read faint marks themselves. It still reads roll numbers and other codes (in both readings) and the standard reading (Intelligence off); the line under the levels says so.
 - With Second mark set to **Flag if strong**, it never changes an answer that **Standard** reads. It only takes a second look at answers that would otherwise be blank. **Always flag** also uses it to look for a lighter second mark.
 - It never reads an answer silently. Every answer it reads that way is flagged for review as *Light mark, read because Light marks is set to Sensitive* (or *Very sensitive*), so it shows up under the Results filter **Light marks**.
 - It never reads an empty bubble with only its printed letter or digit. A cleanly erased mark is ignored at every level; a badly erased one can be read at **Very sensitive**.
@@ -558,6 +559,8 @@ What a higher level never does:
 | Decides | What counts as a mark | Which marks are sent to you for checking |
 | Can change the values read | Yes: a faint mark can be read instead of left blank | No: it only adds flags |
 | Its flag | *Light mark*: every answer read only because of this setting | *Unclear mark*: marks close to the line between marked and empty |
+
+In short: **Light marks** is how faint a mark CRATOR can still see; **Unclear-mark sensitivity** is how quickly it asks you when it is not sure.
 
 A changed level applies to batches processed after you save the template; results that already exist keep the reading they were made with.
 
@@ -593,8 +596,8 @@ These six pairs come from a made-up test sheet that CRATOR has read. Their outco
 - With marks in several bubbles every one counts (*AB*, *ABC*, *ABCD*), with two exceptions. Beside a fill, only another fill as dark (not an erased or half-hearted one) and a tick count: a dot, a line, or a circle or curve drawn in another bubble is left out. Without a fill, a mark much fainter than the darkest one is left out.
 - Neither exception applies when three or more bubbles hold marks at least half as dark as the darkest one: all of them count, whatever their shape, so a squiggle in every bubble reads *ABCD*. What is left of an erased answer stays out, because an eraser leaves less than half the darkness of the answer filled after it; so does a tiny pen touch beside a solid pen fill.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a long line struck through the row or across several rows belong to no answer. A scanner shadow or fold over the paper is not a mark.
-- Each sheet is also read the standard way (as **Flag if strong**). Results shows that reading until you turn on **Intelligence** there, and the result files hold both, as `AB|B` (see [Intelligence](guide:results-intelligence)).
-- Nothing is flagged: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for these answers. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character.
+- Each sheet is also read the standard way (as **Flag if strong**). Results shows the marking rules' answers while **Intelligence** is on there (how a new batch opens) and the standard reading when it is off; the result files hold the reading the switch shows (see [Intelligence](guide:results-intelligence)).
+- Nothing is flagged: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for these answers. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character. To stop a code such as the paper type sending sheets to review, untick its **Flag unclear or double marks for review** (see [Several marks and blank answers](guide:drawer-field-flags)).
 
 A cross must be large and clear to cancel: a small *x* drawn inside the bubble, or a cross with a tick drawn heavily over it, can be read as a mark instead. A stray stroke that starts outside a bubble and ends inside it can be read as a mark there, like a slash.
 
@@ -615,9 +618,9 @@ Each panel has a **Use defaults** button. It is greyed out ("Already using the d
 
 | Panel | What it resets | What it keeps |
 |---|---|---|
-| Field | Used as, Several marks allowed, Flag when left blank (off), Expected format (cleared), combining as the type sets it, and the values (for example A B C D) | Type, position, size, rows, columns and names |
+| Field | Used as, Several marks allowed, Flag when left blank (off), Flag unclear or double marks for review (on), Expected format (cleared), combining as the type sets it, and the values (for example A B C D) | Type, position, size, rows, columns and names |
 | Zone | Flag sheets where the code cannot be read (on for barcode and QR), Flag when left blank (off, ICR boxes), Barcode type (Any common barcode), Characters (Digits 0-9), Flag unclear handwriting for review (on), Read with (**Offline** with **Kind of text** **Any text**, the same as a new zone) and one value named after the zone | Position, size, name and number of boxes |
-| Template, Reading | Light marks back to Standard, Second mark back to Flag if strong, and Unclear-mark sensitivity back to 8 | Everything else |
+| Template, Reading | Light marks back to Standard, Second mark back to Decide, and Unclear-mark sensitivity back to 10 | Everything else |
 
 The reset is one step in the undo history: [[Ctrl+Z]] brings the old settings back.
 

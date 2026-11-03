@@ -111,7 +111,8 @@ If every sheet has multiple marks on the same field, the field is probably set u
 If a large share of sheets have unclear marks:
 
 - The boxes may sit slightly off the bubbles on every sheet. Open **Test on samples**, look at a few sheets, and use **Auto-calibrate** or the arrow buttons under **Calibrate**, then **Save calibration** (see [Calibrate a template](guide:templates-calibrate)).
-- The template's **Unclear-mark sensitivity** (in the drawer's template settings, and in the Calibrate bar of the test window) decides how close to the line a mark must be to be flagged. The default is 8. Higher is more cautious and flags more; lower flags less. Change it in small steps and test on samples.
+- The template's **Unclear-mark sensitivity** (in the drawer's template settings, and in the Calibrate bar of the test window) decides how close to the line a mark must be to be flagged. The default is 10 (a template saved before keeps its own value, often 8). Higher is more cautious and flags more; lower flags less. Change it in small steps and test on samples.
+- The flags are all in a block another part of the sheet already gives, for example a paper type the barcode also holds: untick that block's **Flag unclear or double marks for review** in the drawer (see [Several marks and blank answers](guide:drawer-field-flags)).
 
 Both changes apply to batches processed afterwards.
 

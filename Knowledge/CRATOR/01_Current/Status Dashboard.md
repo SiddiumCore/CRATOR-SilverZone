@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-02
+last_verified: 2026-11-04
 tags: [crator, status/current]
 ---
 
@@ -23,7 +23,11 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   question by the team's workbook without review flags ([[Knowledge/CRATOR/05_Decisions/ADR-040 - Decide Marking Policy|ADR-040]]); result files have an `Error` column (1 = goes to a
   person, answers blank); alignment-unsure sheets are errors; builds need no licence and update only from the
   edition's own repository. Checked on the owner's real batches on 27 October 2026 (review pile 276 to 67 sheets on
-  EBSR002; reading 11-16% slower). Pending: the Defender report for the other PCs (they update to 2.3.1 while the repository is public), two Guide screenshots
+  EBSR002; reading 11-16% slower). In source since 2.3.1 (owner's list of 4 November 2026, waiting for his test, then
+  2.3.2): result files with one reading (the Intelligence switch's, on for a new batch; no `|`), **Save readings**,
+  Light marks usable with Decide, a per-block "Flag unclear or double marks for review", Unclear-mark sensitivity 10
+  by default and plain words for both settings ([[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045]],
+  ADR-044 amendment). Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 

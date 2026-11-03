@@ -56,13 +56,13 @@ Both are unavailable while a run is going ("Wait for the current run to finish")
 ### How marks are read {#process-reading}
 <!-- keywords: light marks, second mark, decide, marking rules, ignore it, flag if strong, always flag, reading settings, defaults -->
 
-Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices: **Second mark: Decide (every answer by the marking rules)** with the default, or for example **Light marks: Standard · Second mark: Flag if strong** with another choice. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
+Under the current template, click **How marks are read** to open or close the settings. It starts closed and shows one line with your choices: **Light marks: Standard · Second mark: Decide (every answer by the marking rules)** with the defaults, or for example **Light marks: Standard · Second mark: Flag if strong** with another choice. CRATOR remembers whether you left it open or closed in this browser. The Process screen, sample test window and drawer share that choice.
 
 ![How marks are read opened: Light marks and Second mark with word captions under each example](shot:process-reading)
 
 The section has two settings with pictures from a test scan:
 
-- **Light marks**: "How light a mark can be and still count." Choose **Standard**, **Sensitive** or **Very sensitive**. It is greyed out with **Decide**, which counts every mark the marking rules count, however light. See [Light marks](guide:drawer-light-marks).
+- **Light marks**: "How faint a mark can be and still count. It only fills in blank answers." Choose **Standard**, **Sensitive** or **Very sensitive**. With **Decide** a line under the levels says "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off). The marking rules read faint marks in questions themselves." See [Light marks](guide:drawer-light-marks).
 - **Second mark**: "When a question has more than one mark, or a mark that is hard to judge." Choose **Decide** (the default), **Ignore it**, **Flag if strong** or **Always flag**. See [Second mark](guide:drawer-second-mark).
 
 A choice saves immediately with the template. The status changes from **Saving...** to **Saved**. Both controls are unavailable during saving and while sheets are being processed. **Test on samples** and future batches use the saved settings. Each run keeps its own template for later re-reads.
@@ -211,7 +211,7 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 ### Unclear-mark sensitivity {#process-calibrate-sensitivity}
 <!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, unclear mark threshold, cautious, margin, too many flags, too few flags -->
 
-**Unclear-mark sensitivity** (0 to 40, default 8): "How often unsure answers are shown to you. Higher means more to check." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 10): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** its tooltip adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 - Raise it if light or half-erased marks slip through without a flag.
 - Lower it if clean sheets are flagged "Unclear mark" too often.
@@ -221,7 +221,7 @@ It changes only which marks are flagged, not which bubble is read as marked. To 
 ### Light marks {#process-calibrate-light-marks}
 <!-- keywords: light marks, faint marks, thin circle, sensitive, very sensitive, marked but blank, not read -->
 
-Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**): "How light a mark can be and still count." Each example says **Counted** or **Left out**. The line below says, for example, **Counts 7 of these 13 example marks.** Choose **Sensitive** when you can see a light answer on a sample scan but its value says "blank". The same samples are read again and any extra answers are shown to you to check. See [Light marks](guide:drawer-light-marks).
+Open **How marks are read** in the Calibrate bar to see **Light marks** (**Standard**, **Sensitive**, **Very sensitive**; default **Standard**): "How faint a mark can be and still count. It only fills in blank answers." Each example says **Counted** or **Left out**. The line below says, for example, **Counts 7 of these 13 example marks.** Choose **Sensitive** when you can see a light answer on a sample scan but its value says "blank". The same samples are read again and any extra answers are shown to you to check. See [Light marks](guide:drawer-light-marks).
 
 You can also change **Second mark** here. Its pictures say **Fill only** or **Both count** with **Decide**, **Counted** for a darker answer kept, or **Shown to you** for a question to check. See [Second mark](guide:drawer-second-mark).
 
@@ -233,7 +233,7 @@ As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark diff
 - **Discard**: "Goes back to the calibration saved in the template."
 - **Save calibration**: writes the offset, Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Olympiad, 50 questions (calibrated)" and says "Saved as "Olympiad, 50 questions (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
-**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Decide**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
+**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 10, Light marks to **Standard** and Second mark to **Decide**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
 
 ## Sheets panel {#process-sheets}
 <!-- keywords: sheets panel, folders, input, output, scans folder -->
@@ -302,7 +302,7 @@ The Output panel decides which files are written, how handwriting is read, and h
 | **Excel (.xlsx)** | On | `<folder>.xlsx`: the same table with coloured cells (yellow needs review, red error, blue edited) and a **Run info** sheet. |
 | **Access (.accdb)** | Off | `<folder>.accdb`: the same table as an Access database. Needs Microsoft Access or the Microsoft Access Database Engine on Windows. |
 
-Columns: `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved on the Results screen), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, every question the marking rules answer holds both readings, the standard one, a `|`, then the rules' answer: `AB|B` (two marks, the rules keep B), `B|B` (both agree), `|B` (a mark too light for the standard reading); a question blank in both stays empty. `Status` follows the standard reading (see [Intelligence](guide:results-intelligence)). `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet.
+Columns: `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved on the Results screen), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, each question holds one answer, from the reading the Results screen's **Intelligence** switch shows (on for a new batch: the marking rules' answers), and `Status` and `Review Notes` are of that reading too (see [Intelligence](guide:results-intelligence)). `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet.
 
 If Access cannot be created, CSV and Excel are still written, a file ending in `_ACCESS_EXPORT_WARNING.txt` explains why, and the finished panel may show "Access database was not created: ...".
 

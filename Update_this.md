@@ -9,10 +9,14 @@ functions and behaviour to change and gives the code; match it to the main code 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
 not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2 November 2026); the code it fixes is
-the same in the main CRATOR.
+the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, after he tested 2.3.1 on
+MBDL001.
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
+Nor the SilverZone-only parts of 4 November 2026 (ADR-044 amendment): result files with one reading chosen by the
+Intelligence switch, Intelligence on for new batches, **Save readings**, and Light marks no longer greyed out with
+Decide.
 
 ## Contents
 
@@ -38,6 +42,9 @@ darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no
 | 18 | A handwriting box drawn lower (for the tails of g, y) comes back "unclear" | Offline reader: an empty printed box inside a taller zone is blank. AI pass: an empty answer AI is sure of clears an offline "ink, no text" flag | `cbc9158` |
 | 19 | Section "-" and hand-drawn dashes flagged; tell AI too; an empty box read as "i" still unclear | A lone dash reads as "-" without a flag (offline and AI prompt); AI's sure blank also clears an offline mark of up to 2 characters | `c6f80c3` |
 | 20 | (Found by the 2.3.0 pre-signing check) the same batch's "possibly crossed out" flags came out in a different order each time | Crossed-out flags in the reader's order (`runstore.load_run`) | "Crossed-out handwriting flags in the reader's order" |
+| 21 | Ignore double marks in the paper type: the barcode also has it | A bubble block's **Flag unclear or double marks for review** (on by default): off, the block is read and written but never sends a sheet to review | `86d32fd` |
+| 22 | Make Unclear-mark sensitivity 10 the default | `DEFAULT_LOW_CONFIDENCE_MARGIN` 10; built-in templates 10; saved templates keep their value | same |
+| 23 | Unclear-mark sensitivity is confusing next to Light marks | Both kept; plain help text for each, one shared string | same |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1466,6 +1473,166 @@ on the old code under `PYTHONHASHSEED` 1, 2 and 3, passes with the change.
 
 ---
 
+## 21. "Flag for review" on a bubble block (a paper type the barcode also gives)
+
+### What the owner asked
+
+4 November 2026, after his MBDL001 run: "Is it possible to ignore some of the multiple marked values, like test paper
+types and all because the barcode also has this?" (the TEST PAPER TYPE block: two columns of A/B/C, the left one with
+B and C filled). He chose a per-block switch ("Q3 a") over deleting the block.
+
+### Why
+
+On MBDL001 (2,727 sheets) the paper type sent sheets to review that nothing else did: 26 of the 46 left with the
+SilverZone Intelligence on (20 unclear marks, 6 double marks), 15 in the standard reading. The barcode holds the same
+paper type (`00BB`) and was read on 2,706 sheets. Handwriting boxes already have "Flag unclear handwriting for review";
+bubble blocks had no way to be read without being flagged.
+
+### Change
+
+- Template model (`src/generic/fields.py`): a bubble field may hold `"flagUnclear": false`; `normalize_field` stores
+  it only when off (after `_normalize_locked(field)`):
+
+  ```python
+      # Unclear, light and double marks are flagged for review unless the author turns it off
+      # (the bubbles are still read and written; owner, 4 November 2026). Stored only when off.
+      if field.get("flagUnclear") is False:
+          field["flagUnclear"] = False
+      else:
+          field.pop("flagUnclear", None)
+  ```
+
+  and the module docstring's bubble-field example lists it.
+- Review issues (`src/generic/assemble.py`): a helper
+
+  ```python
+  def flags_marks(field: Dict[str, Any]) -> bool:
+      return field.get("flagUnclear") is not False
+  ```
+
+  In `_assemble_joined` the `multi`, `low_conf`, `light_mark` and `centre_mark` issues are added only when
+  `flags_marks(field)`; `incomplete` (an empty column inside a number), `invalid` (Expected format) and `blank`
+  (Flag when left blank) are unchanged. In `assemble_values`, per label of a non-joined field, with the flag off only
+  a required blank is checked:
+
+  ```python
+          flagged = flags_marks(field)
+          for label in engine_labels(field):
+              ...
+              if not flagged:  # (SilverZone: "if decided or not flagged:")
+                  if marked == 0 and field.get("required"):
+                      issues.append(issue(label, "blank"))
+                  continue
+  ```
+
+  The value is written as before (`AB` for two marks; `*` in a combined code, `*B`). Same rule as ICR boxes with
+  "Flag unclear handwriting" off: what the author asked for explicitly (blank, format) is still checked.
+- Drawer (`web/src/editor/Inspector.tsx`, the block's options under **Flag when left blank**):
+
+  ```tsx
+  <span data-tip="Flag for review" data-tip-desc="Off: this block is still read and written to the result files, but an unclear, light or double mark in it never sends a sheet to review. Flag when left blank and the expected format still apply.">
+      <BubbleCheck square checked={field.flagUnclear !== false} onChange={(on) => onChange({ flagUnclear: on ? undefined : false })} label={joined || !field.multi ? "Flag unclear or double marks for review" : "Flag unclear marks for review"} disabled={readOnly} />
+  </span>
+  ```
+
+  `fieldDefaultsPatch` gets `flagUnclear: undefined, // flagged by default` (so **Use defaults** turns it back on and
+  `fieldIsDefault` sees an off box); `BubbleField` in `web/src/api/platform.ts` gets `flagUnclear?: boolean`.
+- Designer templates do not have the box (their blocks are compiled from the design; flagged as before).
+
+### Guide
+
+06-drawer "Several marks and blank answers" (a bullet for the box, keywords), the Second mark section's Decide note
+(SilverZone only), the Use defaults table (Field row); 12-troubleshooting (a bullet under unclear marks);
+13-reference (`multi` and `low_conf` rows: "Not raised in a block whose **Flag unclear or double marks for review**
+is off").
+
+### Verified
+
+`tests/test_field_review_flag.py` (new, 5 tests: stored only when off; questions with the box off read `AB` and the
+unclear and light marks without a flag, a required blank still flagged; a two-column paper type gives `*B` / `BB`
+without `multi` / `low_conf`; a roll number keeps `incomplete` and `invalid`; the default of item 22). MBDL001,
+recomputed from the stored reads of the run (no image read; the reconstruction matched the stored issues on 2,726 of
+2,727 sheets): with the box off on Paper_Type, sheets to review 579 → 564 in the standard reading (sensitivity 8) and
+706 → 684 at sensitivity 10.
+
+---
+
+## 22. Unclear-mark sensitivity: default 10 (was 8)
+
+### What the owner asked
+
+4 November 2026: "make the unclear 10 as default", after seeing why the light second marks of one of his sheets (Q1,
+Q7, Q16 of MBDL0010011) were not flagged: they were 8.0, 8.1 and 8.4 grey levels from the line, just outside 8. Read
+again at 10, all three are flagged.
+
+### Change
+
+- `src/generic/fields.py`: `DEFAULT_LOW_CONFIDENCE_MARGIN = 10.0` (and the docstring's `"review"` example);
+  `src/generic/review.py` (the test endpoint's report) uses the constant instead of a literal `8.0`;
+  `web/src/editor/Inspector.tsx` `TEMPLATE_DEFAULTS.lowConfidenceMargin: 10`; `web/src/components/TestDialog.tsx`
+  `DEFAULT_UNCLEAR_SENSITIVITY = 10`.
+- The five built-in templates (`templates/library/*/template.json`) store `"lowConfidenceMargin": 10.0` (the designer
+  compiles new ones with the default, and the built-ins must equal what **Use defaults** sets).
+- **A saved template keeps its own value.** `normalize_crator` writes the margin into every template it saves, so every
+  template saved before holds `8.0` (all six of the owner's do). Only new templates, and **Use defaults** in the drawer
+  or the Calibrate bar, give 10. Tell users to set 10 (or Use defaults) on their templates if they want it.
+
+### Cost (measure before porting)
+
+More flags. MBDL001, the standard reading (what the main CRATOR's Flag if strong reads): 579 sheets to review at 8,
+706 at 10 (+22%; 1,171 unclear-mark flags on questions at 10). The main CRATOR flags every question this way, so the
+increase applies to every batch; decide with a batch of your own before porting this item.
+
+### Guide
+
+Every "default 8" of Unclear-mark sensitivity: 02-process (the setting, **Use defaults**), 05-templates (the
+defaults table, the setting and its example: "try 8 ... go back to 10 or higher", **Use defaults**), 06-drawer
+(Template settings, the Use defaults table), 12-troubleshooting, 13-reference (glossary, `low_conf`, defaults table);
+the glossary and troubleshooting add that a template saved before keeps its own value.
+
+### Verified
+
+`tests/test_field_review_flag.py::test_unclear_mark_sensitivity_is_10_unless_the_template_says_otherwise` (a margin of
+9 is flagged without a stored value and with 10, not with a stored 8); the full suite. Two expectations change with
+it: `tests/test_light_marks.py::test_test_window_reads_with_the_level_and_reports_it` (a copy of olympiad-50 reports
+its saved 10.0) and `::test_test_window_reports_defaults_for_odd_saved_values` (an odd saved value reports the default,
+10.0).
+
+---
+
+## 23. Light marks and Unclear-mark sensitivity: plain words
+
+### What the owner asked
+
+4 November 2026: "Why do we even have the unclear mark sensitivity, its confusing, if we have the light marks control
+then why?", then, after the difference was explained, "Keep it with more clear wording, its still confusing." Both stay;
+only the words change.
+
+### Change (the same strings everywhere they are shown)
+
+- **Light marks** (`web/src/components/ReadingSettings.tsx`, the help under the label), was "How light a mark can be
+  and still count.":
+
+  > How faint a mark can be and still count. It only fills in blank answers.
+
+- **Unclear-mark sensitivity**, was "How often unsure answers are shown to you. Higher means more to check.": one
+  constant, `UNCLEAR_MARK_HELP` in `web/src/components/ReadingSettings.tsx`, used by the drawer's field help
+  (`Inspector.tsx`, followed by `Default ${TEMPLATE_DEFAULTS.lowConfidenceMargin}.`) and the test window's tooltip
+  (`TestDialog.tsx`, followed by `Default ${DEFAULT_UNCLEAR_SENSITIVITY}.`):
+
+  > Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher
+  > means more to check.
+
+- Guide: the same quotes in 02-process, 05-templates and 06-drawer, and after the drawer's table that compares the two
+  settings one line: "In short: **Light marks** is how faint a mark CRATOR can still see; **Unclear-mark
+  sensitivity** is how quickly it asks you when it is not sure."
+
+### Verified
+
+Guide check clean; `tsc` clean; web tests.
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
@@ -1475,10 +1642,12 @@ Python suite 11,434 passed (9 skipped, 2 expected failures), Guide check clean. 
 passed (9 skipped, 2 expected failures) without the 42 tests that compile the native launcher (Microsoft Defender
 blocked it that night, see the SilverZone Open Questions), which then passed on their own (42 passed). After
 the speed fix of item 11 (`ac79c86`): Python suite 11,448 passed (9 skipped, 2 expected failures), the native-launcher
-tests included.
+tests included. After items 21-23 (with the SilverZone-only changes of the same day): Python suite
+11,459 passed (9 skipped, 2 expected failures), web tests 9 + 17 passed, `tsc` clean, Guide check clean (16 chapters,
+640 ids, 72 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
-   `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, the additions to
+   `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
    `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is

@@ -2,7 +2,7 @@
 type: status
 status: current
 platforms: [shared, windows, macos]
-last_verified: 2026-11-02
+last_verified: 2026-11-04
 tags: [crator, status/questions]
 ---
 
@@ -47,7 +47,15 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   2026: build `2.3.1-6c39330-20261102T073518Z` signed by the owner and published at 13:29 IST
   ([[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]]).
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
-  strong); re-capture with the synthetic `tools/guide` demo.
+  strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
+  wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
+- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045), then build and push 2.3.2. Owner:
+  "Then i will test the program. Tell you if there is something to fix then we will build and push it". His six saved
+  templates still hold Unclear-mark sensitivity 8 (saved before the default changed): set 10 or **Use defaults** in
+  each, and untick **Flag unclear or double marks for review** on the MBDL template's Paper_Type.
+- [ ] **ERP and the paper type** (4 November 2026): tell the ERP developers that the result files now hold one
+  answer per cell (the intelligent one by default) and that Status follows it; they should take the paper type from
+  the barcode column (MBDL001: barcode read on 2,706 of 2,727 sheets; the bubbles blank on 321, `*B` on 3).
 
 ## Unverified facts (notes left unchanged until confirmed)
 
