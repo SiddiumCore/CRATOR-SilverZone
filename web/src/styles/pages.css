@@ -228,6 +228,11 @@
 	min-width: 0;
 }
 
+.reading-note {
+	margin: var(--s-2) 0 0;
+	line-height: 1.4;
+}
+
 @container reading (max-width: 560px) {
 	.reading-row {
 		grid-template-columns: minmax(0, 1fr);

@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from src.generic.runstore import load_run, write_current_counts
+from src.generic.runstore import intelligence_on, load_run, read_summary, write_current_counts
 
 LEAD_COLUMNS = ["File"]
 # In-house edition (owner, 27 October 2026): after the template's columns, "Error" is 1 for a
@@ -53,40 +53,33 @@ def notes_for(sheet: Dict[str, Any]) -> str:
     return "; ".join(notes)
 
 
-# A question read both ways (in-house "intelligence"; owner, 1 November 2026): the cell holds the
-# ordinary reading, then this mark, then the policy's answer ("AB|B", also "B|B"); blank in both, blank.
-INTELLIGENCE_MARK = "|"
+# A batch read both ways (Second mark "decide", in-house; owner, 4 November 2026): each result file
+# holds one reading, one answer per cell; its status, notes and colours are of that reading too.
+READINGS = {"intelligent": True, "standard": False}
+READING_NAMES = {"intelligent": "Intelligent", "standard": "Standard"}
 
 
-def table_rows(
-    summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]], intelligent: Optional[Sequence[Dict[str, Any]]] = None,
-) -> (List[str], List[List[str]]):
-    """Header and rows of the result files. ``sheets``: the ordinary reading (status, notes, colours);
-    ``intelligent``: the same sheets in the policy's reading, whose answers follow INTELLIGENCE_MARK
-    in the batch's ``intelligenceColumns``."""
+def reading_info(summary: Dict[str, Any], intelligent: bool) -> List[Tuple[str, Any]]:
+    """The "Run info" line that says which reading a batch read both ways holds (none otherwise)."""
+    if not summary.get("intelligenceColumns"):
+        return []
+    return [("Answers", "Intelligent: by the marking rules (Intelligence on)" if intelligent
+             else "Standard reading (Intelligence off)")]
+
+
+def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
+    """Header and rows of the result files, from ``sheets`` as ``runstore.load_run`` gives them: for a
+    batch read both ways, the reading its Intelligence switch shows (or the one asked for)."""
     columns = list(summary.get("columns") or [])
     header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
-    both = set(summary.get("intelligenceColumns") or []) if intelligent is not None else set()
-    smart_by_index = {sheet.get("i"): sheet for sheet in intelligent or []}
     rows = []
     for sheet in sheets:
         values = sheet.get("values") or {}
         error = sheet.get("status") == "error"
-        smart = (smart_by_index.get(sheet.get("i")) or {}).get("values") or {}
-
-        def cell(column: str) -> str:
-            if error and column in answers:
-                return ""
-            value = str(values.get(column, ""))
-            if column not in both:
-                return value
-            other = str(smart.get(column, ""))
-            return f"{value}{INTELLIGENCE_MARK}{other}" if value or other else ""
-
         rows.append(
             [sheet.get("file", "")]
-            + [cell(column) for column in columns]
+            + ["" if error and column in answers else str(values.get(column, "")) for column in columns]
             + ["1" if error else "0"]
             + [
                 STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
@@ -222,16 +215,20 @@ def write_xlsx(
     return path
 
 
+def _free_stem(output_dir: Path, base: str, extensions: Sequence[str] = ("csv", "xlsx")) -> str:
+    """``base``, or ``base (2)`` and so on: a file name (no extension) no file in the folder has yet."""
+    stem, counter = base, 2
+    while any((output_dir / f"{stem}.{ext}").exists() for ext in extensions):
+        stem = f"{base} ({counter})"
+        counter += 1
+    return stem
+
+
 def selected_stem(output_dir: Path, count: int, now: Optional[datetime] = None) -> str:
     """File name (no extension) for an export of selected sheets; never reuses an existing name."""
     output_dir = Path(output_dir)
     moment = now or datetime.now()
-    base = f"{result_stem(output_dir)} - {count} selected - {moment:%Y-%m-%d %H.%M.%S}"
-    stem, counter = base, 2
-    while any((output_dir / f"{stem}.{ext}").exists() for ext in ("csv", "xlsx")):
-        stem = f"{base} ({counter})"
-        counter += 1
-    return stem
+    return _free_stem(output_dir, f"{result_stem(output_dir)} - {count} selected - {moment:%Y-%m-%d %H.%M.%S}")
 
 
 def export_selected(
@@ -242,27 +239,21 @@ def export_selected(
 ) -> Dict[str, Any]:
     """CSV + Excel of just these sheets, saved next to the full results under a distinct name.
 
-    ``sheets`` come from ``runstore.load_run`` (current values, with edits), in
-    the order they should be written. The full result files are not touched.
+    ``sheets`` come from ``runstore.load_run`` (current values, with edits; a batch read both ways in
+    the reading its Intelligence switch shows), in the order they should be written. The full result
+    files are not touched.
     """
     output_dir = Path(output_dir)
     if not sheets:
         raise ValueError("No sheets to export.")
-    intelligent = None
-    if summary.get("intelligenceColumns"):
-        # Both readings, as in the full result files (status, notes and colours: the ordinary one).
-        wanted = [sheet.get("i") for sheet in sheets]
-        ordinary = {sheet["i"]: sheet for sheet in load_run(output_dir, intelligent=False)[1]}
-        smart = {sheet["i"]: sheet for sheet in load_run(output_dir, intelligent=True)[1]}
-        sheets = [ordinary[i] for i in wanted if i in ordinary]
-        intelligent = [smart[i] for i in wanted if i in smart]
-    header, rows = table_rows(summary, sheets, intelligent)
+    header, rows = table_rows(summary, sheets)
     stem = selected_stem(output_dir, len(sheets))
     csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
     info = dict(summary)
     info["counts"] = {"total": len(sheets)}
     selection = f"{len(sheets)} of {run_total} sheets" if run_total else f"{len(sheets)} sheets"
     extra = [("Selection", selection), ("Exported", datetime.now().strftime("%d %b %Y, %H:%M").lstrip("0"))]
+    extra += reading_info(summary, intelligence_on(summary))
     try:
         xlsx_path = write_xlsx(output_dir / f"{stem}.xlsx", header, rows, info, sheets, extra_info=extra)
     except BaseException:
@@ -270,6 +261,52 @@ def export_selected(
         csv_path.unlink(missing_ok=True)
         raise
     return {"csv": str(csv_path), "xlsx": str(xlsx_path), "name": stem, "count": len(sheets)}
+
+
+def export_readings(
+    output_dir: Path,
+    readings: Sequence[str],
+    formats: Sequence[str] = ("xlsx", "csv"),
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """The whole batch in each chosen reading (Results, "Save readings"; owner, 4 November 2026): one
+    file per reading and type, ``<batch> - Intelligent - <time>.xlsx``, ``<batch> - Standard - <time>.csv``,
+    beside the result files, which are not touched. Only a batch read both ways has two readings.
+
+    ``readings``: ``"intelligent"`` and/or ``"standard"``; ``formats``: ``"xlsx"`` and/or ``"csv"``.
+    Returns ``{"files": [paths], "names": [stems]}``; nothing is left behind when one file fails.
+    """
+    output_dir = Path(output_dir)
+    chosen = [name for name in READINGS if name in set(readings)]
+    types = [kind for kind in ("xlsx", "csv") if kind in set(formats)]
+    if not chosen:
+        raise ValueError("Choose the answers to save: Intelligent, Standard or both.")
+    if not types:
+        raise ValueError("Choose the files to save: Excel, CSV or both.")
+    if not read_summary(output_dir).get("intelligenceColumns"):
+        raise ValueError("This batch has one reading: it was not read with Second mark Decide.")
+    moment = now or datetime.now()
+    exported_at = moment.strftime("%d %b %Y, %H:%M").lstrip("0")
+    files: List[Path] = []
+    names: List[str] = []
+    try:
+        for name in chosen:
+            summary, sheets = load_run(output_dir, intelligent=READINGS[name])
+            header, rows = table_rows(summary, sheets)
+            stem = _free_stem(output_dir, f"{result_stem(output_dir)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}")
+            names.append(stem)
+            for kind in types:
+                if kind == "csv":
+                    files.append(write_csv(output_dir / f"{stem}.csv", header, rows))
+                else:
+                    extra = [("Exported", exported_at)] + reading_info(summary, READINGS[name])
+                    files.append(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets, extra_info=extra))
+    except BaseException:
+        # All or nothing: a lone file of the set would look complete.
+        for path in files:
+            Path(path).unlink(missing_ok=True)
+        raise
+    return {"files": [str(path) for path in files], "names": names}
 
 
 def build_outputs(
@@ -286,14 +323,10 @@ def build_outputs(
     (inspection E4, 24 Oct 2026). Without it the ``LockedOutput`` error is raised.
     """
     output_dir = Path(output_dir)
+    # A batch read both ways: the reading its Intelligence switch shows, answers, status and notes alike.
     summary, sheets = load_run(output_dir)
-    shown = write_current_counts(output_dir, sheets)  # as the Results screen shows them (its Intelligence switch)
-    intelligent = None
-    if summary.get("intelligenceColumns"):
-        # The files hold both readings; status, notes and colours follow the ordinary one.
-        summary, sheets = load_run(output_dir, intelligent=False)
-        intelligent = load_run(output_dir, intelligent=True)[1]
-    header, rows = table_rows(summary, sheets, intelligent)
+    shown = write_current_counts(output_dir, sheets)  # as the Results screen shows them
+    header, rows = table_rows(summary, sheets)
     stem = result_stem(output_dir)
     written: Dict[str, Any] = {}
     formats = [str(item).lower() for item in formats]
@@ -317,7 +350,8 @@ def build_outputs(
         if progress:
             progress("CRATOR_STAGE status=writing_excel message=Writing Excel workbook")
         try:
-            written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets))
+            written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets,
+                                             extra_info=reading_info(summary, intelligence_on(summary))))
         except LockedOutput as error:
             kept(error)
     if ("accdb" in formats or "access" in formats) and not csv_current:

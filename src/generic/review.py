@@ -22,7 +22,10 @@ import numpy as np
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template, write_template
 from src.generic import geometry
-from src.generic.fields import compile_template, engine_labels, field_values, join_column, light_marks_level, second_mark, zone_columns
+from src.generic.fields import (
+    DEFAULT_LOW_CONFIDENCE_MARGIN, compile_template, engine_labels, field_values, join_column, light_marks_level, second_mark,
+    zone_columns,
+)
 
 
 def encode_jpeg(image: np.ndarray, quality: int = 85) -> bytes:
@@ -414,7 +417,7 @@ def test_template_on_sheets(
         "extent": extent,
         "columns": processor.columns,
         "overlay": overlay_model(meta),
-        "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", 8.0)),
+        "lowConfidenceMargin": float(((meta or {}).get("review") or {}).get("lowConfidenceMargin", DEFAULT_LOW_CONFIDENCE_MARGIN)),
         "lightMarks": light_marks_level(meta),
         "secondMark": second_mark(meta),
         "sheets": results,

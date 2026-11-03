@@ -5,6 +5,9 @@ import { LightMarksPicker, lightMarksLabel } from "./LightMarks";
 import { SecondMarkPicker, secondMarkLabel } from "./SecondMark";
 import { useReadingDisclosure } from "./readingDisclosure";
 
+/** What Unclear-mark sensitivity does, in the drawer and the test window (owner, 4 November 2026). */
+export const UNCLEAR_MARK_HELP = "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check.";
+
 export function ReadingSettings({
 	light, second, onLightChange, onSecondChange, disabled, disabledReason, actions, children,
 }: {
@@ -19,9 +22,9 @@ export function ReadingSettings({
 }) {
 	const [open, toggle] = useReadingDisclosure();
 	const id = useId();
-	// Decide reads every mark the team's rules count, however light: Light marks does not apply.
+	// Decide's rules read faint marks in questions themselves; Light marks still reads the codes (roll
+	// number, paper type) and the standard reading, which every Decide sheet also has (owner, 4 November 2026).
 	const decide = second === "decide";
-	const lightReason = decide ? "Not used with Decide: it counts every mark the marking rules count, however light." : disabledReason;
 	return (
 		<section className="reading-settings" aria-labelledby={`${id}-title`}>
 			<div className="section-head">
@@ -35,7 +38,7 @@ export function ReadingSettings({
 			</div>
 			{!open && (
 				<p className="xsmall secondary-text reading-summary">
-					{decide ? "Second mark: Decide (every answer by the marking rules)" : `Light marks: ${lightMarksLabel(light)} · Second mark: ${secondMarkLabel(second)}`}
+					{`Light marks: ${lightMarksLabel(light)} · Second mark: ${decide ? "Decide (every answer by the marking rules)" : secondMarkLabel(second)}`}
 				</p>
 			)}
 			<div id={`${id}-body`} className="reading-body" hidden={!open}>
@@ -43,10 +46,15 @@ export function ReadingSettings({
 				<div className="reading-row">
 					<div className="reading-label">
 						<span className="field-label">Light marks</span>
-						<span className="field-help">How light a mark can be and still count.</span>
+						<span className="field-help">How faint a mark can be and still count. It only fills in blank answers.</span>
 					</div>
-					<div className="reading-controls" data-tip={lightReason}>
-						<LightMarksPicker value={light} onChange={onLightChange} disabled={disabled || decide} />
+					<div className="reading-controls" data-tip={disabledReason}>
+						<LightMarksPicker value={light} onChange={onLightChange} disabled={disabled} />
+						{decide && (
+							<p className="xsmall secondary-text reading-note">
+								With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off). The marking rules read faint marks in questions themselves.
+							</p>
+						)}
 					</div>
 				</div>
 				<div className="reading-row">

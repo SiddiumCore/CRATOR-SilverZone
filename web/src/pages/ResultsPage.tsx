@@ -13,6 +13,7 @@ import {
 	DotsThree,
 	FileCsv,
 	FileXls,
+	Files,
 	FolderOpen,
 	FolderSimplePlus,
 	Info,
@@ -33,6 +34,7 @@ import {
 	exportRun,
 	orderRunColumns,
 	setRunIntelligence,
+	exportRunReadings,
 	exportSelectedSheets,
 	followJob,
 	forgetRun,
@@ -52,6 +54,7 @@ import {
 	type HandwritingJobResult,
 	type Issue,
 	type Job,
+	type Reading,
 	type RunCounts,
 	type RunEntry,
 	type RunHandwriting,
@@ -64,6 +67,7 @@ import {
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
+import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
 import { SheetViewer, parseMarked, type ViewerFocus } from "../components/SheetViewer";
@@ -586,6 +590,8 @@ function ReviewView({
 	const [orderOpen, setOrderOpen] = useState(false);
 	const [ordering, setOrdering] = useState(false);
 	const [switchingIntelligence, setSwitchingIntelligence] = useState(false);
+	const [readingsOpen, setReadingsOpen] = useState(false);
+	const [savingReadings, setSavingReadings] = useState(false);
 	/** Read the open sheet again (after the Intelligence switch). */
 	const [sheetVersion, setSheetVersion] = useState(0);
 	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
@@ -877,20 +883,44 @@ function ReviewView({
 		return true;
 	};
 
-	/** The Intelligence switch (in-house; owner, 1 November 2026): the review, the status and grading
-	 * show the marking rules' answers (on) or the ordinary reading (off). Saves land first. */
+	/** The Intelligence switch (in-house; owner, 1 November 2026): the review, the status, grading and the
+	 * result files show the marking rules' answers (on) or the ordinary reading (off); the agent writes the
+	 * files again (4 November 2026). Saves land first. */
 	const switchIntelligence = async (on: boolean) => {
 		setSwitchingIntelligence(true);
 		try {
 			await queue.idle();
-			await setRunIntelligence(dir, on);
+			const result = await setRunIntelligence(dir, on);
 			await reload();
 			refreshRows();
 			setSheetVersion((version) => version + 1);
+			const names = writtenNames(result.files);
+			const held = on ? "the intelligent answers" : "the standard reading";
+			if (result.fileWarnings.length) toast("error", "A result file was not updated", result.fileWarnings.map(sentence).join(" "));
+			else if (names.length) toast("success", on ? "Intelligence on" : "Intelligence off", `${listWords(names)} now ${names.length === 1 ? "holds" : "hold"} ${held}.`);
+			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
 		} catch (error) {
 			toast("error", "Intelligence could not be switched", errorMessage(error));
 		} finally {
 			setSwitchingIntelligence(false);
+		}
+	};
+
+	/** "Save readings" (in-house; owner, 4 November 2026): the batch in the answers and file types ticked, as new files. */
+	const saveReadings = async (readings: Reading[], formats: Array<"xlsx" | "csv">) => {
+		setSavingReadings(true);
+		try {
+			await queue.idle(); // the files must include the edit made a moment ago
+			const result = await exportRunReadings(dir, readings, formats);
+			setReadingsOpen(false);
+			toast("success", `Saved ${plural(result.files.length, "file")}`, `In the results folder as ${listWords(result.names.map((name) => `“${name}”`))}.`, {
+				label: "Open folder",
+				onClick: () => void openRunPath(dir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error))),
+			});
+		} catch (error) {
+			toast("error", "Readings not saved", errorMessage(error));
+		} finally {
+			setSavingReadings(false);
 		}
 	};
 
@@ -1519,7 +1549,7 @@ function ReviewView({
 								<span
 									className="intelligence-switch"
 									data-tip="Intelligence"
-									data-tip-desc="On: the answers by the team's marking rules (Decide), without their review flags. Off: the standard reading, where every mark dark enough to be an answer counts and two answers are flagged for review. The review, the counts and the grades follow this switch; the result files always hold both, as normal|intelligent (AB|B)."
+									data-tip-desc="On: the answers by the team's marking rules (Decide), without their review flags. Off: the standard reading, where every mark dark enough to be an answer counts and two answers are flagged for review. The review, the counts, the grades and the result files follow this switch: switching writes the result files again. New batches start with it on."
 								>
 									<Switch checked={Boolean(summary.summary.intelligenceOn)} onChange={(on) => void switchIntelligence(on)} disabled={switchingIntelligence} label="Intelligence" />
 								</span>
@@ -1580,6 +1610,11 @@ function ReviewView({
 							<IconButton label="Column order" data-tip-desc="The order of the columns in the result files: drag to change it, for this batch and the template." onClick={() => setOrderOpen(true)}>
 								<Columns size={16} />
 							</IconButton>
+							{Boolean(summary.summary.intelligenceColumns?.length) && (
+								<IconButton label="Save readings" data-tip-desc="Saves the whole batch with the intelligent answers, the standard reading or both, as Excel or CSV files of their own. The result files stay as they are." onClick={() => setReadingsOpen(true)}>
+									<Files size={16} />
+								</IconButton>
+							)}
 							<Menu
 								trigger={(props) => (
 									<IconButton label="Open files" {...props}>
@@ -1688,6 +1723,15 @@ function ReviewView({
 					templateName={summary.summary.templateName}
 					saving={ordering}
 					onSave={(columns, template) => void saveColumnOrder(columns, template)}
+				/>
+			)}
+			{summary && Boolean(summary.summary.intelligenceColumns?.length) && (
+				<SaveReadingsDialog
+					open={readingsOpen}
+					onClose={() => setReadingsOpen(false)}
+					batchName={baseName(summary.summary.outputDir)}
+					saving={savingReadings}
+					onSave={(readings, formats) => void saveReadings(readings, formats)}
 				/>
 			)}
 			<AiKeyDialog

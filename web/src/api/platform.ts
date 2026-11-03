@@ -24,6 +24,8 @@ export type BubbleField = {
 	multi?: boolean;
 	role?: FieldRole;
 	required?: boolean;
+	/** false = read and written, but unclear, light and double marks are not flagged for review (stored only when off). */
+	flagUnclear?: boolean;
 	join?: { column?: string; trim?: boolean; blank?: string; multi?: string; literals?: Record<string, string> } | null;
 	pattern?: string | null;
 	emptyValue?: string;
@@ -418,8 +420,14 @@ export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: bool
 /** A new order of the batch's result columns; ``template`` also saves it as the template's order. */
 export const orderRunColumns = (dir: string, columns: string[], template: boolean) =>
 	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>("/api/runs/columns", { dir, columns, template });
-/** The Results screen's Intelligence switch (in-house): which reading the review, the status and grading use. */
-export const setRunIntelligence = (dir: string, on: boolean) => sendJson<{ ok: boolean; on: boolean }>("/api/runs/intelligence", { dir, on });
+/** The Results screen's Intelligence switch (in-house): which reading the review, the status, grading and
+ * the result files use. The files are written again; ``fileWarnings`` names one open in another program. */
+export const setRunIntelligence = (dir: string, on: boolean) =>
+	sendJson<{ ok: boolean; on: boolean; files: Record<string, unknown>; fileWarnings: string[] } & OutputNotes>("/api/runs/intelligence", { dir, on });
+export type Reading = "intelligent" | "standard";
+/** "Save readings" (in-house): the whole batch in the readings and file types ticked, as new files in the results folder. */
+export const exportRunReadings = (dir: string, readings: Reading[], formats: Array<"xlsx" | "csv">) =>
+	sendJson<{ ok: boolean; files: string[]; names: string[] }>("/api/runs/export-readings", { dir, readings, formats });
 export const openRunPath = (dir: string, which: "folder" | "csv" | "xlsx" | "accdb" | "pdf" | "sheet", extra: { i?: number; file?: string } = {}) =>
 	sendJson<{ ok: boolean; path: string }>("/api/runs/open-path", { dir, which, ...extra });
 /** `again`: read every sheet, not only the ones not read yet or that failed. */

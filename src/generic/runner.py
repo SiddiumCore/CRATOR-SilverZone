@@ -932,7 +932,11 @@ class GenericRun:
 
         counts = {"ok": 0, "review": 0, "error": 0}
         for record in records:
-            counts[record["status"]] = counts.get(record["status"], 0) + 1
+            # With both readings the batch opens with Intelligence on: its counts are the policy's.
+            status = record["status"]
+            if processor.intelligence:
+                status = (record.get("ai") or {}).get("status") or status
+            counts[status] = counts.get(status, 0) + 1
         with (self.run_dir / "sheets.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
             for record in records:
                 handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -959,10 +963,11 @@ class GenericRun:
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
         if processor.intelligence:
-            # Columns with both readings; the Results screen's Intelligence switch (off at first)
-            # chooses which one the review, the status and grading use (runstore.load_run).
+            # Columns with both readings; the Results screen's Intelligence switch chooses which one
+            # the review, the status, grading and the result files use (runstore.load_run). On at
+            # first (owner, 4 November 2026; off before): the files hold the intelligent answers.
             summary["intelligenceColumns"] = list(processor.intelligence)
-            summary["intelligenceOn"] = False
+            summary["intelligenceOn"] = True
         if self.demo_ticket is not None:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

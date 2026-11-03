@@ -402,14 +402,17 @@ def test_handwriting_reread_skips_changed_image_and_new_files(demo, tmp_path, en
             return {"Parent_Name": "SYNTHETIC"}, []
     reader = FakeAI()
     if engine == "ai-unsure":
+        # A handwriting flag is in both readings of a Decide sheet (the batch opens with Intelligence on).
         for row in rows:
             row["values"]["Parent_Name"] = "TEST"
-            row["issues"].append({"col": "Parent_Name", "code": "icr_low", "msg": "Handwriting unclear"})
+            for layer in (row, row.get("ai") or {"issues": []}):
+                layer["issues"].append({"col": "Parent_Name", "code": "icr_low", "msg": "Handwriting unclear"})
         (record / "sheets.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
         # AI re-reads the template's actual handwriting fields.
         for row in rows:
             row["values"]["Mobile_No"] = "TEST"
-            row["issues"].append({"col": "Mobile_No", "code": "icr_low", "msg": "Handwriting unclear"})
+            for layer in (row, row.get("ai") or {"issues": []}):
+                layer["issues"].append({"col": "Mobile_No", "code": "icr_low", "msg": "Handwriting unclear"})
         (record / "sheets.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
     hw.run_handwriting_extraction(scans, record, record / "template", info_threads=1, extractor=reader,
         local_processes=0, engine=engine, record_path=record / "sheets.jsonl")

@@ -167,7 +167,7 @@ def test_full_run_review_edit_export(client, tmp_path, monkeypatch):
     exported = client.post("/api/runs/export", json={"dir": str(output), "formats": ["csv"]}, headers=ORIGIN)
     assert exported.status_code == 200, exported.text
     rows = list(csv.DictReader(open(output / "results.csv", encoding="utf-8-sig")))
-    assert rows[0]["F001"] == "D|D"  # a correction stands in both readings; the files hold both (ADR-044)
+    assert rows[0]["F001"] == "D"  # a correction stands in both readings; the files hold one (ADR-044, 4 November 2026)
     assert "Edited: F001" in rows[0]["Review Notes"]
     audit = (output / ".crator" / "audit.jsonl").read_text(encoding="utf-8")
     assert '"from": "C"' in audit and '"to": "D"' in audit

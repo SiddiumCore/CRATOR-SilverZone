@@ -1028,8 +1028,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     @router.post("/runs/intelligence")
     async def set_run_intelligence(request: Request):
         """The Results screen's Intelligence switch (in-house; owner, 1 November 2026): whether the
-        review, the status and grading use the policy's answers ("Decide") or the ordinary reading.
-        The result files hold both either way, so they are not written again."""
+        review, the status, grading and the result files use the policy's answers ("Decide") or the
+        ordinary reading. The batch's result files are written again in that reading (owner,
+        4 November 2026); one open in another program keeps its contents and is named in the reply."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         try:
@@ -1037,9 +1038,35 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except ValueError as exc:
             raise _error(400, str(exc)) from None
         cache.invalidate(folder)
-        _summary, bundle, _ = cache.load(folder)
-        runstore.write_current_counts(folder, bundle["sheets"])  # the run list counts as the screen shows
-        return {"ok": True, "on": on}
+        from src.generic.export import build_outputs, result_stem
+
+        stem = result_stem(folder)
+        present = [kind for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()] or ["csv"]
+        # Also writes the run list counts as the screen shows them.
+        written = await run_in_threadpool(build_outputs, folder, formats=present, keep_locked=True)
+        exported(written)
+        return {"ok": True, "on": on, "files": written, "fileWarnings": written.get("fileWarnings") or [], **output_notes(written)}
+
+    @router.post("/runs/export-readings")
+    async def export_run_readings(request: Request):
+        """Results, "Save readings" (in-house; owner, 4 November 2026): the whole batch in the readings
+        and file types ticked, as new files beside the result files (``export.export_readings``)."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        readings = [str(item) for item in body.get("readings") or []]
+        formats = [str(item).lower() for item in body.get("formats") or []]
+        from src.generic.export import export_readings
+
+        try:
+            written = await run_in_threadpool(export_readings, folder, readings, formats)
+        except ValueError as exc:
+            raise _error(400, str(exc)) from None
+        except PermissionError:
+            raise _error(409, "The results folder cannot be written to (is a file open in Excel?). Close it and try again.") from None
+        except OSError as exc:
+            raise _error(500, f"The readings could not be saved: {exc}") from None
+        exported([kind for kind in ("csv", "xlsx") if kind in formats])
+        return {"ok": True, **written}
 
     @router.post("/runs/columns")
     async def order_run_columns(request: Request):

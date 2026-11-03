@@ -770,7 +770,7 @@
     ],
     "groups": [],
     "review": {
-      "lowConfidenceMargin": 8.0
+      "lowConfidenceMargin": 10.0
     },
     "id": "olympiad-50"
   },

@@ -120,6 +120,21 @@ test("the collapsed summary follows changed settings", () => {
 	assert.match(textOf(renderer.toJSON()), /Light marks: Very sensitive · Second mark: Ignore it/);
 });
 
+test("with Decide, Light marks can be changed and says what it is used for (4 November 2026)", () => {
+	let chosen = "";
+	const renderer = mount(<ReadingSettings {...props} second="decide" onLightChange={(level) => { chosen = level; }} />);
+	assert.match(textOf(renderer.toJSON()), /Light marks: Standard · Second mark: Decide \(every answer by the marking rules\)/);
+	act(() => toggle(renderer).props.onClick());
+	const light = renderer.root.findAllByType("button").filter((button) => button !== toggle(renderer)).slice(0, 3);
+	assert.deepEqual(light.map(textOf), ["Standard", "Sensitive", "Very sensitive"]);
+	assert.ok(light.every((button) => !button.props.disabled && button.props["aria-disabled"] !== true));
+	act(() => light[1].props.onClick());
+	assert.equal(chosen, "sensitive");
+	assert.match(textOf(renderer.toJSON()), /With Decide: used for roll numbers and other codes, and for the standard reading \(Intelligence off\)\./);
+	const other = mount(<ReadingSettings {...props} second="strong" />);
+	assert.doesNotMatch(textOf(other.toJSON()), /With Decide/);
+});
+
 test("disabled settings keep the disclosure available", () => {
 	const renderer = mount(<ReadingSettings {...props} disabled />);
 	assert.equal(toggle(renderer).props.disabled, undefined);

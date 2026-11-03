@@ -1,9 +1,10 @@
-"""The Intelligence switch (in-house; owner, 1 November 2026).
+"""The Intelligence switch (in-house; owner, 1 November 2026; result files 4 November 2026).
 
 With Second mark "Decide" every sheet is read both the ordinary way (as "Flag if strong") and by the team's
-marking rules, in one pass. Results shows the ordinary reading until Intelligence is turned on; the review,
-the counts and grading follow the switch, a reviewer's correction stands in both, and the result files
-hold both readings in the questions the rules answer, as "normal|intelligent" ("AB|B", also "B|B").
+marking rules, in one pass. A new batch opens with Intelligence on; the review, the counts, grading and the
+result files follow the switch, and a reviewer's correction stands in both. Each result file holds one
+reading, one answer per cell, with that reading's status and notes; turning the switch writes the files
+again. "Save readings" writes the whole batch in the readings and file types ticked, as new files.
 """
 
 from __future__ import annotations
@@ -147,33 +148,130 @@ def _csv(out: Path):
         return list(csv.reader(handle))
 
 
-def test_the_result_files_hold_both_readings(tmp_path):
-    out = _seed(tmp_path)
+def _info(path) -> dict:
+    import openpyxl
+
+    return {row[0]: row[1] for row in openpyxl.load_workbook(path)["Run info"].iter_rows(values_only=True)}
+
+
+def test_the_result_files_hold_the_reading_the_switch_shows(tmp_path):
+    """One answer per cell, no "|": with the switch off the ordinary reading, its status and notes; on,
+    the rules' answers with theirs (owner, 4 November 2026: the files hold only one reading)."""
+    out = _seed(tmp_path)  # a batch read before 4 November 2026: its switch is off
     written = export.build_outputs(out, formats=["csv", "xlsx"])
     header, *rows = _csv(out)
     assert header[:6] == ["File", "Q1", "Q2", "Q3", "roll", "Error"]
-    assert [row[1:5] for row in rows] == [["AB|B", "C|C", "", "12"], ["D|D", "|A", "A|A", "13"], ["", "", "", ""]]
-    assert [row[header.index("Status")] for row in rows] == ["Needs review", "OK", "Error"]  # the ordinary reading
+    assert [row[1:5] for row in rows] == [["AB", "C", "", "12"], ["D", "", "A", "13"], ["", "", "", ""]]
+    assert [row[header.index("Status")] for row in rows] == ["Needs review", "OK", "Error"]
+    assert rows[0][header.index("Review Notes")] == "Q1: Multiple marks: AB"
     assert written["counts"] == {"total": 3, "ok": 1, "review": 1, "error": 1}
     import openpyxl
 
     cells = openpyxl.load_workbook(written["xlsx"])["Results"]
-    assert cells.cell(2, 2).value == "AB|B" and cells.cell(3, 3).value == "|A"
-    # Turned on: the same files, the counts as the screen shows them.
+    assert cells.cell(2, 2).value == "AB" and cells.cell(2, 2).fill.fgColor.rgb.endswith("FEF3C7")  # flagged: amber
+    assert _info(written["xlsx"])["Answers"] == "Standard reading (Intelligence off)"
+    # Turned on: the rules' answers, status and notes; the counts as the screen shows them.
     runstore.set_intelligence(out, True)
-    written = export.build_outputs(out, formats=["csv"])
-    assert [row[1] for row in _csv(out)[1:]] == ["AB|B", "D|D", ""]
+    written = export.build_outputs(out, formats=["csv", "xlsx"])
+    header, *rows = _csv(out)
+    assert [row[1:5] for row in rows] == [["B", "C", "", "12"], ["D", "A", "A", "13"], ["", "", "", ""]]
+    assert [row[header.index("Status")] for row in rows] == ["OK", "OK", "Error"]
+    assert rows[0][header.index("Review Notes")] == ""
     assert written["counts"] == {"total": 3, "ok": 2, "review": 0, "error": 1}
+    cells = openpyxl.load_workbook(written["xlsx"])["Results"]
+    assert cells.cell(2, 2).value == "B" and not cells.cell(2, 2).fill.fgColor.rgb.endswith("FEF3C7")
+    assert _info(written["xlsx"])["Answers"] == "Intelligent: by the marking rules (Intelligence on)"
+    assert not any("|" in cell for row in rows for cell in row[1:5])
 
 
-def test_a_selected_export_holds_both_readings(tmp_path):
+def test_a_batch_read_once_says_nothing_about_readings(tmp_path):
+    out = _seed(tmp_path, intelligence=False)
+    written = export.build_outputs(out, formats=["xlsx"])
+    assert "Answers" not in _info(written["xlsx"]) and [row[1] for row in _csv(out)[1:]] == ["AB", "D", ""]
+
+
+def test_a_selected_export_holds_the_reading_the_switch_shows(tmp_path):
     out = _seed(tmp_path)
-    runstore.set_intelligence(out, True)
-    summary, sheets = runstore.load_run(out)
-    written = export.export_selected(out, summary, [_by_index(sheets)[0]], 3)
-    with Path(written["csv"]).open(encoding="utf-8-sig", newline="") as handle:
-        header, row = list(csv.reader(handle))
-    assert row[1:4] == ["AB|B", "C|C", ""] and row[header.index("Status")] == "Needs review"
+    for on, expected, status in ((False, "AB", "Needs review"), (True, "B", "OK")):
+        runstore.set_intelligence(out, on)
+        summary, sheets = runstore.load_run(out)
+        written = export.export_selected(out, summary, [_by_index(sheets)[0]], 3)
+        with Path(written["csv"]).open(encoding="utf-8-sig", newline="") as handle:
+            header, row = list(csv.reader(handle))
+        assert row[1:4] == [expected, "C", ""] and row[header.index("Status")] == status
+
+
+def _rows(path):
+    with Path(path).open(encoding="utf-8-sig", newline="") as handle:
+        return list(csv.reader(handle))
+
+
+def test_save_readings_writes_each_reading_ticked(tmp_path):
+    from datetime import datetime
+
+    out = _seed(tmp_path)
+    runstore.save_edit(out, "S1.jpg", values={"roll": "31"})  # corrections stand in both
+    moment = datetime(2026, 11, 4, 15, 30, 12)
+    written = export.export_readings(out, ["standard", "intelligent"], ["csv", "xlsx"], now=moment)
+    assert written["names"] == ["smart - Intelligent - 2026-11-04 15.30.12", "smart - Standard - 2026-11-04 15.30.12"]
+    assert [Path(path).name for path in written["files"]] == [
+        "smart - Intelligent - 2026-11-04 15.30.12.xlsx", "smart - Intelligent - 2026-11-04 15.30.12.csv",
+        "smart - Standard - 2026-11-04 15.30.12.xlsx", "smart - Standard - 2026-11-04 15.30.12.csv",
+    ]
+    smart, plain = _rows(written["files"][1]), _rows(written["files"][3])
+    status = smart[0].index("Status")
+    assert [row[1:5] + [row[status]] for row in smart[1:]] == [
+        ["B", "C", "", "12", "OK"], ["D", "A", "A", "31", "OK"], ["", "", "", "", "Error"]]
+    assert [row[1:5] + [row[status]] for row in plain[1:]] == [
+        ["AB", "C", "", "12", "Needs review"], ["D", "", "A", "31", "OK"], ["", "", "", "", "Error"]]
+    assert _info(written["files"][0])["Answers"].startswith("Intelligent") and _info(written["files"][2])["Answers"].startswith("Standard")
+    assert not (out / "smart.csv").exists()  # the result files are not touched
+    # Only what is ticked; the same second again gets new names.
+    again = export.export_readings(out, ["standard"], ["csv"], now=moment)
+    assert [Path(path).name for path in again["files"]] == ["smart - Standard - 2026-11-04 15.30.12 (2).csv"]
+    with pytest.raises(ValueError, match="answers to save"):
+        export.export_readings(out, [], ["csv"])
+    with pytest.raises(ValueError, match="files to save"):
+        export.export_readings(out, ["intelligent"], [])
+    with pytest.raises(ValueError, match="one reading"):
+        export.export_readings(_seed(tmp_path / "once", intelligence=False), ["intelligent"], ["csv"])
+
+
+def test_save_readings_leaves_nothing_when_a_file_fails(tmp_path, monkeypatch):
+    out = _seed(tmp_path)
+    real = export.write_xlsx
+    calls = []
+
+    def failing(path, *args, **kwargs):
+        calls.append(path)
+        if len(calls) == 2:
+            raise PermissionError(13, "Permission denied", str(path))
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(export, "write_xlsx", failing)
+    with pytest.raises(PermissionError):
+        export.export_readings(out, ["intelligent", "standard"], ["xlsx", "csv"])
+    assert len(calls) == 2 and sorted(path.name for path in out.iterdir() if path.is_file()) == []
+
+
+def test_a_new_batch_opens_with_intelligence_on(tmp_path):
+    """The runner stores the switch on, counts the rules' statuses, and writes their answers (no "|")."""
+    from src.generic.runner import run_generic
+
+    root = Path(__file__).resolve().parents[1]
+    output = tmp_path / "New"
+    summary = run_generic(root / "inputs", output, root / "templates/library/olympiad-50", num_threads=1, export_formats=("csv",))
+    record = json.loads((output / ".crator" / "run.json").read_text(encoding="utf-8"))
+    assert record["intelligenceOn"] is True and record["intelligenceColumns"]
+    smart = runstore.load_run(output, intelligent=True)[1]
+    for status in ("ok", "review", "error"):
+        assert summary["counts"][status] == sum(1 for sheet in smart if sheet["status"] == status)
+    header, *rows = _rows(output / "New.csv")
+    assert rows
+    by_file = {sheet["file"]: sheet for sheet in smart}
+    for row in rows:
+        assert row[1:len(record["columns"]) + 1] == [str(by_file[row[0]]["values"].get(column, "")) for column in record["columns"]]
+    assert not any("|" in cell for row in rows for cell in row)
 
 
 def test_the_switch_on_the_results_screen(client, tmp_path):  # noqa: F811
@@ -182,8 +280,12 @@ def test_the_switch_on_the_results_screen(client, tmp_path):  # noqa: F811
     summary = client.get("/api/runs/summary", params={"dir": run}).json()
     assert summary["summary"]["intelligenceColumns"] == ["Q1", "Q2", "Q3"] and summary["summary"]["intelligenceOn"] is False
     assert summary["statusCounts"]["review"] == 1
+    export.build_outputs(out, formats=["csv", "xlsx"])
     response = client.post("/api/runs/intelligence", json={"dir": run, "on": True}, headers=ORIGIN)
-    assert response.status_code == 200 and response.json() == {"ok": True, "on": True}
+    body = response.json()
+    assert response.status_code == 200 and body["ok"] is True and body["on"] is True and body["fileWarnings"] == []
+    assert body["files"]["csv"] and body["files"]["xlsx"]  # the files the batch has are written again
+    assert [row[1] for row in _csv(out)[1:]] == ["B", "D", ""]
     summary = client.get("/api/runs/summary", params={"dir": run}).json()
     assert summary["summary"]["intelligenceOn"] is True and summary["statusCounts"]["review"] == 0
     sheets = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
@@ -192,7 +294,38 @@ def test_the_switch_on_the_results_screen(client, tmp_path):  # noqa: F811
     assert detail["values"]["Q1"] == "B" and detail["marked"]["Q1"] == "B"
     client.post("/api/runs/intelligence", json={"dir": run, "on": False}, headers=ORIGIN)
     sheets = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
-    assert sheets[0]["values"]["Q1"] == "AB"
+    assert sheets[0]["values"]["Q1"] == "AB" and [row[1] for row in _csv(out)[1:]] == ["AB", "D", ""]
+
+
+def test_the_switch_names_a_result_file_open_elsewhere(client, tmp_path, monkeypatch):  # noqa: F811
+    """The switch is kept and the other files are written; the open one keeps its contents and is named."""
+    out = _seed(tmp_path)
+    run = _open(client, out)
+    export.build_outputs(out, formats=["csv", "xlsx"])
+
+    def locked(path, *args, **kwargs):
+        raise export.LockedOutput(path, PermissionError(13, "Permission denied"))
+
+    monkeypatch.setattr(export, "write_xlsx", locked)
+    response = client.post("/api/runs/intelligence", json={"dir": run, "on": True}, headers=ORIGIN)
+    body = response.json()
+    assert response.status_code == 200 and body["on"] is True
+    assert len(body["fileWarnings"]) == 1 and "smart.xlsx is open in another program" in body["fileWarnings"][0]
+    assert [row[1] for row in _csv(out)[1:]] == ["B", "D", ""]
+
+
+def test_save_readings_on_the_results_screen(client, tmp_path):  # noqa: F811
+    out = _seed(tmp_path)
+    run = _open(client, out)
+    response = client.post("/api/runs/export-readings", json={"dir": run, "readings": ["intelligent", "standard"], "formats": ["xlsx"]}, headers=ORIGIN)
+    body = response.json()
+    assert response.status_code == 200 and len(body["files"]) == 2 and all(name.endswith(".xlsx") for name in body["files"])
+    assert [name.split(" - ")[1] for name in body["names"]] == ["Intelligent", "Standard"]
+    response = client.post("/api/runs/export-readings", json={"dir": run, "readings": [], "formats": ["csv"]}, headers=ORIGIN)
+    assert response.status_code == 400 and "answers to save" in response.json()["detail"]
+    once = _open(client, _seed(tmp_path / "once", intelligence=False))
+    response = client.post("/api/runs/export-readings", json={"dir": once, "readings": ["standard"], "formats": ["csv"]}, headers=ORIGIN)
+    assert response.status_code == 400 and "one reading" in response.json()["detail"]
 
 
 def test_the_switch_is_refused_for_a_batch_read_once(client, tmp_path):  # noqa: F811

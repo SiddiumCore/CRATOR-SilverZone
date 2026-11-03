@@ -24,7 +24,7 @@ import { LinkToggle, useStoredState } from "../ui/workspace";
 import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
-import { ReadingSettings } from "../components/ReadingSettings";
+import { ReadingSettings, UNCLEAR_MARK_HELP } from "../components/ReadingSettings";
 import { AiKeyDialog } from "../components/AiKey";
 import { useApp } from "../lib/store";
 
@@ -58,6 +58,7 @@ export function fieldDefaultsPatch(field: BubbleField): Partial<BubbleField> {
 		role: defaults.role,
 		multi: defaults.multi ?? false,
 		required: false,
+		flagUnclear: undefined, // flagged by default
 		pattern: null,
 		join: defaults.join ? { column: field.join?.column || field.name, ...defaults.join } : null,
 	};
@@ -107,7 +108,7 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "loca
 export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "local") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
 
 export const TEMPLATE_DEFAULTS = {
-	lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS, secondMark: DEFAULT_SECOND_MARK,
+	lowConfidenceMargin: 10, lightMarks: DEFAULT_LIGHT_MARKS, secondMark: DEFAULT_SECOND_MARK,
 };
 
 /**
@@ -491,6 +492,10 @@ export function FieldInspector({
 				<div className="col gap-2">
 					{!joined && <Switch checked={Boolean(field.multi)} onChange={(multi) => onChange({ multi })} label="Several marks allowed" description="Off: two marks in one answer are flagged for review." disabled={readOnly} />}
 					<BubbleCheck square checked={Boolean(field.required)} onChange={(required) => onChange({ required })} label="Flag when left blank" disabled={readOnly} />
+					{/* Off for a paper type the barcode also gives (owner, 4 November 2026): read and written, never sent to review. */}
+					<span data-tip="Flag for review" data-tip-desc="Off: this block is still read and written to the result files, but an unclear, light or double mark in it never sends a sheet to review. Flag when left blank and the expected format still apply.">
+						<BubbleCheck square checked={field.flagUnclear !== false} onChange={(on) => onChange({ flagUnclear: on ? undefined : false })} label={joined || !field.multi ? "Flag unclear or double marks for review" : "Flag unclear marks for review"} disabled={readOnly} />
+					</span>
 				</div>
 			</div>
 
@@ -874,7 +879,10 @@ export function TemplateSettings({ document, onChange, readOnly }: { document: T
 						disabled={readOnly} disabledReason={READ_ONLY_REASON} what="the reading settings"
 					/>}
 				/>
-				<Field label="Unclear-mark sensitivity" help="How often unsure answers are shown to you. Higher means more to check. Default 8.">
+				<Field
+					label="Unclear-mark sensitivity"
+					help={`${UNCLEAR_MARK_HELP} Default ${TEMPLATE_DEFAULTS.lowConfidenceMargin}.${second === "decide" ? " With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." : ""}`}
+				>
 					<NumberStepper value={margin} onChange={(lowConfidenceMargin) => lowConfidenceMargin !== margin && onChange({ review: { ...(meta.review ?? {}), lowConfidenceMargin } })} min={0} max={40} ariaLabel="Unclear-mark sensitivity" disabled={readOnly} />
 				</Field>
 			</div>

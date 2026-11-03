@@ -7,13 +7,13 @@ import { Button, DefaultsButton, Dialog, EmptyState, Field, IconButton, Notice, 
 import { useRestoreDefaults } from "./defaults";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "./LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "./SecondMark";
-import { ReadingSettings } from "./ReadingSettings";
+import { ReadingSettings, UNCLEAR_MARK_HELP } from "./ReadingSettings";
 import { SheetViewer, type ViewerFocus } from "./SheetViewer";
 import { ValuesList } from "./ValuesList";
 
 const NO_CALIBRATION: Calibration = { dx: 0, dy: 0 };
 /** Unclear-mark sensitivity of a template that never set one: DEFAULT_LOW_CONFIDENCE_MARGIN in src/generic/fields.py. */
-const DEFAULT_UNCLEAR_SENSITIVITY = 8;
+const DEFAULT_UNCLEAR_SENSITIVITY = 10;
 
 export function TestDialog({
 	open,
@@ -303,7 +303,7 @@ export function TestDialog({
 									</IconButton>
 									<span className="xsmall num muted nudge-value">{describeOffset(calibration.dx, calibration.dy)}</span>
 								</div>
-								<label className="row xsmall" style={{ gap: 6 }} data-tip="Unclear-mark sensitivity" data-tip-desc={`How often unsure answers are shown to you. Higher means more to check. Default ${DEFAULT_UNCLEAR_SENSITIVITY}.`}>
+								<label className="row xsmall" style={{ gap: 6 }} data-tip="Unclear-mark sensitivity" data-tip-desc={`${UNCLEAR_MARK_HELP} Default ${DEFAULT_UNCLEAR_SENSITIVITY}.${second === "decide" ? " With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." : ""}`}>
 									Unclear-mark sensitivity
 									<NumberStepper
 										value={sensitivity}

@@ -13,7 +13,7 @@ A CRATOR template.json keeps the keys the proven OMR core reads
       "zones":  [ <zone>, ... ],
       "groups": [ {"column": "Roll", "labels": ["r1", "r2"]} ],   # legacy only
       "columns": [ optional explicit output column order ],
-      "review": {"lowConfidenceMargin": 8.0,
+      "review": {"lowConfidenceMargin": 10.0,
                  "lightMarks": "sensitive",      # optional: "sensitive" | "very-sensitive" (absent = standard)
                  "secondMark": "strong"},        # optional: "ignore" | "strong" | "always" (absent = decide)
       "reference": "reference.jpg",
@@ -38,6 +38,9 @@ Bubble field (one rectangular grid of bubbles)::
      "join": null | {"column": "Roll", "trim": true, "blank": "?", "multi": "*",
                      "literals": {"2": "."}},
      "pattern": null,
+     "flagUnclear": false,                # optional: read, but an unclear, light or double mark
+                                          # does not send the sheet to review (blank-required,
+                                          # incomplete and format checks still apply)
      "locked": true}                      # optional: the editor keeps it in place
 
 Zone (a rectangle read by a non-bubble reader)::
@@ -137,7 +140,10 @@ KIND_PRESETS: Dict[str, Dict[str, Any]] = {
 }
 
 FIELD_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
-DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
+# "Unclear-mark sensitivity" (``review.lowConfidenceMargin``): a read mark this close to the line between
+# marked and blank (in grey levels) is flagged for a person; it never changes an answer. 10 since
+# 4 November 2026 (owner; was 8). Every saved template stores its own value, so this is what new ones get.
+DEFAULT_LOW_CONFIDENCE_MARGIN = 10.0
 # "Light marks" (``review.lightMarks``): how faint a mark may be and still be
 # read. Stored only when not standard; the engine limits of each level are in
 # src/engine/settings.py LIGHT_MARK_LEVELS.
@@ -341,6 +347,12 @@ def normalize_field(raw: Dict[str, Any]) -> Dict[str, Any]:
     if field.get("join") is None:
         field["labels"] = field.get("labels") if isinstance(field.get("labels"), list) else dict(field.get("labels") or {"prefix": "Q", "start": 1})
     _normalize_locked(field)
+    # Unclear, light and double marks are flagged for review unless the author turns it off
+    # (the bubbles are still read and written; owner, 4 November 2026). Stored only when off.
+    if field.get("flagUnclear") is False:
+        field["flagUnclear"] = False
+    else:
+        field.pop("flagUnclear", None)
     return field
 
 

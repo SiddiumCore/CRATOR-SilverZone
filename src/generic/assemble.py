@@ -46,6 +46,14 @@ def issue(column: str, code: str, detail: str = "") -> Dict[str, str]:
     return {"col": column, "code": code, "msg": f"{text}{': ' + detail if detail else ''}"}
 
 
+def flags_marks(field: Dict[str, Any]) -> bool:
+    """Whether a bubble field's unclear, light and double marks go to review (the drawer's "Flag
+    for review", ``flagUnclear``; off for a paper type the barcode also gives: owner, 4 November 2026).
+    Off, the bubbles are still read and written; a required blank, an incomplete code and the
+    expected format are still checked."""
+    return field.get("flagUnclear") is not False
+
+
 def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool, bool]:
     """(marked, margin, stroke, light, unsure, centre, decided) of a field label.
 
@@ -144,15 +152,16 @@ def _assemble_joined(
     value = "".join(text_parts)
     if field["kind"] == "alpha":
         value = re.sub(r"\s+", " ", value).strip()
-    if multi_positions:
+    flagged = flags_marks(field)
+    if multi_positions and flagged:
         issues.append(issue(column, "multi", "position " + ", ".join(map(str, multi_positions))))
     if internal_blanks and field["kind"] in DIGIT_KINDS:
         issues.append(issue(column, "incomplete", "blank position inside the value"))
-    if unclear and not multi_positions:
+    if unclear and not multi_positions and flagged:
         issues.append(issue(column, "low_conf"))
-    if light_positions:
+    if light_positions and flagged:
         issues.append(issue(column, "light_mark", _light_detail(level_label, light_positions)))
-    if centre_positions:
+    if centre_positions and flagged:
         issues.append(issue(column, "centre_mark", "position " + ", ".join(map(str, centre_positions))))
     pattern = field.get("pattern")
     if pattern and value and not multi_positions and not re.fullmatch(pattern, value):
@@ -215,6 +224,7 @@ def assemble_values(
         if field.get("join") is not None:
             values[join_column(field)] = _assemble_joined(field, response, stats, low_margin, issues, level_label)
             continue
+        flagged = flags_marks(field)
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
             marked, margin, stroke, light_mark, unsure, centre_mark, decided = _stat(stats, label)
@@ -222,8 +232,9 @@ def assemble_values(
             centre_mark = centre_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
-            if decided:
-                # The marking policy chose this answer (several marks give "AB"): nothing to check.
+            if decided or not flagged:
+                # The marking policy chose this answer (several marks give "AB"), or the field's
+                # "Flag for review" is off: nothing to check but a required blank.
                 if marked == 0 and field.get("required"):
                     issues.append(issue(label, "blank"))
                 continue
