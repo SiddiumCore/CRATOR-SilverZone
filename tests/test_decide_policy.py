@@ -2,9 +2,10 @@
 
 The policy is the team's decision workbook (OMR_Junior_Senior_Decision_Workbook_Final.xlsx,
 "Decision Review", Final Decision) plus the owner's answers of 27 October 2026 (a full fill
-beside a dot or a thin slash keeps only the fill) and 1 November 2026 (three or more marks at
-least half as dark as the darkest all count). tests/decide_cases.py draws every case on the
-built-in olympiad-50 sheet.
+beside a dot or a thin slash keeps only the fill), 1 November 2026 (three or more marks at
+least half as dark as the darkest all count) and 4 November 2026 (a cross counts; a lighter
+mark nearly as dark as the answer is written with it). tests/decide_cases.py draws every case
+on the built-in olympiad-50 sheet.
 """
 
 import collections
@@ -56,7 +57,10 @@ def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, 
     rows right, ordinary fills and blanks all right. The weak cases: a bold tick drawn over a cross (D10)
     and two ticks joined by a line ending at a ring beside printed text (D28), each 42-43 of 45.
     1 Nov 2026, every case 60 times (seeds 1-5, plain, harsh and shifted scans): 2,783 of 2,820 right; the
-    same pages under the earlier rule 2,666, every case the same except X10 (0 of 60) and X11 (0 of 60)."""
+    same pages under the earlier rule 2,666, every case the same except X10 (0 of 60) and X11 (0 of 60).
+    4 Nov 2026: a cross counts (D05, D10, D19); a mark the rules leave out though nearly as dark as their answer is
+    written with it and flagged (DOUBT_SHARE: some dense small loops beside a fill, X09, and dense erasures beside
+    a light fill, D32), which counts as right: the rules' answer is there and the extra letter is flagged."""
     template, clean = bench
     _use(template, "decide")
     score = collections.defaultdict(lambda: [0, 0])
@@ -64,9 +68,11 @@ def test_every_workbook_case_is_decided_as_the_team_decided(bench, seed, harsh, 
         stats = {}
         answers, _ = marks.read_marks(template, page, stats)
         for label, case, expected in placed:
+            got = answers.get(label, "")
+            lighter = (stats[label][8] or {}).get("lighter", "") if len(stats[label]) > 8 else ""
             score[case][1] += 1
-            score[case][0] += answers.get(label, "") == expected
-            assert stats[label][6] is True, (case, label)  # decided: no flag of any kind
+            score[case][0] += got == expected or bool(lighter and "".join(sorted(expected + lighter)) == got)
+            assert stats[label][6] is True, (case, label)  # decided: no flag but a lighter mark or a cross
     assert score["fill"][0] == score["fill"][1] and score["blank"][0] == score["blank"][1]
     assert sum(good for good, _ in score.values()) >= 0.97 * sum(count for _, count in score.values())
     for case in ORDER:
@@ -103,15 +109,15 @@ def _straight(template, name):
     return template.straighten(image, ROOT / "inputs" / name).page
 
 
-def test_real_crosses_cancel_and_real_scribbles_count():
-    """inputs/Input_2.jpeg: questions 11-19 carry a cross over an empty bubble (cancelled); 20 a small
-    x inside the bubble (a mark); 21-30 scribbles, 31-40 hashes, 41-50 loops (marks).
+def test_real_crosses_and_real_scribbles_count():
+    """inputs/Input_2.jpeg: questions 11-19 carry a cross over an empty bubble (a mark since 4 November 2026;
+    the workbook cancelled it); 20 a small x inside the bubble; 21-30 scribbles, 31-40 hashes, 41-50 loops.
     inputs/Input_1.jpeg (stars, scribbles, double slashes) reads exactly as the ordinary reader."""
     template = cases.load_template()
     page = _straight(template, "Input_2.jpeg")
     answers, _ = marks.read_marks(template, page, {})
     read = "".join(answers[f"F{q:03d}"] or "-" for q in range(1, 51))
-    assert read == "DDCCBBAADD" + "-" * 9 + "A" + "ABCDABCDAB" + "BBBBBCCCCC" + "C" * 10
+    assert read == "DDCCBBAADD" + "A" * 9 + "A" + "ABCDABCDAB" + "BBBBBCCCCC" + "C" * 10
     page = _straight(template, "Input_1.jpeg")
     decided, _ = marks.read_marks(template, page, {})
     _use(template, "strong")
@@ -131,9 +137,10 @@ def test_a_decided_answer_raises_no_flag():
     # Two marks, a near-threshold margin, a light look and a centre look: all ignored when decided.
     values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, True, True, False, True, True)})
     assert values["Q1"] == "AB" and issues == []
-    # ...but a second mark the policy left out though nearly as dark as its answer is shown (4 November 2026).
-    values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, True, True, True, True, True)})
-    assert values["Q1"] == "AB" and issues == [{"col": "Q1", "code": "multi", "msg": "Multiple marks: AB kept; a lighter mark may also be an answer"}]
+    # ...but an answer holding a lighter mark or a cross for a person to check is shown (4 November 2026).
+    stats = {"Q1": (2, 1.0, True, True, True, True, True, False, {"lighter": "A", "crossed": ""})}
+    values, issues, _ = assemble_values(meta, {"Q1": "AB"}, stats)
+    assert values["Q1"] == "AB" and issues == [{"col": "Q1", "code": "multi", "msg": "Multiple marks: AB; A is lighter and may have been erased"}]
     values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, False, False, False, False)})
     assert [item["code"] for item in issues] == ["multi"]  # the other modes still flag
     required = _meta(required=True)
@@ -224,11 +231,11 @@ def test_a_row_without_clean_references_keeps_the_ordinary_answer(bench):
     assert values["Absent"] == "1" and not [item for item in issues if item["col"] == "Absent"]
 
 
-def test_no_real_mark_is_cancelled_on_drawn_templates_or_skewed_scans(tmp_path, monkeypatch):
+def test_no_real_mark_is_lost_on_drawn_templates_or_skewed_scans(tmp_path, monkeypatch):
     """Templates drawn on either repository scan (other page aspect and boxes) read both scans
     straight and skewed up to 6 degrees: every mark (scribbles, stars, hashes, loops, double
-    slashes, fills) counts and nothing extra is read. A cross (Input_2 questions 11-19) may read as a
-    mark under skew (measured 4 of about 200 readings, 27 October 2026), never the other way round."""
+    slashes, fills, and since 4 November 2026 the crosses of Input_2 questions 11-19) counts and
+    nothing extra is read."""
     from fastapi.testclient import TestClient
 
     from tests.test_drawer_api import INPUTS, ORIGIN, _document, _rotated
@@ -238,7 +245,7 @@ def test_no_real_mark_is_cancelled_on_drawn_templates_or_skewed_scans(tmp_path, 
     from agent.app import create_app
 
     want = {0: "CBCBBDABCABABBCABACABACBACBCBDBCBCBCBBCBACACABACAC",
-            1: "DDCCBBAADD" + "-" * 9 + "A" + "ABCDABCDAB" + "BBBBBCCCCC" + "C" * 10}
+            1: "DDCCBBAADD" + "A" * 9 + "A" + "ABCDABCDAB" + "BBBBBCCCCC" + "C" * 10}
     with TestClient(create_app()) as client:
         drawn = []
         for source in (0, 1):
@@ -246,7 +253,6 @@ def test_no_real_mark_is_cancelled_on_drawn_templates_or_skewed_scans(tmp_path, 
             aligned = client.post(f"/api/drawer/{draft}/align", json={"page": 0, "mode": "markers"}, headers=ORIGIN).json()
             detected = client.post("/api/drawer/autodetect", json={"draftId": draft}, headers=ORIGIN).json()
             drawn.append(client.post("/api/drawer/save", json={"draftId": draft, "document": _document(aligned, detected, f"Drawn {source}")}, headers=ORIGIN).json()["template"]["id"])
-        cancelled_as_mark = 0
         for source in (0, 1):
             image = cv2.imread(str(INPUTS[source]))
             paths = [str(INPUTS[source])]
@@ -258,8 +264,4 @@ def test_no_real_mark_is_cancelled_on_drawn_templates_or_skewed_scans(tmp_path, 
                 result = client.post("/api/templates/test", json={"templateId": template_id, "paths": paths, "imageWidth": 200}, headers=ORIGIN).json()
                 for sheet in result["sheets"]:
                     read = "".join(sheet["values"][f"Q{q}"] or "-" for q in range(1, 51))
-                    for q, (got, expected) in enumerate(zip(read, want[source]), start=1):
-                        if got != expected:
-                            assert expected == "-" and got == "A", (source, sheet["file"], q, got)  # only a cross read as a mark
-                            cancelled_as_mark += 1
-        assert cancelled_as_mark <= 4
+                    assert read == want[source], (source, sheet["file"], read)

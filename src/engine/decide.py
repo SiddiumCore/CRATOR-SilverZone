@@ -9,14 +9,19 @@ arc drawn in another bubble keeps only the fill, and a lone dot counts however s
 
 - Any deliberate mark inside one bubble selects it: a fill (full, light or partial), a
   tick, a slash, a dot, a loop, a scribble or star, a circle drawn around it, erasure residue.
-- A cross (two strokes crossing in the middle, and little else) over an unfilled bubble or
-  a tick cancels it. A cross over a fill does not: the fill still counts.
+- A cross (two strokes crossing in the middle, and little else) counts as a mark too (owner,
+  4 November 2026; the workbook cancelled it): alone it is the answer, and beside a filled
+  answer both are written (BC), so the checking team sees it in the ERP and decides. A faint
+  one (eraser residue whose strokes happen to cross) is left out. A cross over a fill is a fill.
 - With marks in several bubbles every one counts (AB, ABC, ABCD), except: beside a fill
-  only another fill (not clearly lighter: an erased or half-hearted answer is left out) and
-  a tick count; and without a fill, a mark much fainter than the other is left out. Three or
-  more marks at least half as dark as the row's darkest all count, whatever their shape: a
-  squiggle or loop in every option is ABCD (owner, 1 November 2026); erasure residue and a
-  pen-rest dot beside a solid fill stay out.
+  only another fill (not clearly lighter: an erased or half-hearted answer is left out), a
+  tick and a cross count; and without a fill, a mark much fainter than the other is left out.
+  Three or more marks at least half as dark as the row's darkest all count, whatever their
+  shape: a squiggle or loop in every option is ABCD (owner, 1 November 2026); erasure residue
+  and a pen-rest dot beside a solid fill stay out.
+- A fill or dense scribble left out beside the answer though nearly as dark as it is written
+  with the answer (owner, 4 November 2026): the team checks a doubtful row in its ERP, which
+  finds it by the number of letters, so "B" with a lighter "C" is written "BC".
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a line that
   runs straight through the bubble's surroundings (a long stroke across rows or options)
   belong to no answer of their own. A shadow or curl over the paper is not a mark.
@@ -112,11 +117,17 @@ FAINT_SHARE = 0.45  # without a fill, a mark whose peak is below this share of t
 # EBSR002 pen-rest dots beside a solid pen fill mostly under 0.6, which the owner wants left out.
 MANY_SHARE = 0.5
 # A fill or dense scribble the rules leave out beside the answer whose peak is at least DOUBT_SHARE of the
-# answer's is shown to a person, with the rules' answer (owner, 4 November 2026: "This cannot happen as this
-# will cause problem", MBDL0010012 Q6 and Q12). Owner's batches, every such mark looked at: below 0.5 nearly
-# all erasure residue; from 0.55 real lighter fills mixed with crossed-out marks, loops drawn in a bubble and
-# heavy erasures. At 0.6: MBDL001 65 questions on 51 sheets, EBSR002 19, EBSR125 10, RBSR018 9.
+# answer's is written with the answer and shown to a person (owner, 4 November 2026: "This cannot happen as
+# this will cause problem", MBDL0010012 Q6 and Q12; then "in the excel it should have been BC. So that it gets
+# flagged in the ERP", MBDL0010344 Q16). Owner's batches, every such mark looked at: below 0.5 nearly all
+# erasure residue; from 0.55 real lighter fills mixed with crossed-out marks, loops drawn in a bubble and
+# heavy erasures. At 0.6: MBDL001 65 questions on 51 sheets (about 16 real double marks), EBSR002 19,
+# EBSR125 10, RBSR018 9.
 DOUBT_SHARE = 0.6
+# A cross counts as a tick does (owner, 4 November 2026): its peak at least STROKE_FLOOR, and beside a fill at
+# least STROKE_BESIDE_FILL of the fill's darkness. Every cross looked at: crossed-out choices and lone crosses on
+# the owner's batches 115-219, the pencil crosses of inputs/Input_2.jpeg 85-119; eraser residue whose strokes
+# happen to cross mostly 32-65 (MBDL001: three of 31 reach 73-87 and are written too; the team corrects them).
 
 # Lines (pen strokes) in a mark, from a projection histogram over 45 directions.
 LINE_ANGLE_STEP = 4  # degrees
@@ -190,11 +201,12 @@ TICK_STROKE = 0.45
 class Mark(NamedTuple):
     """What the student put in one bubble."""
 
-    kind: str  # "none", "cancel", "fill", "stroke" or "circle"
+    kind: str  # "none", "cancel" (a cross; counted since 4 November 2026), "fill", "stroke" or "circle"
     shape: str  # strokes: "dot", "line", "tick" or "drawn"; others ""
     strength: float  # mean darkness above print inside the ring (how filled it is)
     darkness: float  # median darkness of the mark's ink above print
     peak: float  # the darkness of its darkest tenth
+    crossed: bool = False  # a drawn stroke with an X in it (over a circle or a scribble): a cross (``_choose``)
 
 
 NONE = Mark("none", "", 0.0, 0.0, 0.0)
@@ -322,16 +334,17 @@ class _Strokes:
     def member(self, line: _Line) -> np.ndarray:
         return (self.offsets[:, line.index] >= line.low) & (self.offsets[:, line.index] <= line.high)
 
-    def crossed(self, ink: np.ndarray, unit: float) -> bool:
-        """The two strongest strokes cross near the centre with four arms and hold most of the ink (an X)."""
+    def crossed(self, ink: np.ndarray, unit: float, explained: float = CROSS_EXPLAINED) -> bool:
+        """The two strongest strokes cross near the centre with four arms and hold ``explained`` of the ink (an X).
+        With ``explained`` 0, an X drawn over a circle or a scribble, upright or flat (MBDL0010443 Q29)."""
         if len(self.lines) < 2:
             return False
         first, second = self.lines[:2]
         if _apart(first, second) < CROSS_MIN_ANGLE and len(self.lines) > 2:
             # A tick's long arm can run beside one stroke of the cross; the cross's other stroke is next.
             second = self.lines[2]
-        return (_crossing(first, second, ink, unit)
-                and np.mean(self.member(first) | self.member(second)) >= CROSS_EXPLAINED)
+        return (_crossing(first, second, ink, unit, upright=explained > 0)
+                and np.mean(self.member(first) | self.member(second)) >= explained)
 
 
 def _apart(first: _Line, second: _Line) -> float:
@@ -340,7 +353,7 @@ def _apart(first: _Line, second: _Line) -> float:
     return min(difference, 180 - difference)
 
 
-def _crossing(first: _Line, second: _Line, ink: np.ndarray, unit: float) -> bool:
+def _crossing(first: _Line, second: _Line, ink: np.ndarray, unit: float, upright: bool = True) -> bool:
     if _apart(first, second) < CROSS_MIN_ANGLE:
         return False
     lengths = (first.end - first.start, second.end - second.start)
@@ -349,7 +362,7 @@ def _crossing(first: _Line, second: _Line, ink: np.ndarray, unit: float) -> bool
     if sum(lengths) < CROSS_SLENDER * ((first.high - first.low) + (second.high - second.low)) / 2:
         return False
     # ``angle`` is the direction of each line's normal: near 90 for a level stroke.
-    if any(abs(line.angle - 90) <= CROSS_LEVEL for line in (first, second)):
+    if upright and any(abs(line.angle - 90) <= CROSS_LEVEL for line in (first, second)):
         return False
     t1, t2 = math.radians(first.angle), math.radians(second.angle)
     s1, s2 = (first.low + first.high) / 2, (second.low + second.high) / 2
@@ -394,7 +407,7 @@ class PageDecider:
         self.measurements = measurements  # id(block) -> (bubbles, averages, centre ink)
         self.blocks: Dict[int, dict] = {}
         self.debug = debug
-        self.last_marks: List[Mark] = []  # the marks of the row decided last (``doubtful``)
+        self.last_added: Tuple[List[int], List[int]] = ([], [])  # of the row decided last (``added``)
 
     # -- per block -------------------------------------------------------------
     def _block(self, block) -> dict:
@@ -534,14 +547,22 @@ class PageDecider:
             if ink is not inks[c][0] or area is not inks[c][1]:
                 marks[c] = _classify(added[c], ink, area, inks[c][2], prints[c], geometry)
         chosen = _choose(marks)
-        self.last_marks = marks
+        lighter = _lighter(marks, chosen)
+        chosen = [keep or c in lighter for c, keep in enumerate(chosen)]
+        # An X drawn over a mark is a cross only beside a filled answer: alone, a scribble's strokes may cross.
+        fills = [c for c, keep in enumerate(chosen) if keep and (marks[c].kind == "fill" or (
+            marks[c].shape == "drawn" and marks[c].strength >= SCRIBBLE_FILL))]
+        crossed = [c for c, keep in enumerate(chosen) if keep and (marks[c].kind == "cancel" or (
+            marks[c].crossed and any(f != c for f in fills)))]
+        self.last_added = ([c for c in lighter if c not in crossed], crossed)
         if self.debug is not None:
             self.debug.append((row[0].label, marks, chosen))
         return chosen
 
-    def doubtful(self, chosen: Sequence[bool]) -> bool:
-        """Whether the row just decided left out a fill or dense scribble nearly as dark as its answer (DOUBT_SHARE)."""
-        return _doubtful(self.last_marks, chosen)
+    def added(self) -> Tuple[List[int], List[int]]:
+        """The options of the row decided last that a person should check (owner, 4 November 2026): lighter
+        fills or dense scribbles written with its answer (DOUBT_SHARE), and crosses counted."""
+        return self.last_added
 
     @staticmethod
     def _neighbours(block, row_index: int) -> List[List[Tuple[int, int]]]:
@@ -770,25 +791,29 @@ def _classify(added: np.ndarray, ink: np.ndarray, area: np.ndarray, level: float
     elif _tick(strokes, ink, points, geometry.unit):
         shape = "tick"
     else:
-        shape = "drawn"
+        return Mark("stroke", "drawn", strength, darkness, peak, bool(strokes.crossed(ink, geometry.unit, explained=0.0)))
     return Mark("stroke", shape, strength, darkness, peak)
 
 
-def _doubtful(marks: Sequence[Mark], chosen: Sequence[bool]) -> bool:
+def _lighter(marks: Sequence[Mark], chosen: Sequence[bool]) -> List[int]:
+    """Marks the rules left out beside their answer though nearly as dark (DOUBT_SHARE): a fill or a dense
+    scribble; beside an answer that is not a solid fill, any drawn mark (MBDL0011819 Q15: a ring scribble beside a
+    faint smudge read D). Beside a solid fill a loop, ring or arc stays out (owner, 27 October 2026: fill only),
+    and so do dots and slashes."""
     kept = [c for c, keep in enumerate(chosen) if keep]
     if not kept or len(marks) != len(chosen):
-        return False
+        return []
     top = max(marks[c].peak for c in kept)
-    return any(
-        not chosen[c] and (mark.kind == "fill" or (mark.shape == "drawn" and mark.strength >= SCRIBBLE_FILL))
-        and mark.peak >= DOUBT_SHARE * top
-        for c, mark in enumerate(marks)
-    )
+    solid = any(marks[c].strength >= SOLID_FILL for c in kept)
+    return [c for c, mark in enumerate(marks)
+            if not chosen[c] and mark.peak >= DOUBT_SHARE * top
+            and (mark.kind == "fill" or (mark.shape == "drawn" and (mark.strength >= SCRIBBLE_FILL or not solid)))]
 
 
 def _choose(marks: Sequence[Mark]) -> List[bool]:
-    """The row's answer from its marks (see the module notes)."""
-    live = [c for c, mark in enumerate(marks) if mark.kind not in ("none", "cancel")]
+    """The rules' answer from a row's marks (see the module notes), before lighter marks are added (``_lighter``)."""
+    live = [c for c, mark in enumerate(marks)
+            if mark.kind != "none" and (mark.kind != "cancel" or mark.peak >= STROKE_FLOOR)]
     if len(live) > 1:
         top_peak = max(marks[c].peak for c in live)
         many = {c for c in live if marks[c].peak >= MANY_SHARE * top_peak}
@@ -800,7 +825,7 @@ def _choose(marks: Sequence[Mark]) -> List[bool]:
             top_darkness = max(marks[c].darkness for c in fills)
             keep = {c for c in solid if marks[c].strength >= min(KEEP_FILL * top, SOLID_FILL)}
             keep |= {c for c in scribbles if marks[c].strength >= SCRIBBLE_KEEP * top}
-            keep |= {c for c in live if marks[c].shape == "tick"
+            keep |= {c for c in live if (marks[c].shape == "tick" or marks[c].kind == "cancel" or marks[c].crossed)
                      and marks[c].peak >= max(STROKE_FLOOR, STROKE_BESIDE_FILL * top_darkness)}
         else:
             keep = {c for c in live if marks[c].peak >= FAINT_SHARE * top_peak}

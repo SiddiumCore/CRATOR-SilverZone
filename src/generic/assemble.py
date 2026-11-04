@@ -74,6 +74,23 @@ def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bo
     return int(marked), float(margin), bool(stroke), light, unsure, centre, decided, alike
 
 
+def _checked(stats: Dict[str, Any], label: str, raw: str) -> Dict[str, str]:
+    """The review issue of a decided answer that holds marks for a person to check (the 9th stats value,
+    ``{"lighter": "C", "crossed": "D"}``, src/engine/marks.py): a lighter mark nearly as dark as the rules'
+    answer, written with it, or a cross, counted (owner, 4 November 2026)."""
+    value = stats.get(label)
+    added = (value[8] if value and len(value) > 8 else None) or {}
+    notes = []
+    for options, what in ((added.get("lighter", ""), "lighter and may have been erased"), (added.get("crossed", ""), "crossed out")):
+        if options:
+            names = ", ".join(options[:-1]) + " and " + options[-1] if len(options) > 1 else options
+            notes.append(f"{names} {'are' if len(options) > 1 else 'is'} {what}")
+    detail = "; ".join(notes) or "a lighter mark may also be an answer"
+    if len(raw) > 1:
+        return issue(label, "multi", f"{raw}; {detail}")  # the Results screen puts the detail in brackets
+    return issue(label, "low_conf", f"{detail}; read as the answer")
+
+
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
     reason = f"read because Light marks is set to {level_label}"
     if positions:
@@ -237,12 +254,12 @@ def assemble_values(
                 values[label] = raw
             if decided or not flagged:
                 # The marking policy chose this answer (several marks give "AB"), or the field's
-                # "Flag for review" is off: nothing to check but a required blank, and a second
-                # mark the policy left out though nearly as dark as its answer (owner, 4 November 2026).
+                # "Flag for review" is off: nothing to check but a required blank, and an answer that
+                # holds a lighter mark or a cross for a person to check (owner, 4 November 2026).
                 if marked == 0 and field.get("required"):
                     issues.append(issue(label, "blank"))
                 if decided and unsure and flagged:
-                    issues.append(issue(label, "multi", f"{raw or 'blank'} kept; a lighter mark may also be an answer"))
+                    issues.append(_checked(stats, label, raw))
                 continue
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))
