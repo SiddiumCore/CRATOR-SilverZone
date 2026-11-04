@@ -645,7 +645,7 @@
     "reference": "reference.jpg",
     "groups": [],
     "review": {
-      "lowConfidenceMargin": 10.0
+      "lowConfidenceMargin": 8.0
     }
   },
   "customLabels": {},

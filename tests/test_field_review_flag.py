@@ -1,4 +1,4 @@
-"""A bubble field's "Flag for review" (``flagUnclear``; owner, 4 November 2026), and Unclear-mark sensitivity 10.
+"""A bubble field's "Flag for review" (``flagUnclear``; owner, 4 November 2026), and Unclear-mark sensitivity 8.
 
 Turned off (a paper type the barcode also gives), the field is still read and written, but an unclear, light
 or double mark there never sends a sheet to review. A required blank, an incomplete code and the expected
@@ -85,14 +85,15 @@ def test_a_code_keeps_its_format_and_completeness_checks():
     assert values == {"Roll": "1?3"} and _codes(issues) == [("Roll", "incomplete"), ("Roll", "invalid")]
 
 
-def test_unclear_mark_sensitivity_is_10_unless_the_template_says_otherwise():
-    assert DEFAULT_LOW_CONFIDENCE_MARGIN == 10.0
-    assert _meta(QUESTIONS)["review"]["lowConfidenceMargin"] == 10.0  # a new template stores it
+def test_unclear_mark_sensitivity_is_8_unless_the_template_says_otherwise():
+    """Back to 8 the same day (10 flagged the blank questions of lightly marked sheets; owner: "yes")."""
+    assert DEFAULT_LOW_CONFIDENCE_MARGIN == 8.0
+    assert _meta(QUESTIONS)["review"]["lowConfidenceMargin"] == 8.0  # a new template stores it
     stats = {"Q1": (1, 9.0, False), "Q2": (1, 10.0, False), "Q3": (1, 7.9, False)}
     response = {"Q1": "A", "Q2": "B", "Q3": "C"}
-    assert _codes(assemble_values(_meta(QUESTIONS), response, stats)[1]) == [("Q1", "low_conf"), ("Q3", "low_conf")]
+    assert _codes(assemble_values(_meta(QUESTIONS), response, stats)[1]) == [("Q3", "low_conf")]
     without = _meta(QUESTIONS)
     without["review"].pop("lowConfidenceMargin")
-    assert _codes(assemble_values(without, response, stats)[1]) == [("Q1", "low_conf"), ("Q3", "low_conf")]
-    # A saved template keeps its own value (every template saved before stores 8).
-    assert _codes(assemble_values(_meta(QUESTIONS, margin=8.0), response, stats)[1]) == [("Q3", "low_conf")]
+    assert _codes(assemble_values(without, response, stats)[1]) == [("Q3", "low_conf")]
+    # A saved template keeps its own value.
+    assert _codes(assemble_values(_meta(QUESTIONS, margin=10.0), response, stats)[1]) == [("Q1", "low_conf"), ("Q3", "low_conf")]

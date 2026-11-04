@@ -231,8 +231,7 @@ def test_test_window_reads_with_the_level_and_reports_it(client, tmp_path):
     ).json()
     assert tested["sheets"][0]["values"][column] == "B"  # read with the calibration ...
     assert any(item["col"] == column and item["code"] == "light_mark" for item in tested["sheets"][0]["issues"])
-    # ... the template's saved values are reported (the built-in it was copied from stores 10 since 4 November 2026)
-    assert tested["lightMarks"] == "standard" and tested["lowConfidenceMargin"] == 10.0
+    assert tested["lightMarks"] == "standard" and tested["lowConfidenceMargin"] == 8.0  # ... the template's saved values are reported
 
     # Saving the design again keeps the reading settings set while testing.
     client.post(f"/api/templates/{template_id}/calibrate", json={"lightMarks": "sensitive", "lowConfidenceMargin": 11}, headers=ORIGIN)
@@ -257,7 +256,7 @@ def test_test_window_reports_defaults_for_odd_saved_values(client, tmp_path):
         headers=ORIGIN,
     )
     assert tested.status_code == 200, tested.text
-    assert tested.json()["lowConfidenceMargin"] == 10.0 and tested.json()["lightMarks"] == "standard"  # the default
+    assert tested.json()["lowConfidenceMargin"] == 8.0 and tested.json()["lightMarks"] == "standard"
     assert light_marks_level({"review": "sensitive"}) == light_marks_level("x") == "standard"
 
 

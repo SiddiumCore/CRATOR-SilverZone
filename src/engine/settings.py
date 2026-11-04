@@ -46,6 +46,9 @@ DEFAULTS: Dict[str, Dict[str, Any]] = {
         "INNER_MARGIN_RATIO": 0.2,
     },
     "second_mark": {"MODE": "strong", "SINGLE_LABELS": []},
+    # Read each bubble on the disc of this share of its box (0: the whole box). Set for drawer templates,
+    # whose boxes are about 1.4x the printed circle (src/engine/marks.py DISC_MARGIN_SCALE; 4 November 2026).
+    "reading": {"DISC": 0.0},
 }
 # Older config files may also carry display sizes, GAMMA_LOW, JUMP_DELTA,
 # "alignment_params" and "outputs" (debug windows, block shifting, image
@@ -63,6 +66,7 @@ LIGHT_MARK_LEVELS: Dict[str, Dict[str, float]] = {
 # "int" and "number" are checked against the range; "bool" and "page" (white/black) by value.
 LIMITS: Dict[str, Dict[str, tuple]] = {
     "second_mark": {"MODE": ("second", None, None), "SINGLE_LABELS": ("labels", None, None)},
+    "reading": {"DISC": ("number", 0, 0.5)},
     "dimensions": {key: ("int", 1, None) for key in ("processing_width", "processing_height", "display_width", "display_height")},
     "threshold_params": {
         "GAMMA_LOW": ("number", 0, 1),

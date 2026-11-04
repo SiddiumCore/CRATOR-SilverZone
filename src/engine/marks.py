@@ -20,6 +20,7 @@ Darkness arithmetic and ink regions already inside the ring stay unchanged.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from math import ceil, floor
 from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
@@ -68,6 +69,21 @@ CROSS_WINDOW_PAD_PIXELS = 2
 CROSS_WINDOW_RADIUS = 1.6
 CROSS_STROKE_RADIUS = 3.0
 CROSS_CENTRE_OFFSET_RATIO = 0.30
+
+# Reading inside the printed circle (owner, 4 November 2026). A drawer template's reading box is about 1.4x
+# the printed circle (auto-detect's BOX_MARGIN; the owner's batches: the line at 0.30-0.32 of the box), so the
+# circle is under half of the box and a full fill moves the box's mean by less than half of its darkness. With
+# ``reading.DISC`` set (``build_tuning_config``: drawer templates), Flag if strong and Decide's standard reading
+# measure each bubble on the disc of that share of the box around its centre, inside the printed line. Ignore
+# it and Always flag keep the box (their rules are tuned to it), and so do the Decide policy, the ring search and
+# the centre-ink and Light marks looks.
+DISC_MARGIN_SCALE = 2.9  # distances on the disc are this much larger than on the box (owner's batches: 2.89-2.96);
+# margins are reported divided by it, so Unclear-mark sensitivity keeps its meaning.
+FAINT_BESIDE = 12.0  # Decide's standard reading: a bubble left unmarked this much darker (on the disc) than the
+# page's clean bubbles holds a visible faint mark (erasure, smudge, dot): the question is flagged. Empty bubbles
+# stay within 5 (90% of them); MBDL0010016's erased answers measure 13-17.
+BLANK_ALIKE = 10.0  # a question read blank whose bubbles' box means differ by less than this is never unclear
+# (every blank question flagged "unclear" on the owner's four batches differed by at most 8.6).
 
 RING_MIN_CANDIDATES = 4  # Fewer clean windows cannot reliably describe a block's print.
 RING_MAX_CANDIDATES = 40  # Bound the work even for large grids.
@@ -303,6 +319,65 @@ def _centre_marks(crops: Sequence[np.ndarray], mask: np.ndarray, dark_below: flo
     ]
 
 
+def _disc_mask(size: Sequence[int], share: float) -> np.ndarray:
+    """The pixels of a box of ``size`` whose centres lie on the disc of ``share`` of the box around its centre."""
+    width, height = int(size[0]), int(size[1])
+    yy, xx = np.ogrid[:height, :width]
+    return ((xx + 0.5 - width / 2) / (share * width)) ** 2 + ((yy + 0.5 - height / 2) / (share * height)) ** 2 <= 1
+
+
+@lru_cache(maxsize=64)
+def _disc_spans(width: int, height: int, share: float) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
+    """The disc as rectangles of rows sharing one span (each row of a disc is one span): their first row,
+    last row + 1, first column and last column + 1, and the disc's pixel count."""
+    disc = _disc_mask((width, height), share)
+    lines = np.flatnonzero(disc.any(axis=1))
+    starts = disc[lines].argmax(axis=1)
+    ends = width - disc[lines][:, ::-1].argmax(axis=1)
+    if not len(lines):
+        empty = np.zeros(0, dtype=np.int64)
+        return empty, empty, empty, empty, 0
+    breaks = np.flatnonzero((np.diff(starts) != 0) | (np.diff(ends) != 0) | (np.diff(lines) != 1)) + 1
+    first = np.concatenate(([0], breaks))
+    last = np.concatenate((breaks, [len(lines)]))
+    return lines[first], lines[last - 1] + 1, starts[first], ends[first], int(np.count_nonzero(disc))
+
+
+def _disc_means(totals: np.ndarray, xs: np.ndarray, ys: np.ndarray, size: Sequence[int], share: float,
+                box_means: np.ndarray) -> np.ndarray:
+    """Average darkness of every bubble on the disc of ``share`` of its box around the box's centre (DISC):
+    the disc's rectangles summed from the page's integral image ``totals``. A box reaching past the page keeps
+    its box mean."""
+    width, height = int(size[0]), int(size[1])
+    means = np.array(box_means, dtype=np.float64, copy=True)
+    tops, bottoms, starts, ends, count = _disc_spans(width, height, float(share))
+    if not len(tops) or not len(xs):
+        return means
+    rows, cols = totals.shape[0] - 1, totals.shape[1] - 1
+    inside = (xs >= 0) & (ys >= 0) & (xs + width <= cols) & (ys + height <= rows)
+    if inside.any():
+        top = ys[inside][:, None] + tops[None, :]
+        bottom = ys[inside][:, None] + bottoms[None, :]
+        left = xs[inside][:, None] + starts[None, :]
+        right = xs[inside][:, None] + ends[None, :]
+        sums = (totals[bottom, right] - totals[top, right] - totals[bottom, left] + totals[top, left]).sum(axis=1)
+        means[inside] = sums / float(count)
+    return means
+
+
+def _same_length_groups(values: Sequence[np.ndarray]) -> List[np.ndarray]:
+    """``values`` as 2-D arrays of consecutive rows of the same length, in order (one numpy call per group)."""
+    groups: List[np.ndarray] = []
+    start = 0
+    while start < len(values):
+        end = start + 1
+        while end < len(values) and len(values[end]) == len(values[start]):
+            end += 1
+        groups.append(np.vstack(values[start:end]))
+        start = end
+    return groups
+
+
 def _measure_block(page: np.ndarray, totals: np.ndarray, dark: np.ndarray, xs: np.ndarray, ys: np.ndarray, size: Sequence[int], margin_ratio: float):
     """Average darkness and centre-ink share of every bubble of one block."""
     rows, cols = page.shape[:2]
@@ -506,9 +581,15 @@ def read_marks(
     totals = cv2.integral(image)
     dark = cv2.integral((image < dark_below).astype(np.uint8))
 
+    # Inside the printed circle (DISC_MARGIN_SCALE notes): Flag if strong and Decide's standard reading only.
+    disc_share = (settings.get("reading") or {}).get("DISC") or None
+    if mode not in ("strong", "decide"):
+        disc_share = None
+
     # Measure every bubble, block by block, question by question.
     block_measurements = {}
     questions = []  # (block, row, averages, ink)
+    read_values = []  # per question, what its darkness is read from: the disc's means, else the box's
     row_numbers = {}  # id(row) -> its index in the block
     for block in template.blocks:
         bubbles = [bubble for row in block.rows for bubble in row]
@@ -516,16 +597,27 @@ def read_marks(
         ys = np.array([bubble.y for bubble in bubbles], dtype=np.int64)
         averages, ink = _measure_block(image, totals, dark, xs, ys, block.bubble_size, margin_ratio)
         block_measurements[id(block)] = (bubbles, averages, ink)
+        discs = _disc_means(totals, xs, ys, block.bubble_size, disc_share, averages) if disc_share else averages
         start = 0
         for index, row in enumerate(block.rows):
             end = start + len(row)
             questions.append((block, row, averages[start:end], ink[start:end]))
+            read_values.append(discs[start:end])
             row_numbers[id(row)] = index
             start = end
 
     spreads = [round(np.std(averages), 2) for _, _, averages, _ in questions]
     uniform_below = page_threshold(spreads, 1, settings)
     page_value = page_threshold([value for _, _, averages, _ in questions for value in averages.tolist()], 4, settings)
+    if disc_share:
+        read_spreads = [round(float(spread), 2) for values in _same_length_groups(read_values)
+                        for spread in np.std(values, axis=1)]
+        read_uniform = page_threshold(read_spreads, 1, settings)
+        read_page = page_threshold([value for values in read_values for value in values.tolist()], 4, settings)
+        # The page's clean bubbles (most of them): what a faint mark is measured against.
+        clean_level = float(np.median(np.concatenate(read_values))) if read_values else None
+    else:
+        read_spreads, read_uniform, read_page, clean_level = spreads, uniform_below, page_value, None
 
     answers: Dict[str, str] = {}
     multi_marked = False
@@ -868,29 +960,43 @@ def read_marks(
         middle = np.median(clean)
         return COLUMN_VARIATION_MULTIPLIER * 1.4826 * float(np.median(np.abs(np.asarray(clean) - middle)))
 
-    for (block, row, averages, ink), spread in zip(questions, spreads):
+    for (block, row, averages, ink), spread, values, read_spread in zip(questions, spreads, read_values, read_spreads):
         label = row[0].label
         applies = label in single_labels and len(row) > 1
-        values = averages.tolist()
-        threshold = question_threshold(values, page_value, spread < uniform_below, settings)
+        values = values.tolist()
+        threshold = question_threshold(values, read_page, read_spread < read_uniform, settings)
         dark_marks = [threshold > value for value in values]
         crops = None
         light_details = {}
         unsure = False
         margin = min(abs(threshold - value) for value in values) if values else 0.0
+        box_marks = dark_marks  # what the box's darkness marks (the same reading without the disc)
+        if disc_share:
+            margin /= DISC_MARGIN_SCALE
+            box_values = averages.tolist()
+            box_threshold = question_threshold(box_values, page_value, spread < uniform_below, settings)
+            box_marks = [box_threshold > value for value in box_values]
 
         decide_row = decider is not None and label in single_labels
         decided = None
         if decide_row:
             # Decide: the ordinary darkness answer when the row is settled, else the
-            # policy's answer (src/engine/decide.py). No flags either way; a row the
-            # policy cannot judge (no clean references) keeps the ordinary reading below.
+            # policy's answer (src/engine/decide.py). No flags, unless the policy left out a
+            # second mark nearly as dark as its answer (``PageDecider.doubtful``, owner 4 November
+            # 2026); a row the policy cannot judge (no clean references) keeps the ordinary reading below.
             index = row_numbers[id(row)]
-            decided = dark_marks if decider.settled(block, index, dark_marks) else decider.decide(block, index)
+            doubtful = False
+            # The policy's "settled" test and its answer for a settled row are tuned to the box's darkness:
+            # it keeps them (only the standard reading below reads the disc).
+            if decider.settled(block, index, box_marks):
+                decided = box_marks
+            else:
+                decided = decider.decide(block, index)
+                doubtful = decided is not None and decider.doubtful(decided)
             if decided is not None:
                 if field_stats is not None:
                     field_stats[label] = (sum(1 for mark in decided if mark), round(float(margin), 1),
-                                          False, False, False, False, True)
+                                          False, False, doubtful, False, True)
                 picked = [bubble.value for bubble, mark in zip(row, decided) if mark]
                 answers[label] = "".join(picked) if picked else block.empty_value
                 multi_marked = multi_marked or len(picked) > 1
@@ -904,17 +1010,27 @@ def read_marks(
                 crops = [image[b.y : b.y + height, b.x : b.x + width] for b in row]
             return crops
 
+        def ink_look():
+            """The centre-ink look (thin slashes, crosses and loops), used when the darkness finds no mark."""
+            shares = ink.tolist()
+            mask = region_mask(block, margin_ratio)
+            if mask is not None:
+                shares = [
+                    float(np.mean(crop[mask] < dark_below)) if crop.shape == mask.shape else share
+                    for crop, share in zip(row_crops(), shares)
+                ]
+            return ink_marks(shares, min_share, min_contrast)
+
         if any(dark_marks):
             marks = dark_marks
         else:
-            ink = ink.tolist()
-            mask = region_mask(block, margin_ratio)
-            if mask is not None:
-                ink = [
-                    float(np.mean(crop[mask] < dark_below)) if crop.shape == mask.shape else share
-                    for crop, share in zip(row_crops(), ink)
-                ]
-            marks = ink_marks(ink, min_share, min_contrast)
+            marks = ink_look()
+        if disc_share and any(dark_marks) and not any(box_marks):
+            # What the box's reading would have concluded: its own darkness found nothing, so its centre-ink
+            # look, then the Light marks look.
+            box_marks = ink_look()
+            if light is not None and not any(box_marks):
+                box_marks = _light_marks(row_crops(), light, region_mask(block, light["INNER_MARGIN_RATIO"]), None)
         used_ink = not any(dark_marks) and any(marks)
         used_light = False
         if light is not None and not any(marks):
@@ -1057,15 +1173,28 @@ def read_marks(
                 masks[key] = _centre_mask(block.bubble_size, rings[id(block)])
             marks = _centre_marks(row_crops(), masks[key], dark_below)
             used_centre = any(marks)
+        if disc_share and any(box and not mark for box, mark in zip(box_marks, marks)):
+            # The box counted a mark the disc does not (a loop or ring on the printed line, ink beside the circle):
+            # never dropped silently, the question is unclear (4 November 2026).
+            unsure = True
+        if decide_row and normal is not None and clean_level is not None:
+            # Decide's standard reading shows every visible mark (owner, 4 November 2026): a faint one
+            # beside the answer, or in a question read blank, makes the question unclear.
+            unsure = unsure or any(not mark and clean_level - value >= FAINT_BESIDE for mark, value in zip(marks, values))
         ordinary = (sum(1 for mark in marks if mark), round(float(margin), 1), used_ink, used_light, bool(unsure), used_centre)
+        # A question read blank whose bubbles all look alike is never unclear (BLANK_ALIKE): the 8th value.
+        alike = len(row) > 1 and not any(marks) and float(np.ptp(averages)) < BLANK_ALIKE
         chosen = [bubble.value for bubble, mark in zip(row, marks) if mark]
         if normal is not None:
             normal["answers"][label] = "".join(chosen) if chosen else block.empty_value
-            normal["stats"][label] = ordinary
+            normal["stats"][label] = ordinary + ((False, True) if alike else ())
         if decided is not None:
             continue  # the policy's answer stands for this question
         if field_stats is not None:
-            field_stats[label] = ordinary + ((True,) if decide_row else ())
+            # A row the policy cannot judge (Decide, no clean references: a one- or two-option field such as
+            # Absent or a stream) is read the ordinary way and keeps its flags, so a faint or unclear mark there
+            # is shown to a person in both readings (owner, 4 November 2026; before: no flags).
+            field_stats[label] = ordinary + ((False, True) if alike else ())
         if chosen:
             answers[label] = "".join(chosen)
             multi_marked = multi_marked or len(chosen) > 1

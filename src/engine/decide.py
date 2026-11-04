@@ -111,6 +111,12 @@ FAINT_SHARE = 0.45  # without a fill, a mark whose peak is below this share of t
 # beside the refilled answer 0.17-0.55, nearly all at most 0.46 (an eraser lifts most of the graphite);
 # EBSR002 pen-rest dots beside a solid pen fill mostly under 0.6, which the owner wants left out.
 MANY_SHARE = 0.5
+# A fill or dense scribble the rules leave out beside the answer whose peak is at least DOUBT_SHARE of the
+# answer's is shown to a person, with the rules' answer (owner, 4 November 2026: "This cannot happen as this
+# will cause problem", MBDL0010012 Q6 and Q12). Owner's batches, every such mark looked at: below 0.5 nearly
+# all erasure residue; from 0.55 real lighter fills mixed with crossed-out marks, loops drawn in a bubble and
+# heavy erasures. At 0.6: MBDL001 65 questions on 51 sheets, EBSR002 19, EBSR125 10, RBSR018 9.
+DOUBT_SHARE = 0.6
 
 # Lines (pen strokes) in a mark, from a projection histogram over 45 directions.
 LINE_ANGLE_STEP = 4  # degrees
@@ -388,6 +394,7 @@ class PageDecider:
         self.measurements = measurements  # id(block) -> (bubbles, averages, centre ink)
         self.blocks: Dict[int, dict] = {}
         self.debug = debug
+        self.last_marks: List[Mark] = []  # the marks of the row decided last (``doubtful``)
 
     # -- per block -------------------------------------------------------------
     def _block(self, block) -> dict:
@@ -481,6 +488,10 @@ class PageDecider:
     def settled(self, block, row_index: int, dark_marks: Sequence[bool]) -> bool:
         """Whether the ordinary reader's answer stands: all options quiet, or one solid fill and the rest quiet."""
         data = self._block(block)
+        if not data["judged"]:
+            # Too few clean bubbles (an Absent bubble, a two-option stream): "quiet" compares a bubble with
+            # itself there, so a filled one passed as blank. Such a row is read the usual way (4 November 2026).
+            return False
         quiet = data["quiet"][row_index]
         marked = [i for i, mark in enumerate(dark_marks) if mark]
         if not marked:
@@ -523,9 +534,14 @@ class PageDecider:
             if ink is not inks[c][0] or area is not inks[c][1]:
                 marks[c] = _classify(added[c], ink, area, inks[c][2], prints[c], geometry)
         chosen = _choose(marks)
+        self.last_marks = marks
         if self.debug is not None:
             self.debug.append((row[0].label, marks, chosen))
         return chosen
+
+    def doubtful(self, chosen: Sequence[bool]) -> bool:
+        """Whether the row just decided left out a fill or dense scribble nearly as dark as its answer (DOUBT_SHARE)."""
+        return _doubtful(self.last_marks, chosen)
 
     @staticmethod
     def _neighbours(block, row_index: int) -> List[List[Tuple[int, int]]]:
@@ -756,6 +772,18 @@ def _classify(added: np.ndarray, ink: np.ndarray, area: np.ndarray, level: float
     else:
         shape = "drawn"
     return Mark("stroke", shape, strength, darkness, peak)
+
+
+def _doubtful(marks: Sequence[Mark], chosen: Sequence[bool]) -> bool:
+    kept = [c for c, keep in enumerate(chosen) if keep]
+    if not kept or len(marks) != len(chosen):
+        return False
+    top = max(marks[c].peak for c in kept)
+    return any(
+        not chosen[c] and (mark.kind == "fill" or (mark.shape == "drawn" and mark.strength >= SCRIBBLE_FILL))
+        and mark.peak >= DOUBT_SHARE * top
+        for c, mark in enumerate(marks)
+    )
 
 
 def _choose(marks: Sequence[Mark]) -> List[bool]:

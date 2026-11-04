@@ -129,8 +129,11 @@ def _meta(**field):
 def test_a_decided_answer_raises_no_flag():
     meta = _meta()
     # Two marks, a near-threshold margin, a light look and a centre look: all ignored when decided.
-    values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, True, True, True, True, True)})
+    values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, True, True, False, True, True)})
     assert values["Q1"] == "AB" and issues == []
+    # ...but a second mark the policy left out though nearly as dark as its answer is shown (4 November 2026).
+    values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, True, True, True, True, True)})
+    assert values["Q1"] == "AB" and issues == [{"col": "Q1", "code": "multi", "msg": "Multiple marks: AB kept; a lighter mark may also be an answer"}]
     values, issues, _ = assemble_values(meta, {"Q1": "AB"}, {"Q1": (2, 1.0, False, False, False, False)})
     assert [item["code"] for item in issues] == ["multi"]  # the other modes still flag
     required = _meta(required=True)
@@ -202,9 +205,10 @@ def test_answer_columns_leave_out_codes_and_handwriting():
     assert columns[50:] == ["Test P1", "Test P2", "Stream IOS", "Stream IIO", "Absent"]
 
 
-def test_a_row_without_clean_references_keeps_the_ordinary_answer_without_a_flag(bench):
-    """The single Absent bubble has no clean neighbour to compare with: the ordinary reader (its
-    centre look) answers, and the answer is still final (no Read from centre flag)."""
+def test_a_row_without_clean_references_keeps_the_ordinary_answer(bench):
+    """The single Absent bubble has no clean neighbour to compare with: the ordinary reader answers, with its
+    flags (4 November 2026: before, without; a filled bubble compared only with itself also passed as blank).
+    A clear fill raises none."""
     import random
 
     template, clean = bench
@@ -214,7 +218,7 @@ def test_a_row_without_clean_references_keeps_the_ordinary_answer_without_a_flag
     cases.full_fill(image, cases.Geo(absent, None).centre(0, 0), cases.Geo(absent, None), random.Random(3), value=40)
     stats = {}
     answers, _ = marks.read_marks(template, cases.scan(image, random.Random(4)), stats)
-    assert answers["Absent"] == "1" and stats["Absent"][6] is True
+    assert answers["Absent"] == "1" and not (len(stats["Absent"]) > 6 and stats["Absent"][6])  # not "decided"
     document = json.loads((ROOT / "templates/library/olympiad-50/template.json").read_text(encoding="utf-8"))
     values, issues, _ = assemble_values(compile_template(document)["crator"], answers, stats)
     assert values["Absent"] == "1" and not [item for item in issues if item["col"] == "Absent"]

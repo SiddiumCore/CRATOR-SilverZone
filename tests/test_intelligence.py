@@ -50,7 +50,16 @@ def test_one_pass_gives_the_rules_answers_and_the_ordinary_reading():
             normal = {"answers": {}, "stats": {}}
             decided, _ = marks.read_marks(template, page, both_stats, normal=normal)
             assert decided == plain and both_stats == plain_stats
-            assert normal["answers"] == strong and normal["stats"] == strong_stats
+            # The ordinary reading is "Flag if strong" plus the faint-mark flag (``unsure``) of Decide's
+            # standard reading (4 November 2026): answers and every other value equal.
+            assert normal["answers"] == strong
+
+            def without_faint(stats):
+                return {label: value[:4] + value[5:] for label, value in stats.items()}
+
+            assert without_faint(normal["stats"]) == without_faint(strong_stats)
+            # Unclear in "Flag if strong" (a mark only the box saw) stays unclear in the standard reading.
+            assert all(normal["stats"][label][4] for label, value in strong_stats.items() if value[4])
             differ += sum(1 for label in decided if decided[label] != normal["answers"][label])
     assert differ > 0  # the bench has questions the rules answer differently
 

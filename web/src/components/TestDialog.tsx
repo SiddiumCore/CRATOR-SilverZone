@@ -13,7 +13,7 @@ import { ValuesList } from "./ValuesList";
 
 const NO_CALIBRATION: Calibration = { dx: 0, dy: 0 };
 /** Unclear-mark sensitivity of a template that never set one: DEFAULT_LOW_CONFIDENCE_MARGIN in src/generic/fields.py. */
-const DEFAULT_UNCLEAR_SENSITIVITY = 10;
+const DEFAULT_UNCLEAR_SENSITIVITY = 8;
 
 export function TestDialog({
 	open,

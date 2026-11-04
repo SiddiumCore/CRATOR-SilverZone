@@ -143,6 +143,11 @@ def processing_dimensions(document: Dict[str, Any]) -> Optional[List[int]]:
     return None
 
 
+# The disc a drawer template's bubbles are read on, as a share of the box: inside the printed line (the
+# owner's batches: the line at 0.30-0.32 of the box, centred within 1.5 px; src/engine/marks.py).
+DRAWER_DISC = 0.30
+
+
 def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_config: Optional[Path] = None):
     """Batch tuning config: template config.json > resource config > defaults.
 
@@ -172,6 +177,9 @@ def build_tuning_config(template_dir: Path, document: Dict[str, Any], resource_c
     for key, value in LIGHT_MARK_LEVELS.get(level, {}).items():
         config.light_marks[key] = value
     meta = document.get("crator") or {}
+    # A drawer template's boxes are about 1.4x the printed circle (auto-detect's BOX_MARGIN): read inside the
+    # circle (owner, 4 November 2026). Designer boxes are the circle itself; legacy templates keep their box.
+    config.reading = {"DISC": DRAWER_DISC if meta.get("source") == "drawer" else 0.0}
     mode = second_mark(meta)
     config.second_mark = {
         "MODE": mode,

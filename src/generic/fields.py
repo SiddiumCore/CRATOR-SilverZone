@@ -13,7 +13,7 @@ A CRATOR template.json keeps the keys the proven OMR core reads
       "zones":  [ <zone>, ... ],
       "groups": [ {"column": "Roll", "labels": ["r1", "r2"]} ],   # legacy only
       "columns": [ optional explicit output column order ],
-      "review": {"lowConfidenceMargin": 10.0,
+      "review": {"lowConfidenceMargin": 8.0,
                  "lightMarks": "sensitive",      # optional: "sensitive" | "very-sensitive" (absent = standard)
                  "secondMark": "strong"},        # optional: "ignore" | "strong" | "always" (absent = decide)
       "reference": "reference.jpg",
@@ -141,9 +141,11 @@ KIND_PRESETS: Dict[str, Dict[str, Any]] = {
 
 FIELD_ID_PATTERN = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,47}$")
 # "Unclear-mark sensitivity" (``review.lowConfidenceMargin``): a read mark this close to the line between
-# marked and blank (in grey levels) is flagged for a person; it never changes an answer. 10 since
-# 4 November 2026 (owner; was 8). Every saved template stores its own value, so this is what new ones get.
-DEFAULT_LOW_CONFIDENCE_MARGIN = 10.0
+# marked and blank (in grey levels of the box; a drawer template's disc distances are divided by
+# src/engine/marks.py DISC_MARGIN_SCALE) is flagged for a person; it never changes an answer. Every saved
+# template stores its own value, so this is what new ones get. (10 for a day, 4 November 2026: it flagged
+# the blank questions of lightly marked sheets; back to 8 with the reading inside the circle.)
+DEFAULT_LOW_CONFIDENCE_MARGIN = 8.0
 # "Light marks" (``review.lightMarks``): how faint a mark may be and still be
 # read. Stored only when not standard; the engine limits of each level are in
 # src/engine/settings.py LIGHT_MARK_LEVELS.

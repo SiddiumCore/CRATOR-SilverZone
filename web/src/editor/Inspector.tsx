@@ -108,7 +108,7 @@ export function zoneDefaultsPatch(zone: Zone, engine: "gemini" | "local" = "loca
 export const zoneIsDefault = (zone: Zone, engine: "gemini" | "local" = "local") => samePatch({ ...zone, required: zone.required ?? (zone.kind === "barcode" || zone.kind === "qr") }, zoneDefaultsPatch(zone, engine));
 
 export const TEMPLATE_DEFAULTS = {
-	lowConfidenceMargin: 10, lightMarks: DEFAULT_LIGHT_MARKS, secondMark: DEFAULT_SECOND_MARK,
+	lowConfidenceMargin: 8, lightMarks: DEFAULT_LIGHT_MARKS, secondMark: DEFAULT_SECOND_MARK,
 };
 
 /**

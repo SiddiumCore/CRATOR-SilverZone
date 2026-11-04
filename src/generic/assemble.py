@@ -54,21 +54,24 @@ def flags_marks(field: Dict[str, Any]) -> bool:
     return field.get("flagUnclear") is not False
 
 
-def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool, bool]:
-    """(marked, margin, stroke, light, unsure, centre, decided) of a field label.
+def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bool, bool, bool, bool]:
+    """(marked, margin, stroke, light, unsure, centre, decided, alike) of a field label.
 
-    Missing light/unsure/centre/decided values in older stats are False. A decided
-    label was answered by the marking policy (Second mark "Decide", src/engine/decide.py).
+    Missing light/unsure/centre/decided/alike values in older stats are False. A decided
+    label was answered by the marking policy (Second mark "Decide", src/engine/decide.py);
+    its ``unsure`` means the policy left out a second mark nearly as dark as its answer.
+    ``alike``: read blank with every bubble alike, so never unclear (src/engine/marks.py BLANK_ALIKE).
     """
     value = stats.get(label)
     if not value:
-        return 0, 999.0, False, False, False, False, False
+        return 0, 999.0, False, False, False, False, False, False
     marked, margin, stroke = value[0], value[1], value[2]
     light = len(value) > 3 and bool(value[3])
     unsure = len(value) > 4 and bool(value[4])
     centre = len(value) > 5 and bool(value[5])
     decided = len(value) > 6 and bool(value[6])
-    return int(marked), float(margin), bool(stroke), light, unsure, centre, decided
+    alike = len(value) > 7 and bool(value[7])
+    return int(marked), float(margin), bool(stroke), light, unsure, centre, decided, alike
 
 
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
@@ -98,7 +101,7 @@ def _assemble_joined(
     for index, label in enumerate(labels):
         if index in literals:
             parts.append(("lit", literals[index]))
-        marked, margin, _stroke, light, unsure, centre, decided = _stat(stats, label)
+        marked, margin, _stroke, light, unsure, centre, decided, alike = _stat(stats, label)
         if marked == 0:
             parts.append(("val", _BLANK))
         elif marked > 1 and not field.get("multi"):
@@ -113,7 +116,7 @@ def _assemble_joined(
             centre_positions.append(index + 1)
         elif light and marked > 0:
             light_positions.append(index + 1)
-        elif margin < low_margin:
+        elif margin < low_margin and not alike:
             unclear = True
         unclear = unclear or unsure
     if len(labels) in literals:
@@ -227,16 +230,19 @@ def assemble_values(
         flagged = flags_marks(field)
         for label in engine_labels(field):
             raw = str(response.get(label, field.get("emptyValue", "")))
-            marked, margin, stroke, light_mark, unsure, centre_mark, decided = _stat(stats, label)
+            marked, margin, stroke, light_mark, unsure, centre_mark, decided, alike = _stat(stats, label)
             light_mark = light_mark and marked > 0
             centre_mark = centre_mark and marked > 0
             if label not in grouped:
                 values[label] = raw
             if decided or not flagged:
                 # The marking policy chose this answer (several marks give "AB"), or the field's
-                # "Flag for review" is off: nothing to check but a required blank.
+                # "Flag for review" is off: nothing to check but a required blank, and a second
+                # mark the policy left out though nearly as dark as its answer (owner, 4 November 2026).
                 if marked == 0 and field.get("required"):
                     issues.append(issue(label, "blank"))
+                if decided and unsure and flagged:
+                    issues.append(issue(label, "multi", f"{raw or 'blank'} kept; a lighter mark may also be an answer"))
                 continue
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))
@@ -246,7 +252,7 @@ def assemble_values(
                 issues.append(issue(label, "centre_mark"))
             elif light_mark:
                 issues.append(issue(label, "light_mark", _light_detail(level_label)))
-            elif margin < low_margin and not (marked > 1 and not field.get("multi")):
+            elif margin < low_margin and not (marked > 1 and not field.get("multi")) and not alike:
                 issues.append(issue(label, "low_conf"))
             if unsure and not any(item["col"] == label and item["code"] in ("multi", "low_conf") for item in issues):
                 issues.append(issue(label, "low_conf"))
