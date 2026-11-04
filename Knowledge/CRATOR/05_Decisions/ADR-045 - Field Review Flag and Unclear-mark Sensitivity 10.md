@@ -78,6 +78,16 @@ After testing 2.3.1 on MBDL001 (2,727 sheets), the owner asked on 4 November 202
   sheet gives the same value (here the barcode). Grading in CRATOR with several answer-key sets picks the set from the
   paper type: `*B` or a blank there cannot pick one.
 
+## Amendment (4 November 2026, evening): back to 8
+
+Tested the same evening, 10 flagged the blank questions of lightly marked sheets (MBDL001: 318, against 19 at 8;
+every one with bubbles at most 8.6 grey levels apart) and 474 more light but clear answers. The default, the
+built-in templates and the screens are at 8 again (owner: "yes and yes"; his MBDL template set back to 8). What the
+faint second marks of MBDL0010011 needed is
+[[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]: the reading inside the
+printed circle, the faint-mark flag of Decide's standard reading, and blank questions with alike bubbles never
+unclear. Decision 2 above is superseded; decisions 1 and 3 stand.
+
 ## Related code and notes
 
 `src/generic/fields.py`, `src/generic/assemble.py`, `src/generic/review.py`, `templates/library/*/template.json`,

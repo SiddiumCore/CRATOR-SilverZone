@@ -211,7 +211,7 @@ The four arrow buttons (**Move left**, **Move up**, **Move down**, **Move right*
 ### Unclear-mark sensitivity {#process-calibrate-sensitivity}
 <!-- keywords: unclear-mark sensitivity, unclear mark sensitivity, flag sensitivity, low confidence, unclear mark threshold, cautious, margin, too many flags, too few flags -->
 
-**Unclear-mark sensitivity** (0 to 40, default 10): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** its tooltip adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
+**Unclear-mark sensitivity** (0 to 40, default 8): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** its tooltip adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." It is the same setting as **Unclear-mark sensitivity** in the drawer's template settings.
 
 - Raise it if light or half-erased marks slip through without a flag.
 - Lower it if clean sheets are flagged "Unclear mark" too often.
@@ -233,7 +233,7 @@ As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark diff
 - **Discard**: "Goes back to the calibration saved in the template."
 - **Save calibration**: writes the offset, Unclear-mark sensitivity, Light marks and Second mark choices into the template. For your own template you see "Calibration saved". A built-in template stays unchanged: CRATOR saves a copy named, for example, "Olympiad, 50 questions (calibrated)" and says "Saved as "Olympiad, 50 questions (calibrated)". Built-in templates stay unchanged, so the calibration was saved as your own copy." The Process screen switches to the saved template.
 
-**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 10, Light marks to **Standard** and Second mark to **Decide**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
+**Use defaults** (top right of the bar) sets the offset to 0, Unclear-mark sensitivity to 8, Light marks to **Standard** and Second mark to **Decide**, with **Undo**. If any saved setting differs from these defaults, click **Save calibration** to keep the change.
 
 ## Sheets panel {#process-sheets}
 <!-- keywords: sheets panel, folders, input, output, scans folder -->

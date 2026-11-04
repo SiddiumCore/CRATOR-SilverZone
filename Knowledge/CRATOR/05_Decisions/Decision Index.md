@@ -52,6 +52,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-042 - AI Key in Settings and Unsure-only AI|ADR-042: The AI key is pasted where it is needed; instructions for AI; only unsure sheets go to AI]] (builds on ADR-023)
 - [[Knowledge/CRATOR/05_Decisions/ADR-043 - Empty Printed Box and Keyboard Review|ADR-043: An empty printed box is blank in a taller zone; the Layers can be put in any order; review with Enter]] (builds on ADR-023, ADR-042)
 - [[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044: Both readings of every Decide sheet; an Intelligence switch on Results; "normal|intelligent" cells]] (builds on ADR-040; SilverZone only; amended 4 November 2026: one reading per result file, on at first, Save readings)
-- [[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045: "Flag for review" on a bubble block; Unclear-mark sensitivity 10; plain words for both reading settings]] (builds on ADR-019)
+- [[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045: "Flag for review" on a bubble block; Unclear-mark sensitivity 10; plain words for both reading settings]] (builds on ADR-019; default 10 withdrawn the same evening)
+- [[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046: Drawer templates read inside the printed circle; faint and doubtful marks are shown; alike blank questions are never unclear]] (builds on ADR-019, ADR-040, ADR-044)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.

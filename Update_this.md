@@ -10,13 +10,15 @@ Items 1-12 are the owner's first list of the day; items 13-18 his second, after 
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
 not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2 November 2026); the code it fixes is
 the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, after he tested 2.3.1 on
-MBDL001.
+MBDL001; items 24-25 from his second round the same evening, after testing those.
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
 Nor the SilverZone-only parts of 4 November 2026 (ADR-044 amendment): result files with one reading chosen by the
 Intelligence switch, Intelligence on for new batches, **Save readings**, and Light marks no longer greyed out with
-Decide.
+Decide. Nor the Decide parts of the evening (SilverZone ADR-046): the faint-mark flag of Decide's standard
+reading (`FAINT_BESIDE`), the doubtful-second-mark flag (`decide.DOUBT_SHARE`), and the Decide rows the policy
+cannot judge (never settled; read with their flags).
 
 ## Contents
 
@@ -43,8 +45,10 @@ Decide.
 | 19 | Section "-" and hand-drawn dashes flagged; tell AI too; an empty box read as "i" still unclear | A lone dash reads as "-" without a flag (offline and AI prompt); AI's sure blank also clears an offline mark of up to 2 characters | `c6f80c3` |
 | 20 | (Found by the 2.3.0 pre-signing check) the same batch's "possibly crossed out" flags came out in a different order each time | Crossed-out flags in the reader's order (`runstore.load_run`) | "Crossed-out handwriting flags in the reader's order" |
 | 21 | Ignore double marks in the paper type: the barcode also has it | A bubble block's **Flag unclear or double marks for review** (on by default): off, the block is read and written but never sends a sheet to review | `86d32fd` |
-| 22 | Make Unclear-mark sensitivity 10 the default | `DEFAULT_LOW_CONFIDENCE_MARGIN` 10; built-in templates 10; saved templates keep their value | same |
+| 22 | Make Unclear-mark sensitivity 10 the default | **Withdrawn the same day**: 10 flagged the blank questions of lightly marked sheets; 8 stays | - |
 | 23 | Unclear-mark sensitivity is confusing next to Light marks | Both kept; plain help text for each, one shared string | same |
+| 24 | "Maybe all this is because our circles in templates are too big?" | Drawer templates read each bubble on the disc inside the printed circle (Flag if strong); distances divided by 2.9; a mark only the box saw is flagged | "Read inside the printed circle" |
+| 25 | 15 blank questions of a lightly marked sheet flagged "Unclear mark" | A question read blank whose bubbles are alike (box means within 10) is never unclear | same |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1557,46 +1561,14 @@ recomputed from the stored reads of the run (no image read; the reconstruction m
 
 ---
 
-## 22. Unclear-mark sensitivity: default 10 (was 8)
+## 22. (Withdrawn the same day) Unclear-mark sensitivity 10: do not port
 
-### What the owner asked
-
-4 November 2026: "make the unclear 10 as default", after seeing why the light second marks of one of his sheets (Q1,
-Q7, Q16 of MBDL0010011) were not flagged: they were 8.0, 8.1 and 8.4 grey levels from the line, just outside 8. Read
-again at 10, all three are flagged.
-
-### Change
-
-- `src/generic/fields.py`: `DEFAULT_LOW_CONFIDENCE_MARGIN = 10.0` (and the docstring's `"review"` example);
-  `src/generic/review.py` (the test endpoint's report) uses the constant instead of a literal `8.0`;
-  `web/src/editor/Inspector.tsx` `TEMPLATE_DEFAULTS.lowConfidenceMargin: 10`; `web/src/components/TestDialog.tsx`
-  `DEFAULT_UNCLEAR_SENSITIVITY = 10`.
-- The five built-in templates (`templates/library/*/template.json`) store `"lowConfidenceMargin": 10.0` (the designer
-  compiles new ones with the default, and the built-ins must equal what **Use defaults** sets).
-- **A saved template keeps its own value.** `normalize_crator` writes the margin into every template it saves, so every
-  template saved before holds `8.0` (all six of the owner's do). Only new templates, and **Use defaults** in the drawer
-  or the Calibrate bar, give 10. Tell users to set 10 (or Use defaults) on their templates if they want it.
-
-### Cost (measure before porting)
-
-More flags. MBDL001, the standard reading (what the main CRATOR's Flag if strong reads): 579 sheets to review at 8,
-706 at 10 (+22%; 1,171 unclear-mark flags on questions at 10). The main CRATOR flags every question this way, so the
-increase applies to every batch; decide with a batch of your own before porting this item.
-
-### Guide
-
-Every "default 8" of Unclear-mark sensitivity: 02-process (the setting, **Use defaults**), 05-templates (the
-defaults table, the setting and its example: "try 8 ... go back to 10 or higher", **Use defaults**), 06-drawer
-(Template settings, the Use defaults table), 12-troubleshooting, 13-reference (glossary, `low_conf`, defaults table);
-the glossary and troubleshooting add that a template saved before keeps its own value.
-
-### Verified
-
-`tests/test_field_review_flag.py::test_unclear_mark_sensitivity_is_10_unless_the_template_says_otherwise` (a margin of
-9 is flagged without a stored value and with 10, not with a stored 8); the full suite. Two expectations change with
-it: `tests/test_light_marks.py::test_test_window_reads_with_the_level_and_reports_it` (a copy of olympiad-50 reports
-its saved 10.0) and `::test_test_window_reports_defaults_for_odd_saved_values` (an odd saved value reports the default,
-10.0).
+The owner asked for 10 in the morning of 4 November 2026 (the light second marks of MBDL0010011 sat 8.0-8.4 from the
+line). Tested that evening it flagged blank questions on lightly marked sheets: 318 on MBDL001 (19 at 8), every one
+with bubbles at most 8.6 grey levels apart, nothing in them; and 474 more light but clear answers. The default is 8
+again (owner: "yes"). What MBDL0010011 needed is items 24 and 25 (and, in the SilverZone edition, the faint-mark flag
+of its Decide reading). Keep 8. The one part worth porting: `src/generic/review.py` (the test endpoint's report) uses
+`DEFAULT_LOW_CONFIDENCE_MARGIN` instead of a literal `8.0`.
 
 ---
 
@@ -1630,6 +1602,121 @@ only the words change.
 ### Verified
 
 Guide check clean; `tsc` clean; web tests.
+
+---
+
+## 24. Read inside the printed circle (drawer templates)
+
+### What the owner asked
+
+4 November 2026, after light second marks were missed and blank questions flagged on his pencil batch MBDL001:
+"maybe all this is because our circles in templates are too big? this is what causing the software to think that a
+student hasn't filled the whole circle", then "I think we need to fix the bubble size no matter the testing required".
+
+### Measured (his four batches, read only)
+
+- The drawer's reading box is 1.38-1.44x the printed circle (auto-detect's `BOX_MARGIN` 0.22 gives 1.44): the circle
+  is 41-48% of the box, so a full fill moves the box mean by less than half of its darkness. The printed line sits at
+  0.30-0.32 of the box (radial profile of each block's cleaner bubbles, every page), centred within 1.5 px (90%).
+- On a disc of 0.29-0.30 of the box the distance from the line is about 2.9x the box's (MBDL 2.89, EBSR002 2.96,
+  p25-p75 2.63-3.19): median one-answer question 27 → 77, blank 25 → 70 (MBDL); blank questions within 10 of the
+  line 397 → 18 (MBDL), 47 → 0 (EBSR002).
+- **Do not shrink the boxes instead**: a 41 px box (same centres) also helped the flags but changed ~100 answers both
+  ways, and anything whose geometry is relative to the box (the SilverZone Decide policy) read dozens of answers blank.
+
+### Change
+
+- `src/engine/settings.py`: `DEFAULTS["reading"] = {"DISC": 0.0}`, `LIMITS["reading"] = {"DISC": ("number", 0, 0.5)}`.
+- `src/generic/runner.py` `build_tuning_config`: `config.reading = {"DISC": DRAWER_DISC if meta.get("source") == "drawer"
+  else 0.0}` with `DRAWER_DISC = 0.30` (designer boxes are the circle itself; legacy templates keep their box).
+- `src/engine/marks.py`: the disc's mean, summed from the page's integral image (`totals`, already computed)
+  as rectangles of disc rows sharing one span, which is exactly the mean of the disc mask's pixels:
+
+  ```python
+  DISC_MARGIN_SCALE = 2.9  # disc distances are this much larger than box ones; margins are reported divided by it
+
+  def _disc_mask(size, share):
+      width, height = int(size[0]), int(size[1])
+      yy, xx = np.ogrid[:height, :width]
+      return ((xx + 0.5 - width / 2) / (share * width)) ** 2 + ((yy + 0.5 - height / 2) / (share * height)) ** 2 <= 1
+
+  @lru_cache(maxsize=64)
+  def _disc_spans(width, height, share):  # (first row, last row + 1, first column, last column + 1) per rectangle
+      disc = _disc_mask((width, height), share)
+      lines = np.flatnonzero(disc.any(axis=1))
+      starts = disc[lines].argmax(axis=1)
+      ends = width - disc[lines][:, ::-1].argmax(axis=1)
+      breaks = np.flatnonzero((np.diff(starts) != 0) | (np.diff(ends) != 0) | (np.diff(lines) != 1)) + 1
+      first, last = np.concatenate(([0], breaks)), np.concatenate((breaks, [len(lines)]))
+      return lines[first], lines[last - 1] + 1, starts[first], ends[first], int(np.count_nonzero(disc))
+
+  def _disc_means(totals, xs, ys, size, share, box_means):  # a box past the page keeps its box mean
+      ...
+      sums = (totals[bottom, right] - totals[top, right] - totals[bottom, left] + totals[top, left]).sum(axis=1)
+      means[inside] = sums / count
+  ```
+
+  In `read_marks`: `disc_share = settings.reading.DISC` only for Second mark `strong` (and the SilverZone's `decide`);
+  Ignore it and Always flag keep the box (their rules compare box values). Per block, beside `averages` (box, still
+  used by the ring search, the column references and the centre-ink and Light marks looks), keep `read_values` (the
+  disc's means). Compute `read_spreads` (per group of equally long rows, one `np.std(axis=1)`), `read_uniform` and
+  `read_page` from them as `spreads`, `uniform_below` and `page_value` are from the box, and in the question loop take
+  `values`, the threshold, `dark_marks` and the margin from the disc; `margin /= DISC_MARGIN_SCALE`.
+- **The guard: nothing the box counted is dropped silently.** Also compute the box's own threshold and marks per
+  question (`box_marks`); when the disc finds a mark and the box's darkness finds none, the box's reading is its
+  centre-ink look, else its Light marks look. After the final marks:
+
+  ```python
+  if disc_share and any(box and not mark for box, mark in zip(box_marks, marks)):
+      unsure = True  # a loop or ring on the printed line, ink beside the circle: the question is unclear
+  ```
+
+  (the centre-ink look becomes a small function `ink_look()` used by both paths). Without it, a row whose loops sit
+  on the printed line (read by the box's centre-ink look) lost them silently.
+
+### Guide
+
+06-drawer: the auto-detect paragraph (the darkness is read on the circle, a fill stands out about three times as
+clearly) and the Geometry table's **Bubble width/height** row (the box is about 1.4x the printed circle).
+
+### Verified
+
+`tests/test_circle_reading.py` (the setting per template source; the disc means equal the mask's mean for six box
+sizes and four discs; a light-pencil sheet with no unclear blank question). The owner's templates set to **Flag if
+strong**, old against new, every changed answer looked at or sampled: MBDL001 642 → 633 sheets to review (Light
+mark flags 389 → 102: the disc reads those marks itself), 228 answers changed, all flagged except 4 Paper_Type
+columns (the owner turned its flag off) and 1 clearly filled Absent bubble now read (before: blank); EBSR002
+276 → 282, 46 changed, all flagged. The disc ignores a smudge or blot beside the circle, a crossed-out circle, a
+drawn ring, erasure ghosts and a written word spilling into a box; loops on the printed line are flagged by the
+guard. Speed: the same per sheet on one thread (66.5 / 66.6 ms); a 12-process batch +4% (MBDL001 14.14 → 14.74 s).
+
+---
+
+## 25. A blank question whose bubbles are alike is never "unclear"
+
+### Found
+
+MBDL0010013 (light pencil: fills 13-33 grey levels below paper): the page's line sat near the paper, and every
+blank question came within the sensitivity. On the owner's four batches every blank question flagged "Unclear mark"
+had bubbles at most 8.6 grey levels apart (median 4-5): nothing in them.
+
+### Change
+
+`src/engine/marks.py` `BLANK_ALIKE = 10.0`; at the end of the question loop, for the ordinary reading:
+
+```python
+alike = len(row) > 1 and not any(marks) and float(np.ptp(averages)) < BLANK_ALIKE  # box means
+...
+field_stats[label] = ordinary + ((False, True) if alike else ())  # the 8th value; 7th: "decided"
+```
+
+`src/generic/assemble.py` `_stat` returns an 8th value `alike`; `low_conf` (and a joined code's `unclear`) is raised
+only when `not alike`.
+
+### Verified
+
+`tests/test_circle_reading.py::test_alike_blank_questions_are_never_unclear` and the light-pencil sheet test; the four
+batches: blank questions flagged unclear 19 / 0 / 0 / 0 at sensitivity 8 → 0 everywhere.
 
 ---
 

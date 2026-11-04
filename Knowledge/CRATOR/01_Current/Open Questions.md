@@ -49,10 +49,11 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
   wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
-- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045), then build and push 2.3.2. Owner:
-  "Then i will test the program. Tell you if there is something to fix then we will build and push it". His six saved
-  templates still hold Unclear-mark sensitivity 8 (saved before the default changed): set 10 or **Use defaults** in
-  each, and untick **Flag unclear or double marks for review** on the MBDL template's Paper_Type.
+- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046), then build and push 2.3.2.
+  Owner: "Then i will test the program. Tell you if there is something to fix then we will build and push it". After
+  his first test (the evening round, ADR-046) his MBDL template is back at 8 (with his "yes"), Light marks Sensitive
+  and Paper_Type unflagged, as he set them. To decide after testing: the standard reading now flags every visible
+  faint mark (MBDL001: 1,619 of 2,727 sheets; he asked "i wanna identify all the problems").
 - [ ] **ERP and the paper type** (4 November 2026): tell the ERP developers that the result files now hold one
   answer per cell (the intelligent one by default) and that Status follows it; they should take the paper type from
   the barcode column (MBDL001: barcode read on 2,706 of 2,727 sheets; the bubbles blank on 321, `*B` on 3).

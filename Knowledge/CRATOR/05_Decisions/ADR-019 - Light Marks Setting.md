@@ -174,6 +174,14 @@ above now lives in `src/engine/marks.py` (`ink_marks`, `light_marks`,
 `stroke_params` / `light_marks`, `LIGHT_MARK_LEVELS`, the `LIMITS` range
 checks that replace `src/schemas/config_schema.py`).
 
+## Amendment (4 November 2026): darkness read inside the printed circle
+
+[[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]: on drawer templates the
+darkness look of Flag if strong (and Decide's standard reading) reads the disc inside the printed circle, so faint
+marks that only this setting's look found before are often read by the darkness itself (MBDL001 with Sensitive:
+Light mark flags 389 → 102). The Light marks look itself is unchanged and still runs only on questions read blank.
+"Standard reads exactly as before" no longer holds for drawer templates.
+
 ## Amendment (12 October 2026): ink only inside the printed ring
 
 [[Knowledge/CRATOR/05_Decisions/ADR-027 - Ink Inside the Printed Ring|ADR-027]]: the centre-ink and Light marks

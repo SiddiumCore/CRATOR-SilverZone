@@ -27,7 +27,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   2.3.2): result files with one reading (the Intelligence switch's, on for a new batch; no `|`), **Save readings**,
   Light marks usable with Decide, a per-block "Flag unclear or double marks for review", Unclear-mark sensitivity 10
   by default and plain words for both settings ([[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045]],
-  ADR-044 amendment). Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
+  ADR-044 amendment); the same evening drawer templates read inside the printed circle, faint and doubtful marks are
+  flagged, and sensitivity is back to 8 ([[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]).
+  Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 

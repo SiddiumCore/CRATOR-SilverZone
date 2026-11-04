@@ -220,7 +220,7 @@ Draw one box per printed block. A sheet with five columns of ten questions needs
 ### How snapping to the printed grid works {#drawer-snap-grid}
 <!-- keywords: snap, detect bubbles, printed grid, exact, check this block, bubbles not detected, default grid -->
 
-CRATOR looks for the printed bubble outlines inside your box, works out the rows, columns, spacing and bubble size, and fits the block exactly to them. The reading box of each bubble is made slightly larger than the printed circle (it grows into blank paper but never reaches a neighbour or a printed letter); that is intended, so a mark that strays over the outline still counts. Rows and columns that belong to the block but sit outside your box are not added, so include the whole block.
+CRATOR looks for the printed bubble outlines inside your box, works out the rows, columns, spacing and bubble size, and fits the block exactly to them. The reading box of each bubble is made slightly larger than the printed circle (it grows into blank paper but never reaches a neighbour or a printed letter); that is intended, so a mark that strays over the outline still counts. When it reads the sheets, CRATOR measures a drawn template's bubbles inside the printed circle (the middle 60% of the box), so the extra paper does not water down a mark: a filled bubble stands out about three times as clearly. Rows and columns that belong to the block but sit outside your box are not added, so include the whole block.
 
 - **"Check this block"**: detection was unsure. Compare the circles with the sheet and fix rows, columns or spacing if they do not line up.
 - **"Bubbles not detected"**: nothing bubble-like was found, so a default grid was placed in your box. Set rows, columns and spacing so the circles line up with the sheet, or try **Snap to bubbles** after moving the block over the printed bubbles.
@@ -338,7 +338,7 @@ All in page pixels:
 | Setting | Meaning | Range |
 |---|---|---|
 | **X**, **Y** | Top-left corner of the first bubble's reading box. | 0 to 9999 |
-| **Bubble width**, **Bubble height** | Size of each bubble's reading box. Changing it keeps each bubble's centre in place. While the link button between them is on (the default), changing one changes the other in proportion; click it to change them separately. CRATOR remembers the setting. | 3 to 200 |
+| **Bubble width**, **Bubble height** | Size of each bubble's reading box, about 1.4 times the printed circle (the darkness is read on the circle inside it). Changing it keeps each bubble's centre in place. While the link button between them is on (the default), changing one changes the other in proportion; click it to change them separately. CRATOR remembers the setting. | 3 to 200 |
 | **Column spacing**, **Row spacing** | Distance from one bubble's centre to the next, across and down. | 1 to 500, in steps of 0.5 |
 
 "Arrow keys nudge the selection by 1 px (Shift: 10 px)." These boxes are disabled while the block is locked.
@@ -522,7 +522,7 @@ With the Select tool, click empty space on the sheet (or press [[Esc]] until not
 - **How marks are read**: click to open or close **Light marks** and **Second mark**. It starts closed, with one line showing both choices. It shares its remembered open or closed state with Process and the sample test window.
 - **Light marks** (**Standard**, **Sensitive** or **Very sensitive**, default **Standard**): "How faint a mark can be and still count. It only fills in blank answers." See [Light marks](guide:drawer-light-marks).
 - **Second mark** (**Decide**, **Ignore it**, **Flag if strong** or **Always flag**, default **Decide**): "When a question has more than one mark, or a mark that is hard to judge." See [Second mark](guide:drawer-second-mark).
-- **Unclear-mark sensitivity** (0 to 40, default 10): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** it adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
+- **Unclear-mark sensitivity** (0 to 40, default 8): "Asks you to check a mark that is almost on the line between filled and empty. It never changes an answer. Higher means more to check." With **Decide** it adds "With Decide: used for roll numbers and other codes, and for the standard reading (Intelligence off)." The same setting can be tuned while testing, see [Unclear-mark sensitivity](guide:templates-flag-sensitivity).
 
 For a read-only built-in template the panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." **Template name**, **Description**, **Light marks**, **Second mark**, **Unclear-mark sensitivity** and its **Use defaults** are greyed out, so nothing in the panel can be changed.
 
@@ -597,7 +597,7 @@ These six pairs come from a made-up test sheet that CRATOR has read. Their outco
 - Neither exception applies when three or more bubbles hold marks at least half as dark as the darkest one: all of them count, whatever their shape, so a squiggle in every bubble reads *ABCD*. What is left of an erased answer stays out, because an eraser leaves less than half the darkness of the answer filled after it; so does a tiny pen touch beside a solid pen fill.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a long line struck through the row or across several rows belong to no answer. A scanner shadow or fold over the paper is not a mark.
 - Each sheet is also read the standard way (as **Flag if strong**). Results shows the marking rules' answers while **Intelligence** is on there (how a new batch opens) and the standard reading when it is off; the result files hold the reading the switch shows (see [Intelligence](guide:results-intelligence)).
-- Nothing is flagged: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for these answers. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character. To stop a code such as the paper type sending sheets to review, untick its **Flag unclear or double marks for review** (see [Several marks and blank answers](guide:drawer-field-flags)).
+- Little is flagged: with **Intelligence** on, Results lists no *Multiple marks* or *Unclear marks* for these answers, except a second mark the rules leave out though it is nearly as dark as their answer: that question is listed under *Multiple marks* with the rules' answer (*B kept; a lighter mark may also be an answer*), so a person decides. The standard reading (**Intelligence** off) shows every problem, a faint mark beside an answer included. A roll number, paper type, name or date (a code) is read the usual way, so a position with two marks is still listed: it can hold only one character. To stop a code such as the paper type sending sheets to review, untick its **Flag unclear or double marks for review** (see [Several marks and blank answers](guide:drawer-field-flags)).
 
 A cross must be large and clear to cancel: a small *x* drawn inside the bubble, or a cross with a tick drawn heavily over it, can be read as a mark instead. A stray stroke that starts outside a bubble and ends inside it can be read as a mark there, like a slash.
 
@@ -609,7 +609,7 @@ A question with an extra second mark is shown as **Multiple marks**. If the mark
 
 Before keeping the darker answer, CRATOR looks for signs that it was crossed out. A cross hidden inside a filled bubble can look like a darker answer and be missed. If the sheet does not give a clear enough comparison, the usual answers are kept for you to check. Use **Flag if strong** when students cross out answers instead of erasing them.
 
-This setting applies only to single-answer questions with at least two options; with **Decide**, a question that has too few clean bubbles on the sheet to compare with (for example a single **Absent** bubble) is read the usual way, without flags. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
+This setting applies only to single-answer questions with at least two options; with **Decide**, a question that has too few clean bubbles on the sheet to compare with (for example a single **Absent** bubble) is read the usual way, with its flags in both readings. Fields with **Several marks allowed** and single-option questions keep their usual reading. Changes apply after saving the template; old results keep their saved template.
 
 ## Use defaults {#drawer-use-defaults}
 <!-- keywords: use defaults, reset, restore defaults, default settings -->

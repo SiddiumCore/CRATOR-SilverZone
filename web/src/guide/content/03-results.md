@@ -125,10 +125,10 @@ The counts change as you work: correct the last flagged field of a sheet, or ver
 ### Intelligence: the standard reading and the marking rules {#results-intelligence}
 <!-- keywords: intelligence, intelligent answers, normal answers, decide, marking rules, two readings, AB|B, pipe, switch, toggle, standard reading, flag if strong, pre-intelligence, result files, excel answers -->
 
-A batch processed with Second mark **Decide** (the default) is read twice, at the same time: the standard way (as **Flag if strong**: every mark dark enough to be an answer counts, and two answers to a question are flagged *Multiple marks*) and by the team's marking rules (**Decide**: every question answered, without flags; see [Second mark](guide:drawer-second-mark)). The **Intelligence** switch in the top bar chooses which one the screen shows:
+A batch processed with Second mark **Decide** (the default) is read twice, at the same time: the standard way (as **Flag if strong**: every mark dark enough to be an answer counts, and two answers to a question are flagged *Multiple marks*) and by the team's marking rules (**Decide**: every question answered; see [Second mark](guide:drawer-second-mark)). The **Intelligence** switch in the top bar chooses which one the screen shows:
 
-- **On** (how a new batch opens): the marking rules' answers. A question with a light A and a dark B reads *B*, not flagged.
-- **Off**: the standard reading. The same question reads *AB* and is listed under **Multiple marks**.
+- **On** (how a new batch opens): the marking rules' answers. A question with a light A and a dark B reads *B*, not flagged. Only doubt is shown: when the rules leave out a second mark nearly as dark as their answer, the question is listed under **Multiple marks** as *B kept; a lighter mark may also be an answer* (click the other bubble too if it is an answer). A one- or two-bubble field the rules cannot compare (such as **Absent**) keeps the standard reading's flags.
+- **Off**: the standard reading, which shows every problem. The same question reads *AB* and is listed under **Multiple marks**; an answer with a faint mark beside it (an erased answer, a smudge, a dot), or a faint mark in a question left blank, is listed under **Unclear marks**.
 
 The answers in the table and the editor, the marks on the scan, the flags, the filters, the counts and the result files all follow the switch, and so does grading on the Evaluate screen. The switch is kept with the batch: it is the same when you open the batch again, and the Evaluate screen says which answers it grades (**Normal answers** or **Intelligent answers**). A correction you make stands in both readings.
 

@@ -137,6 +137,22 @@ Read this file first when continuing the project. It contains the current design
     wording").
   - Owner's answers: grading is always done by the ERP; the developers should take the paper type from the barcode
     column (read on 2,706 of 2,727 MBDL001 sheets).
+- **Second round, 4 November 2026 evening (after the owner tested the above)**
+  ([[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]; `Update_this.md` items
+  24-25; item 22 withdrawn). Backup first: branch and tag `backup-2026-11-04-before-bubble-fix` (`3a96791`), a git
+  bundle and the owner's templates in `D:\AI_Models\OMR_SILVERZONE\backups`.
+  - **Drawer templates read inside the printed circle** (the box is 1.38-1.44x the circle): a disc of 0.30 of the
+    box; distances / 2.9; nothing the box counted is dropped silently (flagged instead).
+  - **Intelligence on:** a second mark the rules leave out though nearly as dark as their answer is flagged with
+    their answer (MBDL0010012 Q6, Q12); rows the rules cannot judge (Absent, streams) keep their flags; a filled
+    Absent bubble is read (it compared with itself and passed as blank).
+  - **Intelligence off:** every visible faint mark (erasure, smudge, dot) beside an answer or in a blank question
+    is "Unclear mark" (MBDL0010016); a blank question whose bubbles are alike is never unclear (MBDL0010013).
+  - **Unclear-mark sensitivity back to 8** (10 flagged blank questions); the owner's MBDL template set to 8.
+  - Old against new on MBDL001, EBSR002, EBSR125, RBSR018: intelligent answers changed 23 / 0 / 0 / 0 (2 Absent
+    fills now read, 17 faint stream marks flagged, 4 Paper_Type unflagged by choice); to review with Intelligence on
+    20 → 114, 67 → 84, 55 → 67, 18 → 37; with it off 642 → 1,619 (56% of MBDL sheets have a visible faint mark),
+    276 → 511, 135 → 264, 64 → 165. Batch time +4%.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

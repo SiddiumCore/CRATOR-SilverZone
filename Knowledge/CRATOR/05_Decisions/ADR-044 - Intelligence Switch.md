@@ -92,6 +92,11 @@ check boxes, which ones the user want". This replaces decision 4 and the "off at
    reading, and to the rare question the rules cannot judge; only the screen hid it. A line under the levels says so;
    the collapsed summary shows both choices.
 
+Later the same evening ([[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]):
+the intelligent reading flags a second mark the policy leaves out though nearly as dark as its answer ("Multiple
+marks: B kept; a lighter mark may also be an answer"), and a row the policy cannot judge keeps the ordinary
+reading's flags; the standard reading reads drawer templates inside the printed circle and flags faint marks.
+
 Validation: `tests/test_intelligence.py` (17: the files hold the switch's reading with its status, notes and colours;
 a batch read once has no *Answers* line; selected export; Save readings (names, contents, corrections, ticked only,
 never overwrites, errors, nothing left after a failure); a new batch read by the runner opens on with the policy's
