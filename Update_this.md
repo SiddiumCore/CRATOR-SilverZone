@@ -18,7 +18,9 @@ Nor the SilverZone-only parts of 4 November 2026 (ADR-044 amendment): result fil
 Intelligence switch, Intelligence on for new batches, **Save readings**, and Light marks no longer greyed out with
 Decide. Nor the Decide parts of the evening (SilverZone ADR-046): the faint-mark flag of Decide's standard
 reading (`FAINT_BESIDE`), the doubtful-second-mark flag (`decide.DOUBT_SHARE`), and the Decide rows the policy
-cannot judge (never settled; read with their flags).
+cannot judge (never settled; read with their flags). Nor the Decide parts of the third round (SilverZone ADR-047):
+a cross counts (`_choose`, `Mark.crossed`), a doubtful mark is written with the answer (`decide._lighter`), and their
+review messages (`assemble._checked`).
 
 ## Contents
 

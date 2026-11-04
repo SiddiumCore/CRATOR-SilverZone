@@ -74,7 +74,8 @@ The owner tested the ADR-045 build on MBDL001 (2,727 sheets) the same evening:
 3. **Faint marks in Decide's standard reading** (`FAINT_BESIDE` 12): a bubble left unmarked at least 12 grey levels
    (disc) darker than the page's clean bubbles (their median) makes the question "Unclear mark", beside an answer
    or in a question read blank. Questions the policy answers only; the intelligent reading is not affected.
-4. **Doubtful second marks in Decide's intelligent reading** (`decide.DOUBT_SHARE` 0.6, `PageDecider.doubtful`): a
+4. **Doubtful second marks in Decide's intelligent reading** (superseded the same day by [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]]: the mark is
+   written with the answer, *BC*, because the team reviews in its ERP by the number of letters) (`decide.DOUBT_SHARE` 0.6, `PageDecider.doubtful`): a
    fill or dense scribble the policy leaves out beside its answer, with a peak at least 0.6 of the answer's, flags
    the question "Multiple marks: B kept; a lighter mark may also be an answer" with the policy's answer.
 5. **Rows the policy cannot judge** (a block with too few clean bubbles: an Absent bubble, a two-option stream) are

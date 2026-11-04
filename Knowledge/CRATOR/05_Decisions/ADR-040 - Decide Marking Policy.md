@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-11-01
+last_verified: 2026-11-04
 tags: [crator, decision/adr, accuracy, omr, engine, edition]
 ---
 
@@ -205,6 +205,15 @@ as dark and a dot) 57 of 60, X11 (a fill and a loop in every other option) 60, X
 and pen-rest specks) 60; every other case reads exactly as before on the same 2,820 rows (2,783 right, 2.2.0 2,666).
 Known limit: a loop drawn mostly outside its bubble may stay out of a row of squiggles (0079 questions 43, 46, 49 read
 `ABC`); three faint marks in a row with nothing darker (a whole sheet in light pencil) all count.
+
+## Crosses and doubt in the answer (4 November 2026)
+
+Superseded in part by [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]]. A cross no longer cancels: it counts as a tick does (alone it is the answer;
+beside a filled answer both letters are written, *BC*), and so does an X drawn over a circle or a scribble; a faint
+cross (eraser residue) stays out. A mark the rules leave out though nearly as dark as their answer (`DOUBT_SHARE`) is
+written with it and flagged, because the team reviews in its ERP, which finds a doubtful question by the number of
+letters. Workbook cases D05 and D10 now read *A*, D19 *AB*. The third-mark rule (1 November) and the lone-mark rule
+(erasure residue or a dot alone is the answer) are kept, by the owner's choice.
 
 ## Related code and notes
 

@@ -153,6 +153,15 @@ Read this file first when continuing the project. It contains the current design
     fills now read, 17 faint stream marks flagged, 4 Paper_Type unflagged by choice); to review with Intelligence on
     20 → 114, 67 → 84, 55 → 67, 18 → 37; with it off 642 → 1,619 (56% of MBDL sheets have a visible faint mark),
     276 → 511, 135 → 264, 64 → 165. Batch time +4%.
+- **Third round, 4 November 2026 (after the owner tested the second with Intelligence on)** ([[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]];
+  SilverZone only, nothing for `Update_this.md` but "Do not port"). The team reviews in its ERP, which finds doubtful
+  questions by the number of letters, so Decide now writes doubt into the answer:
+  - a mark the rules leave out though nearly as dark as their answer is written with it (MBDL0010344 Q16 *BC*), and any
+    drawn mark beside an answer that is not a solid fill (MBDL0011819 Q15 read *D*, now *BD*);
+  - a cross counts: beside a filled answer *BC*, alone the answer (owner's choices), also an X drawn over a circle;
+  - kept: the third-mark rule ("only real marks") and the lone-mark rule (an erased mark or dot alone is the answer).
+  - Old against new, intelligent reading (standard unchanged): answers gaining a letter, all flagged, MBDL001 115 on
+    88 sheets, EBSR002 26, EBSR125 14, RBSR018 10; MBDL001 to review with Intelligence on 71 → 108; batch time unchanged.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

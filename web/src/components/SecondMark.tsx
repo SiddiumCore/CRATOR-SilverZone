@@ -9,10 +9,11 @@ export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; descr
 	{
 		value: "decide", label: "Decide",
 		description: "Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, "
-			+ "and three or more marks at least half as dark as the darkest all count. Otherwise a lighter or erased fill "
-			+ "beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; "
-			+ "a tick counts; a cross on an empty bubble cancels it. Each sheet is also read the standard way (as Flag if strong): "
-			+ "Results shows that reading until you turn on Intelligence there, and the result files hold both, as normal|intelligent (AB|B).",
+			+ "and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, "
+			+ "and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick and a cross count. "
+			+ "A mark left out though nearly as dark as the answer is written with it (BC) and flagged, so it is checked. "
+			+ "Each sheet is also read the standard way (as Flag if strong): Results and the result files show the rules' answers "
+			+ "while Intelligence is on (how a new batch opens) and the standard reading when it is off.",
 	},
 	{
 		value: "ignore", label: "Ignore it",
