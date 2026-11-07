@@ -524,9 +524,10 @@ def test_second_mark_pictures_match_the_real_engine():
     assert all(outcome in (("one", "both") if mode == "decide" else ("one", "flagged"))
                for example in table["examples"] for mode, levels in example["outcomes"].items() for outcome in levels.values())
     by_id = {example["id"]: example for example in table["examples"]}
-    # Decide (ADR-040): both fills count, a cross over a fill still counts, a tick beside a fill counts;
-    # a half fill, light pencil or dot beside a fill is left out.
-    decide = {"two-fills": "both", "crossed-fill": "both", "half-fill": "one", "light-pencil": "one", "tick": "both", "dot": "one"}
+    # Decide (ADR-040): both fills count, a cross over a fill still counts; a half fill, light pencil or dot beside a
+    # fill is left out; and since 8 November 2026 (ADR-048) the pictures' tick too: of two letters, a mark under
+    # 60% as dark as the other is left out, and this tick is drawn lighter than its fill (a tick as dark counts).
+    decide = {"two-fills": "both", "crossed-fill": "both", "half-fill": "one", "light-pencil": "one", "tick": "one", "dot": "one"}
     for level in table["levels"]:
         for example_id, outcome in decide.items():
             assert by_id[example_id]["outcomes"]["decide"][level] == outcome

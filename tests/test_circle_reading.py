@@ -21,7 +21,7 @@ import pytest
 
 from src.engine import marks
 from src.engine import decide
-from src.engine.decide import DRAWN_SHADE, STROKE_FLOOR, Mark, _choose, _lighter
+from src.engine.decide import DRAWN_SHADE, PEN_PEAK, STROKE_FLOOR, Mark, _choose, _lighter, _pair
 from src.generic.assemble import assemble_values
 from src.generic.runner import DRAWER_DISC, build_tuning_config
 from tests import decide_cases as cases
@@ -170,6 +170,19 @@ def test_which_marks_are_doubtful():
     assert _choose([marks_none(), ring, marks_none(), smudge]) == [False, False, False, True]
     assert _lighter([marks_none(), ring, marks_none(), smudge], [False, False, False, True]) == [1]
     assert _lighter([marks_none(), arc, marks_none(), smudge], [False, False, False, True]) == []
+
+
+def test_of_two_letters_a_much_fainter_mark_is_left_out():
+    """Owner, 8 November 2026: "60% of the darkest", for answers of two letters in pencil only (MBDL0011819 Q15: a
+    ring scribble in B, peak 108, and a faint smudge in D, 46, read BD)."""
+    ring, smudge = Mark("stroke", "drawn", 71.0, 90.0, 108.0), Mark("fill", "", 35.0, 40.0, 46.0)
+    assert _pair([marks_none(), ring, marks_none(), smudge], [False, True, False, True]) == [False, True, False, False]
+    alike = Mark("fill", "", 60.0, 60.0, 0.65 * 108.0)
+    assert _pair([marks_none(), ring, marks_none(), alike], [False, True, False, True]) == [False, True, False, True]
+    pen, tick = Mark("fill", "", 210.0, 200.0, PEN_PEAK + 14), Mark("stroke", "tick", 20.0, 100.0, 124.0)
+    assert _pair([pen, tick, marks_none(), marks_none()], [True, True, False, False]) == [True, True, False, False]
+    three = [ring, Mark("stroke", "drawn", 60.0, 60.0, 60.0), smudge, marks_none()]
+    assert _pair(three, [True, True, True, False]) == [True, True, True, False]  # three letters: 1 November rule
 
 
 def test_a_cross_cancels_unless_it_is_the_only_mark():

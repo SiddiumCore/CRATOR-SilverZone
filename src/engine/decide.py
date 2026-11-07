@@ -22,6 +22,8 @@ arc drawn in another bubble keeps only the fill, and a lone dot counts however s
   beside an answer that is not a solid fill, counts when its pencil lines are sharp and stays
   out when they are smeared as an eraser leaves them (owner, 7 November 2026: nobody reviews
   the answers any more, so the rules give every question its final answer, without flags).
+- Of two letters in pencil, a mark under 60% as dark as the other is left out (owner,
+  8 November 2026); three or more marks keep the rule above.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a line that
   runs straight through the bubble's surroundings (a long stroke across rows or options)
   belong to no answer of their own. A shadow or curl over the paper is not a mark.
@@ -141,6 +143,13 @@ SMEAR_LEVEL = 3.437
 # three questions; EBSR002 0686: a blot above the bubble). Pencil answers on MBDL001 peak at most 208; pen
 # answers on EBSR002, EBSR125 and RBSR018 from 224.
 PEN_PEAK = 215.0
+# An answer of exactly two letters whose fainter mark peaks below PAIR_SHARE of the darker one's keeps only the darker
+# (owner, 8 November 2026: "60% of the darkest"; MBDL0011819 Q15, a faint smudge kept beside a ring scribble). MBDL001
+# Q1-25, every such answer looked at: 24 of 11,255 answered questions, the fainter mark an erasure, a stray stroke, a
+# pen-rest dot or handwriting read as a tick in about 19, a real answer in none. Not with three or more letters (the
+# owner's rule of 1 November counts every mark at least half as dark; students who scribble in every option) and not
+# beside a pen-dark answer (a lighter pen tick is a real one).
+PAIR_SHARE = 0.6
 
 # Lines (pen strokes) in a mark, from a projection histogram over 45 directions.
 LINE_ANGLE_STEP = 4  # degrees
@@ -567,6 +576,7 @@ class PageDecider:
                 reference = _smear(added[answer], strokes[answer], geometry)
                 for c in doubtful:
                     chosen[c] = _sharp(_smear(added[c], strokes[c], geometry), reference)
+        chosen = _pair(marks, chosen)
         if self.debug is not None:
             self.debug.append((row[0].label, marks, chosen))
         return chosen
@@ -812,6 +822,17 @@ def _lighter(marks: Sequence[Mark], chosen: Sequence[bool]) -> List[int]:
     solid = any(marks[c].strength >= SOLID_FILL for c in kept)
     return [c for c, mark in enumerate(marks) if not chosen[c] and mark.peak >= DOUBT_SHARE * top
             and (mark.kind == "fill" or (mark.shape == "drawn" and not solid and mark.strength >= DRAWN_SHADE))]
+
+
+def _pair(marks: Sequence[Mark], chosen: Sequence[bool]) -> List[bool]:
+    """An answer of two letters in pencil without its fainter mark when that is under PAIR_SHARE as dark."""
+    chosen = list(chosen)
+    kept = [c for c, keep in enumerate(chosen) if keep]
+    if len(kept) == 2:
+        fainter, darker = sorted(kept, key=lambda c: marks[c].peak)
+        if marks[darker].peak < PEN_PEAK and marks[fainter].peak < PAIR_SHARE * marks[darker].peak:
+            chosen[fainter] = False
+    return chosen
 
 
 def _smear(added: np.ndarray, ink: np.ndarray, geometry: _Geometry) -> Optional[Tuple[float, float, float]]:

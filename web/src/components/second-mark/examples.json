@@ -121,9 +121,9 @@
       "label": "Pen fill + tick",
       "outcomes": {
         "decide": {
-          "standard": "both",
-          "sensitive": "both",
-          "very-sensitive": "both"
+          "standard": "one",
+          "sensitive": "one",
+          "very-sensitive": "one"
         },
         "ignore": {
           "standard": "one",
