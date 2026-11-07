@@ -121,10 +121,9 @@ def test_the_command_without_a_template_reads_like_the_app(tmp_path):
     first, second = rows["Input_1.jpeg"], rows["Input_2.jpeg"]
     assert (first["Subject S Code"], first["Paper Type"], first["Class S No"]) == ("S93400", "00AA", "001F04")
     assert (second["Subject S Code"], second["Paper Type"], second["Class S No"]) == ("", "", "")
-    # Input_2 questions 11-19 hold a lone cross: read as the answer and flagged (owner, 4 November 2026, ADR-047).
-    assert first["Status"] == "OK" and second["Status"] == "Needs review"
+    assert first["Status"] == second["Status"] == "OK"
+    # Input_2 questions 11-19 hold a lone cross: the answer (owner, 4 November 2026), no flag (7 November 2026).
     assert [second[f"F{question:03d}"] for question in range(11, 20)] == ["A"] * 9
-    assert second["Review Notes"].count("A is crossed out; read as the answer") == 9
     assert first["Error"] == second["Error"] == "0"  # in-house edition (ADR-039)
     assert all(first[f"F{question:03d}"] for question in range(1, 51))
     assert list(first)[-9:] == ["Parent_Name", "Mobile_No", "Email", "Whatsapp_Username", "Error", "Status", "Review Notes", "Folder", "File Path"]

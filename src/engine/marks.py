@@ -981,27 +981,20 @@ def read_marks(
         decided = None
         if decide_row:
             # Decide: the ordinary darkness answer when the row is settled, else the
-            # policy's answer (src/engine/decide.py). No flags, unless the answer holds a lighter
-            # mark nearly as dark as the rules' answer or a cross (``PageDecider.added``, owner
-            # 4 November 2026): the 9th value names them for the review message. A row the policy
-            # cannot judge (no clean references) keeps the ordinary reading below.
+            # policy's answer (src/engine/decide.py). No flags: nobody reviews the answers (owner,
+            # 7 November 2026). A row the policy cannot judge (no clean references) keeps the ordinary
+            # reading below.
             index = row_numbers[id(row)]
-            added = None
             # The policy's "settled" test and its answer for a settled row are tuned to the box's darkness:
             # it keeps them (only the standard reading below reads the disc).
             if decider.settled(block, index, box_marks):
                 decided = box_marks
             else:
                 decided = decider.decide(block, index)
-                if decided is not None:
-                    lighter, crossed = decider.added()
-                    if lighter or crossed:
-                        added = {"lighter": "".join(row[c].value for c in lighter),
-                                 "crossed": "".join(row[c].value for c in crossed)}
             if decided is not None:
                 if field_stats is not None:
                     field_stats[label] = (sum(1 for mark in decided if mark), round(float(margin), 1),
-                                          False, False, added is not None, False, True, False, added)
+                                          False, False, False, False, True)
                 picked = [bubble.value for bubble, mark in zip(row, decided) if mark]
                 answers[label] = "".join(picked) if picked else block.empty_value
                 multi_marked = multi_marked or len(picked) > 1

@@ -27,10 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TPATH = ROOT / "templates/library/olympiad-50/template.json"
 
 # Team decisions (Final Decision column, sheet "Decision Review"); "" = blank.
-# Owner, 4 November 2026: a cross counts (the workbook cancelled it): alone it is the answer (D05; D10, a tick
-# crossed out), beside a filled answer both are written (D19: "BC", so the checking team sees it in its ERP).
+# Owner, 4 November 2026: a cross that is the question's only mark is its answer (D05; D10, a tick crossed out);
+# beside a filled answer it cancels its bubble, as the workbook says (D19; owner, 7 November 2026).
 EXPECTED = dict(D01="A", D02="A", D03="A", D04="A", D05="A", D06="A", D07="A", D08="A", D09="A", D10="A",
-                D11="A", D12="A", D13="A", D14="AB", D15="A", D16="A", D17="AB", D18="AB", D19="AB",
+                D11="A", D12="A", D13="A", D14="AB", D15="A", D16="A", D17="AB", D18="AB", D19="A",
                 D20="AB", D21="AB", D22="AB", D23="ABC", D24="ABCD", D25="AB", D26="B", D27="AB",
                 D28="AB", D29="", D30="", D31="", D32="B", D33="A", D34="")
 # Owner's answers (27 Oct 2026): a full fill beside a small dot or a thin slash keeps only the fill

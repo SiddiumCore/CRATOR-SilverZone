@@ -4,10 +4,10 @@ A drawer template's reading box is about 1.4x the printed circle, so the circle 
 fill moves the box's mean by less than half of its darkness. Drawer templates now read Flag if strong and
 Decide's standard reading on the disc inside the printed line (``reading.DISC``), with distances divided by
 DISC_MARGIN_SCALE so Unclear-mark sensitivity keeps its meaning. Decide's standard reading flags a visible faint
-mark (an erasure beside the answer); its intelligent reading writes a second mark the rules left out though
-nearly as dark as the answer with the answer, and a cross, and flags them (the checking team finds them in its ERP
-by the number of letters); a question read blank whose bubbles are alike is never unclear; a block the rules
-cannot judge (an Absent bubble, a two-option stream) is read the usual way, with its flags.
+mark (an erasure beside the answer); its intelligent reading decides a second mark the rules left out though
+nearly as dark as the answer by its pencil lines (sharp: an answer; smeared: erased), without flags, as nobody
+reviews the answers (owner, 7 November 2026); a question read blank whose bubbles are alike is never unclear; a
+block the rules cannot judge (an Absent bubble, a two-option stream) is read the usual way, with its flags.
 """
 
 from __future__ import annotations
@@ -20,7 +20,8 @@ import numpy as np
 import pytest
 
 from src.engine import marks
-from src.engine.decide import STROKE_FLOOR, Mark, _choose, _lighter
+from src.engine import decide
+from src.engine.decide import DRAWN_SHADE, STROKE_FLOOR, Mark, _choose, _lighter
 from src.generic.assemble import assemble_values
 from src.generic.runner import DRAWER_DISC, build_tuning_config
 from tests import decide_cases as cases
@@ -133,59 +134,55 @@ def test_a_faint_mark_beside_the_answer(bench):
     assert not [item for item in issues if item["col"] in (faint, plain)]
 
 
-def test_a_doubtful_second_mark_is_written_with_the_rules_answer():
-    """MBDL0010012 Q6 and Q12: a second fill left out though its ink is as dark as the answer's. MBDL0010344 Q16:
-    "in the excel it should have been BC. So that it gets flagged in the ERP" (owner, 4 November 2026)."""
+def test_a_doubtful_mark_is_judged_by_its_pencil_lines():
+    """No review since 7 November 2026: a doubtful mark (MBDL0010012 Q6 and Q12, MBDL0010344 Q16) counts when its
+    pencil lines are sharp and stays out when they are smeared as an eraser leaves them; no flag either way."""
+    geometry = decide._geometry((40, 40), None)
+    size = 2 * geometry.half + 1
+    yy, xx = np.mgrid[:size, :size] - geometry.half
+    disc = (np.hypot(xx, yy) <= 0.75 * geometry.unit).astype(np.float32)
+    answer = 170.0 * disc
+    sharp = 120.0 * disc  # a lighter fill drawn with a pencil: as crisp as the answer
+    smeared = cv2.GaussianBlur(90.0 * disc, (0, 0), 3.0)  # what an eraser leaves: thinner and soft-edged
+    ink = lambda mark: mark >= 25  # noqa: E731
+    reference = decide._smear(answer, ink(answer), geometry)
+    assert decide._sharp(decide._smear(sharp, ink(sharp), geometry), reference)
+    assert not decide._sharp(decide._smear(smeared, ink(smeared), geometry), reference)
+    assert not decide._sharp(None, reference)
+    stats = {"F001": (2, 20.0, False, False, False, False, True)}
+    values, issues, _ = assemble_values(_questions(), {"F001": "AB"}, stats)
+    assert values["F001"] == "AB" and issues == []
+
+
+def test_which_marks_are_doubtful():
+    """A fill left out though nearly as dark as the answer; a drawn mark beside an answer that is not a solid fill
+    (MBDL0011819 Q15: a ring scribble in B beside a faint smudge in D read D), if it shades its bubble at least
+    DRAWN_SHADE; a loop, ring or arc beside a solid fill stays out (owner, 27 October 2026)."""
     fill, half = Mark("fill", "", 160.0, 160.0, 180.0), Mark("fill", "", 90.0, 150.0, 170.0)
     erased = Mark("fill", "", 40.0, 45.0, 70.0)
-    loop = Mark("stroke", "drawn", 30.0, 90.0, 150.0)
+    loop = Mark("stroke", "drawn", 55.0, 90.0, 150.0)
     assert _lighter([fill, half, marks_none(), marks_none()], [True, False, False, False]) == [1]
-    assert _lighter([fill, erased, marks_none(), marks_none()], [True, False, False, False]) == []  # erasure residue
-    assert _lighter([fill, loop, marks_none(), marks_none()], [True, False, False, False]) == []  # a loop: the policy's
+    assert _lighter([fill, erased, marks_none(), marks_none()], [True, False, False, False]) == []  # residue
+    assert _lighter([fill, loop, marks_none(), marks_none()], [True, False, False, False]) == []  # beside a solid fill
     assert _lighter([fill, half, marks_none(), marks_none()], [True, True, False, False]) == []  # both kept
-    stats = {"F001": (2, 20.0, False, False, True, False, True, False, {"lighter": "B", "crossed": ""})}
-    values, issues, _ = assemble_values(_questions(), {"F001": "AB"}, stats)
-    assert values["F001"] == "AB"
-    assert issues == [{"col": "F001", "code": "multi", "msg": "Multiple marks: AB; B is lighter and may have been erased"}]
-    stats = {"F001": (3, 20.0, False, False, True, False, True, False, {"lighter": "BC", "crossed": "D"})}
-    _values, issues, _ = assemble_values(_questions(), {"F001": "ABCD"}, stats)
-    assert issues == [{"col": "F001", "code": "multi",
-                       "msg": "Multiple marks: ABCD; B and C are lighter and may have been erased; D is crossed out"}]
+    smudge, ring = Mark("fill", "", 35.0, 40.0, 46.0), Mark("stroke", "drawn", 71.0, 90.0, 108.0)
+    arc = Mark("stroke", "drawn", DRAWN_SHADE - 30, 90.0, 108.0)
+    assert _choose([marks_none(), ring, marks_none(), smudge]) == [False, False, False, True]
+    assert _lighter([marks_none(), ring, marks_none(), smudge], [False, False, False, True]) == [1]
+    assert _lighter([marks_none(), arc, marks_none(), smudge], [False, False, False, True]) == []
 
 
-def test_a_cross_counts_and_is_shown():
-    """Owner, 4 November 2026: a crossed choice beside a filled answer is written with it (MBDL0010426 Q1: B filled,
-    C crossed: BC), a lone cross is the answer (MBDL0011805 Q20), both flagged; a faint cross (eraser residue whose
-    strokes happen to cross) is left out, as before."""
+def test_a_cross_cancels_unless_it_is_the_only_mark():
+    """Owner, 7 November 2026: a cross beside an answer cancels its bubble (MBDL0010426 Q1: B filled, C crossed reads
+    B); 4 November: a cross that is the question's only mark is its answer (MBDL0011805 Q20); a faint one, eraser
+    residue whose strokes happen to cross, is not."""
     fill = Mark("fill", "", 200.0, 200.0, 230.0)
+    tick = Mark("stroke", "tick", 20.0, 120.0, 150.0)
     cross, faint = Mark("cancel", "", 60.0, 150.0, STROKE_FLOOR + 50), Mark("cancel", "", 20.0, 40.0, STROKE_FLOOR - 20)
-    assert _choose([fill, cross, marks_none(), marks_none()]) == [True, True, False, False]
-    assert _choose([fill, faint, marks_none(), marks_none()]) == [True, False, False, False]
+    assert _choose([fill, cross, marks_none(), marks_none()]) == [True, False, False, False]
+    assert _choose([marks_none(), tick, cross, marks_none()]) == [False, True, False, False]
     assert _choose([marks_none(), marks_none(), cross, marks_none()]) == [False, False, True, False]
     assert _choose([marks_none(), marks_none(), faint, marks_none()]) == [False] * 4
-    stats = {"F001": (1, 20.0, False, False, True, False, True, False, {"lighter": "", "crossed": "C"})}
-    _values, issues, _ = assemble_values(_questions(), {"F001": "C"}, stats)
-    assert issues == [{"col": "F001", "code": "low_conf", "msg": "Unclear mark: C is crossed out; read as the answer"}]
-    stats = {"F001": (2, 20.0, False, False, True, False, True, False, {"lighter": "", "crossed": "C"})}
-    _values, issues, _ = assemble_values(_questions(), {"F001": "BC"}, stats)
-    assert issues == [{"col": "F001", "code": "multi", "msg": "Multiple marks: BC; C is crossed out"}]
-
-
-def test_an_x_drawn_over_a_mark_counts_and_a_faint_answer_does_not_hide_a_darker_one():
-    """Owner's batches, 4 November 2026, every drawn mark left out beside an answer looked at: a circle with an X
-    through it (MBDL0010443 Q29, MBDL0010765 Q22) counts as a cross; a loop, ring or arc beside a solid fill stays
-    out (owner, 27 October 2026); beside a faint answer a darker drawn mark is written with it (MBDL0011819 Q15: a
-    ring scribble in B beside a faint smudge in D read D)."""
-    fill = Mark("fill", "", 243.0, 230.0, 248.0)
-    crossed_circle = Mark("stroke", "drawn", 66.0, 134.0, 179.0, True)
-    loop = Mark("stroke", "drawn", 55.0, 90.0, 150.0)
-    assert _choose([fill, crossed_circle, marks_none(), marks_none()]) == [True, True, False, False]
-    assert _choose([fill, loop, marks_none(), marks_none()]) == [True, False, False, False]
-    assert _lighter([fill, loop, marks_none(), marks_none()], [True, False, False, False]) == []
-    smudge, ring = Mark("fill", "", 35.0, 40.0, 46.0), Mark("stroke", "drawn", 71.0, 90.0, 108.0)
-    chosen = _choose([marks_none(), ring, marks_none(), smudge])
-    assert chosen == [False, False, False, True]
-    assert _lighter([marks_none(), ring, marks_none(), smudge], chosen) == [1]
 
 
 def _questions():
@@ -200,19 +197,25 @@ def marks_none():
     return Mark("none", "", 0.0, 0.0, 0.0)
 
 
-def test_a_partial_second_fill_is_written_and_flagged_on_a_page(bench):
+def test_a_sharp_partial_second_fill_counts_on_a_page(bench):
+    """A pencil fill and a partial fill drawn as sharply: both count, no flag. Beside a fill as dark as pen the
+    partial fill stays out (PEN_PEAK: pen cannot be erased, so a lighter mark beside it is scribbled out or stray)."""
     template, clean, geo = bench
-    rng = random.Random(8)
-    page = _answered_page(template, clean, geo, rng, skip={("q11_20", 4)})
     g = geo["q11_20"]
-    cases.full_fill(page, g.centre(4, 0), g, rng, value=30, scale=1.1)
-    cases.partial_fill(page, g.centre(4, 2), g, rng)
-    answers, stats, _normal = _read(template, page)
     label = _block(template, "q11_20").rows[4][0].label
-    assert answers[label] == "AC" and stats[label][4] is True and stats[label][6] is True
-    _values, issues, _ = assemble_values(_meta(), answers, stats)
-    assert [(item["code"], item["msg"]) for item in issues if item["col"] == label] == [
-        ("multi", "Multiple marks: AC; C is lighter and may have been erased")]
+    try:
+        for pen, seed, value, expected in ((False, 8, 95, "AC"), (True, 1, 30, "A")):
+            cases.ROW_PEN[0] = pen  # the instrument of every drawing below
+            rng = random.Random(seed)
+            page = _answered_page(template, clean, geo, rng, skip={("q11_20", 4)})
+            cases.full_fill(page, g.centre(4, 0), g, rng, value=value, scale=1.1)
+            cases.partial_fill(page, g.centre(4, 2), g, rng)
+            answers, stats, _normal = _read(template, page)
+            assert answers[label] == expected and stats[label][4] is False and stats[label][6] is True, (pen, answers[label])
+            _values, issues, _ = assemble_values(_meta(), answers, stats)
+            assert not [item for item in issues if item["col"] == label]
+    finally:
+        cases.ROW_PEN[0] = None
 
 
 def test_a_block_the_rules_cannot_judge_is_read_the_usual_way(bench):

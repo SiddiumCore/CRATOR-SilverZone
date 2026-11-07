@@ -58,8 +58,8 @@ def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bo
     """(marked, margin, stroke, light, unsure, centre, decided, alike) of a field label.
 
     Missing light/unsure/centre/decided/alike values in older stats are False. A decided
-    label was answered by the marking policy (Second mark "Decide", src/engine/decide.py);
-    its ``unsure`` means the policy left out a second mark nearly as dark as its answer.
+    label was answered by the marking policy (Second mark "Decide", src/engine/decide.py)
+    and raises no flag but a required blank.
     ``alike``: read blank with every bubble alike, so never unclear (src/engine/marks.py BLANK_ALIKE).
     """
     value = stats.get(label)
@@ -72,23 +72,6 @@ def _stat(stats: Dict[str, Any], label: str) -> Tuple[int, float, bool, bool, bo
     decided = len(value) > 6 and bool(value[6])
     alike = len(value) > 7 and bool(value[7])
     return int(marked), float(margin), bool(stroke), light, unsure, centre, decided, alike
-
-
-def _checked(stats: Dict[str, Any], label: str, raw: str) -> Dict[str, str]:
-    """The review issue of a decided answer that holds marks for a person to check (the 9th stats value,
-    ``{"lighter": "C", "crossed": "D"}``, src/engine/marks.py): a lighter mark nearly as dark as the rules'
-    answer, written with it, or a cross, counted (owner, 4 November 2026)."""
-    value = stats.get(label)
-    added = (value[8] if value and len(value) > 8 else None) or {}
-    notes = []
-    for options, what in ((added.get("lighter", ""), "lighter and may have been erased"), (added.get("crossed", ""), "crossed out")):
-        if options:
-            names = ", ".join(options[:-1]) + " and " + options[-1] if len(options) > 1 else options
-            notes.append(f"{names} {'are' if len(options) > 1 else 'is'} {what}")
-    detail = "; ".join(notes) or "a lighter mark may also be an answer"
-    if len(raw) > 1:
-        return issue(label, "multi", f"{raw}; {detail}")  # the Results screen puts the detail in brackets
-    return issue(label, "low_conf", f"{detail}; read as the answer")
 
 
 def _light_detail(level_label: str, positions: Optional[List[int]] = None) -> str:
@@ -253,13 +236,11 @@ def assemble_values(
             if label not in grouped:
                 values[label] = raw
             if decided or not flagged:
-                # The marking policy chose this answer (several marks give "AB"), or the field's
-                # "Flag for review" is off: nothing to check but a required blank, and an answer that
-                # holds a lighter mark or a cross for a person to check (owner, 4 November 2026).
+                # The marking policy chose this answer (several marks give "AB"; nobody reviews it, owner,
+                # 7 November 2026), or the field's "Flag for review" is off: nothing to check but a
+                # required blank.
                 if marked == 0 and field.get("required"):
                     issues.append(issue(label, "blank"))
-                if decided and unsure and flagged:
-                    issues.append(_checked(stats, label, raw))
                 continue
             if marked > 1 and not field.get("multi"):
                 issues.append(issue(label, "multi", raw))

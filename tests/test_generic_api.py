@@ -147,8 +147,7 @@ def test_full_run_review_edit_export(client, tmp_path, monkeypatch):
     runs = client.get("/api/runs").json()["runs"]
     assert any(Path(item["dir"]) == output.resolve() for item in runs)
     summary = client.get("/api/runs/summary", params={"dir": str(output)}).json()
-    # Input_2 questions 11-19 hold a lone cross: read as the answer and flagged (owner, 4 November 2026, ADR-047).
-    assert summary["statusCounts"]["ok"] == 1 and summary["statusCounts"]["review"] == 1
+    assert summary["statusCounts"]["ok"] == 2
     assert len(summary["questions"]) == 50
     sheets = client.get("/api/runs/sheets", params={"dir": str(output)}).json()
     assert sheets["total"] == 2
