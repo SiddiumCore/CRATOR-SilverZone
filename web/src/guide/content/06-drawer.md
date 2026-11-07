@@ -571,7 +571,7 @@ A changed level applies to batches processed after you save the template; result
 
 | Value | Behaviour |
 |---|---|
-| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts, and a cross beside another mark cancels its bubble (alone it is the answer). A lighter mark nearly as dark as the answer counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. No flags. |
+| **Decide** (default) | Answers every question by the team's marking rules and never stops to ask. Two fills give both letters, and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts, and a cross beside another mark cancels its bubble (alone it is the answer). A lighter mark nearly as dark as the answer counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. Of two letters in pencil, a mark under 60% as dark as the other is left out (an erasure, a stray stroke, a light tick). No flags. |
 | **Ignore it** | Keeps the darker answer when the other mark is clearly lighter. If the marks look alike, or the darker answer looks crossed out, it still shows you the question. |
 | **Flag if strong** | Shows you the question if the second mark is dark enough to be an answer. Small dots and ticks are left out. |
 | **Always flag** | Shows you questions with a second mark it can see, even a small dot or tick. More to check, fewer misses. Very small or faint marks can still be missed. |
@@ -586,7 +586,7 @@ These six pairs come from a made-up test sheet that CRATOR has read. Their outco
 | Filled bubble and crossed-out answer | Both count | Shown to you | Shown to you | Shown to you |
 | Filled bubble and half-filled bubble | Fill only | Counted | Shown to you | Shown to you |
 | Filled bubble and light pencil mark | Fill only | Counted | Counted | Shown to you |
-| Filled bubble and tick | Both count | Counted | Counted | Shown to you |
+| Filled bubble and tick | Fill only | Counted | Counted | Shown to you |
 | Filled bubble and small dot | Fill only | Counted | Counted | Shown to you |
 
 **Decide** follows the team's decision workbook, the same for every class:
@@ -595,6 +595,7 @@ These six pairs come from a made-up test sheet that CRATOR has read. Their outco
 - A cross (two strokes crossing over the bubble, and little else) beside another mark cancels its bubble: the student changed their mind. A cross that is the question's only mark is its answer (small children answer with an X too), unless it is as faint as what an eraser leaves. A cross over a filled bubble does not cancel: the fill still counts.
 - With marks in several bubbles every one counts (*AB*, *ABC*, *ABCD*), with two exceptions. Beside a fill, only another fill as dark (not an erased or half-hearted one) and a tick count: a dot, a line, or a circle or curve drawn in another bubble is left out. Without a fill, a mark much fainter than the darkest one is left out.
 - A second mark that is lighter than the answer but at least 0.6 as dark is judged by its pencil lines: sharp lines are a real answer (*AB*), smeared ones, with soft edges and thinned ink, are what an eraser leaves (left out). This covers a lighter fill beside the answer, and a scribble beside an answer that is not a solid fill (a scribble that barely shades its bubble stays out). On a sheet filled with a pen the lighter mark always stays out: pen cannot be erased, so it is a scribbled-out mark, a stray stroke or a blot.
+- An answer of two letters in pencil keeps only the darker one when the other is under 60% as dark: an erasure, a stray stroke, a pen-rest dot, handwriting run into a bubble, or a tick drawn much lighter than the fill (the tick in the pictures above). Three or more marks keep the rule above, and a lighter pen tick beside a pen fill still counts.
 - Neither exception applies when three or more bubbles hold marks at least half as dark as the darkest one: all of them count, whatever their shape, so a squiggle in every bubble reads *ABCD*. What is left of an erased answer stays out, because an eraser leaves less than half the darkness of the answer filled after it; so does a tiny pen touch beside a solid pen fill.
 - Ink between bubbles, a fill's tail or bar running into the next bubble, and a long line struck through the row or across several rows belong to no answer. A scanner shadow or fold over the paper is not a mark.
 - Each sheet is also read the standard way (as **Flag if strong**). Results shows the marking rules' answers while **Intelligence** is on there (how a new batch opens) and the standard reading when it is off; the result files hold the reading the switch shows (see [Intelligence](guide:results-intelligence)).

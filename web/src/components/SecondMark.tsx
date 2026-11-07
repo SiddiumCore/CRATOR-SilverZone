@@ -12,7 +12,8 @@ export const SECOND_MARK_VALUES: Array<{ value: SecondMark; label: string; descr
 			+ "and three or more marks at least half as dark as the darkest all count. Otherwise an erased fill beside a darker one, "
 			+ "and a dot, a line, or a circle or curve drawn in another bubble, are left out; a tick counts, and a cross "
 			+ "beside another mark cancels its bubble (alone it is the answer). A lighter mark nearly as dark as the answer "
-			+ "counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. No flags. "
+			+ "counts when its pencil lines are sharp and is left out when they are smeared like an eraser's. Of two letters in "
+			+ "pencil, a mark under 60% as dark as the other is left out (an erasure, a stray stroke, a light tick). No flags. "
 			+ "Each sheet is also read the standard way (as Flag if strong): Results and the result files show the rules' answers "
 			+ "while Intelligence is on (how a new batch opens) and the standard reading when it is off.",
 	},

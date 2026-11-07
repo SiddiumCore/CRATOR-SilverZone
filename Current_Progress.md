@@ -173,6 +173,8 @@ Read this file first when continuing the project. It contains the current design
   - Old (`86157a2`) against new, every change looked at: MBDL001 41 (26 right, 5 wrong, 9 cannot be told), EBSR002 2,
     EBSR125 3, RBSR018 2; standard reading unchanged. MBDL001 to review 71 → 20 (spare sheets without barcodes);
     batch time unchanged.
+  - 8 November: of two letters in pencil, a mark under 60% as dark as the other is left out (owner's "60% of the darkest",
+    two letters only): MBDL001 24 answers changed (20 right, none made worse), EBSR002 1, EBSR125 3; MBDL0011819 Q15 reads B.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

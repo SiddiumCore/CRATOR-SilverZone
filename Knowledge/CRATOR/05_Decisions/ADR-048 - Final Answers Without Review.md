@@ -88,3 +88,24 @@ looked at:
   (workbook D05 and D10 *A*, D19 *A*, every case matched exactly, no flags); `tests/decide_cases.py`;
   `tests/test_generic_api.py` and `tests/test_current_omr_samples.py` (Input_2's nine lone crosses read *A*, the
   sheet OK).
+
+## Two letters: 60% of the darker (8 November 2026)
+
+The owner saw MBDL0011819 Q15 read *BD* (a faint smudge in D kept as "the fill", then a ring scribble in B added
+beside it) and proposed measuring every mark against the darkest one: "60% of 90%". Measured on MBDL001 Q1-25 (11,255
+answered questions): 52 answers hold a mark under 0.6 as dark as the darkest kept one. In the 24 two-letter answers the
+fainter mark was an erasure, a stray stroke, a pen-rest dot or handwriting read as a tick in about 19, a real answer in
+none; in the 28 answers of three or four letters dropping would break about 15 (students who scribble in every option,
+whose marks run 50-60% of each other: the rule of 1 November counts them all). Owner: two letters only ("yes do it").
+
+- `decide._pair`, `PAIR_SHARE` 0.6: an answer of exactly two letters keeps only the darker when the fainter mark's peak is
+  under 0.6 of the darker's; not beside a pen-dark answer (`PEN_PEAK`: EBSR002 0984 Q13, a real pen tick beside a pen
+  fill, stays *CD*). Three or more letters keep the rule of 1 November.
+- It overrides the workbook's "fill + tick: both" for a tick drawn under 0.6 as dark as the fill: on the owner's batches
+  every such "tick" was handwriting run into a bubble, an arc or a smudge. The Second mark pictures' tick is drawn that
+  light, so their Decide outcome for it is now "Fill only" (`second-mark/examples.json`, Guide); the workbook cases
+  D17-D18 (ticks as dark as the fill) still read *AB*.
+- Old (ADR-048 as committed, `633563f`) against new, every change looked at: MBDL001 24 (20 right, 1 wrong both ways:
+  MBDL0011797 Q1, a light tick in A and a stray line in D, *AD* → *D*; 1 cannot be told; 2 on unused questions),
+  EBSR002 1 (right: pen-rest dots), EBSR125 3 (1 right: a shadow; 2 cannot be told: light pen ticks of a student who
+  answers with ticks), RBSR018 0. MBDL0011819 Q15 now reads *B*. The standard reading is unchanged.
