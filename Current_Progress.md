@@ -162,6 +162,17 @@ Read this file first when continuing the project. It contains the current design
   - kept: the third-mark rule ("only real marks") and the lone-mark rule (an erased mark or dot alone is the answer).
   - Old against new, intelligent reading (standard unchanged): answers gaining a letter, all flagged, MBDL001 115 on
     88 sheets, EBSR002 26, EBSR125 14, RBSR018 10; MBDL001 to review with Intelligence on 71 → 108; batch time unchanged.
+- **7 November 2026: no review any more** ([[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]]; replaces the third round before release). The owner drops
+  the review in the ERP too ("only the sheets with no barcode and other will be done by the team"), so Decide's answers
+  are final and unflagged:
+  - a doubtful second mark (at least 0.6 as dark as the answer) counts when its pencil lines are sharp and stays out
+    when smeared as an eraser leaves them (the smear test: 93% right on marks judged by eye, leaving each out in turn);
+    pencil answers only (beside a pen-dark answer it stays out);
+  - a cross beside another mark cancels its bubble (workbook); a lone cross is the answer; a crossed fill is a fill;
+  - no flags on decided answers; no "many erased" flag (owner: no).
+  - Old (`86157a2`) against new, every change looked at: MBDL001 41 (26 right, 5 wrong, 9 cannot be told), EBSR002 2,
+    EBSR125 3, RBSR018 2; standard reading unchanged. MBDL001 to review 71 → 20 (spare sheets without barcodes);
+    batch time unchanged.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

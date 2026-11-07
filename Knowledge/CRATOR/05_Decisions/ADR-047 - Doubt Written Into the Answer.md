@@ -8,6 +8,8 @@ tags: [crator, decision/adr, accuracy, omr, decide, review, erp, silverzone-only
 
 # ADR-047: Decide writes doubt into the answer (BC); crosses count
 
+- **Superseded on 7 November 2026 by [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]]** (no review any more: a doubtful mark is judged by its
+  pencil lines, a cross beside an answer cancels, no flags); its lone cross and decisions 3-4 stand. Never released.
 - Status: built and tested in source on 4 November 2026 (owner's third round of that day, after testing the changes of
   [[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]] on MBDL001 with Intelligence
   on). SilverZone only: the main CRATOR has no Decide policy (`Update_this.md`, "Do not port").

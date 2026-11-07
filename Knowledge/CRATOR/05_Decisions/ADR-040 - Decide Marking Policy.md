@@ -2,7 +2,7 @@
 type: decision
 status: accepted
 platforms: [shared]
-last_verified: 2026-11-04
+last_verified: 2026-11-07
 tags: [crator, decision/adr, accuracy, omr, engine, edition]
 ---
 
@@ -214,6 +214,14 @@ cross (eraser residue) stays out. A mark the rules leave out though nearly as da
 written with it and flagged, because the team reviews in its ERP, which finds a doubtful question by the number of
 letters. Workbook cases D05 and D10 now read *A*, D19 *AB*. The third-mark rule (1 November) and the lone-mark rule
 (erasure residue or a dot alone is the answer) are kept, by the owner's choice.
+
+## No review: final answers (7 November 2026)
+
+Superseded in part by [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]], which replaces the section above: nobody reviews the answers any more, so the
+rules give every question its final answer without flags. A cross beside another mark cancels its bubble again (the
+workbook); a cross that is the question's only mark is the answer; a filled bubble with an X over it is a fill. A
+mark the rules leave out though nearly as dark as the answer counts when its pencil lines are sharp and stays out
+when they are smeared as an eraser leaves them (the smear test; pencil answers only). Workbook D19 reads *A* again.
 
 ## Related code and notes
 

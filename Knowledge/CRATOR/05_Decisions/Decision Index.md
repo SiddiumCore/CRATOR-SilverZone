@@ -54,6 +54,7 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-044 - Intelligence Switch|ADR-044: Both readings of every Decide sheet; an Intelligence switch on Results; "normal|intelligent" cells]] (builds on ADR-040; SilverZone only; amended 4 November 2026: one reading per result file, on at first, Save readings)
 - [[Knowledge/CRATOR/05_Decisions/ADR-045 - Field Review Flag and Unclear-mark Sensitivity 10|ADR-045: "Flag for review" on a bubble block; Unclear-mark sensitivity 10; plain words for both reading settings]] (builds on ADR-019; default 10 withdrawn the same evening)
 - [[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046: Drawer templates read inside the printed circle; faint and doubtful marks are shown; alike blank questions are never unclear]] (builds on ADR-019, ADR-040, ADR-044; decision 4 superseded by ADR-047)
-- [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047: Decide writes doubt into the answer (BC) for the ERP; a cross counts]] (SilverZone only; supersedes ADR-046 decision 4 and ADR-040's cross rule)
+- [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047: Decide writes doubt into the answer (BC) for the ERP; a cross counts]] (SilverZone only; supersedes ADR-046 decision 4 and ADR-040's cross rule; itself superseded by ADR-048)
+- [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048: Decide gives final answers without review; a doubtful mark is judged by its pencil lines (the smear test)]] (SilverZone only; supersedes ADR-047 decisions 1, 2 and 5)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
