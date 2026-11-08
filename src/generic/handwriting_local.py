@@ -47,6 +47,13 @@ _SPACE_ONLY = frozenset(" ")
 # the least a single 17-pixel stroke (hence the speck limit as well as the total).
 EMPTY_BOX_INK = 20
 EMPTY_BOX_SPECK = 10
+# A faint scanner streak inside an empty printed box (box_interior_ink): a piece at most STREAK_WIDTH page px
+# wide and at least 3 times as tall, whose column is also at least STREAK_DARKER grey levels darker than the
+# paper beside it above and below the box (a streak runs down the whole page; a written "1" stands on clean
+# paper). Owner's MBDL001, 8 November 2026: such streaks, broken into pieces of 13-25 px by the threshold,
+# left 684 blank e-mail and WhatsApp boxes "unclear" (all 684 looked at: none holds writing).
+STREAK_WIDTH = 2
+STREAK_DARKER = 4.0
 # A lone dash (lone_dash): lower than this share of the box, at least this many page px long, at most this steep,
 # its middle at most this share of its length off a straight line. A dash means "none": read as "-", without a flag.
 DASH_HEIGHT = 0.45
@@ -182,16 +189,32 @@ def _box_sides(sens: np.ndarray, hl: np.ndarray) -> np.ndarray:
 def empty_box(gray: np.ndarray, scale: float = 1.0) -> bool:
     """A zone drawn taller than its printed box, the box itself empty: at most EMPTY_BOX_INK page
     pixels of ink inside it, none in a speck above EMPTY_BOX_SPECK (the caller has read no text)."""
-    inner = box_interior_ink(gray)
+    inner = box_interior_ink(gray, scale)
     area = max(0.1, float(scale)) ** 2
     return inner is not None and inner["total"] <= EMPTY_BOX_INK * area and inner["largest"] <= EMPTY_BOX_SPECK * area
 
 
-def box_interior_ink(gray: np.ndarray) -> Optional[Dict[str, int]]:
+def _streak_piece(gray: np.ndarray, outside: np.ndarray, left: int, width: int, height: int, thin: int) -> bool:
+    """A thin upright piece of ink in a box is a scanner streak when its column is darker than the paper
+    beside it outside the box too (``outside``: the zone's rows above and below the printed box)."""
+    if width > thin or height < 3 * width or outside.shape[0] < 6:
+        return False
+    W = gray.shape[1]
+    lo, hi = max(0, left - 1), min(W, left + width + 1)
+    column = float(np.median(outside[:, lo:hi].min(axis=1)))  # its darkest column, row by row
+    beside = outside[:, max(0, lo - 12):max(0, lo - 4)] if lo >= 8 else outside[:, min(W, hi + 4):min(W, hi + 12)]
+    if beside.size == 0:
+        return False
+    return float(np.median(beside)) - column >= STREAK_DARKER
+
+
+def box_interior_ink(gray: np.ndarray, scale: float = 1.0) -> Optional[Dict[str, int]]:
     """Ink inside a printed box shorter than the zone: ``{"total", "largest"}`` in pixels, or None
     when the zone shows no such box. Measured finer than the reader's own threshold (which dark
     printed lines push down), so faint pencil the reader cannot read still counts; the printed
-    lines, their halo and full-height scanner streaks are left out."""
+    lines, their halo and scanner streaks are left out (full-height ones, and thin upright pieces
+    whose column is darker outside the box too: ``_streak_piece``). ``scale``: crop pixels per page
+    pixel."""
     if gray.ndim == 3:
         gray = cv2.cvtColor(gray, cv2.COLOR_BGR2GRAY)
     H, W = gray.shape[:2]
@@ -215,12 +238,18 @@ def box_interior_ink(gray: np.ndarray) -> Optional[Dict[str, int]]:
     fine = (gray < paper - max(15.0, 0.15 * contrast)).astype(np.uint8)
     streaks = cv2.morphologyEx(fine, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(12, int(0.85 * H)))))
     printed = cv2.dilate(hl | vl | sides | streaks, np.ones((5, 5), np.uint8))
-    inside = (fine & (1 - printed))[int(rows[0]):int(rows[-1]) + 1, x0:x1]
+    top, bottom = int(rows[0]), int(rows[-1]) + 1
+    inside = (fine & (1 - printed))[top:bottom, x0:x1]
     if inside.size == 0:
         return {"total": 0, "largest": 0}
     count, _labels, stats, _ = cv2.connectedComponentsWithStats(inside, connectivity=8)
-    areas = stats[1:count, 4]
-    return {"total": int(areas.sum()), "largest": int(areas.max()) if areas.size else 0}
+    outside = np.concatenate([gray[:max(0, top - 2)], gray[bottom + 2:]], axis=0).astype(np.float32)
+    thin = max(1, int(round(STREAK_WIDTH * max(0.1, float(scale)))))
+    areas = [
+        int(area) for x, _y, w, h, area in stats[1:count]
+        if not _streak_piece(gray, outside, x0 + int(x), int(w), int(h), thin)
+    ]
+    return {"total": int(sum(areas)), "largest": max(areas) if areas else 0}
 
 
 def _nothing_else(gray: np.ndarray, piece: np.ndarray, found: Dict[str, Any], sides: np.ndarray, top: int, bottom: int, size: float) -> bool:
@@ -354,6 +383,22 @@ def lone_dash(gray: np.ndarray, scale: float = 1.0, _analysis: Optional[Dict[str
     return _nothing_else(gray, labels == i + 1, found, sides, top, bottom, size)
 
 
+def _only_box_sides(found: Dict[str, Any]) -> bool:
+    """Every piece of ink is a side of a printed box shorter than the zone (``_box_sides``): nothing written.
+    Owner's MBDL001, 8 November 2026: the WhatsApp zone holds its box's right side and nothing else on a blank
+    sheet; that side, 2 px wide, passed the strike test as a line across 100 % of the ink's width, and 212
+    blank boxes were flagged "crossed out"."""
+    good = np.flatnonzero(found["good"])
+    if not good.size or (found["w"][good] > 6).any():
+        return False  # a side is a thin upright piece: anything wider is writing
+    sides = _box_sides(found["sens"], found["hl"])
+    if not sides.any():
+        return False
+    near = cv2.dilate(sides, np.ones((3, 3), np.uint8)).astype(bool)
+    on_side = np.bincount(found["labels"][near], minlength=found["count"])[1:]
+    return all(on_side[i] >= 0.9 * found["area"][i] for i in good)
+
+
 def crossed_out(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) -> bool:
     """Flag a long middle strike or an unusually dense overwritten patch.
 
@@ -363,7 +408,7 @@ def crossed_out(gray: np.ndarray, _analysis: Optional[Dict[str, Any]] = None) ->
     inside the surviving writing bounds.
     """
     found = _analysis if _analysis is not None else _ink_analysis(np.asarray(gray))
-    if found is None:
+    if found is None or _only_box_sides(found):
         return False
     x, y, w, h, good = (found[key] for key in ("x", "y", "w", "h", "good"))
     x0, y0 = int(x[good].min()), int(y[good].min())

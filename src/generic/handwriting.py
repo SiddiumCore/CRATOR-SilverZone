@@ -61,6 +61,7 @@ from src.generic.runner import (
     scan_fingerprint,
     straighten_checked,
 )
+from src.generic.value_checks import as_dash
 from src.generic.zones import crop_zone
 from src.utils.ai_rate import ALIGN_THREADS, clamp_at_once, wait_for_slot
 
@@ -447,7 +448,8 @@ class GeminiZoneExtractor:
             raise HandwritingError(f"The AI reader returned an unreadable answer{f' ({reason})' if cut else ''}") from exc
         if not isinstance(payload, dict):
             raise HandwritingError("The AI reader returned an unexpected answer")
-        values = {name: _clean(payload.get(key)) for key, name in self.key_to_name.items()}
+        # A line drawn for "none" comes back as "—" or "– –"; it is written "-", as the offline reader writes it.
+        values = {name: as_dash(_clean(payload.get(key))) for key, name in self.key_to_name.items()}
         uncertain = []
         for item in payload.get("uncertain_fields") or []:
             name = self.key_to_name.get(_clean(item, 60))

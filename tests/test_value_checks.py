@@ -31,7 +31,7 @@ from src.generic.fields import (
     normalize_zone,
 )
 from src.generic.handwriting_plan import as_offline_zone, plan_zones, readable_offline, readers_summary, unsure_columns
-from src.generic.value_checks import form_issues, form_problem, is_email, is_mobile, says_none
+from src.generic.value_checks import as_dash, form_issues, form_problem, is_email, is_mobile, says_none
 
 ORIGIN = {"Origin": "http://127.0.0.1:5757"}
 PAGE = [1240, 1620]
@@ -87,10 +87,33 @@ def test_not_a_mobile_number(value):
     assert not is_mobile(value) and form_problem("mobile", value) == "Not a mobile number"
 
 
-@pytest.mark.parametrize("value", ["", "  ", "-", "--", "_", "NA", "N/A", "n.a.", "nil", "NONE", "No", "not applicable"])
+@pytest.mark.parametrize("value", ["", "  ", "-", "--", "_", "NA", "N/A", "n.a.", "nil", "NONE", "No", "not applicable",
+                                   "—", "– –", " — — — ", "−"])
 def test_a_blank_or_none_is_never_flagged(value):
+    """Dashes as AI types them too: a line drawn for "none" comes back as "—" (MBDL001, 8 November 2026)."""
     assert says_none(value)
     assert form_problem("email", value) is None and form_problem("mobile", value) is None
+
+
+@pytest.mark.parametrize("value, expected", [
+    ("—", "-"), ("– –", "-"), ("— — — — —", "-"), ("_", "-"), ("-", "-"),
+    ("", ""), ("a-b", "a-b"), ("—x", "—x"), ("98765-43210", "98765-43210"),
+])
+def test_a_value_made_only_of_dashes_is_written_as_the_offline_reader_writes_it(value, expected):
+    assert as_dash(value) == expected
+
+
+def test_an_ai_answer_of_dashes_is_written_as_a_dash():
+    """AI answers a drawn line with "—"; the result files get "-", as from the offline reader."""
+    from src.generic.handwriting import GeminiZoneExtractor
+
+    zone = {"id": "z", "kind": "handwriting", "name": "Contact", "rect": [0, 0, 10, 10], "engine": "gemini",
+            "outputs": [{"name": "Email_ID", "hint": ""}, {"name": "Whatsapp", "hint": ""}]}
+    reader = GeminiZoneExtractor("key", [zone])
+    answer = {"email_id": "—", "whatsapp": "— — —", "uncertain_fields": []}
+    body = json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps(answer)}]}, "finishReason": "STOP"}]})
+    values, uncertain = reader.parse(body.encode("utf-8"))
+    assert values == {"Email_ID": "-", "Whatsapp": "-"} and uncertain == []
 
 
 def test_kinds_without_a_form_are_never_checked():

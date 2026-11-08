@@ -23,7 +23,18 @@ from typing import Dict, List, Optional
 
 # A value that says "none": a dash or a line (read as "-"), or a word for it. It is an answer, not a misreading.
 _NONE_WORDS = {"na", "nil", "none", "no", "notapplicable", "notavailable"}
-_PUNCTUATION = re.compile(r"[\s._/\\-]+")
+# Dashes as typed by AI too: AI answers a drawn line with a long dash "—" (U+2014), not "-" (MBDL001, 8 November
+# 2026: three e-mail boxes holding only a line were flagged "Not an e-mail address: —").
+DASHES = "‐‑‒–—―−"
+_PUNCTUATION = re.compile(r"[\s._/\\" + DASHES + r"-]+")
+_DASH_ONLY = re.compile(r"[\s_" + DASHES + r"-]+")
+
+
+def as_dash(value: str) -> str:
+    """A value made only of dashes or lines, however typed ("—", "– –", "_"), as the offline reader gives it: "-".
+    Anything else is returned unchanged."""
+    text = str(value or "")
+    return "-" if text.strip() and _DASH_ONLY.fullmatch(text) else text
 
 # An e-mail address: name@domain.tld, without spaces (a space in a handwritten address is a gap
 # between letters, not a character, so it is not counted). The name may hold letters, digits and . _ % + -

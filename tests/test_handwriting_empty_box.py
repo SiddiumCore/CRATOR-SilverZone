@@ -113,3 +113,74 @@ def test_the_dust_allowed_follows_the_scan_resolution(scale, expected):
         cv2.rectangle(crop, (x, 40), (x + 3, 43), 150, -1)
     assert box_interior_ink(crop)["total"] == 48
     assert empty_box(crop, scale) is expected
+
+
+# ---- 8 November 2026: scanner streaks, and a box's side alone (owner's MBDL001: 684 blank e-mail and WhatsApp
+# boxes were "unclear", 212 WhatsApp boxes "crossed out"; every one looked at, none holds writing).
+
+
+def _streak(crop: np.ndarray, x: int = 240) -> np.ndarray:
+    """A faint scanner streak down the whole zone, darker (caught as ink) in two pieces inside the box."""
+    streak = np.full_like(crop, 255)
+    cv2.line(streak, (x, 0), (x, crop.shape[0] - 1), 228, 1)
+    for y0, y1 in ((9, 20), (24, 37)):
+        cv2.line(streak, (x, y0), (x, y1), 214, 1)
+    return np.minimum(crop, streak)
+
+
+def test_a_scanner_streak_in_an_empty_box_is_blank_not_unclear():
+    crop = _streak(_zone())
+    inner = box_interior_ink(crop)
+    assert inner == {"total": 0, "largest": 0}, "the streak's pieces run on outside the box: not ink"
+    assert _reader().read([crop], ["email"])[0] == {"text": "", "conf": 1.0, "low": False, "blank": True, "crossed": False}
+
+
+def test_a_written_stroke_beside_a_streak_keeps_the_flag():
+    """A "1" stands on clean paper: its column is not darker outside the box, so it is ink, streak or not."""
+    crop = _streak(_zone())
+    cv2.line(crop, (100, 16), (101, 30), 120, 1)
+    assert box_interior_ink(crop)["largest"] > hl.EMPTY_BOX_SPECK
+    assert _reader().read([crop], ["digits"])[0]["low"] is True
+
+
+def test_a_faint_upright_stroke_inside_the_box_only_is_ink():
+    """As faint as a streak but only inside the box (pencil): it counts."""
+    crop = _zone()
+    cv2.line(crop, (300, 10), (300, 36), 214, 1)
+    assert box_interior_ink(crop)["total"] > hl.EMPTY_BOX_INK
+    assert not empty_box(crop)
+
+
+def _one_side() -> np.ndarray:
+    """A zone that holds a printed box's top, bottom and right side; its left side lies outside the zone."""
+    crop = np.full((55, 391), 238, np.uint8)
+    cv2.rectangle(crop, (-20, 4), (385, 39), 85, 2)
+    return crop
+
+
+def test_a_box_side_alone_is_not_crossed_out():
+    crop = _one_side()
+    lines, inked = hl.clean_crop(crop)
+    assert inked, "the side counts as ink (it is shorter than the zone)"
+    assert hl.crossed_out(crop) is False
+
+
+def test_a_blank_box_with_dust_is_unclear_but_not_crossed_out():
+    crop = _one_side()
+    for x in (60, 150, 250):
+        cv2.circle(crop, (x, 22), 3, 200, -1)  # faint dust: too much for an empty box, too faint to read
+    result = _reader().read([crop], ["text"])[0]
+    assert result["low"] is True and result["crossed"] is False
+
+
+def test_writing_beside_a_box_side_goes_to_the_strike_test_as_before():
+    """Only a box holding nothing but its sides is exempt: with writing in it, the strike and density tests
+    decide as they always did (measured on MBDL001, EBSR002, EBSR125, RBSR018: no other box changed)."""
+    crop = _one_side()
+    cv2.putText(crop, "Rahul", (40, 32), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 40, 2, cv2.LINE_AA)
+    found = hl._ink_analysis(crop)
+    assert found is not None and hl._only_box_sides(found) is False
+    scribble = crop.copy()
+    for x in range(44, 120, 3):  # a value scribbled over: a dense patch
+        cv2.line(scribble, (x, 10), (x + 8, 34), 30, 2)
+    assert hl.crossed_out(scribble) is True
