@@ -72,10 +72,12 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `unread` | *Barcode or QR code not read* (short: *Code not read*) | *Code not read* | **Codes not read** |
 | `incomplete` | *Blank position in an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* (ICR boxes: *Incomplete: box 4 empty* or *Incomplete: 9 of 10 boxes filled*) | **Incomplete IDs** |
 | `icr_date` | *Not a valid date* (short: *Invalid date*) | *Not a valid date: month 17* (or *day 31 in April*, *year 2075 is in the future*, *box 3 empty*) | **Invalid dates** |
+| `hw_format` | *Not an e-mail address* or *Not a mobile number*, with the reading in brackets | *Not an e-mail address: rahul.sharma@gmai* (or *Not a mobile number: 961234567*) | **Not an e-mail or mobile** |
 | `icr_differs` | *Differs from what most sheets read* (short: *Differs from other sheets*) | *Differs from other sheets: 13112023; most sheets have 13112025* | **Differs from other sheets** |
 | `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
 | `icr_low` | *Unclear handwriting* | *Handwriting unclear* (ICR boxes name the box: *Handwriting unclear: box 7 is 7 or 1*) | **Unclear handwriting** |
+| `hw_crossed` | *Possibly crossed out or overwritten* | *possibly crossed out or overwritten* | **Possibly crossed out** |
 | `low_conf` | *Unclear mark (light or partly filled)* (short: *Unclear mark*) | *Unclear mark* | **Unclear marks** |
 | `light_mark` | *Light mark, read because Light marks is set to Sensitive* (short: *Light mark*) | *Light mark: read because Light marks is set to Sensitive* (in a roll number grid with *position 4,* first) | **Light marks** |
 | `centre_mark` | *Read from the bubble's centre (a filled bubble in a one- or two-bubble question)* (short: *Read from centre*) | *Read from the bubble's centre* (in a joined grid: *Read from the bubble's centre: position 1*) | **Read from centre** |
@@ -163,7 +165,7 @@ All values are kept as text in every file, so leading zeros (`00457`) are never 
 | **Barcode** | Code 128, Code 39, EAN, UPC, ITF, Codabar, Data Matrix, PDF417, Aztec and more (**Barcode type**, default *Any common barcode*). | Flags *Code not read* unless **Flag sheets where the code cannot be read** is off. |
 | **QR code** | QR codes. | Same flag option as barcodes. |
 | **ICR boxes** | One handwritten character per box: **Digits 0-9**, **Capital letters** or **Letters and digits**. | Read offline, very fast. |
-| **Handwriting** | Free handwriting, read **Offline (on this computer)** or with **AI (most accurate)**. Offline zones have a **Kind of text**: *Name (letters)*, *Number or phone (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*. | AI can return several values from one box; offline reading gives one value per box, so draw one zone for each value. Each box is read the way it is set; the Process screen's **Offline only** stops a run from using AI, and **Off** reads none. |
+| **Handwriting** | Free handwriting, read **Offline (on this computer)** or with **AI (most accurate)**. Every zone has a **Kind of text**: *Name (letters)*, *Mobile number*, *Number (digits)*, *E-mail address*, *Letters and digits (username, code)*, *Any text*; an e-mail address and a mobile number can be checked against their form. | AI can return several values from one box; offline reading gives one value per box, so draw one zone for each value, or give each value its own box inside a zone set to AI. Each box is read the way it is set; the Process screen's **Offline only** stops a run from using AI, and **Off** reads none. |
 | **Image crop** | Nothing: the area is saved as a picture for every sheet (a photo, a signature). | Saved in the `zone_images` folder of the results folder. |
 
 Zones are cut from the original scan, so they may lie outside the marker frame, up to half a page beyond it on each side.
@@ -200,10 +202,12 @@ The CSV, Excel and Access files have the same columns, rows and values:
 |---|---|
 | `File` | The scan's file name. |
 | *Template columns* | Every column of the template, in template order (questions, ID, name, set, barcodes, handwriting …). |
+| `Error` | `1` for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure), `0` otherwise (a number in Excel). An Error row leaves its bubble answers blank. |
 | `Status` | `OK`, `Needs review` or `Error`. |
 | `Review Notes` | Every flag (*Q12: Multiple marks: AB*), then *Edited: Q12, Roll_No* for corrected columns, then *Verified by reviewer*, separated by `;`. |
 | `Folder` | The name of the sub-folder the scan was in. |
 | `File Path` | The full path of the scan. |
+| `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
 
 Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
 
@@ -218,7 +222,7 @@ In the *Results* sheet of `<folder>.xlsx`:
 
 | Colour | Meaning |
 |---|---|
-| Light yellow | A value with a flag, or the `Status` of a sheet that needs review. |
+| Light yellow | A value with a flag, or the `Status` (and `Handwriting To Check`) of a sheet that needs review. |
 | Light red | A flagged value or the `Status` on a sheet with an error. |
 | Light blue | A value a reviewer corrected. |
 

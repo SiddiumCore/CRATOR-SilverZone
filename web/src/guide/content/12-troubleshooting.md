@@ -94,7 +94,7 @@ This is verified by an automated test that reads a real sample sheet both ways: 
 **If a box does not need checking at all** (for example a "remarks" line you never use), open the template, select the zone and turn off **Flag unclear handwriting for review** (see [Flag unclear handwriting](guide:drawer-flag-unclear)). *Off: the text is still read and saved, but an unsure reading does not send the sheet to review.* The setting applies to batches processed after you save the template.
 
 > [!TIP]
-> For offline boxes, set **Kind of text** to what the box holds (*Name (letters)*, *Number or phone (digits)*, *E-mail address* …). It limits what the reader may return, which removes most misreads, such as an O read in a phone number.
+> For offline boxes, set **Kind of text** to what the box holds (*Name (letters)*, *Mobile number*, *E-mail address* …). It limits what the reader may return, which removes most misreads, such as an O read in a mobile number. For an e-mail address or a mobile number, keep its check ticked: a reading that is cut short (part of it written outside the box) is then flagged and sent to AI with the unsure sheets (see [Kind of text and the e-mail and mobile check](guide:drawer-kind-check)).
 
 ### Multiple marks or unclear marks {#troubleshooting-marks}
 <!-- keywords: multiple marks, double mark, unclear marks, light marks, faint pencil, thin circle, faint pen, marked but blank, erased, low confidence, sensitivity -->
@@ -299,7 +299,7 @@ When the reason is *The Access database could not be replaced: it is open in ano
 
 If the batch was processed with **Handwriting** set to **Off**, open it in Results and click **Read handwriting**: it reads the handwriting boxes of the whole batch offline without reading the bubbles again, and keeps your corrections. See [Read handwriting after processing](guide:results-read-handwriting).
 
-If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline only**, or **As set in the template** without AI set up, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or draw one zone per value in the template, so the offline reader can read them.
+If one box's columns are blank on every sheet, that box probably holds several values (a parent's name, a mobile number and an e-mail address in one box): only AI reads such a box, so **Offline only**, or **As set in the template** without AI set up, leaves it blank. Results says so in a line under the top bar, with **Read with AI** once AI is set up (see [Boxes only AI can read](guide:results-handwriting-ai) and [Set up AI (optional)](guide:settings-gemini)). Or give each value its own box inside the zone in the template (see [Several values: a box for each value](guide:drawer-value-boxes)), or draw one zone per value, so the offline reader can read them.
 
 If only some sheets are blank, their reading failed (the finished panel says *Handwriting could not be read on N sheet(s)*). Click **Retry handwriting (n)** in Results. If a reading stopped part-way, the button is **Continue reading handwriting (n left)**: it reads only the sheets not read yet.
 
@@ -316,7 +316,7 @@ If you clicked **Stop handwriting only** during processing (or the handwriting p
 | *The original input folder is no longer available: ...* | Put the scans back where they were processed from. |
 | *This run's template has no handwriting zones.* | The batch's template had no handwriting boxes when it was processed. Add them to the template and process the batch again. |
 | *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* | Open that log file for the cause. |
-| **Read with AI** is not shown | It appears only for a batch read offline whose template has a box set to AI that holds several values, and only once AI is set up (otherwise the line offers **Add an AI key**). To read the boxes set to AI with AI anyway, use **Read the boxes set to AI with AI…** in the **⋯** menu. Boxes set to Offline are always read offline: to read one with AI, set it to AI in the template and process the batch again. |
+| **Read with AI** is not shown | It appears only for a batch read offline whose template has a box set to AI that holds several values without a box for each, and only once AI is set up (otherwise the line offers **Add an AI key**). To read the boxes set to AI with AI anyway, use **Read the boxes set to AI with AI…** in the **⋯** menu. Boxes set to Offline are always read offline: to read one with AI, set it to AI in the template and process the batch again. |
 | *The template saved with this run could not be read.* | The `.crator\template` folder is damaged or missing; copy the whole results folder back from a backup. |
 
 While a reading of the batch is still running (it continues if you leave Results), the top bar shows its progress (for example *Reading 640/1,289*) and **Stop reading** instead of the button, also after you come back to the batch. Wait for it to finish, or stop it and continue later.

@@ -239,7 +239,7 @@ out of up-to-2.2x-resolution page images, averages 0.41-0.44 ms/char.)
   two are within one character on the 8 real fields). PP-OCRv6_tiny is 4x faster
   but 2-4x less accurate. `cv2.dnn` cannot load these SVTR graphs, hence
   onnxruntime in a separate process.
-* **Decoding:** greedy CTC restricted per field (`digits` = 0-9 and +, with
+* **Decoding:** greedy CTC restricted per field (`digits` and `mobile` = 0-9 and +, with
   O/o/D/Q->0, I/l/|->1, Z->2, S->5, b/G->6, T->7, B->8, g/q->9 folded in;
   `email` = a-z 0-9 @ . _ - + with upper case folded to lower case; `name` =
   letters, space, `. ' -`; `alnum` = letters + digits; `text` = printable ASCII).

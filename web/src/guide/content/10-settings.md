@@ -81,13 +81,13 @@ CRATOR reads handwriting **offline**, on this computer, with no internet and no 
 What AI adds:
 
 - It is more accurate on messy or unusual handwriting.
-- It reads boxes that hold several values in one box (for example a contact band with a parent's name, a mobile number and an e-mail address). The offline reader reads one value per box, so it leaves such boxes blank.
+- It reads boxes that hold several values in one box (for example a contact band with a parent's name, a mobile number and an e-mail address). The offline reader reads one value per box, so it leaves such boxes blank, unless each value has its own box inside the zone (see [Several values: a box for each value](guide:drawer-value-boxes)).
 
 Bubbles, barcodes, QR codes, ICR boxes and image crops are always read on this computer, with or without AI.
 
 The **AI handwriting (optional)** panel shows where you are:
 
-- **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, a box to paste the key (see below).
+- **Not set up**: "Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value or have a box for each value are read offline, and the other boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini." Below it, a box to paste the key (see below).
 - **Set up**: a green **AI is set up** badge with "Google Gemini, model gemini-3.1-flash-lite", **AI requests at once**, how the key is kept on this computer, and "Key from: ..." (where the key was found).
 
 ![The AI handwriting panel before AI is set up: what AI does, and the box to paste the key into](shot:settings-gemini)
@@ -100,8 +100,8 @@ The **AI handwriting (optional)** panel shows where you are:
 Nothing changes for bubbles, codes and ICR boxes. For handwriting:
 
 - The Process screen offers the same choices, and a run never fails for lack of a key: with **As set in the template**, the line under the choice says so, for example "AI is not set up, so the boxes set to AI are read offline. Add an AI key to read them with AI." (the link opens the key pop-up)
-- Every handwriting box that holds one value is read offline, boxes set to AI too.
-- A box set to AI that holds several values is left blank, and the Process screen names it, for example "AI is not set up: boxes set to AI that hold one value are read offline, and “Contact details” (several values) stays blank." If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
+- Every handwriting box that holds one value, or several each with its own box, is read offline, boxes set to AI too.
+- A box set to AI that holds several values without a box for each is left blank, and the Process screen names it, for example "AI is not set up: the other boxes set to AI are read offline, and “Contact details” (several values, which only AI can read) stays blank." If a template has only such boxes, the Process screen explains that instead of offering a choice, with a link to set up AI.
 
 ### Get a key {#settings-ai-key}
 <!-- keywords: get key, create key, google ai studio, api key, google account -->
@@ -127,7 +127,7 @@ Instead of either you can set an environment variable `GEMINI_API_KEY` (or `GOOG
 
 On a Mac the key box works the same way and stores the key in your login Keychain. There is no key file.
 
-**Remove stored key** (shown when the key was saved from this panel or a key pop-up) asks first: "Remove the stored AI key?" "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again." Click **Remove key** to confirm.
+**Remove stored key** (shown when the key was saved from this panel or a key pop-up) asks first: "Remove the stored AI key?" "The boxes set to AI are then read offline on this computer, or left blank when they hold several values without a box for each, until a key is added again." Click **Remove key** to confirm.
 
 ### Where the key is stored {#settings-gemini-storage}
 <!-- keywords: key storage, where is the key, gemini_config.json, keychain, credential manager, environment variable, GEMINI_API_KEY -->

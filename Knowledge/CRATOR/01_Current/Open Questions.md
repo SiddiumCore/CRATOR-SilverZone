@@ -49,7 +49,10 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [ ] **Guide screenshots** `process-reading` and `drawer-light-marks` still show the product's default (Flag if
   strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
   wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
-- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046, ADR-048), then build and push 2.3.2.
+  Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
+- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046, ADR-048, ADR-049), then build and push 2.3.2.
+  His template `mbdl0012332` already has the contact box of ADR-049: process it with the source agent (or 2.3.2), not
+  the installed 2.3.1, which does not know value boxes (Offline only would leave the contact columns blank).
   Owner: "Then i will test the program. Tell you if there is something to fix then we will build and push it". After
   his first test (the evening round, ADR-046) his MBDL template is back at 8 (with his "yes"), Light marks Sensitive
   and Paper_Type unflagged, as he set them. To decide after testing: the standard reading now flags every visible

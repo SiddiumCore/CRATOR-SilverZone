@@ -10,7 +10,8 @@ Items 1-12 are the owner's first list of the day; items 13-18 his second, after 
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
 not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2 November 2026); the code it fixes is
 the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, after he tested 2.3.1 on
-MBDL001; items 24-25 from his second round the same evening, after testing those.
+MBDL001; items 24-25 from his second round the same evening, after testing those. Items 26-28 are from his list of
+8 November 2026 (SilverZone ADR-049).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -20,7 +21,9 @@ Decide. Nor the Decide parts of the evening (SilverZone ADR-046): the faint-mark
 reading (`FAINT_BESIDE`), the doubtful-second-mark flag (`decide.DOUBT_SHARE`), and the Decide rows the policy
 cannot judge (never settled; read with their flags). Nor the Decide parts of 7 November 2026 (SilverZone ADR-048, which replaced ADR-047 before
 it was released): the smear test for doubtful marks (`decide._lighter`, `_smear`, `_sharp`), a lone cross read as the answer, and no flags on
-decided answers.
+decided answers. Nor, from 8 November 2026 (ADR-049), the in-house result files' last column `Handwriting To Check`
+(the zone values still flagged, for the SilverZone team; `src/generic/export.py` `CHECK_COLUMN`, `to_check`, and
+`summary["handwritingColumns"]` in `runstore._base_layer`) or the change to the owner's MBDL template.
 
 ## Contents
 
@@ -51,6 +54,9 @@ decided answers.
 | 23 | Unclear-mark sensitivity is confusing next to Light marks | Both kept; plain help text for each, one shared string | same |
 | 24 | "Maybe all this is because our circles in templates are too big?" | Drawer templates read each bubble on the disc inside the printed circle (Flag if strong); distances divided by 2.9; a mark only the box saw is flagged | "Read inside the printed circle" |
 | 25 | 15 blank questions of a lightly marked sheet flagged "Unclear mark" | A question read blank whose bubbles are alike (box means within 10) is never unclear | same |
+| 26 | "The list shows, showing 400 of the rest. Why? … what if we dynamically load?" | Results lists every sheet: first 400 at once, the rest in blocks behind them; only the rows in view are drawn | "Results lists every sheet" |
+| 27 | E-mail written past its box; "the format check comes with" the kind of text; in the main CRATOR "selectable … ask if they wanna flag on this or not" | Kind of text on every handwriting box (new: Mobile number); an e-mail address / mobile number not in its form is flagged (`hw_format`), goes to AI with unsure sheets; the check is offered, unticked, as a question | "E-mail and mobile check" |
+| 28 | Read the contact band offline first, AI only where needed | A box set to AI with several values may give each value its own box: read offline value by value, AI reads the whole box | same |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1722,6 +1728,183 @@ batches: blank questions flagged unclear 19 / 0 / 0 / 0 at sensitivity 8 → 0 e
 
 ---
 
+## 26. Results lists every sheet (no more "Showing the first 400")
+
+### What the owner asked
+
+"The list shows, showing 400 of the rest. Why? We are a program on the computer, will it cause the computer lag to
+show the whole? what if we dynamically load? How does windows do it without hanging?" — "Yes build it".
+
+### Behaviour
+
+- The table asks the agent for the first 400 rows, shows them, then fetches the rest in blocks of 2,000 (the agent's
+  cap) behind them. A line below the table says *Loading the list: 400 of 2,727 sheets…*; if a block fails, *Showing
+  400 of 2,727 sheets: the rest could not be loaded. Change the filter or search to load the list again.*
+- The same list read again (after an edit, a bulk action) is fetched whole and swapped in at once, so the table
+  never shrinks to 400 and jumps; a new filter or search shows its first rows at once.
+- Lists over 300 rows draw only the rows in view plus 15 either side; a spacer row above and one below stand in for
+  the others, so the scroll bar is the size of the whole list (as Explorer's details view). Lists up to 300 rows are
+  drawn whole, exactly as before.
+- J/K reveal the next row by arithmetic (the row may not be drawn yet); select-all, ticks and Shift ranges work on the
+  whole list, as `rows` now holds every sheet.
+
+### Code (web)
+
+- New `web/src/lib/virtualRows.ts`: `VIRTUAL_FROM = 300`, `ROW_HEIGHT = 36`, `OVERSCAN = 15`; `rowWindow(count,
+  scrollTop, view, height)` → `{first, last, before, after}`; `revealTop(index, scrollTop, view, head, height)`
+  (nearest scroll that shows the row below the sticky header, or null); `longestValues(rows, columns)`.
+- `ResultsPage.tsx` `loadRows`: `FIRST_ROWS = 400`, `MORE_ROWS = 2000`; `listedKey` (JSON of filter and search) tells a
+  new list from the same list read again; rows already listed are skipped when a block overlaps (an edit moved a
+  sheet between two requests); `keepOpen` keeps the open sheet, and only moves the selection once the list is complete.
+- Rendering: `virtual = rows.length > VIRTUAL_FROM`; `view` (scrollTop, clientHeight) read in a `requestAnimationFrame`
+  on scroll and by a `ResizeObserver`; `rowHeight` and `headHeight` measured from the drawn rows after every render,
+  every scroll frame and when `document.fonts.ready` resolves (threshold 0.01 px).
+- **Rows must have one exact height.** `.grid-table.virtual tbody tr[data-sheet] { height: 36px }`. Without it the first
+  measure (34.05 px, before the web font loaded) stayed while rows became 34.34 px: 0.3 px a row put the drawn rows 800
+  px away from the view by row 2,700 (the bottom showed a blank spacer).
+- **Column widths:** invisible sizer rows (`tr.sizer { visibility: collapse }`, `SheetTableRow` with `sizer`: no
+  `data-sheet`, `aria-hidden`) hold each column's longest value (`longestValues`; the cells use a fixed-width font, so the
+  longest is the widest) and one row per kind of status (verified, badge, the longest reason per status), so the
+  auto table layout gives the widths of the whole list whichever rows are drawn.
+- `tbody`: sizer rows, a `tr.spacer` of `before` px, `rows.slice(first, last)`, a `tr.spacer` of `after` px (`.spacer
+  td`: no padding, border, background or pointer events). `.review-table` gets `aria-rowcount`.
+
+### Guide
+
+Results: "Long lists" (was "Showing the first 400 sheets", same anchor `results-table-limit`).
+
+### Verified
+
+`web/tests/VirtualRows.test.ts` (window at the top, middle and bottom, spacers add up to the whole list, tiny lists,
+reveal above/below/in view, longest values). Headless Edge on a 2,727-sheet batch: first rows 0.3 s, all 0.6 s, 36 rows
+drawn, the widths of 69 columns the same at the top, middle and bottom, the last sheet reached and in view, no blank
+spacer in view, K 40 up / J 60 down keep the open row in view, select all = "2,727 selected" and rows drawn later
+are ticked, 60 scroll steps in about 2 s.
+
+---
+
+## 27. Kind of text and the e-mail / mobile check
+
+### What the owner asked
+
+Students write the e-mail address past its box ("@gmail doesn't come in the box"), so the offline reader reads part of
+it, confidently, and it goes out wrong. He chose a format check that "comes with" the kind of text chosen for the box,
+a mobile number of 10 digits "can be 12 also, people could write 91", and for the main CRATOR: "put the format check
+in that too if the user wants (selectable, i don't want the user getting loads of flags if they don't want it) better
+yet, ask if they wanna flag on this or not."
+
+### Behaviour
+
+- **Kind of text** on every handwriting box, for a box set to AI too (it sets how Offline only reads the box, and the
+  check): Name (letters), **Mobile number** (new; read as digits), Number (digits), E-mail address, Letters and digits,
+  Any text. The drawer shows it under **Read with** for one value, under each value for several; the designer on the
+  Data tab for both engines.
+- For E-mail address and Mobile number a check box: **Flag a value that is not an e-mail address** / **…not a mobile
+  number**. **In the main CRATOR it is offered, not ticked:** choosing the kind shows the check box unticked, worded as
+  the question the owner asked for, for example "Flag readings that are not an e-mail address?", with its help line;
+  the user ticks it. (SilverZone ticks it with the kind.) Code difference: `kindPatch` returns `check: undefined` for
+  every kind, and the label gets the question form.
+- Forms (`src/generic/value_checks.py`): an e-mail address is `name@domain.tld` (spaces ignored, no `..`, the name not
+  starting or ending with `.`); a mobile number is 10 digits starting 6-9 (a `+` written before them too), 12 with
+  `91` in front (`+91` too), or 11 with a `0` in front; spaces, dashes and brackets between digits ignored. A blank,
+  a dash and NA / N/A / NIL / NONE / NO / NOT APPLICABLE are never flagged.
+- A value not in its form gets the issue `hw_format`, message "Not an e-mail address: <reading>" / "Not a mobile
+  number: <reading>". Results: filter **Not an e-mail or mobile**; the reason shows the form and the reading.
+- `hw_format` counts as unsure for the paid AI pass (`handwriting_plan.unsure_columns`), manual and after the batch;
+  after AI the check runs on AI's answer: still not in its form, still flagged.
+
+### Code
+
+- `src/generic/fields.py`: `LOCAL_TEXT_CHARSETS` gains `"mobile"`; `CHECKED_KINDS = ("email", "mobile")`;
+  `normalize_zone`: an offline zone always has `charset`; a zone set to AI keeps a valid `charset` (an unknown one is
+  dropped, never refused: AI boxes were not checked before); `check` stored only when true and the kind has a form
+  (`_normalize_check`); an output with its own `charset` has its own `check`. New `value_kind`, `value_checked`,
+  `checked_columns(meta) -> {column: kind}`; `local_text_targets` uses `value_kind`.
+- `src/generic/value_checks.py` (new, standard library): `says_none`, `is_email`, `is_mobile`, `form_problem(kind,
+  value)`, `form_issues(values, checks)`.
+- `src/generic/runstore.py`: `_Handwriting.checks = checked_columns(meta)` in `_base_layer`; in `load_run`, after the
+  handwriting flags and **before** corrections (a corrected column loses its issues there; verified clears all):
+  `sheet["issues"].extend(form_issues(sheet["values"], handwriting.checks))`.
+- `src/generic/review.py` `read_test_handwriting`: the same for the drawer's test records that were read.
+- `src/generic/handwriting_plan.py` `unsure_columns`: handwriting codes `{"icr_low", "hw_crossed", "hw_format"}`.
+- `src/generic/handwriting_local.py`: `CHARSETS` gains `"mobile"`; `_charset_table` and `postfix` treat it as digits.
+- `src/generic/assemble.py` `ISSUE_TEXT["hw_format"]`.
+- Designer: `src/design/model.py` `TEXT_KINDS` gains `"mobile"` (note: this file is CRLF in the SilverZone repo),
+  `CHECKED_KINDS`, element `check` stored only when on; `layout.py` passes `check`; `compile.py` writes `charset` for a
+  box set to AI when it is not `"text"`, and `check`.
+- Web: `web/src/lib/textKinds.ts` (`TEXT_KINDS`, `CHECKED_KINDS` with label and help, `hasForm`, `kindPatch`,
+  `guessTextKind`: mobile/phone → mobile); `editor/Inspector.tsx` `TextKindField`; `designer/Inspector.tsx`;
+  `ResultsPage.tsx` filter `hw_format`, `ISSUE_KINDS.hw_format`, `issueKind` names the form from the message; the
+  Read-with-AI strip and confirmation mention values not in their form.
+
+### Guide
+
+Drawer: "Kind of text and the e-mail and mobile check" (`drawer-kind-check`); Results filters and "Read only unsure
+handwriting with AI"; reference issue codes (`hw_format`, and the missing `hw_crossed` row); designer Data tab;
+troubleshooting tip.
+
+### Verified
+
+`tests/test_value_checks.py`; on the owner's MBDL001 (2,727 sheets, offline): 242 of 2,418 mobiles and 289 of 1,685
+addresses not in their form, 93 and 34 of them confident readings that went out unflagged before; every class of flag
+looked at by eye, no false flag found (a wrong letter inside a well-formed address cannot be caught).
+
+---
+
+## 28. Several values in one box: a box for each value
+
+### What the owner asked
+
+Read the contact band (parent's name, mobile, e-mail, WhatsApp name) offline first, "because it saves cost", and send
+to AI only what the offline reader cannot read; AI must see the e-mail's continuation below its box.
+
+### Behaviour
+
+- In a box set to AI that holds several values, each value can have its own box (`outputs[].rect`, inside the zone)
+  and its own kind of text and check. With a box for every value the zone counts as readable offline: Offline only and
+  "Send unsure sheets to AI" read each value's box offline; AI (as set in the template, or for the unsure values) reads
+  the whole zone, so it sees writing past a value's box. Without a box for every value nothing changes (only AI).
+- Drawer: under each value **No box of its own yet** / **Has its own box**, **Draw its box** / **Redraw box**, bin
+  **Remove its box**. Drawing: the options bar shows **Box of <value>**; a press over the zone draws instead of moving it
+  (`drawOver` on the canvas, as Alt); the box is clipped to the zone; one box per click; Esc stops. Value boxes are drawn
+  dashed with their names; moving the zone (drag, nudge, X/Y in the panel, duplicate) moves them; resizing the zone
+  never makes it smaller than them. The note under the values counts the boxes. Removing values down to one moves that
+  value's kind and check to the zone.
+- The template refuses a value box outside its zone: "The box of '…' must lie inside the zone '…'".
+
+### Code
+
+- `fields.normalize_zone`: output `rect` kept for both engines, `_inside` check; the offline-zone error now says "draw a
+  box for each value, or read this zone with AI".
+- `handwriting_plan.py`: `value_boxes(zone)`; `readable_offline` true also when every value has a box; `as_offline_zone`
+  keeps the value boxes, kinds and checks (and a one-value AI box is read with its own kind, `"text"` when none).
+  `readers_summary`, the Process screen and Settings texts follow from it.
+- `ai_zone_crops` already crops the zone's own rectangle and the AI pass already asks only for the flagged outputs:
+  no change needed there.
+- Web: `api/platform.ts` `ZoneOutput`; `editor/Inspector.tsx` `ValueReading`, `addValue`/`removeValue`, `withoutBlanks`;
+  `editor/DrawerEditor.tsx` `valueBox` state, `onDraw` (clip with `intersectRect`), `movedValueBoxes` in `translate`
+  and duplicate, `aroundValueBoxes` in `reshape`, `withZonePatch` in `changeZone`, options-bar line; `EditorCanvas.tsx`
+  `drawOver` prop and value boxes in `ZoneShape`; `styles/editor.css` `.ed-value-box`, `.value-reading`.
+- Texts that said "boxes set to AI that hold one value are read offline" now add "or have a box for each value"
+  (`lib/handwriting.ts`, `ProcessPage.tsx`, `SettingsPage.tsx`, `TestDialog.tsx`).
+
+### Guide
+
+Drawer: "Several values: a box for each value" (`drawer-value-boxes`) and the handwriting zone section (the line under
+Read with for several values with and without boxes); Process, Results, Settings, Templates and Troubleshooting
+sentences on boxes that hold several values; the new template error in "What makes a template invalid".
+
+### Verified
+
+`tests/test_value_checks.py` (model, plan, a batch, the AI pass end to end with a stand-in worker: AI is sent the
+whole zone with only the flagged values; answers still not in their form stay flagged). Real: 40 MBDL001 sheets read by
+Gemini both as four separate boxes and as one box (the whole box read the spills the separate boxes missed; AI once
+added "91" to "+9822334455": the owner's template's mobile instruction now says "exactly as written: do not add a
+country code"); 60 sheets end to end with the automatic AI pass. Headless Edge, drawer: 23 checks (kinds and checks of
+four values, Redraw, Esc, clipping, moving, undo, remove and draw again, save keeps everything).
+
+---
+
 ## Checklist after porting
 
 In the SilverZone edition after items 1-12: Python suite 11,408 passed (9 skipped, 2 expected failures), web tests
@@ -1733,14 +1916,16 @@ blocked it that night, see the SilverZone Open Questions), which then passed on 
 the speed fix of item 11 (`ac79c86`): Python suite 11,448 passed (9 skipped, 2 expected failures), the native-launcher
 tests included. After items 21-23 (with the SilverZone-only changes of the same day): Python suite
 11,459 passed (9 skipped, 2 expected failures), web tests 9 + 17 passed, `tsc` clean, Guide check clean (16 chapters,
-640 ids, 72 screenshots).
+640 ids, 72 screenshots). After items 26-28 (8 November 2026): Python suite 11,550 passed (9 skipped, 2 expected failures), web tests 9 + 25 passed,
+`tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
-   `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`) and the full suite.
+   `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`; for items 26-28 `test_value_checks` and the changes
+   to `test_handwriting_offline`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo

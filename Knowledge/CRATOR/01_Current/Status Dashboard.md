@@ -30,7 +30,10 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   ADR-044 amendment); the same evening drawer templates read inside the printed circle, faint and doubtful marks are
   flagged, and sensitivity is back to 8 ([[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046]]);
   then, as nobody reviews the answers any more, Decide gives final unflagged answers and judges a doubtful mark by
-  its pencil lines ([[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]], replacing [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]]).
+  its pencil lines ([[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]], replacing [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]]);
+  8 November: e-mail addresses and mobile numbers are checked, a contact box is read value by value offline first and
+  AI reads the whole box for the values that fail, result files list the handwriting still to check, and Results
+  lists every sheet ([[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049]]).
   Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).

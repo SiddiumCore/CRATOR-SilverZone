@@ -63,7 +63,7 @@ Every answer the template reads becomes a column in the results (the CSV and Exc
 
 - Each question gives one column named after its label: `Q1`, `Q2` ... `Q50`.
 - A field whose answers are combined gives one column, for example `Roll No` with the value `204517`.
-- Each zone gives one column named after the zone, for example `barcode_1` or `Student_Name`. A handwriting zone that holds several values gives one column per value (such a box can only be read with AI).
+- Each zone gives one column named after the zone, for example `barcode_1` or `Student_Name`. A handwriting zone that holds several values gives one column per value (such a box is read with AI, or offline too when each value has its own box).
 
 The template drawer shows the count in its top bar, for example "50 questions · 53 columns".
 

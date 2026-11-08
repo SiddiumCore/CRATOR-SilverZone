@@ -175,6 +175,22 @@ Read this file first when continuing the project. It contains the current design
     batch time unchanged.
   - 8 November: of two letters in pencil, a mark under 60% as dark as the other is left out (owner's "60% of the darkest",
     two letters only): MBDL001 24 answers changed (20 right, none made worse), EBSR002 1, EBSR125 3; MBDL0011819 Q15 reads B.
+- **8 November 2026: e-mail and mobile check, a box for each value, the whole Results list** ([[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049]]). Owner:
+  students write the e-mail address past its box, read offline first to save cost; "the list shows 400 … how does
+  Windows do it without hanging?":
+  - a handwriting value whose kind is E-mail address or Mobile number is checked (choosing the kind ticks the check):
+    an address `name@domain.tld`, a mobile 10 digits starting 6-9 or 12 with 91; a value not in its form is flagged
+    `hw_format`, goes to AI with the unsure sheets, and stays flagged if AI's answer is not in its form either;
+  - a box set to AI that holds several values may give each value its own box: then Offline only and "Send unsure
+    sheets to AI" read each value offline, and AI reads the whole box (it sees the e-mail's second line);
+  - result files end with `Handwriting To Check` (SilverZone): the values still flagged, for the team;
+  - Results lists every sheet (the first 400 at once, the rest behind them; only the rows in view are drawn);
+  - the owner's template `mbdl0012332` now has one "Contact details" box with his four value boxes, mobile and e-mail
+    checked (backup in `%APPDATA%\CRATOR\template-backups`); use the source agent with it until 2.3.2.
+  - MBDL001 offline: 242 of 2,418 mobiles and 289 of 1,685 addresses not in their form (93 and 34 of them confident
+    readings, silently wrong before); every flag class looked at by eye. Gemini on 40 sheets (119 requests): the whole
+    box reads the spills the separate boxes missed. End to end on 60 sheets with the automatic AI pass: 16 sheets left
+    to the team, all right. Full suite 11,550 passed; web tests 9 + 25; Guide check clean.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

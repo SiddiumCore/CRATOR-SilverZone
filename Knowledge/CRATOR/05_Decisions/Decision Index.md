@@ -56,5 +56,6 @@ tags: [crator, map/decisions]
 - [[Knowledge/CRATOR/05_Decisions/ADR-046 - Reading Inside the Printed Circle|ADR-046: Drawer templates read inside the printed circle; faint and doubtful marks are shown; alike blank questions are never unclear]] (builds on ADR-019, ADR-040, ADR-044; decision 4 superseded by ADR-047)
 - [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047: Decide writes doubt into the answer (BC) for the ERP; a cross counts]] (SilverZone only; supersedes ADR-046 decision 4 and ADR-040's cross rule; itself superseded by ADR-048)
 - [[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048: Decide gives final answers without review; a doubtful mark is judged by its pencil lines (the smear test)]] (SilverZone only; supersedes ADR-047 decisions 1, 2 and 5)
+- [[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049: An e-mail address and a mobile number are checked; a box for each value lets a contact band be read offline first; Results lists every sheet]] (builds on ADR-023, ADR-042, ADR-048; the Handwriting To Check column is SilverZone only)
 
 Use [[Knowledge/CRATOR/99_Templates/ADR Template|ADR Template]] for new decisions. Supersede decisions explicitly; do not silently rewrite historical rationale.
