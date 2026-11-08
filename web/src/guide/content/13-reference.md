@@ -73,6 +73,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `incomplete` | *Blank position in an ID or number* (short: *Incomplete ID*) | *Incomplete: blank position inside the value* (ICR boxes: *Incomplete: box 4 empty* or *Incomplete: 9 of 10 boxes filled*) | **Incomplete IDs** |
 | `icr_date` | *Not a valid date* (short: *Invalid date*) | *Not a valid date: month 17* (or *day 31 in April*, *year 2075 is in the future*, *box 3 empty*) | **Invalid dates** |
 | `hw_format` | *Not an e-mail address* or *Not a mobile number*, with the reading in brackets | *Not an e-mail address: rahul.sharma@gmai* (or *Not a mobile number: 961234567*) | **Not an e-mail or mobile** |
+| `hw_disagree` | *AI and the offline reader read different numbers* (short: *Readers disagree*), with the offline reading in brackets | *AI and the offline reader read different numbers: offline read 9876543210* (AI's number is in the cell) | **Readers disagree** |
 | `icr_differs` | *Differs from what most sheets read* (short: *Differs from other sheets*) | *Differs from other sheets: 13112023; most sheets have 13112025* | **Differs from other sheets** |
 | `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |

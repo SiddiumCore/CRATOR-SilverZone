@@ -52,9 +52,15 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
 - [x] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): owner, 8 November 2026: "get all its
   values from AI". Built; its real run on 1,000 MBDL001 sheets: 56 to 41 silent errors, ₹36.6 to ₹41.8.
-- [ ] **Flag a value when the two readers disagree?** (ADR-050 finding 6): on a sheet sent, a value the offline reader
-  was sure of and AI reads differently would be flagged: 9 of 41 silent errors per 1,000 sheets caught, 39 more values
-  for the team (23 of them right). Offered to the owner; not built.
+- [x] **Flag a value when the two readers disagree?** (ADR-050 finding 6): owner, 9 November 2026: for mobile numbers
+  only ("we make that option for mobile numbers"), AI's number in the cell. Built (ADR-051 decision 5, `hw_disagree`):
+  in the real 1,000-sheet batch it fired 14 times, 8 of them where AI was wrong.
+- [ ] **Owner's tier at Google** (ADR-051): on Tier 1 at most 10 million tokens wait in batches at once (about 6,500
+  sheets); more waits in CRATOR ("Google's queue is full") and goes when there is room. A higher tier would let more
+  batches wait at Google at once; nothing to change in CRATOR.
+- [ ] **Upload volume** (ADR-051): about 50 KB a sheet, 75 GB for 15 lakh; at the owner's line (about 400 KB/s with four
+  uploads at once) about 52 hours in all. Smaller pictures would cut it but change what AI sees: only with a test of
+  their accuracy first.
 - [ ] **"Crossed out" on printed values** (ADR-050 finding 8): printed capitals E, F, L and bold printed names are
   flagged "crossed out" (MBDL001: Section 184, Participant name 173; 42 sheets go to AI for that alone). The strike
   test was tuned on the owner's 43-batch set; a change needs its own validation.

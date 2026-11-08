@@ -32,16 +32,17 @@ Open **Results** in the sidebar without choosing a batch and you see the list of
 
 | Column | What it shows |
 |---|---|
-| **Results** | The results folder name, with its full path below (long paths are shortened in the middle; hover to see all of it). |
+| **Results** | The batch's name, if it has one (see [Name a batch](guide:results-batch-name)), else the results folder name; below it the folder name (for a named batch) and the full path (long paths are shortened in the middle; hover to see all of it). |
 | **Template** | The template the batch was processed with. |
 | **Sheets** | How many sheets the batch has. |
 | **Flagged** | Sheets that need review plus sheets with an error, as they are now. A green `0` means nothing is left to check. Corrections and verified sheets lower this number; handwriting read later can raise it. |
+| **AI** | The batch's Google batch, if it has one: *Packing for Google*, *At Google · checked 2 min ago*, *Google's queue is full*, *AI's answers in* and so on (hover for more; see [Google batch: AI at half price](guide:results-google-batch)). A dash: none. |
 | **Processed** | When the run started. |
 | **⋯** | The row menu (see below). |
 
 Click a row (or move to it with [[Tab]] and press [[Enter]] or [[Space]]) to open that batch in the review screen.
 
-The list keeps up to 60 results. Folders that were deleted or moved, or that no longer contain CRATOR results, are left out of the list automatically. If you have not processed anything yet, the list says **No results yet** and offers a **Process sheets** button.
+While a batch waits for Google, the list follows it by itself, and **Check now** at the top asks Google about every waiting batch at once; when a batch's AI answers arrive, a message says so. The list keeps up to 200 results, and never drops a batch that is still waiting for AI. Folders that were deleted or moved, or that no longer contain CRATOR results, are left out of the list automatically. If you have not processed anything yet, the list says **No results yet** and offers a **Process sheets** button.
 
 The small **?** next to the **Results** title (tooltip *Guide: Review results*) opens this chapter. [[F1]] does the same anywhere on the Results screen.
 
@@ -58,13 +59,14 @@ Use it when:
 
 If the folder has no run record, CRATOR says *That folder has no CRATOR results (.crator record). Choose the output folder of a CRATOR run.*
 
-### Row menu: Grade, Open folder, Remove from list {#results-row-menu}
-<!-- keywords: remove from list, forget, delete result, open folder, grade, more actions -->
+### Row menu: Rename, Grade, Open folder, Remove from list {#results-row-menu}
+<!-- keywords: remove from list, forget, delete result, open folder, grade, more actions, rename, name -->
 
-The **⋯** button at the end of each row has three commands:
+The **⋯** button at the end of each row has four commands:
 
 | Command | What it does |
 |---|---|
+| **Rename…** | Gives the batch a name, shown in the list instead of the folder's (see [Name a batch](guide:results-batch-name)). |
 | **Grade** | Opens the batch on the [Evaluate](app:evaluate) screen to set an answer key and grade it. |
 | **Open folder** | Opens the results folder in File Explorer (Finder on a Mac). |
 | **Remove from list** | Takes the batch off the list after you confirm *Remove from the list?* with **Remove**. The message says it plainly: *Files on disk are kept. You can open the folder again later.* Nothing is deleted. |
@@ -235,7 +237,39 @@ Nothing is sent when the strip appears. CRATOR sends the images only after you c
 
 Each request asks for every value of that sheet's handwriting boxes set to AI, and for the flagged values of its boxes set to Offline and its boxed-character fields; each handwriting value goes with the picture of its whole box (a contact band with a box for each value is sent whole, so AI sees an e-mail address that continued below its box); values you corrected are left out. The picture is most of a request's price, so asking every value of a box set to AI costs little more than asking one (about 4.6 paise a sheet against 4.0, measured on 913 sheets in November 2026), and AI then also corrects the values the offline reader was sure of but had wrong: on 1,000 sheets of a real batch, wrong values that nothing flagged fell from 56 to about 40. A crossed-out value is prompted to ignore the struck-through writing and return only the final replacement. For boxed fields, CRATOR removes spaces and separators from the answer and uses it only when its length and letters or digits fit the field. A date must also be a real calendar date in the field's order; a class must be from 1 to 12. When the pass finishes, the strip and review flags update, and the existing result files are rewritten. If AI is still unsure of a replacement, that value remains under **Unclear handwriting** for you to check; an e-mail address or mobile number AI read that is still not in its form stays under **Not an e-mail or mobile**. Those values are listed in the result files' last column, `Handwriting To Check`. If AI is sure a box is empty and the offline reader read nothing in it, or only a mark of one or two characters (an empty box whose print showing through from the back was read as *i*), the box is left blank and its flag is cleared. If AI returns nothing for a box the offline reader read more in, is unsure the box is empty, or gives an answer that does not fit a boxed field, the offline reading and its flag stay as they were; a value the offline reader was sure of keeps its reading too, and is flagged (the two readers disagree). AI's reading of a sure value that AI is unsure of is flagged as well. A dash drawn for "none" comes back as `-`.
 
-This action is separate from the template's Offline/AI setting. It starts when you click it, or by itself when a batch finishes if **Send them to AI automatically when the batch is done** was ticked on the Process screen; it never runs as a fallback or retry, and never changes the batch's normal handwriting reader.
+This action is separate from the template's Offline/AI setting. It starts when you click it, or by itself when a batch finishes if **When the batch is done** was set to **Unsure sheets now** on the Process screen; it never runs as a fallback or retry, and never changes the batch's normal handwriting reader. Next to it, **Google batch** sends the batch to AI at half the price instead, with every value of the boxes set to AI (see below).
+
+### Google batch: AI at half price {#results-google-batch}
+<!-- keywords: google batch, batch api, half price, cheaper, waiting for ai, check now, every 2 minutes, at google, queue full, expired, cancel batch, ai answers in -->
+
+Google reads a batch of requests at half its usual price when you can wait for the answers: within hours, at most a day. CRATOR sends a batch this way when **When the batch is done** is **Google batch, half price** on the Process screen (the default), or when you choose **Send to AI in a Google batch (half price)…** in the **⋯** menu of the Results screen, or **Google batch** in the unsure-handwriting strip; you confirm first.
+
+What is sent: every sheet's handwriting boxes set to AI, every value of them, the sure ones too; boxes set to Offline and boxed-character fields send only their unsure values. Values you corrected and verified sheets are not sent. It is one request per sheet, the same request **Read with AI** sends, so AI reads it the same way.
+
+While Google reads, a strip under the top bar of the batch says what is happening, and the Results list shows it in its **AI** column:
+
+| The strip / the AI column says | What it means |
+|---|---|
+| **Packing for Google** | CRATOR cuts each sheet's boxes from the scans and packs them into one file (seconds for a thousand sheets). |
+| **Sending to Google** | The sheets are uploaded, in parts of up to 250 sheets, four at a time (a thousand sheets take a few minutes on an ordinary connection). |
+| **Google's queue is full** | Google takes only so much waiting work for one AI key at a time (about 6,500 sheets on the lowest paid tier). CRATOR sends the sheets when there is room, trying every 2 minutes; nothing is lost and nothing is paid twice. |
+| **At Google · checked 2 min ago** | Google is reading. CRATOR asks Google every 2 minutes; **Check now** asks at once. The strip says when it was last checked, when it checks next, and how many sheets Google has answered so far. |
+| **Reading AI's answers** | The answers are in: CRATOR lays them over the offline readings (and reads at once what Google did not answer, see below), then writes the result files. |
+| **AI's answers in** | Done. The strip says how many sheets AI read, how many values came from AI, and what the batch cost (about, at Google's list price). Close it with **×**. |
+| **AI batch stopped** | Something needs you, for example no AI key: the strip says what. Fix it and click **Try again**: the batch goes on from where it stopped. |
+
+How the answers are used is the same as for **Read with AI** (see [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai)), with what happened while the batch waited: a value you corrected meanwhile keeps your correction, and a sheet you verified, or whose scan was replaced, keeps what it had. One more check applies to mobile numbers: where the offline reader was sure of a mobile number and AI reads another number, AI's number goes in the cell and the value is flagged **AI and the offline reader read different numbers**, with the offline reading in the note (*offline read 9876543210*), so the team can look at the scan. The same number written another way (*98765 43210*, *+91 98765 43210*) is not a disagreement.
+
+Sheets Google could not answer, and every sheet of a batch Google did not finish (it gives up after 48 hours), are read at once with ordinary requests, at the full price, so a batch always ends with AI's readings. A sheet that cannot be read even then keeps its offline reading and flags.
+
+The result files are written when the answers are in, with every format the batch had. A batch sent from the Process screen has no result files until then; **Save result files** gives you the offline version early if you need it (it is written again when the answers are in). If a result file is open in Excel at that moment, the strip says so: close it and click **Save result files**.
+
+While a batch waits, its handwriting cannot be read again (both would change the same readings), but you can review and correct sheets. **Cancel** stops the batch: Google stops reading, answers already received are still used, nothing is read at the full price, and the result files are written with what there is. Processing the same folder again cancels its waiting batch. Closing CRATOR does not cancel anything: Google goes on reading, and CRATOR checks again when it is opened. Google keeps the answers for 2 days; if CRATOR is closed longer than that, the sheets are read again when it is opened, at the full price.
+
+### Name a batch {#results-batch-name}
+<!-- keywords: name, rename, label, batch name, keep track -->
+
+Give a batch a name on the Process screen (**Name (optional)**) or later here: **Rename…** in the **⋯** menu of the Results list, or the pencil next to the batch's name at the top of its review. The list shows the name, with the folder under it; leave the name empty to show the folder's name again. The folder and the result files keep their names.
 
 ### Which button you see {#results-handwriting-buttons}
 <!-- keywords: read handwriting button, retry handwriting, failed sheets, read again, results menu, paid requests -->

@@ -204,6 +204,17 @@ Read this file first when continuing the project. It contains the current design
     (₹0.0458 a sheet), 41 wrong values not flagged, 103 flagged. Those 41 are not detected at all (both readers sure,
     the value in its form); a flag where the two readers disagree would catch 9 for 39 more values to check: offered,
     not built. 15 lakh sheets: about ₹58,000-69,000.
+- **9 November 2026: Google batch at half price, readers disagree on mobile numbers, batch names** ([[Knowledge/CRATOR/05_Decisions/ADR-051 - Google Batch, Readers Disagree, Batch Names|ADR-051]]).
+  Owner: "we make that option for mobile numbers and the rest we can handle with AI by default"; name the output;
+  Google's batch "cuts the cost in half"; follow ZODO; "pings the google for batch results every two minutes ... and
+  someone can manually ping too"; "scan multiple batches and wait in the results page". His answers: only the boxes set
+  to AI, AI's number in the cell, files when AI is in, failures read now at full price.
+  - built: Google batch (packing, parts of 250 sheets uploaded 4 at once, checks every 2 minutes, Check now, Cancel,
+    Try again, restart without paying twice, Google's queue full waits, failures read now), the `hw_disagree` flag,
+    batch names, the Results list's AI column, the review's strip, the Process choice (SilverZone default: Google batch);
+  - real batches: 20 sheets in 4 min 10 s ($0.0048); 1,000 MBDL001 sheets: Google read them in under 3 minutes, $0.2427
+    (₹0.023 a sheet), 34 wrong values not flagged (41 before), 14 readers-disagree flags (8 caught AI's mistake);
+  - 15 lakh sheets in batches: about ₹34,000; about 75 GB of pictures to upload.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

@@ -11,7 +11,8 @@ Items 1-12 are the owner's first list of the day; items 13-18 his second, after 
 not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2 November 2026); the code it fixes is
 the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, after he tested 2.3.1 on
 MBDL001; items 24-25 from his second round the same evening, after testing those. Items 26-28 are from his list of
-8 November 2026 (SilverZone ADR-049).
+8 November 2026 (SilverZone ADR-049). Items 29-30 are from his questions of that evening (ADR-050); item 31 from his
+message of 9 November 2026 (ADR-051: Google batch, readers disagree, batch names).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -23,7 +24,9 @@ cannot judge (never settled; read with their flags). Nor the Decide parts of 7 N
 it was released): the smear test for doubtful marks (`decide._lighter`, `_smear`, `_sharp`), a lone cross read as the answer, and no flags on
 decided answers. Nor, from 8 November 2026 (ADR-049), the in-house result files' last column `Handwriting To Check`
 (the zone values still flagged, for the SilverZone team; `src/generic/export.py` `CHECK_COLUMN`, `to_check`, and
-`summary["handwritingColumns"]` in `runstore._base_layer`) or the change to the owner's MBDL template.
+`summary["handwritingColumns"]` in `runstore._base_layer`) or the change to the owner's MBDL template. Nor, from 9 November
+2026 (item 31, ADR-051 decision 7), the SilverZone defaults of the Process screen (`web/src/lib/store.tsx`
+`DEFAULT_PREFS`: `aiUnsureOnly` and `aiUnsureAuto` on, `aiAfter` "batch"): the main CRATOR keeps AI off by default.
 
 ## Contents
 
@@ -57,6 +60,9 @@ decided answers. Nor, from 8 November 2026 (ADR-049), the in-house result files'
 | 26 | "The list shows, showing 400 of the rest. Why? … what if we dynamically load?" | Results lists every sheet: first 400 at once, the rest in blocks behind them; only the rows in view are drawn | "Results lists every sheet" |
 | 27 | E-mail written past its box; "the format check comes with" the kind of text; in the main CRATOR "selectable … ask if they wanna flag on this or not" | Kind of text on every handwriting box (new: Mobile number); an e-mail address / mobile number not in its form is flagged (`hw_format`), goes to AI with unsure sheets; the check is offered, unticked, as a question | "E-mail and mobile check" |
 | 28 | Read the contact band offline first, AI only where needed | A box set to AI with several values may give each value its own box: read offline value by value, AI reads the whole box | same |
+| 29 | Blank boxes "unclear"; the old way cheaper? | Streaks and box sides no longer make a box unclear; a long dash is "none"; AI's cost measured | ADR-050 |
+| 30 | "Get all its values from AI" | A sheet sent to AI is asked every value of its boxes set to AI | ADR-050 |
+| 31 | Google's batch at half price, checked every 2 minutes; mobile numbers the readers disagree on; a name for each batch | Google batch for every sheet's boxes set to AI; `hw_disagree`; `label` | "Google batch, readers disagree, batch names" |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -1988,6 +1994,97 @@ to Offline); every value of the contact box asked and kept, a value not in its f
 Offline not asked; no answer: sure values with writing flagged, blank ones not; AI unsure of a sure value flagged; a
 dash AI leaves blank stays. The fake AI worker of the test answers per sheet.
 
+## 31. Google batch (AI at half price), mobile numbers the readers disagree on, a name for each batch
+
+### What the owner asked
+
+9 November 2026, after item 30: "We make that option for mobile numbers [flag a value when the two readers disagree]
+and the rest we can handle with AI by default"; "Can I give a name to the output in the results tab so that I can keep
+a tab on what's done?"; "I really liked the Google's batch idea, it cuts the cost in half, and with this we can set all
+the boxes to AI by default"; "follow how ZODO does it ... with all the challenges it overcame"; "CRATOR pings the
+google for batch results every two minutes for each result and someone can manually ping too"; "so that I can just
+scan multiple batches and wait in the results page for the AI result to come". His answers to four questions: only the
+boxes set to AI on every sheet; AI's number stays in the cell when the readers disagree on a mobile number; result
+files written when AI's answers are in; failures and expired batches read at once at the full price.
+
+### Why
+
+Google's Batch API costs half (`gemini-3.1-flash-lite`: $0.125 / $0.75 per million tokens against $0.25 / $1.50) for
+answers within a day. A sheet sent costs about 4.6 paise read at once, about 2.3 paise in a batch: every sheet of 15
+lakh sent in batches costs about ₹34,000, less than sending only the unsure ones at once (₹58,000-69,000). On 1,000
+MBDL001 sheets, AI changed 13 mobile numbers the offline reader was sure of, 7 of them to a wrong number (3 right, 3
+undecidable): those are now flagged instead of going out silently.
+
+### Change
+
+New: `src/generic/ai_batch.py` (packing, Google's answer file, reading failed sheets now, merging),
+`src/generic/gemini_batch.py` (Batch and Files API over plain HTTPS), `agent/ai_batches.py` (the agent's batches:
+steps, checks every 2 minutes, Check now, Cancel, restart), `web/src/components/AiBatch.tsx`, `web/src/lib/aiBatch.ts`.
+
+- `handwriting.py`: `ZoneRequest` (the request body without key or network; `GeminiZoneExtractor` extends it),
+  `post_generate` (the ordinary request, retries as before), `answer_values` and `answer_usage` (an answer as a dict),
+  `merge_ai_answer` (the unsure pass's merge, shared with the batch), `asked_zones`, `snapshot_aligner`; engine
+  `ai-batch` (`run_handwriting_extraction(..., batch_dir=)`, `main.py --hwEngine ai-batch --aiBatchDir`).
+- `merge_ai_answer`: a value of kind *Mobile number* (`fields.mobile_columns`) the offline reader was sure of (not in
+  `flagged`) that AI reads as another number (`value_checks.mobile_digits`: digits without 91 or 0 in front) keeps AI's
+  reading and is recorded in the row's `disagree` (`{column: offline reading}`); laid over twice it gives the same row.
+  `runstore.load_run` turns it into the issue `hw_disagree` ("AI and the offline reader read different numbers: offline
+  read 7012345648"); `assemble.ISSUE_TEXT`; `carried_values` carries `disagree` with its column. It is not an AI-eligible
+  code (`unsure_columns`): the team settles it.
+- `handwriting_plan.batch_columns(sheet, zones)`: every value of the zones set to AI on every sheet, plus `unsure_columns`;
+  none for a verified or error sheet; corrected values left out. `WORKER_ENGINES` gains `ai-batch` (refused on
+  `POST /runs/handwriting`).
+- `ai_batch.prepare_batch`: requests built with `ZoneRequest` from crops cut as the unsure pass cuts them (recorded
+  straightening reused), keys `s<i>`, a request over 18 MB not sent; manifest
+  last (per key: path, rel, asked, flagged, scan fingerprint, JSON key -> name, boxed; the run's `created`; the mobile
+  columns). Parts of at most 250 sheets (`PART_SHEETS`; `CRATOR_AI_BATCH_PART_SHEETS` overrides), uploaded up to 4 at
+  once (`agent/ai_batches.py` `UPLOADS_AT_ONCE`, `_upload_parts`): one upload ran at 120 KB/s, four at 400 KB/s. `read_answer_file` (by key; `key` or `metadata.key`; `error`/`response`/`status`; a duplicate keeps the
+  first good answer), `parse_answers` (no line / error / unreadable -> to read now; tokens counted), `realtime_answers`
+  (the same request at full price; each answer appended to `part-NNN.now.jsonl` and skipped when read again),
+  `merge_answers` (skips a sheet verified, gone to error or rescanned since packing; leaves corrected values; appends
+  the merged rows to the checkpoint when there is one, so Continue/Retry keep AI's answers).
+- `gemini_batch`: resumable upload (`x-goog-upload-url`), `models/{model}:batchGenerateContent` with
+  `{"batch": {"display_name", "input_config": {"file_name"}}}`, `GET batches/{id}`, `:cancel`, `DELETE files/{id}`,
+  `GET batches` (`operations`, `metadata.displayName`) for a job named before a stop, download
+  `/download/v1beta/{file}:download?alt=media`. `job_state` reads `metadata.state` or `state` and strips `JOB_STATE_` /
+  `BATCH_STATE_`; `answer_file` reads `response.responsesFile` (what Google returned), `metadata.output`, `output`,
+  `dest`. `GoogleError.gone`: 404, NOT_FOUND, or 403 "... or it may not exist" (a deleted file; not a refused key);
+  `.full`: 429 / RESOURCE_EXHAUSTED.
+- `agent/ai_batches.py`: steps ready -> uploaded -> creating (named first) -> submitted -> answered -> fallback ->
+  merged, saved after each; uploads (`_upload_parts`) and creations (`_create_parts`) run up to 4 at a time, the
+  state changed and saved only by the step's own thread; a creation that got no answer (503, a dropped connection)
+  stays `creating` and is looked up by its name at the next check; only the step holding the run's lock (`.crator/ai-batch/lock`) writes `state.json`; Check
+  now is an in-memory signal, Cancel a `cancel` mark; 429 waits (`full`); an upload older than 40 hours or gone is sent
+  again (twice at most); a job gone or failed or expired is read now; answers Google deleted are read now; the
+  waiting runs are listed in `<local data>/ai_batches.json` and checked at every start; processing the folder again,
+  or a run whose `created` changed, cancels the batch at Google without writing files. When all parts are merged:
+  `run.json` `handwriting.aiBatch`, result files with every format the batch has, the run to the top of the list.
+- `agent/api.py`: `POST /runs/ai-batch`, `GET /runs/ai-batch`, `POST /runs/ai-batch/check`, `POST /runs/ai-batch/cancel`,
+  `GET /ai-batches`, `POST /runs/label`; `GET /runs/summary` has `aiBatch`; `POST /runs/handwriting` refuses while a batch
+  waits (409). `agent/app.py`: form fields `aiAfter` (`now` / `batch` / `off`; `aiUnsureAfter` still means `now`) and
+  `runLabel`; with `batch` the result files are not written at processing (the previous run's files are removed) and
+  are written at once if the batch cannot start; the checking thread starts and stops with the agent; features
+  `aiBatch`, `runLabel`. `agent/registry.py`: `label`, `aiBatch`; 200 results kept, a waiting batch never dropped.
+- `runstore.set_label` (run.json `label`, one line, 120 characters).
+- Web: Process **Name (optional)**, **Read offline first, then send to AI** with **When the batch is done** (Google
+  batch, half price / Unsure sheets now / Later, from Results); Results list name, **AI** column, **Check now**,
+  **Rename…**; the review's strip (state, Check now / Try again, Cancel), pencil to rename, **Send to AI in a Google
+  batch (half price)…** and the strip's **Google batch** button, filter **Readers disagree**.
+
+### Verified
+
+A real Google batch through the agent's code (isolated user data): 20 MBDL001 sheets uploaded, created, PENDING,
+RUNNING, answered in 4 min 10 s, every line matched by key, 1,536 tokens in and 65 out a sheet, $0.0048 (half the
+ordinary price), 79 of 80 values the same as the ordinary request's (one letter differs), Google's input file deleted,
+the job found by its name with `GET batches`. Google's own errors seen and handled: a deleted file 403 PERMISSION_DENIED
+"... or it may not exist"; creating from it 404 NOT_FOUND "Requested entity was not found."; an unknown batch name 400
+"Could not parse the batch name". The 1,000 MBDL001 sheets of ADR-050 in a real batch: all answered, $0.2427 (₹0.023 a
+sheet), Google read them in under 3 minutes (the upload as one 50 MB file took 6.5 minutes, hence the parts); scored:
+34 wrong values not flagged (41 before), 113 flagged, 14 readers-disagree flags (8 of them AI wrong). Tests: `tests/test_ai_batch.py` (28),
+`tests/test_handwriting_choice.py` (3 new), `tests/test_value_checks.py` (the sure mobile number AI read differently is
+flagged), `web/tests/AiBatch.test.ts` (5). Screens checked in headless Edge against a private agent (the list's AI
+column, the strip in each state, the Process choice, the rename dialog).
+
 ---
 
 ## Checklist after porting
@@ -2004,7 +2101,8 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 640 ids, 72 screenshots). After items 26-28 (8 November 2026): Python suite 11,550 passed (9 skipped, 2 expected failures), web tests 9 + 25 passed,
 `tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots). After item 29: Python suite 11,570 passed (9 skipped,
 2 expected failures), Guide check clean. After item 30: Python suite 11,572 passed (9 skipped, 2 expected failures), web
-tests 9 + 25 passed, `tsc` clean, Guide check clean.
+tests 9 + 25 passed, `tsc` clean, Guide check clean. After item 31: Python suite 11,602 passed (9 skipped, 2 expected failures), web
+tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots).
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
