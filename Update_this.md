@@ -1949,6 +1949,45 @@ for each cleared box was blank too. Tests: `tests/test_handwriting_empty_box.py`
 stroke beside a streak; a faint stroke only inside the box; a box's side alone; dust beside a side; writing beside a
 side), `tests/test_value_checks.py` (dashes, `as_dash`, an AI answer of dashes).
 
+## 30. A sheet sent to AI gets all its values from AI
+
+### What the owner asked
+
+8 November 2026, after the 1,000-sheet comparison of item 29 (ADR-050): of "ask AI every value of a sheet that goes to
+AI anyway (the picture is paid for)", "get all its values from AI".
+
+### Why
+
+One request per sheet, and the picture is about 70% of its price. "Unsure only" never asks AI about a value the
+offline reader is sure of, and on 1,000 MBDL001 sheets 29 of its 56 wrong values that nothing flagged were such
+values (a name's last letter dropped, a digit of a mobile number, a surname cut at the box's edge).
+
+### Change (`src/generic/handwriting_plan.py`, `src/generic/handwriting.py`, `web/src/pages/ResultsPage.tsx`)
+
+- `asked_columns(sheet, zones, flagged=None)`: none when the sheet has no flagged value (`unsure_columns`, as
+  before); otherwise the flagged values plus every value of the handwriting zones set to AI (`zone_engine` "gemini"),
+  less the values corrected on Results. Zones set to Offline and boxed-character (`icr`) zones send only their
+  flagged values, as before.
+- `_run_ai_unsure_extraction` asks those values and keeps AI's readings of all of them (its doubt flags `icr_low`; the
+  e-mail and mobile check flags what is not in its form, as before). For a value that was **not** flagged and AI
+  answers empty: the offline reading stays; it is flagged `icr_low` when AI says it is unsure or the offline reading
+  is longer than `AI_BLANK_OVER` (2) characters (the readers disagree); a blank or a mark stays as it was, unflagged
+  (an offline "-" is not turned into ""). Flagged values behave exactly as before (including the "AI sure it is
+  empty" rule of item 18). `uncertain` is de-duplicated.
+- The paid-request confirmation on Results says that AI reads every value of the boxes set to AI on those sheets,
+  sure ones too, and that its readings are kept.
+
+### Verified
+
+Real run with the built code on the same 1,000 MBDL001 sheets (913 requests, ₹41.78, 123 s, 0 failed): 3,775 values
+right, 41 wrong and not flagged (56 with flagged values only), 103 flagged, 81 not judged; AI changed 43 values the
+offline reader was sure of: 23 to the right value, 9 to a wrong one, 4 flagged, 7 undecidable. The five readings not
+seen in earlier runs were judged by eye. Tests in `tests/test_value_checks.py`: `asked_columns` (nothing flagged, a
+flagged value, a sheet sent for a box set to Offline, a corrected value, a duplicate flag, a verified sheet, a band set
+to Offline); every value of the contact box asked and kept, a value not in its form still flagged, a box set to
+Offline not asked; no answer: sure values with writing flagged, blank ones not; AI unsure of a sure value flagged; a
+dash AI leaves blank stays. The fake AI worker of the test answers per sheet.
+
 ---
 
 ## Checklist after porting
@@ -1964,7 +2003,8 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 11,459 passed (9 skipped, 2 expected failures), web tests 9 + 17 passed, `tsc` clean, Guide check clean (16 chapters,
 640 ids, 72 screenshots). After items 26-28 (8 November 2026): Python suite 11,550 passed (9 skipped, 2 expected failures), web tests 9 + 25 passed,
 `tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots). After item 29: Python suite 11,570 passed (9 skipped,
-2 expected failures), Guide check clean.
+2 expected failures), Guide check clean. After item 30: Python suite 11,572 passed (9 skipped, 2 expected failures), web
+tests 9 + 25 passed, `tsc` clean, Guide check clean.
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to

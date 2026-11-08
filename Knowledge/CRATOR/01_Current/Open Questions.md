@@ -50,10 +50,12 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
   wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
   Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
-- [ ] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): on 1,000 MBDL001 sheets it cuts the
-  wrong values that go out unflagged from 56 to 36 for about ₹4.6 more per 1,000 sheets (the picture is paid anyway).
-  Owner to decide; not built.
-- [ ] **"Crossed out" on printed values** (ADR-050 finding 6): printed capitals E, F, L and bold printed names are
+- [x] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): owner, 8 November 2026: "get all its
+  values from AI". Built; its real run on 1,000 MBDL001 sheets: 56 to 41 silent errors, ₹36.6 to ₹41.8.
+- [ ] **Flag a value when the two readers disagree?** (ADR-050 finding 6): on a sheet sent, a value the offline reader
+  was sure of and AI reads differently would be flagged: 9 of 41 silent errors per 1,000 sheets caught, 39 more values
+  for the team (23 of them right). Offered to the owner; not built.
+- [ ] **"Crossed out" on printed values** (ADR-050 finding 8): printed capitals E, F, L and bold printed names are
   flagged "crossed out" (MBDL001: Section 184, Participant name 173; 42 sheets go to AI for that alone). The strike
   test was tuned on the owner's 43-batch set; a change needs its own validation.
 - [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046, ADR-048, ADR-049, ADR-050), then build and push 2.3.2.

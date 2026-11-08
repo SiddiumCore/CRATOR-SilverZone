@@ -199,7 +199,11 @@ Read this file first when continuing the project. It contains the current design
     changed on MBDL001, EBSR002, EBSR125, RBSR018); AI's long dash "—" counts as "none" and is written "-";
   - a sheet sent to AI costs about ₹0.040-0.045 (one picture, ~1,500 tokens in, 40-65 out); 1,000 sheets: old way 897
     sheets, ₹35.5, 145 wrong values not flagged; new way 913 sheets, ₹36.6, 56; AI for every sheet ₹45.1, 35;
-    recommended (owner to decide): ask AI for every value of a sheet already sent, about ₹41, 36.
+  - owner: "get all its values from AI": a sheet sent now asks AI every value of its boxes set to AI and keeps AI's
+    readings (sure values AI reads nothing in stay, flagged); its own real run on the same 1,000 sheets: ₹41.78
+    (₹0.0458 a sheet), 41 wrong values not flagged, 103 flagged. Those 41 are not detected at all (both readers sure,
+    the value in its form); a flag where the two readers disagree would catch 9 for 39 more values to check: offered,
+    not built. 15 lakh sheets: about ₹58,000-69,000.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
