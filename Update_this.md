@@ -1903,6 +1903,52 @@ added "91" to "+9822334455": the owner's template's mobile instruction now says 
 country code"); 60 sheets end to end with the automatic AI pass. Headless Edge, drawer: 23 checks (kinds and checks of
 four values, Redraw, Esc, clipping, moving, undo, remove and draw again, save keeps everything).
 
+## 29. Blank boxes "unclear" again: scanner streaks and a box's side; a long dash means "none"
+
+### What the owner asked
+
+8 November 2026, after reading MBDL001 offline with the contact box of item 28: "Some of the fields are empty and
+still getting uncertain"; "the AI notes the name and the number correct, and the email is empty, still we get unclear
+handwriting on the email".
+
+### Diagnosis (the owner's run, 2,726 sheets)
+
+- 749 blank e-mail and 328 blank WhatsApp boxes were flagged. Item 18's empty-box test (`empty_box`: at most
+  `EMPTY_BOX_INK` 20 page px of ink inside the printed box, no speck over `EMPTY_BOX_SPECK` 10, at a finer threshold
+  so that faint pencil counts) failed on **faint scanner streaks**: 1-2 px wide, about 13 grey levels darker than the
+  paper, broken by the threshold into pieces of 13-25 px inside the box. The full-height streak test (85% of the zone)
+  does not catch broken pieces.
+- 212 blank WhatsApp boxes were flagged **crossed out**: the zone holds its printed box's right side and nothing else
+  (the left side lies outside it); the strike test of `crossed_out` measures the ink's bounding box, here 2 px wide, and
+  the side passed as a line across 100% of that width.
+- AI answers a line drawn for "none" with a long dash "—" (U+2014), not "-": the e-mail check of item 27 flagged it
+  ("Not an e-mail address: —"), and the result files got "—" from AI and "-" from the offline reader.
+
+### Change (`src/generic/handwriting_local.py`, `src/generic/value_checks.py`, `src/generic/handwriting.py`)
+
+- `box_interior_ink(gray, scale)` leaves out a thin upright piece (at most `STREAK_WIDTH` 2 page px wide, at least 3
+  times as tall) whose column is also at least `STREAK_DARKER` 4 grey levels darker than the paper beside it **outside**
+  the printed box, above and below it (`_streak_piece`): a streak runs down the whole page; a written "1" stands on
+  clean paper and still counts (item 18's rule that a single short stroke keeps the flag is unchanged). `empty_box`
+  passes its `scale` on.
+- `crossed_out` returns False when every piece of ink is a side of a printed box shorter than the zone
+  (`_only_box_sides`, using `_box_sides`). With anything written in the box the strike and density tests decide as
+  before.
+- `value_checks.DASHES` (U+2010-2015, U+2212) count as dashes in `says_none`; `as_dash(value)` writes a value made only
+  of dashes or lines as "-"; `GeminiZoneExtractor.parse` applies it to every AI answer.
+
+### Verified
+
+Every box of four batches read with the old and the new code (the old code's readings equal the owner's run on all
+24,534 boxes of MBDL001): **no text changed anywhere**. MBDL001: 684 flags cleared (e-mail 441, WhatsApp 230, parent's
+name 13), every one looked at by eye with the contrast stretched three times: none holds writing (streaks, dust, writing
+showing through from the back, the tail of a letter from the line above); 72 more lose "crossed out" and stay "unclear".
+EBSR002 (both of its templates), EBSR125, RBSR018: 10,890 boxes, one change (a blank box "crossed out" now only
+"unclear"). On 1,000 MBDL001 sheets with "Send unsure sheets to AI": 63 fewer sheets sent (913 to 850), and AI's answer
+for each cleared box was blank too. Tests: `tests/test_handwriting_empty_box.py` (a streak through an empty box; a
+stroke beside a streak; a faint stroke only inside the box; a box's side alone; dust beside a side; writing beside a
+side), `tests/test_value_checks.py` (dashes, `as_dash`, an AI answer of dashes).
+
 ---
 
 ## Checklist after porting
@@ -1917,7 +1963,8 @@ the speed fix of item 11 (`ac79c86`): Python suite 11,448 passed (9 skipped, 2 e
 tests included. After items 21-23 (with the SilverZone-only changes of the same day): Python suite
 11,459 passed (9 skipped, 2 expected failures), web tests 9 + 17 passed, `tsc` clean, Guide check clean (16 chapters,
 640 ids, 72 screenshots). After items 26-28 (8 November 2026): Python suite 11,550 passed (9 skipped, 2 expected failures), web tests 9 + 25 passed,
-`tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots).
+`tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots). After item 29: Python suite 11,570 passed (9 skipped,
+2 expected failures), Guide check clean.
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to

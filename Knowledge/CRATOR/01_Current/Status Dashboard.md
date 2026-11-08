@@ -33,7 +33,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   its pencil lines ([[Knowledge/CRATOR/05_Decisions/ADR-048 - Final Answers Without Review|ADR-048]], replacing [[Knowledge/CRATOR/05_Decisions/ADR-047 - Doubt Written Into the Answer|ADR-047]]);
   8 November: e-mail addresses and mobile numbers are checked, a contact box is read value by value offline first and
   AI reads the whole box for the values that fail, result files list the handwriting still to check, and Results
-  lists every sheet ([[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049]]).
+  lists every sheet ([[Knowledge/CRATOR/05_Decisions/ADR-049 - E-mail and Mobile Check, Value Boxes, Whole List|ADR-049]]);
+  that evening blank boxes stopped being "unclear" for a scanner streak or a box's side, and AI's cost was measured
+  on 1,000 sheets, old way against new ([[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050]]).
   Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).

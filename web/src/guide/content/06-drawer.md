@@ -482,7 +482,7 @@ Draw the zone itself large enough for the writing that does not fit: on many she
 The offline reader is part of CRATOR. Only on a computer where it is missing (an incomplete installation) and AI is set up does a new handwriting zone start on **AI (most accurate)** instead.
 
 > [!TIP]
-> Draw the zone a little taller than the printed box or line when the writing reaches below it (the tails of g, j, p, q and y). A printed box with nothing written in it is still read as blank, not flagged as unclear: the offline reader recognises the box's own sides and border, and only ink inside the box counts as writing.
+> Draw the zone a little taller than the printed box or line when the writing reaches below it (the tails of g, j, p, q and y). A printed box with nothing written in it is still read as blank, not flagged as unclear: the offline reader recognises the box's own sides and border, and only ink inside the box counts as writing (not a faint scanner streak running down the page through it, nor a box's side alone, which is never taken for writing crossed out).
 
 A box holding only a dash, written or printed for "none" (`-`, a long or wavy line), is read as `-` and not flagged, by the offline reader and by AI. The dash must be the only ink in the box, clear of the box's own lines: a dash beside other writing, even faint writing, is read as writing.
 

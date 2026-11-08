@@ -191,6 +191,15 @@ Read this file first when continuing the project. It contains the current design
     readings, silently wrong before); every flag class looked at by eye. Gemini on 40 sheets (119 requests): the whole
     box reads the spills the separate boxes missed. End to end on 60 sheets with the automatic AI pass: 16 sheets left
     to the team, all right. Full suite 11,550 passed; web tests 9 + 25; Guide check clean.
+- **8 November 2026 (evening): blank boxes, the long dash, and what AI costs a sheet** ([[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050]]).
+  Owner, after reading MBDL001 offline: "Some of the fields are empty and still getting uncertain"; was the old way
+  cheaper; test 1,000 sheets old against new for money and accuracy; the price of one sheet sent to AI:
+  - blank boxes were "unclear" because faint scanner streaks counted as ink, and WhatsApp boxes "crossed out" because
+    their printed box's right side passed the strike test: fixed (684 flags gone on MBDL001, each looked at; no reading
+    changed on MBDL001, EBSR002, EBSR125, RBSR018); AI's long dash "—" counts as "none" and is written "-";
+  - a sheet sent to AI costs about ₹0.040-0.045 (one picture, ~1,500 tokens in, 40-65 out); 1,000 sheets: old way 897
+    sheets, ₹35.5, 145 wrong values not flagged; new way 913 sheets, ₹36.6, 56; AI for every sheet ₹45.1, 35;
+    recommended (owner to decide): ask AI for every value of a sheet already sent, about ₹41, 36.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

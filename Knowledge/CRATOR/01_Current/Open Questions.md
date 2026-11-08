@@ -50,7 +50,13 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
   strong); re-capture with the synthetic `tools/guide` demo. Since 4 November 2026 they also miss the new Light marks
   wording and its line under Decide (ADR-045), and Results has a **Save readings** icon.
   Since 8 November 2026 (ADR-049) `drawer-zone-panel`'s Kind of text help says "mobile number" (was "phone number").
-- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046, ADR-048, ADR-049), then build and push 2.3.2.
+- [ ] **Ask AI for every value of a sheet already sent?** (ADR-050 decision 4): on 1,000 MBDL001 sheets it cuts the
+  wrong values that go out unflagged from 56 to 36 for about ₹4.6 more per 1,000 sheets (the picture is paid anyway).
+  Owner to decide; not built.
+- [ ] **"Crossed out" on printed values** (ADR-050 finding 6): printed capitals E, F, L and bold printed names are
+  flagged "crossed out" (MBDL001: Section 184, Participant name 173; 42 sheets go to AI for that alone). The strike
+  test was tuned on the owner's 43-batch set; a change needs its own validation.
+- [ ] **Owner's test of the 4 November 2026 changes** (ADR-044 amendment, ADR-045, ADR-046, ADR-048, ADR-049, ADR-050), then build and push 2.3.2.
   His template `mbdl0012332` already has the contact box of ADR-049: process it with the source agent (or 2.3.2), not
   the installed 2.3.1, which does not know value boxes (Offline only would leave the contact columns blank).
   Owner: "Then i will test the program. Tell you if there is something to fix then we will build and push it". After
