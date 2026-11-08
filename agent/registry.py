@@ -20,7 +20,18 @@ from typing import Any, Dict, List, Optional
 from src.generic.library import local_data_dir, user_data_dir
 from src.generic.runstore import current_counts, has_run, read_summary
 
-MAX_ENTRIES = 60
+# Recent results the list keeps (a run whose AI batch is still waiting is never dropped: the owner
+# processes many batches and waits for their AI answers on the Results screen).
+MAX_ENTRIES = 200
+
+
+def _waiting(folder: str) -> bool:
+    try:
+        from agent.ai_batches import active, read_state
+
+        return active(read_state(Path(folder)))
+    except Exception:
+        return False
 
 
 def _key(path: Path | str) -> str:
@@ -55,7 +66,8 @@ class RunRegistry:
         # (inspection U12, 24 Oct 2026).
         temp = self.path.with_name(f"{self.path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
         try:
-            temp.write_text(json.dumps(entries[:MAX_ENTRIES], indent=1, ensure_ascii=False), encoding="utf-8")
+            kept = entries[:MAX_ENTRIES] + [item for item in entries[MAX_ENTRIES:] if _waiting(item["dir"])]
+            temp.write_text(json.dumps(kept, indent=1, ensure_ascii=False), encoding="utf-8")
             os.replace(temp, self.path)
         finally:
             temp.unlink(missing_ok=True)
@@ -91,6 +103,8 @@ class RunRegistry:
             return any(_key(item["dir"]) == key for item in self._load())
 
     def list(self) -> List[Dict[str, Any]]:
+        from agent.ai_batches import brief, read_state
+
         items = []
         with self._lock:
             entries = self._load()
@@ -107,6 +121,8 @@ class RunRegistry:
                 {
                     "dir": str(folder),
                     "name": folder.name,
+                    # The batch's own name, typed on the Process or Results screen ("" when none).
+                    "label": str(summary.get("label") or ""),
                     "template": summary.get("templateName"),
                     "templateId": summary.get("templateId"),
                     "created": summary.get("created"),
@@ -114,6 +130,8 @@ class RunRegistry:
                     "rate": summary.get("sheetsPerMinute"),
                     "inputDir": summary.get("inputDir"),
                     "evaluated": evaluation.is_file(),
+                    # Its Google batch (AI at half price), waiting or finished; None when it has none.
+                    "aiBatch": brief(read_state(folder)),
                 }
             )
         return items

@@ -1233,6 +1233,35 @@
 	color: var(--info);
 }
 
+/* The batch's Google batch (AI at half price): waiting (info), answers in (success), queue full (warning), stopped (danger). */
+.ai-batch-strip.ok {
+	background: var(--success-soft);
+}
+
+.ai-batch-strip.ok > svg {
+	color: var(--success);
+}
+
+.ai-batch-strip.review {
+	background: var(--warning-soft);
+}
+
+.ai-batch-strip.review > svg {
+	color: var(--warning);
+}
+
+.ai-batch-strip.error {
+	background: var(--danger-soft);
+}
+
+.ai-batch-strip.error > svg {
+	color: var(--danger);
+}
+
+.ai-batch-strip .progress {
+	max-width: 420px;
+}
+
 /* Results top bar: the in-house Intelligence switch (which reading the review shows). */
 .intelligence-switch {
 	display: inline-flex;

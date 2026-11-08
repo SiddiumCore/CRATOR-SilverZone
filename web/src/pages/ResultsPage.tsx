@@ -17,8 +17,10 @@ import {
 	FolderOpen,
 	FolderSimplePlus,
 	Info,
+	CloudArrowUp,
 	ListChecks,
 	MagnifyingGlass,
+	PencilSimple,
 	Signature,
 	Stop,
 	Trash,
@@ -28,8 +30,10 @@ import {
 } from "@phosphor-icons/react";
 import { errorMessage, isLicenceBlocked } from "../api/http";
 import {
+	aiBatchActive,
 	bulkEditSheets,
 	cancelJob,
+	checkAiBatch,
 	editSheet,
 	exportRun,
 	orderRunColumns,
@@ -47,8 +51,10 @@ import {
 	runSheets,
 	runSummary,
 	sheetImageUrl,
+	startAiBatch,
 	startRunHandwriting,
 	undoBulkEdit,
+	type AiBatch,
 	type BulkAction,
 	type BulkResult,
 	type HandwritingJobResult,
@@ -66,6 +72,7 @@ import {
 	type SheetSelection,
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
+import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
@@ -75,11 +82,11 @@ import { GuideLink } from "../guide/GuideLink";
 import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, type ColumnOptions } from "../lib/fieldOptions";
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
-import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
+import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -94,6 +101,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "hw_crossed", label: "Possibly crossed out", issue: "hw_crossed" },
 	{ key: "hw_format", label: "Not an e-mail or mobile", issue: "hw_format" },
+	{ key: "hw_disagree", label: "Readers disagree", issue: "hw_disagree" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
 	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
@@ -137,6 +145,14 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 		one: "Not an e-mail or mobile",
 		many: "e-mail addresses or mobile numbers not in their form",
 		sheets: "Sheets with an e-mail address or mobile number that is not in its form (part of it written outside its box, a digit missing): sent to AI with unsure sheets",
+	},
+	// A mobile number the offline reader was sure of that AI read as another number (AI's reading stays; the
+	// message names the offline reading: "offline read 9876543210"; owner, 9 November 2026).
+	hw_disagree: {
+		text: "AI and the offline reader read different numbers",
+		one: "Readers disagree",
+		many: "mobile numbers the two readers read differently",
+		sheets: "Sheets with a mobile number AI read differently from the offline reader (AI's reading is in the cell, the offline one in the note): check it on the scan",
 	},
 	icr_differs: {
 		text: "Differs from what most sheets read",
@@ -359,12 +375,26 @@ function RunPickerView() {
 	const confirm = useConfirm();
 	const [runs, setRuns] = useState<RunEntry[] | null>(null);
 	const [opening, setOpening] = useState(false);
+	const [renaming, setRenaming] = useState<RunEntry | null>(null);
+	const [checking, setChecking] = useState(false);
+	// Each batch's last known state: a batch whose AI answers arrive while the list is open says so.
+	const seen = useRef<Map<string, AiBatch["state"]>>(new Map());
 	const load = useCallback(() => {
 		listRuns()
 			.then((response) => {
 				setRuns(response.runs);
 				// The sidebar badge follows the same list (deleted or removed results drop out).
 				syncReviewCount(response.runs);
+				for (const run of response.runs) {
+					const before = seen.current.get(run.dir);
+					const now = run.aiBatch?.state;
+					if (before && now && before !== now && aiBatchActive({ state: before } as AiBatch) && !aiBatchActive(run.aiBatch)) {
+						const name = run.label || run.name;
+						if (now === "done") toast("success", `AI's answers are in: ${name}`, doneText(run.aiBatch!));
+						else toast("info", `${name}: ${run.aiBatch!.message}`);
+					}
+					if (now) seen.current.set(run.dir, now);
+				}
 			})
 			.catch((error) => {
 				setRuns([]);
@@ -372,6 +402,21 @@ function RunPickerView() {
 			});
 	}, [toast, syncReviewCount]);
 	useEffect(load, [load]);
+	// While a batch waits for Google the list follows it (the agent asks Google every 2 minutes).
+	const waiting = (runs ?? []).filter((run) => aiBatchActive(run.aiBatch));
+	usePolling(load, 10000, waiting.length > 0);
+	const now = useSecondsNow(waiting.length > 0, 15000);
+	const checkAll = async () => {
+		setChecking(true);
+		try {
+			await checkAiBatch();
+			window.setTimeout(load, 2500);
+		} catch (error) {
+			toast("error", "Could not check now", errorMessage(error));
+		} finally {
+			window.setTimeout(() => setChecking(false), 2500);
+		}
+	};
 
 	const open = async () => {
 		setOpening(true);
@@ -397,9 +442,22 @@ function RunPickerView() {
 						</div>
 						<p className="lede">Review flagged sheets, correct values with the scan side by side, and export clean CSV and Excel files.</p>
 					</div>
-					<Button icon={<FolderSimplePlus size={15} />} onClick={open} loading={opening}>
-						Open results folder
-					</Button>
+					<div className="row gap-2">
+							{waiting.length > 0 && (
+								<Button
+									icon={<CloudArrowUp size={15} />}
+									onClick={() => void checkAll()}
+									loading={checking}
+									data-tip="Check now"
+									data-tip-desc={`Asks Google now about the ${waiting.length === 1 ? "batch" : `${waiting.length} batches`} waiting for AI's answers, instead of at the next check (every 2 minutes).`}
+								>
+									Check now
+								</Button>
+							)}
+						<Button icon={<FolderSimplePlus size={15} />} onClick={open} loading={opening}>
+							Open results folder
+						</Button>
+					</div>
 				</div>
 				<Panel bodyClass="">
 					{runs === null ? (
@@ -411,10 +469,11 @@ function RunPickerView() {
 						<table className="table runs-table">
 							<colgroup>
 								<col />
-								<col style={{ width: "22%" }} />
+								<col style={{ width: "15%" }} />
+								<col style={{ width: 76 }} />
 								<col style={{ width: 84 }} />
-								<col style={{ width: 92 }} />
-								<col style={{ width: 150 }} />
+								<col style={{ width: 214 }} />
+								<col style={{ width: 168 }} />
 								<col style={{ width: 52 }} />
 							</colgroup>
 							<thead>
@@ -423,6 +482,7 @@ function RunPickerView() {
 									<th>Template</th>
 									<th className="num">Sheets</th>
 									<th className="num">Flagged</th>
+									<th>AI</th>
 									<th>Processed</th>
 									<th />
 								</tr>
@@ -430,12 +490,13 @@ function RunPickerView() {
 							<tbody>
 								{runs.map((run) => {
 									const flagged = (run.counts?.review ?? 0) + (run.counts?.error ?? 0);
+									const line = run.aiBatch ? aiBatchLine(run.aiBatch, now) : null;
 									return (
 										<tr
 										key={run.dir}
 										className="clickable-row"
 										tabIndex={0}
-										aria-label={`Open results ${run.name}`}
+										aria-label={`Open results ${run.label || run.name}`}
 										onClick={() => navigate("results", { dir: run.dir })}
 										onKeyDown={(event) => {
 											if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) {
@@ -447,27 +508,40 @@ function RunPickerView() {
 											<td>
 												<div className="col" style={{ gap: 0, minWidth: 0 }}>
 													<strong className="truncate-host">
-														<KeepEndName name={run.name} />
+														<KeepEndName name={run.label || run.name} />
 													</strong>
 													<span className="xsmall muted truncate" title={run.dir}>
-														{middleTruncate(run.dir, 72)}
+														{run.label ? `${run.name} · ` : ""}
+														{middleTruncate(run.dir, run.label ? 56 : 72)}
 													</span>
 												</div>
 											</td>
 											<td className="truncate" title={run.template}>{run.template}</td>
 											<td className="num">{formatNumber(run.counts?.total)}</td>
 											<td className="num">{flagged ? <span className="badge review">{formatNumber(flagged)}</span> : <span className="badge ok">0</span>}</td>
+											<td className="truncate">
+												{line ? (
+													<span className={`badge ${line.tone === "neutral" ? "" : line.tone} truncate`} data-tip={line.text} data-tip-desc={line.detail}>
+														{line.text}
+													</span>
+												) : (
+													<span className="muted">-</span>
+												)}
+											</td>
 											<td className="small muted">{formatDate(run.created)}</td>
 											<td onClick={(event) => event.stopPropagation()}>
 												<Menu
 													trigger={(props) => (
-														<IconButton label={`More actions for ${run.name}`} size="sm" {...props}>
+														<IconButton label={`More actions for ${run.label || run.name}`} size="sm" {...props}>
 															<span aria-hidden>⋯</span>
 														</IconButton>
 													)}
 												>
 													{(close) => (
 														<>
+															<button type="button" onClick={() => (close(), setRenaming(run))}>
+																<PencilSimple size={15} /> Rename…
+															</button>
 															<button type="button" onClick={() => (close(), navigate("evaluate", { dir: run.dir }))}>
 																<ChartBar size={15} /> Grade
 															</button>
@@ -508,6 +582,13 @@ function RunPickerView() {
 						</EmptyState>
 					)}
 				</Panel>
+				<RenameDialog
+					dir={renaming?.dir ?? null}
+					current={renaming?.label ?? ""}
+					folder={renaming?.name ?? ""}
+					onClose={() => setRenaming(null)}
+					onSaved={() => load()}
+				/>
 			</div>
 		</div>
 	);
@@ -612,6 +693,11 @@ function ReviewView({
 	const [switchingIntelligence, setSwitchingIntelligence] = useState(false);
 	const [readingsOpen, setReadingsOpen] = useState(false);
 	const [savingReadings, setSavingReadings] = useState(false);
+	// The batch's Google batch (AI at half price; agent/ai_batches.py), and its name.
+	const [aiBatch, setAiBatch] = useState<AiBatch | null>(null);
+	const [renamingOpen, setRenamingOpen] = useState(false);
+	const [sendingBatch, setSendingBatch] = useState(false);
+	useEffect(() => setAiBatch(summary?.aiBatch ?? null), [summary?.aiBatch]);
 	/** Read the open sheet again (after the Intelligence switch). */
 	const [sheetVersion, setSheetVersion] = useState(0);
 	// What to do once a key is saved in the key dialog (read the unsure boxes, or the boxes set to AI).
@@ -1447,6 +1533,55 @@ function ReviewView({
 		}
 	};
 
+	/** Send the batch to AI in a Google batch (half price; owner, 9 November 2026): every sheet's boxes set to
+	 * AI go to Google, which answers later; CRATOR asks every 2 minutes and then writes the result files. */
+	const confirmAiBatch = async (hw: RunHandwriting) => {
+		const names = hw.aiBoxes ?? [];
+		const ok = await confirm({
+			title: "Send this batch to AI in a Google batch?",
+			body: (
+				<div className="col gap-2">
+					<p>
+						Every sheet&apos;s handwriting boxes set to AI{names.length ? ` (${quoteNames(names)})` : ""} go to Google in one batch, at half the price of reading them now; boxes set to Offline send only their unsure values. Values you corrected and verified sheets are not sent.
+					</p>
+					<p>
+						Google answers within hours (at most a day). CRATOR asks every 2 minutes, lays AI&apos;s answers over the offline readings and writes the result files again. A mobile number AI reads differently from a sure offline reading keeps AI&apos;s reading and is flagged, with the offline reading in its note. Sheets Google cannot answer are read at once, at the full price.
+					</p>
+				</div>
+			),
+			confirmLabel: "Send to Google",
+		});
+		if (!ok) return;
+		setSendingBatch(true);
+		try {
+			const answer = await startAiBatch(dir, prefs.infoThreads, prefs.formats);
+			setAiBatch(answer.batch);
+		} catch (error) {
+			if (!isLicenceBlocked(error)) toast("error", "Could not send the batch to AI", errorMessage(error));
+		} finally {
+			setSendingBatch(false);
+		}
+	};
+
+	const offerAiBatch = (hw: RunHandwriting) => {
+		if (ai.configured) void confirmAiBatch(hw);
+		else {
+			afterAiKey.current = () => void confirmAiBatch(hw);
+			setAiKeyOpen(true);
+		}
+	};
+
+	/** The batch's AI answers arrived (or it was cancelled): the readings and the result files changed. */
+	const aiBatchFinished = (batch: AiBatch) => {
+		setImageVersion((value) => value + 1);
+		refreshRows();
+		void reload();
+		if (batch.state === "done") toast("success", "AI's answers are in", doneText(batch));
+		else if (batch.state === "cancelled") toast("info", "AI batch cancelled", batch.message);
+		else if (batch.state === "nothing") toast("info", "Nothing was sent to AI", batch.message);
+		for (const warning of batch.warnings) toast("error", "The result files were not all written", warning);
+	};
+
 
 	/** Stop reading. The agent keeps what a stopped reading read (a "read again" is put back as it was); the follow then says what is left. */
 	const stopHandwriting = async () => {
@@ -1637,6 +1772,10 @@ function ReviewView({
 		: hw.reader === undefined
 			? [undefined]
 			: [...((hw.offline ?? 0) > 0 ? (["local"] as const) : []), ...(ai.configured && (hw.aiBoxes ?? hw.aiOnly ?? []).length > 0 ? (["template"] as const) : [])];
+	// A Google batch waiting for AI's answers: the handwriting is not read meanwhile (both write the readings).
+	const batchActive = aiBatchActive(aiBatch);
+	// An agent that knows Google batches sends "aiBatch" with the summary; a batch can go when a box is set to AI or a value is unsure.
+	const canBatch = summary.aiBatch !== undefined && Boolean(hw?.read) && !batchActive && ((hw?.aiBoxes ?? []).length > 0 || hwUnsureBoxes > 0);
 
 	return (
 		<div className="page full">
@@ -1672,9 +1811,12 @@ function ReviewView({
 									<CaretLeft size={16} />
 								</IconButton>
 							)}
-							<h1 className="topbar-name">
-								<KeepEndName name={baseName(summary.summary.outputDir)} />
+							<h1 className="topbar-name" title={summary.summary.label ? baseName(summary.summary.outputDir) : undefined}>
+								<KeepEndName name={summary.summary.label || baseName(summary.summary.outputDir)} />
 							</h1>
+							<IconButton label="Name this batch" size="sm" onClick={() => setRenamingOpen(true)} data-tip-desc="Shown on the Results screen; the folder and the result files keep their names.">
+								<PencilSimple size={14} />
+							</IconButton>
 							<span className="crumb">{summary.summary.templateName}</span>
 							<GuideLink id="results-review-tour" title="The review screen" />
 						</div>
@@ -1710,7 +1852,7 @@ function ReviewView({
 										{hwStopping ? "Stopping…" : "Stop reading"}
 									</Button>
 								</>
-							) : hw && hwOffer === "read" ? (
+							) : hw && hwOffer === "read" && !batchActive ? (
 								<Button
 									size="sm"
 									icon={<Signature size={14} />}
@@ -1720,11 +1862,11 @@ function ReviewView({
 								>
 									Read handwriting
 								</Button>
-							) : hw && hwOffer === "continue" ? (
+							) : hw && hwOffer === "continue" && !batchActive ? (
 								<Button size="sm" icon={<Signature size={14} />} onClick={() => void readHandwriting()} data-tip="Continue reading handwriting" data-tip-desc={continueTip(hw)}>
 									Continue reading handwriting{hw.missing + hw.failed > 0 && ` (${formatNumber(hw.missing + hw.failed)} left)`}
 								</Button>
-							) : hw && hwOffer === "retry" ? (
+							) : hw && hwOffer === "retry" && !batchActive ? (
 								<Button
 									size="sm"
 									icon={<Signature size={14} />}
@@ -1779,7 +1921,7 @@ function ReviewView({
 									</>
 								)}
 							</Menu>
-							{hw?.read && hwAgain.length > 0 && (
+							{((hw?.read && hwAgain.length > 0) || canBatch) && (
 								<Menu
 									trigger={(props) => (
 										<IconButton label="More actions" {...props}>
@@ -1787,13 +1929,21 @@ function ReviewView({
 										</IconButton>
 									)}
 								>
-									{(close) =>
-										hwAgain.map((engine) => (
-											<button key={engine ?? "batch"} type="button" disabled={Boolean(hwRunning)} onClick={() => (close(), void confirmReading(hw, engine))}>
-												<Signature size={15} /> {engine === "template" ? "Read the boxes set to AI with AI…" : engine === "local" ? "Read handwriting again offline…" : "Read handwriting again…"}
-											</button>
-										))
-									}
+									{(close) => (
+										<>
+											{canBatch && hw && (
+												<button type="button" disabled={Boolean(hwRunning) || sendingBatch} onClick={() => (close(), offerAiBatch(hw))}>
+													<CloudArrowUp size={15} /> Send to AI in a Google batch (half price)…
+												</button>
+											)}
+											{hw?.read &&
+												hwAgain.map((engine) => (
+													<button key={engine ?? "again"} type="button" disabled={Boolean(hwRunning) || batchActive} onClick={() => (close(), void confirmReading(hw, engine))}>
+														<Signature size={15} /> {engine === "template" ? "Read the boxes set to AI with AI…" : engine === "local" ? "Read handwriting again offline…" : "Read handwriting again…"}
+													</button>
+												))}
+										</>
+									)}
 								</Menu>
 							)}
 						</div>
@@ -1801,6 +1951,7 @@ function ReviewView({
 				)}
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
+			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} />}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}
@@ -1809,18 +1960,30 @@ function ReviewView({
 					This batch could not be confirmed. Contact CRATOR support, or use a full licence to evaluate it.
 				</Notice>
 			)}
-			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && (
+			{hw && hwUnsureBoxes > 0 && hwUnsureSheets > 0 && !hwBusy && !selecting && !batchActive && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
 					<span className="grow">
 						{formatNumber(hwUnsureBoxes)} handwriting {hwUnsureBoxes === 1 ? "box" : "boxes"} on {plural(hwUnsureSheets, "sheet")} {hwUnsureBoxes === 1 ? "is" : "are"} unsure, crossed out or not in {hwUnsureBoxes === 1 ? "its" : "their"} form.
 					</span>
-					<Button size="sm" icon={<Signature size={14} />} onClick={() => offerAiUnsure(hw)}>
+					{canBatch && (
+						<Button
+							size="sm"
+							icon={<CloudArrowUp size={14} />}
+							onClick={() => offerAiBatch(hw)}
+							loading={sendingBatch}
+							data-tip="Google batch, half price"
+							data-tip-desc="Every sheet's boxes set to AI (and these unsure values) go to Google in one batch at half the price; the answers come within hours and the result files are written then."
+						>
+							Google batch
+						</Button>
+					)}
+					<Button size="sm" icon={<Signature size={14} />} onClick={() => offerAiUnsure(hw)} data-tip="Read with AI now" data-tip-desc="Only the sheets with unsure values go to AI, at once and at the full price.">
 						Read with AI
 					</Button>
 				</div>
 			)}
-			{hw && hwAiOnly.length > 0 && !hwRunning && !selecting && (
+			{hw && hwAiOnly.length > 0 && !hwRunning && !selecting && !batchActive && (
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
 					<span className="grow">
@@ -1849,6 +2012,13 @@ function ReviewView({
 					)}
 				</div>
 			)}
+			<RenameDialog
+				dir={renamingOpen ? dir : null}
+				current={summary.summary.label ?? ""}
+				folder={baseName(summary.summary.outputDir)}
+				onClose={() => setRenamingOpen(false)}
+				onSaved={() => void reload()}
+			/>
 			{summary && (
 				<ColumnOrderDialog
 					open={orderOpen}

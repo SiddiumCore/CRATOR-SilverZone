@@ -1760,7 +1760,8 @@ public static class ModernFolderPicker
 			# published UI must not rely on an older agent for these).
 			# "handwritingTemplate": handwritingEngine takes "template" (each box as set in the template).
 			# "aiUnsureAfter": after a batch read offline, its unsure handwriting is sent to AI.
-			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter"],
+			# "aiBatch": ... or every sheet's AI boxes in a Google batch (aiAfter=batch); "runLabel": a batch's name.
+			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel"],
 			**budget.as_dict(),
 		}
 
@@ -2181,6 +2182,8 @@ public static class ModernFolderPicker
 		handwritingEngine: Optional[str] = Form(default=None),
 		newFolderPerRun: bool = Form(default=False),
 		aiUnsureAfter: bool = Form(default=False),
+		aiAfter: Optional[str] = Form(default=None),
+		runLabel: Optional[str] = Form(default=None),
 	):
 		from agent.licence import require_scan
 
@@ -2283,6 +2286,20 @@ public static class ModernFolderPicker
 		handwriting_zones, offline_zones, _skipped_zones = plan_zones(meta, hw_engine) if hw_engine else ([], [], [])
 		handwriting_record = run_record(meta, hw_choice, hw_engine)
 		combined_mode = bool(handwriting_zones or offline_zones)
+		# After a batch read offline: "now" sends its unsure sheets to AI at once (full price; the older
+		# aiUnsureAfter), "batch" every sheet's boxes set to AI in a Google batch (half price, answers
+		# later; owner, 9 November 2026). The result files of a batch sent to Google are written when
+		# AI's answers are in.
+		after_choice = str(aiAfter or "").strip().lower()
+		if after_choice not in ("", "now", "batch", "off"):
+			raise HTTPException(status_code=400, detail="aiAfter must be now, batch or off.")
+		if not after_choice:
+			after_choice = "now" if aiUnsureAfter else "off"
+		run_label = None
+		if runLabel is not None:
+			from src.generic.runstore import clean_label
+
+			run_label = clean_label(runLabel)
 		uses_gemini = bool(handwriting_zones)
 		uses_offline = bool(offline_zones)
 		# The boxes not read as the template sets them (no AI key, or only AI can read them).
@@ -2368,6 +2385,10 @@ public static class ModernFolderPicker
 				if too_long:
 					shutil.rmtree(outputs_dir, ignore_errors=True)
 					raise HTTPException(status_code=400, detail=too_long)
+			try:
+				api_router.ai_batches.supersede(outputs_dir)  # type: ignore[attr-defined]
+			except Exception:
+				logging.getLogger(__name__).exception("A waiting AI batch of this folder could not be cancelled")
 			try:
 				outputs_dir.mkdir(parents=True, exist_ok=True)
 				cleanup_previous_run_artifacts(outputs_dir)
@@ -2542,9 +2563,11 @@ public static class ModernFolderPicker
 			except Exception:
 				pass
 
-		def finalize_outputs(handwriting_rows_path: Optional[Path]) -> Dict[str, Any]:
-			"""Agent-side finalisation for combined runs: merge handwriting, write files."""
-			from src.generic.export import build_outputs
+		def finalize_outputs(handwriting_rows_path: Optional[Path], write_files: bool = True) -> Dict[str, Any]:
+			"""Agent-side finalisation for combined runs: merge handwriting, write files. ``write_files``
+			False: the result files wait for AI's answers (a Google batch); the previous run's files in
+			the folder are removed, so none from another run stands in for this one meanwhile."""
+			from src.generic.export import build_outputs, result_stem
 
 			warnings: List[str] = []
 			failed = 0
@@ -2578,6 +2601,18 @@ public static class ModernFolderPicker
 					stopped_note = True
 			if finalizer_cancel_event.is_set():
 				raise RuntimeError("Finalisation was cancelled.")
+			if not write_files:
+				stem = result_stem(outputs_dir)
+				for kind in ("csv", "xlsx", "accdb"):
+					old = outputs_dir / f"{stem}.{kind}"
+					if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
+						try:
+							old.unlink()
+						except OSError:
+							warnings.append(f"{old.name} from an earlier run is open in another program: close it; it is replaced when AI's answers are in.")
+				if failed:
+					warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
+				return {"warnings": warnings, "written": {}, "handwritingFailed": failed, "handwritingStoppedNote": stopped_note}
 			log_stage("writing_outputs", "Writing result files")
 
 			def log_event(event: str) -> None:
@@ -2615,6 +2650,18 @@ public static class ModernFolderPicker
 				logging.getLogger(__name__).exception("Unsure handwriting could not be sent to AI")
 				return {"started": False, "reason": f"Unsure handwriting could not be sent to AI: {exc}"}
 
+		def start_ai_batch() -> Dict[str, Any]:
+			"""The Process screen's "Google batch" choice (owner, 9 November 2026): the batch was read
+			offline; every sheet's boxes set to AI now go to Google at half price. Results follows it."""
+			try:
+				answer = api_router.begin_ai_batch(outputs_dir, formats, info_threads, "process")  # type: ignore[attr-defined]
+				return {"started": True, "batch": answer.get("batch")}
+			except HTTPException as exc:
+				return {"started": False, "reason": str(exc.detail)}
+			except Exception as exc:
+				logging.getLogger(__name__).exception("The batch could not be sent to AI")
+				return {"started": False, "reason": f"The batch could not be sent to AI: {exc}"}
+
 		def watcher_body() -> Dict[str, Any]:
 			rc = proc.wait()
 			with processes_lock:
@@ -2647,7 +2694,7 @@ public static class ModernFolderPicker
 					state = {"state": "error", "omrState": "error", "contactState": "stopped" if contact_rc != 0 else "done", "returnCode": rc}
 				else:
 					try:
-						final = finalize_outputs(handwriting_stage / "handwriting.jsonl")
+						final = finalize_outputs(handwriting_stage / "handwriting.jsonl", write_files=after_choice != "batch")
 						warnings = list(final["warnings"])
 						if (contact_rc != 0 or contact_cancelled) and not final.get("handwritingStoppedNote"):
 							warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
@@ -2687,8 +2734,28 @@ public static class ModernFolderPicker
 					run_registry.add(outputs_dir)
 				except Exception:
 					pass
-			if aiUnsureAfter and combined_mode and state.get("state") == "done":
+			if run_label and state.get("state") == "done" and runstore_has_run(outputs_dir):
+				try:
+					from src.generic.runstore import set_label
+
+					set_label(outputs_dir, run_label)
+				except Exception:
+					logging.getLogger(__name__).exception("The batch's name could not be saved")
+			if after_choice == "now" and combined_mode and state.get("state") == "done":
 				state["aiUnsure"] = start_ai_unsure()
+			if after_choice == "batch" and combined_mode and state.get("state") == "done":
+				state["aiBatch"] = start_ai_batch()
+				if not state["aiBatch"].get("started"):
+					# Nothing goes to Google: the result files are written now, as without the choice.
+					from src.generic.export import build_outputs
+
+					try:
+						written = build_outputs(outputs_dir, formats=formats, keep_locked=True)
+						state["warnings"] = list(state.get("warnings") or []) + list(written.get("fileWarnings") or [])
+						exported(written)
+					except Exception as exc:
+						state["warnings"] = list(state.get("warnings") or []) + [f"The result files could not be written: {exc}"]
+					state["outputs"] = output_files()
 			state["progress"] = read_run_progress(log_file, force_done=state.get("omrState") == "done")
 			return state
 
@@ -3013,6 +3080,11 @@ public static class ModernFolderPicker
 	)
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	# Google batches waiting for AI's answers are checked every two minutes while the agent runs; a
+	# stop never cancels them (they are checked again at the next start).
+	app.state.ai_batches = api_router.ai_batches  # type: ignore[attr-defined]
+	app.router.add_event_handler("startup", api_router.ai_batches.start_thread)  # type: ignore[attr-defined]
+	app.router.add_event_handler("shutdown", api_router.ai_batches.stop_thread)  # type: ignore[attr-defined]
 	app.include_router(api_router)
 	app.include_router(build_drawer_router(api_context))
 	app.include_router(build_eval_router(api_context))

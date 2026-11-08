@@ -512,6 +512,20 @@ def checked_columns(meta: Optional[Dict[str, Any]]) -> Dict[str, str]:
     return found
 
 
+def mobile_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """The handwriting values whose kind of text is a mobile number (whether or not their form is
+    checked): where AI and a sure offline reading disagree, the value is flagged (owner, 9 November
+    2026; ``handwriting.merge_ai_answer``)."""
+    found: List[str] = []
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("kind") != "handwriting":
+            continue
+        for output in zone.get("outputs") or [{"name": zone.get("name")}]:
+            if isinstance(output, dict) and output.get("name") and value_kind(zone, output) == "mobile":
+                found.append(str(output["name"]))
+    return found
+
+
 def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
     """The template's Light marks level; anything unknown, missing or malformed is standard."""
     review = meta.get("review") if isinstance(meta, dict) else None

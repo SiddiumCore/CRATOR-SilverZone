@@ -150,6 +150,43 @@ def _write_json_atomic(path: Path, payload: Any) -> None:
     os.replace(temp, path)
 
 
+LABEL_LIMIT = 120
+_SUMMARY_LOCK = threading.Lock()
+
+
+def clean_label(label: Any) -> str:
+    """A batch's name as typed, on one line, at most LABEL_LIMIT characters ("" for none)."""
+    return " ".join(str(label or "").split())[:LABEL_LIMIT]
+
+
+def set_label(output_dir: Path, label: Any) -> str:
+    """Name a batch (owner, 9 November 2026: "give a name to the output in the results tab so that I can
+    keep a tab on what's done"): stored in run.json as ``label``; "" removes it. The folder and the
+    result files keep their names. Returns the name stored."""
+    text = clean_label(label)
+    with _SUMMARY_LOCK:
+        summary = read_summary(output_dir)
+        if text:
+            summary["label"] = text
+        else:
+            summary.pop("label", None)
+        path = run_dir(output_dir) / "run.json"
+        temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.label.tmp")
+        temp.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
+        for attempt in range(6):
+            try:
+                os.replace(temp, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    temp.unlink(missing_ok=True)
+                    raise
+                import time
+
+                time.sleep(0.1 * (attempt + 1))
+    return text
+
+
 def load_template_meta(output_dir: Path) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     document = read_template(run_dir(output_dir) / "template")
     return document, document.get("crator")
@@ -364,6 +401,11 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             for column in crossed:
                 if column in sheet["values"]:
                     sheet["issues"].append(issue(column, "hw_crossed"))
+            # A mobile number AI read as another number than the offline reader was sure of (owner, 9 November 2026).
+            for column, offline in (written.get("disagree") or {}).items():
+                if column in sheet["values"] and column not in handwriting.quiet:
+                    text = str(offline or "").strip()
+                    sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
             # 2026); a corrected value loses it below with the column's other issues.

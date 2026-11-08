@@ -64,6 +64,14 @@ function datedFolderName(inputName: string, now: Date): string {
 }
 
 /** The current time, updated each minute while `active` (for the dated folder name shown before a run). */
+/** What happens to a batch read offline when it is done (the Process screen's "When the batch is done"). */
+function afterHelp(choice: "batch" | "now" | "later"): string {
+	if (choice === "batch")
+		return "Every sheet's boxes set to AI go to Google in one batch, at half the price of reading them now. Google answers within hours (at most a day): CRATOR asks every 2 minutes, lays AI's answers over the offline readings and then writes the result files. You can process the next batch meanwhile.";
+	if (choice === "now") return "Only the sheets with unsure handwriting go to AI, at once and at the full price. Results shows the reading.";
+	return "Nothing goes to AI by itself. On the Results screen you can send the batch to Google (half price) or read its unsure sheets now.";
+}
+
 function useMinuteClock(active: boolean): Date {
 	const [now, setNow] = useState(() => new Date());
 	useEffect(() => {
@@ -92,6 +100,8 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [starting, setStarting] = useState(false);
 	const startingRef = useRef(false); // set at once, before any await (a state update arrives a render later)
 	const [startError, setStartError] = useState<string | null>(null);
+	// The batch's own name (owner, 9 November 2026: "give a name to the output ... to keep a tab on what's done").
+	const [runLabel, setRunLabel] = useState("");
 	const [recent, setRecent] = useState<RunEntry[]>([]);
 	const samples = useRef<Array<{ t: number; n: number }>>([]);
 	const startedAt = useRef<number | null>(null);
@@ -177,7 +187,13 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
 	const agentKnowsTemplate = Boolean(capabilities?.features?.includes("handwritingTemplate"));
 	const agentSendsUnsure = Boolean(capabilities?.features?.includes("aiUnsureAfter"));
-	const sendsUnsureAfter = unsureOnly && prefs.aiUnsureAuto && ai.configured && agentSendsUnsure;
+	const agentBatches = Boolean(capabilities?.features?.includes("aiBatch"));
+	const agentLabels = Boolean(capabilities?.features?.includes("runLabel"));
+	// When the batch is done: a Google batch (half price, every sheet's boxes set to AI), the unsure sheets
+	// now (full price), or later from Results. An agent without Google batches sends the unsure sheets now.
+	const afterChoice: "batch" | "now" | "later" = !prefs.aiUnsureAuto ? "later" : prefs.aiAfter === "batch" && agentBatches ? "batch" : "now";
+	const sendsAfter = unsureOnly && ai.configured && afterChoice !== "later" && (afterChoice === "batch" ? agentBatches : agentSendsUnsure);
+	const sendsUnsureAfter = sendsAfter && afterChoice === "now";
 	const dated = datedAvailable && prefs.outputMode === "dated";
 	const now = useMinuteClock(dated && !running);
 	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
@@ -195,10 +211,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 
 	// "Use defaults" for the Output panel: result files, handwriting and processing performance.
 	const restoreDefaults = useRestoreDefaults();
-	const handwritingIsDefault = !hasHandwriting || (handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective && prefs.aiUnsureOnly === PROCESSING_DEFAULTS.aiUnsureOnly && prefs.aiUnsureAuto === PROCESSING_DEFAULTS.aiUnsureAuto);
+	const handwritingIsDefault =
+		!hasHandwriting ||
+		(handwriting === handwritingOffer(template, PROCESSING_DEFAULTS.handwriting, ai.configured).effective &&
+			prefs.aiUnsureOnly === PROCESSING_DEFAULTS.aiUnsureOnly &&
+			prefs.aiUnsureAuto === PROCESSING_DEFAULTS.aiUnsureAuto &&
+			prefs.aiAfter === PROCESSING_DEFAULTS.aiAfter);
 	const outputIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwritingIsDefault;
 	const restoreOutputDefaults = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers, aiUnsureOnly: prefs.aiUnsureOnly, aiUnsureAuto: prefs.aiUnsureAuto };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers, aiUnsureOnly: prefs.aiUnsureOnly, aiUnsureAuto: prefs.aiUnsureAuto, aiAfter: prefs.aiAfter };
 		restoreDefaults(
 			() =>
 				setPrefs({
@@ -208,6 +229,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					workers: PROCESSING_DEFAULTS.workers,
 					aiUnsureOnly: PROCESSING_DEFAULTS.aiUnsureOnly,
 					aiUnsureAuto: PROCESSING_DEFAULTS.aiUnsureAuto,
+					aiAfter: PROCESSING_DEFAULTS.aiAfter,
 				}),
 			() => setPrefs(previous),
 		);
@@ -308,7 +330,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					infoThreads: prefs.infoThreads,
 					newFolderPerRun: dated,
 					aiUnsureAfter: sendsUnsureAfter,
+					...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" } : {}),
+					...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
 				});
+				setRunLabel("");
 				setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 				if (licence?.enforced) void refreshLicenceStatus();
 			} catch (error) {
@@ -462,6 +487,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								<Field label="Scanned sheets folder">
 									<PathPicker value={prefs.inputDir} placeholder="Choose the folder with scanned sheets" onPick={() => chooseFolder("input")} disabled={running} />
 								</Field>
+								{agentLabels && (
+									<Field label="Name (optional)" htmlFor="run-label" help="Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their names. You can change it on the Results screen.">
+										<input
+											id="run-label"
+											className="input"
+											value={runLabel}
+											maxLength={120}
+											placeholder="For example: Delhi schools, day 2"
+											onChange={(event) => setRunLabel(event.target.value)}
+											disabled={running}
+										/>
+									</Field>
+								)}
 								<Field
 									label="Save results to"
 									help={
@@ -542,10 +580,30 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 															checked={prefs.aiUnsureOnly}
 															onChange={(on) => setPrefs({ aiUnsureOnly: on })}
 															disabled={running}
-															label="Send unsure sheets to AI (cost saving)"
-															description="Every handwriting box is read offline first, free. Then only the sheets with unsure handwriting go to AI, one request per such sheet: Results offers it, and lists those sheets."
+															label={agentBatches ? "Read offline first, then send to AI" : "Send unsure sheets to AI (cost saving)"}
+															description={
+																agentBatches
+																	? "Every handwriting box is read offline first, free. Then AI reads the sheets, as chosen below."
+																	: "Every handwriting box is read offline first, free. Then only the sheets with unsure handwriting go to AI, one request per such sheet: Results offers it, and lists those sheets."
+															}
 														/>
-														{prefs.aiUnsureOnly && (
+														{prefs.aiUnsureOnly && agentBatches && (
+															<Field label="When the batch is done" help={afterHelp(afterChoice)}>
+																<Segmented
+																	size="sm"
+																	ariaLabel="When the batch is done"
+																	value={afterChoice}
+																	onChange={(value) => setPrefs(value === "later" ? { aiUnsureAuto: false } : { aiUnsureAuto: true, aiAfter: value })}
+																	disabled={running || !ai.configured}
+																	options={[
+																		{ value: "batch", label: "Google batch, half price", tip: "Google batch, half price", tipDesc: "Every sheet's boxes set to AI go to Google in one batch at half the price. The answers come within hours (at most a day); CRATOR asks Google every 2 minutes, and the result files are written when they are in." },
+																		{ value: "now", label: "Unsure sheets now", tip: "Unsure sheets now", tipDesc: "Only the sheets with unsure handwriting go to AI at once, at the full price." },
+																		{ value: "later", label: "Later, from Results", tip: "Later, from Results", tipDesc: "Nothing goes to AI by itself: the Results screen offers it." },
+																	]}
+																/>
+															</Field>
+														)}
+														{prefs.aiUnsureOnly && !agentBatches && (
 															<BubbleCheck
 																square
 																checked={prefs.aiUnsureAuto && ai.configured && agentSendsUnsure}
@@ -679,9 +737,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 												<button key={run.dir} type="button" className="recent-item" onClick={() => navigate("results", { dir: run.dir })}>
 													<ClockCounterClockwise size={16} className="muted recent-icon" />
 													<div className="col grow" style={{ gap: 0, minWidth: 0 }}>
-														<KeepEndName name={run.name} />
+														<KeepEndName name={run.label || run.name} />
 														<span className="xsmall muted">
 															{plural(run.counts?.total ?? 0, "sheet")} · {formatDate(run.created)}
+															{run.aiBatch && ["packing", "sending", "waiting", "reading", "finishing"].includes(run.aiBatch.state) ? " · AI at Google" : ""}
 														</span>
 													</div>
 													{flagged ? (
@@ -1037,6 +1096,13 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					{status.aiUnsure && (
 						<Notice tone="info">
 							{status.aiUnsure.started ? "The unsure handwriting is being read with AI now; Results shows its progress." : `Nothing was sent to AI: ${status.aiUnsure.reason ?? "the reading could not start."}`}
+						</Notice>
+					)}
+					{status.aiBatch && (
+						<Notice tone={status.aiBatch.started ? "info" : "warning"}>
+							{status.aiBatch.started
+								? "Sent to AI in a Google batch, at half price. CRATOR asks Google every 2 minutes; Results shows when the answers are in, and the result files are written then."
+								: `Nothing was sent to Google: ${status.aiBatch.reason ?? "the batch could not start."} The result files were written with the offline readings.`}
 						</Notice>
 					)}
 					<div className="col gap-2">

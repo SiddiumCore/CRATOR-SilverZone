@@ -979,3 +979,67 @@ def test_after_the_batch_without_a_key_the_run_says_why(client, tmp_path, fake_h
     status = _wait_done(client, session_id)
     assert status["state"] == "done", status
     assert status["aiUnsure"]["started"] is False and "No AI key" in status["aiUnsure"]["reason"]
+
+
+# ------------------------------------------- every sheet to a Google batch after the batch
+
+
+@pytest.fixture()
+def after_batch_google(monkeypatch):
+    """The Google batch started after a batch is recorded, not sent (no request leaves this computer).
+    Listed before ``client`` so the agent is built with it."""
+    import agent.app as agent_app
+
+    calls = []
+    real_build = agent_app.build_api_router
+
+    def build(context):
+        router = real_build(context)
+
+        def begin_ai_batch(folder, formats, info_threads, origin):
+            calls.append((Path(folder), list(formats), origin))
+            return {"batch": {"state": "packing", "sheets": 0}}
+
+        router.begin_ai_batch = begin_ai_batch
+        return router
+
+    monkeypatch.setattr(agent_app, "build_api_router", build)
+    return calls
+
+
+def test_a_batch_sent_to_google_writes_its_result_files_when_ai_is_in(after_batch_google, client, tmp_path, fake_handwriting_worker, monkeypatch):
+    """Process: read offline, then every sheet's boxes set to AI go to a Google batch (owner, 9 November
+    2026); the result files wait for AI's answers ("write them when AI is in"), and the files an earlier
+    run left in the folder are removed so none stands in meanwhile. The batch's name is kept."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-not-a-real-key-0000")
+    features = client.get("/system/paths").json()["features"]
+    assert "aiBatch" in features and "runLabel" in features
+    template_id = _mixed_template(client, (LOCAL_ONE, AI_ONE), name="Google batch after")
+    results = tmp_path / "g" / "results"
+    results.mkdir(parents=True)
+    (results / "results.csv").write_text("an earlier run's file", encoding="utf-8")
+    session_id, started = _run(client, tmp_path, "g", handwritingEngine="local", templateId=template_id, aiAfter="batch", runLabel="  Day 2   morning ")
+    assert started.status_code == 200, started.text
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert _engine_of(fake_handwriting_worker[0]) == "local" and fake_handwriting_worker[0][-1] == "KEY=none"
+    assert status["aiBatch"]["started"] is True and "aiUnsure" not in status
+    assert after_batch_google == [(results, ["csv"], "process")]
+    assert not (results / "results.csv").exists() and status["outputs"] == []
+    assert _run_json(results)["label"] == "Day 2 morning"
+
+
+def test_a_batch_that_cannot_go_to_google_writes_its_files_at_once(client, tmp_path, fake_handwriting_worker, no_ai_key):
+    """No AI key: nothing goes to Google, so the result files are written now, and the run says why."""
+    template_id = _mixed_template(client, (LOCAL_ONE, AI_ONE), name="Google batch no key")
+    session_id, _started = _run(client, tmp_path, "h", handwritingEngine="local", templateId=template_id, aiAfter="batch")
+    status = _wait_done(client, session_id)
+    assert status["state"] == "done", status
+    assert status["aiBatch"]["started"] is False and "No AI key" in status["aiBatch"]["reason"]
+    assert (tmp_path / "h" / "results" / "results.csv").is_file()
+    assert "label" not in _run_json(tmp_path / "h" / "results")
+
+
+def test_an_unknown_choice_after_the_batch_is_refused(client, tmp_path, no_ai_key):
+    _session_id, started = _run(client, tmp_path, "i", handwritingEngine="local", aiAfter="later")
+    assert started.status_code == 400 and "aiAfter" in started.json()["detail"]

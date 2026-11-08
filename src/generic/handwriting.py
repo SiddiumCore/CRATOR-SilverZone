@@ -386,23 +386,96 @@ def _clean(value: Any, limit: int = 320) -> str:
     return text[:limit]
 
 
-class GeminiZoneExtractor:
-    def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2,
-                 instructions: str = ""):
-        api_key = (api_key or "").strip()
-        if not api_key:
-            raise HandwritingError("No AI key is set up")
-        self._api_key = api_key
+def answer_values(envelope: Any, key_to_name: Dict[str, str]) -> Tuple[Dict[str, str], List[str]]:
+    """The values and the unsure value names of one AI answer (a ``generateContent`` response, as a
+    dict), for a request whose JSON keys map to value names as ``key_to_name``. The same for an
+    ordinary request and a line of a Google batch's answers (``ai_batch``)."""
+    # Why an answer has no text or no whole JSON (finishReason MAX_TOKENS, SAFETY, a blocked
+    # prompt) is named in the error, so a failed sheet says what happened.
+    reason = ""
+    try:
+        candidate = ((envelope.get("candidates") or [None])[0] or {}) if isinstance(envelope, dict) else {}
+        reason = _clean(candidate.get("finishReason") or (envelope.get("promptFeedback") or {}).get("blockReason"), 40)
+        parts = (candidate.get("content") or {}).get("parts") or []
+        text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
+        if not text:
+            raise HandwritingError(f"The AI reader returned no answer{f' ({reason})' if reason else ''}")
+        if text.startswith("```"):
+            text = text.strip("`").strip()
+            if text.lower().startswith("json"):
+                text = text[4:].strip()
+        payload = json.loads(text)
+    except (AttributeError, IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        cut = reason and reason != "STOP"
+        raise HandwritingError(f"The AI reader returned an unreadable answer{f' ({reason})' if cut else ''}") from exc
+    if not isinstance(payload, dict):
+        raise HandwritingError("The AI reader returned an unexpected answer")
+    # A line drawn for "none" comes back as "—" or "– –"; it is written "-", as the offline reader writes it.
+    values = {name: as_dash(_clean(payload.get(key))) for key, name in key_to_name.items()}
+    uncertain = []
+    for item in payload.get("uncertain_fields") or []:
+        name = key_to_name.get(_clean(item, 60))
+        if name:
+            uncertain.append(name)
+    return values, uncertain
+
+
+def answer_usage(envelope: Any) -> Dict[str, int]:
+    """Tokens of one AI answer (``usageMetadata``): ``in`` (the prompt and pictures) and ``out``
+    (the answer, thinking included); zeros when the answer has none."""
+    usage = envelope.get("usageMetadata") if isinstance(envelope, dict) else None
+    usage = usage if isinstance(usage, dict) else {}
+
+    def number(name: str) -> int:
+        try:
+            return max(0, int(usage.get(name) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    return {"in": number("promptTokenCount"), "out": number("candidatesTokenCount") + number("thoughtsTokenCount")}
+
+
+RETRYABLE_HTTP = {408, 429, 500, 502, 503, 504}
+
+
+def post_generate(api_key: str, model: str, body: bytes, timeout_seconds: float = 45.0, max_retries: int = 2) -> bytes:
+    """One ``generateContent`` request (retried on a busy or unreachable service); the answer's bytes.
+    Errors are ``HandwritingError`` and never contain the key."""
+    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+    for attempt in range(max_retries + 1):
+        wait_for_slot()  # never more than AI_MAX_PER_MINUTE requests a minute (src/utils/ai_rate.py)
+        request = Request(endpoint, data=body, method="POST", headers={"Content-Type": "application/json", "x-goog-api-key": api_key})
+        try:
+            with urlopen(request, timeout=timeout_seconds) as response:
+                return response.read()
+        except HTTPError as exc:
+            if exc.code not in RETRYABLE_HTTP or attempt >= max_retries:
+                raise HandwritingError(f"AI request failed with HTTP {exc.code}") from exc
+        except (TimeoutError, URLError) as exc:
+            if attempt >= max_retries:
+                raise HandwritingError("AI request timed out or the AI service was unavailable") from exc
+        time.sleep(min(8.0, 2.0 ** attempt) + random.uniform(0.0, 0.35))
+    raise HandwritingError("AI reading failed")
+
+
+class ZoneRequest:
+    """What AI is asked about a sheet's zones: the request's JSON keys (``key_to_name``), its answer
+    schema and its body (``request``); no key and no network (a Google batch builds its requests
+    with it, ``ai_batch``)."""
+
+    def __init__(self, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, instructions: str = ""):
         self.model = model
         self.zones = list(zones)
-        self.timeout_seconds = max(5.0, float(timeout_seconds))
-        self.max_retries = max(0, int(max_retries))
         self.key_to_name, self.schema, self.zone_text = build_request_plan(self.zones)
         self.joined_text = build_request_plan(self.zones, label="ZONE")[2]
         text = str(instructions or "").strip()[:INSTRUCTIONS_LIMIT]
         self.instructions = _INSTRUCTIONS.format(text=text) if text else ""
 
     def _payload(self, crops: Sequence[np.ndarray]) -> bytes:
+        return json.dumps(self.request(crops), separators=(",", ":")).encode("utf-8")
+
+    def request(self, crops: Sequence[np.ndarray]) -> Dict[str, Any]:
+        """The ``generateContent`` body for these crops (one per zone, in ``zones`` order)."""
         if len(crops) == 1:  # one box: one picture, as always
             parts: List[Dict[str, Any]] = [{"text": _PROMPT + self.instructions + "\nZones and keys:\n" + self.zone_text}, {"text": "Image 1:"}, _jpeg_part(crops[0])]
         else:  # several boxes: joined into as few pictures as fit (usually one)
@@ -415,7 +488,7 @@ class GeminiZoneExtractor:
             for picture, group in enumerate(groups, start=1):
                 parts.append({"text": f"Image {picture}:"})
                 parts.append(_jpeg_part(_joined_picture([crops[i] for i in group], group[0] + 1)))
-        payload = {
+        return {
             "contents": [{"role": "user", "parts": parts}],
             "generationConfig": {
                 "temperature": 0,
@@ -424,57 +497,28 @@ class GeminiZoneExtractor:
                 "responseJsonSchema": self.schema,
             },
         }
-        return json.dumps(payload, separators=(",", ":")).encode("utf-8")
 
     def parse(self, body: bytes) -> Tuple[Dict[str, str], List[str]]:
-        # Why an answer has no text or no whole JSON (finishReason MAX_TOKENS, SAFETY, a blocked
-        # prompt) is named in the error, so a failed sheet says what happened.
-        reason = ""
         try:
             envelope = json.loads(body.decode("utf-8"))
-            candidate = ((envelope.get("candidates") or [None])[0] or {}) if isinstance(envelope, dict) else {}
-            reason = _clean(candidate.get("finishReason") or (envelope.get("promptFeedback") or {}).get("blockReason"), 40)
-            parts = (candidate.get("content") or {}).get("parts") or []
-            text = "".join(str(part.get("text", "")) for part in parts if isinstance(part, dict)).strip()
-            if not text:
-                raise HandwritingError(f"The AI reader returned no answer{f' ({reason})' if reason else ''}")
-            if text.startswith("```"):
-                text = text.strip("`").strip()
-                if text.lower().startswith("json"):
-                    text = text[4:].strip()
-            payload = json.loads(text)
-        except (AttributeError, IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            cut = reason and reason != "STOP"
-            raise HandwritingError(f"The AI reader returned an unreadable answer{f' ({reason})' if cut else ''}") from exc
-        if not isinstance(payload, dict):
-            raise HandwritingError("The AI reader returned an unexpected answer")
-        # A line drawn for "none" comes back as "—" or "– –"; it is written "-", as the offline reader writes it.
-        values = {name: as_dash(_clean(payload.get(key))) for key, name in self.key_to_name.items()}
-        uncertain = []
-        for item in payload.get("uncertain_fields") or []:
-            name = self.key_to_name.get(_clean(item, 60))
-            if name:
-                uncertain.append(name)
-        return values, uncertain
+        except (UnicodeDecodeError, ValueError) as exc:
+            raise HandwritingError("The AI reader returned an unreadable answer") from exc
+        return answer_values(envelope, self.key_to_name)
+
+
+class GeminiZoneExtractor(ZoneRequest):
+    def __init__(self, api_key: str, zones: Sequence[Dict[str, Any]], model: str = GEMINI_MODEL, timeout_seconds: float = 45.0, max_retries: int = 2,
+                 instructions: str = ""):
+        api_key = (api_key or "").strip()
+        if not api_key:
+            raise HandwritingError("No AI key is set up")
+        super().__init__(zones, model=model, instructions=instructions)
+        self._api_key = api_key
+        self.timeout_seconds = max(5.0, float(timeout_seconds))
+        self.max_retries = max(0, int(max_retries))
 
     def extract(self, crops: Sequence[np.ndarray]) -> Tuple[Dict[str, str], List[str]]:
-        body = self._payload(crops)
-        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent"
-        retryable = {408, 429, 500, 502, 503, 504}
-        for attempt in range(self.max_retries + 1):
-            wait_for_slot()  # never more than AI_MAX_PER_MINUTE requests a minute (src/utils/ai_rate.py)
-            request = Request(endpoint, data=body, method="POST", headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key})
-            try:
-                with urlopen(request, timeout=self.timeout_seconds) as response:
-                    return self.parse(response.read())
-            except HTTPError as exc:
-                if exc.code not in retryable or attempt >= self.max_retries:
-                    raise HandwritingError(f"AI request failed with HTTP {exc.code}") from exc
-            except (TimeoutError, URLError) as exc:
-                if attempt >= self.max_retries:
-                    raise HandwritingError("AI request timed out or the AI service was unavailable") from exc
-            time.sleep(min(8.0, 2.0 ** attempt) + random.uniform(0.0, 0.35))
-        raise HandwritingError("AI reading failed")
+        return self.parse(post_generate(self._api_key, self.model, self._payload(crops), self.timeout_seconds, self.max_retries))
 
 
 from src.generic.runstore import path_key as _path_key
@@ -581,7 +625,11 @@ def carried_values(final_path: Path, planned: set) -> Dict[str, Dict[str, Any]]:
             uncertain = [column for column in row.get("uncertain") or [] if column in values]
             crossed = [column for column in row.get("crossed") or [] if column in values]
             ai_boxed = [column for column in row.get("aiBoxed") or [] if column in values]
-            carried[_path_key(row["path"])] = {"values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}), **({"aiBoxed": ai_boxed} if ai_boxed else {})}
+            disagree = {column: text for column, text in (row.get("disagree") or {}).items() if column in values}
+            carried[_path_key(row["path"])] = {
+                "values": values, "uncertain": uncertain, **({"crossed": crossed} if crossed else {}),
+                **({"aiBoxed": ai_boxed} if ai_boxed else {}), **({"disagree": disagree} if disagree else {}),
+            }
         else:
             carried.pop(_path_key(row["path"]), None)
     return carried
@@ -861,6 +909,107 @@ class _Aligner:
         return image, page_to_original
 
 
+def merge_ai_answer(
+    row: Dict[str, Any],
+    values: Dict[str, str],
+    uncertain: Sequence[str],
+    replace: Sequence[str],
+    flagged: set,
+    boxed: Sequence[str] = (),
+    mobile: Sequence[str] = (),
+) -> List[str]:
+    """Lay AI's answer for one sheet over its offline row (in place); returns the columns resolved.
+
+    ``replace``: the values AI was asked; ``flagged``: those the offline reader was unsure of
+    (``handwriting_plan.unsure_columns``); ``boxed``: boxed-character fields among them; ``mobile``:
+    the values that are mobile numbers (``fields.mobile_columns``). The same for the unsure-AI pass
+    and a Google batch (``ai_batch``).
+
+    * A value AI read replaces the offline reading (AI's own doubt keeps it flagged).
+    * An empty answer keeps the offline reading and its flag (nothing is lost), unless AI is sure the
+      box is empty and the offline reader read nothing or a mere mark in it (``AI_BLANK_OVER``
+      characters): then it is blank, no longer flagged (a box drawn taller than its printed line
+      stayed "unclear" after AI, owner 1 November 2026).
+    * A value the offline reader was sure of, asked only because its box is set to AI, takes AI's
+      reading like the others. When AI reads nothing in it, the offline reading stays; it is flagged
+      if AI is unsure, or if the offline reader read more than a mark there: the two readers
+      disagree, and that is never decided silently.
+    * A mobile number the offline reader was sure of that AI reads as another number keeps AI's
+      reading and is flagged with the offline reading in its note (``disagree``; owner, 9 November
+      2026: on 1,000 MBDL001 sheets AI changed 13 sure numbers, 7 of them to a wrong one).
+    """
+    replaced = [column for column in replace if str(values.get(column) or "").strip()]
+    offline = row.get("values") or {}
+    emptied = [
+        column for column in replace
+        if column in flagged and column not in replaced and column not in uncertain and column not in boxed
+        and len(str(offline.get(column) or "").strip()) <= AI_BLANK_OVER
+    ]
+    doubted = [
+        column for column in replace
+        if column not in flagged and column not in replaced
+        and (column in uncertain or len(str(offline.get(column) or "").strip()) > AI_BLANK_OVER)
+    ]
+    from src.generic.value_checks import mobile_digits
+
+    disagree = dict(row.get("disagree") or {})
+    for column in replaced:
+        # The offline reading to compare with: the one a disagreement already keeps (the cell holds AI's
+        # reading by then: the same answer laid over again, after a stop part-way, must not lose the flag).
+        before = disagree.pop(column, None)
+        reading = before if before is not None else offline.get(column)
+        if column in mobile and column not in flagged and mobile_digits(reading) != mobile_digits(values[column]):
+            disagree[column] = str(reading or "")
+    for column in replaced:
+        row.setdefault("values", {})[column] = values[column]
+    for column in emptied:
+        row.setdefault("values", {})[column] = ""
+        disagree.pop(column, None)
+    resolved = replaced + emptied
+    if disagree:
+        row["disagree"] = disagree
+    else:
+        row.pop("disagree", None)
+    row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & set(boxed)))
+    old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
+    row["uncertain"] = list(dict.fromkeys(old_uncertain + [column for column in replaced if column in uncertain] + doubted))
+    row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
+    return resolved
+
+
+def snapshot_aligner(output_dir: Path, template_path: Path, document: Dict[str, Any], resource_config: Optional[Path]) -> "_Aligner":
+    """An aligner for a reading of a processed batch, from a copy of its template beside the readings
+    (``handwriting_template``), so a template edited meanwhile does not change how sheets are cut."""
+    snapshot_dir = output_dir / "handwriting_template"
+    snapshot_dir.mkdir(parents=True, exist_ok=True)
+    for item in template_path.parent.iterdir():
+        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
+            (snapshot_dir / item.name).write_bytes(item.read_bytes())
+    snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
+    return _Aligner(snapshot_path, template_path.parent, document, resource_config)
+
+
+def asked_zones(zones: Sequence[Dict[str, Any]], asked: Sequence[str]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """The zones of a request that asks ``asked`` (each with only those values), and the boxed-character
+    fields among them (``{column: BoxedAiField}``: asked as one value with the field's hint)."""
+    from src.generic.ai_boxed import BoxedAiField
+
+    sheet_zones: List[Dict[str, Any]] = []
+    boxed: Dict[str, Any] = {}
+    for zone in zones:
+        target = copy.deepcopy(zone)
+        outputs = zone.get("outputs") or [{"name": zone["name"]}]
+        target["outputs"] = [output for output in outputs if output["name"] in asked]
+        if not target["outputs"]:
+            continue
+        if zone.get("kind") == "icr":
+            field = BoxedAiField.from_zone(zone)
+            boxed[zone["name"]] = field
+            target["outputs"] = [{"name": zone["name"], "hint": field.hint}]
+        sheet_zones.append(target)
+    return sheet_zones, boxed
+
+
 def _run_ai_unsure_extraction(
     input_dir: Path,
     output_dir: Path,
@@ -880,13 +1029,15 @@ def _run_ai_unsure_extraction(
     columns are never asked. Boxed answers must also fit the offline field's
     value rules.
     """
-    from src.generic.ai_boxed import BoxedAiField
     from src.generic.handwriting_plan import ai_unsure_zones, asked_columns, unsure_columns
     from src.generic.runstore import load_run
+
+    from src.generic.fields import mobile_columns
 
     final_path = output_dir / FINAL_FILE
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
+    mobile = mobile_columns(document.get("crator"))
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str], set]] = []
@@ -906,13 +1057,7 @@ def _run_ai_unsure_extraction(
         result_path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         emit("CRATOR_CONTACT_PROGRESS processed=0 total=0 failed=0 status=complete")
         return result
-    snapshot_dir = output_dir / "handwriting_template"
-    snapshot_dir.mkdir(parents=True, exist_ok=True)
-    for item in template_path.parent.iterdir():
-        if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME, template_path.name) and item.stat().st_size <= 25 * 1024 * 1024:
-            (snapshot_dir / item.name).write_bytes(item.read_bytes())
-    snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
-    aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
+    aligner = snapshot_aligner(output_dir, template_path, document, resource_config)
     recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
     workers = clamp_at_once(info_threads)
     align_pool = ThreadPoolExecutor(max_workers=min(workers, ALIGN_THREADS), thread_name_prefix="crator-align")
@@ -944,55 +1089,14 @@ def _run_ai_unsure_extraction(
             row.update(error=IMAGE_CHANGED, imageChanged=True)
             return row, False, 0, boxes_read
         try:
-            sheet_zones = []
-            boxed = {}
-            for zone in zones:
-                target = copy.deepcopy(zone)
-                outputs = zone.get("outputs") or [{"name": zone["name"]}]
-                target["outputs"] = [output for output in outputs if output["name"] in replace]
-                if not target["outputs"]:
-                    continue
-                if zone.get("kind") == "icr":
-                    field = BoxedAiField.from_zone(zone)
-                    boxed[zone["name"]] = field
-                    target["outputs"] = [{"name": zone["name"], "hint": field.hint}]
-                sheet_zones.append(target)
+            sheet_zones, boxed = asked_zones(zones, replace)
             reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones, instructions=ai_instructions(document.get("crator")))
             crops = align_pool.submit(prepare, Path(str(base["path"])), sheet_zones).result()
             boxes_read = len(crops) if count_reading else 0
             values, uncertain = reader.extract(crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
-            # Only a box AI actually read is replaced; an empty answer keeps the offline
-            # reading and its flag (nothing is lost), unless AI is sure the box is empty and the
-            # offline reader read nothing or a mere mark in it (AI_BLANK_OVER characters): then it is
-            # blank, no longer flagged (a box drawn taller than its printed line stayed "unclear"
-            # after AI, owner 1 November 2026).
-            replaced = [column for column in replace if str(values.get(column) or "").strip()]
-            offline = row.get("values") or {}
-            emptied = [
-                column for column in replace
-                if column in flagged and column not in replaced and column not in uncertain and column not in boxed
-                and len(str(offline.get(column) or "").strip()) <= AI_BLANK_OVER
-            ]
-            # A value the offline reader was sure of, asked only because its box is set to AI (the
-            # picture is paid for), takes AI's reading like the others. When AI reads nothing in it,
-            # the offline reading stays; it is flagged if AI is unsure, or if the offline reader read
-            # more than a mark there: the two readers disagree, and that is never decided silently.
-            doubted = [
-                column for column in replace
-                if column not in flagged and column not in replaced
-                and (column in uncertain or len(str(offline.get(column) or "").strip()) > AI_BLANK_OVER)
-            ]
-            for column in replaced:
-                row.setdefault("values", {})[column] = values[column]
-            for column in emptied:
-                row.setdefault("values", {})[column] = ""
-            resolved = replaced + emptied
-            row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & boxed.keys()))
-            old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
-            row["uncertain"] = list(dict.fromkeys(old_uncertain + [column for column in replaced if column in uncertain] + doubted))
-            row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
+            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile)
             return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
@@ -1049,6 +1153,7 @@ def run_handwriting_extraction(
     record_path: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
     local_processes_after: Optional[int] = None,
+    batch_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
 
@@ -1059,7 +1164,8 @@ def run_handwriting_extraction(
     ``crops_from``: the stage folder where the bubble workers of the same run
     leave how they straightened each sheet (``StagedMatrices``); this reader
     then only opens the scan and cuts the boxes. Sheets without one are
-    straightened here. ``record_path``: reading a processed batch again, the
+    straightened here. ``engine`` ``ai-batch`` packs a Google batch into ``batch_dir``
+    instead of reading (``ai_batch.prepare_batch``). ``record_path``: reading a processed batch again, the
     run record (``sheets.jsonl``) whose saved straightening is reused for every
     scan unchanged since (``recorded_matrices``). ``local_processes_after``: with
     ``crops_from``, the offline reader processes in all once the bubble reading is
@@ -1100,6 +1206,12 @@ def run_handwriting_extraction(
             resource_config, extractor, record_path,
             demo_hashes,
         )
+    if engine == "ai-batch":
+        if batch_dir is None:
+            raise ValueError("Packing a Google batch needs the batch folder (--aiBatchDir)")
+        from src.generic.ai_batch import prepare_batch
+
+        return prepare_batch(output_dir, template_path, document, info_threads, resource_config, record_path, Path(batch_dir), demo_hashes)
     from src.generic.handwriting_plan import plan_zones
 
     zones, offline, skipped = plan_zones(document.get("crator"), engine)
@@ -1261,6 +1373,8 @@ def run_handwriting_extraction(
             row["crossed"].extend(column for column in keep.get("crossed", []) if column not in row["crossed"])
             if keep.get("aiBoxed"):
                 row["aiBoxed"] = keep["aiBoxed"]
+            if keep.get("disagree"):
+                row["disagree"] = keep["disagree"]
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]

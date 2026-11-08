@@ -252,9 +252,62 @@ export const saveCalibration = (templateId: string, calibration: Calibration) =>
 
 // ------------------------------------------------------------------ results
 
+/** A run's Google batch (AI at half price; owner, 9 November 2026): every sheet's boxes set to AI go to
+ * Google, which answers later; the agent checks every two minutes (agent/ai_batches.py). */
+export type AiBatch = {
+	id: string;
+	/** packing: the sheets are being cut and packed; sending: uploading, or Google's queue is full (`full`);
+	 * waiting: Google is reading; reading: CRATOR is laying the answers over the readings (or reading
+	 * now, at full price, what Google did not answer); finishing: writing the result files; done; cancelled;
+	 * nothing: no sheet had a value to read; error: stopped, `message` says why (Try again). */
+	state: "packing" | "sending" | "waiting" | "reading" | "finishing" | "done" | "cancelled" | "nothing" | "error";
+	message: string;
+	created: string;
+	sent?: string | null;
+	finished?: string | null;
+	origin?: "process" | "results";
+	sheets: number;
+	notSent: number;
+	parts: number;
+	partsDone: number;
+	packed?: { done: number; total: number } | null;
+	progress?: { what: "upload" | "now"; part: number; done: number; total: number } | null;
+	/** Google's state of the parts it is reading: PENDING, RUNNING. */
+	google: string[];
+	googleCounts: { requests?: number; done?: number; failed?: number; waiting?: number };
+	full: boolean;
+	/** Seconds since 1970 (the agent's clock). */
+	lastChecked: number | null;
+	nextCheck: number | null;
+	checkEvery: number;
+	checking: boolean;
+	result: {
+		sheets: number;
+		values: number;
+		skipped: number;
+		now: number;
+		failed: number;
+		notSent: number;
+		costUsd: number;
+		tokens: { batchIn: number; batchOut: number; nowIn: number; nowOut: number };
+		notes: string[];
+	} | null;
+	filesWritten: boolean;
+	warnings: string[];
+	cancelRequested: boolean;
+};
+
+/** The states in which a batch still waits for something. */
+export const AI_BATCH_ACTIVE: ReadonlyArray<AiBatch["state"]> = ["packing", "sending", "waiting", "reading", "finishing", "error"];
+export const aiBatchActive = (batch: AiBatch | null | undefined): boolean => Boolean(batch && AI_BATCH_ACTIVE.includes(batch.state));
+
 export type RunEntry = {
 	dir: string;
 	name: string;
+	/** The batch's own name, typed on the Process or Results screen ("" or missing: none). */
+	label?: string;
+	/** Its Google batch, waiting or finished (older agents: missing). */
+	aiBatch?: AiBatch | null;
 	template: string;
 	templateId: string;
 	created: string;
@@ -287,6 +340,8 @@ export type RunSummary = {
 		intelligenceColumns?: string[];
 		/** The Intelligence switch: the review, the status and grading use the rules' answers. */
 		intelligenceOn?: boolean;
+		/** The batch's own name (the folder keeps its name). */
+		label?: string;
 	};
 	statusCounts: { ok: number; review: number; error: number };
 	issueCounts: Record<string, number>;
@@ -302,6 +357,8 @@ export type RunSummary = {
 	handwritingZones: Zone[];
 	/** Which handwriting command the screen offers; null when the run's template reads no handwriting. */
 	handwriting?: RunHandwriting | null;
+	/** Its Google batch (AI at half price): waiting, finished, or null (older agents: missing). */
+	aiBatch?: AiBatch | null;
 	files: Record<string, string>;
 	evaluation: { updated: number } | null;
 };
@@ -367,6 +424,17 @@ export type SheetDetail = SheetRow & {
 export const listRuns = () => getJson<{ runs: RunEntry[] }>("/api/runs");
 export const openRun = (body: { dir?: string; pick?: boolean }) => sendJson<{ ok: boolean; dir: string; summary: RunSummary["summary"] }>("/api/runs/open", body);
 export const forgetRun = (dir: string) => sendJson<{ ok: boolean }>("/api/runs/forget", { dir });
+/** Name a batch ("" removes the name); the folder and the result files keep theirs. */
+export const setRunLabel = (dir: string, label: string) => sendJson<{ ok: boolean; label: string }>("/api/runs/label", { dir, label });
+/** Send a processed batch to AI in a Google batch (half price; the answers come later). */
+export const startAiBatch = (dir: string, infoThreads = 8, formats: string[] = ["csv", "xlsx"]) =>
+	sendJson<{ batch: AiBatch | null }>("/api/runs/ai-batch", { dir, infoThreads, formats });
+export const getAiBatch = (dir: string) => getJson<{ batch: AiBatch | null }>("/api/runs/ai-batch", { dir });
+/** Check now: this batch at Google, or every waiting batch (no `dir`). */
+export const checkAiBatch = (dir?: string) => sendJson<{ checking: number; batch: AiBatch | null }>("/api/runs/ai-batch/check", dir ? { dir } : {});
+export const cancelAiBatch = (dir: string) => sendJson<{ batch: AiBatch | null }>("/api/runs/ai-batch/cancel", { dir });
+/** The batches still waiting for Google (the Results list follows them). */
+export const listAiBatches = () => getJson<{ batches: Array<{ dir: string; batch: AiBatch }> }>("/api/ai-batches");
 /** What an output folder already holds (before processing into it), and a free folder beside it. */
 export type FolderResults = {
 	exists: boolean;

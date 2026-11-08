@@ -459,16 +459,17 @@ def test_a_sheet_sent_to_ai_takes_every_value_of_its_ai_box_and_what_it_cannot_f
         {"sheet": "S0.jpg", "zones": [["Contact details", BAND["rect"], CONTACT]]},
         {"sheet": "S1.jpg", "zones": [["Contact details", BAND["rect"], CONTACT]]},
     ]
-    # S0: the flagged e-mail and a mobile number the offline reader was sure of both take AI's reading.
+    # S0: the flagged e-mail and a mobile number the offline reader was sure of both take AI's reading; the
+    # mobile number AI reads as another number is flagged with the offline reading (owner, 9 November 2026).
     assert rows[0]["values"] == {"Parent_Name": "NEHA VERMA", "Mobile_Number": "7012345643", "Email_ID": "NEHASINGHVERMA@GMAIL.COM",
                                  "Whatsapp Username": "VERMA NEHA", "Participant_Name": "ANYA"}
-    assert rows[0]["issues"] == []
+    assert rows[0]["issues"] == [{"col": "Mobile_Number", "code": "hw_disagree", "msg": "AI and the offline reader read different numbers: offline read 7012345648"}]
     assert rows[1]["values"] == {"Parent_Name": "RAVI KUMAR", "Mobile_Number": "98765 432", "Email_ID": "ravi@gmail.com",
                                  "Whatsapp Username": "", "Participant_Name": "ASHA"}
     assert _flags(rows[1]) == [("Mobile_Number", "hw_format")]
     assert rows[2]["values"] == dict(READINGS[2]) and rows[2]["issues"] == []  # nothing flagged: not sent
     with open(out / "results.csv", encoding="utf-8-sig", newline="") as handle:
-        assert [row["Handwriting To Check"] for row in csv.DictReader(handle)] == ["", "Mobile_Number", ""]
+        assert [row["Handwriting To Check"] for row in csv.DictReader(handle)] == ["Mobile_Number", "Mobile_Number", ""]
     reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
     assert (reading["sheetsRead"], reading["boxesReplaced"]) == (2, 7)
 

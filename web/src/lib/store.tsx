@@ -31,6 +31,9 @@ export type Preferences = {
 	aiUnsureOnly: boolean;
 	/** ...and send them to AI by itself when the batch is done (off: Results offers it). */
 	aiUnsureAuto: boolean;
+	/** How they go when the batch is done: "batch", every sheet's boxes set to AI in a Google batch (half
+	 * price, the answers within hours; owner, 9 November 2026), or "now", the unsure sheets at once (full price). */
+	aiAfter: "batch" | "now";
 	sidebarCollapsed: boolean;
 	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
 	handwritingRules: number;
@@ -49,8 +52,11 @@ export const DEFAULT_PREFS: Preferences = {
 	workers: null,
 	outputMode: "replace",
 	infoThreads: 8,
-	aiUnsureOnly: false,
-	aiUnsureAuto: false,
+	// SilverZone (owner, 9 November 2026: "with this we can set all the boxes to AI by default"): read
+	// offline first, then every sheet goes to AI in a Google batch at half price.
+	aiUnsureOnly: true,
+	aiUnsureAuto: true,
+	aiAfter: "batch",
 	sidebarCollapsed: false,
 	handwritingRules: HANDWRITING_RULES,
 };
@@ -77,6 +83,7 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
 	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
 	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
+	if (prefs.aiAfter !== "batch" && prefs.aiAfter !== "now") prefs.aiAfter = DEFAULT_PREFS.aiAfter;
 	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
 	let checkWorkers = false;
 	if (!("workersMode" in raw)) {

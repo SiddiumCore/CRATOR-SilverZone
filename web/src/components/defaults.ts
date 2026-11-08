@@ -15,6 +15,7 @@ export const PROCESSING_DEFAULTS = {
 	infoThreads: DEFAULT_PREFS.infoThreads,
 	aiUnsureOnly: DEFAULT_PREFS.aiUnsureOnly,
 	aiUnsureAuto: DEFAULT_PREFS.aiUnsureAuto,
+	aiAfter: DEFAULT_PREFS.aiAfter,
 };
 
 /** The agent's default when it chooses the worker count itself. */

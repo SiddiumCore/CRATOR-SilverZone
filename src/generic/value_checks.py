@@ -83,6 +83,21 @@ def is_mobile(value: str) -> bool:
     return number[0] in _MOBILE_FIRST
 
 
+def mobile_digits(value: str) -> str:
+    """The number a mobile reading stands for, to compare two readings of it: its digits, without the
+    91 or 0 in front of ten digits ("+91 98765-43210", "098765 43210" and "9876543210" are the same);
+    anything that is not a number keeps all its characters, so it never equals a number."""
+    text = _MOBILE_GAPS.sub("", str(value or ""))
+    digits = text[1:] if text.startswith("+") else text
+    if not digits.isdigit():
+        return text.lower()
+    if len(digits) == 12 and digits.startswith("91"):
+        return digits[2:]
+    if len(digits) == 11 and digits.startswith("0"):
+        return digits[1:]
+    return digits
+
+
 _CHECKS = {"email": is_email, "mobile": is_mobile}
 
 

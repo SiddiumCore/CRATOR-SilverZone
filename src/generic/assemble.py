@@ -32,6 +32,9 @@ ISSUE_TEXT = {
     "hw_crossed": "possibly crossed out or overwritten",
     # The message names the form: "Not an e-mail address: ..." (src/generic/value_checks.py).
     "hw_format": "Not in the expected form",
+    # A mobile number the offline reader was sure of, read as another number by AI (AI's reading stays;
+    # the message names the offline reading: handwriting.merge_ai_answer, runstore.load_run).
+    "hw_disagree": "AI and the offline reader read different numbers",
     "icr_date": "Not a valid date",
     "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",

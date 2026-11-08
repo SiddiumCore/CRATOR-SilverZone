@@ -57,6 +57,11 @@ export async function startRun(
 		newFolderPerRun?: boolean;
 		/** When the batch is done, read its unsure handwriting with AI (agents with the "aiUnsureAfter" feature). */
 		aiUnsureAfter?: boolean;
+		/** When the batch is done: "batch" sends every sheet's boxes set to AI in a Google batch (half price,
+		 * the result files are written when AI's answers are in), "now" its unsure sheets at once (agents with "aiBatch"). */
+		aiAfter?: "batch" | "now" | "off";
+		/** The batch's own name (agents with "runLabel"). */
+		runLabel?: string;
 	},
 ): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord }> {
 	const fd = new FormData();
@@ -75,6 +80,8 @@ export async function startRun(
 	if (opts.handwritingEngine) fd.append("handwritingEngine", opts.handwritingEngine);
 	if (opts.newFolderPerRun) fd.append("newFolderPerRun", "true");
 	if (opts.aiUnsureAfter) fd.append("aiUnsureAfter", "true");
+	if (opts.aiAfter) fd.append("aiAfter", opts.aiAfter);
+	if (opts.runLabel?.trim()) fd.append("runLabel", opts.runLabel.trim());
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -98,6 +105,8 @@ export type Status = {
 	warnings?: string[];
 	/** After the batch: whether its unsure handwriting was sent to AI (a handwriting job Results follows), or why not. */
 	aiUnsure?: { started: boolean; jobId?: string; reason?: string };
+	/** The Google batch started when the batch was done ("batch" choice), or why it could not start. */
+	aiBatch?: { started: boolean; reason?: string };
 	returnCode?: number;
 	progress?: RunProgress;
 	contactProgress?: ContactProgress;

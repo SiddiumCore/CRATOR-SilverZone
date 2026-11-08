@@ -198,6 +198,40 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     # ------------------------------------------------------------------ helpers
 
+    # ------------------------------------------------------------ Google batches
+
+    def handwriting_running(folder: Path) -> bool:
+        key = f"hw:{Path(folder).resolve()}"
+        return any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("handwriting"))
+
+    def batch_outputs(folder: Path, formats: List[str]) -> Dict[str, Any]:
+        from src.generic.export import build_outputs, result_stem
+
+        stem = result_stem(folder)
+        chosen = [str(kind).lower() for kind in formats or ["csv", "xlsx"]]
+        present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in chosen and (folder / f"{stem}.{kind}").is_file()]
+        return build_outputs(folder, formats=chosen + present)
+
+    from agent.ai_batches import AiBatches, BatchBusy
+    from src.generic.library import local_data_dir
+
+    ai_batches = getattr(ctx, "ai_batches", None) or AiBatches(
+        key=ctx.gemini_key,
+        worker_command=ctx.worker_command,
+        project_root=Path(ctx.project_root),
+        resource_config=lambda: ctx.resource_path("templates", "config.json"),
+        popen_options=dict(getattr(ctx, "worker_popen_options", {}) or {}),
+        terminate=ctx.terminate_tree,
+        progress_pattern=ctx.contact_progress_pattern,
+        build_outputs=batch_outputs,
+        on_written=exported,
+        registry=registry,
+        invalidate=lambda folder: cache.invalidate(Path(folder)),
+        handwriting_busy=handwriting_running,
+        index_path=local_data_dir() / "ai_batches.json",
+        count=lambda name, value: metrics.count(name, value),
+    )
+
     def known_run(folder: Optional[str]) -> Path:
         if not folder:
             raise _error(400, "No results folder was given.")
@@ -774,6 +808,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "handwritingZones": [zone for zone in (meta or {}).get("zones", []) if zone.get("kind") == "handwriting"],
             # Read / retry / read again: which handwriting command the screen offers.
             "handwriting": handwriting_state(folder, bundle, summary),
+            # Its Google batch (AI at half price): waiting, finished, or None.
+            "aiBatch": ai_batches.state(folder),
             "files": files,
             "evaluation": evaluation,
             **seal_status,
@@ -1172,6 +1208,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         body = await json_body(request)
         folder = known_run(body.get("dir"))
         require_batch(request, folder, handwriting=True)
+        if ai_batches.is_active(folder):
+            raise _error(409, "This batch is waiting for AI's answers from Google: read its handwriting when they are in, or cancel the AI batch.")
         return start_handwriting(folder, body)
 
     def start_handwriting(folder: Path, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -1205,6 +1243,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 engine = normalize_engine(str(requested))
             except ValueError:
                 raise _error(400, "engine must be template, local or ai-unsure.") from None
+            if engine == "ai-batch":
+                raise _error(400, "engine must be template, local or ai-unsure (a Google batch is POST /runs/ai-batch).")
         ai_unsure = engine == "ai-unsure"
         if not (ai_unsure_zones(meta) if ai_unsure else handwriting_zones(meta)):
             raise _error(400, "This run's template has no handwriting zones.")
@@ -1425,6 +1465,94 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except RuntimeError as exc:
             raise _error(409, str(exc)) from None
 
+    @router.post("/runs/ai-batch")
+    async def start_ai_batch(request: Request):
+        """Send a processed batch's handwriting to AI in a Google batch (half price; owner, 9 November
+        2026): every sheet's values of the boxes set to AI, and the flagged values of the others.
+        The answers arrive later; the agent checks every two minutes (``agent/ai_batches.py``)."""
+        from agent.licence import require_batch
+
+        require_batch(request)
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        require_batch(request, folder, handwriting=True)
+        return begin_ai_batch(folder, body.get("formats"), body.get("infoThreads"), "results")
+
+    def begin_ai_batch(folder: Path, formats: Any, info_threads: Any, origin: str) -> Dict[str, Any]:
+        """Start a Google batch for a processed run (POST /runs/ai-batch, and the Process screen's
+        "Google batch" choice when a batch is done); raises an HTTP error when it cannot start."""
+        from src.generic.fields import compile_template
+        from src.generic.handwriting_plan import ai_unsure_zones, batch_columns
+
+        try:
+            meta = compile_template(read_template(template_file(folder / ".crator" / "template"))).get("crator") or {}
+        except TemplateLocked:
+            raise
+        except Exception:
+            raise _error(400, "The template saved with this run could not be read.") from None
+        zones = ai_unsure_zones(meta)
+        if not zones:
+            raise _error(400, "This run's template has no handwriting zones.")
+        api_key, _source = ctx.gemini_key()
+        if not api_key:
+            raise _error(400, "No AI key is set up on this computer. Set up AI in Settings first.")
+        summary = runstore.read_summary(folder)
+        if not Path(summary.get("inputDir") or "").is_dir():
+            raise _error(400, f"The original input folder is no longer available: {summary.get('inputDir')}")
+        _summary, sheets = runstore.load_run(folder)
+        if not any(batch_columns(sheet, zones) for sheet in sheets):
+            raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")
+        chosen = [str(item).lower() for item in formats or ["csv", "xlsx"] if str(item).lower() in ("csv", "xlsx", "accdb")] or ["csv", "xlsx"]
+        try:
+            state = ai_batches.start(folder, chosen, clamp_at_once(info_threads), origin)
+        except BatchBusy as exc:
+            raise _error(409, str(exc)) from None
+        return {"batch": state}
+
+    @router.get("/runs/ai-batch")
+    def ai_batch_state(dir: str):
+        folder = known_run(dir)
+        return {"batch": ai_batches.state(folder)}
+
+    @router.post("/runs/ai-batch/check")
+    async def ai_batch_check(request: Request):
+        """Check now: one run's batch (``dir``) or every waiting batch (no ``dir``)."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir")) if body.get("dir") else None
+        started = ai_batches.check(folder)
+        return {"checking": started, "batch": ai_batches.state(folder) if folder is not None else None}
+
+    @router.post("/runs/ai-batch/cancel")
+    async def ai_batch_cancel(request: Request):
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        try:
+            return {"batch": ai_batches.cancel(folder)}
+        except BatchBusy as exc:
+            raise _error(409, str(exc)) from None
+
+    @router.get("/ai-batches")
+    def ai_batches_waiting():
+        """The runs whose Google batch is not finished, with their state (the Results list follows them)."""
+        items = []
+        for folder in ai_batches.waiting_runs():
+            state = ai_batches.state(folder)
+            if state is not None:
+                items.append({"dir": str(folder), "batch": state})
+        return {"batches": items}
+
+    @router.post("/runs/label")
+    async def run_label(request: Request):
+        """Name a batch on the Results screen (stored in run.json; the folder keeps its name)."""
+        body = await json_body(request)
+        folder = known_run(body.get("dir"))
+        try:
+            label = runstore.set_label(folder, body.get("label"))
+        except OSError as exc:
+            raise _error(500, f"The name could not be saved: {exc}") from None
+        cache.invalidate(folder)
+        return {"ok": True, "label": label}
+
     @router.get("/runs/handwriting/job")
     def running_handwriting_job(dir: str):
         """The handwriting reading running for this folder (so the review screen can re-attach), or null."""
@@ -1462,4 +1590,6 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     router.cache = cache  # type: ignore[attr-defined]
     router.start_handwriting = start_handwriting  # type: ignore[attr-defined]  (after a batch: app.start_run)
+    router.ai_batches = ai_batches  # type: ignore[attr-defined]  (started and stopped with the agent)
+    router.begin_ai_batch = begin_ai_batch  # type: ignore[attr-defined]  (after a batch: app.start_run)
     return router

@@ -25,7 +25,9 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 ``template``: no caller can make the run read a box set to Offline with AI.
 
 Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above,
-plus ``ai-unsure`` for the explicit paid Results action.  That last mode sends
+plus ``ai-unsure`` for the explicit paid Results action and ``ai-batch``, which
+packs a Google batch (``ai_batch``: every sheet's values of the boxes set to AI,
+``batch_columns``; owner, 9 November 2026).  That last mode sends
 the sheets with unresolved review flags on handwriting and boxed-character
 fields, one request per sheet; it is never a run choice or fallback. A
 handwriting value is flagged when unclear, possibly crossed out, or not in the
@@ -49,7 +51,7 @@ from typing import Any, Dict, List, Optional, Tuple
 # The run choice as the Process screen and POST /session/{id}/run send it.
 RUN_CHOICES = ("template", "local", "off")
 # The engines the handwriting worker accepts (main.py --hwEngine).
-WORKER_ENGINES = ("template", "local", "ai-unsure")
+WORKER_ENGINES = ("template", "local", "ai-unsure", "ai-batch")
 # Older callers: "ai" (and the worker's former "gemini") meant every box with AI;
 # both now read each box as the template sets it.
 _AS_TEMPLATE = ("ai", "gemini")
@@ -115,6 +117,19 @@ def asked_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]], flagged: O
     return flagged | (whole - edited)
 
 
+def batch_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
+    """The columns a Google batch asks AI on a sheet: every value of its handwriting boxes set to AI, on
+    every sheet (owner, 9 November 2026: at half price, "the rest we can handle with AI by default"), and
+    the flagged values of boxes set to Offline and of boxed-character fields, as the unsure pass asks
+    them (``asked_columns``). A value corrected on Results, a verified sheet and a sheet that could not
+    be read are never asked."""
+    if sheet.get("verified") or sheet.get("status") == "error":
+        return set()
+    edited = set(sheet.get("edited") or [])
+    whole = {column for zone in zones if zone.get("kind") == "handwriting" and zone_engine(zone) == "gemini" for column in zone_values(zone)}
+    return unsure_columns(sheet, zones) | (whole - edited)
+
+
 def value_boxes(zone: Dict[str, Any]) -> bool:
     """True when every value of a zone that holds several has its own box (``outputs[].rect``)."""
     outputs = [output for output in zone.get("outputs") or [] if isinstance(output, dict)]
@@ -160,7 +175,7 @@ def normalize_engine(engine: Optional[str]) -> str:
     if value in _AS_TEMPLATE:
         value = "template"
     if value not in WORKER_ENGINES:
-        raise ValueError(f"Unknown handwriting engine '{engine}': use template, local or ai-unsure")
+        raise ValueError(f"Unknown handwriting engine '{engine}': use template, local, ai-unsure or ai-batch")
     return value
 
 
@@ -176,7 +191,7 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     per-sheet selection and flagged-value-only merging happen in handwriting.py.
     """
     engine = normalize_engine(engine)
-    if engine == "ai-unsure":
+    if engine in ("ai-unsure", "ai-batch"):
         return ai_unsure_zones(meta), [], []
     ai: List[Dict[str, Any]] = []
     offline: List[Dict[str, Any]] = []
