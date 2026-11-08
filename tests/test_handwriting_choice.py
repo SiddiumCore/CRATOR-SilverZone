@@ -52,7 +52,7 @@ LOCAL_TWO = {
     "kind": "handwriting",
     "name": "Contact",
     "engine": "local",
-    "rect": [100, 400, 400, 60],
+    "rect": [100, 400, 520, 60],  # each value's box lies inside the zone (AI is sent the zone)
     "outputs": [{"name": "Phone", "rect": [100, 400, 200, 60], "charset": "digits"}, {"name": "Email", "rect": [320, 400, 300, 60], "charset": "email"}],
 }
 # Set to AI in the template: one value (readable offline too) and several values in one box (AI only).

@@ -71,7 +71,7 @@ CROSS_DENSE_LONG = 0.72
 _LOWER = "abcdefghijklmnopqrstuvwxyz"
 _UPPER = _LOWER.upper()
 _DIGITS = "0123456789"
-CHARSETS = ("text", "name", "digits", "email", "alnum")
+CHARSETS = ("text", "name", "digits", "mobile", "email", "alnum")  # "mobile" is read as "digits" (its form is checked: value_checks)
 
 # Look-alikes folded into an allowed class (probability mass is summed).
 _DIGIT_ALIASES = {
@@ -495,7 +495,7 @@ def _split_rows(rows: np.ndarray, med_h: float) -> List[Tuple[int, int]]:
 
 def _charset_table(vocab: Sequence[str], charset: str) -> Tuple[np.ndarray, np.ndarray, List[str]]:
     """(vocab indices, output group per index, output chars) for a charset; group 0 = CTC blank."""
-    if charset == "digits":
+    if charset in ("digits", "mobile"):
         outputs = list(_DIGITS) + ["+"]
         alias = {c: c for c in outputs}
         for target, sources in _DIGIT_ALIASES.items():
@@ -615,7 +615,7 @@ def fix_digits(text: str) -> str:
 def postfix(text: str, charset: str) -> str:
     if charset == "email":
         return fix_email(text)
-    if charset == "digits":
+    if charset in ("digits", "mobile"):
         return fix_digits(text)
     if charset == "alnum":
         return text.replace(" ", "")
@@ -705,7 +705,7 @@ class LocalTextReader:
         return [r if r is not None else ("", []) for r in results]
 
     def read(self, crops: Sequence[np.ndarray], charsets: Sequence[str], scales: Optional[Sequence[float]] = None) -> List[Dict[str, Any]]:
-        """Read handwriting crops. ``charsets[i]`` in text|name|digits|email|alnum.
+        """Read handwriting crops. ``charsets[i]`` in text|name|digits|mobile|email|alnum.
 
         ``scales[i]``: crop pixels per page pixel (the scan's resolution against the template's),
         which sizes the ink an empty printed box may hold (``empty_box``); 1 when not given.

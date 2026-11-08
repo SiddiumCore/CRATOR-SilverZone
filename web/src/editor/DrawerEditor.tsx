@@ -447,6 +447,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 	const [hoverKey, setHoverKey] = useState<string | null>(null);
 	const [tool, setTool] = useState<ToolKind>("select");
+	// A value's own box being drawn inside a handwriting box that holds several values (the side panel's
+	// Draw its box; owner, 8 November 2026). It lasts while the handwriting tool is on for it.
+	const [valueBox, setValueBox] = useState<{ zoneId: string; index: number } | null>(null);
 	const [busyRect, setBusyRect] = useState<Rect | null>(null);
 	// The template as last saved (null for a new drawing): "Unsaved" means the
 	// document differs from it, so undoing back to the saved state is "Saved" again.
@@ -615,6 +618,12 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const movable = useMemo(() => selected.filter((ref) => !isLocked(ref)), [selected, isLocked]);
 	const singleField = selected.length === 1 && selected[0].type === "field" ? fieldById.get(selected[0].id) ?? null : null;
 	const singleZone = selected.length === 1 && selected[0].type === "zone" ? zoneById.get(selected[0].id) ?? null : null;
+	const valueBoxZone = valueBox ? zoneById.get(valueBox.zoneId) ?? null : null;
+	// Another tool, another selection, or the value gone: no value box is being drawn any more.
+	useEffect(() => {
+		if (!valueBox) return;
+		if (tool !== "handwriting" || singleZone?.id !== valueBox.zoneId || !valueBoxZone?.outputs?.[valueBox.index] || (valueBoxZone.outputs?.length ?? 0) < 2) setValueBox(null);
+	}, [valueBox, tool, singleZone?.id, valueBoxZone]);
 
 	// Undo or delete can remove selected items: keep the selection to what exists.
 	useEffect(() => {
@@ -653,7 +662,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				crator: {
 					...base.crator,
 					fields: base.crator.fields.map((field) => (keys.has(`field:${field.id}`) ? { ...field, origin: [field.origin[0] + ox, field.origin[1] + oy] as [number, number] } : field)),
-					zones: base.crator.zones.map((zone) => (keys.has(`zone:${zone.id}`) ? { ...zone, rect: [zone.rect[0] + ox, zone.rect[1] + oy, zone.rect[2], zone.rect[3]] as Zone["rect"] } : zone)),
+					zones: base.crator.zones.map((zone) => (keys.has(`zone:${zone.id}`) ? { ...zone, rect: [zone.rect[0] + ox, zone.rect[1] + oy, zone.rect[2], zone.rect[3]] as Zone["rect"], ...movedValueBoxes(zone, ox, oy) } : zone)),
 				},
 			};
 		},
@@ -663,7 +672,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const reshape = useCallback(
 		(base: TemplateDocument, ref: ItemRef, rect: Rect): TemplateDocument => {
 			if (ref.type === "field") return { ...base, crator: { ...base.crator, fields: base.crator.fields.map((field) => (field.id === ref.id ? fitFieldToRect(field, clampRect(rect, page)) : field)) } };
-			return { ...base, crator: { ...base.crator, zones: base.crator.zones.map((zone) => (zone.id === ref.id ? { ...zone, rect: clampInto(rect, limits) } : zone)) } };
+			return { ...base, crator: { ...base.crator, zones: base.crator.zones.map((zone) => (zone.id === ref.id ? { ...zone, rect: aroundValueBoxes(zone, clampInto(rect, limits)) } : zone)) } };
 		},
 		[page, limits],
 	);
@@ -882,6 +891,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			delete copy.locked;
 			delete copy.value;
 			copy.rect = clampInto([original.rect[0] + offset[0], original.rect[1] + offset[1], original.rect[2], original.rect[3]], limits);
+			Object.assign(copy, movedValueBoxes(original, copy.rect[0] - original.rect[0], copy.rect[1] - original.rect[1]));
 			if (!(original as Zone & { autoName?: boolean }).autoName) {
 				copy.name = unique(`${original.name}_copy`);
 				if (copy.kind === "handwriting" && (copy.outputs?.length ?? 0) <= 1) copy.outputs = [{ name: copy.name, hint: copy.outputs?.[0]?.hint ?? "" }];
@@ -946,6 +956,23 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const onDraw = async (rawRect: Rect) => {
 		if (!document || readOnly) return;
+		if (valueBox) {
+			// A value's own box: kept inside its handwriting box (AI reads the whole box, the offline reader this part).
+			const zone = zoneById.get(valueBox.zoneId);
+			const index = valueBox.index;
+			setValueBox(null);
+			setTool("select");
+			if (!zone || !zone.outputs?.[index]) return;
+			const inside = intersectRect(rawRect, zone.rect);
+			if (!inside || inside[2] < 4 || inside[3] < 4) {
+				toast("info", "Draw the value's box inside its handwriting box", `Drag over the part of “${zone.name}” where ${zone.outputs[index].name} is written.`);
+				return;
+			}
+			const rect = inside.map((value) => Math.round(value)) as Zone["rect"];
+			update((meta) => ({ ...meta, zones: meta.zones.map((item) => (item.id === zone.id ? { ...item, outputs: (item.outputs ?? []).map((output, i) => (i === index ? { ...output, rect } : output)) } : item)) }), { guard: true });
+			setSelection([{ type: "zone", id: zone.id }]);
+			return;
+		}
 		if ((FIELD_TOOLS as Array<{ kind: string }>).some((item) => item.kind === tool)) {
 			const kind = tool as FieldKind;
 			// Bubble blocks are read in the marker frame; most of the box must be inside it.
@@ -1024,7 +1051,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const changeZone = (patch: Partial<Zone> & { autoName?: boolean }, coalesce?: string) => {
 		if (!singleZone) return;
 		const id = singleZone.id;
-		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? { ...zone, ...patch } : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined, guard: true });
+		update((meta) => ({ ...meta, zones: renameAutoZones(meta.zones.map((zone) => (zone.id === id ? withZonePatch(zone, patch) : zone))) }), { coalesce: coalesce ? `zone:${id}:${coalesce}` : undefined, guard: true });
 	};
 
 	const redetect = async () => {
@@ -1431,7 +1458,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 
 	const optionsBar = (
 		<div className="ws-options" role="toolbar" aria-label="Tool options">
-			{tool !== "select" && tool !== "hand" && activeTool ? (
+			{valueBox && valueBoxZone ? (
+				<>
+					<span className="ws-options-tool">
+						{TOOL_ICONS.handwriting} Box of {valueBoxZone.outputs?.[valueBox.index]?.name ?? "the value"}
+					</span>
+					<span className="ws-options-hint">Drag over the part of “{valueBoxZone.name}” where it is written: the offline reader reads that part, AI the whole box. Esc to stop.</span>
+				</>
+			) : tool !== "select" && tool !== "hand" && activeTool ? (
 				<>
 					<span className="ws-options-tool">
 						{TOOL_ICONS[tool]} {activeTool.label}
@@ -1579,6 +1613,11 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				</div>
 				<ZoneInspector
 					zone={singleZone} symbologies={symbologies} onChange={changeZone} onDelete={() => removeItems(selected)} onSnap={snapSelectedZone} snapping={snapping} onToggleLock={() => toggleLock()} readOnly={readOnly}
+					drawingValue={valueBox && valueBox.zoneId === singleZone.id ? valueBox.index : null}
+					onDrawValueBox={(index) => {
+						setValueBox(index === null ? null : { zoneId: singleZone.id, index });
+						setTool(index === null ? "select" : "handwriting");
+					}}
 					instructions={document?.crator.handwritingInstructions ?? ""}
 					onInstructions={(text) => update((meta) => ({ ...meta, handwritingInstructions: text.trim() ? text : undefined }), { coalesce: "template:ai-instructions" })}
 				/>
@@ -1759,6 +1798,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 							snap={snapOn}
 							readOnly={readOnly}
 							busyRect={busyRect}
+							drawOver={Boolean(valueBox)}
 							onSelect={(refs) => {
 								setSelection(refs);
 								if (refs.length === 1) anchor.current = refs[0];
@@ -1787,6 +1827,40 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			{document && <LayerColumnsDialog open={columnsHelp} onClose={() => setColumnsHelp(false)} meta={document.crator} layers={layers} manual={Boolean(layerOrder?.length)} />}
 		</div>
 	);
+}
+
+/** A handwriting zone's value boxes moved with it (several values, each with its own box). */
+function movedValueBoxes(zone: Zone, dx: number, dy: number): Partial<Zone> {
+	if (!zone.outputs?.some((output) => output.rect)) return {};
+	return { outputs: zone.outputs.map((output) => (output.rect ? { ...output, rect: [output.rect[0] + dx, output.rect[1] + dy, output.rect[2], output.rect[3]] as Zone["rect"] } : output)) };
+}
+
+/** A zone resized to ``rect``, but never smaller than the value boxes inside it (they stay inside the zone). */
+function aroundValueBoxes(zone: Zone, rect: Rect): Zone["rect"] {
+	const boxes = (zone.outputs ?? []).map((output) => output.rect).filter((box): box is Zone["rect"] => Boolean(box));
+	if (!boxes.length) return rect as Zone["rect"];
+	const x0 = Math.min(rect[0], ...boxes.map((box) => box[0]));
+	const y0 = Math.min(rect[1], ...boxes.map((box) => box[1]));
+	const x1 = Math.max(rect[0] + rect[2], ...boxes.map((box) => box[0] + box[2]));
+	const y1 = Math.max(rect[1] + rect[3], ...boxes.map((box) => box[1] + box[3]));
+	return [x0, y0, x1 - x0, y1 - y0];
+}
+
+/** A side panel change of a zone: a new position (X, Y) moves its value boxes with it, and a new size never
+ *  leaves one outside it. */
+function withZonePatch(zone: Zone, patch: Partial<Zone>): Zone {
+	if (!patch.rect || !zone.outputs?.some((output) => output.rect)) return { ...zone, ...patch };
+	const moved = { ...zone, ...patch, ...movedValueBoxes(zone, patch.rect[0] - zone.rect[0], patch.rect[1] - zone.rect[1]) };
+	return { ...moved, rect: aroundValueBoxes(moved, patch.rect) };
+}
+
+/** The part of ``rect`` inside ``outer``, or null when they do not overlap. */
+function intersectRect(rect: Rect, outer: Rect): Rect | null {
+	const x0 = Math.max(rect[0], outer[0]);
+	const y0 = Math.max(rect[1], outer[1]);
+	const x1 = Math.min(rect[0] + rect[2], outer[0] + outer[2]);
+	const y1 = Math.min(rect[1] + rect[3], outer[1] + outer[3]);
+	return x1 > x0 && y1 > y0 ? [x0, y0, x1 - x0, y1 - y0] : null;
 }
 
 /** Compact number box for the options bar (applies on Enter or when it loses focus). */

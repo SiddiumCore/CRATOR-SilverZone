@@ -12,10 +12,13 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
   read offline and boxes set to AI with AI. Without an AI key the run reads
   offline instead (``local`` below): a run never fails for lack of a key.
 * ``local`` (Offline only): no AI this run. Boxes set to Offline as they are,
-  and boxes set to AI that hold ONE value (read as one box with text kind
-  "text"). A box set to AI that holds several values (for example a contact
-  band with Parent_Name, Mobile_No and Email) has no box per value, so the
-  offline reader cannot split it: it is skipped and its columns stay blank.
+  and boxes set to AI that hold ONE value (read as one box, with the box's
+  kind of text, "text" when it has none). A box set to AI that holds several
+  values (for example a contact band with Parent_Name, Mobile_No and Email)
+  is read offline when each value has its own box inside it (the offline
+  reader reads each value's box; AI, later, the whole band). Without a box
+  per value the offline reader cannot split it: it is skipped and its
+  columns stay blank.
 * ``off``: nothing is read.
 
 ``ai`` (the choice before round 5, which read every box with AI) is read as
@@ -24,7 +27,11 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above,
 plus ``ai-unsure`` for the explicit paid Results action.  That last mode sends
 flagged handwriting and boxed-character fields on sheets with unresolved review flags and
-copies back only the flagged values; it is never a run choice or fallback.
+copies back only the flagged values; it is never a run choice or fallback. A
+handwriting value is flagged when unclear, possibly crossed out, or not in the
+form its kind needs (``hw_format``: an e-mail address, a mobile number); AI is
+sent the picture of its whole zone, so it also sees writing that ran past the
+value's own box (owner, 8 November 2026).
 """
 
 from __future__ import annotations
@@ -78,7 +85,7 @@ def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
     if sheet.get("verified") or sheet.get("status") == "error":
         return set()
     eligible = {
-        column: {"icr_low", "hw_crossed"} if zone.get("kind") == "handwriting" else {"icr_low"}
+        column: {"icr_low", "hw_crossed", "hw_format"} if zone.get("kind") == "handwriting" else {"icr_low"}
         for zone in zones for column in zone_values(zone)
     }
     edited = set(sheet.get("edited") or [])
@@ -88,21 +95,31 @@ def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
     }
 
 
+def value_boxes(zone: Dict[str, Any]) -> bool:
+    """True when every value of a zone that holds several has its own box (``outputs[].rect``)."""
+    outputs = [output for output in zone.get("outputs") or [] if isinstance(output, dict)]
+    return len(outputs) > 1 and all(output.get("rect") for output in outputs)
+
+
 def readable_offline(zone: Dict[str, Any]) -> bool:
-    """True when the offline reader can read the zone: an offline zone, or one value in one box."""
+    """True when the offline reader can read the zone: an offline zone, one value in one box, or
+    several values each with its own box."""
     if zone_engine(zone) == "local":
         return True
-    return len(zone.get("outputs") or [None]) <= 1
+    return len(zone.get("outputs") or [None]) <= 1 or value_boxes(zone)
 
 
 def as_offline_zone(zone: Dict[str, Any]) -> Dict[str, Any]:
-    """The zone as the offline reader reads it (an AI zone that holds one value: text kind "text")."""
+    """The zone as the offline reader reads it. A zone set to AI is read with its kind of text ("text"
+    when it has none): one value in the whole box, or several each in its own box."""
     if zone_engine(zone) == "local":
         return copy.deepcopy(zone)
     result = copy.deepcopy(zone)
-    output = (zone.get("outputs") or [{"name": zone.get("name", ""), "hint": ""}])[0]
     result["engine"] = "local"
-    result["charset"] = "text"
+    result["charset"] = zone.get("charset") or "text"
+    if value_boxes(zone):
+        return result  # each value keeps its own box, kind and check
+    output = (zone.get("outputs") or [{"name": zone.get("name", ""), "hint": ""}])[0]
     result["outputs"] = [{"name": output.get("name") or zone.get("name", ""), "hint": output.get("hint", "")}]
     return result
 

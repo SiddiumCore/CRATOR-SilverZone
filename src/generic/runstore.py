@@ -23,6 +23,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
 from src.generic.assemble import issue, sheet_status
+from src.generic.value_checks import form_issues
 
 RUN_DIR_NAME = ".crator"
 _EDIT_LOCK = threading.Lock()
@@ -186,6 +187,7 @@ class _Handwriting:
         self.exact = {str(row.get("path", "")): row for row in rows}
         self._resolved: Optional[Dict[str, Dict[str, Any]]] = None
         self.quiet: set = set()  # columns read without flagging unclear handwriting
+        self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
 
     def get(self, path: str) -> Optional[Dict[str, Any]]:
         if not self.exact:
@@ -218,14 +220,19 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     except (OSError, json.JSONDecodeError):
         meta = None
     identity = identity_columns(meta)
-    from src.generic.fields import answer_columns, quiet_columns, same_value_columns
+    from src.generic.fields import answer_columns, checked_columns, quiet_columns, same_value_columns, zone_columns
 
     same = same_value_columns(meta)
     # The bubble answers an Error row leaves blank in the result files (src/generic/export.py).
     summary["answerColumns"] = answer_columns(meta) if meta else None
+    # The handwriting and boxed-character columns: the result files list those still flagged (export.CHECK_COLUMN).
+    summary["handwritingColumns"] = [
+        column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
+    ]
 
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)
+    handwriting.checks = checked_columns(meta)
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
@@ -357,6 +364,10 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             for column in crossed:
                 if column in sheet["values"]:
                     sheet["issues"].append(issue(column, "hw_crossed"))
+        if handwriting.checks:
+            # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
+            # 2026); a corrected value loses it below with the column's other issues.
+            sheet["issues"].extend(form_issues(sheet["values"], handwriting.checks))
         sheet_edits = edits.get(sheet.get("rel") or sheet.get("path")) or {}
         edited_columns = set()
         for column, change in (sheet_edits.get("values") or {}).items():

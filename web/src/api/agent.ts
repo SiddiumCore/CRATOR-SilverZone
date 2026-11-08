@@ -13,8 +13,8 @@ export async function createSession(): Promise<string> {
  * How a run reads handwriting (Process screen). Each box is read the way it is set in the
  * template; Offline only stops a run from using AI.
  * - "template" (As set in the template): boxes set to Offline offline, boxes set to AI with AI
- *   (offline instead, or blank for several values, when AI is not set up).
- * - "local" (Offline only): no AI; boxes set to AI that hold several values stay blank.
+ *   (offline instead, or blank for several values without a box for each, when AI is not set up).
+ * - "local" (Offline only): no AI; boxes set to AI that hold several values without a box for each stay blank.
  * - "off": no box is read.
  */
 export type HandwritingChoice = "template" | "local" | "off";

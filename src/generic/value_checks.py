@@ -1,0 +1,98 @@
+"""Format checks of handwriting values: is a reading an e-mail address, a mobile number?
+
+A handwriting value whose kind of text has a form (``fields.CHECKED_KINDS``)
+and whose template turned the check on (``check``) is flagged when its reading
+is not in that form (issue ``hw_format``). The check reads the value as it
+stands, whoever read it (the offline reader, AI) and whenever (a batch, its
+AI pass, a test in the drawer), so it is worked out where the issues of a
+batch are (``runstore.load_run``, ``review.read_test_handwriting``).
+
+Owner, 8 November 2026: students run an e-mail address past its box ("@gmail"
+does not fit), so the offline reader reads only the part in the box; a flagged
+value goes to AI with the picture of the whole contact box, and what AI cannot
+read either stays flagged for the team. A mobile number has 10 digits, or 12
+with the country code 91 in front.
+
+Standard library only.
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Dict, List, Optional
+
+# A value that says "none": a dash or a line (read as "-"), or a word for it. It is an answer, not a misreading.
+_NONE_WORDS = {"na", "nil", "none", "no", "notapplicable", "notavailable"}
+_PUNCTUATION = re.compile(r"[\s._/\\-]+")
+
+# An e-mail address: name@domain.tld, without spaces (a space in a handwritten address is a gap
+# between letters, not a character, so it is not counted). The name may hold letters, digits and . _ % + -
+# (not first or last, no two dots in a row); the domain one or more labels and a top-level domain
+# of two letters or more.
+_EMAIL = re.compile(
+    r"[a-z0-9](?:[a-z0-9._%+-]*[a-z0-9_])?"
+    r"@(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}",
+    re.IGNORECASE,
+)
+# What may stand between the digits of a mobile number as written ("98765 43210", "98765-43210", "(+91)").
+_MOBILE_GAPS = re.compile(r"[\s().-]+")
+# An Indian mobile number starts with 6, 7, 8 or 9.
+_MOBILE_FIRST = "6789"
+
+FORM_TEXT = {"email": "Not an e-mail address", "mobile": "Not a mobile number"}
+
+
+def says_none(value: str) -> bool:
+    """A value written to mean "none": only dashes, dots or lines, or NA, NIL, NONE, NO."""
+    plain = _PUNCTUATION.sub("", str(value or "")).lower()
+    return plain == "" or plain in _NONE_WORDS
+
+
+def is_email(value: str) -> bool:
+    text = re.sub(r"\s+", "", str(value or ""))
+    return bool(_EMAIL.fullmatch(text)) and ".." not in text
+
+
+def is_mobile(value: str) -> bool:
+    """10 digits starting 6-9 (a "+" written before them too: MBDL001); or 12 with 91 in front (or +91);
+    or 11 with a 0 in front (as dialled)."""
+    text = _MOBILE_GAPS.sub("", str(value or ""))
+    plus = text.startswith("+")
+    digits = text[1:] if plus else text
+    if not digits.isdigit():
+        return False
+    if len(digits) == 12 and digits.startswith("91"):
+        number = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0") and not plus:
+        number = digits[1:]
+    elif len(digits) == 10:
+        number = digits
+    else:
+        return False
+    return number[0] in _MOBILE_FIRST
+
+
+_CHECKS = {"email": is_email, "mobile": is_mobile}
+
+
+def form_problem(kind: str, value: Optional[str]) -> Optional[str]:
+    """Why ``value`` is not in the form of ``kind`` ("Not an e-mail address"), or None when it is, when
+    it is blank or says "none", or when the kind has no form."""
+    check = _CHECKS.get(kind)
+    text = str(value or "").strip()
+    if check is None or not text or says_none(text) or check(text):
+        return None
+    return FORM_TEXT[kind]
+
+
+def form_issues(values: Dict[str, str], checks: Dict[str, str]) -> List[Dict[str, str]]:
+    """The ``hw_format`` issues of a sheet's ``values`` (``checks``: ``{column: kind}``,
+    ``fields.checked_columns``). The message names the form and the reading."""
+    issues = []
+    for column, kind in checks.items():
+        if column not in values:
+            continue
+        problem = form_problem(kind, values.get(column))
+        if problem:
+            issues.append({"col": column, "code": "hw_format", "msg": f"{problem}: {str(values[column]).strip()[:120]}"})
+    return issues

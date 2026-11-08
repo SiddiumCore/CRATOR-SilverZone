@@ -374,7 +374,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const noAiLine = shownChoice === "template" && offer.aiBoxes > 0 && !ai.configured;
 	const handwritingHelp =
 		shownChoice === "local"
-			? `${unsureOnly ? "First, no AI" : "No AI this run"}: boxes set to Offline, and boxes set to AI that hold one value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
+			? `${unsureOnly ? "First, no AI" : "No AI this run"}: boxes set to Offline, and boxes set to AI that hold one value or have a box for each value, are read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
 			: shownChoice === "template"
 				? offer.aiBoxes === 0
 					? `Every handwriting box on this template is set to Offline: read on this computer by ${readers} beside the bubble workers. Free; nothing leaves this computer.`
@@ -383,7 +383,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							? "AI is not set up, so the boxes set to AI are read offline."
 							: aiOnly === offer.aiBoxes
 								? `AI is not set up, so ${boxNames(aiOnlyNames)} (several values, which only AI can read) ${aiOnly === 1 ? "stays" : "stay"} blank.`
-								: `AI is not set up: boxes set to AI that hold one value are read offline, and ${boxNames(aiOnlyNames)} (several values) ${aiOnly === 1 ? "stays" : "stay"} blank.`
+								: `AI is not set up: the other boxes set to AI are read offline, and ${boxNames(aiOnlyNames)} (several values, which only AI can read) ${aiOnly === 1 ? "stays" : "stay"} blank.`
 						: offer.offlineBoxes > 0
 							? "Boxes set to Offline are read on this computer; boxes set to AI are read with AI: one request per sheet, using your AI key."
 							: "Every handwriting box on this template is set to AI: read with AI beside bubble reading, one request per sheet, using your AI key."

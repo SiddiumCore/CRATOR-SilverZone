@@ -199,8 +199,13 @@ def _zone_to_template(zone: Dict[str, Any], element_id: str, frame: Dict[str, fl
     elif zone["kind"] == "handwriting":
         result["engine"] = zone.get("engine", "gemini")
         result["outputs"] = copy.deepcopy(zone["outputs"])
-        if result["engine"] == "local":
-            result["charset"] = zone.get("charset", "text")
+        charset = zone.get("charset", "text")
+        # An offline box always has its kind of text; a box set to AI only a chosen one (it sets how
+        # Offline only reads it, and the form check).
+        if result["engine"] == "local" or charset != "text":
+            result["charset"] = charset
+        if zone.get("check") is True:
+            result["check"] = True
     return result
 
 

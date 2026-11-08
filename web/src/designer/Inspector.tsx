@@ -35,7 +35,7 @@ import { elementName, TypeIcon, typeLabel } from "./catalog";
 import { ChipsField, ColorField, insertAtCaret, NumField, Row, Section, SelectInput, StepperField, Tabs, TextArea, TextInput } from "./controls";
 import { bool, BUBBLE_TYPES, isLocked, list, MARKER_MIN, markersAreDefault, MCQ_TYPES, num, pageIsDefault, prop, serialText, sourceOf, str, themeIsDefault } from "./model";
 import { refreshAsset, useAsset } from "./SheetArt";
-import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
+import { CHECKED_KINDS, guessTextKind, kindPatch, TEXT_KINDS } from "../lib/textKinds";
 
 export type ElementTab = "content" | "layout" | "data";
 /** `coalesce` merges a run of edits to one control (a typing visit, stepper clicks) into one undo step. */
@@ -1050,7 +1050,7 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 						size="sm"
 						value={engine}
 						onChange={(next) => {
-							onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, charset: guessTextKind(str(el, schema, "name")) } : { engine: next });
+							onChange(next === "local" && str(el, schema, "charset", "text") === "text" ? { engine: next, ...kindPatch(guessTextKind(str(el, schema, "name"))) } : { engine: next });
 							if (next === "gemini" && !ai.configured) setKeyOpen(true);
 						}}
 						options={[
@@ -1066,11 +1066,22 @@ function DataTab({ el, schema, onChange, layoutEl, knownColumns, focus }: { el: 
 						]}
 					/>
 				</Row>
-				{engine === "local" ? (
-					<Row label="Kind of text" help="Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading.">
-						<SelectInput value={str(el, schema, "charset", "text")} onChange={(charset) => onChange({ charset })} options={TEXT_KINDS} ariaLabel="Kind of text" />
+				<Row
+					label="Kind of text"
+					help={
+						engine === "local"
+							? "Limits what the offline reader may return, which removes most misreads. Read on this computer, alongside bubble reading."
+							: "How the offline reader reads this box (Offline only, or unsure sheets sent to AI), and what the check below expects of every reading, AI's too."
+					}
+				>
+					<SelectInput value={str(el, schema, "charset", "text")} onChange={(charset) => onChange(kindPatch(charset))} options={TEXT_KINDS} ariaLabel="Kind of text" />
+				</Row>
+				{CHECKED_KINDS[str(el, schema, "charset", "text")] && (
+					<Row label="" help={CHECKED_KINDS[str(el, schema, "charset", "text")].help}>
+						<BubbleCheck square checked={el.check === true} onChange={(on) => onChange({ check: on ? true : undefined })} label={CHECKED_KINDS[str(el, schema, "charset", "text")].label} />
 					</Row>
-				) : (
+				)}
+				{engine !== "local" && (
 					<Row label="Hint" help="Tells the reader what to expect, e.g. “the candidate's full name”.">
 						<TextInput value={str(el, schema, "hint")} onCommit={(hint, session) => onChange({ hint }, session)} placeholder="None" ariaLabel="Hint" maxLength={200} />
 					</Row>

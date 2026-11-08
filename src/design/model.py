@@ -131,7 +131,8 @@ ROLES = ("question", "identity", "set", "info")
 SYMBOLOGIES = ("code128", "code39", "ean13")
 CHARSETS = ("digits", "letters", "alnum")
 ENGINES = ("gemini", "local")
-TEXT_KINDS = ("text", "name", "digits", "email", "alnum")  # offline handwriting (fields.LOCAL_TEXT_CHARSETS)
+TEXT_KINDS = ("text", "name", "digits", "mobile", "email", "alnum")  # offline handwriting (fields.LOCAL_TEXT_CHARSETS)
+CHECKED_KINDS = ("email", "mobile")  # a value of these kinds may be checked against its form (fields.CHECKED_KINDS)
 DATE_TOKEN = re.compile(r"D+|M+|Y+")
 _HEX = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
@@ -493,6 +494,11 @@ def normalize_element(raw: Dict[str, Any], index: int = 0) -> Dict[str, Any]:
         el["charset"] = str(el.get("charset") or "text")
         if el["charset"] not in TEXT_KINDS:
             raise DesignError(f"{_where(el)}text kind must be one of {', '.join(TEXT_KINDS)}")
+        # Flag a value not in its kind's form (an e-mail address, a mobile number); stored only when on.
+        if _bool(el.get("check")) and el["charset"] in CHECKED_KINDS:
+            el["check"] = True
+        else:
+            el.pop("check", None)
     elif kind in ("signature", "photo"):
         el["caption"] = str(el.get("caption") or "")
         el["capture"] = _bool(el["capture"])

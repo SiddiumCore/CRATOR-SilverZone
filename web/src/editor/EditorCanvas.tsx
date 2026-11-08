@@ -38,6 +38,8 @@ type Props = {
 	snap: boolean;
 	readOnly?: boolean;
 	busyRect?: Rect | null;
+	/** Drawing a value's own box inside a handwriting box: a press over an item draws instead of moving it. */
+	drawOver?: boolean;
 	onSelect: (refs: ItemRef[]) => void;
 	onDraw: (rect: Rect) => void;
 	/** Live while dragging (commit=false), once at the end (commit=true); dx/dy are from the drag start. */
@@ -88,6 +90,8 @@ const FieldShape = memo(function FieldShape({ field, selected, hovered }: { fiel
 });
 
 const ZoneShape = memo(function ZoneShape({ zone, selected, hovered, fontSize }: { zone: Zone; selected: boolean; hovered: boolean; fontSize: number }) {
+	// Several values in one handwriting box, each with its own box (the offline reader reads those; owner, 8 November 2026).
+	const valueBoxes = zone.kind === "handwriting" && (zone.outputs?.length ?? 0) > 1 ? (zone.outputs ?? []).filter((output) => output.rect) : [];
 	return (
 		<g className={`ed-zone ${zone.kind} ${selected ? "selected" : ""} ${hovered ? "hovered" : ""} ${zone.locked ? "locked" : ""}`} data-kind="zone" data-id={zone.id}>
 			<rect x={zone.rect[0]} y={zone.rect[1]} width={zone.rect[2]} height={zone.rect[3]} rx={5} vectorEffect="non-scaling-stroke" />
@@ -95,6 +99,14 @@ const ZoneShape = memo(function ZoneShape({ zone, selected, hovered, fontSize }:
 				{zone.name}
 				{zone.value ? `: ${zone.value}` : ""}
 			</text>
+			{valueBoxes.map((output) => (
+				<g key={output.name} className="ed-value-box" data-value={output.name}>
+					<rect x={output.rect![0]} y={output.rect![1]} width={output.rect![2]} height={output.rect![3]} rx={3} vectorEffect="non-scaling-stroke" />
+					<text x={output.rect![0] + 3} y={output.rect![1] + fontSize * 0.95} fontSize={fontSize * 0.8}>
+						{output.name}
+					</text>
+				</g>
+			))}
 		</g>
 	);
 });
@@ -109,7 +121,7 @@ function rectOf(ref: ItemRef, fields: BubbleField[], zones: Zone[]): Rect | null
 }
 
 export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
-	{ imageUrl, imageRect, page, fields, zones, selection, hidden, hoverKey, tool, snap, readOnly, busyRect, onSelect, onDraw, onMove, onResize, onZoom, onCursor },
+	{ imageUrl, imageRect, page, fields, zones, selection, hidden, hoverKey, tool, snap, readOnly, busyRect, drawOver, onSelect, onDraw, onMove, onResize, onZoom, onCursor },
 	ref,
 ) {
 	const [containerRef, size] = useElementSize<HTMLDivElement>();
@@ -292,7 +304,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 		const handle = target.getAttribute("data-handle") as Handle | null;
 		// With a drawing tool, a press on an item moves it and one on its handles resizes it, as with
 		// Select (owner, 1 November 2026); Alt+drag draws anyway (an image crop around other items, F30).
-		const forceDraw = tool !== "select" && event.altKey;
+		const forceDraw = tool !== "select" && (event.altKey || Boolean(drawOver));
 		if (handle && selection.length === 1 && !readOnly && !forceDraw) {
 			const rect = rectOf(selection[0], fields, zones);
 			if (rect) setInteraction({ mode: "resize", ref: selection[0], handle, rect, others: snapTargets(new Set([refKey(selection[0])])) });
@@ -455,7 +467,7 @@ export const EditorCanvas = forwardRef<CanvasApi, Props>(function EditorCanvas(
 
 	return (
 		<div
-			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""} ${tool !== "select" && tool !== "hand" ? "creating" : ""} ${altDown ? "forcing" : ""}`}
+			className={`ed-canvas ${interaction?.mode === "move" ? "moving" : ""} ${tool !== "select" && tool !== "hand" ? "creating" : ""} ${altDown || drawOver ? "forcing" : ""}`}
 			ref={containerRef}
 			onPointerDown={onPointerDown}
 			onPointerMove={onPointerMove}

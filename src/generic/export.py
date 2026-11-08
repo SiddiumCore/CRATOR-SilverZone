@@ -23,6 +23,11 @@ LEAD_COLUMNS = ["File"]
 # sheet can still be identified. Once a reviewer verifies or edits it, it is no longer an error.
 ERROR_COLUMN = "Error"
 TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
+# In-house edition (owner, 8 November 2026): nobody reviews the answers, so the team fixes only what is
+# listed. Last (no other column moves), for a template with handwriting or boxed-character zones: the
+# zone values of the sheet that are still flagged (unclear, possibly crossed out, not an e-mail address or
+# mobile number), after AI when it was used, in the template's column order; blank when none.
+CHECK_COLUMN = "Handwriting To Check"
 STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
 
 
@@ -67,11 +72,24 @@ def reading_info(summary: Dict[str, Any], intelligent: bool) -> List[Tuple[str, 
              else "Standard reading (Intelligence off)")]
 
 
+def zone_columns_to_check(summary: Dict[str, Any], columns: Sequence[str]) -> List[str]:
+    """The run's handwriting and boxed-character columns, in the result files' order ([] without any)."""
+    zones = set(summary.get("handwritingColumns") or [])
+    return [column for column in columns if column in zones]
+
+
+def to_check(sheet: Dict[str, Any], zone_columns: Sequence[str]) -> str:
+    """The sheet's zone values that are still flagged, as the Handwriting To Check column lists them."""
+    flagged = {item.get("col") for item in sheet.get("issues", [])}
+    return ", ".join(column for column in zone_columns if column in flagged)
+
+
 def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
     """Header and rows of the result files, from ``sheets`` as ``runstore.load_run`` gives them: for a
     batch read both ways, the reading its Intelligence switch shows (or the one asked for)."""
     columns = list(summary.get("columns") or [])
-    header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS
+    zone_columns = zone_columns_to_check(summary, columns)
+    header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS + ([CHECK_COLUMN] if zone_columns else [])
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
@@ -87,6 +105,7 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (Li
                 sheet.get("folder", ""),
                 sheet.get("path", ""),
             ]
+            + ([to_check(sheet, zone_columns)] if zone_columns else [])
         )
     return header, rows
 
@@ -161,6 +180,9 @@ def write_xlsx(
         widths = [max(8, min(48, len(str(title)) + 2)) for title in header]
         columns = list(summary.get("columns") or [])
         column_offset = len(LEAD_COLUMNS)
+        error_index = column_offset + len(columns)  # by position: a template column may be named "Error" too
+        status_index = error_index + 1
+        check_index = status_index + len(TRAIL_COLUMNS) if len(header) > status_index + len(TRAIL_COLUMNS) else -1
         for row_index, (row, sheet) in enumerate(zip(rows, sheets), start=1):
             issue_columns = {item.get("col") for item in sheet.get("issues", [])}
             edited_columns = set(sheet.get("edited") or [])
@@ -173,11 +195,13 @@ def write_xlsx(
                         cell_format = edited
                     elif column in issue_columns:
                         cell_format = error if status == "error" else review
-                elif column_index == column_offset + len(columns):  # Error: a number, for the ERP and filters
+                elif column_index == error_index:  # Error: a number, for the ERP and filters
                     worksheet.write_number(row_index, column_index, int(value), flag_error if status == "error" else flag)
                     continue
-                elif column_index == len(header) - len(TRAIL_COLUMNS):
+                elif column_index == status_index:
                     cell_format = error if status == "error" else (review if status == "review" else text)
+                elif column_index == check_index and value:
+                    cell_format = error if status == "error" else review
                 worksheet.write_string(row_index, column_index, str(value), cell_format)
                 if row_index <= 200:
                     widths[column_index] = max(widths[column_index], min(60, len(str(value)) + 2))

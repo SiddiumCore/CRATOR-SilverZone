@@ -30,6 +30,8 @@ ISSUE_TEXT = {
     "duplicate": "Duplicate ID",
     "icr_low": "Handwriting unclear",
     "hw_crossed": "possibly crossed out or overwritten",
+    # The message names the form: "Not an e-mail address: ..." (src/generic/value_checks.py).
+    "hw_format": "Not in the expected form",
     "icr_date": "Not a valid date",
     "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",

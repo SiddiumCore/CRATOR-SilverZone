@@ -299,7 +299,8 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     says about it, or None without handwriting boxes.
     """
     from src.generic.assemble import sheet_status
-    from src.generic.fields import quiet_columns
+    from src.generic.fields import checked_columns, quiet_columns
+    from src.generic.value_checks import form_issues
     from src.generic.handwriting_plan import ai_boxes, handwriting_zones, normalize_choice, plan_zones, worker_engine, zone_name
 
     if not handwriting_zones(meta):
@@ -326,8 +327,13 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
         from src.generic.handwriting import ai_instructions
 
         info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset, ai_instructions(meta)))
+    checks = checked_columns(meta)
     for record in records:
-        if record.pop("_hwRead", False) and record.get("status") != "error":
+        read = record.pop("_hwRead", False)
+        if read and checks:
+            # An e-mail address or mobile number not in its form, as a batch flags it (runstore.load_run).
+            record.setdefault("issues", []).extend(form_issues(record.get("values") or {}, checks))
+        if read and record.get("status") != "error":
             record["status"] = sheet_status(record.get("issues") or [])
     return info
 

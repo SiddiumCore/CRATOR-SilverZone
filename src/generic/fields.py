@@ -62,8 +62,14 @@ Zone (a rectangle read by a non-bubble reader)::
      #               see src/generic/runstore.py)
      # handwriting:  "engine": "gemini" | "local",
      #               "outputs": [{"name": "Parent_Name", "hint": "parent's name"}]
-     #               local only: "charset": "text" | "name" | "digits" | "email" | "alnum"
-     #               (one value per zone, or a "rect" (+ optional "charset") per output)
+     #               "charset": "text" | "name" | "digits" | "mobile" | "email" | "alnum"
+     #               (the kind of text: always on an offline zone, optional on one set to AI)
+     #               "check": true   (optional, for "email" and "mobile": a value not in that
+     #               form is flagged, src/generic/value_checks.py)
+     #               An offline zone holds one value, or several each with its own box. A zone
+     #               set to AI may hold several values in one box; giving each value its own
+     #               box ("rect" inside the zone) lets the offline reader read it too. A value
+     #               with its own box may have its own "charset" and "check".
     }
 
 All coordinates are in template page pixels (``pageDimensions``), i.e. the
@@ -101,7 +107,9 @@ ROLES = ("question", "identity", "set", "info")
 ICR_CHARSETS = ("digits", "letters", "alnum")
 ICR_FORMATS = ("full", "date-dmy", "date-mdy", "date-ymd", "class")
 HANDWRITING_ENGINES = ("gemini", "local")
-LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "email", "alnum")
+LOCAL_TEXT_CHARSETS = ("text", "name", "digits", "mobile", "email", "alnum")
+# Kinds of text with a form a value can be checked against (``check``; src/generic/value_checks.py).
+CHECKED_KINDS = ("email", "mobile")
 # AI instructions: per value (``outputs[].hint``) and for the whole template (``handwritingInstructions``),
 # sent once with each sheet's request (src/generic/handwriting.py).
 HINT_LIMIT = 1000
@@ -415,6 +423,15 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             raise TemplateModelError(f"Zone '{zone['name']}' engine must be gemini or local")
         zone["engine"] = engine
         outputs = zone.get("outputs") or [{"name": zone["name"], "hint": zone.get("hint", "")}]
+        # The kind of text: what the offline reader may return, and the format check (``check``).
+        # Offline zones always have one; a zone set to AI has one when its author chose it.
+        if engine == "local":
+            zone["charset"] = _text_charset(zone.get("charset", "text"), f"Zone '{zone['name']}'")
+        elif zone.get("charset") in LOCAL_TEXT_CHARSETS:
+            zone["charset"] = str(zone["charset"])
+        else:
+            zone.pop("charset", None)  # set to AI, the kind was not checked before: an unknown one is dropped, never refused
+        _normalize_check(zone, zone.get("charset"))
         cleaned = []
         for output in outputs:
             if isinstance(output, str):
@@ -423,21 +440,25 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 "name": _clean_label(output.get("name"), f"Zone '{zone['name']}' output"),
                 "hint": str(output.get("hint", ""))[:HINT_LIMIT],
             }
-            if engine == "local":
-                if output.get("rect") is not None:
-                    item["rect"] = _zone_rect(output["rect"], f"Value '{item['name']}'")
-                if output.get("charset") is not None:
-                    item["charset"] = _text_charset(output["charset"], f"Value '{item['name']}'")
+            # A value's own box (the offline reader reads it; AI reads the whole zone) and its own
+            # kind of text and format check, in a zone that holds several values (owner, 8 November 2026).
+            if output.get("rect") is not None:
+                item["rect"] = _zone_rect(output["rect"], f"Value '{item['name']}'")
+                if not _inside(item["rect"], zone["rect"]):
+                    raise TemplateModelError(f"The box of '{item['name']}' must lie inside the zone '{zone['name']}'")
+            if output.get("charset") is not None and (engine == "local" or output["charset"] in LOCAL_TEXT_CHARSETS):
+                item["charset"] = _text_charset(output["charset"], f"Value '{item['name']}'")
+                item["check"] = output.get("check")
+                _normalize_check(item, item["charset"])  # a value with its own kind has its own check
             cleaned.append(item)
         zone["outputs"] = cleaned
         if engine == "local":
-            zone["charset"] = _text_charset(zone.get("charset", "text"), f"Zone '{zone['name']}'")
             # The offline reader returns the text of one box; it cannot split a
             # box into several values the way the AI reader (Gemini) does.
             if len(cleaned) > 1 and any("rect" not in item for item in cleaned):
                 raise TemplateModelError(
                     f"Zone '{zone['name']}' is read offline, which reads one value per box: "
-                    "draw one zone per value, or read this zone with AI"
+                    "draw a box for each value, or read this zone with AI"
                 )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")
@@ -449,6 +470,46 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
     else:
         zone.pop("flagUnclear", None)
     return zone
+
+
+def _inside(rect: Sequence[float], outer: Sequence[float]) -> bool:
+    x, y, w, h = rect
+    ox, oy, ow, oh = outer
+    return x >= ox and y >= oy and x + w <= ox + ow and y + h <= oy + oh
+
+
+def _normalize_check(item: Dict[str, Any], kind: Optional[str]) -> None:
+    """``check`` (flag a value that is not in the form its kind needs) is stored only when on, for a kind
+    that has a form (CHECKED_KINDS)."""
+    if item.get("check") is True and kind in CHECKED_KINDS:
+        item["check"] = True
+    else:
+        item.pop("check", None)
+
+
+def value_kind(zone: Dict[str, Any], output: Dict[str, Any]) -> str:
+    """A handwriting value's kind of text: its own, else its zone's, else "text"."""
+    return str(output.get("charset") or zone.get("charset") or "text")
+
+
+def value_checked(zone: Dict[str, Any], output: Dict[str, Any]) -> bool:
+    """Whether a handwriting value's form is checked: a value with its own kind has its own check;
+    the others follow the zone's."""
+    flag = output.get("check") if output.get("charset") is not None else zone.get("check")
+    return flag is True and value_kind(zone, output) in CHECKED_KINDS
+
+
+def checked_columns(meta: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """``{column: kind}`` of the handwriting values whose form is checked (``check``: an e-mail
+    address, a mobile number; src/generic/value_checks.py)."""
+    found: Dict[str, str] = {}
+    for zone in (meta or {}).get("zones") or []:
+        if zone.get("kind") != "handwriting":
+            continue
+        for output in zone.get("outputs") or []:
+            if isinstance(output, dict) and output.get("name") and value_checked(zone, output):
+                found[str(output["name"])] = value_kind(zone, output)
+    return found
 
 
 def light_marks_level(meta: Optional[Dict[str, Any]]) -> str:
@@ -520,8 +581,7 @@ def _zone_rect_in_reach(rect: Sequence[float], page_width: float, page_height: f
 
 def local_text_targets(zone: Dict[str, Any]) -> List[Tuple[str, List[int], str]]:
     """(output column, page rect, charset) for each value of an offline handwriting zone."""
-    charset = zone.get("charset") or "text"
-    return [(output["name"], list(output.get("rect") or zone["rect"]), output.get("charset") or charset) for output in zone["outputs"]]
+    return [(output["name"], list(output.get("rect") or zone["rect"]), value_kind(zone, output)) for output in zone["outputs"]]
 
 
 def zone_columns(zone: Dict[str, Any]) -> List[str]:

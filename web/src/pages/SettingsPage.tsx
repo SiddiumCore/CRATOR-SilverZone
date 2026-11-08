@@ -58,7 +58,7 @@ export function SettingsPage() {
 	};
 
 	const remove = async () => {
-		const ok = await confirm({ title: "Remove the stored AI key?", body: "The boxes set to AI are then read offline on this computer, or left blank when they hold several values, until a key is added again.", confirmLabel: "Remove key", danger: true });
+		const ok = await confirm({ title: "Remove the stored AI key?", body: "The boxes set to AI are then read offline on this computer, or left blank when they hold several values without a box for each, until a key is added again.", confirmLabel: "Remove key", danger: true });
 		if (!ok) return;
 		setBusy(true);
 		try {
@@ -161,7 +161,7 @@ export function SettingsPage() {
 						</Field>
 						<Field
 							label="Handwriting"
-							help={`For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI.${configured ? "" : " Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values."}`}
+							help={`For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI.${configured ? "" : " Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values without a box for each."}`}
 						>
 							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(null, configured)} />
 						</Field>
@@ -226,7 +226,7 @@ export function SettingsPage() {
 					) : (
 						<div className="col gap-4">
 							<p className="small secondary-text text-pretty">
-								Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value are read offline, and boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini.
+								Without an AI key, handwriting is read offline on this computer: boxes set to AI that hold one value or have a box for each value are read offline, and the other boxes that hold several values stay blank. Add an AI key to read the boxes set to AI with AI: more accurate on messy writing, and it reads boxes that hold several values. Each sheet's boxes set to AI are then sent to Google Gemini.
 							</p>
 							<Field label="Add key" help={`A Google Gemini API key. Stored securely in ${keyStore(platform)}; CRATOR never shows a stored key. The eye button shows what you pasted.`}>
 								<div className="row">

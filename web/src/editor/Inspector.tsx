@@ -17,11 +17,11 @@ import {
 	SealCheck,
 	Trash,
 } from "@phosphor-icons/react";
-import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zone } from "../api/platform";
+import type { BubbleField, FieldKind, FieldRole, IcrFormat, TemplateDocument, Zone, ZoneOutput } from "../api/platform";
 import { BubbleCheck, Button, DefaultsButton, Field, IconButton, NumberStepper, Segmented, Switch } from "../ui";
 import { axisPatch, DIGITS, fieldCount, generateLabels, gridPatch, kindDefaults, linkedSize, nextQuestionNumber, optionCount, plural, VALUE_PRESETS, roleLabel } from "./model";
 import { LinkToggle, useStoredState } from "../ui/workspace";
-import { guessTextKind, TEXT_KINDS } from "../lib/textKinds";
+import { CHECKED_KINDS, guessTextKind, hasForm, kindPatch, TEXT_KINDS } from "../lib/textKinds";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel, withLightMarks } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark, withSecondMark } from "../components/SecondMark";
 import { ReadingSettings, UNCLEAR_MARK_HELP } from "../components/ReadingSettings";
@@ -601,6 +601,8 @@ export function ZoneInspector({
 	readOnly,
 	instructions = "",
 	onInstructions,
+	drawingValue = null,
+	onDrawValueBox,
 }: {
 	zone: Zone;
 	symbologies: Record<string, string>;
@@ -613,14 +615,40 @@ export function ZoneInspector({
 	/** The template's instructions for every box read with AI (``handwritingInstructions``), shown on each such box. */
 	instructions?: string;
 	onInstructions?: (text: string) => void;
+	/** The value whose own box is being drawn on the sheet (several values in a box set to AI), or null. */
+	drawingValue?: number | null;
+	/** Start drawing that value's box on the sheet (null: stop). */
+	onDrawValueBox?: (index: number | null) => void;
 }) {
 	const { ai } = useApp();
-	const outputs = zone.outputs ?? [{ name: zone.name, hint: "" }];
+	const outputs: ZoneOutput[] = zone.outputs ?? [{ name: zone.name, hint: "" }];
 	const locked = Boolean(zone.locked);
 	const engine = zone.engine ?? "gemini";
 	// AI chosen without a key: the box is set to AI all the same, and the key is asked for here (owner, 1 November 2026).
 	const [keyOpen, setKeyOpen] = useState(false);
-	const offlineUntilKey = outputs.length > 1 ? "this box is left blank when sheets are processed (it holds several values, which only AI can read)" : "processing reads this box offline, on this computer";
+	// Several values in a box set to AI: the offline reader reads them when each has its own box (owner, 8 November 2026).
+	const boxCount = outputs.filter((output) => output.rect).length;
+	const valueBoxes = outputs.length > 1 && boxCount === outputs.length;
+	const offlineUntilKey = outputs.length > 1 && !valueBoxes ? "this box is left blank when sheets are processed (it holds several values: draw a box for each value to read it offline)" : "processing reads this box offline, on this computer";
+	const setOutput = (index: number, patch: Partial<ZoneOutput>) => onChange({ outputs: outputs.map((item, i) => (i === index ? withoutBlanks({ ...item, ...patch }) : item)) });
+	const addValue = () => {
+		const added = { name: `${zone.name}_${outputs.length + 1}`, hint: "" };
+		if (outputs.length === 1 && zone.charset) {
+			// One value becomes two: the box's kind (and check) becomes the first value's own.
+			const first = withoutBlanks({ ...outputs[0], charset: zone.charset, check: zone.check && hasForm(zone.charset) ? true : undefined });
+			onChange({ outputs: [first, added], charset: undefined, check: undefined });
+		} else onChange({ outputs: [...outputs, added] });
+	};
+	const removeValue = (index: number) => {
+		const rest = outputs.filter((_, i) => i !== index);
+		if (drawingValue !== null && drawingValue !== undefined) onDrawValueBox?.(null);
+		if (rest.length !== 1) return onChange({ outputs: rest });
+		// One value left: it is read from the whole box, with its kind and check as the box's.
+		const only = rest[0];
+		const kind = only.charset ?? zone.charset;
+		const check = only.charset !== undefined ? only.check : zone.check;
+		onChange({ outputs: [{ name: only.name, hint: only.hint ?? "" }], charset: kind, check: kind && hasForm(kind) && check ? true : undefined });
+	};
 	return (
 		<div className="inspector-body">
 			{readOnly ? <ReadOnlyNote /> : locked && <LockedNote onUnlock={onToggleLock} />}
@@ -696,7 +724,9 @@ export function ZoneInspector({
 										</>
 									)
 									: outputs.length > 1
-										? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values)."
+										? valueBoxes
+											? "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, or unsure sheets are sent to AI, each value is first read offline from its own box."
+											: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, this box is left blank (it holds several values): draw a box for each value to read it offline."
 										: "Read with AI when sheets are processed. If Offline only is chosen on the Process screen, it is read offline."
 								: "Read on this computer when sheets are processed; never sent to AI, whatever is chosen on the Process screen."
 						}
@@ -706,7 +736,11 @@ export function ZoneInspector({
 							value={engine}
 							disabled={readOnly}
 							onChange={(next) => {
-								onChange(next === "local" ? { engine: next, charset: zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? zone.charset : guessTextKind(zone.name), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] } : { engine: next, outputs: outputs.map(({ name, hint }) => ({ name, hint })) });
+								onChange(
+									next === "local"
+										? { engine: next, ...(zone.charset && TEXT_KINDS.some((kind) => kind.value === zone.charset) ? { charset: zone.charset, check: zone.check && hasForm(zone.charset) ? true : undefined } : kindPatch(guessTextKind(zone.name))), outputs: [{ name: zone.name, hint: outputs[0]?.hint ?? "" }] }
+										: { engine: next, outputs: outputs.map(({ name, hint }) => ({ name, hint })) },
+								);
 								if (next === "gemini" && !ai.configured) setKeyOpen(true);
 							}}
 							options={[
@@ -715,7 +749,7 @@ export function ZoneInspector({
 									label: "Offline (on this computer)",
 									tip: "Offline (on this computer)",
 									tipDesc: "Free, and nothing leaves this computer: this box is never sent to AI. One value per box: draw one zone for each value.",
-									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values. Offline reading needs one zone per value: remove the extra values first." : undefined,
+									disabledReason: outputs.length > 1 && engine !== "local" ? "This box holds several values: keep it set to AI. With a box drawn for each value, Offline only and “Send unsure sheets to AI” read them on this computer first." : undefined,
 								},
 								{
 									value: "gemini",
@@ -728,43 +762,62 @@ export function ZoneInspector({
 							]}
 						/>
 					</Field>
+					{outputs.length <= 1 && (
+						<TextKindField
+							kind={zone.charset ?? "text"}
+							check={zone.check === true}
+							onChange={(patch) => onChange(patch)}
+							readOnly={readOnly}
+							help={
+								engine === "local"
+									? "Limits what the reader may return, which removes most misreads (an O in a mobile number is read as 0)."
+									: "How the offline reader reads this box (Offline only, or unsure sheets sent to AI), and what the check below expects of every reading, AI's too."
+							}
+						/>
+					)}
 					{engine === "local" ? (
-						<>
-							<Field label="Kind of text" help="Limits what the reader may return, which removes most misreads (an O in a phone number is read as 0).">
-								<select className="select sm" value={zone.charset ?? "text"} onChange={(event) => onChange({ charset: event.target.value })} disabled={readOnly}>
-									{TEXT_KINDS.map((kind) => (
-										<option key={kind.value} value={kind.value}>
-											{kind.label}
-										</option>
-									))}
-								</select>
-							</Field>
-							<p className="xsmall muted">
-								Read on this computer, about 20 ms per box, in separate processes so bubble reading keeps its speed. Offline reading gives one value per box, in the column <strong>{zone.name}</strong>: draw one zone for each value (name, mobile, e-mail…). Unclear text is flagged for review.
-							</p>
-						</>
+						<p className="xsmall muted">
+							Read on this computer, about 20 ms per box, in separate processes so bubble reading keeps its speed. Offline reading gives one value per box, in the column <strong>{zone.name}</strong>: draw one zone for each value (name, mobile, e-mail…). Unclear text is flagged for review.
+						</p>
 					) : (
 					<>
-					<Field label="Values in this box" help={`AI returns one column per value. Custom instructions tell AI how to read that value (optional).${outputs.length > 1 ? " Offline reading needs one zone per value." : ""}`}>
+					<Field label="Values in this box" help={`AI returns one column per value. Custom instructions tell AI how to read that value (optional).${outputs.length > 1 ? " Give each value its own box so the offline reader can read it too; AI always reads the whole box." : ""}`}>
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
 								<div key={index} className="ai-value">
 									<div className="row gap-1">
 										<TextInput value={output.name} placeholder="Field name" onCommit={(name) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, name } : item)), autoName: false }, `output-${index}`)} ariaLabel="Field name" disabled={readOnly} />
 										{outputs.length > 1 && (
-											<button type="button" className="icon-btn sm" aria-label="Remove value" data-tip="Remove value" onClick={() => onChange({ outputs: outputs.filter((_, i) => i !== index) })} disabled={readOnly}>
+											<button type="button" className="icon-btn sm" aria-label="Remove value" data-tip="Remove value" onClick={() => removeValue(index)} disabled={readOnly}>
 												<Trash size={13} />
 											</button>
 										)}
 									</div>
+									{outputs.length > 1 && (
+										<ValueReading
+											output={output}
+											zone={zone}
+											drawing={drawingValue === index}
+											onChange={(patch) => setOutput(index, patch)}
+											onDraw={onDrawValueBox ? () => onDrawValueBox(drawingValue === index ? null : index) : undefined}
+											readOnly={readOnly || locked}
+										/>
+									)}
 									<TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />
 								</div>
 							))}
-							<Button size="sm" variant="ghost" onClick={() => onChange({ outputs: [...outputs, { name: `${zone.name}_${outputs.length + 1}`, hint: "" }] })} disabled={readOnly}>
+							<Button size="sm" variant="ghost" onClick={addValue} disabled={readOnly}>
 								Add value
 							</Button>
 						</div>
 					</Field>
+					{outputs.length > 1 && (
+						<p className="xsmall muted" data-value-boxes={boxCount}>
+							{valueBoxes
+								? "Each value has its own box. Offline only and “Send unsure sheets to AI” read each box on this computer; AI reads the whole box, so it also sees writing that ran past a value's box (an e-mail address that did not fit)."
+								: `Boxes drawn: ${boxCount} of ${outputs.length}. Draw a box for each value so the offline reader can read this box; until then Offline only leaves it blank.`}
+						</p>
+					)}
 					<Field
 						label="Instructions for every AI box"
 						help="Saved with the template and shown on each handwriting box set to AI. Sent once in each sheet's request, beside each value's own instructions: no extra request, only a few words of text."
@@ -804,6 +857,61 @@ export function ZoneInspector({
 					<p className="small secondary-text">Until a key is added, {offlineUntilKey}. Nothing is lost by adding the key later, in Settings or here.</p>
 				</AiKeyDialog>
 			)}
+		</div>
+	);
+}
+
+/** The value without keys set to undefined (a removed box, kind or check), so the saved template has none. */
+function withoutBlanks(output: ZoneOutput): ZoneOutput {
+	return Object.fromEntries(Object.entries(output).filter(([, value]) => value !== undefined)) as ZoneOutput;
+}
+
+/** Kind of text, and its check when the kind has a form (an e-mail address, a mobile number). */
+function TextKindField({ kind, check, onChange, readOnly, help, compact }: { kind: string; check: boolean; onChange: (patch: { charset: string; check: true | undefined }) => void; readOnly?: boolean; help: string; compact?: boolean }) {
+	const form = CHECKED_KINDS[kind];
+	const select = (
+		<select className="select sm" value={kind} onChange={(event) => onChange(kindPatch(event.target.value))} disabled={readOnly} aria-label="Kind of text">
+			{TEXT_KINDS.map((item) => (
+				<option key={item.value} value={item.value}>
+					{item.label}
+				</option>
+			))}
+		</select>
+	);
+	return (
+		<div className="col gap-1">
+			{compact ? select : <Field label="Kind of text" help={help}>{select}</Field>}
+			{form && (
+				<div className="col gap-1">
+					<BubbleCheck square checked={check} onChange={(on) => onChange({ charset: kind, check: on ? true : undefined })} label={form.label} disabled={readOnly} />
+					{!compact && <span className="xsmall muted">{form.help}</span>}
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** One of several values in a box set to AI: its kind of text and check, and its own box for the offline reader. */
+function ValueReading({ output, zone, drawing, onChange, onDraw, readOnly }: { output: ZoneOutput; zone: Zone; drawing: boolean; onChange: (patch: Partial<ZoneOutput>) => void; onDraw?: () => void; readOnly?: boolean }) {
+	const kind = output.charset ?? zone.charset ?? "text";
+	const check = output.charset !== undefined ? output.check === true : zone.check === true && hasForm(kind);
+	return (
+		<div className="col gap-1 value-reading">
+			<TextKindField kind={kind} check={check} compact readOnly={readOnly} help="" onChange={(patch) => onChange(patch)} />
+			<div className="row gap-1 value-box-row">
+				<span className={`xsmall ${output.rect ? "secondary-text" : "muted"}`}>{drawing ? "Drag on the sheet inside this box. Esc cancels." : output.rect ? "Has its own box" : "No box of its own yet"}</span>
+				<span className="grow" />
+				{onDraw && (
+					<Button size="sm" variant={drawing ? "primary" : "ghost"} onClick={onDraw} disabled={readOnly} data-tip={drawing ? "Stop drawing" : output.rect ? "Draw this value's box again" : "Draw the part of the box where this value is written"}>
+						{drawing ? "Cancel" : output.rect ? "Redraw box" : "Draw its box"}
+					</Button>
+				)}
+				{output.rect && !drawing && (
+					<button type="button" className="icon-btn sm" aria-label="Remove its box" data-tip="Remove its box" onClick={() => onChange({ rect: undefined })} disabled={readOnly}>
+						<Trash size={13} />
+					</button>
+				)}
+			</div>
 		</div>
 	);
 }

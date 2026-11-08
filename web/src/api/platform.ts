@@ -43,9 +43,16 @@ export type Zone = {
 	required?: boolean;
 	symbology?: string;
 	boxes?: number;
+	/** ICR: characters. Handwriting: the kind of text (always on an offline box; optional on one set to AI). */
 	charset?: string;
+	/** Handwriting, kind "email" or "mobile": flag a reading that is not in that form (stored only when on). */
+	check?: boolean;
 	engine?: "gemini" | "local";
-	outputs?: Array<{ name: string; hint?: string; rect?: [number, number, number, number]; charset?: string }>;
+	/**
+	 * Handwriting values. In a box set to AI that holds several values, each value may have its own box
+	 * (`rect`, inside the zone: the offline reader reads it, AI the whole zone) and its own kind and check.
+	 */
+	outputs?: ZoneOutput[];
 	value?: string;
 	/** Locked in place in the editors (kept in the template). */
 	locked?: boolean;
@@ -56,6 +63,8 @@ export type Zone = {
 	/** ICR: the value is the same on every sheet of a batch (e.g. the exam date); stored only when true. */
 	same?: boolean;
 };
+
+export type ZoneOutput = { name: string; hint?: string; rect?: [number, number, number, number]; charset?: string; check?: boolean };
 
 /**
  * "full": every box filled (e.g. a mobile number); date-*: a real calendar date in that order (8 boxes, or 6 with a

@@ -390,7 +390,7 @@ function testHandwritingText(hw: TestHandwriting): string {
 	if (hw.noKey) {
 		// As set in the template without an AI key: read as a run reads them.
 		if (!(hw.aiReadOffline ?? []).length) return `AI is not set up on this computer, so ${quote(hw.skipped)} ${hw.skipped.length === 1 ? "stays" : "stay"} blank: ${hw.skipped.length === 1 ? "it holds" : "they hold"} several values, which only AI can read.`;
-		return `AI is not set up on this computer, so the boxes set to AI${hw.skipped.length ? " that hold one value" : ""} were read offline, as a run reads them.${blank}`;
+		return `AI is not set up on this computer, so the boxes set to AI${hw.skipped.length ? " that the offline reader can read" : ""} were read offline, as a run reads them.${blank}`;
 	}
 	if (hw.ai.length) {
 		const failed = hw.failed ? ` AI could not read them on ${hw.failed} sample ${hw.failed === 1 ? "sheet" : "sheets"}: ${hw.error ?? "no answer"}.` : "";

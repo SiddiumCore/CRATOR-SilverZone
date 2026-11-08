@@ -8,11 +8,12 @@ import type { TemplateSummary } from "../api/platform";
  * template; Offline only stops a run from using AI.
  *
  * - As set in the template: boxes set to Offline are read offline, boxes set to
- *   AI with AI. Until AI is set up, boxes set to AI that hold one value are read
- *   offline, and boxes that hold several values stay blank.
- * - Offline only: no AI. Boxes set to AI that hold one value are read offline;
- *   a box that holds several values (a contact band: parent's name, mobile,
- *   e-mail in one box) can only be read with AI, so it stays blank.
+ *   AI with AI. Until AI is set up, boxes set to AI that the offline reader can
+ *   read are read offline, and the others stay blank.
+ * - Offline only: no AI. Boxes set to AI that hold one value, or several values
+ *   each with its own box, are read offline; a box that holds several values
+ *   without a box for each (a contact band: parent's name, mobile, e-mail in one
+ *   box) can only be read with AI, so it stays blank.
  * - Off reads none (bubbles, barcodes and ICR boxes are always read).
  *
  * On a template with no box set to AI, the first two mean the same thing: only
@@ -21,13 +22,13 @@ import type { TemplateSummary } from "../api/platform";
 export type HandwritingOffer = {
 	/** Handwriting boxes on the template (0: nothing to choose). */
 	zones: number;
-	/** Boxes the offline reader can read (set to Offline, or set to AI with one value). */
+	/** Boxes the offline reader can read (set to Offline, or set to AI with one value or a box for each value). */
 	offline: number;
 	/** Boxes set to AI in the template. */
 	aiBoxes: number;
 	/** Boxes set to Offline in the template. */
 	offlineBoxes: number;
-	/** Boxes only AI can read (set to AI, several values in one box). */
+	/** Boxes only AI can read (set to AI, several values in one box without a box for each). */
 	aiOnly: Array<{ name: string; values: string[] }>;
 	/** What the next run does with the stored choice. */
 	effective: HandwritingChoice;
@@ -55,7 +56,7 @@ export function handwritingOffer(template: TemplateSummary | null, choice: Handw
 	else if (choice === "local" && !same) effective = offline > 0 ? "local" : "off";
 	else effective = "template";
 	const readsAi = effective === "template" && aiBoxes > 0 && aiConfigured;
-	// Read offline: the boxes set to Offline, and the boxes set to AI that hold one value unless AI reads them.
+	// Read offline: the boxes set to Offline, and the boxes set to AI the offline reader can read unless AI reads them.
 	const readsOffline = effective !== "off" && (offlineBoxes > 0 || (!readsAi && aiBoxes - aiOnly.length > 0));
 	return { zones, offline, aiBoxes, offlineBoxes, aiOnly, effective, same, readsAi, readsOffline, choosable: zones > 0 && (offline > 0 || aiConfigured) };
 }
@@ -87,7 +88,7 @@ export const HANDWRITING_LABELS: Record<HandwritingChoice, string> = { template:
  */
 export function handwritingOptions(offer: Pick<HandwritingOffer, "same"> | null, aiConfigured: boolean, offlineUnavailable?: string) {
 	const allOffline = Boolean(offer?.same);
-	const aiPart = aiConfigured ? "boxes set to AI are read with AI (one request per sheet, using your AI key)" : "boxes set to AI are read with AI once AI is set up; until then, those that hold one value are read offline and those that hold several values stay blank";
+	const aiPart = aiConfigured ? "boxes set to AI are read with AI (one request per sheet, using your AI key)" : "boxes set to AI are read with AI once AI is set up; until then, those the offline reader can read (one value, or a box for each value) are read offline and the others stay blank";
 	return [
 		{
 			value: "template" as const,
@@ -104,7 +105,7 @@ export function handwritingOptions(offer: Pick<HandwritingOffer, "same"> | null,
 						value: "local" as const,
 						label: HANDWRITING_LABELS.local,
 						tip: HANDWRITING_LABELS.local,
-						tipDesc: "No AI this run. Boxes set to Offline are read on this computer, and so are boxes set to AI that hold one value. Boxes set to AI that hold several values stay blank.",
+						tipDesc: "No AI this run. Boxes set to Offline are read on this computer, and so are boxes set to AI that hold one value or have a box for each value. A box set to AI that holds several values without a box for each stays blank.",
 						disabledReason: offlineUnavailable,
 					},
 				]),

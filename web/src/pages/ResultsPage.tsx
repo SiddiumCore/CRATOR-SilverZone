@@ -1,4 +1,4 @@
-import { memo, MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
 	ArrowClockwise,
 	ArrowDown,
@@ -76,9 +76,10 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp } from "../lib/store";
+import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -92,6 +93,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "centre_mark", label: "Read from centre", issue: "centre_mark" },
 	{ key: "icr_low", label: "Unclear handwriting", issue: "icr_low" },
 	{ key: "hw_crossed", label: "Possibly crossed out", issue: "hw_crossed" },
+	{ key: "hw_format", label: "Not an e-mail or mobile", issue: "hw_format" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
 	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
@@ -129,6 +131,13 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 	unread: { text: "Barcode or QR code not read", one: "Code not read", many: "codes not read", sheets: "Sheets with a barcode or QR code that was not read" },
 	incomplete: { text: "Blank position in an ID or number", one: "Incomplete ID", many: "incomplete IDs", sheets: "Sheets with a blank position in an ID or number" },
 	icr_date: { text: "Not a valid date", one: "Invalid date", many: "invalid dates", sheets: "Sheets with a handwritten date that does not exist or has an empty box" },
+	// The message names the form: "Not an e-mail address: abc@gma" (src/generic/value_checks.py).
+	hw_format: {
+		text: "Not an e-mail address or mobile number",
+		one: "Not an e-mail or mobile",
+		many: "e-mail addresses or mobile numbers not in their form",
+		sheets: "Sheets with an e-mail address or mobile number that is not in its form (part of it written outside its box, a digit missing): sent to AI with unsure sheets",
+	},
 	icr_differs: {
 		text: "Differs from what most sheets read",
 		one: "Differs from other sheets",
@@ -158,6 +167,11 @@ const TIP_LINES = 12;
 
 function issueKind(item: Issue): IssueKind {
 	const known = ISSUE_KINDS[item.code];
+	if (known && item.code === "hw_format") {
+		// Name the form the reading is not in: "Not an e-mail address" / "Not a mobile number".
+		const form = item.msg.split(": ")[0];
+		return form ? { ...known, text: form, one: form } : known;
+	}
 	if (known && item.code === "light_mark") {
 		// Name the level: "Light mark, read because Light marks is set to Sensitive".
 		const level = LIGHT_MARK_REASON.exec(item.msg.slice(item.msg.indexOf(": ") + 2))?.[1];
@@ -305,7 +319,13 @@ function sentence(text: string): string {
 	return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 }
 
-const PAGE_SIZE = 400;
+/**
+ * The list loads every sheet (owner, 8 November 2026: it stopped at 400): the first rows at once, the rest in
+ * blocks behind them, and only the rows in view are drawn (lib/virtualRows.ts), so a batch of thousands
+ * scrolls like a short one. The agent gives at most 2,000 rows a request.
+ */
+const FIRST_ROWS = 400;
+const MORE_ROWS = 2000;
 /** A typed value saves itself this long after the last key press. */
 const AUTOSAVE_MS = 500;
 /** "Saving…" only shows when a save takes longer than this (no flicker on fast saves). */
@@ -612,6 +632,8 @@ function ReviewView({
 	selectionRef.current = selection;
 	const anchorRef = useRef<number | null>(null);
 	const rowsSeq = useRef(0);
+	// The filter and search of the list the table shows (loadRows): the same list read again is swapped whole.
+	const listedKey = useRef<string | null>(null);
 	const editorDirty = useRef(false);
 	const timers = useRef<{ saving?: number; saved?: number; note?: number; arm?: number }>({});
 	const saveFailed = useRef(false);
@@ -751,24 +773,53 @@ function ReviewView({
 		const since = savedEpoch.current;
 		setLoadingRows(true);
 		const spec = FILTERS.find((item) => item.key === filter)!;
-		try {
-			const response = await runSheets(dir, { status: spec.status, issue: spec.issue, q: query, limit: PAGE_SIZE });
-			if (seq !== rowsSeq.current) return; // a newer list request was made meanwhile
-			const fresh = response.sheets.map((row) => freshen(row, since));
-			setRows(fresh);
-			setTotal(response.total);
-			setSelection((current) => pruneSelection(current, fresh, response.total));
+		const params = { status: spec.status, issue: spec.issue, q: query };
+		// A new list (another filter or search) shows its first rows at once; the same list read again (after an
+		// edit) is swapped whole when it is in, so the table neither shrinks nor jumps while the rest loads.
+		const listKey = JSON.stringify([filter, query]);
+		const shownAtOnce = listedKey.current !== listKey;
+		const keepOpen = (fresh: SheetRow[], complete: boolean) => {
 			const open = selectedRef.current;
 			const openRow = open === null ? undefined : fresh.find((row) => row.i === open);
 			// Keep the open sheet's panel in step with the table.
 			if (openRow) setDetail((current) => (current && current.i === openRow.i ? { ...current, ...openRow } : current));
+			if (!complete && open !== null && !openRow) return; // the open sheet may be in the rows still to come
 			if (fresh.length && !openRow) {
 				// The fixed sheet left the filtered list: continue with the sheet that
 				// now sits at its position (the next one), not the first row.
 				const at = Math.min(fresh.length - 1, Math.max(0, positionRef.current));
 				setSelectedIndex(fresh[at].i);
 			}
-			if (!fresh.length) setSelectedIndex(null);
+			if (!fresh.length && complete) setSelectedIndex(null);
+		};
+		try {
+			const response = await runSheets(dir, { ...params, limit: FIRST_ROWS });
+			if (seq !== rowsSeq.current) return; // a newer list request was made meanwhile
+			let fresh = response.sheets.map((row) => freshen(row, since));
+			let count = response.total;
+			if (shownAtOnce && fresh.length < count) {
+				listedKey.current = listKey;
+				setRows(fresh);
+				setTotal(count);
+				keepOpen(fresh, false);
+			}
+			const seen = new Set(fresh.map((row) => row.i));
+			while (fresh.length < count) {
+				const more = await runSheets(dir, { ...params, offset: fresh.length, limit: MORE_ROWS });
+				if (seq !== rowsSeq.current) return;
+				if (!more.sheets.length) break;
+				count = more.total;
+				// A sheet that moved in the list between two blocks (an edit) is listed once.
+				const added = more.sheets.filter((row) => !seen.has(row.i)).map((row) => freshen(row, since));
+				added.forEach((row) => seen.add(row.i));
+				fresh = fresh.concat(added);
+				if (shownAtOnce) setRows(fresh);
+			}
+			listedKey.current = listKey;
+			setRows(fresh);
+			setTotal(Math.max(count, fresh.length));
+			setSelection((current) => pruneSelection(current, fresh, count));
+			keepOpen(fresh, true);
 		} catch (error) {
 			if (seq === rowsSeq.current) toast("error", "Sheets could not be loaded", errorMessage(error));
 		} finally {
@@ -824,6 +875,75 @@ function ReviewView({
 		};
 	}, [dir, selectedIndex, toast, freshen, sheetVersion]);
 
+	// Only the rows in view are drawn when the list is long (lib/virtualRows.ts): the scroll position and
+	// the view's height, and the header's and a row's height as drawn (measured below).
+	const virtual = rows.length > VIRTUAL_FROM;
+	const [view, setView] = useState({ top: 0, height: 800 });
+	// Rows of a long list have one fixed height (ROW_HEIGHT, styles: .grid-table.virtual), measured as drawn all the
+	// same: a row's real height must be exact, or the rows drawn drift from the rows in view (0.3 px a row is 800 px
+	// by row 2,700; a web font that loads after the first measure did that).
+	const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+	const [headHeight, setHeadHeight] = useState(30);
+	const measureRows = useCallback(() => {
+		const box = tableRef.current;
+		const head = box?.querySelector("thead");
+		const drawn = box?.querySelectorAll<HTMLElement>("tbody tr[data-sheet]");
+		if (head) {
+			const measured = head.getBoundingClientRect().height;
+			if (measured > 0) setHeadHeight((current) => (Math.abs(measured - current) > 0.01 ? measured : current));
+		}
+		if (drawn && drawn.length >= 2) {
+			const measured = (drawn[drawn.length - 1].getBoundingClientRect().bottom - drawn[0].getBoundingClientRect().top) / drawn.length;
+			if (measured > 0) setRowHeight((current) => (Math.abs(measured - current) > 0.01 ? measured : current));
+		}
+	}, []);
+	const viewFrame = useRef<number | null>(null);
+	const readView = useCallback(() => {
+		if (viewFrame.current !== null) return;
+		viewFrame.current = window.requestAnimationFrame(() => {
+			viewFrame.current = null;
+			const box = tableRef.current;
+			if (!box) return;
+			setView((current) => (current.top === box.scrollTop && current.height === box.clientHeight ? current : { top: box.scrollTop, height: box.clientHeight }));
+			measureRows();
+		});
+	}, [measureRows]);
+	useEffect(() => {
+		// A font that loads late changes the rows' height without a render: measure again then.
+		let live = true;
+		void document.fonts?.ready.then(() => live && readView());
+		return () => {
+			live = false;
+		};
+	}, [readView]);
+	useEffect(() => {
+		const box = tableRef.current;
+		if (!box || typeof ResizeObserver === "undefined") return;
+		const observer = new ResizeObserver(readView);
+		observer.observe(box);
+		return () => {
+			observer.disconnect();
+			if (viewFrame.current !== null) window.cancelAnimationFrame(viewFrame.current);
+			viewFrame.current = null;
+		};
+	}, [readView]);
+	useLayoutEffect(() => {
+		if (virtual) measureRows();
+	});
+	const shown = virtual ? rowWindow(rows.length, view.top, view.height, rowHeight) : { first: 0, last: rows.length, before: 0, after: 0 };
+	/** Scroll the table so row `index` of the list is in view (drawn or not). */
+	const revealRow = (index: number) => {
+		const box = tableRef.current;
+		if (!box || index < 0 || index >= rows.length) return;
+		if (!virtual) {
+			box.querySelector<HTMLElement>(`[data-sheet="${rows[index].i}"]`)?.scrollIntoView({ block: "nearest" });
+			return;
+		}
+		const top = revealTop(index, box.scrollTop, box.clientHeight, headHeight, rowHeight);
+		if (top !== null) box.scrollTop = top;
+	};
+	const revealRef = useRef(revealRow);
+	revealRef.current = revealRow;
 	const position = rows.findIndex((row) => row.i === selectedIndex);
 	if (position >= 0) positionRef.current = position;
 
@@ -832,8 +952,7 @@ function ReviewView({
 			if (!rows.length) return;
 			const next = Math.min(rows.length - 1, Math.max(0, (position < 0 ? 0 : position) + delta));
 			setSelectedIndex(rows[next].i);
-			const node = tableRef.current?.querySelector<HTMLElement>(`[data-sheet="${rows[next].i}"]`);
-			node?.scrollIntoView({ block: "nearest" });
+			revealRef.current(next);
 		},
 		[rows, position],
 	);
@@ -1312,7 +1431,7 @@ function ReviewView({
 			body: (
 				<div className="col gap-2">
 					<p>This sends {plural(sheets, "AI request")} (one per sheet with unsure boxes), paid by the AI key&apos;s account.</p>
-					<p>Only the unsure and possibly crossed-out boxes are replaced, and only where AI reads them; a box AI finds empty, where nothing (or only a mark) was read offline, is left blank and no longer flagged. Values you corrected and confident readings are kept.</p>
+					<p>Only the unsure and possibly crossed-out boxes, and e-mail addresses or mobile numbers not in their form, are replaced, and only where AI reads them; AI sees the whole handwriting box, so writing that ran past a value's own box is read too. What AI reads that is still not in its form stays flagged. A box AI finds empty, where nothing (or only a mark) was read offline, is left blank and no longer flagged. Values you corrected and confident readings are kept.</p>
 				</div>
 			),
 			confirmLabel: "Read with AI",
@@ -1456,6 +1575,21 @@ function ReviewView({
 
 	const tableColumns = useMemo(() => (summary ? pickTableColumns(summary) : []), [summary?.summary, summary?.questions]); // eslint-disable-line react-hooks/exhaustive-deps
 	const questionColumns = useMemo(() => new Set(summary?.questions.map((q) => q.column) ?? []), [summary?.questions]);
+	// Invisible rows that hold each column's longest value and each kind of status, so columns keep their widths
+	// whichever rows are drawn (values are in a fixed-width font, so the longest is the widest).
+	const sizerRows = useMemo<SheetRow[]>(() => {
+		if (!virtual) return [];
+		const values = longestValues(rows, tableColumns);
+		const widest = new Map<string, { row: SheetRow; length: number }>();
+		for (const row of rows) {
+			const reasons = !row.verified && row.status !== "ok" && row.issues.length > 0;
+			const key = row.verified ? "verified" : reasons ? `reasons-${row.status}` : `badge-${row.status}`;
+			const length = reasons ? issueSummary(groupIssues(row.issues, lead)).length : 0;
+			const best = widest.get(key);
+			if (!best || length > best.length) widest.set(key, { row, length });
+		}
+		return Array.from(widest.values(), ({ row }, index) => ({ ...row, i: -1 - index, file: "", values }));
+	}, [virtual, rows, tableColumns, lead]);
 
 	if (loadError) {
 		return (
@@ -1679,7 +1813,7 @@ function ReviewView({
 				<div className="hw-strip" role="note">
 					<Info size={15} weight="fill" aria-hidden />
 					<span className="grow">
-						{formatNumber(hwUnsureBoxes)} handwriting {hwUnsureBoxes === 1 ? "box" : "boxes"} on {plural(hwUnsureSheets, "sheet")} {hwUnsureBoxes === 1 ? "is" : "are"} unsure or crossed out.
+						{formatNumber(hwUnsureBoxes)} handwriting {hwUnsureBoxes === 1 ? "box" : "boxes"} on {plural(hwUnsureSheets, "sheet")} {hwUnsureBoxes === 1 ? "is" : "are"} unsure, crossed out or not in {hwUnsureBoxes === 1 ? "its" : "their"} form.
 					</span>
 					<Button size="sm" icon={<Signature size={14} />} onClick={() => offerAiUnsure(hw)}>
 						Read with AI
@@ -1783,9 +1917,9 @@ function ReviewView({
 							</div>
 						)}
 					</div>
-					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets">
+					<div className="review-table" ref={tableRef} tabIndex={0} aria-label="Sheets" aria-rowcount={rows.length ? rows.length + 1 : undefined} onScroll={virtual ? readView : undefined}>
 						{rows.length ? (
-							<table className="table grid-table selectable">
+							<table className={`table grid-table selectable${virtual ? " virtual" : ""}`}>
 								<thead>
 									<tr>
 										<th
@@ -1807,9 +1941,22 @@ function ReviewView({
 									</tr>
 								</thead>
 								<tbody>
-									{rows.map((row) => (
+									{sizerRows.map((row) => (
+										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={false} checked={false} lead={lead} actions={rowActions} sizer />
+									))}
+									{shown.before > 0 && (
+										<tr className="spacer" aria-hidden="true">
+											<td colSpan={tableColumns.length + 3} style={{ height: shown.before }} />
+										</tr>
+									)}
+									{rows.slice(shown.first, shown.last).map((row) => (
 										<SheetTableRow key={row.i} row={row} columns={tableColumns} current={row.i === selectedIndex} checked={selection.all || selection.ids.has(row.i)} lead={lead} actions={rowActions} />
 									))}
+									{shown.after > 0 && (
+										<tr className="spacer" aria-hidden="true">
+											<td colSpan={tableColumns.length + 3} style={{ height: shown.after }} />
+										</tr>
+									)}
 								</tbody>
 							</table>
 						) : loadingRows ? (
@@ -1822,7 +1969,11 @@ function ReviewView({
 								{filter === "attention" ? "Every sheet read cleanly. Save the result files or grade the batch." : "Try another filter or search."}
 							</EmptyState>
 						)}
-						{total > rows.length && <div className="table-more small muted">Showing the first {formatNumber(rows.length)} of {formatNumber(total)}. Narrow the filter or search to see others.</div>}
+						{total > rows.length && (
+							<div className="table-more small muted">
+								{loadingRows ? `Loading the list: ${formatNumber(rows.length)} of ${formatNumber(total)} sheets…` : `Showing ${formatNumber(rows.length)} of ${formatNumber(total)} sheets: the rest could not be loaded. Change the filter or search to load the list again.`}
+							</div>
+						)}
 					</div>
 				</section>
 				<section className="review-sheet-pane" ref={sheetPaneRef}>
@@ -1912,6 +2063,7 @@ const SheetTableRow = memo(function SheetTableRow({
 	checked,
 	lead,
 	actions,
+	sizer = false,
 }: {
 	row: SheetRow;
 	columns: string[];
@@ -1920,6 +2072,8 @@ const SheetTableRow = memo(function SheetTableRow({
 	/** The filtered issue kind: named first in the status. */
 	lead: string | null;
 	actions: RowActions;
+	/** An invisible row that only sizes the columns of a list drawn in part (see sizerRows). */
+	sizer?: boolean;
 }) {
 	const issueCols = new Set(row.issues.map((item) => item.col));
 	const editedCols = new Set(row.edited);
@@ -1927,8 +2081,9 @@ const SheetTableRow = memo(function SheetTableRow({
 	const ticking = (event: React.MouseEvent) => event.ctrlKey || event.metaKey || event.shiftKey;
 	return (
 		<tr
-			data-sheet={row.i}
-			className={`${current ? "selected" : ""}${checked ? " checked" : ""}`}
+			data-sheet={sizer ? undefined : row.i}
+			aria-hidden={sizer || undefined}
+			className={sizer ? "sizer" : `${current ? "selected" : ""}${checked ? " checked" : ""}`}
 			// Shift+click must not select the text between two clicks.
 			onMouseDown={(event) => event.shiftKey && event.preventDefault()}
 			onClick={(event) => (ticking(event) ? actions.check(row.i, event.shiftKey) : actions.open(row.i))}

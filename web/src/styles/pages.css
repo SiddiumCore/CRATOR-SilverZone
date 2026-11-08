@@ -798,6 +798,27 @@
 	text-align: center;
 }
 
+/* A long list draws only the rows in view (lib/virtualRows.ts): spacer rows stand in for the others, and
+   invisible sizer rows (each column's longest value) keep the columns as wide as the whole list needs. */
+.grid-table tr.sizer {
+	visibility: collapse;
+}
+
+/* Every row of a long list has one height (lib/virtualRows.ts ROW_HEIGHT), whatever its badges or font: the rows
+   drawn are placed by arithmetic, which must match the rows as laid out. */
+.grid-table.virtual tbody tr[data-sheet] {
+	height: 36px;
+}
+
+.grid-table tr.spacer td,
+.grid-table tbody tr.spacer:hover td {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	cursor: default;
+	pointer-events: none;
+}
+
 .runs-table {
 	table-layout: fixed;
 }

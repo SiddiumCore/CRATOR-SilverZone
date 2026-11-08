@@ -182,6 +182,24 @@
 	pointer-events: none;
 }
 
+/* A value's own box inside a handwriting box that holds several values (the offline reader reads it). */
+.ed-zone.handwriting .ed-value-box rect,
+.ed-zone.hovered .ed-value-box rect {
+	fill: rgba(44, 122, 75, 0.05);
+	stroke: rgba(44, 122, 75, 0.95);
+	stroke-width: 1;
+	stroke-dasharray: 5 3;
+}
+
+.ed-zone .ed-value-box {
+	pointer-events: none;
+}
+
+.ed-zone .ed-value-box text {
+	font-weight: 500;
+	fill: #1f5b37;
+}
+
 .ed-selection {
 	fill: none;
 	stroke: var(--accent);
@@ -490,6 +508,16 @@
 
 .ai-value .row > .input {
 	flex: 1 1 auto;
+}
+
+/* Several values in one box: each value's kind of text, check and own box. */
+.value-reading {
+	padding: 2px 0 0;
+}
+
+.value-box-row {
+	align-items: center;
+	min-height: 26px;
 }
 
 /* Instructions grow with their text (and can be pulled taller), up to about ten lines. */

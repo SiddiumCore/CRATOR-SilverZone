@@ -61,9 +61,17 @@ def test_offline_zone_defaults_and_validation():
     two["outputs"] = [{"name": "A", "rect": [0, 0, 200, 40], "charset": "digits"}, {"name": "B", "rect": [200, 0, 200, 40]}]
     zone = normalize_zone(dict(two, charset="name"))
     assert local_text_targets(zone) == [("A", [0, 0, 200, 40], "digits"), ("B", [200, 0, 200, 40], "name")]
-    # Gemini zones keep several values in one box and ignore offline-only keys.
+    # A zone set to AI keeps several values in one box, and each value's own box and kind (owner, 8 November
+    # 2026: the offline reader reads those boxes, AI the whole zone); it has no kind of its own unless chosen.
     gemini = normalize_zone(dict(two, engine="gemini"))
-    assert "charset" not in gemini and all("rect" not in output for output in gemini["outputs"])
+    assert "charset" not in gemini
+    assert [(output.get("rect"), output.get("charset")) for output in gemini["outputs"]] == [([0, 0, 200, 40], "digits"), ([200, 0, 200, 40], None)]
+    # Without a box for every value it stays a box only AI can read; a box outside its zone is refused.
+    from src.generic.handwriting_plan import readable_offline
+
+    assert readable_offline(gemini) and not readable_offline(normalize_zone(dict(two, engine="gemini", outputs=[{"name": "A", "rect": [0, 0, 200, 40]}, {"name": "B"}])))
+    with pytest.raises(TemplateModelError, match="must lie inside the zone"):
+        normalize_zone(dict(two, engine="gemini", outputs=[{"name": "A", "rect": [0, 0, 200, 40]}, {"name": "B", "rect": [300, 0, 200, 40]}]))
 
 
 def test_zones_may_lie_outside_the_marker_frame():
