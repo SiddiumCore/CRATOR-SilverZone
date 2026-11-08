@@ -1431,7 +1431,7 @@ function ReviewView({
 			body: (
 				<div className="col gap-2">
 					<p>This sends {plural(sheets, "AI request")} (one per sheet with unsure boxes), paid by the AI key&apos;s account.</p>
-					<p>Only the unsure and possibly crossed-out boxes, and e-mail addresses or mobile numbers not in their form, are replaced, and only where AI reads them; AI sees the whole handwriting box, so writing that ran past a value's own box is read too. What AI reads that is still not in its form stays flagged. A box AI finds empty, where nothing (or only a mark) was read offline, is left blank and no longer flagged. Values you corrected and confident readings are kept.</p>
+					<p>On those sheets AI reads every value of the boxes set to AI, the sure ones too (the request is paid for anyway), and its readings are kept; boxes set to Offline and boxed fields send only their unsure values. AI sees the whole handwriting box, so writing that ran past a value's own box is read too. What AI is unsure of, or reads not in its form, stays flagged; where AI reads nothing in a box with writing, the offline reading stays, flagged. A box AI finds empty, where nothing (or only a mark) was read offline, is left blank and no longer flagged. Values you corrected are kept.</p>
 				</div>
 			),
 			confirmLabel: "Read with AI",

@@ -30,7 +30,7 @@ from src.generic.fields import (
     normalize_crator,
     normalize_zone,
 )
-from src.generic.handwriting_plan import as_offline_zone, plan_zones, readable_offline, readers_summary, unsure_columns
+from src.generic.handwriting_plan import as_offline_zone, asked_columns, plan_zones, readable_offline, readers_summary, unsure_columns
 from src.generic.value_checks import as_dash, form_issues, form_problem, is_email, is_mobile, says_none
 
 ORIGIN = {"Origin": "http://127.0.0.1:5757"}
@@ -46,6 +46,7 @@ BAND = {
     ],
 }
 NAME = {"id": "z_name", "kind": "handwriting", "name": "Participant_Name", "engine": "local", "charset": "name", "rect": [11, 206, 1191, 59]}
+CONTACT = [output["name"] for output in BAND["outputs"]]
 
 
 # ---------------------------------------------------------------- the forms
@@ -271,6 +272,27 @@ READINGS = [
 ]
 
 
+def test_a_sheet_sent_to_ai_is_asked_every_value_of_its_ai_boxes():
+    """Only a sheet with a flagged value is sent; it is then asked every value of the boxes set to AI, the
+    flagged values of boxes set to Offline, and never a value corrected on Results (owner, 8 November 2026)."""
+    zones = [BAND, NAME]
+
+    def sheet(flags, edited=()):
+        return {"issues": [{"col": column, "code": code} for column, code in flags], "edited": list(edited)}
+
+    assert asked_columns(sheet([]), zones) == set()
+    assert asked_columns(sheet([("Email_ID", "hw_format")]), zones) == set(CONTACT)
+    # Sent for the Offline box alone: the box set to AI is asked whole too, the Offline box only for its flag.
+    assert asked_columns(sheet([("Participant_Name", "icr_low")]), zones) == set(CONTACT) | {"Participant_Name"}
+    assert asked_columns(sheet([("Email_ID", "icr_low")], edited=["Mobile_Number"]), zones) == set(CONTACT) - {"Mobile_Number"}
+    # A flag AI cannot answer (a duplicate, a corrected sheet) sends nothing.
+    assert asked_columns(sheet([("Email_ID", "duplicate")]), zones) == set()
+    assert asked_columns(dict(sheet([("Email_ID", "icr_low")]), verified=True), zones) == set()
+    # Boxes set to Offline only: the flagged values, as before.
+    offline_band = dict(BAND, engine="local")
+    assert asked_columns(sheet([("Email_ID", "icr_low")]), [offline_band, NAME]) == {"Email_ID"}
+
+
 def test_a_batch_flags_values_not_in_their_form_and_a_correction_clears_the_flag(tmp_path):
     from src.generic import runstore
 
@@ -360,7 +382,9 @@ class Aligner:
 def extract(self, crops):
     calls_path.write_text(json.dumps(calls), encoding="utf-8")
     answers = json.loads(os.environ.get("FAKE_AI_ANSWERS", "{}"))
-    return ({name: answers.get(name, "") for name in self.key_to_name.values()}, [])
+    answers = answers.get(calls[-1]["sheet"], answers)  # answers for each sheet, or the same for every sheet
+    unsure = json.loads(os.environ.get("FAKE_AI_UNSURE", "[]"))  # values AI says it could not read well
+    return ({name: answers.get(name, "") for name in self.key_to_name.values()}, [name for name in unsure if name in self.key_to_name.values()])
 
 handwriting._Aligner = Aligner
 handwriting.GeminiZoneExtractor.extract = extract
@@ -401,44 +425,91 @@ def _finish(client, job_id):
     raise AssertionError("the AI pass did not finish")
 
 
-def test_ai_reads_a_flagged_value_from_the_whole_box_and_what_it_cannot_fix_stays_flagged(client, tmp_path, monkeypatch, fake_ai_worker):
-    """AI is sent the picture of the whole contact box (writing that ran past the e-mail box is in it) and
-    asked only for the flagged values; an answer still not in its form, or no answer, stays flagged."""
-    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
-    monkeypatch.setenv("FAKE_AI_ANSWERS", json.dumps({"Email_ID": "NEHASINGHVERMA@GMAIL.COM", "Mobile_Number": "98765 432"}))
-    out = _seed(tmp_path, READINGS)
+def _ai_pass(client, out):
     run = client.post("/api/runs/open", json={"dir": str(out)}, headers=ORIGIN).json()["dir"]
-    block = client.get("/api/runs/summary", params={"dir": run}).json()["handwriting"]
-    assert (block["unsureBoxes"], block["unsureSheets"]) == (2, 2)
     started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
     assert started.status_code == 200, started.text
     assert _finish(client, started.json()["id"])["state"] == "done"
     calls = sorted(json.loads((out / ".crator" / "ai-calls.json").read_text(encoding="utf-8")), key=lambda call: call["sheet"])
-    assert calls == [
-        {"sheet": "S0.jpg", "zones": [["Contact details", BAND["rect"], ["Email_ID"]]]},
-        {"sheet": "S1.jpg", "zones": [["Contact details", BAND["rect"], ["Mobile_Number"]]]},
-    ]
     rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
-    assert rows[0]["values"]["Email_ID"] == "NEHASINGHVERMA@GMAIL.COM" and rows[0]["issues"] == []
-    assert rows[1]["values"]["Mobile_Number"] == "98765 432"
-    assert [(item["col"], item["code"]) for item in rows[1]["issues"]] == [("Mobile_Number", "hw_format")]
-    assert rows[1]["values"]["Parent_Name"] == "RAVI" and rows[2]["issues"] == []  # nothing else touched
+    return calls, rows
+
+
+def _flags(row):
+    return sorted((item["col"], item["code"]) for item in row["issues"])
+
+
+def test_a_sheet_sent_to_ai_takes_every_value_of_its_ai_box_and_what_it_cannot_fix_stays_flagged(client, tmp_path, monkeypatch, fake_ai_worker):
+    """Owner, 8 November 2026 ("get all its values from AI"): a sheet sent to AI is one paid request and its
+    picture is most of the price, so AI is asked every value of its box set to AI, not only the flagged one,
+    and its answers are kept (on 1,000 MBDL001 sheets, 56 silent errors fell to 36). AI is sent the whole
+    contact box (writing that ran past the e-mail box is in it); an answer not in its form stays flagged; a
+    box set to Offline is not asked, and a sheet with nothing flagged is not sent."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
+    monkeypatch.setenv("FAKE_AI_ANSWERS", json.dumps({
+        "S0.jpg": {"Parent_Name": "NEHA VERMA", "Mobile_Number": "7012345643", "Email_ID": "NEHASINGHVERMA@GMAIL.COM", "Whatsapp Username": "VERMA NEHA"},
+        "S1.jpg": {"Parent_Name": "RAVI KUMAR", "Mobile_Number": "98765 432", "Email_ID": "ravi@gmail.com"},  # WhatsApp blank, as offline
+    }))
+    out = _seed(tmp_path, READINGS)
+    run = client.post("/api/runs/open", json={"dir": str(out)}, headers=ORIGIN).json()["dir"]
+    block = client.get("/api/runs/summary", params={"dir": run}).json()["handwriting"]
+    assert (block["unsureBoxes"], block["unsureSheets"]) == (2, 2)
+    calls, rows = _ai_pass(client, out)
+    assert calls == [
+        {"sheet": "S0.jpg", "zones": [["Contact details", BAND["rect"], CONTACT]]},
+        {"sheet": "S1.jpg", "zones": [["Contact details", BAND["rect"], CONTACT]]},
+    ]
+    # S0: the flagged e-mail and a mobile number the offline reader was sure of both take AI's reading.
+    assert rows[0]["values"] == {"Parent_Name": "NEHA VERMA", "Mobile_Number": "7012345643", "Email_ID": "NEHASINGHVERMA@GMAIL.COM",
+                                 "Whatsapp Username": "VERMA NEHA", "Participant_Name": "ANYA"}
+    assert rows[0]["issues"] == []
+    assert rows[1]["values"] == {"Parent_Name": "RAVI KUMAR", "Mobile_Number": "98765 432", "Email_ID": "ravi@gmail.com",
+                                 "Whatsapp Username": "", "Participant_Name": "ASHA"}
+    assert _flags(rows[1]) == [("Mobile_Number", "hw_format")]
+    assert rows[2]["values"] == dict(READINGS[2]) and rows[2]["issues"] == []  # nothing flagged: not sent
     with open(out / "results.csv", encoding="utf-8-sig", newline="") as handle:
         assert [row["Handwriting To Check"] for row in csv.DictReader(handle)] == ["", "Mobile_Number", ""]
+    reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
+    assert (reading["sheetsRead"], reading["boxesReplaced"]) == (2, 7)
 
 
-def test_without_an_answer_the_offline_reading_and_its_flag_stay(client, tmp_path, monkeypatch, fake_ai_worker):
+def test_without_an_answer_the_offline_readings_stay_and_what_ai_saw_nothing_in_is_flagged(client, tmp_path, monkeypatch, fake_ai_worker):
+    """AI answers nothing: every offline reading stays. The flagged values keep their flags; a value the
+    offline reader was sure of, in which AI read nothing, is flagged too (the two readers disagree: never
+    silently); a box both readers find blank is not."""
     monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
     monkeypatch.setenv("FAKE_AI_ANSWERS", "{}")
     out = _seed(tmp_path, READINGS)
-    run = client.post("/api/runs/open", json={"dir": str(out)}, headers=ORIGIN).json()["dir"]
-    started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
-    assert _finish(client, started.json()["id"])["state"] == "done"
-    rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
-    assert rows[0]["values"]["Email_ID"] == "nehasinghverma@gmaii"
-    assert [(item["col"], item["code"]) for item in rows[0]["issues"]] == [("Email_ID", "hw_format")]
+    _calls, rows = _ai_pass(client, out)
+    assert [rows[index]["values"] for index in range(3)] == [dict(values) for values in READINGS]
+    assert _flags(rows[0]) == [("Email_ID", "hw_format"), ("Mobile_Number", "icr_low"), ("Parent_Name", "icr_low"), ("Whatsapp Username", "icr_low")]
+    assert _flags(rows[1]) == [("Email_ID", "icr_low"), ("Mobile_Number", "hw_format"), ("Parent_Name", "icr_low")]  # WhatsApp blank in both
+    assert rows[2]["issues"] == []
     with open(out / "results.csv", encoding="utf-8-sig", newline="") as handle:
-        assert [row["Handwriting To Check"] for row in csv.DictReader(handle)] == ["Email_ID", "Mobile_Number", ""]
+        assert [row["Handwriting To Check"] for row in csv.DictReader(handle)] == [
+            "Parent_Name, Mobile_Number, Email_ID, Whatsapp Username", "Parent_Name, Mobile_Number, Email_ID", ""]
+    reading = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))["handwriting"]["aiUnsure"]
+    assert reading["boxesReplaced"] == 0
+
+
+def test_a_confident_value_ai_is_unsure_of_is_flagged_and_a_dash_ai_leaves_blank_stays(client, tmp_path, monkeypatch, fake_ai_worker):
+    """AI unsure of its reading of a value the offline reader was sure of: AI's reading, flagged. A dash the
+    offline reader read for "none", where AI reads nothing: the dash stays, not flagged (both mean none)."""
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key-that-is-never-sent")
+    monkeypatch.setenv("FAKE_AI_UNSURE", json.dumps(["Parent_Name"]))
+    monkeypatch.setenv("FAKE_AI_ANSWERS", json.dumps({
+        "S0.jpg": {"Parent_Name": "NEHA VERME", "Mobile_Number": "7012345648", "Email_ID": "nehasinghverma@gmail.com"},
+        "S1.jpg": {"Parent_Name": "MEENA", "Mobile_Number": "9876543210", "Whatsapp Username": "meena"},
+    }))
+    readings = [dict(READINGS[0], **{"Whatsapp Username": "-"}), dict(READINGS[2], Mobile_Number="98765")]
+    out = _seed(tmp_path, readings)
+    calls, rows = _ai_pass(client, out)
+    assert [call["zones"][0][2] for call in calls] == [CONTACT, CONTACT]
+    assert rows[0]["values"]["Parent_Name"] == "NEHA VERME" and rows[0]["values"]["Whatsapp Username"] == "-"
+    assert _flags(rows[0]) == [("Parent_Name", "icr_low")]
+    # S1: the e-mail "-" (a dash, offline) and AI's blank both mean none: it stays "-", not flagged.
+    assert rows[1]["values"]["Email_ID"] == "-" and rows[1]["values"]["Mobile_Number"] == "9876543210"
+    assert _flags(rows[1]) == [("Parent_Name", "icr_low")]
 
 
 # ---------------------------------------------------------------- a test in the drawer

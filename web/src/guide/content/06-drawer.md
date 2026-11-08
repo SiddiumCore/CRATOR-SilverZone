@@ -469,7 +469,7 @@ When you switch a zone to Offline that has no kind of text yet (for example one 
 ### Several values: a box for each value {#drawer-value-boxes}
 <!-- keywords: value box, own box, draw its box, redraw box, remove its box, contact details, contact band, several values, offline first, email written outside the box, overflow, spill -->
 
-A box set to AI can hold several values, for example a contact band with the parent's name, mobile number, e-mail address and WhatsApp name. AI reads them all from one picture. To read them offline as well (with **Offline only**, or with **Send unsure sheets to AI** on the Process screen, which reads offline first and sends only the unsure values to AI), give each value its own box inside the zone:
+A box set to AI can hold several values, for example a contact band with the parent's name, mobile number, e-mail address and WhatsApp name. AI reads them all from one picture. To read them offline as well (with **Offline only**, or with **Send unsure sheets to AI** on the Process screen, which reads offline first and sends only the sheets with an unsure value to AI, where AI reads all the values of the box), give each value its own box inside the zone:
 
 1. Select the zone. Under each value, the line says **No box of its own yet** or **Has its own box**.
 2. Click **Draw its box**. The options bar shows **Box of** and the value's name: "Drag over the part of “…” where it is written: the offline reader reads that part, AI the whole box. Esc to stop."

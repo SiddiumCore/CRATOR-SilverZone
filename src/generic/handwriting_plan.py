@@ -26,12 +26,14 @@ Run choices (the Process screen, POST /session/{id}/run ``handwritingEngine``):
 
 Worker engines (main.py ``--hwEngine``): ``template`` and ``local``, as above,
 plus ``ai-unsure`` for the explicit paid Results action.  That last mode sends
-flagged handwriting and boxed-character fields on sheets with unresolved review flags and
-copies back only the flagged values; it is never a run choice or fallback. A
+the sheets with unresolved review flags on handwriting and boxed-character
+fields, one request per sheet; it is never a run choice or fallback. A
 handwriting value is flagged when unclear, possibly crossed out, or not in the
 form its kind needs (``hw_format``: an e-mail address, a mobile number); AI is
 sent the picture of its whole zone, so it also sees writing that ran past the
-value's own box (owner, 8 November 2026).
+value's own box (owner, 8 November 2026). On a sheet sent, AI is asked every
+value of the boxes set to AI, and only the flagged values of boxes set to
+Offline and of boxed-character fields (``asked_columns``).
 """
 
 from __future__ import annotations
@@ -93,6 +95,24 @@ def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
         item.get("col") for item in sheet.get("issues") or []
         if item.get("col") not in edited and item.get("code") in eligible.get(item.get("col"), set())
     }
+
+
+def asked_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]], flagged: Optional[set] = None) -> set:
+    """The columns AI is asked about on a sheet sent with the unsure sheets (none when nothing is flagged).
+
+    A sheet with a flagged value is one paid request, and its picture is most of the price, so AI is
+    asked every value of its handwriting boxes set to AI in the template, not only the flagged ones;
+    boxes set to Offline and boxed-character fields send only their flagged values, and a value
+    corrected on Results is never asked (owner, 8 November 2026: "get all its values from AI"; on
+    1,000 MBDL001 sheets, 56 silent errors fell to 36 for about ₹4.6 more). ``flagged``: the sheet's
+    ``unsure_columns``, when the caller already has them.
+    """
+    flagged = unsure_columns(sheet, zones) if flagged is None else set(flagged)
+    if not flagged:
+        return set()
+    edited = set(sheet.get("edited") or [])
+    whole = {column for zone in zones if zone.get("kind") == "handwriting" and zone_engine(zone) == "gemini" for column in zone_values(zone)}
+    return flagged | (whole - edited)
 
 
 def value_boxes(zone: Dict[str, Any]) -> bool:

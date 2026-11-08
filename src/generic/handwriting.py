@@ -872,14 +872,16 @@ def _run_ai_unsure_extraction(
     record_path: Optional[Path],
     demo_hashes=None,
 ) -> Dict[str, Any]:
-    """Explicitly ask AI about only the currently flagged offline values.
+    """Explicitly ask AI about the sheets with flagged offline values.
 
-    Every selected sheet is one request containing its flagged handwriting and
-    boxed-character fields. Only flagged, uncorrected columns are copied from
-    the answer; boxed answers must also fit the offline field's value rules.
+    Every selected sheet is one request: every value of its handwriting boxes
+    set to AI, and the flagged values of boxes set to Offline and of
+    boxed-character fields (``handwriting_plan.asked_columns``); corrected
+    columns are never asked. Boxed answers must also fit the offline field's
+    value rules.
     """
     from src.generic.ai_boxed import BoxedAiField
-    from src.generic.handwriting_plan import ai_unsure_zones, unsure_columns
+    from src.generic.handwriting_plan import ai_unsure_zones, asked_columns, unsure_columns
     from src.generic.runstore import load_run
 
     final_path = output_dir / FINAL_FILE
@@ -887,14 +889,15 @@ def _run_ai_unsure_extraction(
     zones = ai_unsure_zones(document.get("crator"))
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
-    selected: List[Tuple[Dict[str, Any], List[str]]] = []
+    selected: List[Tuple[Dict[str, Any], List[str], set]] = []
     for sheet in current_sheets:
-        replace = sorted(unsure_columns(sheet, zones))
+        flagged = unsure_columns(sheet, zones)
+        replace = sorted(asked_columns(sheet, zones, flagged))
         row = by_path.get(_path_key(sheet.get("path")))
         if row is None:
             row = {"path": sheet["path"], "rel": sheet.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         if replace:
-            selected.append((row, replace))
+            selected.append((row, replace, flagged))
 
     result_path = output_dir / AI_UNSURE_RESULT_FILE
     total = len(selected)
@@ -933,8 +936,8 @@ def _run_ai_unsure_extraction(
 
     count_reading = licensing_enforced()
 
-    def work(item: Tuple[Dict[str, Any], List[str]]) -> Tuple[Dict[str, Any], bool, int, int]:
-        base, replace = item
+    def work(item: Tuple[Dict[str, Any], List[str], set]) -> Tuple[Dict[str, Any], bool, int, int]:
+        base, replace, flagged = item
         boxes_read = 0
         row = copy.deepcopy(base)
         if demo_hashes is not None and not _demo_image_matches(Path(row["path"]), demo_hashes):
@@ -969,8 +972,17 @@ def _run_ai_unsure_extraction(
             offline = row.get("values") or {}
             emptied = [
                 column for column in replace
-                if column not in replaced and column not in uncertain and column not in boxed
+                if column in flagged and column not in replaced and column not in uncertain and column not in boxed
                 and len(str(offline.get(column) or "").strip()) <= AI_BLANK_OVER
+            ]
+            # A value the offline reader was sure of, asked only because its box is set to AI (the
+            # picture is paid for), takes AI's reading like the others. When AI reads nothing in it,
+            # the offline reading stays; it is flagged if AI is unsure, or if the offline reader read
+            # more than a mark there: the two readers disagree, and that is never decided silently.
+            doubted = [
+                column for column in replace
+                if column not in flagged and column not in replaced
+                and (column in uncertain or len(str(offline.get(column) or "").strip()) > AI_BLANK_OVER)
             ]
             for column in replaced:
                 row.setdefault("values", {})[column] = values[column]
@@ -979,7 +991,7 @@ def _run_ai_unsure_extraction(
             resolved = replaced + emptied
             row["aiBoxed"] = sorted(set(row.get("aiBoxed") or []) | (set(replaced) & boxed.keys()))
             old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
-            row["uncertain"] = old_uncertain + [column for column in replaced if column in uncertain]
+            row["uncertain"] = list(dict.fromkeys(old_uncertain + [column for column in replaced if column in uncertain] + doubted))
             row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
             return row, True, len(resolved), boxes_read
         except Exception:
