@@ -1,10 +1,16 @@
-# Update_this.md: changes to port into the main CRATOR (owner's lists of 1 November 2026)
+# Update_this.md: changes to port into the main CRATOR (owner's lists of 1 to 9 November 2026)
 
 These changes were built, tested and committed in the in-house SilverZone edition (private repository
 `CRATOR-SilverZone`, branch `launch`). This document says, item by item, what to change in the main CRATOR so that it
 behaves the same way, why, how it was verified, and what to watch out for. The main CRATOR's code has diverged from the
 SilverZone edition in places (licensing, the in-house Error column, the Decide marking policy), so it names the
 functions and behaviour to change and gives the code; match it to the main code rather than copying files over.
+
+**Where the main CRATOR stands** (checked on 9 November 2026 against its `launch` at `bce0eaa`, version 2.3.0): items
+1-19 are in it since 2.2.0 (2 November 2026, main commits `f761b85` to `2f7b425`), items 20-25 since 2.3.0 (7-8
+November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 31, in that order.** Read
+[Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator) first: it lists what the main
+already has and where the main must differ from the SilverZone code (licence, usage counter, AI defaults, Mac).
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
@@ -74,6 +80,79 @@ General rules that held for all of this work and should hold in the port:
   bytes are written: check `git diff --stat` for whole-file changes before committing).
 - Every user-visible change has its Guide text updated (sections named below) and the Guide check passes
   (`node tools/guide/check_content.mjs`).
+
+---
+
+## Porting items 26-31 into the main CRATOR
+
+Checked on 9 November 2026 against the main CRATOR's code (`launch` at `bce0eaa`, 2.3.0).
+
+**Order: 26, 27, 28, 29, 30, 31.** 28 builds on 27's kinds of text and checks; 30 on 28's value boxes; 31 on 27's
+*Mobile number* kind and on 30's `asked_columns`.
+
+**What the main already has.** Every existing function these items change is in the main under the same name:
+`fields.normalize_zone`, `fields.local_text_targets`, `handwriting_plan.unsure_columns`, `readable_offline`,
+`as_offline_zone`, `zone_engine`, `ai_unsure_zones`, `record_in_summary`, `WORKER_ENGINES`,
+`handwriting_local.empty_box`, `box_interior_ink`, `crossed_out`, `_box_sides`, `handwriting.GeminiZoneExtractor`,
+`ai_zone_crops`, `_run_ai_unsure_extraction`, `carried_values`, `AI_BLANK_OVER`, `run_handwriting_extraction`,
+`runstore._base_layer`, `runstore.path_key`, `review.read_test_handwriting`, `assemble.ISSUE_TEXT`,
+`export.build_outputs` (same signature) and `result_stem`, `runner.scan_fingerprint`, `library.local_data_dir`,
+`utils.ai_rate.clamp_at_once`, `agent/app.py` `finalize_outputs` and `start_ai_unsure`, `agent/registry.py`, and the
+agent context the batch needs (`ctx.gemini_key`, `worker_command`, `worker_popen_options`, `terminate_tree`,
+`contact_progress_pattern`). New files: `src/generic/value_checks.py` (27); `src/generic/ai_batch.py`,
+`src/generic/gemini_batch.py`, `agent/ai_batches.py` (31); `web/src/lib/virtualRows.ts` (26); `web/src/lib/aiBatch.ts`,
+`web/src/components/AiBatch.tsx` (31). The main's `web/src/lib/textKinds.ts` has only `TEXT_KINDS` and
+`guessTextKind`: add `CHECKED_KINDS`, `hasForm` and `kindPatch` (27). Its `ResultsPage.tsx` still lists
+`PAGE_SIZE = 400` rows (26). `src/design/model.py` is CRLF in the main too: keep its line endings.
+
+**Where the main must differ from the SilverZone code** (the SilverZone edition is built without licensing, reads
+bubbles with Decide, and has its own defaults):
+
+1. **Licence before AI.** The main checks the licence before AI reads handwriting: `POST /runs/handwriting` calls
+   `require_batch(request)` and `require_batch(request, folder, handwriting=True)`, and the automatic pass after
+   processing (`app.py` `start_ai_unsure`) makes the same two calls with `SimpleNamespace(app=app)` and returns
+   `LicenceError`'s text as the reason. `POST /runs/ai-batch` already makes both calls in the SilverZone code. The
+   Process path, `app.py` `start_ai_batch`, makes **none** there (licensing is off in SilverZone): in the main give it
+   `start_ai_unsure`'s two calls and its `except LicenceError` branch. A batch the licence refuses then does not start,
+   the finished panel shows why, and its result files are written at once (as for any batch that cannot start).
+   Checking a batch, Check now, Cancel, Rename and writing the result files when AI's answers are in need no licence
+   check: the batch was allowed when it started.
+2. **Usage counter.** `AiBatches._finish` counts `use.readWithAiBatchSheets`. The main's usage recorder refuses a
+   name that is not in `src/licensing/usage.py` `COUNTERS` (it records `_invalid`), and the telemetry schema's `use`
+   object (`licensing/schema/telemetry.v1.json`) allows no other fields. Count the batch under the existing
+   `use.readWithAiBoxes`, with the number of values AI read (as the unsure pass counts `boxesRead`). Only if the owner
+   wants batches counted on their own: add the counter to `COUNTERS`, the schema, the Worker's aggregates
+   (`licensing/worker/src/aggregates.ts`) and the admin UI (`licensing/worker/admin-ui/usage.js`) in one change.
+3. **The AI key.** `AiBatches(key=ctx.gemini_key)`: the main's `gemini_key` already reads Windows Credential Manager
+   and the key file, and on a Mac the login Keychain (`macos.platform.read_keychain_secret`). The batch code never reads
+   a key itself: no change.
+4. **AI stays off by default.** Keep the main's `web/src/lib/store.tsx` `DEFAULT_PREFS` `aiUnsureOnly: false` and
+   `aiUnsureAuto: false`, and add `aiAfter: "now"` (SilverZone: `true`, `true`, `"batch"`), also in
+   `web/src/components/defaults.ts` so that the Output panel's **Use defaults** resets it. With `"now"`, a user who
+   ticked the automatic unsure pass in 2.2.0 or 2.3.0 keeps exactly that; anyone else sees **Later, from Results**
+   under **When the batch is done** until they choose **Google batch, half price**. The Guide says otherwise in three
+   places; change them: `02-process.md` "**Read offline first, then send to AI** (a switch under the choice, on by
+   default; ..." to "off by default"; "**Google batch, half price** (the default)" loses "(the default)" and
+   **Later, from Results** gets it; `03-results.md` "Google batch, half price** on the Process screen (the default)"
+   loses "(the default)". Re-shoot `process-output-panel` and `process-tour` with these defaults (the switch off).
+5. **Readers disagree.** `hw_disagree` is raised for every value of kind *Mobile number* that AI reads, whether or not
+   its "not a mobile number" check is ticked (item 27 offers that check unticked in the main). It flags only a mobile
+   number the offline reader was sure of that AI reads as another number: 14 flags on 1,000 MBDL001 sheets, 8 of them
+   AI's mistakes. If the owner wants it to follow the check, make `fields.mobile_columns` return only the mobile values
+   whose check is on.
+6. **Not in the main.** The SilverZone result files' `Handwriting To Check` column and in-house `Error` column: the
+   batch writes the result files with the main's own `export.build_outputs`, whatever columns that writes. Decide and
+   the Intelligence switch: the batch only lays AI's answers into `handwriting.jsonl` and never touches bubble readings.
+   The Guide section "Save readings" (`results-save-readings`) is Decide's and stays out.
+7. **Mac.** The batch code is plain Python, the same on both systems: threads, `http.client`, `os.replace`, and a lock
+   file opened with `O_EXCL`. `ai_batch.replace_file`'s retries matter only on Windows. As the main's Documentation
+   Contract asks (rule 7), add a `mac_updates.md` entry until it is checked on a real Mac. Check there: a Google batch
+   sent from a Mac; the checking thread after the Mac sleeps, and after CRATOR is quit and opened again; the Keychain
+   key; the Results list's AI column and Check now; a batch name.
+8. **Records.** In the main's vault, record items 26-31 as its own ADRs, as the 1 November port was (ADR-041 to
+   ADR-043). The SilverZone ADR-049 to ADR-051 hold the owner's words, the measurements and the decisions to cite.
+9. **No real data.** Every reading quoted in these items and in their tests is invented. The SilverZone history was
+   cleaned of real readings on 9 November 2026. Keep it so in the main.
 
 ---
 
@@ -2051,8 +2130,9 @@ steps, checks every 2 minutes, Check now, Cancel, restart), `web/src/components/
   `dest`. `GoogleError.gone`: 404, NOT_FOUND, or 403 "... or it may not exist" (a deleted file; not a refused key);
   `.full`: 429 / RESOURCE_EXHAUSTED.
 - `agent/ai_batches.py`: steps ready -> uploaded -> creating (named first) -> submitted -> answered -> fallback ->
-  merged, saved after each; uploads (`_upload_parts`) and creations (`_create_parts`) run up to 4 at a time, the
-  state changed and saved only by the step's own thread; a creation that got no answer (503, a dropped connection)
+  merged, saved after each; each part is uploaded and started at Google by one worker, up to 4 at a time
+  (`_send_parts`; port the code as it is now, with the afternoon's changes below, not the first version's
+  `_upload_parts` and `_create_parts`), the state changed and saved only by the step's own thread; a creation that got no answer (503, a dropped connection)
   stays `creating` and is looked up by its name at the next check; only the step holding the run's lock (`.crator/ai-batch/lock`) writes `state.json`; Check
   now is an in-memory signal, Cancel a `cancel` mark; 429 waits (`full`); an upload older than 40 hours or gone is sent
   again (twice at most); a job gone or failed or expired is read now; answers Google deleted are read now; the
@@ -2096,6 +2176,21 @@ it faster and for a status of how much is done and left. Port with the rest of t
   row menu by `Section B`; `cap_process.py` makes both shots taller and shows the output panel with AI set up. When
   porting, re-shoot with the main CRATOR's defaults (AI off): the switch is off there.
 
+### In the main CRATOR
+
+See [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator): the licence check in
+`start_ai_batch` (1), the usage counter (2), `aiAfter: "now"` and AI off by default (4), readers disagree (5), Mac (7).
+
+### Guide
+
+Process: **Name (optional)**, **Read offline first, then send to AI** and **When the batch is done** (the Handwriting
+section). Results: the list's name and **AI** columns, **Check now**, "Row menu: Rename, Grade, Open folder, Remove from
+list" (`results-row-menu`), "Google batch: AI at half price" (`results-google-batch`, with its table of states and the
+line of steps), "Name a batch" (`results-batch-name`), the filter **Readers disagree**. Settings (what AI costs): when a Google batch
+sends sheets, and its price, half of reading at once. Reference: the issue code `hw_disagree`. Pictures `results-list`, `process-tour`,
+`process-output-panel` (`tools/guide/agent_client.py batch-demo`, then `cap_results.py results-list` and
+`cap_process.py process-tour process-output-panel`).
+
 ### Verified
 
 A real Google batch through the agent's code (isolated user data): 20 MBDL001 sheets uploaded, created, PENDING,
@@ -2134,18 +2229,31 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
    `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`; for items 26-28 `test_value_checks` and the changes
-   to `test_handwriting_offline`) and the full suite.
+   to `test_handwriting_offline`; for items 29-31 the additions to `test_handwriting_empty_box` and `test_value_checks`,
+   the new `test_ai_batch` (a fake Google server on a local port: no test reaches Google) and the additions to
+   `test_handwriting_choice`) and the full suite. In the main, also a test that `start_ai_batch` refuses a batch the
+   licence does not cover (as the existing one for `start_ai_unsure`) and that the batch's usage count is accepted.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, and `tests/AiBatch.test.ts`, item 31).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
    (`make_guide_demo.py`, `make_copy.py`, `dev_agent.py`, Vite, `cap_drawer.py`, `cap_process.py`).
 4. Browser, against an isolated agent (`CRATOR_USER_DATA` and `CRATOR_AGENT_PORT` set, `?agent=<port>` in the page URL,
    `CRATOR_NO_BROWSER=1`): the checks listed under each item. Answer `GET/PUT /gemini/settings` in the browser test
-   rather than letting a test save a key, and never start a run that reads AI boxes.
-5. Release notes: result columns now follow the Layers order for drawer templates without a saved order, and the
+   rather than letting a test save a key, and never start a run that reads AI boxes. For item 31, give the batch
+   tests a fake Google (as `tests/test_ai_batch.py` does) and, for a real check, a key of the owner's own on a few
+   invented or owner-approved sheets only.
+5. Release notes for items 26-31 (the next main release): Results lists every sheet of a batch (no more "Showing the
+   first 400"); each handwriting box has a kind of text, with a new **Mobile number**, and can flag a value that is
+   not an e-mail address or mobile number (offered, not ticked); a box with several values can have a box for each
+   value, read offline value by value; scanner streaks and a printed box's side no longer make a blank box "unclear",
+   and AI's long dash for "none" is written "-"; a sheet sent to AI gets every value of its boxes set to AI from AI;
+   AI can read a batch in a Google batch at half the price (Process: **When the batch is done**; Results: **Send to AI
+   in a Google batch**), with its progress on the Results list; a mobile number AI reads differently from a sure
+   offline reading is flagged **Readers disagree**; a batch can be given a name (Process **Name**, Results **Rename**).
+   Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
    key picks it; OK sheets open on the whole page; blank handwriting boxes drawn taller than their printed box are no
