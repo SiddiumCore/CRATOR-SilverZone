@@ -38,7 +38,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   on 1,000 sheets, old way against new; a sheet sent to AI now gets all its values from AI (owner's choice) ([[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050]]);
   9 November: every batch goes to AI in a Google batch at half price, checked every 2 minutes, its result files written
   when AI's answers are in; a sure mobile number AI reads differently is flagged; batches can be named ([[Knowledge/CRATOR/05_Decisions/ADR-051 - Google Batch, Readers Disagree, Batch Names|ADR-051]]).
-  Pending: the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
+  **2.3.2** (all of the above) compiled and checked on 9 November 2026 (`bfb76a3`), waiting for the owner's signing.
+  Pending: signing and publishing 2.3.2, the Defender report for the other PCs (they update while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 

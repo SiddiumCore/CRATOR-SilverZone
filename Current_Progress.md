@@ -25,7 +25,7 @@ Read this file first when continuing the project. It contains the current design
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
-  (13:29 IST; the build bullets below).
+  (13:29 IST; the build bullets below). 2.3.2 compiled and checked on 9 November 2026, waiting for the owner's signing.
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -219,6 +219,23 @@ Read this file first when continuing the project. It contains the current design
     Google as soon as it is up, 1 MB upload blocks, checks every 30 s while Google reads, all parts that are in merged
     in one go; the list, the strip and Process show how far each batch is (sent, read by Google, in). 1,000 sheets:
     2 min 52 s (was 9 min 38 s during a backup).
+- **Build 2.3.2 (9 November 2026; owner: "Yes do all, build the zip and exe and upload to the repository").**
+  - Before the push: real readings quoted in docs and tests of the 31 unpushed commits (mobile numbers, a parent's
+    name, e-mail and child's name, misread names) replaced with invented ones in every commit (`git filter-branch`
+    over `origin/launch..launch`; the final files differ only in those values; none had been pushed); the Guide
+    pictures `results-list`, `process-tour`, `process-output-panel` re-shot on the synthetic demo; version `bfb76a3`;
+    34 commits pushed (no force).
+  - Compiled unsigned: `build_release.ps1 -Production -Unsigned -Version 2.3.2 -ReleaseKeyId rel-2026a`; build
+    `2.3.2-bfb76a3-20261109T142308Z`, Nuitka 8 min 55 s; `dist/nuitka/package-2.3.2`. The root launcher is the frozen
+    one (`99f911ac...a49162`); Defender found nothing in the package. A first attempt stopped at `npm ci` because a
+    Vite dev server of the Guide captures still held `esbuild.exe`.
+  - Pre-signing check: the package installed in a temporary folder and started through the root launcher; self-tests
+    14 + 8, `integrity: ok`, version and build right; packaged against source cell for cell, 0 cells differ, on the
+    repository's `inputs` (2 sheets, olympiad-50), the EBSR fixtures (3), 200 EBSR002 sheets and 200 MBDL001 sheets
+    with handwriting read offline (430 contact values). Waiting for the owner's `Publish-CRATOR.ps1`.
+  - `Update_this.md` brought up to the main CRATOR (checked against its `bce0eaa`, 2.3.0): items 1-25 are in it; a new
+    section for porting items 26-31 (licence check before a batch, the usage counter its telemetry accepts, AI off by
+    default with `aiAfter` "now", readers disagree, Mac, records), item 31's Guide sections and release notes.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

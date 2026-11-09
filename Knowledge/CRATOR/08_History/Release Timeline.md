@@ -132,5 +132,13 @@ tags: [crator, history/releases]
   self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the samples, EBSR002, MBDL001
   (handwriting offline) and EBSR002 with olympiad-50 (every sheet refused): 0 cells differ; the Intelligence switch
   through the packaged agent.
+- **9 November 2026: CRATOR 2.3.2, in-house edition, compiled, not signed or published.** 2.3.1 plus ADR-045 to
+  ADR-051 (Decide without review, reading inside the printed circle, the e-mail and mobile check, value boxes, blank
+  boxes, all values from AI on a sheet sent, the Google batch at half price, readers disagree, batch names; owner:
+  "Yes do all, build the zip and exe and upload to the repository"). Build `2.3.2-bfb76a3-20261109T142308Z` from
+  `launch` `bfb76a3` (pushed first, so the tag lands on it). Pre-signing check: installed in a temporary folder and
+  started through the root launcher; self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the
+  repository's inputs, the EBSR fixtures, 200 EBSR002 sheets and 200 MBDL001 sheets (handwriting offline): 0 cells
+  differ. Waiting for the owner's `Publish-CRATOR.ps1`.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
