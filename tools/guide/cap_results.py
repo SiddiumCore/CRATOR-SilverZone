@@ -1,4 +1,5 @@
-"""Results screenshots (Final Exam batch with 3 corrections applied by `python agent_client.py corrections`)."""
+"""Results screenshots (Final Exam batch with 3 corrections applied by `python agent_client.py corrections`;
+`results-list` also needs `agent_client.py batch-demo`: two named batches, Section B's Google batch at Google)."""
 import urllib.parse
 
 from common import *
@@ -53,7 +54,7 @@ def results_list():
 	with session(storage={"crator-prefs-v2": prefs()}) as page:
 		goto(page, "#/results", 1200)
 		page.wait_for_selector(".runs-table tbody tr", timeout=10000)
-		page.click("button[aria-label='More actions for Class Test - Section B']")
+		page.click("button[aria-label^='More actions for'][aria-label*='Section B']")
 		page.wait_for_selector(".menu", timeout=5000)
 		park_mouse(page, 700, 700)
 		shot(page, "results-list", settle=500)

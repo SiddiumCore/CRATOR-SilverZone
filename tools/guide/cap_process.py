@@ -56,10 +56,10 @@ def getting_started_reconnect():
 
 def process_tour():
 	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=None, formats=["csv", "xlsx"])
-	with session(height=1180, storage={"crator-prefs-v2": p}) as page:
+	with session(height=1280, storage={"crator-prefs-v2": p}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
-		park_mouse(page, 1300, 1160)
+		park_mouse(page, 1300, 1260)
 		print("  main scrollHeight", page.evaluate("document.querySelector('.main').scrollHeight"))
 		shot(page, "process-tour", settle=800)
 
@@ -160,12 +160,13 @@ def process_calibrate():
 
 
 def process_output_panel():
+	# AI set up, so Read offline first, then send to AI and When the batch is done show as a teacher with a key sees them.
 	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST)
-	with session(scale=2, height=1300, storage={"crator-prefs-v2": p}) as page:
+	with session(scale=2, height=1700, storage={"crator-prefs-v2": p}, ai=True) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
 		page.wait_for_function("() => document.body.innerText.includes('reader processes')", timeout=10000)
-		park_mouse(page, 1430, 1290)
+		park_mouse(page, 1430, 1690)
 		panel = page.locator("section.panel", has=page.locator("h2", has_text="Output")).first
 		shot(page, "process-output-panel", settle=600, element=panel, pad=6)
 

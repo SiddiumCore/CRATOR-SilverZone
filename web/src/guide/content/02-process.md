@@ -16,7 +16,7 @@ Process is the screen CRATOR opens on. Your choices (template, folders, file typ
 ## A quick tour {#process-tour}
 <!-- keywords: layout, panels, overview, screen parts -->
 
-![The Process screen: Template, Sheets and Output panels on the left with the start bar below; the Ready checklist and Recent results on the right](shot:process-tour)
+![The Process screen: Template, Sheets (with Name) and Output panels on the left with the start bar below; the Ready checklist and Recent results on the right, one batch with its AI progress](shot:process-tour)
 
 | Part | Where | What it does |
 |---|---|---|
@@ -311,7 +311,7 @@ If Access cannot be created, CSV and Excel are still written, a file ending in `
 ### Handwriting: As set in the template, Offline only or Off {#process-handwriting}
 <!-- keywords: handwriting, read handwriting, as set in the template, offline only, offline, ai, off, per box, read with, box setting, side panel, contact details, name, email, mobile, free text, several values, left blank -->
 
-![The Output panel of a template whose handwriting boxes are all set to Offline: the result files, Handwriting with As set in the template chosen and its explanation, Processing performance and Use defaults](shot:process-output-panel)
+![The Output panel of a template whose handwriting boxes are all set to Offline, with AI set up: the result files, Handwriting with As set in the template chosen and its explanation, Read offline first, then send to AI with When the batch is done on Google batch, half price, Processing performance and Use defaults](shot:process-output-panel)
 
 **Handwriting** appears only when the template has handwriting boxes (free handwriting such as a name or an e-mail address). Each box is read the way it is set in the template; Offline only stops a run from using AI.
 

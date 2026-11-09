@@ -123,6 +123,7 @@ data.
 | `prep_data.py` | conda `omr` | Adds the clean "Class Test - Section A" batch, daytime dates and the results-list order (agent stopped). |
 | `dev_agent.py [--log-opens]` | conda `omr` | The real agent on `CRATOR_GUIDE_AGENT_PORT` (5780) with `CRATOR_USER_DATA=<work>/demo/userdata`, the Vite origin allowed and the updater off; `--log-opens` logs Explorer/Finder opens to `<work>/opened.log`. |
 | `agent_client.py corrections` | any | Three reviewer corrections on the exam batch (Results shots). |
+| `agent_client.py batch-demo [remove]` | any | Names two batches (*Class 10 final, day 1*, *Section B, Monday's test*) and gives Section B a Google batch at Google, 18 of 40 sheets read (a synthetic `state.json`: never checked, nothing goes to Google) for `results-list` and `process-tour`; `remove` takes the batch away. |
 | `prep_eval.py key \| sectionb \| exam \| sectiona [Qn]` | any | Evaluate states through the agent API (saved Section B key and marking; exam regraded with CBSE grades; Section A graded with one question miskeyed). |
 | `make_sets_copy.py make \| remove`, `ungrade.py` | any | Paper-type (AA–DD) copy for `evaluate-sets`; class tests back to "not graded". |
 | `cap_<screen>.py [shot-id …]` | Playwright | One script per area (`process` incl. getting started, `results`, `templates`, `tools_settings`, `drawer`, `designer`, `printing`, `eval`, `guide`); with no ids it captures all of that script's shots into `<work>/raw/<id>.png`. Comments in each script name the state a group of shots needs. |
@@ -149,6 +150,7 @@ $env:CRATOR_GUIDE_WORK = "$env:TEMP\crator-guide"     # optional; also CRATOR_GU
 Start-Process $omr 'tools\guide\dev_agent.py --log-opens'
 # in a second terminal (same CRATOR_GUIDE_* values): cd web; npx vite --port 5300 --strictPort --host 127.0.0.1
 & $omr tools\guide\agent_client.py corrections
+& $omr tools\guide\agent_client.py batch-demo            # results-list, process-tour; batch-demo remove after
 & $pw tools\guide\cap_process.py                      # then cap_results, cap_templates, cap_tools_settings,
                                                       # cap_drawer, cap_designer, cap_printing, cap_eval
 & $omr tools\guide\convert.py                         # or: convert.py <id> <id> for re-shot ids only

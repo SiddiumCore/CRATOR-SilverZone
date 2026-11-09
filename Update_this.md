@@ -2090,6 +2090,11 @@ it faster and for a status of how much is done and left. Port with the rest of t
 - Every file the batch code replaces (`state.json`, `ai_batches.json`, `handwriting.jsonl`, the answer files) goes
   through `ai_batch.replace_file`, which tries again for up to about 5 seconds when Windows refuses because a reader
   has the file open at that instant (a Check now failed once in 40 test runs for it); `registry._save` does the same.
+- Guide pictures `results-list`, `process-tour` and `process-output-panel` re-shot on the synthetic demo (names, a
+  batch at Google, Read offline first, then send to AI): `tools/guide/agent_client.py batch-demo [remove]` names two
+  demo batches and writes a synthetic `state.json` (never checked, nothing goes to Google); `cap_results.py` finds the
+  row menu by `Section B`; `cap_process.py` makes both shots taller and shows the output panel with AI set up. When
+  porting, re-shoot with the main CRATOR's defaults (AI off): the switch is off there.
 
 ### Verified
 

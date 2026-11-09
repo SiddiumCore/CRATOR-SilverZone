@@ -28,7 +28,7 @@ CRATOR never re-reads bubbles on this screen. It shows what was read during proc
 
 Open **Results** in the sidebar without choosing a batch and you see the list of results CRATOR knows about. A batch is added to the top of the list when it finishes processing, or when you open its folder with **Open results folder**, so the batch processed or opened most recently comes first.
 
-![The results list with the Open results folder button and the row menu](shot:results-list)
+![The results list: two named batches, one of them at Google with its AI progress bar, Check now and Open results folder, and the row menu with Rename](shot:results-list)
 
 | Column | What it shows |
 |---|---|
