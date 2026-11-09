@@ -1,15 +1,15 @@
 {
   "schemaVersion": 1,
   "files": {
-    "assets/index-C8CyPtj4.css": {
-      "sha256": "caddd0a0831c2030ab468bf25ed6b0058ba5182af66c83d03bf8ad05c2c8f67e",
+    "assets/index-BWCuN1Z9.css": {
+      "sha256": "1582597a0027afe38a990e86f60b77a1340ea3a694063ca5cf89763a397c6b9a",
       "packages": {
         "node_modules/@fontsource-variable/geist": "5.3.0",
         "node_modules/@fontsource-variable/geist-mono": "5.3.0"
       }
     },
-    "assets/index-DuKv1iV-.js": {
-      "sha256": "6e29c6d9cd9cd8fd76290bd6504b51f6bd08c585df7d16a28a2b681d2e62d4d5",
+    "assets/index-DO1Q1fdi.js": {
+      "sha256": "bd6de5937bc87e832a8e19614aed44a513f40356a0321cdeb447fd94c0a4e541",
       "packages": {
         "node_modules/@fontsource-variable/geist": "5.3.0",
         "node_modules/@fontsource-variable/geist-mono": "5.3.0",
@@ -21,8 +21,8 @@
         "node_modules/vite": "5.4.21"
       }
     },
-    "assets/GuidePage-KcEwyrYZ.js": {
-      "sha256": "e0080766d57e89cbd64a0b2d5bce4c6d9786bf955d5da74510fe374e07451125",
+    "assets/GuidePage-BfFszwVq.js": {
+      "sha256": "060ec91422ea4db521c946ba341fc5270cb9cf7401a53e2d7f1d2a1736935981",
       "packages": {
         "node_modules/@phosphor-icons/react": "2.1.10"
       }
