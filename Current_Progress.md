@@ -233,9 +233,11 @@ Read this file first when continuing the project. It contains the current design
     14 + 8, `integrity: ok`, version and build right; packaged against source cell for cell, 0 cells differ, on the
     repository's `inputs` (2 sheets, olympiad-50), the EBSR fixtures (3), 200 EBSR002 sheets and 200 MBDL001 sheets
     with handwriting read offline (430 contact values). Waiting for the owner's `Publish-CRATOR.ps1`.
-  - `Update_this.md` brought up to the main CRATOR (checked against its `bce0eaa`, 2.3.0): items 1-25 are in it; a new
-    section for porting items 26-31 (licence check before a batch, the usage counter its telemetry accepts, AI off by
-    default with `aiAfter` "now", readers disagree, Mac, records), item 31's Guide sections and release notes.
+  - `Update_this.md` brought up to the main CRATOR (checked against its `bce0eaa`, 2.3.0): items 1-25 are in it; port
+    items 26-30 and, of item 31, only the batch names and the readers-disagree flag (owner: the Google batch is "too
+    much over complicated" for the main CRATOR; it stays here); a section on porting them (what the main has, its AI
+    options unchanged, no new licence check, readers disagree, Mac, records), item 31 split into the two parts to port
+    (behaviour, code, tests, Guide) and the batch kept for the record, release notes.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

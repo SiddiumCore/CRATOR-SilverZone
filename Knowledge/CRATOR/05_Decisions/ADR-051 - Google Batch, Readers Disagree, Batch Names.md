@@ -9,8 +9,11 @@ tags: [crator, decision/adr, handwriting, ai, batch, cost, results]
 # ADR-051: AI in a Google batch at half price for every sheet's boxes set to AI; a sure mobile number AI reads differently is flagged; a batch can be named
 
 - Status: built and tested in source on 9 November 2026 (the owner's message of that night and his four answers);
-  checked against Google's real Batch API (see Validation). To be ported to the main CRATOR (`Update_this.md` item 31),
-  except the SilverZone defaults (decision 7).
+  checked against Google's real Batch API (see Validation). The main CRATOR gets only the batch names and the
+  readers-disagree flag (`Update_this.md` item 31): owner, 9 November 2026 (afternoon), "Do you think we should offer
+  batch processing in the main crator? i think this will be too much over complicated"; agreed (about ₹46 saved on
+  2,000 sheets at a school's volume, against result files written later, more states to explain and the customer's
+  own key). The Google batch and the SilverZone defaults (decision 7) stay in this edition.
 - Builds on [[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050]] (every value
   of a sheet sent, what a sheet costs) and the unsure-AI pass of ADR-042.
 

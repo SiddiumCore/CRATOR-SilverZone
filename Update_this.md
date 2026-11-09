@@ -8,9 +8,10 @@ functions and behaviour to change and gives the code; match it to the main code 
 
 **Where the main CRATOR stands** (checked on 9 November 2026 against its `launch` at `bce0eaa`, version 2.3.0): items
 1-19 are in it since 2.2.0 (2 November 2026, main commits `f761b85` to `2f7b425`), items 20-25 since 2.3.0 (7-8
-November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 31, in that order.** Read
-[Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator) first: it lists what the main
-already has and where the main must differ from the SilverZone code (licence, usage counter, AI defaults, Mac).
+November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 30, and of item 31 the name for each batch and the
+readers-disagree flag on mobile numbers. Not item 31's Google batch** (owner, 9 November 2026: "too much over
+complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
 (SilverZone commits `cbc9158` and `2e8db9e`); item 19 his third, after running that (commit `c6f80c3`). Item 20 is
@@ -33,6 +34,12 @@ decided answers. Nor, from 8 November 2026 (ADR-049), the in-house result files'
 `summary["handwritingColumns"]` in `runstore._base_layer`) or the change to the owner's MBDL template. Nor, from 9 November
 2026 (item 31, ADR-051 decision 7), the SilverZone defaults of the Process screen (`web/src/lib/store.tsx`
 `DEFAULT_PREFS`: `aiUnsureOnly` and `aiUnsureAuto` on, `aiAfter` "batch"): the main CRATOR keeps AI off by default.
+Nor item 31's **Google batch** (owner, 9 November 2026, on offering it in the main CRATOR: "i think this will be too
+much over complicated"): `src/generic/ai_batch.py`, `src/generic/gemini_batch.py`, `agent/ai_batches.py`, the
+`ai-batch` engine, the `/runs/ai-batch` endpoints and `GET /ai-batches`, the form field `aiAfter`, **When the batch
+is done**, the switch's SilverZone wording "Read offline first, then send to AI", the Results list's **AI** column and
+**Check now**, the review's batch strip, Process "AI 45%". Item 31 says what to port instead: a name for each batch,
+and the readers-disagree flag, which works in the main's unsure-AI pass.
 
 ## Contents
 
@@ -68,7 +75,7 @@ decided answers. Nor, from 8 November 2026 (ADR-049), the in-house result files'
 | 28 | Read the contact band offline first, AI only where needed | A box set to AI with several values may give each value its own box: read offline value by value, AI reads the whole box | same |
 | 29 | Blank boxes "unclear"; the old way cheaper? | Streaks and box sides no longer make a box unclear; a long dash is "none"; AI's cost measured | ADR-050 |
 | 30 | "Get all its values from AI" | A sheet sent to AI is asked every value of its boxes set to AI | ADR-050 |
-| 31 | Google's batch at half price, checked every 2 minutes; mobile numbers the readers disagree on; a name for each batch | Google batch for every sheet's boxes set to AI; `hw_disagree`; `label` | "Google batch, readers disagree, batch names" |
+| 31 | Google's batch at half price, checked every 2 minutes; mobile numbers the readers disagree on; a name for each batch | **Port:** a name for each batch (`label`) and `hw_disagree`. **Not** the Google batch (SilverZone only) | "Google batch, readers disagree, batch names" |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -87,71 +94,51 @@ General rules that held for all of this work and should hold in the port:
 
 Checked on 9 November 2026 against the main CRATOR's code (`launch` at `bce0eaa`, 2.3.0).
 
-**Order: 26, 27, 28, 29, 30, 31.** 28 builds on 27's kinds of text and checks; 30 on 28's value boxes; 31 on 27's
-*Mobile number* kind and on 30's `asked_columns`.
+**What to port: items 26, 27, 28, 29, 30, then two parts of item 31**: a name for each batch, and mobile numbers the
+readers disagree on. **Not item 31's Google batch.** The owner, 9 November 2026: "Do you think we should offer batch
+processing in the main crator? i think this will be too much over complicated." Its saving is small at a school's
+volume (about 2.3 paise a sheet: about ₹46 on 2,000 sheets), while it writes the result files minutes to hours after
+processing, adds states and failures to explain, and runs on the customer's own key.
+
+**Order.** 28 builds on 27's kinds of text and checks; 30 on 28's value boxes. The readers-disagree flag needs 27's
+*Mobile number* kind and 30 (only a sheet sent to AI with every value asked, item 30, lets AI read a mobile number the
+offline reader was sure of). The name for each batch stands alone.
 
 **What the main already has.** Every existing function these items change is in the main under the same name:
 `fields.normalize_zone`, `fields.local_text_targets`, `handwriting_plan.unsure_columns`, `readable_offline`,
-`as_offline_zone`, `zone_engine`, `ai_unsure_zones`, `record_in_summary`, `WORKER_ENGINES`,
-`handwriting_local.empty_box`, `box_interior_ink`, `crossed_out`, `_box_sides`, `handwriting.GeminiZoneExtractor`,
-`ai_zone_crops`, `_run_ai_unsure_extraction`, `carried_values`, `AI_BLANK_OVER`, `run_handwriting_extraction`,
-`runstore._base_layer`, `runstore.path_key`, `review.read_test_handwriting`, `assemble.ISSUE_TEXT`,
-`export.build_outputs` (same signature) and `result_stem`, `runner.scan_fingerprint`, `library.local_data_dir`,
-`utils.ai_rate.clamp_at_once`, `agent/app.py` `finalize_outputs` and `start_ai_unsure`, `agent/registry.py`, and the
-agent context the batch needs (`ctx.gemini_key`, `worker_command`, `worker_popen_options`, `terminate_tree`,
-`contact_progress_pattern`). New files: `src/generic/value_checks.py` (27); `src/generic/ai_batch.py`,
-`src/generic/gemini_batch.py`, `agent/ai_batches.py` (31); `web/src/lib/virtualRows.ts` (26); `web/src/lib/aiBatch.ts`,
-`web/src/components/AiBatch.tsx` (31). The main's `web/src/lib/textKinds.ts` has only `TEXT_KINDS` and
-`guessTextKind`: add `CHECKED_KINDS`, `hasForm` and `kindPatch` (27). Its `ResultsPage.tsx` still lists
-`PAGE_SIZE = 400` rows (26). `src/design/model.py` is CRLF in the main too: keep its line endings.
+`as_offline_zone`, `zone_engine`, `ai_unsure_zones`, `handwriting_local.empty_box`, `box_interior_ink`, `crossed_out`,
+`_box_sides`, `handwriting.GeminiZoneExtractor`, `ai_zone_crops`, `_run_ai_unsure_extraction`, `carried_values`,
+`AI_BLANK_OVER`, `runstore._base_layer`, `runstore.load_run`, `review.read_test_handwriting`, `assemble.ISSUE_TEXT`,
+the run form in `agent/app.py`, `agent/registry.py`. New: `src/generic/value_checks.py` (27), `web/src/lib/virtualRows.ts`
+(26), and a rename dialog of its own for the batch's name (in SilverZone `RenameDialog` sits in
+`web/src/components/AiBatch.tsx`, which is not ported: give it a file such as `web/src/components/RenameDialog.tsx`).
+The main's `web/src/lib/textKinds.ts` has only `TEXT_KINDS` and `guessTextKind`: add `CHECKED_KINDS`, `hasForm` and
+`kindPatch` (27). Its `ResultsPage.tsx` still lists `PAGE_SIZE = 400` rows (26). `src/design/model.py` is CRLF in the
+main too: keep its line endings.
 
-**Where the main must differ from the SilverZone code** (the SilverZone edition is built without licensing, reads
-bubbles with Decide, and has its own defaults):
+**Where the main must differ from the SilverZone code:**
 
-1. **Licence before AI.** The main checks the licence before AI reads handwriting: `POST /runs/handwriting` calls
-   `require_batch(request)` and `require_batch(request, folder, handwriting=True)`, and the automatic pass after
-   processing (`app.py` `start_ai_unsure`) makes the same two calls with `SimpleNamespace(app=app)` and returns
-   `LicenceError`'s text as the reason. `POST /runs/ai-batch` already makes both calls in the SilverZone code. The
-   Process path, `app.py` `start_ai_batch`, makes **none** there (licensing is off in SilverZone): in the main give it
-   `start_ai_unsure`'s two calls and its `except LicenceError` branch. A batch the licence refuses then does not start,
-   the finished panel shows why, and its result files are written at once (as for any batch that cannot start).
-   Checking a batch, Check now, Cancel, Rename and writing the result files when AI's answers are in need no licence
-   check: the batch was allowed when it started.
-2. **Usage counter.** `AiBatches._finish` counts `use.readWithAiBatchSheets`. The main's usage recorder refuses a
-   name that is not in `src/licensing/usage.py` `COUNTERS` (it records `_invalid`), and the telemetry schema's `use`
-   object (`licensing/schema/telemetry.v1.json`) allows no other fields. Count the batch under the existing
-   `use.readWithAiBoxes`, with the number of values AI read (as the unsure pass counts `boxesRead`). Only if the owner
-   wants batches counted on their own: add the counter to `COUNTERS`, the schema, the Worker's aggregates
-   (`licensing/worker/src/aggregates.ts`) and the admin UI (`licensing/worker/admin-ui/usage.js`) in one change.
-3. **The AI key.** `AiBatches(key=ctx.gemini_key)`: the main's `gemini_key` already reads Windows Credential Manager
-   and the key file, and on a Mac the login Keychain (`macos.platform.read_keychain_secret`). The batch code never reads
-   a key itself: no change.
-4. **AI stays off by default.** Keep the main's `web/src/lib/store.tsx` `DEFAULT_PREFS` `aiUnsureOnly: false` and
-   `aiUnsureAuto: false`, and add `aiAfter: "now"` (SilverZone: `true`, `true`, `"batch"`), also in
-   `web/src/components/defaults.ts` so that the Output panel's **Use defaults** resets it. With `"now"`, a user who
-   ticked the automatic unsure pass in 2.2.0 or 2.3.0 keeps exactly that; anyone else sees **Later, from Results**
-   under **When the batch is done** until they choose **Google batch, half price**. The Guide says otherwise in three
-   places; change them: `02-process.md` "**Read offline first, then send to AI** (a switch under the choice, on by
-   default; ..." to "off by default"; "**Google batch, half price** (the default)" loses "(the default)" and
-   **Later, from Results** gets it; `03-results.md` "Google batch, half price** on the Process screen (the default)"
-   loses "(the default)". Re-shoot `process-output-panel` and `process-tour` with these defaults (the switch off).
-5. **Readers disagree.** `hw_disagree` is raised for every value of kind *Mobile number* that AI reads, whether or not
+1. **The Process screen's AI options stay as they are in the main:** the switch **Send unsure sheets to AI (cost
+   saving)** and its automatic option, both off by default (`DEFAULT_PREFS` `aiUnsureOnly: false`, `aiUnsureAuto:
+   false`). Do not port SilverZone's wording "Read offline first, then send to AI", **When the batch is done**, the
+   `aiAfter` preference and form field, or the Guide sentences about them. The `runLabel` form field and feature are
+   ported (item 31).
+2. **No new licence check.** The readers-disagree flag is raised inside the unsure-AI pass, which already checks the
+   licence (`POST /runs/handwriting` and `app.py` `start_ai_unsure` call `require_batch`). Naming a batch is neither
+   reading nor AI and needs none, like **Remove from list**.
+3. **Readers disagree.** `hw_disagree` is raised for every value of kind *Mobile number* that AI reads, whether or not
    its "not a mobile number" check is ticked (item 27 offers that check unticked in the main). It flags only a mobile
    number the offline reader was sure of that AI reads as another number: 14 flags on 1,000 MBDL001 sheets, 8 of them
    AI's mistakes. If the owner wants it to follow the check, make `fields.mobile_columns` return only the mobile values
    whose check is on.
-6. **Not in the main.** The SilverZone result files' `Handwriting To Check` column and in-house `Error` column: the
-   batch writes the result files with the main's own `export.build_outputs`, whatever columns that writes. Decide and
-   the Intelligence switch: the batch only lays AI's answers into `handwriting.jsonl` and never touches bubble readings.
-   The Guide section "Save readings" (`results-save-readings`) is Decide's and stays out.
-7. **Mac.** The batch code is plain Python, the same on both systems: threads, `http.client`, `os.replace`, and a lock
-   file opened with `O_EXCL`. `ai_batch.replace_file`'s retries matter only on Windows. As the main's Documentation
-   Contract asks (rule 7), add a `mac_updates.md` entry until it is checked on a real Mac. Check there: a Google batch
-   sent from a Mac; the checking thread after the Mac sleeps, and after CRATOR is quit and opened again; the Keychain
-   key; the Results list's AI column and Check now; a batch name.
-8. **Records.** In the main's vault, record items 26-31 as its own ADRs, as the 1 November port was (ADR-041 to
+4. **Not in the main.** The SilverZone result files' `Handwriting To Check` column and in-house `Error` column; Decide,
+   the Intelligence switch and **Save readings** (`results-save-readings`); the Google batch.
+5. **Mac.** None of this is Windows-only code. As the main's Documentation Contract asks (rule 7), list in
+   `mac_updates.md` what needs a look on a real Mac: Results' long lists, the drawer's value boxes and kind of text, the
+   name of a batch, the **Readers disagree** filter.
+6. **Records.** In the main's vault, record items 26-31 as its own ADRs, as the 1 November port was (ADR-041 to
    ADR-043). The SilverZone ADR-049 to ADR-051 hold the owner's words, the measurements and the decisions to cite.
-9. **No real data.** Every reading quoted in these items and in their tests is invented. The SilverZone history was
+7. **No real data.** Every reading quoted in these items and in their tests is invented. The SilverZone history was
    cleaned of real readings on 9 November 2026. Keep it so in the main.
 
 ---
@@ -2073,7 +2060,7 @@ to Offline); every value of the contact box asked and kept, a value not in its f
 Offline not asked; no answer: sure values with writing flagged, blank ones not; AI unsure of a sure value flagged; a
 dash AI leaves blank stays. The fake AI worker of the test answers per sheet.
 
-## 31. Google batch (AI at half price), mobile numbers the readers disagree on, a name for each batch
+## 31. A name for each batch; mobile numbers the readers disagree on (the Google batch stays in SilverZone)
 
 ### What the owner asked
 
@@ -2086,7 +2073,92 @@ scan multiple batches and wait in the results page for the AI result to come". H
 boxes set to AI on every sheet; AI's number stays in the cell when the readers disagree on a mobile number; result
 files written when AI's answers are in; failures and expired batches read at once at the full price.
 
-### Why
+### What the main CRATOR gets
+
+The owner, the same afternoon, on the Google batch: "Do you think we should offer batch processing in the main crator?
+i think this will be too much over complicated." It stays in the SilverZone edition (described below for the record,
+and for a later port if a customer with a large volume asks). Port the two parts that work without it.
+
+#### A name for each batch
+
+The owner: "Can I give a name to the output in the results tab so that I can keep a tab on what's done?"
+
+- **Process:** **Name (optional)** under **Scanned sheets folder**: placeholder *For example: Delhi schools, day 2*;
+  help "Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their
+  names. You can change it on the Results screen." Sent as the form field `runLabel` when not blank, emptied when a run
+  starts; shown only when the agent lists the feature `runLabel`. **Recent results** show the name.
+- **Results list:** the **Results** column shows the name in bold with `<folder> · <path>` under it; a batch without a
+  name shows its folder as before. The row menu gains **Rename…**: a dialog with the name (empty removes it) and the
+  folder named under it.
+- **An open batch:** its title is the name (the folder in the tooltip), with a pencil button to rename it.
+- **Stored** in the run's `run.json` as `label`: one line (spaces collapsed), at most 120 characters. The folder and
+  the result files are never renamed. A name typed on the Process screen is saved when the run finishes (not for a run
+  that failed). Processing the folder again writes a new `run.json`: the new run has a name only if one is typed.
+
+Code:
+
+- `src/generic/runstore.py`: `LABEL_LIMIT = 120`; `clean_label(label)` (`" ".join(str(label or "").split())[:120]`);
+  `set_label(output_dir, label)`: under a lock, reads `run.json`, sets or removes `label`, writes a temporary file and
+  replaces `run.json` with it (tried again briefly when Windows refuses because a reader has it open); returns the name.
+- `agent/api.py`: `POST /runs/label` (`{"dir", "label"}` → `{"ok": true, "label"}`; 500 "The name could not be saved:
+  …"; invalidates the run's cache). `GET /runs/summary` returns `label` with the rest of `run.json`.
+- `agent/registry.py` `list()`: `"label": str(summary.get("label") or "")`.
+- `agent/app.py`: form field `runLabel` (cleaned with `clean_label` when the run is accepted), saved with `set_label`
+  once the run is done and its records exist; `features` gains `"runLabel"`.
+- Web: `api/platform.ts` (`label` on a run entry and on the summary, `setRunLabel(dir, label)`), `api/agent.ts`
+  (`runLabel`), `ProcessPage.tsx` (the field, `agentLabels`, Recent results), `ResultsPage.tsx` (the list column,
+  **Rename…**, the title and its pencil), the rename dialog.
+
+Tests: `tests/test_ai_batch.py` `test_a_batch_is_named_and_the_list_shows_the_name` (without its `aiBatch`
+assertion); a Process run with `runLabel="  Day 2   morning "` stores "Day 2 morning" and a run without one has no
+`label` (in SilverZone inside the batch tests of `tests/test_handwriting_choice.py`; in the main a plain run).
+
+Guide: Process (**Name (optional)**), Results (the list's **Results** column, "Name a batch" `results-batch-name`,
+"Row menu: Rename, Grade, Open folder, Remove from list" `results-row-menu`). Pictures `results-list` and
+`process-tour` with names: `tools/guide/agent_client.py batch-demo` names two demo batches; in the main port only its
+naming, not the batch state it also writes.
+
+#### Mobile numbers the readers disagree on
+
+The owner: "We make that option for mobile numbers [flag a value when the two readers disagree]"; what stays in the
+cell: "AI's number".
+
+- When AI reads a value of kind *Mobile number* that the offline reader was sure of (not flagged) as another number,
+  the cell keeps AI's reading and the value is flagged *AI and the offline reader read different numbers: offline
+  read 9876543210* (issue `hw_disagree`). The numbers are compared as numbers: spaces, dashes and brackets, a `+`, `91`
+  before twelve digits or `0` before eleven do not count. A value the offline reader was unsure of takes AI's reading
+  without this flag, as before. Corrections and verified sheets clear it as any flag.
+- Why: on 1,000 MBDL001 sheets AI changed 13 mobile numbers the offline reader was sure of, 7 of them to a wrong number,
+  and nothing flagged them; with the flag, 14 flags, 8 of them AI's mistakes.
+
+Code:
+
+- `src/generic/value_checks.py` `mobile_digits(value)` (item 27's file); `src/generic/fields.py` `mobile_columns(meta)`
+  (every handwriting value whose kind of text is `mobile`).
+- `src/generic/handwriting.py` `merge_ai_answer(row, values, uncertain, replace, flagged, boxed=(), mobile=())`: the
+  unsure pass's merge, lifted out of `_run_ai_unsure_extraction`, which calls it with
+  `mobile_columns(document.get("crator"))`. For a column in `mobile` and not in `flagged` whose `mobile_digits` differ
+  from the offline reading's, AI's value is kept and `row["disagree"][column]` holds the offline reading (an entry
+  already there is the offline reading, so laying the same answer over twice gives the same row; an answer that
+  agrees removes it). `carried_values` carries `disagree` with its column, so a retried sheet keeps it.
+- `src/generic/runstore.py` `load_run`: each `disagree` entry becomes the issue `hw_disagree` with the message
+  `offline read <reading>` (or `offline read nothing`), after the handwriting flags, not for a quiet column.
+  `src/generic/assemble.py` `ISSUE_TEXT["hw_disagree"] = "AI and the offline reader read different numbers"`, so
+  Review Notes reads "Mobile_Number: AI and the offline reader read different numbers: offline read …".
+- `hw_disagree` is not sent to AI again (not in `unsure_columns`): the team settles it.
+- Web: `ResultsPage.tsx` filter **Readers disagree** (`hw_disagree`) and `ISSUE_KINDS.hw_disagree`.
+
+Tests: in `tests/test_ai_batch.py` `test_a_sure_mobile_number_ai_reads_differently_keeps_ai_reading_flagged`,
+`test_an_unsure_mobile_number_takes_ai_reading_without_a_disagreement`,
+`test_the_same_answer_laid_over_twice_keeps_the_disagreement` and
+`test_the_disagreement_is_a_flag_for_the_team_with_the_offline_reading` (move them to `tests/test_value_checks.py`);
+in `tests/test_value_checks.py` the unsure pass's case (a sure mobile number AI reads differently is flagged).
+
+Guide: Results filters (**Readers disagree**), Reference (issue code `hw_disagree`).
+
+### The Google batch (SilverZone only: do not port)
+
+#### Why
 
 Google's Batch API costs half (`gemini-3.1-flash-lite`: $0.125 / $0.75 per million tokens against $0.25 / $1.50) for
 answers within a day. A sheet sent costs about 4.6 paise read at once, about 2.3 paise in a batch: every sheet of 15
@@ -2094,7 +2166,7 @@ lakh sent in batches costs about ₹34,000, less than sending only the unsure on
 MBDL001 sheets, AI changed 13 mobile numbers the offline reader was sure of, 7 of them to a wrong number (3 right, 3
 undecidable): those are now flagged instead of going out silently.
 
-### Change
+#### Change
 
 New: `src/generic/ai_batch.py` (packing, Google's answer file, reading failed sheets now, merging),
 `src/generic/gemini_batch.py` (Batch and Files API over plain HTTPS), `agent/ai_batches.py` (the agent's batches:
@@ -2151,7 +2223,7 @@ steps, checks every 2 minutes, Check now, Cancel, restart), `web/src/components/
   **Rename…**; the review's strip (state, Check now / Try again, Cancel), pencil to rename, **Send to AI in a Google
   batch (half price)…** and the strip's **Google batch** button, filter **Readers disagree**.
 
-### Then, the same afternoon: faster, and how far each batch is
+#### Then, the same afternoon: faster, and how far each batch is
 
 The owner's batch of 2,726 sheets took 7 minutes; his screen said "Sending" after the sheets were sent, he asked for
 it faster and for a status of how much is done and left. Port with the rest of the item:
@@ -2176,12 +2248,15 @@ it faster and for a status of how much is done and left. Port with the rest of t
   row menu by `Section B`; `cap_process.py` makes both shots taller and shows the output panel with AI set up. When
   porting, re-shoot with the main CRATOR's defaults (AI off): the switch is off there.
 
-### In the main CRATOR
+#### If it is ever ported
 
-See [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator): the licence check in
-`start_ai_batch` (1), the usage counter (2), `aiAfter: "now"` and AI off by default (4), readers disagree (5), Mac (7).
+Checked against the main on 9 November 2026: `app.py` `start_ai_batch` needs `start_ai_unsure`'s licence check
+(`require_batch` twice, `except LicenceError`); its usage count must use `use.readWithAiBoxes` (the main's recorder
+refuses a counter not in `src/licensing/usage.py` `COUNTERS`, and the telemetry schema allows no other); the key comes
+through `ctx.gemini_key` (Keychain on a Mac); `aiAfter` should default to `"now"` (also in
+`web/src/components/defaults.ts`).
 
-### Guide
+#### Guide
 
 Process: **Name (optional)**, **Read offline first, then send to AI** and **When the batch is done** (the Handwriting
 section). Results: the list's name and **AI** columns, **Check now**, "Row menu: Rename, Grade, Open folder, Remove from
@@ -2191,7 +2266,7 @@ sends sheets, and its price, half of reading at once. Reference: the issue code 
 `process-output-panel` (`tools/guide/agent_client.py batch-demo`, then `cap_results.py results-list` and
 `cap_process.py process-tour process-output-panel`).
 
-### Verified
+#### Verified
 
 A real Google batch through the agent's code (isolated user data): 20 MBDL001 sheets uploaded, created, PENDING,
 RUNNING, answered in 4 min 10 s, every line matched by key, 1,536 tokens in and 65 out a sheet, $0.0048 (half the
@@ -2230,29 +2305,24 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
    `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`; for items 26-28 `test_value_checks` and the changes
    to `test_handwriting_offline`; for items 29-31 the additions to `test_handwriting_empty_box` and `test_value_checks`,
-   the new `test_ai_batch` (a fake Google server on a local port: no test reaches Google) and the additions to
-   `test_handwriting_choice`) and the full suite. In the main, also a test that `start_ai_batch` refuses a batch the
-   licence does not cover (as the existing one for `start_ai_unsure`) and that the batch's usage count is accepted.
+   and the name and readers-disagree tests listed under item 31) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, and `tests/AiBatch.test.ts`, item 31).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
    (`make_guide_demo.py`, `make_copy.py`, `dev_agent.py`, Vite, `cap_drawer.py`, `cap_process.py`).
 4. Browser, against an isolated agent (`CRATOR_USER_DATA` and `CRATOR_AGENT_PORT` set, `?agent=<port>` in the page URL,
    `CRATOR_NO_BROWSER=1`): the checks listed under each item. Answer `GET/PUT /gemini/settings` in the browser test
-   rather than letting a test save a key, and never start a run that reads AI boxes. For item 31, give the batch
-   tests a fake Google (as `tests/test_ai_batch.py` does) and, for a real check, a key of the owner's own on a few
-   invented or owner-approved sheets only.
+   rather than letting a test save a key, and never start a run that reads AI boxes.
 5. Release notes for items 26-31 (the next main release): Results lists every sheet of a batch (no more "Showing the
    first 400"); each handwriting box has a kind of text, with a new **Mobile number**, and can flag a value that is
    not an e-mail address or mobile number (offered, not ticked); a box with several values can have a box for each
    value, read offline value by value; scanner streaks and a printed box's side no longer make a blank box "unclear",
    and AI's long dash for "none" is written "-"; a sheet sent to AI gets every value of its boxes set to AI from AI;
-   AI can read a batch in a Google batch at half the price (Process: **When the batch is done**; Results: **Send to AI
-   in a Google batch**), with its progress on the Results list; a mobile number AI reads differently from a sure
-   offline reading is flagged **Readers disagree**; a batch can be given a name (Process **Name**, Results **Rename**).
+   a mobile number AI reads differently from a sure offline reading is flagged **Readers disagree**; a batch can be
+   given a name (Process **Name**, Results **Rename…**), shown on the Results list.
    Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
