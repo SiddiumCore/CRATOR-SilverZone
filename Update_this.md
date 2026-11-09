@@ -2038,7 +2038,7 @@ steps, checks every 2 minutes, Check now, Cancel, restart), `web/src/components/
   straightening reused), keys `s<i>`, a request over 18 MB not sent; manifest
   last (per key: path, rel, asked, flagged, scan fingerprint, JSON key -> name, boxed; the run's `created`; the mobile
   columns). Parts of at most 250 sheets (`PART_SHEETS`; `CRATOR_AI_BATCH_PART_SHEETS` overrides), uploaded up to 4 at
-  once (`agent/ai_batches.py` `UPLOADS_AT_ONCE`, `_upload_parts`): one upload ran at 120 KB/s, four at 400 KB/s. `read_answer_file` (by key; `key` or `metadata.key`; `error`/`response`/`status`; a duplicate keeps the
+  once (`agent/ai_batches.py` `UPLOADS_AT_ONCE`, `_send_parts`): during a backup one upload ran at 120 KB/s and four at 400 KB/s; on the free line four reach 1.2 MB/s. `read_answer_file` (by key; `key` or `metadata.key`; `error`/`response`/`status`; a duplicate keeps the
   first good answer), `parse_answers` (no line / error / unreadable -> to read now; tokens counted), `realtime_answers`
   (the same request at full price; each answer appended to `part-NNN.now.jsonl` and skipped when read again),
   `merge_answers` (skips a sheet verified, gone to error or rescanned since packing; leaves corrected values; appends
@@ -2071,6 +2071,26 @@ steps, checks every 2 minutes, Check now, Cancel, restart), `web/src/components/
   **Rename…**; the review's strip (state, Check now / Try again, Cancel), pencil to rename, **Send to AI in a Google
   batch (half price)…** and the strip's **Google batch** button, filter **Readers disagree**.
 
+### Then, the same afternoon: faster, and how far each batch is
+
+The owner's batch of 2,726 sheets took 7 minutes; his screen said "Sending" after the sheets were sent, he asked for
+it faster and for a status of how much is done and left. Port with the rest of the item:
+
+- `gemini_batch._Reading` sends 1 MB blocks (`UPLOAD_BLOCK`; http.client asks for 8 KB: one upload 444 KB/s against
+  1,056 KB/s); `find_batches(api_key, names)` looks up several jobs in one listing.
+- `agent/ai_batches.py` works on all the parts at once in three steps: `_send_parts` (each part uploaded and started at
+  Google by the same worker, 4 at a time, named and saved as `sending` / `creating` first), `_check_parts` (lookups of
+  `sending` / `creating` parts by name, status checks and downloads side by side), `_merge_parts` (the answers of all
+  parts that are in laid over the readings with one `merge_answers`; then one `realtime_answers` for every sheet not
+  answered, saved to `now.jsonl`). `merge_answers` returns `byKey`; `part_counts` gives a part its share. A new part is
+  checked every `CHECK_FAST` (30) seconds for `FAST_FOR` (30 minutes), then every `CHECK_EVERY` (120).
+- `brief` gains `stages` (total, sent, read, in, partsSent, partsAtGoogle, partsIn, partsToSend); the web shows it
+  (`lib/aiBatch.ts` `stagesOf`, `batchProgress`, `batchSteps`; the list's bar, the strip's steps, Process "AI 45%";
+  the review reloads its rows when a part comes in).
+- Every file the batch code replaces (`state.json`, `ai_batches.json`, `handwriting.jsonl`, the answer files) goes
+  through `ai_batch.replace_file`, which tries again for up to about 5 seconds when Windows refuses because a reader
+  has the file open at that instant (a Check now failed once in 40 test runs for it); `registry._save` does the same.
+
 ### Verified
 
 A real Google batch through the agent's code (isolated user data): 20 MBDL001 sheets uploaded, created, PENDING,
@@ -2080,7 +2100,8 @@ the job found by its name with `GET batches`. Google's own errors seen and handl
 "... or it may not exist"; creating from it 404 NOT_FOUND "Requested entity was not found."; an unknown batch name 400
 "Could not parse the batch name". The 1,000 MBDL001 sheets of ADR-050 in a real batch: all answered, $0.2427 (₹0.023 a
 sheet), Google read them in under 3 minutes (the upload as one 50 MB file took 6.5 minutes, hence the parts); scored:
-34 wrong values not flagged (41 before), 113 flagged, 14 readers-disagree flags (8 of them AI wrong). Tests: `tests/test_ai_batch.py` (28),
+34 wrong values not flagged (41 before), 113 flagged, 14 readers-disagree flags (8 of them AI wrong). With the
+afternoon's changes the same 1,000 sheets took 2 min 52 s (all parts at Google in 41 s). Tests: `tests/test_ai_batch.py` (28),
 `tests/test_handwriting_choice.py` (3 new), `tests/test_value_checks.py` (the sure mobile number AI read differently is
 flagged), `web/tests/AiBatch.test.ts` (5). Screens checked in headless Edge against a private agent (the list's AI
 column, the strip in each state, the Process choice, the rename dialog).
@@ -2102,7 +2123,8 @@ tests included. After items 21-23 (with the SilverZone-only changes of the same 
 `tsc` clean, Guide check clean (16 chapters, 642 ids, 72 screenshots). After item 29: Python suite 11,570 passed (9 skipped,
 2 expected failures), Guide check clean. After item 30: Python suite 11,572 passed (9 skipped, 2 expected failures), web
 tests 9 + 25 passed, `tsc` clean, Guide check clean. After item 31: Python suite 11,602 passed (9 skipped, 2 expected failures), web
-tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots).
+tests 9 + 30 passed, `tsc` clean, Guide check clean (16 chapters, 644 ids, 72 screenshots). After item 31's afternoon changes:
+Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 passed, `tsc` clean, Guide check clean.
 
 1. Python: the new tests (`test_ai_instructions`, `test_ai_key_precedence`, `test_handwriting_grow`, `test_column_order`,
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to

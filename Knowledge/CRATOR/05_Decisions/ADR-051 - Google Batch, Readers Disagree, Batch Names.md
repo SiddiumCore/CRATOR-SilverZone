@@ -100,14 +100,50 @@ after use (ZODO kept them by default).
    the pencil at the top of a batch): stored in `run.json` as `label`; the list shows it with the folder under it; the
    folder and the result files keep their names. The list keeps 200 results (was 60).
 
+## Amendment, 9 November 2026 (afternoon): faster, and how far each batch is
+
+The owner ran MBDL001 (2,726 sheets) and wrote: the screen still said "Sending 2,726 sheets to Google" after the
+sheets were sent; "can we make this process any faster? the answers coming and the overlapping"; "there should be an
+indicator ... how much is done and how much is left". A backup had been running during the morning's tests.
+
+His batch's record: 11 parts; uploads at 1.15 MB/s (138 MB in 120 s); parts 1-4 were up at 45 s but started at Google
+only at 130 s, after the last upload; Google answered within 1-4 minutes; the answers were laid over the readings one
+part at a time, 8 seconds each (each part loaded and wrote the whole run); done in 7 minutes, nothing failed. Upload
+speed with the line free: one upload 444 KB/s (http.client's 8 KB blocks), 1,056 KB/s with 1 MB blocks, four at once
+1,241 KB/s, eight at once 1,062 KB/s.
+
+Changes (`agent/ai_batches.py` `_send_parts`, `_check_parts`, `_merge_parts`; `gemini_batch.UPLOAD_BLOCK`,
+`find_batches`; `ai_batch.part_counts`, `NOW_FILE`):
+
+- uploads send 1 MB blocks; each part starts at Google as soon as its upload is done (a part is named and saved as
+  `sending` first; one that got no answer is looked up by its name at the next check); still 4 at a time and 250
+  sheets a part: four fill the owner's line and hold up best when it is busy (the morning, during the backup: one
+  upload 127 KB/s, four 406 KB/s);
+- Google is asked every 30 seconds while a part is new (`CHECK_FAST`, its first `FAST_FOR` half hour), then every 2
+  minutes; parts are checked and their answers downloaded side by side; the answers of every part that is in are laid
+  over the readings in one go (one load and one write of the run), and what Google did not answer is read at once in
+  one go too;
+- the screens say where the sheets are (`brief` `stages`: sent, read by Google, in, and the parts at each step): the
+  Results list's AI column ("Sending · 7/11 parts at Google", "At Google · 1,800/2,726 read") with a bar, the review's
+  strip a line of steps (Packed, Sent, Read by Google, In, Result files) with a bar, the Process screen's recent
+  results "AI 45%"; the review shows AI's answers of each part as it comes in.
+
+Found by repeating the tests: Windows refuses to replace a file another thread has open for reading at that instant
+(the list of waiting batches while the checking thread read it; the readings while the Results screen reads them), so
+a Check now could fail, or a batch stop with "Something went wrong": every replace in the batch code is now tried
+again for up to about 5 seconds (`ai_batch.replace_file`; the Results list too).
+
+Real batch, the same 1,000 MBDL001 sheets: all parts up and at Google in 34-41 s, done in 2 min 52 s (9 min 38 s in
+the morning, during the backup); the same answers and cost ($0.2427).
+
 ## Consequences
 
 - At batch price a sheet costs about 2.3 paise (measured ₹0.023; ADR-050's 4.6 paise halved), every sheet sent: 15
   lakh sheets about ₹34,000 (against ₹58,000-69,000 read at once), plus the few sheets Google does not answer at the
   full price. The answers come later: in the tests Google read 1,000 sheets in under 3 minutes; it promises a day.
-- The pictures still have to go up: about 50 KB a sheet, so 15 lakh sheets are about 75 GB; at the owner's 400 KB/s
-  (four uploads at once) about 52 hours of uploading in all, spread over the batches (reading at once sends the same
-  bytes).
+- The pictures still have to go up: about 50 KB a sheet, so 15 lakh sheets are about 75 GB; at the owner's line (about
+  1.2 MB/s with four uploads at once when nothing else uses it; 400 KB/s during a backup) about 17 hours of uploading
+  in all, spread over the batches (reading at once sends the same bytes).
 - A run's handwriting cannot be read again while its batch waits (409); its sheets can be reviewed and corrected.
 - Processing the same folder again cancels its waiting batch at Google; a batch whose run changed under it is
   cancelled at its next check.

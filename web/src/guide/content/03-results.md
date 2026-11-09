@@ -240,7 +240,7 @@ Each request asks for every value of that sheet's handwriting boxes set to AI, a
 This action is separate from the template's Offline/AI setting. It starts when you click it, or by itself when a batch finishes if **When the batch is done** was set to **Unsure sheets now** on the Process screen; it never runs as a fallback or retry, and never changes the batch's normal handwriting reader. Next to it, **Google batch** sends the batch to AI at half the price instead, with every value of the boxes set to AI (see below).
 
 ### Google batch: AI at half price {#results-google-batch}
-<!-- keywords: google batch, batch api, half price, cheaper, waiting for ai, check now, every 2 minutes, at google, queue full, expired, cancel batch, ai answers in -->
+<!-- keywords: google batch, batch api, half price, cheaper, waiting for ai, check now, every 30 seconds, every 2 minutes, at google, queue full, expired, cancel batch, ai answers in, progress, how far, parts -->
 
 Google reads a batch of requests at half its usual price when you can wait for the answers: within hours, at most a day. CRATOR sends a batch this way when **When the batch is done** is **Google batch, half price** on the Process screen (the default), or when you choose **Send to AI in a Google batch (half price)…** in the **⋯** menu of the Results screen, or **Google batch** in the unsure-handwriting strip; you confirm first.
 
@@ -251,12 +251,14 @@ While Google reads, a strip under the top bar of the batch says what is happenin
 | The strip / the AI column says | What it means |
 |---|---|
 | **Packing for Google** | CRATOR cuts each sheet's boxes from the scans and packs them into one file (seconds for a thousand sheets). |
-| **Sending to Google** | The sheets are uploaded, in parts of up to 250 sheets, four at a time (a thousand sheets take a few minutes on an ordinary connection). |
+| **Sending · 7/11 parts at Google** | The sheets go up in parts of up to 250 sheets, four at a time, and each part starts at Google as soon as it is up (a thousand sheets take under a minute on a free line). |
 | **Google's queue is full** | Google takes only so much waiting work for one AI key at a time (about 6,500 sheets on the lowest paid tier). CRATOR sends the sheets when there is room, trying every 2 minutes; nothing is lost and nothing is paid twice. |
-| **At Google · checked 2 min ago** | Google is reading. CRATOR asks Google every 2 minutes; **Check now** asks at once. The strip says when it was last checked, when it checks next, and how many sheets Google has answered so far. |
-| **Reading AI's answers** | The answers are in: CRATOR lays them over the offline readings (and reads at once what Google did not answer, see below), then writes the result files. |
+| **At Google · 1,800/2,726 read** | Google is reading: the numbers are its own count of the sheets it has read. CRATOR asks every 30 seconds while a part is new (every 2 minutes after half an hour); **Check now** asks at once. The strip says when it was last checked and when it checks next. |
+| **Laying answers in · 1,250/2,726** | The answers of the parts that are in are laid over the offline readings (and what Google did not answer is read at once, see below); the review shows them at once. The result files are written when all are in. |
 | **AI's answers in** | Done. The strip says how many sheets AI read, how many values came from AI, and what the batch cost (about, at Google's list price). Close it with **×**. |
 | **AI batch stopped** | Something needs you, for example no AI key: the strip says what. Fix it and click **Try again**: the batch goes on from where it stopped. |
+
+Under the strip's sentence, a line of steps says how far the batch is, with a bar for the whole of it: **Packed** (the sheets), **Sent** (parts at Google, of all the parts), **Read by Google** (sheets, Google's own count), **In** (sheets whose answers are laid over the readings) and **Result files**. A step that is done is ticked, the step going on is in bold. The Results list shows the same in its **AI** column, with a thin bar under it, and the Process screen's recent results say how far each batch is (*AI 45%*).
 
 How the answers are used is the same as for **Read with AI** (see [Read only unsure handwriting with AI](guide:results-handwriting-unsure-ai)), with what happened while the batch waited: a value you corrected meanwhile keeps your correction, and a sheet you verified, or whose scan was replaced, keeps what it had. One more check applies to mobile numbers: where the offline reader was sure of a mobile number and AI reads another number, AI's number goes in the cell and the value is flagged **AI and the offline reader read different numbers**, with the offline reading in the note (*offline read 9876543210*), so the team can look at the scan. The same number written another way (*98765 43210*, *+91 98765 43210*) is not a disagreement.
 

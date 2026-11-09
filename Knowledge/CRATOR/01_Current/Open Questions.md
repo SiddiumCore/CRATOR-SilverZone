@@ -58,8 +58,8 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [ ] **Owner's tier at Google** (ADR-051): on Tier 1 at most 10 million tokens wait in batches at once (about 6,500
   sheets); more waits in CRATOR ("Google's queue is full") and goes when there is room. A higher tier would let more
   batches wait at Google at once; nothing to change in CRATOR.
-- [ ] **Upload volume** (ADR-051): about 50 KB a sheet, 75 GB for 15 lakh; at the owner's line (about 400 KB/s with four
-  uploads at once) about 52 hours in all. Smaller pictures would cut it but change what AI sees: only with a test of
+- [ ] **Upload volume** (ADR-051): about 50 KB a sheet, 75 GB for 15 lakh; at the owner's line (about 1.2 MB/s with four
+  uploads at once, 400 KB/s during a backup) about 17 hours in all. Smaller pictures would cut it but change what AI sees: only with a test of
   their accuracy first.
 - [ ] **"Crossed out" on printed values** (ADR-050 finding 8): printed capitals E, F, L and bold printed names are
   flagged "crossed out" (MBDL001: Section 184, Participant name 173; 42 sheets go to AI for that alone). The strike

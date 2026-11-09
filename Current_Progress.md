@@ -215,6 +215,10 @@ Read this file first when continuing the project. It contains the current design
   - real batches: 20 sheets in 4 min 10 s ($0.0048); 1,000 MBDL001 sheets: Google read them in under 3 minutes, $0.2427
     (₹0.023 a sheet), 34 wrong values not flagged (41 before), 14 readers-disagree flags (8 caught AI's mistake);
   - 15 lakh sheets in batches: about ₹34,000; about 75 GB of pictures to upload.
+  - afternoon, after his 2,726-sheet run (7 minutes; "Sending" shown after the sheets were sent): each part starts at
+    Google as soon as it is up, 1 MB upload blocks, checks every 30 s while Google reads, all parts that are in merged
+    in one go; the list, the strip and Process show how far each batch is (sent, read by Google, in). 1,000 sheets:
+    2 min 52 s (was 9 min 38 s during a backup).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
