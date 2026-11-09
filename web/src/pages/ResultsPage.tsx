@@ -73,6 +73,7 @@ import {
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
+import { batchProgress } from "../lib/aiBatch";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
@@ -402,7 +403,7 @@ function RunPickerView() {
 			});
 	}, [toast, syncReviewCount]);
 	useEffect(load, [load]);
-	// While a batch waits for Google the list follows it (the agent asks Google every 2 minutes).
+	// While a batch waits for Google the list follows it (the agent asks Google every 30 seconds while it reads).
 	const waiting = (runs ?? []).filter((run) => aiBatchActive(run.aiBatch));
 	usePolling(load, 10000, waiting.length > 0);
 	const now = useSecondsNow(waiting.length > 0, 15000);
@@ -449,7 +450,7 @@ function RunPickerView() {
 									onClick={() => void checkAll()}
 									loading={checking}
 									data-tip="Check now"
-									data-tip-desc={`Asks Google now about the ${waiting.length === 1 ? "batch" : `${waiting.length} batches`} waiting for AI's answers, instead of at the next check (every 2 minutes).`}
+									data-tip-desc={`Asks Google now about the ${waiting.length === 1 ? "batch" : `${waiting.length} batches`} waiting for AI's answers, instead of at the next check (every 30 seconds while Google reads (every 2 minutes after half an hour)).`}
 								>
 									Check now
 								</Button>
@@ -521,9 +522,14 @@ function RunPickerView() {
 											<td className="num">{flagged ? <span className="badge review">{formatNumber(flagged)}</span> : <span className="badge ok">0</span>}</td>
 											<td className="truncate">
 												{line ? (
-													<span className={`badge ${line.tone === "neutral" ? "" : line.tone} truncate`} data-tip={line.text} data-tip-desc={line.detail}>
-														{line.text}
-													</span>
+													<div className="col" style={{ gap: 3, minWidth: 0 }}>
+														<span className={`badge ${line.tone === "neutral" ? "" : line.tone} truncate`} data-tip={line.text} data-tip-desc={line.detail}>
+															{line.text}
+														</span>
+														{run.aiBatch && aiBatchActive(run.aiBatch) && batchProgress(run.aiBatch) && (
+															<ProgressBar value={batchProgress(run.aiBatch)!.value} max={batchProgress(run.aiBatch)!.max} thin label={`${run.label || run.name}: AI batch progress`} />
+														)}
+													</div>
 												) : (
 													<span className="muted">-</span>
 												)}
@@ -1534,7 +1540,7 @@ function ReviewView({
 	};
 
 	/** Send the batch to AI in a Google batch (half price; owner, 9 November 2026): every sheet's boxes set to
-	 * AI go to Google, which answers later; CRATOR asks every 2 minutes and then writes the result files. */
+	 * AI go to Google, which answers later; CRATOR asks every 30 seconds while it reads and then writes the result files. */
 	const confirmAiBatch = async (hw: RunHandwriting) => {
 		const names = hw.aiBoxes ?? [];
 		const ok = await confirm({
@@ -1545,7 +1551,7 @@ function ReviewView({
 						Every sheet&apos;s handwriting boxes set to AI{names.length ? ` (${quoteNames(names)})` : ""} go to Google in one batch, at half the price of reading them now; boxes set to Offline send only their unsure values. Values you corrected and verified sheets are not sent.
 					</p>
 					<p>
-						Google answers within hours (at most a day). CRATOR asks every 2 minutes, lays AI&apos;s answers over the offline readings and writes the result files again. A mobile number AI reads differently from a sure offline reading keeps AI&apos;s reading and is flagged, with the offline reading in its note. Sheets Google cannot answer are read at once, at the full price.
+						Google answers within minutes to hours (at most a day). CRATOR asks every 30 seconds while it reads, lays AI&apos;s answers over the offline readings as each part comes in, and writes the result files again when all are in. A mobile number AI reads differently from a sure offline reading keeps AI&apos;s reading and is flagged, with the offline reading in its note. Sheets Google cannot answer are read at once, at the full price.
 					</p>
 				</div>
 			),
@@ -1951,7 +1957,7 @@ function ReviewView({
 				)}
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
-			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} />}
+			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}

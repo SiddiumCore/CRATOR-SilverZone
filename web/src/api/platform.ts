@@ -253,7 +253,8 @@ export const saveCalibration = (templateId: string, calibration: Calibration) =>
 // ------------------------------------------------------------------ results
 
 /** A run's Google batch (AI at half price; owner, 9 November 2026): every sheet's boxes set to AI go to
- * Google, which answers later; the agent checks every two minutes (agent/ai_batches.py). */
+ * Google, which answers later; the agent checks every 30 seconds while Google reads, every 2 minutes after
+ * half an hour (agent/ai_batches.py). */
 export type AiBatch = {
 	id: string;
 	/** packing: the sheets are being cut and packed; sending: uploading, or Google's queue is full (`full`);
@@ -271,7 +272,12 @@ export type AiBatch = {
 	parts: number;
 	partsDone: number;
 	packed?: { done: number; total: number } | null;
-	progress?: { what: "upload" | "now"; part: number; done: number; total: number } | null;
+	/** What is happening now: "send", bytes uploaded of the parts in flight (and how many are uploading or
+	 * starting at Google); "now", sheets read at the full price. */
+	progress?: { what: "send" | "upload" | "now"; part?: number; done: number; total: number; uploading?: number; starting?: number } | null;
+	/** Where the sheets are (owner: "how much is done and how much is left"): sent to Google, read by Google,
+	 * in (laid over the readings); and the parts at each step. Missing from earlier agents. */
+	stages?: AiBatchStages;
 	/** Google's state of the parts it is reading: PENDING, RUNNING. */
 	google: string[];
 	googleCounts: { requests?: number; done?: number; failed?: number; waiting?: number };
@@ -295,6 +301,17 @@ export type AiBatch = {
 	filesWritten: boolean;
 	warnings: string[];
 	cancelRequested: boolean;
+};
+
+export type AiBatchStages = {
+	total: number;
+	sent: number;
+	read: number;
+	in: number;
+	partsSent: number;
+	partsAtGoogle: number;
+	partsIn: number;
+	partsToSend: number;
 };
 
 /** The states in which a batch still waits for something. */

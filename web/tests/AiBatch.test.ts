@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, aiBatchLine, costText, doneText, inTime } from "../src/lib/aiBatch";
+import { ago, aiBatchLine, batchProgress, batchSteps, costText, doneText, inTime } from "../src/lib/aiBatch";
 import { DEFAULT_PREFS, migratePreferences } from "../src/lib/store";
 import type { AiBatch } from "../src/api/platform";
 
@@ -27,8 +27,11 @@ test("times are told the way a person says them", () => {
 });
 
 test("each state of a batch has its own line", () => {
-	assert.equal(aiBatchLine(batch({}), NOW).text, "At Google · checked 2 min ago");
-	assert.match(aiBatchLine(batch({}), NOW).detail, /Google is reading 1,000 sheets at half price/);
+	const stages = { total: 1000, sent: 1000, read: 340, in: 250, partsSent: 4, partsAtGoogle: 3, partsIn: 1, partsToSend: 0 };
+	assert.equal(aiBatchLine(batch({ stages }), NOW).text, "At Google · 340/1,000 read");
+	assert.match(aiBatchLine(batch({ stages }), NOW).detail, /Google is reading 1,000 sheets at half price; 250 are in\. Checked 2 min ago\./);
+	assert.equal(aiBatchLine(batch({ state: "sending", parts: 11, stages: { ...stages, partsSent: 7, read: 0 } }), NOW).text, "Sending · 7/11 parts at Google");
+	assert.equal(aiBatchLine(batch({ state: "reading", stages }), NOW).text, "Laying answers in · 250/1,000");
 	assert.equal(aiBatchLine(batch({ state: "packing", packed: { done: 340, total: 1000 } }), NOW).text, "Packing 340/1,000");
 	const full = aiBatchLine(batch({ state: "sending", full: true }), NOW);
 	assert.equal(full.tone, "review");
@@ -66,4 +69,22 @@ test("the cost is told in rupees first, with enough digits for a small batch", (
 	assert.equal(costText(0.0048), "₹0.45 ($0.0048)");
 	assert.equal(costText(0.2234), "₹21.00 ($0.223)");
 	assert.equal(costText(365.5), "₹34,357 ($365.50)");
+});
+
+test("how far a batch is: its steps and one bar for the whole of it", () => {
+	const stages = { total: 1000, sent: 750, read: 600, in: 250, partsSent: 3, partsAtGoogle: 2, partsIn: 1, partsToSend: 1 };
+	const steps = batchSteps(batch({ state: "sending", parts: 4, stages }));
+	assert.deepEqual(steps.map((step) => [step.name, step.count, step.state]), [
+		["Packed", "1,000", "done"],
+		["Sent", "3/4 parts", "now"],
+		["Read by Google", "600/1,000", "now"],
+		["In", "250/1,000", "now"],
+		["Result files", "", "todo"],
+	]);
+	const bar = batchProgress(batch({ state: "sending", parts: 4, stages }))!;
+	assert.equal(bar.max, 1000);
+	assert.equal(Math.round(bar.value), Math.round(0.2 * 750 + 0.7 * 600 + 0.1 * 250));
+	assert.deepEqual(batchProgress(batch({ state: "packing", packed: { done: 340, total: 1000 } })), { value: 340, max: 1000, label: "Packing the sheets" });
+	const done = batchSteps(batch({ state: "done", filesWritten: true, stages: { ...stages, sent: 1000, read: 1000, in: 1000 } }));
+	assert.ok(done.every((step) => step.state === "done"));
 });

@@ -57,15 +57,23 @@ STATE_FILE = "state.json"
 CANCEL_FILE = "cancel"
 INDEX_FILE = "ai_batches.json"
 CHECK_EVERY = 120.0  # the owner: every two minutes
+# ... and faster while a part is new (owner, 9 November 2026: "can we make this process any faster?"):
+# Google answered his parts of 250 sheets 1-4 minutes after they were sent.
+CHECK_FAST = 30.0
+FAST_FOR = 30 * 60.0
 TICK = 3.0
 UPLOAD_MAX_AGE = 40 * 3600.0  # Google deletes files after 48 hours: an older upload is sent again
 UPLOADS_AT_ONCE = 4  # parts uploaded side by side (one upload runs at about a third of the line's speed)
 LOCK_STALE = 20 * 60.0
 # A batch whose state is one of these is finished: nothing more happens to it.
 FINISHED = ("done", "cancelled", "nothing")
-# Steps of a part that still wait for Google or for this agent.
-PART_OPEN = ("ready", "uploaded", "creating", "submitted", "answered", "fallback")
+# Steps of a part that still wait for Google or for this agent: not sent yet (ready, uploaded), in flight
+# (sending: upload and start; creating: start), at Google (submitted), answered (downloading, answered),
+# read now (fallback); then merged or cancelled.
+SENDING_STEPS = ("ready", "uploaded", "sending", "creating")
+PART_OPEN = SENDING_STEPS + ("submitted", "downloading", "answered", "fallback")
 WAITING_STEPS = ("ready", "uploaded", "submitted")
+ANSWERED_STEPS = ("downloading", "answered", "fallback", "merged")
 QUEUE_FULL = "Google's queue for this AI key is full: the sheets are sent when there is room"
 
 
@@ -96,6 +104,22 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
     parts = state.get("parts") or []
     waiting = [part for part in parts if part.get("step") == "submitted"]
     google = sorted({str(part.get("google") or "") for part in waiting} - {""})
+
+    def sheets_in(steps: Tuple[str, ...]) -> int:
+        return sum(int(part.get("sheets") or 0) for part in parts if part.get("step") in steps)
+
+    def parts_in(steps: Tuple[str, ...]) -> int:
+        return sum(1 for part in parts if part.get("step") in steps)
+
+    # Where the batch's sheets are (owner, 9 November 2026: "how much is done and how much is left"): sent to
+    # Google, read by Google (its count of the parts it is reading, plus the parts it has finished), and in
+    # (laid over the readings).
+    read = sum(min(int((part.get("googleCounts") or {}).get("done") or 0), int(part.get("sheets") or 0)) for part in waiting) + sheets_in(ANSWERED_STEPS)
+    stages = {
+        "total": int(state.get("sheets") or 0), "sent": sheets_in(("submitted",) + ANSWERED_STEPS), "read": read,
+        "in": sheets_in(("merged",)), "partsSent": parts_in(("submitted",) + ANSWERED_STEPS), "partsAtGoogle": len(waiting),
+        "partsIn": parts_in(("merged",)), "partsToSend": parts_in(SENDING_STEPS),
+    }
     last = max([float(part.get("lastChecked") or 0) for part in parts] + [float(state.get("lastChecked") or 0)])
     next_checks = [float(part.get("nextCheck") or 0) for part in parts if part.get("step") in WAITING_STEPS and part.get("nextCheck")]
     return {
@@ -110,6 +134,7 @@ def brief(state: Optional[Dict[str, Any]], *, check_every: float = CHECK_EVERY, 
         "notSent": int(state.get("notSent") or 0),
         "parts": len(parts),
         "partsDone": sum(1 for part in parts if part.get("step") in ("merged", "cancelled")),
+        "stages": stages,
         "packed": state.get("packed"),
         "progress": state.get("progress"),
         "google": google,
@@ -255,11 +280,13 @@ class AiBatches:
     # ------------------------------------------------------------------ the list of waiting runs
 
     def _index(self) -> List[str]:
-        try:
-            items = json.loads(self.index_path.read_text(encoding="utf-8"))
-            return [str(item) for item in items if isinstance(item, str)]
-        except (OSError, ValueError, TypeError):
-            return []
+        # Read and written under the same lock: on Windows a file being read cannot be replaced.
+        with self._lock:
+            try:
+                items = json.loads(self.index_path.read_text(encoding="utf-8"))
+                return [str(item) for item in items if isinstance(item, str)]
+            except (OSError, ValueError, TypeError):
+                return []
 
     def _set_index(self, items: List[str]) -> None:
         self.index_path.parent.mkdir(parents=True, exist_ok=True)
@@ -268,7 +295,7 @@ class AiBatches:
             unique.setdefault(os.path.normcase(item), item)
         temp = self.index_path.with_name(f"{self.index_path.name}.{os.getpid()}.{uuid.uuid4().hex[:6]}.tmp")
         temp.write_text(json.dumps(sorted(unique.values()), ensure_ascii=False), encoding="utf-8")
-        os.replace(temp, self.index_path)
+        ai_batch.replace_file(temp, self.index_path)  # another agent may be reading it
 
     def _add_index(self, folder: Path) -> None:
         with self._lock:
@@ -358,9 +385,9 @@ class AiBatches:
             return True
         for part in state.get("parts") or []:
             step = part.get("step")
-            if step in ("answered", "fallback", "creating"):
+            if step in ("downloading", "answered", "fallback"):
                 return True
-            if step in WAITING_STEPS and now >= float(part.get("nextCheck") or 0):
+            if step in WAITING_STEPS + ("sending", "creating") and now >= float(part.get("nextCheck") or 0):
                 return True
         return not any(part.get("step") in PART_OPEN for part in state.get("parts") or [])
 
@@ -651,52 +678,67 @@ class AiBatches:
         api_key = (self.key() or ("", ""))[0]
         if state.get("cancelRequested"):
             self._cancel_parts(folder, state, api_key)
-        needs_google = any(part.get("step") in ("ready", "uploaded", "creating", "submitted", "fallback") for part in state.get("parts") or [])
+        needs_google = any(part.get("step") in ("ready", "uploaded", "sending", "creating", "submitted", "fallback") for part in state.get("parts") or [])
         if needs_google and not api_key:
             state.update(state="error", errorFrom=state.get("state") if state.get("state") != "error" else state.get("errorFrom"),
                          message="No AI key is set up on this computer. Set up AI in Settings, then click Try again.")
             self._save(folder, state)
             return
-        self._upload_parts(folder, state, api_key, lock, forced)
-        self._create_parts(folder, state, manifest, api_key, lock, forced)
-        for part in state.get("parts") or []:
+        # Every step works on all the parts at once: the parts go up and start at Google side by side, are
+        # checked side by side, and the answers of all the parts that are in are laid over the readings in one go.
+        for step in (self._send_parts, self._check_parts, self._merge_parts):
             if state.get("state") == "error" or self._stop.is_set():
                 break
-            self._advance_part(folder, state, manifest, part, api_key, lock, forced)
+            step(folder, state, manifest, api_key, lock, forced)
+        batch_dir = ai_batch.batch_root(folder) / str(state["id"])
+        for part in state.get("parts") or []:
+            if part.get("step") in ("merged", "cancelled"):
+                (batch_dir / part["file"]).unlink(missing_ok=True)  # the large request file is no longer needed
         state["lastChecked"] = time.time()
         if state.get("state") != "error" and not self._stop.is_set():
             open_parts = [part for part in state.get("parts") or [] if part.get("step") in PART_OPEN]
             if not open_parts:
                 self._finish(folder, state, cancelled=bool(state.get("cancelRequested")))
                 return
-            if all(part.get("step") == "submitted" for part in open_parts):
+            to_send = [part for part in open_parts if part.get("step") in SENDING_STEPS]
+            at_google = [part for part in open_parts if part.get("step") == "submitted"]
+            if not to_send and at_google and len(at_google) == len(open_parts):
                 state["state"] = "waiting"
                 state.setdefault("sent", now_text())
                 state["message"] = "Google is reading the sheets"
-            elif any(part.get("full") for part in open_parts):
+            elif any(part.get("full") for part in to_send):
                 state["state"] = "sending"
                 state["message"] = QUEUE_FULL
+            elif to_send:
+                state["state"] = "sending"
+                if not any(part.get("lastError") for part in to_send):
+                    state["message"] = f"{len(at_google)} of {len(state['parts'])} parts at Google; {len(to_send)} still to send"
+            elif any(part.get("step") in ("answered", "fallback") for part in open_parts):
+                state["state"] = "reading"
         self._save(folder, state)
 
     def _cancel_parts(self, folder: Path, state: Dict[str, Any], api_key: str) -> None:
         """Cancel what is not answered yet: at Google when there is a key (a job created just before
         cancelling is cancelled too); answers already downloaded are still laid over the readings, and
         no sheet is read at full price."""
+        unsure = [part for part in state.get("parts") or [] if part.get("step") in ("sending", "creating") and part.get("displayName")]
+        if unsure and api_key:
+            try:
+                found = gemini_batch.find_batches(api_key, [part["displayName"] for part in unsure])
+            except GoogleError:
+                found = {}
+            for part in unsure:
+                job = found.get(part["displayName"])
+                if job is not None:
+                    part["job"] = gemini_batch.batch_name(job)
+                    part["step"] = "submitted"
         for part in state.get("parts") or []:
-            if part.get("step") == "creating" and api_key and part.get("displayName"):
-                try:
-                    found = gemini_batch.find_batch(api_key, part["displayName"])
-                    if found is not None:
-                        part["job"] = gemini_batch.batch_name(found)
-                        part["step"] = "submitted"
-                except GoogleError:
-                    pass
             if part.get("step") == "submitted" and part.get("job") and api_key:
                 try:
                     gemini_batch.cancel_batch(api_key, part["job"])
                 except GoogleError:
                     pass  # it may have finished meanwhile; its answers are not used
-            if part.get("step") in ("ready", "uploaded", "creating", "submitted"):
+            if part.get("step") in SENDING_STEPS + ("submitted",):
                 part["step"] = "cancelled"
                 if api_key:
                     self._delete_remote(api_key, part.get("inputFile"))
@@ -705,9 +747,19 @@ class AiBatches:
                 part["failedReasons"] = {"Cancelled before it was read now": len(part["failed"])} if part["failed"] else {}
                 part["step"] = "merged"
 
-    def _upload_parts(self, folder: Path, state: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
-        """Upload the parts that are ready, up to UPLOADS_AT_ONCE side by side. Only this thread changes
-        and saves the state; the uploads only send bytes and tell their progress."""
+    def _check_interval(self, part: Dict[str, Any]) -> float:
+        """How long until a part at Google is checked again: every CHECK_FAST seconds while it is new (Google
+        answered the owner's parts of 250 sheets in 1-4 minutes), every CHECK_EVERY seconds after FAST_FOR."""
+        since = time.time() - float(part.get("submittedAt") or 0)
+        return min(self.check_every, CHECK_FAST) if since < FAST_FOR else self.check_every
+
+    def _send_parts(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
+        """Upload the parts that are ready and start each at Google as soon as its upload is done, up to
+        UPLOADS_AT_ONCE side by side (owner's batch of 2,726 sheets, 9 November 2026: the first parts were up
+        at 45 s but waited until 130 s for the last ones). Each part is named and saved as ``sending`` (or
+        ``creating`` when it is uploaded already) before anything is sent: a part whose answer never came
+        (the connection dropped, CRATOR stopped) is looked up by its name at the next check, never created
+        twice. Only this thread changes and saves the state; the workers only send."""
         if state.get("state") == "error" or state.get("cancelRequested"):
             return
         now = time.time()
@@ -715,115 +767,109 @@ class AiBatches:
         for part in parts:
             if part.get("step") == "uploaded" and now - float(part.get("uploaded") or 0) > UPLOAD_MAX_AGE:
                 part["step"] = "ready"  # Google has deleted (or is about to delete) the request file
-        ready = [part for part in parts if part.get("step") == "ready" and (forced or now >= float(part.get("nextCheck") or 0))]
-        if not ready:
+        todo = [part for part in parts if part.get("step") in ("ready", "uploaded") and (forced or now >= float(part.get("nextCheck") or 0))]
+        if not todo:
             return
         batch_dir = ai_batch.batch_root(folder) / str(state["id"])
-        total = sum(int(part.get("bytes") or 0) for part in ready)
-        sent: Dict[int, int] = {int(part["part"]): 0 for part in ready}
+        model = str(manifest.get("model"))
+        for part in todo:
+            part["attempt"] = int(part.get("attempt") or 0) + 1
+            part["displayName"] = f"crator-{state['id']}-p{part['part']}-a{part['attempt']}"
+            part["step"] = "sending" if part["step"] == "ready" else "creating"
+        state["message"] = f"Sending {sum(int(part['sheets']) for part in todo):,} sheets to Google"
+        self._save(folder, state)  # named before anything is sent: never created twice
+
         guard = threading.Lock()
+        uploading = [part for part in todo if part["step"] == "sending"]
+        total = sum(int(part.get("bytes") or 0) for part in uploading)
+        sent: Dict[int, int] = {int(part["part"]): 0 for part in uploading}
+        stage: Dict[int, str] = {int(part["part"]): ("uploading" if part["step"] == "sending" else "starting") for part in todo}
+
+        def tell() -> None:
+            self._progress[str(folder)] = {"what": "send", "done": sum(sent.values()), "total": total,
+                                           "uploading": sum(1 for value in stage.values() if value == "uploading"),
+                                           "starting": sum(1 for value in stage.values() if value == "starting")}
 
         def told(number: int) -> Callable[[int, int], None]:
             def progress(done: int, _size: int) -> None:
                 with guard:
                     sent[number] = done
-                    self._progress[str(folder)] = {"what": "upload", "part": 0, "done": sum(sent.values()), "total": total}
+                    tell()
                 lock.touch()
             return progress
 
-        def upload(part: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[str], Optional[GoogleError]]:
+        def send(part: Dict[str, Any]):
+            number = int(part["part"])
+            name = part.get("inputFile") if part["step"] == "creating" else None
+            if not name:
+                try:
+                    name = gemini_batch.upload_file(api_key, batch_dir / part["file"], f"crator-{state['id']}-p{part['part']}", progress=told(number))
+                except GoogleError as exc:
+                    with guard:
+                        stage.pop(number, None)
+                        tell()
+                    return part, None, None, "upload", exc
+                with guard:
+                    stage[number] = "starting"
+                    tell()
             try:
-                name = gemini_batch.upload_file(api_key, batch_dir / part["file"], f"crator-{state['id']}-p{part['part']}", progress=told(int(part["part"])))
-                return part, name, None
+                job = gemini_batch.create_batch(api_key, model, name, part["displayName"])
+                return part, name, job, "", None
             except GoogleError as exc:
-                return part, None, exc
+                return part, name, None, "create", exc
+            finally:
+                with guard:
+                    stage.pop(number, None)
+                    tell()
 
-        state["message"] = f"Uploading the sheets to Google ({sum(int(part['sheets']) for part in ready)} sheets)"
-        self._save(folder, state)
+        with guard:
+            tell()
         refused: Optional[GoogleError] = None
-        unreachable = False
+        full = unreachable = False
         try:
-            with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(ready)), thread_name_prefix="crator-batch-upload") as pool:
-                for future in as_completed([pool.submit(upload, part) for part in ready]):
-                    part, name, error = future.result()
-                    if name:
-                        part.update(inputFile=name, uploaded=time.time(), step="uploaded", nextCheck=0)
-                        part.pop("lastError", None)
-                    else:
-                        part.update(nextCheck=time.time() + self.check_every, lastError=str(error))
-                        if error is not None and error.key_refused:
+            with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(todo)), thread_name_prefix="crator-batch-send") as pool:
+                for future in as_completed([pool.submit(send, part) for part in todo]):
+                    part, name, job, where, error = future.result()
+                    later = time.time() + self.check_every
+                    if name and part.get("inputFile") != name:
+                        part.update(inputFile=name, uploaded=time.time())
+                    if job is not None:
+                        job_name = gemini_batch.batch_name(job)
+                        if job_name:
+                            part.update(step="submitted", job=job_name, submitted=now_text(), submittedAt=time.time(), full=False,
+                                        google=gemini_batch.job_state(job), lastChecked=time.time())
+                            part["nextCheck"] = time.time() + self._check_interval(part)
+                            part.pop("lastError", None)
+                        else:  # created but not named in the answer: found by its name at the next check
+                            part.update(step="creating", nextCheck=later, lastError="Google did not name the batch it created")
+                    elif where == "upload":
+                        part.update(step="ready", nextCheck=later, lastError=str(error))
+                        if error.key_refused:
                             refused = error
-                        elif error is not None and error.unreachable:
+                        elif error.unreachable:
                             unreachable = True
+                    elif error.full:
+                        part.update(step="uploaded", full=True, nextCheck=later, lastError=str(error))
+                        full = True
+                    elif error.gone and int(part.get("reuploads") or 0) < 2:
+                        # Google no longer has the uploaded file (404 "Requested entity was not found"): upload it again.
+                        part.update(step="ready", nextCheck=0, reuploads=int(part.get("reuploads") or 0) + 1, lastError=str(error))
+                    elif error.key_refused:
+                        part.update(step="uploaded", nextCheck=later, lastError=str(error))
+                        refused = error
+                    elif error.unreachable:
+                        # The job may exist even though its answer was lost: looked up by its name at the next check.
+                        part.update(step="creating", nextCheck=later, lastError=str(error))
+                        unreachable = True
+                    elif error.status in (400, 404):
+                        # Google refused the batch itself: its sheets are read now (the owner's choice for failures).
+                        part.update(step="answered", note=f"Google refused the batch: {error}", nextCheck=0)
+                        (batch_dir / ai_batch.answers_name(part["part"])).unlink(missing_ok=True)
+                    else:
+                        part.update(step="uploaded", nextCheck=later, lastError=str(error))
                     self._save(folder, state)
         finally:
             self._progress.pop(str(folder), None)
-        lock.touch()
-        if refused is not None:
-            state.update(state="error", errorFrom="sending",
-                         message=f"Google refused the AI key ({refused}). Check the key in Settings, then click Try again.")
-            self._save(folder, state)
-        elif unreachable:
-            state["message"] = "Google could not be reached; CRATOR tries again at the next check"
-            self._save(folder, state)
-
-    def _create_parts(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
-        """Create the Google jobs of the uploaded parts, side by side (each takes Google about 12-24 s). Each part
-        is named and saved as ``creating`` first: a creation whose answer never came (the connection dropped, CRATOR
-        stopped) is looked up by its name at the next check instead of being created, and paid, twice."""
-        if state.get("state") == "error" or state.get("cancelRequested"):
-            return
-        now = time.time()
-        todo = [part for part in state.get("parts") or [] if part.get("step") == "uploaded" and (forced or now >= float(part.get("nextCheck") or 0))]
-        if not todo:
-            return
-        for part in todo:
-            part["attempt"] = int(part.get("attempt") or 0) + 1
-            part["displayName"] = f"crator-{state['id']}-p{part['part']}-a{part['attempt']}"
-            part["step"] = "creating"
-        state["message"] = "Starting the batch at Google"
-        self._save(folder, state)  # named before it is created: never created twice
-
-        def create(part: Dict[str, Any]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], Optional[GoogleError]]:
-            try:
-                return part, gemini_batch.create_batch(api_key, str(manifest.get("model")), part["inputFile"], part["displayName"]), None
-            except GoogleError as exc:
-                return part, None, exc
-
-        refused: Optional[GoogleError] = None
-        full = unreachable = False
-        with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(todo)), thread_name_prefix="crator-batch-create") as pool:
-            for future in as_completed([pool.submit(create, part) for part in todo]):
-                part, job, error = future.result()
-                later = time.time() + self.check_every
-                if job is not None:
-                    name = gemini_batch.batch_name(job)
-                    if name:
-                        part.update(step="submitted", job=name, submitted=now_text(), full=False, google=gemini_batch.job_state(job),
-                                    nextCheck=later, lastChecked=time.time())
-                        part.pop("lastError", None)
-                    else:  # created but not named in the answer: found by its name at the next check
-                        part.update(nextCheck=later, lastError="Google did not name the batch it created")
-                elif error is not None and error.full:
-                    part.update(step="uploaded", full=True, nextCheck=later, lastError=str(error))
-                    full = True
-                elif error is not None and error.gone and int(part.get("reuploads") or 0) < 2:
-                    # Google no longer has the uploaded file (404 "Requested entity was not found"): upload it again.
-                    part.update(step="ready", nextCheck=0, reuploads=int(part.get("reuploads") or 0) + 1, lastError=str(error))
-                elif error is not None and error.key_refused:
-                    part.update(step="uploaded", nextCheck=later, lastError=str(error))
-                    refused = error
-                elif error is not None and error.unreachable:
-                    # The job may exist even though its answer was lost: stays "creating", looked up at the next check.
-                    part.update(nextCheck=later, lastError=str(error))
-                    unreachable = True
-                elif error is not None and error.status in (400, 404):
-                    # Google refused the batch itself: its sheets are read now (the owner's choice for failures).
-                    part.update(step="answered", note=f"Google refused the batch: {error}", nextCheck=0)
-                    (ai_batch.batch_root(folder) / str(state["id"]) / ai_batch.answers_name(part["part"])).unlink(missing_ok=True)
-                else:
-                    part.update(step="uploaded", nextCheck=later, lastError=str(error))
-                self._save(folder, state)
         lock.touch()
         if refused is not None:
             state.update(state="error", errorFrom="sending",
@@ -834,67 +880,76 @@ class AiBatches:
             state["message"] = "Google could not be reached; CRATOR tries again at the next check"
         self._save(folder, state)
 
-    def _advance_part(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], part: Dict[str, Any], api_key: str,
-                      lock: RunLock, forced: bool) -> None:
-        batch_dir = ai_batch.batch_root(folder) / str(state["id"])
+    def _check_parts(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
+        """Ask Google about the parts that are due, side by side; a part named but whose creation was never
+        confirmed is looked up by its name; the answers of the parts that are finished are downloaded, side
+        by side. Only this thread changes and saves the state."""
         now = time.time()
+        parts = state.get("parts") or []
+        batch_dir = ai_batch.batch_root(folder) / str(state["id"])
 
-        def due() -> bool:
+        def due(part: Dict[str, Any]) -> bool:
             return forced or now >= float(part.get("nextCheck") or 0)
 
-        try:
-            if part.get("step") == "ready":
-                return  # uploaded by _upload_parts (side by side), at this check or a later one
-            if part.get("step") == "creating":
-                # Named, but its creation was never confirmed (the connection dropped, CRATOR stopped): adopt the
-                # job if Google has it (looked up at the next check, so Google lists it by then).
-                if not due():
-                    return
-                found = gemini_batch.find_batch(api_key, part["displayName"])
-                if found is not None:
-                    part.update(step="submitted", job=gemini_batch.batch_name(found), submitted=now_text(), full=False,
-                                nextCheck=time.time() + self.check_every)
-                    self._save(folder, state)
-                    return
-                part["step"] = "uploaded"
-            if part.get("step") == "uploaded":
-                return  # created by _create_parts (side by side), at this check or a later one
-            if part.get("step") == "submitted":
-                if not due():
-                    return
+        unsure = [part for part in parts if part.get("step") in ("sending", "creating") and part.get("displayName") and due(part)]
+        if unsure:
+            try:
+                found = gemini_batch.find_batches(api_key, [part["displayName"] for part in unsure])
+            except GoogleError as exc:
+                for part in unsure:
+                    part.update(nextCheck=time.time() + self.check_every, lastError=str(exc))
+                state["message"] = "Google could not be reached; CRATOR tries again at the next check"
+                self._save(folder, state)
+                unsure = []
+                found = {}
+            for part in unsure:
+                job = found.get(part["displayName"])
+                if job is not None:
+                    part.update(step="submitted", job=gemini_batch.batch_name(job), submitted=now_text(), submittedAt=time.time(), full=False,
+                                nextCheck=0)
+                else:
+                    part["step"] = "uploaded" if part.get("inputFile") else "ready"
+                    part["nextCheck"] = 0  # not created: sent at the next round
+            self._save(folder, state)
+        waiting = [part for part in parts if part.get("step") == "submitted" and due(part)]
+        if waiting:
+            def ask(part: Dict[str, Any]):
                 try:
-                    job = gemini_batch.get_batch(api_key, part["job"])
+                    return part, gemini_batch.get_batch(api_key, part["job"]), None
                 except GoogleError as exc:
-                    if not (exc.gone or (exc.status == 400 and "batch name" in str(exc).lower())):
-                        raise
-                    job = {"state": "FAILED", "error": {"message": "Google no longer has this batch"}}
+                    if exc.gone or (exc.status == 400 and "batch name" in str(exc).lower()):
+                        return part, {"state": "FAILED", "error": {"message": "Google no longer has this batch"}}, None
+                    return part, None, exc
+
+            with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(waiting)), thread_name_prefix="crator-batch-check") as pool:
+                answers = list(pool.map(ask, waiting))
+            for part, job, error in answers:
+                if error is not None:
+                    part["nextCheck"] = time.time() + self._check_interval(part)
+                    part["lastError"] = str(error)
+                    if error.key_refused:
+                        state.update(state="error", errorFrom="waiting",
+                                     message=f"Google refused the AI key ({error}). Check the key in Settings, then click Try again.")
+                    elif error.unreachable:
+                        state["message"] = "Google could not be reached; CRATOR tries again at the next check"
+                    continue
                 part["lastChecked"] = time.time()
                 part["checks"] = int(part.get("checks") or 0) + 1
-                part["nextCheck"] = time.time() + self.check_every
+                part["nextCheck"] = time.time() + self._check_interval(part)
                 part.pop("lastError", None)
                 google = gemini_batch.job_state(job)
                 part["google"] = google
                 part["googleCounts"] = gemini_batch.job_counts(job)
                 if google not in gemini_batch.FINISHED_STATES:
-                    self._save(folder, state)
-                    return
+                    continue
                 part["googleEnded"] = now_text()
-                answers_path = batch_dir / ai_batch.answers_name(part["part"])
                 output = gemini_batch.answer_file(job)
+                answers_path = batch_dir / ai_batch.answers_name(part["part"])
                 if google in ("SUCCEEDED", "PARTIALLY_SUCCEEDED") and output:
-                    part["outputFile"] = output
-                    state["state"] = "reading"
-                    state["message"] = "Downloading AI's answers"
-                    self._save(folder, state)
-                    try:
-                        gemini_batch.download_file(api_key, output, answers_path)
-                    except GoogleError as exc:
-                        if not exc.gone:
-                            raise
-                        answers_path.unlink(missing_ok=True)  # deleted at Google (48 hours): read now instead
-                        part["note"] = "Google had deleted the answers; the sheets were read now"
+                    part.update(outputFile=output, step="downloading")
                 elif google in ("SUCCEEDED", "PARTIALLY_SUCCEEDED") and gemini_batch.inlined_responses(job):
                     ai_batch.write_inlined_answers(job, answers_path)
+                    part["step"] = "answered"
                 else:
                     answers_path.unlink(missing_ok=True)
                     reason = gemini_batch.job_error(job)
@@ -902,82 +957,110 @@ class AiBatches:
                         "FAILED": "Google's batch failed", "EXPIRED": "Google's batch expired (48 hours)",
                         "CANCELLED": "Google's batch was cancelled",
                     }.get(google, f"Google's batch ended ({google})") + (f": {reason}" if reason else "")
+                    part["step"] = "answered"
+                if part["step"] == "answered":
+                    self._delete_remote(api_key, part.get("inputFile"))
+            self._save(folder, state)
+        downloading = [part for part in parts if part.get("step") == "downloading"]
+        if not downloading:
+            return
+        state["state"] = "reading"
+        state["message"] = "Downloading AI's answers"
+        self._save(folder, state)
+
+        def fetch(part: Dict[str, Any]):
+            try:
+                gemini_batch.download_file(api_key, part["outputFile"], batch_dir / ai_batch.answers_name(part["part"]))
+                return part, None
+            except GoogleError as exc:
+                return part, exc
+
+        with ThreadPoolExecutor(max_workers=min(UPLOADS_AT_ONCE, len(downloading)), thread_name_prefix="crator-batch-fetch") as pool:
+            fetched = list(pool.map(fetch, downloading))
+        for part, error in fetched:
+            if error is None:
                 part["step"] = "answered"
-                self._save(folder, state)
-                self._delete_remote(api_key, part.get("inputFile"))
-            if part.get("step") == "answered":
-                answers_path = batch_dir / ai_batch.answers_name(part["part"])
-                answers, file_counts = ai_batch.read_answer_file(answers_path)
-                keys = ai_batch.part_keys(manifest, part["part"])
-                read, missing, tokens = ai_batch.parse_answers(manifest, keys, answers)
-                part["tokens"] = tokens
-                part["fileCounts"] = file_counts
-                state["state"] = "reading"
-                state["message"] = "Laying AI's answers over the offline readings"
-                self.invalidate(folder)
-                merged = ai_batch.merge_answers(folder, manifest, read)
-                self.invalidate(folder)
-                part["merged"] = merged
-                part["fallback"] = sorted(missing)
-                part["fallbackReasons"] = _reasons(missing)
-                part["step"] = "fallback" if missing else "merged"
-                self._save(folder, state)
+            elif error.gone:
+                # Deleted at Google (it keeps them 48 hours): its sheets are read now instead.
+                (batch_dir / ai_batch.answers_name(part["part"])).unlink(missing_ok=True)
+                part.update(step="answered", note="Google had deleted the answers; the sheets were read now")
+            else:
+                part.update(nextCheck=time.time() + self.check_every, lastError=str(error))
+                state["message"] = "Google could not be reached; CRATOR tries again at the next check"
+                continue
+            self._delete_remote(api_key, part.get("inputFile"))
+        lock.touch()
+        self._save(folder, state)
+
+    def _merge_parts(self, folder: Path, state: Dict[str, Any], manifest: Dict[str, Any], api_key: str, lock: RunLock, forced: bool) -> None:
+        """Lay the answers of every part that is in over the readings in one go (one load and one write of
+        the run, not one per part), then read at once, at the full price, the sheets Google did not answer,
+        all parts together, and lay those over the readings in one go too."""
+        parts = state.get("parts") or []
+        batch_dir = ai_batch.batch_root(folder) / str(state["id"])
+        answered = [part for part in parts if part.get("step") == "answered"]
+        if answered:
+            state["state"] = "reading"
+            state["message"] = "Laying AI's answers over the offline readings"
+            self._save(folder, state)
+            read_all: Dict[str, Any] = {}
+            for part in answered:
+                answers, file_counts = ai_batch.read_answer_file(batch_dir / ai_batch.answers_name(part["part"]))
+                read, missing, tokens = ai_batch.parse_answers(manifest, ai_batch.part_keys(manifest, part["part"]), answers)
+                part.update(tokens=tokens, fileCounts=file_counts, fallback=sorted(missing), fallbackReasons=_reasons(missing))
+                read_all.update(read)
+            self.invalidate(folder)
+            merged = ai_batch.merge_answers(folder, manifest, read_all)
+            self.invalidate(folder)
+            for part in answered:
+                part["merged"] = ai_batch.part_counts(merged, ai_batch.part_keys(manifest, part["part"]))
+                part["step"] = "fallback" if part.get("fallback") else "merged"
                 if part.get("outputFile"):
                     self._delete_remote(api_key, part["outputFile"])
-            if part.get("step") == "fallback" and state.get("cancelRequested"):
-                part["failed"] = sorted(part.get("fallback") or [])
-                part["step"] = "merged"
-            if part.get("step") == "fallback":
-                keys = list(part.get("fallback") or [])
-                state["state"] = "reading"
-                state["message"] = f"Reading {len(keys)} sheet{'s' if len(keys) != 1 else ''} Google did not answer, now (full price)"
-                self._save(folder, state)
-                from src.utils.ai_rate import clamp_at_once
-
-                def reading_now(done: int, total: int) -> None:
-                    self._progress[str(folder)] = {"what": "now", "part": part["part"], "done": done, "total": total}
-                    lock.touch()
-
-                try:
-                    answers = ai_batch.realtime_answers(
-                        api_key, batch_dir, manifest, keys, clamp_at_once(int(state.get("infoThreads") or 8)), self._stop,
-                        progress=reading_now, answers_path=batch_dir / ai_batch.now_name(part["part"]),
-                    )
-                finally:
-                    self._progress.pop(str(folder), None)
-                if self._stop.is_set():
-                    return  # the agent is stopping: the answers so far are saved, the rest is read at the next start
-                read, missing, tokens = ai_batch.parse_answers(manifest, keys, answers)
-                self.invalidate(folder)
-                merged = ai_batch.merge_answers(folder, manifest, read)
-                self.invalidate(folder)
-                part["nowTokens"] = tokens
-                part["now"] = {"sheets": len(keys), "read": len(read), "merged": merged}
-                part["failed"] = sorted(missing)
-                part["failedReasons"] = _reasons(missing)
-                part["step"] = "merged"
-                self._save(folder, state)
-            if part.get("step") == "merged":
-                (batch_dir / part["file"]).unlink(missing_ok=True)  # the large request file is no longer needed
-        except GoogleError as exc:
-            part["nextCheck"] = time.time() + self.check_every
-            if exc.key_refused:
-                state.update(state="error", errorFrom=state.get("state") if state.get("state") != "error" else "sending",
-                             message=f"Google refused the AI key ({exc}). Check the key in Settings, then click Try again.")
-            elif exc.unreachable or exc.full:
-                part["lastError"] = str(exc)
-                state["message"] = "Google could not be reached; CRATOR tries again at the next check" if exc.unreachable else str(exc)
-            elif part.get("step") in ("uploaded", "ready", "creating") and exc.status in (400, 404):
-                # Google refused the batch itself: its sheets are read now (the owner's choice for failures).
-                part.update(step="answered", note=f"Google refused the batch: {exc}")
-                (batch_dir / ai_batch.answers_name(part["part"])).unlink(missing_ok=True)
-                self._save(folder, state)
-                self._advance_part(folder, state, manifest, part, api_key, lock, forced)
-                return
-            else:
-                part["lastError"] = str(exc)
-                state["message"] = str(exc)[:300]
+            lock.touch()
             self._save(folder, state)
+        if state.get("cancelRequested"):
+            for part in parts:
+                if part.get("step") == "fallback":
+                    part["failed"] = sorted(part.get("fallback") or [])
+                    part["step"] = "merged"
+            return
+        later = [part for part in parts if part.get("step") == "fallback"]
+        if not later or self._stop.is_set():
+            return
+        keys = [key for part in later for key in part.get("fallback") or []]
+        state["state"] = "reading"
+        state["message"] = f"Reading {len(keys):,} sheet{'s' if len(keys) != 1 else ''} Google did not answer, now (full price)"
+        self._save(folder, state)
+        from src.utils.ai_rate import clamp_at_once
+
+        def reading_now(done: int, total: int) -> None:
+            self._progress[str(folder)] = {"what": "now", "done": done, "total": total}
+            lock.touch()
+
+        try:
+            answers = ai_batch.realtime_answers(
+                api_key, batch_dir, manifest, keys, clamp_at_once(int(state.get("infoThreads") or 8)), self._stop,
+                progress=reading_now, answers_path=batch_dir / ai_batch.NOW_FILE,
+            )
+        finally:
+            self._progress.pop(str(folder), None)
+        if self._stop.is_set():
+            return  # the agent is stopping: the answers so far are saved, the rest is read at the next start
+        read_all = {}
+        for part in later:
+            read, missing, tokens = ai_batch.parse_answers(manifest, list(part.get("fallback") or []), answers)
+            part.update(nowTokens=tokens, failed=sorted(missing), failedReasons=_reasons(missing))
+            part["now"] = {"sheets": len(part.get("fallback") or []), "read": len(read)}
+            read_all.update(read)
+        self.invalidate(folder)
+        merged = ai_batch.merge_answers(folder, manifest, read_all)
+        self.invalidate(folder)
+        for part in later:
+            part["now"]["merged"] = ai_batch.part_counts(merged, list(part.get("fallback") or []))
+            part["step"] = "merged"
+        lock.touch()
+        self._save(folder, state)
 
     def _delete_remote(self, api_key: str, name: Optional[str]) -> None:
         if not name or not api_key:

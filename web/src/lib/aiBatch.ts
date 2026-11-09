@@ -3,7 +3,7 @@
  * and the review screen's strip (components/AiBatch.tsx). Times are seconds since 1970 (the agent's clock,
  * on the same computer).
  */
-import type { AiBatch } from "../api/platform";
+import type { AiBatch, AiBatchStages } from "../api/platform";
 import { formatDate, formatNumber } from "./store";
 
 /** "just now", "2 min ago", "1 h 5 min ago". */
@@ -42,6 +42,45 @@ export function costText(usd: number): string {
 
 export type BatchLine = { tone: "ok" | "review" | "error" | "neutral"; text: string; detail: string };
 
+/** A batch's stages (an earlier agent sends none: worked out from what it does send). */
+export function stagesOf(batch: AiBatch): AiBatchStages {
+	if (batch.stages) return batch.stages;
+	const done = batch.state === "done" ? batch.sheets : 0;
+	return { total: batch.sheets, sent: done, read: done, in: done, partsSent: 0, partsAtGoogle: 0, partsIn: batch.partsDone, partsToSend: 0 };
+}
+
+/** How far the whole batch is, for one bar: sending counts a fifth, Google's reading most, laying the
+ * answers over the readings the rest; packing has a bar of its own. */
+export function batchProgress(batch: AiBatch): { value: number; max: number; label: string } | null {
+	if (batch.state === "packing") return batch.packed?.total ? { value: batch.packed.done, max: batch.packed.total, label: "Packing the sheets" } : null;
+	if (batch.state === "nothing" || batch.state === "cancelled") return null;
+	const stages = stagesOf(batch);
+	if (!stages.total) return null;
+	if (batch.state === "done") return { value: 1, max: 1, label: "AI batch done" };
+	const value = 0.2 * stages.sent + 0.7 * stages.read + 0.1 * stages.in;
+	return { value: Math.min(value, stages.total), max: stages.total, label: "AI batch progress" };
+}
+
+/** The batch's steps, in order, with how far each is: "done", "now" or "todo". */
+export function batchSteps(batch: AiBatch): Array<{ name: string; count: string; state: "done" | "now" | "todo" }> {
+	const stages = stagesOf(batch);
+	const total = stages.total;
+	const parts = batch.parts;
+	const finished = batch.state === "done";
+	const packed = batch.state !== "packing";
+	const sent = finished || (total > 0 && stages.sent >= total);
+	const read = finished || (total > 0 && stages.read >= total);
+	const inAll = finished || (total > 0 && stages.in >= total);
+	const step = (done: boolean, started: boolean): "done" | "now" | "todo" => (done ? "done" : started ? "now" : "todo");
+	return [
+		{ name: "Packed", count: packed ? formatNumber(total) : batch.packed?.total ? `${formatNumber(batch.packed.done)}/${formatNumber(batch.packed.total)}` : "", state: step(packed, true) },
+		{ name: "Sent", count: parts ? `${formatNumber(stages.partsSent)}/${formatNumber(parts)} part${parts === 1 ? "" : "s"}` : "", state: step(sent, packed) },
+		{ name: "Read by Google", count: total ? `${formatNumber(stages.read)}/${formatNumber(total)}` : "", state: step(read, stages.partsSent > 0) },
+		{ name: "In", count: total ? `${formatNumber(stages.in)}/${formatNumber(total)}` : "", state: step(inAll, stages.read > 0) },
+		{ name: "Result files", count: "", state: step(finished && batch.filesWritten, batch.state === "finishing") },
+	];
+}
+
 /** One line for a batch, for the Results list ("At Google · checked 2 min ago"), with a longer `detail`. */
 export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 	const sheets = plural(batch.sheets, "sheet");
@@ -52,21 +91,31 @@ export function aiBatchLine(batch: AiBatch, now: number): BatchLine {
 				text: batch.packed?.total ? `Packing ${formatNumber(batch.packed.done)}/${formatNumber(batch.packed.total)}` : "Packing for Google",
 				detail: "The sheets are being packed for Google's batch.",
 			};
-		case "sending":
-			return batch.full
-				? { tone: "review", text: "Google's queue is full", detail: "Google's queue for this AI key is full: CRATOR sends the sheets when there is room (it tries every 2 minutes)." }
-				: { tone: "neutral", text: "Sending to Google", detail: `Sending ${sheets} to Google.` };
-		case "waiting":
+		case "sending": {
+			if (batch.full)
+				return { tone: "review", text: "Google's queue is full", detail: "Google's queue for this AI key is full: CRATOR sends the sheets when there is room (it tries every 2 minutes)." };
+			const stages = stagesOf(batch);
 			return {
 				tone: "neutral",
-				text: `At Google · checked ${ago(batch.lastChecked, now)}`,
-				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}. CRATOR asks every 2 minutes.`,
+				text: batch.parts > 1 ? `Sending · ${formatNumber(stages.partsSent)}/${formatNumber(batch.parts)} parts at Google` : "Sending to Google",
+				detail: `${batch.message || `Sending ${sheets} to Google`}.${stages.read ? ` Google has read ${formatNumber(stages.read)} of ${formatNumber(stages.total)} so far.` : ""}`,
 			};
+		}
+		case "waiting": {
+			const stages = stagesOf(batch);
+			return {
+				tone: "neutral",
+				text: `At Google · ${formatNumber(stages.read)}/${formatNumber(stages.total)} read`,
+				detail: `Google is reading ${sheets} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}; ${formatNumber(stages.in)} are in. Checked ${ago(batch.lastChecked, now)}.`,
+			};
+		}
 		case "error":
 			return { tone: "error", text: "AI batch stopped", detail: batch.message };
 		case "reading":
-		case "finishing":
-			return { tone: "neutral", text: "Reading AI's answers", detail: batch.message };
+		case "finishing": {
+			const stages = stagesOf(batch);
+			return { tone: "neutral", text: `Laying answers in · ${formatNumber(stages.in)}/${formatNumber(stages.total)}`, detail: batch.message };
+		}
 		case "done":
 			return { tone: "ok", text: "AI's answers in", detail: doneText(batch) };
 		case "cancelled":

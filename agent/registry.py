@@ -68,7 +68,15 @@ class RunRegistry:
         try:
             kept = entries[:MAX_ENTRIES] + [item for item in entries[MAX_ENTRIES:] if _waiting(item["dir"])]
             temp.write_text(json.dumps(kept, indent=1, ensure_ascii=False), encoding="utf-8")
-            os.replace(temp, self.path)
+            # Windows refuses a replace while another agent reads the list at that instant: tried again briefly.
+            for attempt in range(10):
+                try:
+                    os.replace(temp, self.path)
+                    break
+                except PermissionError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
         finally:
             temp.unlink(missing_ok=True)
 

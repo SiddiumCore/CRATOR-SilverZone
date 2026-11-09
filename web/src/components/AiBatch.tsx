@@ -1,15 +1,16 @@
 /**
  * A run's Google batch on the Results screen (owner, 9 November 2026): every sheet's boxes set to AI go to
- * Google at half price; the agent asks Google every 2 minutes (agent/ai_batches.py), and "Check now" asks
+ * Google at half price; the agent asks Google every 30 seconds while it reads (every 2 minutes after half an
+ * hour; agent/ai_batches.py), and "Check now" asks
  * at once. The list shows one line per batch (`aiBatchLine`); the review screen a strip with the state and
  * its actions (`AiBatchStrip`). A batch can also be named (`RenameDialog`): the folder keeps its name.
  */
 import { useEffect, useRef, useState } from "react";
-import { CloudArrowUp, X } from "@phosphor-icons/react";
+import { Check, CloudArrowUp, X } from "@phosphor-icons/react";
 
 import { cancelAiBatch, checkAiBatch, getAiBatch, setRunLabel, aiBatchActive, type AiBatch } from "../api/platform";
 import { errorMessage } from "../api/http";
-import { ago, aiBatchLine, inTime } from "../lib/aiBatch";
+import { ago, aiBatchLine, batchProgress, batchSteps, inTime } from "../lib/aiBatch";
 import { formatDate, formatNumber, useApp } from "../lib/store";
 import { Button, Dialog, Field, IconButton, ProgressBar, useConfirm } from "../ui";
 
@@ -50,7 +51,7 @@ function dismiss(id: string): void {
  * While the batch waits it asks the agent every few seconds; when it finishes, `onFinished` reloads the
  * screen (the readings and the result files changed). A finished batch's strip can be closed.
  */
-export function AiBatchStrip({ dir, batch, onChange, onFinished }: { dir: string; batch: AiBatch; onChange: (batch: AiBatch | null) => void; onFinished: (batch: AiBatch) => void }) {
+export function AiBatchStrip({ dir, batch, onChange, onFinished, onPartIn }: { dir: string; batch: AiBatch; onChange: (batch: AiBatch | null) => void; onFinished: (batch: AiBatch) => void; onPartIn?: () => void }) {
 	const { toast } = useApp();
 	const confirm = useConfirm();
 	const live = aiBatchActive(batch);
@@ -58,6 +59,12 @@ export function AiBatchStrip({ dir, batch, onChange, onFinished }: { dir: string
 	const [busy, setBusy] = useState(false);
 	const [hidden, setHidden] = useState(() => dismissed(batch.id));
 	const previous = useRef<AiBatch["state"]>(batch.state);
+	const partsIn = useRef(batch.stages?.partsIn ?? 0);
+	useEffect(() => {
+		const now = batch.stages?.partsIn ?? 0;
+		if (now > partsIn.current && aiBatchActive(batch)) onPartIn?.(); // AI's answers of a part are in: the rows show them
+		partsIn.current = now;
+	}, [batch.stages?.partsIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
 		if (!live) return;
@@ -115,24 +122,26 @@ export function AiBatchStrip({ dir, batch, onChange, onFinished }: { dir: string
 
 	const line = aiBatchLine(batch, now);
 	let text = line.detail;
-	let progress: { value: number; max: number; label: string } | null = null;
-	if (batch.state === "packing" && batch.packed?.total) progress = { value: batch.packed.done, max: batch.packed.total, label: "Packing the sheets" };
-	if (batch.progress?.what === "upload") {
-		text = `Uploading the sheets to Google: ${Math.round((100 * batch.progress.done) / Math.max(1, batch.progress.total))}%.`;
-		progress = { value: batch.progress.done, max: Math.max(1, batch.progress.total), label: "Uploading" };
+	const progress = batchProgress(batch);
+	let title = line.text;
+	if (batch.progress?.what === "send" || batch.progress?.what === "upload") {
+		const flight = batch.progress;
+		const megabytes = (bytes: number) => formatNumber(bytes / (1024 * 1024), bytes < 10 * 1024 * 1024 ? 1 : 0);
+		const starting = flight.starting ? `; starting ${formatNumber(flight.starting)} at Google` : "";
+		title = "Sending to Google";
+		text = `Uploading ${flight.uploading ? `${formatNumber(flight.uploading)} part${flight.uploading === 1 ? "" : "s"} ` : ""}(${megabytes(flight.done)} of ${megabytes(flight.total)} MB)${starting}. Each part starts at Google as soon as it is up.`;
+	} else if (batch.state === "sending" && !batch.full) {
+		title = "Sending to Google";
 	}
 	if (batch.progress?.what === "now") {
 		text = `Reading ${formatNumber(batch.progress.done)} of ${formatNumber(batch.progress.total)} sheets Google did not answer, now (full price).`;
-		progress = { value: batch.progress.done, max: Math.max(1, batch.progress.total), label: "Reading now" };
 	}
-	let title = line.text;
 	if (batch.state === "waiting") {
-		const counts = batch.googleCounts;
-		const done = counts.done ? ` It has answered ${formatNumber(counts.done)} of ${formatNumber(counts.requests ?? batch.sheets)}.` : "";
 		title = "Waiting for Google";
-		text = `Google is reading ${formatNumber(batch.sheets)} sheet${batch.sheets === 1 ? "" : "s"} at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}.${done} Last checked ${ago(batch.lastChecked, now)}, next check ${inTime(batch.nextCheck, now)}: CRATOR asks every 2 minutes. The result files are written when the answers are in.`;
+		text = `Google is reading at half price${batch.sent ? ` (sent ${formatDate(batch.sent)})` : ""}. Last checked ${ago(batch.lastChecked, now)}, next check ${inTime(batch.nextCheck, now)}: CRATOR asks every 30 seconds while Google is reading, then every 2 minutes. Answers are laid over the readings as each part comes in; the result files are written when all are in.`;
 	}
 	const warnings = batch.warnings.length ? ` ${batch.warnings.join(" ")}` : "";
+	const steps = live || batch.state === "done" ? batchSteps(batch) : [];
 
 	return (
 		<div className={`hw-strip ai-batch-strip ${line.tone}`} role="status" aria-live="polite">
@@ -143,10 +152,21 @@ export function AiBatchStrip({ dir, batch, onChange, onFinished }: { dir: string
 					{!live && warnings}
 					{batch.cancelRequested && live && " Cancelling…"}
 				</span>
-				{progress && <ProgressBar value={progress.value} max={progress.max} thin label={progress.label} />}
+				{steps.length > 0 && (
+					<ol className="ai-steps" aria-label="Where the batch is">
+						{steps.map((step) => (
+							<li key={step.name} className={step.state}>
+								{step.state === "done" ? <Check size={11} weight="bold" aria-hidden /> : <span className="dot" aria-hidden />}
+								<span>{step.name}</span>
+								{step.count && <span className="count">{step.count}</span>}
+							</li>
+						))}
+					</ol>
+				)}
+				{progress && live && <ProgressBar value={progress.value} max={progress.max} thin label={progress.label} />}
 			</span>
 			{live && batch.state !== "packing" && !batch.cancelRequested && (
-				<Button size="sm" onClick={() => void checkNow()} loading={busy || batch.checking} data-tip={batch.state === "error" ? "Try again" : "Check now"} data-tip-desc="Asks Google about this batch now, instead of at the next check (every 2 minutes).">
+				<Button size="sm" onClick={() => void checkNow()} loading={busy || batch.checking} data-tip={batch.state === "error" ? "Try again" : "Check now"} data-tip-desc="Asks Google about this batch now, instead of at the next check (every 30 seconds while Google reads (every 2 minutes after half an hour)).">
 					{batch.state === "error" ? "Try again" : "Check now"}
 				</Button>
 			)}

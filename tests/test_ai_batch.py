@@ -197,6 +197,7 @@ class FakeGoogle:
         self.refuse_create = 0
         self.create_gone = 0  # creations answered as Google does for a deleted request file
         self.create_then_drop = 0  # creations Google makes but whose answer never arrives (the connection dropped)
+        self.upload_fail = 0  # uploads that stop with 503 (the line dropped)
         self.download_gone = False  # the answer file deleted (Google: 403 "... or it may not exist")
         self.finished = False
         self.finish = "BATCH_STATE_SUCCEEDED"
@@ -231,6 +232,9 @@ class FakeGoogle:
                     return self._send(200, {}, {"x-goog-upload-url": f"http://127.0.0.1:{fake.port}/upload-session/{len(fake.files) + 1}"})
                 if path.startswith("/upload-session/"):
                     data = self._body()
+                    if fake.upload_fail > 0:
+                        fake.upload_fail -= 1
+                        return self._send(503, {"error": {"code": 503, "status": "UNAVAILABLE", "message": "upload stopped"}})
                     assert self.headers.get("X-Goog-Upload-Command") == "upload, finalize"
                     name = f"files/in{len(fake.files) + 1}"
                     fake.files[name] = data
@@ -833,3 +837,104 @@ def test_a_creation_whose_answer_was_lost_is_found_by_its_name_not_created_twice
     google.finished = True
     batch = _until(client, run, ("done",), check=True)
     assert len(google.batches) == 1 and batch["result"]["sheets"] == 4 and now_requests[0] == []
+
+
+def test_a_part_that_fails_to_upload_does_not_hold_back_the_others(client, tmp_path, google, now_requests, fake_pack_worker, monkeypatch):
+    """Each part starts at Google as soon as its upload is done (the owner's 2,726 sheets: the first parts
+    were up at 45 s and waited until 130 s for the last). A part whose upload stopped tries again at a
+    later check; the others are at Google meanwhile, and the batch says how far it is."""
+    monkeypatch.setenv("CRATOR_AI_BATCH_PART_SHEETS", "2")
+    out = _seed(tmp_path)
+    run = _open(client, out)
+    google.upload_fail = 1
+    assert client.post("/api/runs/ai-batch", json={"dir": run, "formats": ["csv"]}, headers=ORIGIN).status_code == 200
+    batch = _until_true(client, run, lambda batch: batch["stages"]["partsAtGoogle"] == 1 and batch["stages"]["partsToSend"] == 1)
+    assert batch["state"] == "sending" and len(google.batches) == 1
+    assert batch["stages"]["sent"] == 2 and batch["stages"]["total"] == 4
+    batch = _until(client, run, ("waiting",), check=True)
+    assert len(google.batches) == 2 and batch["stages"]["partsAtGoogle"] == 2 and batch["stages"]["sent"] == 4
+    google.finished = True
+    batch = _until(client, run, ("done",), check=True)
+    assert batch["stages"] == {"total": 4, "sent": 4, "read": 4, "in": 4, "partsSent": 2, "partsAtGoogle": 0, "partsIn": 2, "partsToSend": 0}
+    assert batch["result"]["sheets"] == 4
+
+
+def test_the_answers_of_every_part_that_is_in_are_laid_over_in_one_go(client, tmp_path, google, now_requests, fake_pack_worker, monkeypatch):
+    """One load and one write of the run for all the parts that are in (the owner's 11 parts took 8 seconds
+    each, one after another); the counts of each part stay its own."""
+    from src.generic import ai_batch as module
+
+    monkeypatch.setenv("CRATOR_AI_BATCH_PART_SHEETS", "1")
+    calls = []
+    real = module.merge_answers
+
+    def counting(folder, manifest, read):
+        calls.append(sorted(read))
+        return real(folder, manifest, read)
+
+    monkeypatch.setattr(module, "merge_answers", counting)
+    out = _seed(tmp_path)
+    run = _open(client, out)
+    google.answers = {key: {"parent_name": f"AI {key}"} for key in ("s0", "s1", "s2", "s3")}
+    google.finished = True  # every part is finished at its first check (all four are checked in one round)
+    assert client.post("/api/runs/ai-batch", json={"dir": run, "formats": ["csv"]}, headers=ORIGIN).status_code == 200
+    batch = _until(client, run, ("done",), check=True)
+    assert calls == [["s0", "s1", "s2", "s3"]]
+    assert batch["parts"] == 4 and batch["result"]["sheets"] == 4
+    state = json.loads((ai_batch.batch_root(out) / "state.json").read_text(encoding="utf-8"))
+    assert [part["merged"]["sheets"] for part in state["parts"]] == [1, 1, 1, 1]
+
+
+def test_a_new_part_is_checked_every_30_seconds_then_every_2_minutes(client):
+    """Owner: "can we make this process any faster? the answers coming". Google answered his parts 1-4
+    minutes after they were sent: a part is asked about every 30 s for its first half hour, then every 2 minutes."""
+    import agent.ai_batches as batches
+
+    manager = client.app.state.ai_batches
+    manager._check_every = 120.0
+    assert manager._check_interval({"submittedAt": time.time() - 60}) == batches.CHECK_FAST == 30.0
+    assert manager._check_interval({"submittedAt": time.time() - batches.FAST_FOR - 1}) == 120.0
+
+
+def test_the_screens_are_told_where_the_sheets_are():
+    """How much is done and how much is left: sheets sent, read by Google (its own count of a part it is
+    reading), in (laid over the readings), and the parts at each step."""
+    from agent.ai_batches import brief
+
+    state = {"state": "waiting", "sheets": 1000, "parts": [
+        {"part": 1, "sheets": 250, "step": "merged"},
+        {"part": 2, "sheets": 250, "step": "submitted", "googleCounts": {"requests": 250, "done": 100}},
+        {"part": 3, "sheets": 250, "step": "submitted", "googleCounts": {"requests": 250, "done": 999}},
+        {"part": 4, "sheets": 250, "step": "ready"},
+    ]}
+    assert brief(state)["stages"] == {"total": 1000, "sent": 750, "read": 600, "in": 250, "partsSent": 3, "partsAtGoogle": 2,
+                                      "partsIn": 1, "partsToSend": 1}
+
+
+def test_a_file_being_read_is_replaced_once_the_reader_lets_go(tmp_path, monkeypatch):
+    """Windows refuses to replace a file another thread has open for reading at that instant (the list of
+    waiting batches while the checking thread reads it; the readings while the Results screen reads them):
+    the replace is tried again briefly instead of failing the step (seen in a test run, 9 November 2026)."""
+    import os
+
+    target = tmp_path / "list.json"
+    target.write_text("old", encoding="utf-8")
+    temp = tmp_path / "list.json.tmp"
+    temp.write_text("new", encoding="utf-8")
+    real = os.replace
+    refusals = {"left": 3}
+
+    def busy(source, destination):
+        if refusals["left"]:
+            refusals["left"] -= 1
+            raise PermissionError(5, "Access is denied")
+        return real(source, destination)
+
+    monkeypatch.setattr(os, "replace", busy)
+    ai_batch.replace_file(temp, target)
+    assert target.read_text(encoding="utf-8") == "new" and not temp.exists()
+    refusals["left"] = 99
+    temp.write_text("newer", encoding="utf-8")
+    with pytest.raises(PermissionError):
+        ai_batch.replace_file(temp, target, attempts=3)
+    assert target.read_text(encoding="utf-8") == "new" and not temp.exists()

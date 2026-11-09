@@ -111,8 +111,14 @@ def _call(api_key: str, method: str, url: str, doing: str, body: Optional[Dict[s
     return payload if isinstance(payload, dict) else {}
 
 
+# http.client sends a body in the blocks its reader gives; it asks for 8 KB, which held one upload from the
+# owner's PC to 444 KB/s, against 1,056 KB/s with 1 MB blocks (measured 9 November 2026).
+UPLOAD_BLOCK = 1024 * 1024
+
+
 class _Reading:
-    """A file read for an upload, telling ``progress(sent, total)`` as it goes (http.client reads it in blocks)."""
+    """A file read for an upload, in UPLOAD_BLOCK pieces whatever size is asked (http.client sends what it
+    gets), telling ``progress(sent, total)`` as it goes."""
 
     def __init__(self, handle: Any, total: int, progress: Optional[Callable[[int, int], None]]) -> None:
         self.handle = handle
@@ -122,7 +128,7 @@ class _Reading:
         self._told = 0.0
 
     def read(self, size: int = -1) -> bytes:
-        data = self.handle.read(size if size and size > 0 else 1024 * 1024)
+        data = self.handle.read(max(int(size or 0), UPLOAD_BLOCK))
         self.sent += len(data)
         if self.progress is not None and (time.monotonic() - self._told > 0.5 or not data):
             self._told = time.monotonic()
@@ -213,19 +219,28 @@ def list_batches(api_key: str, page_token: str = "") -> Tuple[List[Dict[str, Any
     return [item for item in items if isinstance(item, dict)], str(payload.get("nextPageToken") or "")
 
 
-def find_batch(api_key: str, display_name: str, pages: int = 5) -> Optional[Dict[str, Any]]:
-    """The batch named ``display_name`` (a batch created just before CRATOR stopped, whose name was
-    never saved: adopted instead of being paid twice), or None."""
+def find_batches(api_key: str, display_names: List[str], pages: int = 5) -> Dict[str, Dict[str, Any]]:
+    """The batches named ``display_names`` that Google has (``{display name: batch}``): jobs created
+    just before CRATOR stopped or the connection dropped, whose answer never came; adopted instead of
+    being created, and paid, twice. Newest first, ``pages`` pages of 100."""
+    wanted = set(display_names)
+    found: Dict[str, Dict[str, Any]] = {}
     token = ""
     for _page in range(pages):
         items, token = list_batches(api_key, token)
         for item in items:
             meta = item.get("metadata") if isinstance(item.get("metadata"), dict) else item
-            if str(meta.get("displayName") or meta.get("display_name") or "") == display_name:
-                return item
-        if not token:
+            name = str(meta.get("displayName") or meta.get("display_name") or "")
+            if name in wanted and name not in found:
+                found[name] = item
+        if not token or len(found) == len(wanted):
             break
-    return None
+    return found
+
+
+def find_batch(api_key: str, display_name: str, pages: int = 5) -> Optional[Dict[str, Any]]:
+    """The batch named ``display_name``, or None (``find_batches`` for one name)."""
+    return find_batches(api_key, [display_name], pages).get(display_name)
 
 
 def download_file(api_key: str, name: str, destination: Path) -> int:

@@ -32,6 +32,7 @@ import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
+import { batchProgress } from "../lib/aiBatch";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
@@ -67,7 +68,7 @@ function datedFolderName(inputName: string, now: Date): string {
 /** What happens to a batch read offline when it is done (the Process screen's "When the batch is done"). */
 function afterHelp(choice: "batch" | "now" | "later"): string {
 	if (choice === "batch")
-		return "Every sheet's boxes set to AI go to Google in one batch, at half the price of reading them now. Google answers within hours (at most a day): CRATOR asks every 2 minutes, lays AI's answers over the offline readings and then writes the result files. You can process the next batch meanwhile.";
+		return "Every sheet's boxes set to AI go to Google in one batch, at half the price of reading them now. Google answers within minutes to hours (at most a day): CRATOR asks every 30 seconds while it reads, lays AI's answers over the offline readings as each part comes in, and then writes the result files. Results shows how far each batch is. You can process the next batch meanwhile.";
 	if (choice === "now") return "Only the sheets with unsure handwriting go to AI, at once and at the full price. Results shows the reading.";
 	return "Nothing goes to AI by itself. On the Results screen you can send the batch to Google (half price) or read its unsure sheets now.";
 }
@@ -596,7 +597,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 																	onChange={(value) => setPrefs(value === "later" ? { aiUnsureAuto: false } : { aiUnsureAuto: true, aiAfter: value })}
 																	disabled={running || !ai.configured}
 																	options={[
-																		{ value: "batch", label: "Google batch, half price", tip: "Google batch, half price", tipDesc: "Every sheet's boxes set to AI go to Google in one batch at half the price. The answers come within hours (at most a day); CRATOR asks Google every 2 minutes, and the result files are written when they are in." },
+																		{ value: "batch", label: "Google batch, half price", tip: "Google batch, half price", tipDesc: "Every sheet's boxes set to AI go to Google in one batch at half the price. The answers come within minutes to hours (at most a day); CRATOR asks Google every 30 seconds while it reads, and the result files are written when they are in." },
 																		{ value: "now", label: "Unsure sheets now", tip: "Unsure sheets now", tipDesc: "Only the sheets with unsure handwriting go to AI at once, at the full price." },
 																		{ value: "later", label: "Later, from Results", tip: "Later, from Results", tipDesc: "Nothing goes to AI by itself: the Results screen offers it." },
 																	]}
@@ -740,7 +741,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 														<KeepEndName name={run.label || run.name} />
 														<span className="xsmall muted">
 															{plural(run.counts?.total ?? 0, "sheet")} · {formatDate(run.created)}
-															{run.aiBatch && ["packing", "sending", "waiting", "reading", "finishing"].includes(run.aiBatch.state) ? " · AI at Google" : ""}
+															{run.aiBatch && ["packing", "sending", "waiting", "reading", "finishing"].includes(run.aiBatch.state)
+																? ` · AI ${Math.round((100 * (batchProgress(run.aiBatch)?.value ?? 0)) / Math.max(1, batchProgress(run.aiBatch)?.max ?? 1))}%`
+																: ""}
 														</span>
 													</div>
 													{flagged ? (
@@ -1101,7 +1104,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					{status.aiBatch && (
 						<Notice tone={status.aiBatch.started ? "info" : "warning"}>
 							{status.aiBatch.started
-								? "Sent to AI in a Google batch, at half price. CRATOR asks Google every 2 minutes; Results shows when the answers are in, and the result files are written then."
+								? "Sent to AI in a Google batch, at half price. CRATOR asks Google every 30 seconds while it reads; Results shows how far it is, and the result files are written when the answers are in."
 								: `Nothing was sent to Google: ${status.aiBatch.reason ?? "the batch could not start."} The result files were written with the offline readings.`}
 						</Notice>
 					)}

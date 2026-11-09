@@ -84,8 +84,42 @@ def answers_name(number: int) -> str:
 
 
 def now_name(number: int) -> str:
-    """The answers of a part's sheets read now (full price), saved as each arrives."""
+    """The answers of a part's sheets read now (full price), saved as each arrives (earlier agents)."""
     return f"part-{number:03d}.now.jsonl"
+
+
+# The answers of the sheets read now (full price), all parts together, saved as each arrives.
+NOW_FILE = "now.jsonl"
+
+
+def part_counts(merged: Dict[str, Any], keys: Iterable[str]) -> Dict[str, int]:
+    """A part's share of ``merge_answers``' counts: sheets merged, values resolved, sheets skipped."""
+    by_key = merged.get("byKey") or {}
+    counts = {"sheets": 0, "values": 0, "skipped": 0}
+    for key in keys:
+        if key not in by_key:
+            continue
+        if by_key[key] < 0:
+            counts["skipped"] += 1
+        else:
+            counts["sheets"] += 1
+            counts["values"] += by_key[key]
+    return counts
+
+
+def replace_file(temp: Path, target: Path, attempts: int = 10) -> None:
+    """Replace ``target`` with ``temp``. Windows refuses while another thread or program has ``target``
+    open for reading at that instant (the Results screen reads the readings every few seconds while a batch
+    runs): tried again for up to about 5 seconds; the temporary file is removed if it never works."""
+    for attempt in range(attempts):
+        try:
+            os.replace(temp, target)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                Path(temp).unlink(missing_ok=True)
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
 
 def write_json(path: Path, payload: Any) -> None:
@@ -94,15 +128,7 @@ def write_json(path: Path, payload: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     temp.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    for attempt in range(6):
-        try:
-            os.replace(temp, path)
-            return
-        except PermissionError:  # Windows: a reader has it open at this instant
-            if attempt == 5:
-                temp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.1 * (attempt + 1))
+    replace_file(temp, path)
 
 
 def read_json(path: Path) -> Optional[Dict[str, Any]]:
@@ -337,7 +363,7 @@ def write_inlined_answers(job: Dict[str, Any], path: Path) -> int:
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for item in items:
             handle.write(json.dumps(item, ensure_ascii=False) + "\n")
-    os.replace(temp, path)
+    replace_file(temp, Path(path))
     return len(items)
 
 
@@ -473,7 +499,8 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     (``handwriting.merge_ai_answer``), with what changed since the sheets were packed: a value
     corrected meanwhile is not replaced, a sheet verified (or that became an error) meanwhile and a
     scan replaced since are left as they are. Returns counts: ``sheets`` merged, ``values`` resolved,
-    ``skipped`` (verified, changed or gone)."""
+    ``skipped`` (verified, changed or gone), and ``byKey`` (values resolved for each key, -1 when skipped;
+    ``part_counts`` gives a part's share)."""
     from src.generic.ai_boxed import BoxedAiField
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
     from src.generic.handwriting_plan import ai_unsure_zones
@@ -492,7 +519,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         meta = None
     zones = {str(zone.get("name")): zone for zone in ai_unsure_zones(meta) if zone.get("kind") == "icr"}
     mobile = list(manifest.get("mobile") or [])
-    counts = {"sheets": 0, "values": 0, "skipped": 0}
+    counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
     for key, (values, uncertain) in read.items():
         entry = (manifest.get("sheets") or {}).get(key)
@@ -502,6 +529,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         sheet = current.get(pk)
         if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or scan_fingerprint(entry["path"]) != entry.get("fingerprint"):
             counts["skipped"] += 1
+            counts["byKey"][key] = -1
             continue
         edited = set(sheet.get("edited") or [])
         asked = [column for column in entry.get("asked") or [] if column not in edited]
@@ -516,6 +544,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         updates[pk] = row
         counts["sheets"] += 1
         counts["values"] += len(resolved)
+        counts["byKey"][key] = len(resolved)
     if not updates:
         return counts
     merged = [updates.get(path_key(row.get("path")), row) for row in rows]
@@ -524,7 +553,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in merged:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    replace_file(temp, final_path)
     # A later Continue or Retry handwriting starts from the checkpoint's rows: they must hold AI's
     # answers too, or a sheet read again would fall back to its offline reading.
     checkpoint = record / CHECKPOINT_FILE
@@ -560,5 +589,5 @@ def mark_image_changed(results_dir: Path, manifest: Dict[str, Any]) -> int:
     with temp.open("w", encoding="utf-8", newline="\n") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
-    os.replace(temp, final_path)
+    replace_file(temp, final_path)
     return len(changed)
