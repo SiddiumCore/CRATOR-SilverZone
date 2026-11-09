@@ -25,7 +25,7 @@ Read this file first when continuing the project. It contains the current design
 - **Builds.** Production builds write `LICENSING = "off"` (no key, no activation, nothing sent to the licence server);
   the updater and `Publish-CRATOR.ps1` use only `SiddiumCore/CRATOR-SilverZone`. 2.2.0 published there on
   29 October 2026; 2.3.0 published there on 2 November 2026 (12:10 IST) and 2.3.1, the latest, the same day
-  (13:29 IST; the build bullets below). 2.3.2 compiled and checked on 9 November 2026, waiting for the owner's signing.
+  (13:29 IST; the build bullets below); 2.3.2, the latest, on 9 November 2026 (20:53 IST).
 - **Evidence (27 October 2026).** Owner's real batches EBSR002, EBSR125, RBSR018 old against new, every changed answer
   looked at: review pile 276/135/64 to 67/55/18 sheets (left: unread barcodes, doubtful paper types); Flag if strong and
   Ignore it read all 3,991 sheet reads exactly as before. Synthetic bench (34 workbook cases plus 9 owner/real-sheet
@@ -232,7 +232,13 @@ Read this file first when continuing the project. It contains the current design
   - Pre-signing check: the package installed in a temporary folder and started through the root launcher; self-tests
     14 + 8, `integrity: ok`, version and build right; packaged against source cell for cell, 0 cells differ, on the
     repository's `inputs` (2 sheets, olympiad-50), the EBSR fixtures (3), 200 EBSR002 sheets and 200 MBDL001 sheets
-    with handwriting read offline (430 contact values). Waiting for the owner's `Publish-CRATOR.ps1`.
+    with handwriting read offline (430 contact values).
+  - **Published** (owner: "Please push it", then "Done"): the commits were pushed first, so the tag `v2.3.2` is on
+    `1e394c9`. The owner signed with `rel-2026a` through `Publish-CRATOR.ps1` (its smoke test: self-tests 14 + 8,
+    `integrity: ok`, healthy in 1.5 s) and published v2.3.2 at 20:53 IST, marked Latest:
+    `CRATOR-Setup-2.3.2-win-x64.exe` 200,076,606 bytes, SHA-256 `5f4cc38c79f9dee1313c06217f1b8c2473fe3c3eab2699fcc4936cbbedef1d1e`; `CRATOR-2.3.2-win-x64.zip` = `CRATOR.zip`
+    231,169,717 bytes, SHA-256 `386f1fe3380acd0f01cd11d2916d253c3d19d5b172aca4e749943446b763e523`; `release.json` and `release.json.sig`. The files on GitHub are the ones signed
+    here (same SHA-256).
   - `Update_this.md` brought up to the main CRATOR (checked against its `bce0eaa`, 2.3.0): items 1-25 are in it; port
     items 26-30 and, of item 31, only the batch names and the readers-disagree flag (owner: the Google batch is "too
     much over complicated" for the main CRATOR; it stays here); a section on porting them (what the main has, its AI

@@ -64,11 +64,10 @@ canonical note, and tick it here. Raised on 23 October 2026 during the vault rec
 - [ ] **"Crossed out" on printed values** (ADR-050 finding 8): printed capitals E, F, L and bold printed names are
   flagged "crossed out" (MBDL001: Section 184, Participant name 173; 42 sheets go to AI for that alone). The strike
   test was tuned on the owner's 43-batch set; a change needs its own validation.
-- [ ] **Sign and publish 2.3.2.** Owner, 9 November 2026: "Yes do all, build the zip and exe and upload to the
+- [x] **Sign and publish 2.3.2.** Owner, 9 November 2026: "Yes do all, build the zip and exe and upload to the
   repository so that I can download in the office PC". 2.3.2 (ADR-044 amendment, ADR-045 to ADR-051) was pushed
-  (`bfb76a3`), compiled as `2.3.2-bfb76a3-20261109T142308Z` and checked the same day; the owner runs
-  `build\nuitka\Publish-CRATOR.ps1` (signs, makes the installer and ZIP, checks them, uploads to
-  `SiddiumCore/CRATOR-SilverZone` v2.3.2). His template `mbdl0012332` has the contact box of ADR-049: process it with
+  (`bfb76a3`), compiled as `2.3.2-bfb76a3-20261109T142308Z` and checked the same day. Done 9 November 2026: signed by
+  the owner and published at 20:53 IST ([[Knowledge/CRATOR/08_History/Release Timeline|Release Timeline]]). His template `mbdl0012332` has the contact box of ADR-049: process it with
   2.3.2, not 2.3.1, which does not know value boxes.
   Owner: "Then i will test the program. Tell you if there is something to fix then we will build and push it". After
   his first test (the evening round, ADR-046) his MBDL template is back at 8 (with his "yes"), Light marks Sensitive
