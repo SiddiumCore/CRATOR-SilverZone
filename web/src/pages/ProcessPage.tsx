@@ -387,6 +387,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const startBundles = async (input: string, root: string) => {
 		const fresh = await planBatch(input, root);
 		setPlan(fresh);
+		if (fresh.outputProblem) {
+			setStartError(fresh.outputProblem);
+			return;
+		}
 		if (!readSheets) {
 			const id = sessionId ?? (await createSession());
 			setSessionId(id);
@@ -519,8 +523,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		return { extractContactInfo: handwriting === "template" ? offer.readsAi || offer.aiBoxes === 0 : handwriting === "local" && offer.aiBoxes === 0 };
 	};
 
+	// The output folder is one of CRATOR's own folders (a highlighted .crator.prev in the folder window, the CSV folder ...).
+	const outputProblem = bundleLayout && prefs.inputDir ? plan?.outputProblem ?? null : null;
 	const canStart = bundleLayout
-		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && (!readSheets || (template && !template.problem && plan?.name)))
+		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && !outputProblem && (!readSheets || (template && !template.problem && plan?.name)))
 		: Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
 	const templateChanged = (saved: TemplateSummary) => {
 		setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
@@ -692,6 +698,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										onClear={prefs.outputDir ? () => setPrefs({ outputDir: null }) : undefined}
 										disabled={busy}
 									/>
+									{outputProblem && (
+										<Notice tone="warning" title="Choose another output folder">
+											{outputProblem}
+										</Notice>
+									)}
 									{datedAvailable && !bundleLayout && (
 										<Segmented
 											size="sm"
@@ -893,11 +904,13 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										/>
 									)}
 									<ReadyItem
-										done={Boolean(outputDir) && pathOverBy <= 0}
-										problem={pathOverBy > 0}
+										done={Boolean(outputDir) && pathOverBy <= 0 && !outputProblem}
+										problem={pathOverBy > 0 || Boolean(outputProblem)}
 										label={bundleLayout ? "Output folder" : "Results folder"}
 										value={
-											pathOverBy > 0
+											outputProblem
+												? "Not an output folder: see Output folder above."
+												: pathOverBy > 0
 												? `Path too long for Windows${dated ? " once the dated folder is added" : bundleLayout && readSheets ? " with this batch's name" : ""}: shorten it by ${plural(pathOverBy, "character")}.`
 												: bundleLayout && outputDir
 													? prefs.outputDir ? baseName(outputDir) : `${baseName(outputDir)} (default)`

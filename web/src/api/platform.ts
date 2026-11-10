@@ -505,6 +505,8 @@ export type BatchPlan = {
 	batchesDir?: string;
 	/** ...and what is already there under that name. */
 	existing?: FolderResults;
+	/** Why the output folder cannot be one (one of CRATOR's own folders: .crator.prev, CSV, Batches ...), or null. */
+	outputProblem?: string | null;
 };
 export const planBatch = (input: string, output?: string | null) =>
 	getJson<BatchPlan>("/api/batches/plan", output ? { input, output } : { input });

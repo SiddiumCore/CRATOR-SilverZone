@@ -812,9 +812,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         """The batch a scans folder makes in an output folder (SilverZone, 11 November 2026): its name after its
         bundles (``src/generic/bundles.py``) or the ``problem`` that stops it, where its record goes (``dir``),
         and, when that batch is already there, what it holds (``existing``, as ``/runs/peek``) with ``suggestion``,
-        the record folder of a copy ("E2_E4 (2)") that no record or result file has yet, and its ``suggestionName``."""
+        the record folder of a copy ("E2_E4 (2)") that no record or result file has yet, and its ``suggestionName``.
+        ``outputProblem``: why the output folder cannot be one (one of CRATOR's own folders), or None."""
         from src.generic.bundles import plan_batch
-        from src.generic.result_files import BATCHES_FOLDER, batch_folder, batch_taken, compressed_folder, free_batch_name
+        from src.generic.result_files import (
+            BATCHES_FOLDER, batch_folder, batch_taken, compressed_folder, free_batch_name, output_folder_problem,
+        )
 
         scans = Path(input).expanduser()
         if not scans.is_absolute() or not scans.is_dir():
@@ -823,6 +826,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         answer: Dict[str, Any] = plan.as_dict()
         root = Path(output).expanduser() if output else None
         if root is None or not root.is_absolute():
+            return answer
+        answer["outputProblem"] = output_folder_problem(root)
+        if answer["outputProblem"]:
             return answer
         answer["compressDir"] = str(compressed_folder(root))
         answer["batchesDir"] = str(root / BATCHES_FOLDER)

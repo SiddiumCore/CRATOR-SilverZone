@@ -118,5 +118,30 @@ def compressed_folder(root: Path) -> Path:
     return Path(root) / COMPRESSED_FOLDER
 
 
+# The folders CRATOR makes inside an output folder (lower case: Windows names ignore case).
+MADE_FOLDERS = {name.lower() for name in (BATCHES_FOLDER, COMPRESSED_FOLDER, *TYPE_FOLDERS.values())}
+
+
+def output_folder_problem(root: Path) -> Optional[str]:
+    """Why ``root`` cannot be an output folder, or None. It cannot be one of CRATOR's own folders: a batch's record
+    (``.crator``) or its backup (``.crator.prev``, ``.crator.new``), or the Batches, CSV, Excel, Access or Compressed
+    Files folder of an output folder, nor a folder inside them. (Owner, 11 November 2026: the folder window returned
+    ``Output\\.crator.prev``, highlighted in its list, and the batch went into it.) The outermost such folder is named,
+    with the folder to choose instead."""
+    root = Path(root)
+    for folder in reversed([root, *root.parents]):
+        name = folder.name
+        if not name or folder.parent == folder:
+            continue
+        above = folder.parent.name or str(folder.parent)
+        if name.lower().startswith(".crator"):
+            return (f"\u201c{name}\u201d is CRATOR's own record of a batch (or its backup), not an output folder. "
+                    f"Choose the folder above it, \u201c{above}\u201d.")
+        if name.lower() in MADE_FOLDERS and (folder.parent / BATCHES_FOLDER).is_dir():
+            return (f"\u201c{name}\u201d is a folder CRATOR makes inside the output folder. "
+                    f"Choose the folder above it, \u201c{above}\u201d.")
+    return None
+
+
 def normcase(path: Path) -> str:
     return os.path.normcase(str(Path(path).resolve()))

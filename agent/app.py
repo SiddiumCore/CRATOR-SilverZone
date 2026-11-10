@@ -2070,6 +2070,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			root = Path(outputDirPath)
 			if not root.is_absolute():
 				raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
+			from src.generic.result_files import output_folder_problem
+
+			folder_problem = output_folder_problem(root)
+			if folder_problem:
+				raise HTTPException(status_code=400, detail=folder_problem)
 			outputs_dir = compressed_folder(root)
 			workers = compress_only_workers()
 			from src.generic.bundles import copies_layout
@@ -2448,6 +2453,13 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			outputs_dir = info.selected_output_dir
 		else:
 			outputs_dir = default_omr_output_dir()
+		# Never one of CRATOR's own folders (a batch's .crator / .crator.prev, or an output folder's CSV, Batches ...):
+		# the folder window returns a folder highlighted in its list (owner, 11 November 2026: Output\.crator.prev).
+		from src.generic.result_files import output_folder_problem
+
+		folder_problem = output_folder_problem(outputs_dir)
+		if folder_problem:
+			raise HTTPException(status_code=400, detail=folder_problem)
 		dated_base: Optional[Path] = None
 		dated_when = None
 		result_files: Optional[str] = None

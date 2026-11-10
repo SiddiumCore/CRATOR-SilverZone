@@ -26,6 +26,7 @@ from src.generic.result_files import (
     batch_taken,
     free_batch_name,
     is_shared,
+    output_folder_problem,
     output_root,
     present_kinds,
     result_dir,
@@ -275,6 +276,43 @@ def test_a_copy_name_no_record_or_file_has(tmp_path):
 ])
 def test_a_run_is_saved_as_its_batch_or_a_copy(name, ok):
     assert same_batch_or_copy(name, "E2_M5") is ok
+
+
+# ------------------------------------------------------------------ CRATOR's own folders are not output folders
+
+
+def test_crators_own_folders_are_not_output_folders(tmp_path):
+    """Owner, 11 November 2026: the folder window returned Output\\.crator.prev (highlighted in its list) and the
+    batch went into it."""
+    output = tmp_path / "Test" / "Output"
+    for name in (".crator.prev", ".crator", ".crator.new"):
+        problem = output_folder_problem(output / name)
+        assert problem == (f"\u201c{name}\u201d is CRATOR's own record of a batch (or its backup), not an output folder. "
+                           "Choose the folder above it, \u201cOutput\u201d.")
+    assert output_folder_problem(output / ".crator.prev" / "Batches" / "M1").startswith("\u201c.crator.prev\u201d")
+    root = tmp_path / "2. Output"
+    (root / "Batches" / "E2" / ".crator").mkdir(parents=True)
+    for name in ("CSV", "Excel", "Access", "Compressed Files", "Batches", "csv"):
+        assert output_folder_problem(root / name) == (f"\u201c{name}\u201d is a folder CRATOR makes inside the output folder. "
+                                                      "Choose the folder above it, \u201c2. Output\u201d.")
+    assert output_folder_problem(root / "Batches" / "E2").startswith("\u201cBatches\u201d is a folder CRATOR makes")
+    assert output_folder_problem(root) is None and output_folder_problem(output) is None
+    assert output_folder_problem(tmp_path / "Reports" / "CSV") is None  # a CSV folder of the user's own
+
+
+def test_the_agent_refuses_crators_own_folders(client, tmp_path):
+    scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg"]})
+    wrong = tmp_path / "Output" / ".crator.prev"
+    plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(wrong)}).json()
+    assert plan["name"] == "E2" and plan["outputProblem"].startswith("\u201c.crator.prev\u201d is CRATOR's own record")
+    assert "dir" not in plan and "existing" not in plan
+    assert client.get("/api/batches/plan", params={"input": str(scans), "output": str(tmp_path / "Output")}).json()["outputProblem"] is None
+    response = _start(client, _session(client), scans, wrong, compressJpg="true")
+    assert response.status_code == 400 and "Choose the folder above it, \u201cOutput\u201d" in response.json()["detail"]
+    response = client.post(f"/session/{_session(client)}/compress/start", headers=ORIGIN,
+                           data={"inputDirPath": str(scans), "outputDirPath": str(wrong), "bundleLayout": "true"})
+    assert response.status_code == 400 and "CRATOR's own record" in response.json()["detail"]
+    assert not wrong.exists()  # nothing was made
 
 
 # ------------------------------------------------------------------ JPG copies
