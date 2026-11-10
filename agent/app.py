@@ -30,6 +30,7 @@ from .api_design import build_design_router
 from .api_drawer import build_drawer_router
 from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
+from .folder_window import FolderWindowOpen, OneFolderWindow
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
 from .jobs import JobManager
 from .registry import RunRegistry
@@ -56,6 +57,221 @@ CONTACT_PROGRESS_PATTERN = re.compile(
 	r"(?:[^\r\n]*\r?\n\s*)?\s*failed=(\d+)"
 	r"(?: status=([^\s]+))?(?: file=(.*))?"
 )
+
+def decode_credential_blob(blob: Any) -> str:
+	"""The text of a Credential Manager secret.
+
+	pywin32's CredWrite takes the key as text and stores it as UTF-16 (two bytes a letter: CRATOR's own
+	Settings since 10 November 2026, and ``cmdkey``); CredRead hands back those bytes. A UTF-8 secret
+	written by another tool has no NUL bytes. Each reading is tried in turn and one that still holds a
+	NUL is not a key (UTF-16 bytes read as UTF-8 would give "A\\x00I\\x00z\\x00...").
+	"""
+	if isinstance(blob, str):
+		return blob.replace("\x00", "").strip()
+	if isinstance(blob, (bytes, bytearray, memoryview)):
+		data = bytes(blob)
+		utf16_first = b"\x00" in data and len(data) % 2 == 0
+		for encoding in ("utf-16-le", "utf-8") if utf16_first else ("utf-8", "utf-16-le"):
+			try:
+				text = data.decode(encoding).rstrip("\x00").strip()
+			except UnicodeDecodeError:
+				continue
+			if "\x00" not in text:
+				return text
+	return ""
+
+
+# The Windows folder window (Common Item Dialog) in an STA PowerShell child: see
+# create_app.pick_folder_with_windows_dialog. Module level so tests run exactly this script.
+WINDOWS_FOLDER_PICKER = r"""
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+
+[ComImport]
+[Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
+public class FileOpenDialogCom
+{
+}
+
+[ComImport]
+[Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IShellItem
+{
+	void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
+	void GetParent(out IShellItem ppsi);
+	void GetDisplayName(SIGDN sigdnName, out IntPtr ppszName);
+	void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
+	void Compare(IShellItem psi, uint hint, out int piOrder);
+}
+
+[ComImport]
+[Guid("D57C7288-D4AD-4768-BE02-9D969532D960")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IFileOpenDialog
+{
+	[PreserveSig]
+	int Show(IntPtr parent);
+	void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
+	void SetFileTypeIndex(uint iFileType);
+	void GetFileTypeIndex(out uint piFileType);
+	void Advise(IntPtr pfde, out uint pdwCookie);
+	void Unadvise(uint dwCookie);
+	void SetOptions(FOS fos);
+	void GetOptions(out FOS pfos);
+	void SetDefaultFolder(IShellItem psi);
+	void SetFolder(IShellItem psi);
+	void GetFolder(out IShellItem ppsi);
+	void GetCurrentSelection(out IShellItem ppsi);
+	void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
+	void GetFileName(out IntPtr pszName);
+	void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
+	void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
+	void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
+	void GetResult(out IShellItem ppsi);
+	void AddPlace(IShellItem psi, FDAP fdap);
+	void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
+	void Close(int hr);
+	void SetClientGuid(ref Guid guid);
+	void ClearClientData();
+	void SetFilter(IntPtr pFilter);
+	void GetResults(out IntPtr ppenum);
+	void GetSelectedItems(out IntPtr ppsai);
+}
+
+[Flags]
+public enum FOS : uint
+{
+	FOS_NOCHANGEDIR = 0x00000008,
+	FOS_PICKFOLDERS = 0x00000020,
+	FOS_FORCEFILESYSTEM = 0x00000040,
+	FOS_PATHMUSTEXIST = 0x00000800
+}
+
+public enum FDAP
+{
+	FDAP_BOTTOM = 0,
+	FDAP_TOP = 1
+}
+
+public enum SIGDN : uint
+{
+	SIGDN_FILESYSPATH = 0x80058000
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct WindowRect
+{
+	public int Left;
+	public int Top;
+	public int Right;
+	public int Bottom;
+}
+
+public static class ModernFolderPicker
+{
+	private const int ERROR_CANCELLED = unchecked((int)0x800704C7);
+	private const uint WS_POPUP = 0x80000000;
+	private const uint WS_EX_TOPMOST = 0x00000008;
+	private const uint WS_EX_TOOLWINDOW = 0x00000080;
+
+	[DllImport("user32.dll", CharSet = CharSet.Unicode)]
+	private static extern IntPtr CreateWindowEx(uint exStyle, string className, string windowName, uint style,
+		int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+	[DllImport("user32.dll")]
+	private static extern bool DestroyWindow(IntPtr window);
+	[DllImport("user32.dll")]
+	private static extern IntPtr GetForegroundWindow();
+	[DllImport("user32.dll")]
+	private static extern bool GetWindowRect(IntPtr window, out WindowRect rect);
+	[DllImport("user32.dll")]
+	private static extern bool SetForegroundWindow(IntPtr window);
+	[DllImport("user32.dll")]
+	private static extern int GetSystemMetrics(int index);
+
+	// The folder window opened by this background process used to land behind the browser. It is owned by
+	// an invisible always-on-top window, so it opens in front. It opens with its top-left corner at its
+	// owner's, about half the screen in size (Windows keeps it on the screen): the owner sits a quarter of
+	// the screen up and left of the middle of the window the user clicked in (the browser), else of the
+	// screen, so the folder window opens about centred over it.
+	private static IntPtr Owner()
+	{
+		int screenWidth = GetSystemMetrics(0);
+		int screenHeight = GetSystemMetrics(1);
+		int middleX = screenWidth / 2;
+		int middleY = screenHeight / 2;
+		WindowRect rect;
+		IntPtr front = GetForegroundWindow();
+		if (front != IntPtr.Zero && GetWindowRect(front, out rect) && rect.Right > rect.Left && rect.Bottom > rect.Top)
+		{
+			middleX = rect.Left + (rect.Right - rect.Left) / 2;
+			middleY = rect.Top + (rect.Bottom - rect.Top) / 2;
+		}
+		IntPtr owner = CreateWindowEx(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "STATIC", "CRATOR", WS_POPUP,
+			middleX - screenWidth / 4, middleY - screenHeight / 4, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+		if (owner != IntPtr.Zero)
+		{
+			SetForegroundWindow(owner);
+		}
+		return owner;
+	}
+
+	public static string Pick(string title)
+	{
+		IFileOpenDialog dialog = null;
+		IShellItem item = null;
+		IntPtr pathPtr = IntPtr.Zero;
+		IntPtr owner = IntPtr.Zero;
+		try
+		{
+			dialog = (IFileOpenDialog)new FileOpenDialogCom();
+			FOS options;
+			dialog.GetOptions(out options);
+			dialog.SetOptions(options | FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST | FOS.FOS_NOCHANGEDIR);
+			dialog.SetTitle(title);
+			dialog.SetOkButtonLabel("Select Folder");
+			owner = Owner();
+			int hr = dialog.Show(owner);
+			if (hr == ERROR_CANCELLED)
+			{
+				return "";
+			}
+			Marshal.ThrowExceptionForHR(hr);
+			dialog.GetResult(out item);
+			item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out pathPtr);
+			return Marshal.PtrToStringUni(pathPtr) ?? "";
+		}
+		finally
+		{
+			if (pathPtr != IntPtr.Zero)
+			{
+				Marshal.FreeCoTaskMem(pathPtr);
+			}
+			if (item != null)
+			{
+				Marshal.ReleaseComObject(item);
+			}
+			if (dialog != null)
+			{
+				Marshal.ReleaseComObject(dialog);
+			}
+			if (owner != IntPtr.Zero)
+			{
+				DestroyWindow(owner);
+			}
+		}
+	}
+}
+"@
+[ModernFolderPicker]::Pick($env:CRATOR_PICKER_TITLE)
+"""
+
+
+# A start of CRATOR this soon after a tab was opened is the same click (a double click): no second tab.
+RECENT_TAB_SECONDS = 10.0
 
 RECENT_LOG_DEFAULT_LINES = 20
 RECENT_LOG_MAX_LINES = 20
@@ -254,7 +470,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 				path = request.url.path
 				housekeeping = (
-					path == "/session" or path.startswith(("/api/licence", "/api/usage", "/updates", "/gemini/settings"))
+					path == "/session" or path.startswith(("/api/licence", "/api/usage", "/updates", "/gemini/settings", "/browser/"))
 					or path.endswith(("/stop", "/cancel", "/close", "/open"))
 				)
 				if not housekeeping:
@@ -271,17 +487,6 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		from src.utils.ai_rate import clamp_at_once
 
 		return clamp_at_once(value if value is not None else 4, default=4)
-
-	def decode_credential_blob(blob: Any) -> str:
-		if isinstance(blob, str):
-			return blob.strip()
-		if isinstance(blob, bytes):
-			for encoding in ("utf-8", "utf-16-le"):
-				try:
-					return blob.decode(encoding).rstrip("\x00").strip()
-				except UnicodeDecodeError:
-					continue
-		return ""
 
 	def get_gemini_api_key() -> tuple[str, str]:
 		for env_name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
@@ -352,16 +557,22 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			raise RuntimeError("Secure Gemini key storage is unavailable on this platform")
 		import win32cred
 
+		# The key as text: pywin32 refuses bytes ("Objects of type 'bytes' can not be converted to
+		# Unicode", the owner's office PC, 10 November 2026) and stores text as UTF-16.
 		win32cred.CredWrite(
 			{
 				"Type": win32cred.CRED_TYPE_GENERIC,
 				"TargetName": gemini_credential_target,
 				"UserName": "CRATOR",
-				"CredentialBlob": api_key.encode("utf-8"),
+				"CredentialBlob": api_key,
 				"Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE,
 			},
 			0,
 		)
+		# Read it back: a key Windows keeps differently from what was pasted is never reported as saved.
+		stored, _written = windows_gemini_credential()
+		if stored != api_key:
+			raise RuntimeError("Windows did not keep the key exactly as it was pasted. Paste it again.")
 
 	def delete_gemini_api_key() -> None:
 		if sys.platform == "darwin":
@@ -991,132 +1202,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			return pick_folder(title)
 		if os.name != "nt":
 			raise RuntimeError("Folder selection is unsupported on this platform.")
-		script = r"""
-$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-Add-Type -TypeDefinition @"
-using System;
-using System.Runtime.InteropServices;
-
-[ComImport]
-[Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")]
-public class FileOpenDialogCom
-{
-}
-
-[ComImport]
-[Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IShellItem
-{
-	void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv);
-	void GetParent(out IShellItem ppsi);
-	void GetDisplayName(SIGDN sigdnName, out IntPtr ppszName);
-	void GetAttributes(uint sfgaoMask, out uint psfgaoAttribs);
-	void Compare(IShellItem psi, uint hint, out int piOrder);
-}
-
-[ComImport]
-[Guid("D57C7288-D4AD-4768-BE02-9D969532D960")]
-[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-public interface IFileOpenDialog
-{
-	[PreserveSig]
-	int Show(IntPtr parent);
-	void SetFileTypes(uint cFileTypes, IntPtr rgFilterSpec);
-	void SetFileTypeIndex(uint iFileType);
-	void GetFileTypeIndex(out uint piFileType);
-	void Advise(IntPtr pfde, out uint pdwCookie);
-	void Unadvise(uint dwCookie);
-	void SetOptions(FOS fos);
-	void GetOptions(out FOS pfos);
-	void SetDefaultFolder(IShellItem psi);
-	void SetFolder(IShellItem psi);
-	void GetFolder(out IShellItem ppsi);
-	void GetCurrentSelection(out IShellItem ppsi);
-	void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-	void GetFileName(out IntPtr pszName);
-	void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string pszTitle);
-	void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string pszText);
-	void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string pszLabel);
-	void GetResult(out IShellItem ppsi);
-	void AddPlace(IShellItem psi, FDAP fdap);
-	void SetDefaultExtension([MarshalAs(UnmanagedType.LPWStr)] string pszDefaultExtension);
-	void Close(int hr);
-	void SetClientGuid(ref Guid guid);
-	void ClearClientData();
-	void SetFilter(IntPtr pFilter);
-	void GetResults(out IntPtr ppenum);
-	void GetSelectedItems(out IntPtr ppsai);
-}
-
-[Flags]
-public enum FOS : uint
-{
-	FOS_NOCHANGEDIR = 0x00000008,
-	FOS_PICKFOLDERS = 0x00000020,
-	FOS_FORCEFILESYSTEM = 0x00000040,
-	FOS_PATHMUSTEXIST = 0x00000800
-}
-
-public enum FDAP
-{
-	FDAP_BOTTOM = 0,
-	FDAP_TOP = 1
-}
-
-public enum SIGDN : uint
-{
-	SIGDN_FILESYSPATH = 0x80058000
-}
-
-public static class ModernFolderPicker
-{
-	private const int ERROR_CANCELLED = unchecked((int)0x800704C7);
-
-	public static string Pick(string title)
-	{
-		IFileOpenDialog dialog = null;
-		IShellItem item = null;
-		IntPtr pathPtr = IntPtr.Zero;
-		try
-		{
-			dialog = (IFileOpenDialog)new FileOpenDialogCom();
-			FOS options;
-			dialog.GetOptions(out options);
-			dialog.SetOptions(options | FOS.FOS_PICKFOLDERS | FOS.FOS_FORCEFILESYSTEM | FOS.FOS_PATHMUSTEXIST | FOS.FOS_NOCHANGEDIR);
-			dialog.SetTitle(title);
-			dialog.SetOkButtonLabel("Select Folder");
-			int hr = dialog.Show(IntPtr.Zero);
-			if (hr == ERROR_CANCELLED)
-			{
-				return "";
-			}
-			Marshal.ThrowExceptionForHR(hr);
-			dialog.GetResult(out item);
-			item.GetDisplayName(SIGDN.SIGDN_FILESYSPATH, out pathPtr);
-			return Marshal.PtrToStringUni(pathPtr) ?? "";
-		}
-		finally
-		{
-			if (pathPtr != IntPtr.Zero)
-			{
-				Marshal.FreeCoTaskMem(pathPtr);
-			}
-			if (item != null)
-			{
-				Marshal.ReleaseComObject(item);
-			}
-			if (dialog != null)
-			{
-				Marshal.ReleaseComObject(dialog);
-			}
-		}
-	}
-}
-"@
-[ModernFolderPicker]::Pick($env:CRATOR_PICKER_TITLE)
-"""
+		script = WINDOWS_FOLDER_PICKER
 		env = os.environ.copy()
 		env["CRATOR_PICKER_TITLE"] = title
 		creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -1147,6 +1233,9 @@ public static class ModernFolderPicker
 
 		lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
 		return lines[-1] if lines else ""
+
+	# Every folder window goes through this: one at a time (agent.folder_window).
+	pick_folder = OneFolderWindow(pick_folder_with_windows_dialog)
 
 	def count_omr_input_files(input_dir: Path) -> int:
 		# Same discovery rules as the generic runner so the progress total
@@ -1637,10 +1726,31 @@ public static class ModernFolderPicker
 		def root():
 			return {"service": "CRATOR Local Agent", "health": "/health", "ui": "not found"}
 
+	# The browser tab this agent opens when started (agent.run_server): a tab about to open, and when it
+	# opened. A second start of CRATOR reads it and does not open another one (owner, 10 November 2026).
+	app.state.browser = {"pending": False, "openedAt": None}
+	app.state.browser_lock = threading.Lock()
+
+	@app.post("/browser/claim")
+	def claim_browser_tab():
+		"""Another start of CRATOR (a click on its icon) asks whether to open a tab: yes, unless this agent is
+		opening one or one was opened in the last RECENT_TAB_SECONDS (a double click). A yes counts as a tab
+		opened now, so two clicks at the same moment open one tab."""
+		with app.state.browser_lock:
+			browser = app.state.browser
+			now = time.time()
+			opened = browser.get("openedAt")
+			if browser.get("pending") or (isinstance(opened, (int, float)) and opened >= now - RECENT_TAB_SECONDS):
+				return {"open": False}
+			browser["openedAt"] = now
+			return {"open": True}
+
 	@app.get("/health")
 	def health():
+		browser = app.state.browser
 		return {"status": "ok", "appId": APP_ID, "version": APP_VERSION, "build": BUILD_ID,
-		        "integrity": app.state.integrity.state, "nonce": os.environ.get("CRATOR_UPDATE_NONCE", "")}
+		        "integrity": app.state.integrity.state, "nonce": os.environ.get("CRATOR_UPDATE_NONCE", ""),
+		        "pid": os.getpid(), "browser": {"pending": bool(browser.get("pending")), "openedAt": browser.get("openedAt")}}
 
 	@app.get("/gemini/settings")
 	def get_gemini_settings():
@@ -1850,7 +1960,9 @@ public static class ModernFolderPicker
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")
 		try:
-			path = pick_folder_with_windows_dialog("Select input folder")
+			path = pick_folder("Select input folder")
+		except FolderWindowOpen as e:
+			raise HTTPException(status_code=409, detail=str(e))
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to open dialog: {e}")
 		if not path:
@@ -1864,7 +1976,9 @@ public static class ModernFolderPicker
 		if not info:
 			raise HTTPException(status_code=404, detail="Session not found")
 		try:
-			path = pick_folder_with_windows_dialog("Select output folder")
+			path = pick_folder("Select output folder")
+		except FolderWindowOpen as e:
+			raise HTTPException(status_code=409, detail=str(e))
 		except Exception as e:
 			raise HTTPException(status_code=500, detail=f"Failed to open dialog: {e}")
 		if not path:
@@ -3069,7 +3183,7 @@ public static class ModernFolderPicker
 		project_root=project_root,
 		platform_name=platform_name,
 		open_path=open_with_default_application,
-		pick_folder=pick_folder_with_windows_dialog,
+		pick_folder=pick_folder,
 		gemini_key=get_gemini_api_key,
 		worker_command=worker_base_command,
 		worker_popen_options=worker_process_group_options,

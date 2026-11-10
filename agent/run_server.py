@@ -16,36 +16,130 @@ from src.runtime_paths import RuntimePaths, is_packaged, resource_root as runtim
 
 try:
 	# When running as a package
-	from .app import create_app  # type: ignore
+	from .app import RECENT_TAB_SECONDS, create_app  # type: ignore
 	from .config import AgentConfig  # type: ignore
 	from .updater import apply_staged_update, open_loopback  # type: ignore
 	from .version import APP_ID  # type: ignore
 except Exception:
 	# When frozen/bundled or executed as a script
-	from agent.app import create_app  # type: ignore
+	from agent.app import RECENT_TAB_SECONDS, create_app  # type: ignore
 	from agent.config import AgentConfig  # type: ignore
 	from agent.updater import apply_staged_update, open_loopback  # type: ignore
 	from agent.version import APP_ID  # type: ignore
 
 LOG_FILE_NAME = "CRATOR.log"
 
+# Browser tabs (owner, 10 November 2026: "No multiple open browser popups ... why is pop up happening in
+# background"). CRATOR opens one tab when it is started, once it answers; never for a start by an update
+# (the new version, a rollback, or the old one again: the tab that started the update reloads itself);
+# and a second start while CRATOR is starting, or right after it opened its tab, opens none.
+UPDATE_START_ARGUMENTS = ("--updated-from", "--update-rollback", "--update-restart")
+READY_TIMEOUT_SECONDS = 180.0  # how long a start waits for CRATOR to answer (a slow office PC)
+_AGENT_MUTEX = []  # the one-agent mutex, held for the life of the agent
+
+
+def running_agent(url: str, timeout: float = 0.7):
+	"""The /health answer of the CRATOR agent serving ``url``, or None."""
+	try:
+		# Never through a proxy: see agent.updater.open_loopback (inspection U1).
+		with open_loopback(f"{url}/health", timeout=timeout) as response:
+			if not 200 <= response.status < 300:
+				return None
+			body = response.read(4096).decode("utf-8", errors="ignore")
+			payload = json.loads(body)
+			if isinstance(payload, dict) and payload.get("status") == "ok" and payload.get("appId") == APP_ID:
+				return payload
+			return None
+	except (OSError, urllib.error.URLError, json.JSONDecodeError):
+		return None
+
 
 def existing_agent_is_running(url: str) -> bool:
 	"""Return True when another CRATOR agent is already serving the UI."""
-	try:
-		# Never through a proxy: see agent.updater.open_loopback (inspection U1).
-		with open_loopback(f"{url}/health", timeout=0.7) as response:
-			if not 200 <= response.status < 300:
-				return False
-			body = response.read(2048).decode("utf-8", errors="ignore")
-			payload = json.loads(body)
-			return (
-				isinstance(payload, dict)
-				and payload.get("status") == "ok"
-				and payload.get("appId") == APP_ID
-			)
-	except (OSError, urllib.error.URLError, json.JSONDecodeError):
+	return running_agent(url) is not None
+
+
+def opens_browser(argv=None) -> bool:
+	"""Whether this start may open a tab: not for a smoke test and not for a start by an update."""
+	arguments = list(sys.argv if argv is None else argv)[1:]
+	if os.environ.get("CRATOR_NO_BROWSER") == "1":
 		return False
+	return not any(argument in UPDATE_START_ARGUMENTS for argument in arguments)
+
+
+def tab_wanted(health, started_at: float) -> bool:
+	"""A start finds CRATOR running: open a tab unless CRATOR is about to open one, or opened one just now."""
+	browser = (health or {}).get("browser") or {}
+	if browser.get("pending"):
+		return False
+	opened = browser.get("openedAt")
+	return not (isinstance(opened, (int, float)) and opened >= started_at - RECENT_TAB_SECONDS)
+
+
+def claim_tab(url: str, health, started_at: float) -> bool:
+	"""Ask the running agent whether this start opens a tab (POST /browser/claim: one tab for clicks at the
+	same moment); from its /health answer when it cannot say (an agent without the question)."""
+	try:
+		request = urllib.request.Request(
+			f"{url}/browser/claim", data=b"{}", method="POST",
+			headers={"Content-Type": "application/json", "Origin": url},
+		)
+		with open_loopback(request, timeout=2.0) as response:
+			answer = json.loads(response.read(1024).decode("utf-8", errors="ignore"))
+			if isinstance(answer, dict) and isinstance(answer.get("open"), bool):
+				return answer["open"]
+	except (OSError, urllib.error.URLError, json.JSONDecodeError, ValueError):
+		pass
+	return tab_wanted(health, started_at)
+
+
+def claim_agent(port: int):
+	"""One CRATOR agent per port and Windows session: True when this start is it, False when another
+	start of CRATOR holds it (starting or running), None where there is no such check (other systems).
+
+	A quick second click used to build a second, complete agent that only failed when the port was taken,
+	after it had started its background work (the Google batch checks) and could open a tab.
+	"""
+	if os.name != "nt":
+		return None
+	try:
+		import ctypes
+
+		kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+		kernel32.CreateMutexW.restype = ctypes.c_void_p
+		kernel32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p]
+		kernel32.WaitForSingleObject.restype = ctypes.c_uint32
+		kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+		kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+		handle = kernel32.CreateMutexW(None, 0, f"Local\\CRATOR-agent-{int(port)}")
+		if not handle:
+			return None
+		# WAIT_OBJECT_0, or WAIT_ABANDONED: the agent that held it ended without letting go.
+		if kernel32.WaitForSingleObject(handle, 0) in (0x0, 0x80):
+			_AGENT_MUTEX.append(handle)
+			return True
+		kernel32.CloseHandle(handle)
+		return False
+	except Exception:
+		return None
+
+
+def browser_state(app) -> dict:
+	"""``app.state.browser`` (what /health reports: a tab about to open, when one was opened)."""
+	state = getattr(app, "state", None)
+	browser = getattr(state, "browser", None) if state is not None else None
+	return browser if isinstance(browser, dict) else {"pending": False, "openedAt": None}
+
+
+def wait_for_agent(url: str, timeout: float, pid=None):
+	"""The /health answer once the agent at ``url`` (process ``pid`` when given) answers, or None."""
+	deadline = time.monotonic() + timeout
+	while time.monotonic() < deadline:
+		health = running_agent(url)
+		if health is not None and (pid is None or health.get("pid") == pid):
+			return health
+		time.sleep(0.25)
+	return None
 
 def setup_environment(*, paths=None) -> Path:
 	"""Ensure working directory and logging are configured."""
@@ -93,14 +187,30 @@ def main() -> None:
 		from src.utils.self_test import main as self_test
 
 		raise SystemExit(self_test("agent", sys.argv[2:]))
+	started_at = time.time()
 	exe_dir = setup_environment()
 	resource_root = runtime_resource_root()
 	logger = logging.getLogger(__name__)
 	url = f"http://{AgentConfig.host}:{AgentConfig.port}"  # type: ignore[attr-defined]
 
-	if existing_agent_is_running(url):
-		logger.info("CRATOR is already running. Opening browser to %s and exiting this launcher.", url)
-		if os.environ.get("CRATOR_NO_BROWSER") != "1":
+	health = running_agent(url)
+	if health is not None:
+		# CRATOR runs: a click on its icon shows it (one tab), unless it opened its tab just now.
+		if not opens_browser():
+			logger.info("CRATOR is already running at %s; this start opens no browser tab.", url)
+		elif claim_tab(url, health, started_at):
+			logger.info("CRATOR is already running. Opening browser to %s and exiting this launcher.", url)
+			webbrowser.open(url)
+		else:
+			logger.info("CRATOR is already running and opened its tab just now; this start opens no other.")
+		return
+
+	if claim_agent(AgentConfig.port) is False:  # type: ignore[attr-defined]
+		# Another start of CRATOR (a second click) is still starting: it opens the tab when it answers.
+		logger.info("CRATOR is already starting at %s; this start waits for it and starts nothing itself.", url)
+		health = wait_for_agent(url, READY_TIMEOUT_SECONDS)
+		if health is not None and opens_browser() and claim_tab(url, health, started_at):
+			logger.info("CRATOR answered without opening a tab. Opening browser to %s.", url)
 			webbrowser.open(url)
 		return
 
@@ -130,14 +240,27 @@ def main() -> None:
 			logger.info("UI not found. Agent API available at %s", url)
 		elif os.environ.get("CRATOR_NO_BROWSER") == "1":
 			logger.info("UI available at %s (browser not opened: CRATOR_NO_BROWSER=1)", url)
+		elif not opens_browser():
+			logger.info("UI available at %s (browser not opened: started by an update; the open tab reloads itself)", url)
 		else:
 			logger.info("UI available. Opening browser to %s", url)
-			# Open browser after a short delay to ensure server is ready
+			browser = browser_state(app)
+			browser["pending"] = True
+			agent_pid = os.getpid()
+
+			# The tab opens once this agent answers (it used to open 1.5 s after the start, whether or not
+			# this agent ever served the page: a start that lost the port to another one opened a tab too).
 			def open_browser():
-				time.sleep(1.5)  # Give server time to start
-				webbrowser.open(url)
+				try:
+					if wait_for_agent(url, READY_TIMEOUT_SECONDS, pid=agent_pid) is None:
+						logger.warning("CRATOR did not answer at %s; no browser tab was opened.", url)
+						return
+					browser["openedAt"] = time.time()
+					webbrowser.open(url)
+				finally:
+					browser["pending"] = False
 			threading.Thread(target=open_browser, daemon=True).start()
-		
+
 		uvicorn.run(
 			app,
 			host=AgentConfig.host,  # type: ignore[attr-defined]

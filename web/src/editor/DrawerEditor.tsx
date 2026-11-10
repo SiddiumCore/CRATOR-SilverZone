@@ -44,6 +44,7 @@ import { errorMessage } from "../api/http";
 import {
 	alignDraft,
 	autodetectPage,
+	changeTemplateSheet,
 	draftPageUrl,
 	draftReferenceFullUrl,
 	draftReferenceUrl,
@@ -57,6 +58,8 @@ import {
 	type AlignResult,
 	type DraftInfo,
 	type Proposal,
+	type SheetChange,
+	type SheetMatch,
 } from "../api/drawer";
 import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type ResultColumn, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
@@ -124,6 +127,21 @@ function overlapShare(a: [number, number, number, number], b: [number, number, n
 	const h = Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]);
 	if (w <= 0 || h <= 0) return 0;
 	return (w * h) / Math.max(1, Math.min(a[2] * a[3], b[2] * b[3]));
+}
+
+/** How a new sheet lines up with the template's current picture, in words (api/drawer SheetMatch). */
+function sheetMatchText(match: SheetMatch): string {
+	const share = match.score === null ? "" : `${Math.round(match.score * 100)}%`;
+	switch (match.level) {
+		case "good":
+			return `It lines up with the template's current picture (${share}).`;
+		case "low":
+			return `It lines up with only ${share} of the template's current picture: check that the fields sit on the bubbles.`;
+		case "poor":
+			return `It lines up with only ${share} of the template's current picture, so it looks like another sheet design (another scan of the same sheet lines up with 60% or more).`;
+		default:
+			return "The template had no picture to compare it with: check that the fields sit on the bubbles.";
+	}
 }
 
 /** Same content: an edit that changes nothing is not an undo step. */
@@ -448,6 +466,17 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	}, []);
 	const lastCommit = useRef<{ key: string | null; time: number }>({ key: null, time: 0 });
 	const [image, setImage] = useState<{ url: string; rect: Rect | null } | null>(null);
+	// Another sheet under a saved template, shown until Save keeps it (owner, 10 November 2026: "an option to
+	// change the reference sheet for a template"). ``savedImage``: the saved picture, for Put back.
+	const [newSheet, setNewSheetState] = useState<SheetChange | null>(null);
+	const newSheetRef = useRef<SheetChange | null>(null);
+	const setNewSheet = useCallback((next: SheetChange | null) => {
+		newSheetRef.current = next;
+		setNewSheetState(next);
+	}, []);
+	const savedImage = useRef<{ url: string; rect: Rect | null } | null>(null);
+	const [sheetBusy, setSheetBusy] = useState(false);
+	const sheetInput = useRef<HTMLInputElement>(null);
 	const [selection, setSelection] = useState<ItemRef[]>([]);
 	const [hidden, setHidden] = useState<Set<string>>(() => new Set());
 	const [hoverKey, setHoverKey] = useState<string | null>(null);
@@ -459,7 +488,10 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// The template as last saved (null for a new drawing): "Unsaved" means the
 	// document differs from it, so undoing back to the saved state is "Saved" again.
 	const [savedJson, setSavedJson] = useState<string | null>(null);
-	const dirty = useMemo(() => Boolean(document) && (savedJson === null || JSON.stringify(document) !== savedJson), [document, savedJson]);
+	const dirty = useMemo(
+		() => Boolean(document) && (savedJson === null || JSON.stringify(document) !== savedJson || newSheet !== null),
+		[document, savedJson, newSheet],
+	);
 	const [saving, setSaving] = useState(false);
 	const [validation, setValidation] = useState<{ ok: boolean; error?: string; columns?: string[]; questions?: number } | null>(null);
 	const [symbologies, setSymbologies] = useState<Record<string, string>>({ any: "Any common barcode" });
@@ -498,6 +530,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			.then((capabilities) => !cancelled && setOfflineReader(capabilities.offlineHandwriting !== false))
 			.catch(() => void 0);
 		if (templateId) {
+			setNewSheet(null);
+			savedImage.current = null;
 			getTemplate(templateId)
 				.then(async (response) => {
 					if (cancelled) return;
@@ -528,7 +562,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return () => {
 			cancelled = true;
 		};
-	}, [templateId, draft, setDocument]);
+	}, [templateId, draft, setDocument, setNewSheet]);
 
 	// Live validation (debounced).
 	useEffect(() => {
@@ -1171,10 +1205,28 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				allowNext();
 				navigate(`templates/edit/${response.template.id}`, undefined, true);
 			} else if (templateId) {
-				const response = await saveTemplate(ordered, templateId);
+				const sheet = newSheetRef.current;
+				if (sheet?.match.level === "poor") {
+					const ok = await confirm({
+						title: "Save with this sheet?",
+						body: `${sheetMatchText(sheet.match)} The picture is also what CRATOR compares a sheet with when its corner marks look unusual. Save only if the fields sit on the bubbles.`,
+						confirmLabel: "Save with this sheet",
+					});
+					if (!ok) return;
+				}
+				// The new sheet's picture of the whole scan; the agent takes it from the sheet, never from here.
+				const toSave = sheet
+					? { ...ordered, crator: { ...ordered.crator, referenceFull: { file: "reference_full.jpg", rect: sheet.referenceRect } } }
+					: ordered;
+				const response = await saveTemplate(toSave, templateId, sheet?.sheetId);
 				// Saved as ordered (auto-named zones by position); edits made while saving stay unsaved.
-				if (docRef.current === current) setDocument(ordered);
-				setSavedJson(JSON.stringify(ordered));
+				if (docRef.current === current) setDocument(toSave);
+				setSavedJson(JSON.stringify(toSave));
+				if (sheet && newSheetRef.current === sheet) {
+					setNewSheet(null);
+					savedImage.current = null;
+					setImage({ url: templateReferenceFullUrl(templateId, response.template.updated), rect: sheet.referenceRect });
+				}
 				toast("success", "Template saved", response.template.name);
 			}
 		} catch (error) {
@@ -1183,6 +1235,30 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			savingRef.current = false;
 			setSaving(false);
 		}
+	};
+
+	// ------------------------------------------------------------- the sheet under the template
+
+	const chooseSheet = () => sheetInput.current?.click();
+	const takeSheet = async (file: File | undefined) => {
+		if (!file || !templateId || readOnlyRef.current) return;
+		setSheetBusy(true);
+		try {
+			const sheet = await changeTemplateSheet(templateId, file);
+			if (!newSheetRef.current) savedImage.current = image;
+			setNewSheet(sheet);
+			setImage({ url: draftReferenceFullUrl(sheet.sheetId, sheet.version), rect: sheet.referenceRect });
+			for (const warning of sheet.warnings) toast("info", "About the new sheet", warning);
+		} catch (error) {
+			toast("error", "Sheet not changed", errorMessage(error));
+		} finally {
+			setSheetBusy(false);
+		}
+	};
+	const putBackSheet = () => {
+		setImage(savedImage.current);
+		savedImage.current = null;
+		setNewSheet(null);
 	};
 
 	// ------------------------------------------------------------- selection helpers
@@ -1840,6 +1916,35 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 					<Button size="sm" icon={<MagicWand size={14} />} onClick={autodetect} loading={detecting} disabled={readOnly || !image} data-tip="Auto-detect" data-tip-desc="Finds bubble blocks, barcodes, QR codes and box rows on the sheet and adds the ones not already drawn." data-tip-side="bottom">
 						Auto-detect
 					</Button>
+					{templateId && (
+						<Button
+							size="sm"
+							icon={<ImageIcon size={14} />}
+							onClick={chooseSheet}
+							loading={sheetBusy}
+							disabled={readOnly}
+							data-tip={readOnly ? "Built-in templates are read-only" : image ? "Change the sheet under the template" : "Add a sheet under the template"}
+							data-tip-desc={
+								readOnly
+									? "To change this one, use Copy and edit on the Templates screen."
+									: "A scan of this sheet to show under the fields. CRATOR lines it up as it lines up every sheet it reads; the fields and the reading settings stay as they are. Save keeps it."
+							}
+							data-tip-side="bottom"
+						>
+							{image ? "Change sheet" : "Add sheet"}
+						</Button>
+					)}
+					<input
+						ref={sheetInput}
+						type="file"
+						hidden
+						accept=".jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp,.pdf"
+						onChange={(event) => {
+							const file = event.target.files?.[0];
+							event.target.value = "";
+							void takeSheet(file);
+						}}
+					/>
 					<Button size="sm" icon={<Flask size={14} />} onClick={() => setTestOpen(true)} disabled={!validation?.ok} data-tip="Test on sample sheets" data-tip-desc="Reads a few real sheets with this template exactly as a full run would." data-tip-side="bottom">
 						Test
 					</Button>
@@ -1852,6 +1957,21 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			<div className="editor-layout">
 				<ToolRail ariaLabel="Drawing tools" sections={railSections} expanded={railExpanded} onToggle={() => setRailExpanded(!railExpanded)} />
 				<div className="editor-center">
+					{newSheet && (
+						<div className="editor-sheet-note">
+							<Notice
+								tone={newSheet.match.level === "low" || newSheet.match.level === "poor" ? "warning" : "info"}
+								title="New sheet, not saved yet"
+								action={
+									<Button size="sm" variant="ghost" onClick={putBackSheet}>
+										Put back the saved sheet
+									</Button>
+								}
+							>
+								{sheetMatchText(newSheet.match)} Save keeps it; the fields and the reading settings stay as they are.
+							</Notice>
+						</div>
+					)}
 					{image ? (
 						<EditorCanvas
 							ref={canvas}
@@ -1880,8 +2000,20 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 						/>
 					) : (
 						<div className="editor-noref">
-							<EmptyState icon={<Textbox size={22} />} title="This template has no reference image">
-								Fields can still be edited numerically in the panel on the right.
+							<EmptyState
+								icon={<Textbox size={22} />}
+								title="This template has no reference image"
+								actions={
+									templateId && !readOnly ? (
+										<Button size="sm" icon={<ImageIcon size={14} />} onClick={chooseSheet} loading={sheetBusy}>
+											Add a sheet…
+										</Button>
+									) : undefined
+								}
+							>
+								{templateId && !readOnly
+									? "Add a scan of this sheet to see the fields on it. Fields can also be edited numerically in the panel on the right."
+									: "Fields can still be edited numerically in the panel on the right."}
 							</EmptyState>
 						</div>
 					)}

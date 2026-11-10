@@ -119,8 +119,10 @@ def test_live_lock_prevents_recovery(tmp_path, monkeypatch):
 def _only_the_installed_copy_restarted(launches, root, before):
     # Inspection U3 (24 Oct 2026): the old agent quits for the helper, so after a failure before the
     # switch the installed, verified CRATOR is started again. The update candidate is never started.
+    # "--update-restart": it opens no new browser tab, the tab that started the update shows the result
+    # (owner, 10 November 2026: tabs opening by themselves).
     assert [(Path(folder).resolve(), args, nonce) for folder, args, nonce, _process in launches] == [
-        ((root / before["active"]).resolve(), [], None)
+        ((root / before["active"]).resolve(), ["--update-restart"], None)
     ]
 
 

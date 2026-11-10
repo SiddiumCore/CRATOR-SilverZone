@@ -32,7 +32,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response
 from starlette.concurrency import run_in_threadpool
 
@@ -483,5 +483,102 @@ def build_drawer_router(ctx: SimpleNamespace) -> APIRouter:
         metrics.count("use.templates.created")
         return {"ok": True, "template": summary}
 
+    # ------------------------------------------------------ template sheet
+
+    @router.post("/template-sheet")
+    async def template_sheet(templateId: str = Form(...), file: UploadFile = File(...)):
+        """Another picture of a saved template's sheet (owner, 10 November 2026), lined up exactly as a batch
+        lines up every sheet (``src.drawer.template_sheet``). It waits in a draft folder until the template
+        is saved with it (POST /api/templates ``sheet``); leaving the drawer without saving keeps the old one.
+        """
+        from src.drawer import DocumentError, DrawerError, load_document
+        from src.drawer.template_sheet import sheet_in_template
+        from src.engine.template_documents import TemplateLocked
+
+        template_id = str(templateId or "")
+        folder = template_folder({"templateId": template_id})
+        if folder.resolve().parent != library.user_root.resolve():
+            raise _error(400, "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen.")
+        try:
+            document = library.load(template_id)
+        except TemplateLocked:
+            raise _error(400, "This template is locked, so its sheet cannot be changed.") from None
+        except Exception as exc:
+            raise _error(400, f"Template cannot be read: {exc}") from None
+        if (document.get("crator") or {}).get("design"):
+            raise _error(400, "A designed template shows its design. Change it in the designer.")
+        data = await file.read(MAX_UPLOAD + 1)
+        if len(data) > MAX_UPLOAD:
+            raise _error(413, "File is too large (limit 80 MB).")
+        if not data:
+            raise _error(400, "The file is empty.")
+        try:
+            pages = await run_in_threadpool(load_document, data, file.filename or "sheet", 1)
+        except DocumentError as exc:
+            raise _error(400, str(exc)) from None
+        except Exception as exc:
+            raise _error(400, f"The file could not be opened: {exc}") from None
+        if not pages:
+            raise _error(400, "No pages were found in the file.")
+        try:
+            result = await run_in_threadpool(sheet_in_template, pages[0]["image"], folder)
+        except DrawerError as exc:
+            raise _error(400, str(exc)) from None
+        except TemplateLocked:
+            raise _error(400, "This template is locked, so its sheet cannot be changed.") from None
+        sheet_id = uuid.uuid4().hex
+        stage = drafts_root() / sheet_id
+        stage.mkdir(parents=True, exist_ok=True)
+        try:
+            for name, image in (("reference.jpg", result["reference"]), (REFERENCE_FULL, result["full"])):
+                if not cv2.imwrite(str(stage / name), image, [int(cv2.IMWRITE_JPEG_QUALITY), 90]):
+                    raise OSError(f"{name} could not be written")
+            info = {"templateId": template_id, "rect": result["rect"], "pageDimensions": result["pageDimensions"],
+                    "frame": result["frame"], "match": result["match"], "file": file.filename or ""}
+            (stage / SHEET_INFO).write_text(json.dumps(info), encoding="utf-8")
+        except Exception:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
+        warnings = []
+        total = int(pages[0].get("pages") or 1)
+        if total > 1:
+            warnings.append(f"This file has {total} pages; page 1 is used.")
+        if result["frame"] == "flag":
+            warnings.append("Its corner marks are far from square. If the fields do not sit on the bubbles, use a straighter scan.")
+        return {
+            "sheetId": sheet_id,
+            "version": int(time.time() * 1000),
+            "referenceRect": result["rect"],
+            "match": result["match"],
+            "warnings": warnings,
+        }
+
     router.draft_dir = draft_dir  # type: ignore[attr-defined]
     return router
+
+
+SHEET_INFO = "sheet.json"
+
+
+def staged_sheet(sheet_id: str, template_id: str) -> Tuple[Dict[str, Path], list]:
+    """The new picture waiting for ``template_id`` (POST /api/drawer/template-sheet): its files as template
+    assets and the page-px rectangle of reference_full.jpg. Refused when it is gone or for another template."""
+    if not DRAFT_ID.match(str(sheet_id or "")):
+        raise _error(400, "Invalid sheet id")
+    folder = drafts_root() / str(sheet_id)
+    try:
+        info = json.loads((folder / SHEET_INFO).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise _error(404, "The new sheet has expired. Choose it again.") from None
+    if not isinstance(info, dict) or info.get("templateId") != template_id:
+        raise _error(400, "The new sheet belongs to another template.")
+    assets = {name: folder / name for name in ("reference.jpg", REFERENCE_FULL)}
+    rect = info.get("rect")
+    if not all(path.is_file() for path in assets.values()) or not (isinstance(rect, list) and len(rect) == 4):
+        raise _error(404, "The new sheet has expired. Choose it again.")
+    return assets, [int(v) for v in rect]
+
+
+def forget_sheet(sheet_id: str) -> None:
+    if DRAFT_ID.match(str(sheet_id or "")):
+        shutil.rmtree(drafts_root() / str(sheet_id), ignore_errors=True)

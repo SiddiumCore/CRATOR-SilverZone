@@ -147,7 +147,8 @@ def restart_unchanged(payload, *, pid_exists):
             folder = payload_path(root, read_pointer(root)["active"])
             verified = verify_payload(folder, version=payload["oldVersion"]).ok
         if verified:
-            start_payload(folder, [])
+            # No new tab: the tab that started the update shows the result (agent.run_server).
+            start_payload(folder, ["--update-restart"])
     except Exception:
         logging.getLogger(__name__).exception("CRATOR could not be restarted after the update failed")
 

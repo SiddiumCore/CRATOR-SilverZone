@@ -74,7 +74,7 @@ def test_smoke_start_does_not_open_a_browser(monkeypatch, tmp_path):
     monkeypatch.setenv("CRATOR_NO_BROWSER", "1")
     monkeypatch.setattr(run_server.sys, "argv", ["CRATOR.exe"])
     monkeypatch.setattr(run_server, "setup_environment", lambda: tmp_path)
-    monkeypatch.setattr(run_server, "existing_agent_is_running", lambda url: True)
+    monkeypatch.setattr(run_server, "running_agent", lambda url: {"status": "ok", "appId": APP_ID})
     opened = []
     monkeypatch.setattr(run_server.webbrowser, "open", lambda url: opened.append(url))
     run_server.main()
@@ -102,7 +102,8 @@ def test_start_log_says_why_no_browser_opened(monkeypatch, tmp_path, caplog, ui,
     monkeypatch.setenv("CRATOR_NO_BROWSER", no_browser)
     monkeypatch.setattr(run_server.sys, "argv", ["CRATOR.exe"])
     monkeypatch.setattr(run_server, "setup_environment", lambda: tmp_path)
-    monkeypatch.setattr(run_server, "existing_agent_is_running", lambda url: False)
+    monkeypatch.setattr(run_server, "running_agent", lambda url: None)
+    monkeypatch.setattr(run_server, "claim_agent", lambda port: True)
     monkeypatch.setattr(run_server, "is_packaged", lambda: True)
     import agent.update_resources
 

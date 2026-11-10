@@ -1,5 +1,6 @@
 """The developer's live Gemini settings must never be opened by the test suite."""
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -26,3 +27,14 @@ def protect_live_gemini_settings(monkeypatch):
         return original(path, *args, **kwargs)
 
     monkeypatch.setattr(Path, "open", guarded_open)
+
+
+@pytest.fixture(autouse=True)
+def no_real_agent_lock(monkeypatch):
+    """No test takes the real one-agent lock of a port (``agent.run_server.claim_agent``, a Windows named
+    mutex): a CRATOR started on this computer while the suite runs would wait for the test process. Tests
+    that start ``run_server.main`` also replace it themselves; tests/test_browser_tabs.py checks the real
+    lock on a port of its own through ``REAL_CLAIM_AGENT``."""
+    module = sys.modules.get("agent.run_server")
+    if module is not None:
+        monkeypatch.setattr(module, "claim_agent", lambda port: True)

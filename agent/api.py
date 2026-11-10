@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from src.licensing import metrics
 from agent.usage_events import exported, handwriting_counts
+from agent.folder_window import FolderWindowOpen
+from agent.api_drawer import forget_sheet, staged_sheet
 
 import base64
 import json
@@ -366,15 +368,52 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except Exception as exc:
             return {"ok": False, "error": f"Template is invalid: {exc}"}
 
+    def with_its_picture(document: Any, template_id: str, sheet: Optional[str]):
+        """The template's picture of the whole scan (``crator.referenceFull``) is the one on disk, or the new
+        sheet's (``sheet``, POST /api/drawer/template-sheet): never the editor's copy, which an undo or a save
+        made before the new sheet could hold (its rectangle placed with the other picture would be off)."""
+        if not isinstance(document, dict) or not isinstance(document.get("crator"), dict):
+            if sheet:
+                raise _error(400, "No template was given.")
+            return document, None
+        meta = dict(document["crator"])
+        assets = None
+        if sheet:
+            assets, rect = staged_sheet(sheet, template_id)
+            meta["referenceFull"] = {"file": "reference_full.jpg", "rect": rect}
+        else:
+            try:
+                current = (library.load(template_id).get("crator") or {}).get("referenceFull")
+            except FileNotFoundError:
+                return document, None  # not saved before: as given
+            except TemplateLocked:
+                raise
+            except Exception:
+                return document, None  # unreadable now: the save reports what is wrong
+            if current:
+                meta["referenceFull"] = current
+            else:
+                meta.pop("referenceFull", None)
+        return dict(document, crator=meta), assets
+
     @router.post("/templates")
     async def save_template(request: Request):
         body = await json_body(request)
+        template_id = str(body.get("id") or "") or None
+        sheet = str(body.get("sheet") or "") or None
+        if sheet and not template_id:
+            raise _error(400, "A new sheet is saved with its template.")
+        document, assets = body.get("document"), None
+        if template_id:
+            document, assets = with_its_picture(document, template_id, sheet)
         try:
             # Compile, engine check and thumbnail: off the event loop (inspection A1).
-            summary = await run_in_threadpool(library.save, body.get("document"), body.get("id") or None)
+            summary = await run_in_threadpool(library.save, document, template_id, assets)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
-        metrics.count("use.templates.edited" if body.get("id") else "use.templates.created")
+        if sheet:
+            forget_sheet(sheet)
+        metrics.count("use.templates.edited" if template_id else "use.templates.created")
         return {"ok": True, "template": summary}
 
     @router.post("/templates/{template_id}/duplicate")
@@ -711,7 +750,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         folder = body.get("dir")
         if body.get("pick"):
             try:
-                folder = ctx.pick_folder("Open a CRATOR results folder")
+                # Off the event loop: the folder window stays open while the user looks, and a waiting
+                # loop answered nothing else meanwhile (a second click then opened a second window).
+                folder = await run_in_threadpool(ctx.pick_folder, "Open a CRATOR results folder")
+            except FolderWindowOpen as exc:
+                raise _error(409, str(exc)) from None
             except Exception as exc:
                 raise _error(500, f"Could not open the folder picker: {exc}") from None
             if not folder:
@@ -1634,7 +1677,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def pick_folder(request: Request):
         body = await json_body(request)
         try:
-            path = ctx.pick_folder(str(body.get("title") or "Select a folder"))
+            # Off the event loop (see open_run): the agent keeps answering while the folder window is open,
+            # and a second request is refused at once instead of waiting to open a second window.
+            path = await run_in_threadpool(ctx.pick_folder, str(body.get("title") or "Select a folder"))
+        except FolderWindowOpen as exc:
+            raise _error(409, str(exc)) from None
         except Exception as exc:
             raise _error(500, f"Could not open the folder picker: {exc}") from None
         if not path:

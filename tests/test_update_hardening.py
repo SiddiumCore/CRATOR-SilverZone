@@ -329,7 +329,8 @@ def test_agent_start_schedules_cleanup_once_without_waiting(tmp_path, monkeypatc
     monkeypatch.setattr(run_server, "setup_environment", lambda: payload)
     monkeypatch.setattr(run_server, "runtime_resource_root", lambda: tmp_path / "resources")
     monkeypatch.setattr(run_server, "is_packaged", lambda: True)
-    monkeypatch.setattr(run_server, "existing_agent_is_running", lambda url: already_running)
+    monkeypatch.setattr(run_server, "running_agent", lambda url: {"status": "ok"} if already_running else None)
+    monkeypatch.setattr(run_server, "claim_agent", lambda port: True)  # never the real lock of port 5757
     monkeypatch.setenv("CRATOR_NO_BROWSER", "1")
     monkeypatch.setattr(resources, "start_cleanup", lambda root: calls.append(root))
     monkeypatch.setattr(run_server, "create_app", lambda: object())

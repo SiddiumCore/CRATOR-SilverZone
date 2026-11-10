@@ -172,9 +172,12 @@ function Shell() {
 	}, [agent, refreshReviewCount]);
 
 	// Never unmount the app after a connection drop: designer, drawer and
-	// evaluation screens hold unsaved work. Only a first visit without an agent,
-	// or an explicit Exit, shows the full start-CRATOR page.
-	if (agent === "down" && (!everConnected || exited)) return <Offline />;
+	// evaluation screens hold unsaved work. Only a first visit without an agent
+	// shows the full start-CRATOR page.
+	// After Exit CRATOR this tab stays closed: started again, CRATOR opens a new tab, and this one coming
+	// back to life as well made two CRATOR tabs (owner, 10 November 2026: "No multiple open browser popups").
+	if (exited) return <Closed />;
+	if (agent === "down" && !everConnected) return <Offline />;
 
 	const exit = async () => {
 		const ok = await confirm({
@@ -347,6 +350,29 @@ class ScreenBoundary extends Component<{ children: ReactNode; telemetry: boolean
 			</div>
 		);
 	}
+}
+
+/** After Exit CRATOR: this tab does not reconnect (starting CRATOR again opens a new tab). */
+function Closed() {
+	return (
+		<div className="offline">
+			<div className="offline-card">
+				<div className="row gap-3">
+					<img src="./logo.png" alt="" width={44} height={44} />
+					<div className="col" style={{ gap: 2 }}>
+						<h1>CRATOR is closed</h1>
+						<p className="muted">You can close this tab. When you start CRATOR again, it opens in a new tab.</p>
+					</div>
+				</div>
+				<div className="row gap-2">
+					<button type="button" className="btn sm" onClick={() => window.location.reload()}>
+						Use this tab again
+					</button>
+					<span className="small muted">After starting CRATOR again, if you would rather keep working here.</span>
+				</div>
+			</div>
+		</div>
+	);
 }
 
 function Offline() {

@@ -12,6 +12,7 @@ import { KeepEndName } from "../components/KeepEndName";
 import { GuideLink } from "../guide/GuideLink";
 import { answeredCount, maxMarks, num, setNames, settledCount } from "../evaluate/model";
 import { navigate, type Route } from "../lib/router";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { formatDate, formatNumber, useApp } from "../lib/store";
 import { useLeaveGuard } from "../lib/leaveGuard";
 import { Button, EmptyState, IconButton, Notice, Panel } from "../ui";
@@ -78,6 +79,7 @@ function EvaluatePicker() {
 			const response = await openRun({ pick: true });
 			navigate("evaluate", { dir: response.dir });
 		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
 			const message = errorMessage(error);
 			if (!message.includes("No folder")) toast("error", "Could not open results", message);
 		} finally {

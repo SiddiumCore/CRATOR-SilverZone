@@ -6,6 +6,7 @@ import { pickFolder } from "../api/platform";
 import { useRestoreDefaults } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
 import { formatNumber, useApp, usePolling } from "../lib/store";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { Button, DefaultsButton, Field, Notice, Panel, PathPicker, ProgressBar, Segmented, Stat } from "../ui";
 
 let toolsSession: string | null = null;
@@ -96,6 +97,7 @@ function CompressTool() {
 			if (kind === "input") setInput(picked.path);
 			else setOutput(picked.path);
 		} catch (pickError) {
+			if (sayFolderWindowOpen(pickError, toast)) return;
 			const message = errorMessage(pickError);
 			if (!message.includes("No folder")) toast("error", "Folder picker failed", message);
 		}
@@ -193,6 +195,7 @@ function FileMatchTool() {
 		try {
 			setInput((await pickFolder("Choose a folder to check")).path);
 		} catch (pickError) {
+			if (sayFolderWindowOpen(pickError, toast)) return;
 			const message = errorMessage(pickError);
 			if (!message.includes("No folder")) toast("error", "Folder picker failed", message);
 		}

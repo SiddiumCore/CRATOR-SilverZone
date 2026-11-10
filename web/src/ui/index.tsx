@@ -13,6 +13,7 @@ import {
 import { ArrowCounterClockwise, CheckCircle, Info, Minus, Plus, WarningCircle, X, XCircle } from "@phosphor-icons/react";
 import { createPortal } from "react-dom";
 import { useApp } from "../lib/store";
+import { useFolderWindowOpen } from "../lib/folderWindow";
 
 type Size = "sm" | "md" | "lg";
 
@@ -217,6 +218,8 @@ export function NumberStepper({ value, onChange, min = 0, max = 9999, step = 1, 
 }
 
 export function PathPicker({ value, placeholder, onPick, onClear, buttonLabel = "Browse", disabled, loading }: { value: string | null; placeholder: string; onPick: () => void; onClear?: () => void; buttonLabel?: string; disabled?: boolean; loading?: boolean }) {
+	// While a folder window is open every Browse button waits: one window at a time (lib/folderWindow).
+	const windowOpen = useFolderWindowOpen();
 	return (
 		<div className={`path-field ${value ? "filled" : ""}`}>
 			<span className={`path-text ${value ? "" : "placeholder"}`} title={value || undefined}>
@@ -228,7 +231,7 @@ export function PathPicker({ value, placeholder, onPick, onClear, buttonLabel = 
 					<X size={14} />
 				</IconButton>
 			)}
-			<Button size="sm" onClick={onPick} disabled={disabled} loading={loading}>
+			<Button size="sm" onClick={onPick} disabled={disabled} loading={loading || windowOpen}>
 				{buttonLabel}
 			</Button>
 		</div>

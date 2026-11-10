@@ -33,6 +33,7 @@ import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { batchProgress } from "../lib/aiBatch";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { navigate, type Route } from "../lib/router";
 import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "../lib/store";
 import { availableTemplateId } from "../lib/templateSelection";
@@ -271,6 +272,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			if (kind === "input") setPrefs({ inputDir: picked.path });
 			else setPrefs({ outputDir: picked.path });
 		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
 			const message = errorMessage(error);
 			if (!message.includes("No folder")) toast("error", "Folder picker failed", message);
 		}

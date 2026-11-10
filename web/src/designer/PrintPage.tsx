@@ -21,6 +21,7 @@ import { ApiError, errorMessage } from "../api/http";
 import { openPrinted, planPrint, printDataRow, printPreviewPng, startPrint, uploadPrintData, type Design, type PrintData, type PrintPlan, type PrintRequest, type PrintResult, type SerialOverride } from "../api/design";
 import { cancelJob, getJobPatiently, getTemplate, pickFolder, type Job, type TemplateSummary } from "../api/platform";
 import { navigate } from "../lib/router";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { GuideLink } from "../guide/GuideLink";
 import { formatNumber, middleTruncate, useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, NumberStepper, PathPicker, ProgressBar, Segmented, Spinner, useElementSize } from "../ui";
@@ -330,6 +331,7 @@ function PrintWorkspace({ templateId, summary, design }: { templateId: string; s
 			const response = await pickFolder("Choose where to save the PDF");
 			if (response.path) setOutputDir(response.path);
 		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
 			if (!(error instanceof ApiError && error.status === 400)) toast("error", "Could not choose a folder", errorMessage(error));
 		} finally {
 			setPicking(false);

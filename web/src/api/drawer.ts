@@ -41,3 +41,16 @@ export const snapZone = (body: SourceRef & { rect: [number, number, number, numb
 	sendJson<{ rect: [number, number, number, number]; value?: string | null; boxes?: number | null; found?: boolean; message?: string | null }>("/api/drawer/snap", body);
 export const saveDraftTemplate = (document: TemplateDocument, draftId: string) =>
 	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/drawer/save", { document, draftId });
+
+/** How a new sheet's print lines up with the template's current picture (the frame check's own measure):
+ * "good" as another scan of the same sheet, "low", "poor" (likely another sheet design), "none" (no picture yet). */
+export type SheetMatch = { score: number | null; level: "good" | "low" | "poor" | "none" };
+/** Another sheet under a saved template, lined up as a batch lines up its sheets. Shown with
+ * ``draftReferenceFullUrl(sheetId, version)``; kept when the template is saved with ``sheet: sheetId``. */
+export type SheetChange = { sheetId: string; version: number; referenceRect: [number, number, number, number]; match: SheetMatch; warnings: string[] };
+export function changeTemplateSheet(templateId: string, file: File) {
+	const form = new FormData();
+	form.append("templateId", templateId);
+	form.append("file", file);
+	return sendForm<SheetChange>("/api/drawer/template-sheet", form);
+}

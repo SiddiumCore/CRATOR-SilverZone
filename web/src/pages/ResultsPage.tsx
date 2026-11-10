@@ -75,6 +75,7 @@ import {
 import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
 import { batchProgress } from "../lib/aiBatch";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { titlesOf, toLayout } from "../lib/resultColumns";
 import { SaveReadingsDialog } from "../components/SaveReadings";
@@ -427,6 +428,7 @@ function RunPickerView() {
 			const response = await openRun({ pick: true });
 			navigate("results", { dir: response.dir });
 		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
 			const message = errorMessage(error);
 			if (!message.includes("No folder")) toast("error", "Could not open results", message);
 		} finally {

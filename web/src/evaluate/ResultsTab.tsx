@@ -4,6 +4,7 @@ import { checkedSheetUrl, evalStudent, evalStudents, fetchCheckedSheet, openEval
 import { ApiError, errorMessage } from "../api/http";
 import { pickFolder, type Job } from "../api/platform";
 import { href } from "../lib/router";
+import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { formatDate, formatNumber, useApp } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, IconButton, Notice, Panel, PathPicker, ProgressBar, Segmented, Spinner } from "../ui";
 import { ImageLightbox } from "../components/ImageLightbox";
@@ -121,6 +122,7 @@ function OutputChooser({ outputs, setOutputs, folder, sheetTop }: { outputs: Out
 			}
 			folder.set(samePath(response.path, folder.resultsDir) ? null : response.path);
 		} catch (error) {
+			if (sayFolderWindowOpen(error, toast)) return;
 			if (!(error instanceof ApiError && error.status === 400)) toast("error", "Could not choose a folder", errorMessage(error));
 		} finally {
 			setPicking(false);

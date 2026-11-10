@@ -1,4 +1,5 @@
 import { ApiError, deleteJson, getJson, sendForm, sendJson, url } from "./http";
+import { oneFolderWindow } from "../lib/folderWindow";
 
 // ---------------------------------------------------------------- templates
 
@@ -151,8 +152,9 @@ export const referenceUrl = (id: string, version?: string) => url(`/api/template
 export const templateAssetUrl = (id: string, name: string) => url(`/api/templates/${encodeURIComponent(id)}/asset/${encodeURIComponent(name)}`);
 export const exportTemplateUrl = (id: string) => url(`/api/templates/${encodeURIComponent(id)}/export`);
 
-export const saveTemplate = (document: TemplateDocument, id?: string | null) =>
-	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/templates", { document, id: id || null });
+/** ``sheet``: a new sheet for the template (api/drawer changeTemplateSheet), kept with this save. */
+export const saveTemplate = (document: TemplateDocument, id?: string | null, sheet?: string | null) =>
+	sendJson<{ ok: boolean; template: TemplateSummary }>("/api/templates", { document, id: id || null, ...(sheet ? { sheet } : {}) });
 export const validateTemplate = (document: TemplateDocument) =>
 	sendJson<{ ok: boolean; error?: string; columns?: string[]; questions?: number; identity?: string[]; pageDimensions?: [number, number] }>("/api/templates/validate", { document });
 export const duplicateTemplate = (id: string, name?: string) =>
@@ -453,7 +455,11 @@ export type SheetDetail = SheetRow & {
 };
 
 export const listRuns = () => getJson<{ runs: RunEntry[] }>("/api/runs");
-export const openRun = (body: { dir?: string; pick?: boolean }) => sendJson<{ ok: boolean; dir: string; summary: RunSummary["summary"] }>("/api/runs/open", body);
+/** ``pick``: the folder window chooses the folder (one at a time: lib/folderWindow). */
+export const openRun = (body: { dir?: string; pick?: boolean }) => {
+	const request = () => sendJson<{ ok: boolean; dir: string; summary: RunSummary["summary"] }>("/api/runs/open", body);
+	return body.pick ? oneFolderWindow(request) : request();
+};
 export const forgetRun = (dir: string) => sendJson<{ ok: boolean }>("/api/runs/forget", { dir });
 /** Name a batch ("" removes the name); the folder and the result files keep theirs. */
 export const setRunLabel = (dir: string, label: string) => sendJson<{ ok: boolean; label: string }>("/api/runs/label", { dir, label });
@@ -617,4 +623,5 @@ export async function followJob(id: string, onUpdate: (job: Job) => void, interv
 	}
 }
 
-export const pickFolder = (title: string) => sendJson<{ path: string }>("/api/pick/folder", { title });
+/** Opens the folder window (one at a time: lib/folderWindow). */
+export const pickFolder = (title: string) => oneFolderWindow(() => sendJson<{ path: string }>("/api/pick/folder", { title }));

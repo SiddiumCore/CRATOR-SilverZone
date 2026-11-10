@@ -21,6 +21,14 @@
 	min-height: 0;
 }
 
+/* A new sheet under the template, not saved yet (DrawerEditor). */
+.editor-center > .editor-sheet-note {
+	flex: 0 0 auto;
+	padding: 8px 12px;
+	background: var(--surface);
+	border-bottom: 1px solid var(--border);
+}
+
 .editor-side {
 	min-height: 0;
 	background: var(--surface);
