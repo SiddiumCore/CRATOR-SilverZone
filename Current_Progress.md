@@ -244,6 +244,19 @@ Read this file first when continuing the project. It contains the current design
     much over complicated" for the main CRATOR; it stays here); a section on porting them (what the main has, its AI
     options unchanged, no new licence check, readers disagree, Mac, records), item 31 split into the two parts to port
     (behaviour, code, tests, Guide) and the batch kept for the record, release notes.
+- **10 November 2026: every result column in any order and under any title; the Layers in step** ([[Knowledge/CRATOR/05_Decisions/ADR-052 - Result Columns in Any Order and Any Title|ADR-052]]).
+  Owner: "If i want to reorder the file path column or the error column how can i do that? so that next time the csv
+  or other files be in that order?", "Build it and include it in the Update_this.md", then "all the ouput columns are
+  reorganisable and also renamable in the template edit and results, and there should be parity between the results
+  and the layers ... a pop out layers button ... exactly like the results tab".
+  - built: Results' Column order lists CRATOR's columns too (drag by handle, arrows, a title box per column, Usual
+    places, Original titles), saved for the batch (`run.json` `resultLayout`, `resultTitles`) and, ticked, for the
+    template, whose Layers then follow; the drawer's **Columns** opens the same dialog for the template; dragging a
+    layer keeps a saved order (its columns move as a block, CRATOR's stay after the column they followed); a title
+    changes only the files' header; Excel keeps Error a number and Status coloured wherever they stand;
+  - with nothing moved or renamed every result file is as before; the next batches of a template come out its way;
+  - `Update_this.md` item 32 (without Error and Handwriting To Check for the main CRATOR).
+  - Not built into a release yet (2.3.2 does not have it).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

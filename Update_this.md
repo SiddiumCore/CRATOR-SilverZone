@@ -1,4 +1,4 @@
-# Update_this.md: changes to port into the main CRATOR (owner's lists of 1 to 9 November 2026)
+# Update_this.md: changes to port into the main CRATOR (owner's lists of 1 to 10 November 2026)
 
 These changes were built, tested and committed in the in-house SilverZone edition (private repository
 `CRATOR-SilverZone`, branch `launch`). This document says, item by item, what to change in the main CRATOR so that it
@@ -9,7 +9,8 @@ functions and behaviour to change and gives the code; match it to the main code 
 **Where the main CRATOR stands** (checked on 9 November 2026 against its `launch` at `bce0eaa`, version 2.3.0): items
 1-19 are in it since 2.2.0 (2 November 2026, main commits `f761b85` to `2f7b425`), items 20-25 since 2.3.0 (7-8
 November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 30, and of item 31 the name for each batch and the
-readers-disagree flag on mobile numbers. Not item 31's Google batch** (owner, 9 November 2026: "too much over
+readers-disagree flag on mobile numbers, then item 32 (every result column in any order and under any title, in
+Results and in the drawer, the Layers in step). Not item 31's Google batch** (owner, 9 November 2026: "too much over
 complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
@@ -19,7 +20,8 @@ not from a list: the pre-signing check of the SilverZone 2.3.0 build found it (2
 the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, after he tested 2.3.1 on
 MBDL001; items 24-25 from his second round the same evening, after testing those. Items 26-28 are from his list of
 8 November 2026 (SilverZone ADR-049). Items 29-30 are from his questions of that evening (ADR-050); item 31 from his
-message of 9 November 2026 (ADR-051: Google batch, readers disagree, batch names).
+message of 9 November 2026 (ADR-051: Google batch, readers disagree, batch names); item 32 from his questions of
+10 November 2026 (ADR-052: result columns in any order and under any title).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -76,6 +78,7 @@ and the readers-disagree flag, which works in the main's unsure-AI pass.
 | 29 | Blank boxes "unclear"; the old way cheaper? | Streaks and box sides no longer make a box unclear; a long dash is "none"; AI's cost measured | ADR-050 |
 | 30 | "Get all its values from AI" | A sheet sent to AI is asked every value of its boxes set to AI | ADR-050 |
 | 31 | Google's batch at half price, checked every 2 minutes; mobile numbers the readers disagree on; a name for each batch | **Port:** a name for each batch (`label`) and `hw_disagree`. **Not** the Google batch (SilverZone only) | "Google batch, readers disagree, batch names" |
+| 32 | Move the File Path or Error column, for the next batches too; every column movable and renamable in Results and the drawer, the Layers in step | `resultLayout` and `resultTitles` (batch and template); one Column order dialog in both places; Layers follow | ADR-052 |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -102,7 +105,8 @@ processing, adds states and failures to explain, and runs on the customer's own 
 
 **Order.** 28 builds on 27's kinds of text and checks; 30 on 28's value boxes. The readers-disagree flag needs 27's
 *Mobile number* kind and 30 (only a sheet sent to AI with every value asked, item 30, lets AI read a mobile number the
-offline reader was sure of). The name for each batch stands alone.
+offline reader was sure of). The name for each batch stands alone. Item 32 last: it changes `ResultsPage.tsx` and the
+drawer's Layers after items 26-31.
 
 **What the main already has.** Every existing function these items change is in the main under the same name:
 `fields.normalize_zone`, `fields.local_text_targets`, `handwriting_plan.unsure_columns`, `readable_offline`,
@@ -2281,6 +2285,106 @@ afternoon's changes the same 1,000 sheets took 2 min 52 s (all parts at Google i
 flagged), `web/tests/AiBatch.test.ts` (5). Screens checked in headless Edge against a private agent (the list's AI
 column, the strip in each state, the Process choice, the rename dialog).
 
+## 32. Every result column in any order and under any title, in Results and in the drawer; the Layers follow
+
+### What the owner asked
+
+10 November 2026: "If i want to reorder the file path column or the error column how can i do that? so that next time
+the csv or other files be in that order?" Until then only the template's columns could be ordered (items 9 and 14):
+`File` came first and CRATOR's other columns last, fixed in `src/generic/export.py`. Then "Build it and include it in
+the Update_this.md", and while it was being built: "all the ouput columns are reorganisable and also renamable in the
+template edit and results, and there should be parity between the results and the layers. Also in the edit template,
+there should be a pop out layers button for reorganisation exactly like the results tab. (So essentially they will
+synchronise)". SilverZone ADR-052.
+
+### Behaviour
+
+- **Results, Column order** lists every column of the batch's result files in order, CRATOR's own too (marked *added by
+  CRATOR*, on a quieter row). A row is dragged by its handle (so its title can be selected with the mouse) or moved
+  with its arrows. Each row has a box with the column's title: type another and the row says *was <name>*. **Usual
+  places** puts CRATOR's columns back (File first, the rest after the template's columns) and keeps the template's
+  order; **Original titles** gives every column its name back. **Also use this order and these titles for the
+  template “<name>” (the next batches; its Layers follow)** is ticked by default. **Save order** rewrites the batch's
+  files.
+- **A title** is one line of at most 64 characters without `.` `!` `[` `]` `"`, a backtick or control characters (Access refuses them),
+  and no two columns may share one (letter case aside, as Access): the dialog says why under the box and waits; the
+  agent refuses the same (400). A blank title gives the name back. **A title changes only the files' header:** inside
+  CRATOR (the review, corrections, AI, the template's fields, earlier batches) the column keeps its name.
+- **The drawer** gets **Columns** at the top of the Layers panel: the same dialog for the template being edited
+  (**Apply**; **Save** keeps it). Greyed out for a built-in template. The ⓘ explainer ("How the result columns are
+  arranged") shows the columns where they stand, under their titles (CRATOR's marked, a renamed one says what it was),
+  with **Column order…**.
+- **The Layers in step with the order.** Saved for the template (from Results or the drawer), the order arranges the
+  Layers list the same way: each layer where its first column is. Dragging a layer no longer drops a saved order (and
+  the "gave way" message is gone): the layer's columns move as a block within it, and CRATOR's columns stay right after
+  the column they followed. **Follow this list** and **Sort top to bottom** keep CRATOR's columns the same way.
+- **The files**: CSV, Excel and Access in that order, under those titles. In Excel `Error` stays a number and `Status`
+  (and `Handwriting To Check`) keep their colours wherever they stand. With nothing moved or renamed every file is what
+  it was.
+
+### Code
+
+- New `src/generic/result_layout.py` (standard library): `FIXED` (key -> usual title: `file`, `error`, `status`,
+  `notes`, `folder`, `path`, `check`), `LEAD` (`file`); a layout is a list of template column names and
+  `{"fixed": key}` (never CRATOR's by name: a template column may be called "Error"). `fixed_key`, `fixed_keys(check)`,
+  `default_layout(columns, check)`, `clean_layout`, `resolve(raw, columns, check)` (CRATOR's columns where the layout
+  puts them; the template's columns fill the remaining places in their own order; one it does not name after the last
+  one it names, or after everything when it names none; one of CRATOR's it does not name last, `File` first),
+  `is_default`, `for_template(raw, columns)` ([] for the usual order). Titles: `TITLE_LIMIT` 64, `TITLE_REFUSED`,
+  `title_problem`, `clean_titles` (`{"columns": {name: title}, "fixed": {key: title}}`; blank, own name or refused
+  dropped), `title`, `header(layout, titles)`, `title_clashes(layout, titles)` (only clashes a new title makes),
+  `titles_for(raw, columns)`.
+- `src/generic/export.py`: `file_layout(summary)`; `table_rows` writes each row item by item and the header with
+  `clean_titles(summary["resultTitles"])`; `write_xlsx` takes each column's role from the layout (template column:
+  edited/flag colours; `error`: a number; `status`, `check`: colours), never from its place.
+- `src/generic/runstore.py`: `has_check_column(summary)` (a `load_run` summary: `handwritingColumns` is not in
+  `run.json`), `check_titles(raw, columns, keys)`, `set_result_layout(output_dir, layout, titles=None)` (each column
+  once, CRATOR's included; under `_SUMMARY_LOCK`; the usual order stored as no `resultLayout`; `titles` None keeps the
+  batch's; a clash refused). `set_column_order` stays for a template-columns-only order.
+- `src/generic/fields.py`: `normalize_crator` cleans `resultLayout` (`for_template`) and `resultTitles` (`titles_for`);
+  `layers_for_columns(meta, columns)` (item ids: each item where its first column is; [] without geometry).
+- `src/generic/runner.py`: the final `run.json` copies the template's `resultLayout` and `resultTitles`.
+- `agent/api.py`: `POST /runs/columns` takes `layout` (and `titles`), else `columns` as before; saved into the template:
+  `columns`, `layerOrder` (`layers_for_columns`), `resultLayout` (`for_template`), `resultTitles` (`titles_for` of the
+  batch's). `GET /runs/summary` has `resultColumns` (`[{name, title, fixed}]`, `result_columns(summary)`).
+  `agent/api_design.py`: saving a design again keeps `resultLayout` and `resultTitles`, as it keeps `review`.
+- Web: new `lib/resultColumns.ts` (the same rules: `resolveLayout`, `defaultLayout`, `layoutRows`, `titleOf`,
+  `titleProblem`, `titleClashes`, `titlesOf`, `toLayout`, `usualPlaces`; for the Layers: `columnsForLayers`,
+  `layersForColumns`, `anchoredLayout`); `components/ColumnOrder.tsx` rewritten (title boxes, drag by handle, **Usual
+  places**, **Original titles**, `place` "batch" / "template"); `api/platform.ts` (`ResultColumn`, `ResultLayoutItem`,
+  `RunSummary.resultColumns`, `orderRunColumns(dir, columns, template, layout?, titles?)`, the template's
+  `resultLayout`, `resultTitles`); `pages/ResultsPage.tsx` (`saveColumnOrder(rows, template)`, the dialog's columns,
+  the button's tooltip); `editor/DrawerEditor.tsx` (**Columns**, `columnEntries`, `hasCheckColumn`, `columnRows`,
+  `anchored`, `withLayerOrder` for `moveLayers` and `sortLayersByPage`, `followLayers`, `applyColumnOrder`);
+  `editor/LayerColumns.tsx` (`rows`, `onOrder`); `styles/pages.css` (`.column-order-item.own`, `-title`, `-note`, the
+  grip).
+
+### In the main CRATOR
+
+- It has no `Error` column and no `Handwriting To Check`: `FIXED` (and the web's `FIXED_TITLES`) are `file`, `status`,
+  `notes`, `folder`, `path`; leave out `has_check_column` and every `check` / `error` case in the code and the tests.
+- Its `export.write_xlsx` finds `Status` by position (`column_index == len(header) - len(TRAIL_COLUMNS)`): take the
+  role from the layout as here. Its `moveLayers` still drops a saved order with the "gave way" toast: replace it as here.
+- No licence check (ordering and naming columns reads nothing) and no telemetry change.
+- Mac: shared code; add a `mac_updates.md` entry for the dialog (drag by handle, title boxes) and the drawer's
+  **Columns** until checked on a Mac.
+
+### Guide
+
+Results "Column order" (rewritten, with a note to tell whoever imports the files, an ERP for example), the toolbar
+table's columns icon; Process "Columns" (the result files); drawer "The layers list" (a saved order, **Columns**, the
+explainer); Reference "Columns of the result files".
+
+### Verified
+
+`tests/test_result_layout.py` (14), `tests/test_column_order.py` (8 new: the CSV and Excel in the new order with `Error`
+a number and `Status` red, the usual order not stored, Handwriting To Check, titles in the files only, refused titles,
+the template's order, titles and Layers), `tests/test_handwriting_choice.py` (a template's order gives a real processed
+batch that order), `tests/test_eval_design_api.py` (the designer keeps it), `web/tests/ResultColumns.test.ts` (8).
+Headless browser on the synthetic Guide demo, 13 checks: Results (CRATOR's columns listed, File Path moved to the top,
+a title with a dot refused, the CSV header, the template's order and titles, the dialog reopened), the drawer
+(**Columns**, **Apply**, the Layers follow, **Save**, the explainer), no page errors.
+
 ---
 
 ## Checklist after porting
@@ -2305,10 +2409,11 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    `test_output_folder_warning`, `test_marker_repair`, `test_handwriting_empty_box`, `test_handwriting_dash`, `test_field_review_flag`, the additions to
    `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`; for items 26-28 `test_value_checks` and the changes
    to `test_handwriting_offline`; for items 29-31 the additions to `test_handwriting_empty_box` and `test_value_checks`,
-   and the name and readers-disagree tests listed under item 31) and the full suite.
+   and the name and readers-disagree tests listed under item 31; for item 32 `test_result_layout` and the tests listed
+   under it) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, and `tests/ResultColumns.test.ts`, item 32).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
@@ -2322,7 +2427,9 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    value, read offline value by value; scanner streaks and a printed box's side no longer make a blank box "unclear",
    and AI's long dash for "none" is written "-"; a sheet sent to AI gets every value of its boxes set to AI from AI;
    a mobile number AI reads differently from a sure offline reading is flagged **Readers disagree**; a batch can be
-   given a name (Process **Name**, Results **Rename…**), shown on the Results list.
+   given a name (Process **Name**, Results **Rename…**), shown on the Results list; every column of the result files,
+   CRATOR's own (File, Status, File Path ...) too, can be moved and given another title in the files, on the Results
+   screen and with **Columns** in the drawer, and the Layers list follows the order saved for the template.
    Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's

@@ -38,6 +38,8 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   on 1,000 sheets, old way against new; a sheet sent to AI now gets all its values from AI (owner's choice) ([[Knowledge/CRATOR/05_Decisions/ADR-050 - Blank Boxes, Long Dash, AI Cost per Sheet|ADR-050]]);
   9 November: every batch goes to AI in a Google batch at half price, checked every 2 minutes, its result files written
   when AI's answers are in; a sure mobile number AI reads differently is flagged; batches can be named ([[Knowledge/CRATOR/05_Decisions/ADR-051 - Google Batch, Readers Disagree, Batch Names|ADR-051]]).
+  In source since 2.3.2 (10 November 2026): every result column, CRATOR's own too, can be moved and renamed in the
+  files, in Results and with the drawer's **Columns**, and the Layers follow ([[Knowledge/CRATOR/05_Decisions/ADR-052 - Result Columns in Any Order and Any Title|ADR-052]]).
   **2.3.2** (all of the above) published on 9 November 2026 (20:53 IST, build `bfb76a3`); it is the edition's latest
   release. Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).

@@ -106,7 +106,7 @@ From left to right:
 | **Read handwriting**, **Continue reading handwriting (n left)** or **Retry handwriting (n)** | Reads the handwriting boxes of this batch now. Shown only when it is useful; see [Which button you see](guide:results-handwriting-buttons). While a reading runs, the button shows its progress (*Reading 120/1,289*) and **Stop reading** appears beside it. |
 | **Grade** | Opens this batch on the Evaluate screen. |
 | **Save result files** | Rewrites the result files (CSV, Excel, Access) with every correction. |
-| Columns icon (*Column order*) | The order of the columns in the result files. See [Column order](guide:results-column-order). |
+| Columns icon (*Column order*) | The order and titles of the columns in the result files, CRATOR's own too. See [Column order](guide:results-column-order). |
 | Two-pages icon (*Save readings*) | On batches read with Second mark **Decide**: saves the batch with the intelligent answers, the standard reading or both, as Excel or CSV files of their own. See [Save readings](guide:results-save-readings). |
 | Folder icon (*Open files*) | Opens the results folder or one of its files. |
 | **⋯** (*More actions*) | **Read handwriting again offline…** and **Read the boxes set to AI with AI…** (when a box is set to AI and AI is set up). Shown once a handwriting reading of the batch has finished; see [Read all handwriting again](guide:results-handwriting-again). |
@@ -171,15 +171,19 @@ An Access file is only written when Microsoft Access or its database engine is i
 > Grading on the Evaluate screen always uses the latest values, corrections included, even if you have not clicked **Save result files**, in the reading the **Intelligence** switch shows.
 
 ### Column order {#results-column-order}
-<!-- keywords: column order, reorder columns, drag columns, output columns, csv column order, excel column order, layers order -->
+<!-- keywords: column order, reorder columns, drag columns, output columns, csv column order, excel column order, layers order, rename column, column title, column name, header, file path column, error column, move file path, move error -->
 
-The result files list the template's columns in the order of the drawer's **Layers** list (top to bottom, then left to right, or as arranged there by dragging), unless another order was saved. To change it, click the columns button (**Column order**) beside **Save result files**:
+The result files list the template's columns in the order of the drawer's **Layers** list (top to bottom, then left to right, or as arranged there by dragging), with `File` first and `Error`, `Status`, `Review Notes`, `Folder`, `File Path` (and `Handwriting To Check`) after them, unless another order was saved. Every column can be moved and given another title. Click the columns button (**Column order**) beside **Save result files**:
 
-1. The dialog lists this batch's columns in the order of its result files, numbered. Drag a column to its place, or use its up and down arrows (the keyboard stays on the column you move).
-2. **Also use this order for the template “Name” (the next batches)** is ticked: the template keeps the order, so the next batches use it too. Untick it to change only this batch's files.
-3. Click **Save order**. The batch's result files (CSV, and Excel and Access when the batch has them) are written again in the new order, and *Column order saved* says which. The sheet table then shows the columns in that order too.
+1. The dialog lists every column of this batch's result files in order, numbered, CRATOR's own too (marked *added by CRATOR*). Drag a column by its handle to its place, or use its up and down arrows (the keyboard stays on the column you move). **Usual places** puts CRATOR's columns back where they normally are and leaves the template's columns as they are.
+2. To rename a column in the files, type its new title in its box, for example `Image Path` for `File Path`. The row then says *was File Path*; **Original titles** gives every column its own name back. A title can have up to 64 characters and cannot contain `.` `!` `` ` `` `[` `]` or `"` (Access does not accept them), and no two columns may have the same title: the box says why and **Save order** waits until it is fixed.
+3. **Also use this order and these titles for the template “Name” (the next batches; its Layers follow)** is ticked: the template keeps them, so the next batches come out the same way, and the drawer's **Layers** list is arranged in the same order. Untick it to change only this batch's files.
+4. Click **Save order**. The batch's result files (CSV, and Excel and Access when the batch has them) are written again, and *Column order saved* says which. The sheet table then shows the template's columns in that order too.
 
-`File`, `Error`, `Status` and the other columns CRATOR adds stay where they are. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, the **Layers** list then says *The result files use a column order saved for this template.*, with **Follow this list** to go back to the Layers order (see [The layers list](guide:drawer-layers)); moving a layer in the drawer does the same. If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
+A new title changes only the header of the result files: inside CRATOR (the sheet table, corrections, Read with AI, the template's fields) the column keeps its own name. In Excel, `Error` stays a number and `Status` keeps its colour wherever they stand. A built-in template is not changed (*Built-in templates are read-only: the order was saved for this batch only.*). In the drawer, **Columns** at the top of the **Layers** panel opens the same dialog for the template (see [The layers list](guide:drawer-layers)). If a result file is open in Excel, the order is saved and CRATOR asks you to close the file and save the result files again.
+
+> [!NOTE]
+> Tell whoever imports the files (an ERP, for example) before you move or rename columns: a program that reads columns by their place or by their title must be changed to match.
 
 ### Open files menu {#results-open-files}
 <!-- keywords: open folder, open excel, open csv, open access, open file -->

@@ -195,9 +195,9 @@ Everything is written into the results folder. Files are named after the folder:
 Grading files go to the folder chosen in **Save files in** on the Evaluate screen (the results folder unless you choose another); they are still named after the results folder. See [Save files in](guide:evaluate-results-folder) and [Grading files](guide:evaluate-files).
 
 ### Columns of the result files {#reference-result-columns}
-<!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order -->
+<!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order, column titles, rename columns -->
 
-The CSV, Excel and Access files have the same columns, rows and values:
+The CSV, Excel and Access files have the same columns, rows and values. In this order and under these titles unless the template or the batch sets others (every column can be moved and renamed: see [Column order](guide:results-column-order)):
 
 | Column | Content |
 |---|---|
@@ -208,7 +208,7 @@ The CSV, Excel and Access files have the same columns, rows and values:
 | `Review Notes` | Every flag (*Q12: Multiple marks: AB*), then *Edited: Q12, Roll_No* for corrected columns, then *Verified by reviewer*, separated by `;`. |
 | `Folder` | The name of the sub-folder the scan was in. |
 | `File Path` | The full path of the scan. |
-| `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
+| `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last by default: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
 
 Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
 

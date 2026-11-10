@@ -751,7 +751,7 @@ Pressing [[Del]] on locked items says "This item is locked - Unlock first to del
 **Hide on the page** (the eye button in the options bar or the layers list) hides an item from the sheet while you edit, for example to see the printed sheet under a block. "Only while editing: hidden items are still read and saved." Hidden items are not snapped to and not selected by the selection box or [[Ctrl+A]]. **Show all** at the top of the layers list shows everything again. Hiding is forgotten when you leave the drawer.
 
 ## The layers list {#drawer-layers}
-<!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item, column order, reorder layers, drag layers, result columns order, sort top to bottom, alt up, alt down -->
+<!-- keywords: layers, layers list, list of fields, reading order, find item, zoom to item, column order, reorder layers, drag layers, result columns order, sort top to bottom, alt up, alt down, columns button, rename column, column title, file path column, error column -->
 
 The **Layers** panel lists every field and zone (with the count beside the title). **The result files (CSV, Excel, Access) list the columns in the order of this list**, and the line under the title says so. Each row shows the icon of the kind, the name and a detail (for example "Q11 to Q20", "Roll No · 6 columns" or "ICR boxes"), and two toggles: lock and eye.
 
@@ -759,11 +759,13 @@ The **Layers** panel lists every field and zone (with the count beside the title
 
 - **Page order** (a new template): top to bottom, then left to right. Move an item on the sheet and its columns move with it. The line says "The result files list the columns in this order. Drag a layer by its handle to move its columns."
 - **Your order**: point at a row and drag it by its handle (⠿, at the left of the row) to another place, or select items and press [[Alt+↑]] or [[Alt+↓]] to move them one place up or down. Dragging a row that is part of a selection moves the whole selection. The line then says "The result files list the columns in this order, as you arranged it. New items join the bottom." Items added later (drawn, pasted or found by **Auto-detect**) join the bottom of the list, and **Sort top to bottom** puts the list back in page order. Save the template to keep the order; [[Ctrl+Z]] undoes a move.
-- **An order saved on the Results screen** (see [Column order](guide:results-column-order)): the line says "The result files use a column order saved for this template." with **Follow this list**, which goes back to the list's order. Moving a layer does the same, and a message says that the saved order gave way to the list (**Undo** brings it back).
+- **A column order saved for the template**, with **Columns** here or **Column order** on the Results screen (see [Column order](guide:results-column-order)): the line says "The result files use a column order saved for this template." with **Follow this list**, which goes back to the list's own order. The list is arranged in the same order (each layer where its first column is), and moving a layer moves its columns in that order as a block.
+
+**Columns** (at the top of the panel) opens **Column order** for this template, the same dialog as on the Results screen: every result column in order, CRATOR's own too (`File`, `Error`, `Status`, `Review Notes`, `Folder`, `File Path`, `Handwriting To Check`), to drag or move with the arrows and to give another title in the files. **Apply** changes the template (the Layers follow) and **Save** keeps it; the next batches come out that way. A new title changes only the header of the result files: inside CRATOR the column keeps its name. Built-in templates are read-only (**Columns** is greyed out).
 
 A layer's columns stay together and in their own order: a block of questions writes Q1, Q2 … in order wherever the block is in the list, and a handwriting box with several values writes them in the order of its values. A combined column (one column made from several blocks) comes where its first block is.
 
-The ⓘ button at the end of the line opens **How the result columns are arranged**: this template's result columns as the files will list them, numbered (**File** first, then each layer's columns, for example *10–19 F001 … F010 (10)* for a block of ten questions, then **Error**, **Status**, **Review Notes**, **Folder** and **File Path**, which CRATOR adds), and how to change the order.
+The ⓘ button at the end of the line opens **How the result columns are arranged**: this template's result columns as the files will list them, numbered, under their titles (each layer's columns, for example *10–19 F001 … F010 (10)* for a block of ten questions, and CRATOR's own, **File**, **Error**, **Status**, **Review Notes**, **Folder** and **File Path**, marked *added by CRATOR*, where they stand; a renamed column says what it was), how to change the order, and **Column order…**.
 
 | Action | Result |
 |---|---|
