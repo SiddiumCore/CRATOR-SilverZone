@@ -196,7 +196,7 @@ switch. Your settings, templates, results and AI key are kept. See [Updates](gui
 ## Where preferences are kept {#settings-storage}
 <!-- keywords: preferences stored, browser storage, lost settings, reset settings, another browser -->
 
-Your choices on Settings and on the Process screen (theme, template, scans and results folders, **Replace previous results** or **New dated folder for each run**, result files, **Handwriting**, **Processing performance**, **AI requests at once**, collapsed sidebar) are stored by the browser on this computer.
+Your choices on Settings and on the Process screen (theme, template, scans and output folders, **Read the sheets** and **Compress scans to JPG**, result files, **Handwriting**, **Processing performance**, **AI requests at once**, collapsed sidebar) are stored by the browser on this computer.
 
 - They survive restarts and updates.
 - Another browser, a private window, or clearing the browser's site data starts with the defaults again. Your templates, results and AI key are not affected; they are stored elsewhere (see [Where your files go](guide:getting-started-files)).

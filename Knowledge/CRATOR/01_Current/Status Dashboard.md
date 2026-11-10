@@ -42,6 +42,9 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   files, in Results and with the drawer's **Columns**, and the Layers follow ([[Knowledge/CRATOR/05_Decisions/ADR-052 - Result Columns in Any Order and Any Title|ADR-052]]);
   the same evening an AI key pasted in Settings is saved (pywin32 refused bytes), a template's sheet can be changed in
   the drawer, one folder window at a time opens in front, and CRATOR opens a tab only when it is started ([[Knowledge/CRATOR/05_Decisions/ADR-053 - AI Key Saved, Template Sheet, One Window|ADR-053]]).
+  In source since 11 November 2026 (SilverZone only): batches are named after their bundle folders (`E2-E4_M3`) and
+  saved in the output folder's CSV, Excel and Access folders, with JPG copies in Compressed Files made on the Process
+  screen beside the reading or alone ([[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]).
   **2.3.2** (all of the above) published on 9 November 2026 (20:53 IST, build `bfb76a3`); it is the edition's latest
   release. Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).

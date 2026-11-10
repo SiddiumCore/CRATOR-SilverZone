@@ -10,6 +10,13 @@ REGISTRY = USERDATA / "recent_runs.json"
 OUT = WORK / "out"
 RUN_IN = WORK / "run_in"
 PATH_MAP.insert(0, (str(RUN_IN), r"D:\Scans"))
+# SilverZone (11 November 2026): a scans folder of bundle folders, and output folders for the Process shots.
+BUNDLE_IN = WORK / "extra_scans" / "1. Input"
+BUNDLES = ("EBDL002", "EBDL004", "MBDL003", "MBDL005")
+IDLE_ROOT = WORK / "o3" / "CRATOR Results"  # the Ready list shows the output folder's own name
+AGAIN_ROOT = WORK / "o4" / "CRATOR Results"
+for _root in (IDLE_ROOT, AGAIN_ROOT):
+	PATH_MAP.insert(0, (str(_root), r"C:\Users\Teacher\Downloads\CRATOR Results"))
 
 EXAM_PREFS = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM)
 CAL_WIDTH = 1000
@@ -22,13 +29,51 @@ def wait_process_ready(page):
 	wait_images(page)
 
 
+def bundle_scans() -> str:
+	"""The scans folder of four bundle folders (E2_E4_M3_M5), the exam scans shared out among them."""
+	if BUNDLE_IN.exists():
+		shutil.rmtree(BUNDLE_IN)
+	files = sorted(Path(SCANS_EXAM).glob("*.jpg"))
+	for index, name in enumerate(BUNDLES):
+		folder = BUNDLE_IN / name
+		folder.mkdir(parents=True)
+		for number, source in enumerate(files[index::len(BUNDLES)], 1):
+			shutil.copy2(source, folder / f"{name}_{number:04d}.jpg")
+	return str(BUNDLE_IN)
+
+
+def bundle_prefs(**patch):
+	"""The Process screen with the bundle folders and an empty output folder (nothing is started)."""
+	if IDLE_ROOT.exists():
+		shutil.rmtree(IDLE_ROOT)
+	IDLE_ROOT.mkdir(parents=True)
+	return prefs(templateId="final-exam-2026", inputDir=bundle_scans(), outputDir=str(IDLE_ROOT), **patch)
+
+
+def wait_batch_line(page):
+	page.wait_for_selector(".batch-line", timeout=15000)
+
+
 def getting_started_window():
-	with session(storage={"crator-prefs-v2": EXAM_PREFS}) as page:
-		goto(page, "#/process", 1200)
-		wait_process_ready(page)
-		page.wait_for_selector(".nav-count", timeout=8000)
-		park_mouse(page, 700, 60)
-		shot(page, "getting-started-window", settle=800)
+	# The Results badge counts the most recently opened batch: the Final Exam (with flagged sheets) for this shot.
+	registry = save_registry()
+	runs = json.loads(registry)
+	latest = max(float(item.get("opened") or 0) for item in runs)
+	for item in runs:
+		if Path(item["dir"]).name == Path(RES_EXAM).name:
+			item["opened"] = latest + 1
+	runs.sort(key=lambda item: Path(item["dir"]).name != Path(RES_EXAM).name)  # the list keeps the stored order
+	REGISTRY.write_text(json.dumps(runs), encoding="utf-8")
+	try:
+		with session(storage={"crator-prefs-v2": bundle_prefs()}) as page:
+			goto(page, "#/process", 1200)
+			wait_process_ready(page)
+			wait_batch_line(page)
+			page.wait_for_selector(".nav-count", timeout=8000)
+			park_mouse(page, 700, 60)
+			shot(page, "getting-started-window", settle=800)
+	finally:
+		restore_registry(registry)
 
 
 def getting_started_sidebar_footer():
@@ -43,9 +88,10 @@ def getting_started_sidebar_footer():
 
 
 def getting_started_reconnect():
-	with session(storage={"crator-prefs-v2": EXAM_PREFS}) as page:
+	with session(storage={"crator-prefs-v2": bundle_prefs()}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
+		wait_batch_line(page)
 		park_mouse(page, 1300, 860)
 		page.route("**/health", lambda route: route.abort())
 		page.wait_for_selector(".reconnect-overlay", timeout=20000)
@@ -55,10 +101,11 @@ def getting_started_reconnect():
 
 
 def process_tour():
-	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=None, formats=["csv", "xlsx"])
+	p = bundle_prefs(formats=["csv", "xlsx"], compressJpg=True)
 	with session(height=1280, storage={"crator-prefs-v2": p}) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
+		wait_batch_line(page)
 		park_mouse(page, 1300, 1260)
 		print("  main scrollHeight", page.evaluate("document.querySelector('.main').scrollHeight"))
 		shot(page, "process-tour", settle=800)
@@ -161,7 +208,8 @@ def process_calibrate():
 
 def process_output_panel():
 	# AI set up, so Read offline first, then send to AI and When the batch is done show as a teacher with a key sees them.
-	p = prefs(templateId="class-test-50-questions", inputDir=SCANS_TEST)
+	p = bundle_prefs()
+	p["templateId"] = "class-test-50-questions"
 	with session(scale=2, height=1700, storage={"crator-prefs-v2": p}, ai=True) as page:
 		goto(page, "#/process", 1200)
 		wait_process_ready(page)
@@ -265,18 +313,29 @@ def process_finished():
 
 
 def process_replace_warning():
+	"""The same bundles processed again into one output folder: the question (11 November 2026). Read with
+	handwriting Off (no AI); 30 sheets of the first reading are verified so the message lists them."""
 	import agent_client as api
 
-	items = list(range(30))
-	print("  verify:", api.bulk(RES_EXAM, items, "verify")["changed"])
-	print("  peek:", api.call("GET", "/api/runs/peek", dir=RES_EXAM))
-	p = prefs(templateId="final-exam-2026", inputDir=SCANS_EXAM, outputDir=RES_EXAM)
+	if AGAIN_ROOT.exists():
+		shutil.rmtree(AGAIN_ROOT)
+	registry = save_registry()
+	p = prefs(templateId="final-exam-2026", inputDir=bundle_scans(), outputDir=str(AGAIN_ROOT), handwriting="off")
 	try:
 		with session(scale=2, storage={"crator-prefs-v2": p}) as page:
 			goto(page, "#/process", 1200)
 			wait_process_ready(page)
+			wait_batch_line(page)
 			page.click("button:has-text('Start processing')")
-			page.wait_for_selector(".dialog:has-text('Replace the results in this folder?')", timeout=10000)
+			check_start(page)
+			page.wait_for_function("() => document.querySelector('.sticky-col section.panel')?.innerText.includes('Finished')", timeout=180000)
+			record = str(AGAIN_ROOT / "Batches" / "E2_E4_M3_M5")
+			print("  verify:", api.bulk(record, list(range(30)), "verify")["changed"])
+			page.reload()
+			wait_process_ready(page)
+			wait_batch_line(page)
+			page.click("button:has-text('Start processing')")
+			page.wait_for_selector(".dialog:has-text('This batch is already in the output folder')", timeout=10000)
 			page.wait_for_timeout(600)
 			park_mouse(page, 5, 890)
 			print("  dialog:", page.inner_text(".dialog").replace("\n", " | "))
@@ -285,7 +344,7 @@ def process_replace_warning():
 			page.wait_for_timeout(500)
 			assert not page.locator(".dialog").count()
 	finally:
-		print("  unverify:", api.bulk(RES_EXAM, items, "unverify")["changed"])
+		restore_registry(registry)
 
 
 SHOTS = {

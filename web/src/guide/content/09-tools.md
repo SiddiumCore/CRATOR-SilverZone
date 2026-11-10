@@ -2,89 +2,21 @@
 id: tools
 title: Tools
 icon: Toolbox
-summary: The helpers for preparing scans - JPG compression (shrink TIFF/JPEG scans into small JPG copies) and the file name check for batch folders.
-keywords: [tools, compress, compression, jpg, jpeg, tiff, tif, shrink, reduce size, file name check, file match, folder check, prefix]
+summary: The file name check for batch folders. JPG copies of the scans are made on the Process screen.
+keywords: [tools, file name check, file match, folder check, prefix, compress, compression, jpg]
 ---
 
 ## What Tools are for {#tools-overview}
 <!-- keywords: tools screen, helpers, utilities, prepare scans -->
 
-**Tools** (under **More** in the sidebar) holds two helpers for preparing scans: "shrink large TIFF/JPEG scans into compact JPGs, and check that folder and file names line up before processing." The small **?** next to the title **Tools** opens this chapter of the guide.
+**Tools** (under **More** in the sidebar) holds the **File name check**: "Check that folder and file names line up before processing." It only reads: your scans are not changed. The small **?** next to the title **Tools** opens this chapter of the guide.
 
-Neither tool changes your original scans: compression writes copies into another folder, and the file name check only reads.
+## JPG compression is on the Process screen {#tools-compress}
+<!-- keywords: compress scans, convert TIFF to JPG, smaller files, shrink images, archive, upload size, jpg compression moved, where is compression -->
 
-### Switch between the tools {#tools-switch}
-<!-- keywords: switch tool, JPG compression tab, file name check tab -->
+JPG copies of the scans are made on the **Process** screen: tick **Compress scans to JPG** under the scans folder, with **Read the sheets** to make them while the sheets are read, or alone to make only the copies. They go to the output folder's **Compressed Files** folder, one folder per bundle. See [What to do: read the sheets, compress scans to JPG](guide:process-what-to-do) and [JPG copies](guide:process-copies).
 
-The two buttons at the top right choose the tool:
-
-| Button | Tool |
-|---|---|
-| **JPG compression** | Makes small JPG copies of TIFF and JPEG scans. Selected when you open Tools. |
-| **File name check** | Checks that the files in each sub-folder start with the sub-folder's name, and counts JPG and TIF files. |
-
-A compression keeps running when you switch to the other tool or another screen. Come back to **JPG compression** to see its progress again.
-
-## JPG compression {#tools-compress}
-<!-- keywords: compress scans, convert TIFF to JPG, smaller files, shrink images, archive, upload size -->
-
-**Compress scans to JPG**: "Keeps the folder structure; output names never collide".
-
-![JPG compression: the Scans folder and Save JPGs to on the left, the Progress panel with Done and Total on the right](shot:tools-compress)
-
-Use it when scans are too large to store, copy or send (for example multi-megabyte TIFF files from a production scanner) and small copies are enough.
-
-### Scans folder {#tools-compress-input}
-<!-- keywords: scans folder, input, source folder, TIFF folder -->
-
-**Scans folder**: click **Browse** and choose the folder of TIFF or JPEG scans ("Choose a folder of TIFF/JPEG scans"). Every `.tif`, `.tiff`, `.jpg` and `.jpeg` file in it and in all its sub-folders is compressed. Other files (PNG, PDF, documents) are ignored, and so are files named `omr_marker.jpg`. There is no default: you must choose a folder before **Start compression** becomes available.
-
-### Save JPGs to {#tools-compress-output}
-<!-- keywords: output folder, save JPGs to, CRATOR-Compressed-JPG, Downloads, destination -->
-
-**Save JPGs to**: where the copies go. Default: **Downloads > CRATOR-Compressed-JPG** (shown in grey while no folder is chosen). Click **Browse** to choose another folder; the cross (**Clear**) goes back to the default.
-
-- The folder cannot be the scans folder or inside it ("JPG output folder cannot be the input folder or inside the input folder.").
-- It is created if it does not exist.
-- The sub-folders of the scans folder are recreated inside it, so the copies keep the same structure.
-
-### What compression does to each image {#tools-compress-what}
-<!-- keywords: quality, size, resolution, 1440, 810, dpi, what happens, settings -->
-
-There are no settings to choose; every image is treated the same way:
-
-| Step | Detail |
-|---|---|
-| Size | Shrunk so it fits inside 1440 × 810 pixels, keeping its shape (never enlarged). A portrait A4 scan becomes about 570 × 810 pixels. |
-| Colour | Saved as an RGB colour JPG. |
-| Quality | JPEG quality 50, with standard colour subsampling and optimisation. |
-| Resolution tag | The original dpi value is kept in the file (200 dpi when the original has none). |
-| Name | The same name with `.jpg`, in the same sub-folder. When two files would get the same name (for example `S001.tif` and `S001.jpg` in one folder), one of them becomes `S001_2.jpg`. |
-
-Up to four images are compressed at the same time. Each file is written completely or not at all: a stopped or failed image never leaves a half-written JPG. A file with the same name already in the output folder (from an earlier compression) is replaced.
-
-> [!WARNING]
-> The copies are much smaller than the scans. Keep the original scans. Barcodes, QR codes, ICR boxes and handwriting need full-size images, so process the originals whenever the template reads any of those. If you want to process compressed copies, test them on a few sheets first ([Test on sample sheets](guide:process-test)).
-
-### Start, stop and progress {#tools-compress-progress}
-<!-- keywords: start compression, stop, progress, done, total, open folder, compression finished -->
-
-- **Start compression** begins. While it runs, the folders and **Use defaults** are locked ("Settings are locked while compression runs") and the button becomes **Stop**.
-- **Stop** stops the compression. The copies finished so far stay; images that were being compressed at that moment are discarded (never half-written) and are not counted. The panel then says, for example, "Compression stopped. 120 of 400 images were compressed; the originals are untouched."
-- The **Progress** panel ("Progress appears here once compression starts.") shows a bar, **Done** (images handled so far, including any that failed) and **Total** (the number of images found).
-- When it finishes: "Compression finished." with **Open**, which opens the output folder.
-- If the folder had no TIFF or JPEG files: "No TIFF or JPEG images were found in that folder, so nothing was compressed."
-- If an image could not be compressed (for example a damaged file), the last error is shown in red and the panel does not say "Compression finished.". The other images are still compressed.
-
-You can leave the screen, or reload the page, while compression runs: when you come back to **JPG compression**, CRATOR shows the running compression with its folders again.
-
-### Use defaults {#tools-compress-defaults}
-<!-- keywords: use defaults, reset compression, default output -->
-
-**Use defaults** at the top right of the panel sets **Save JPGs to** back to the default folder (Downloads > CRATOR-Compressed-JPG), with **Undo**. The scans folder has no default and is not changed.
-
-> [!EXAMPLE]
-> A district office receives 3,000 TIFF scans of about 5 MB each in `E:\District Scans\2026`, in one sub-folder per school. Choose that folder as **Scans folder**, leave **Save JPGs to** empty and click **Start compression**. The copies appear in `Downloads\CRATOR-Compressed-JPG` with the same school sub-folders, a small fraction of the size, ready to archive or e-mail. The TIFF originals stay where they were for processing.
+(With an older CRATOR agent, Tools still shows **JPG compression** with its own folders.)
 
 ## File name check {#tools-match}
 <!-- keywords: file name check, file match, folder names, prefix, naming, mismatch, nested folders, TIF count, JPG count -->
@@ -136,18 +68,13 @@ In each list, a row shows the sub-folder's name with the reason on the line unde
 
 - **Name mismatches**: `SCH0013 Hill Top` - "2 files do not start with “SCH0013”". Two Green Valley scans were dropped into the Hill Top folder; move them back.
 - **Nested folders**: `SCH0012 Green Valley` - `rescans`. Move the re-scanned sheets up into the school folder (or process them separately).
-- **Folders with TIF files**: `SCH0013 Hill Top` - "5 TIF, 118 JPG". Fine for processing (CRATOR reads TIFF), or compress them first if all files must be JPG.
+- **Folders with TIF files**: `SCH0013 Hill Top` - "5 TIF, 118 JPG". Fine for processing (CRATOR reads TIFF); tick **Compress scans to JPG** on Process when JPG copies are needed.
 
 ## Troubleshooting {#tools-troubleshooting}
-<!-- keywords: problem, error, not working, nothing compressed, permission -->
+<!-- keywords: problem, error, not working, permission -->
 
 | Problem | What to do |
 |---|---|
-| "JPG output folder cannot be the input folder or inside the input folder." | Choose a **Save JPGs to** folder outside the scans folder, or clear it to use the default. |
-| "Input folder does not exist: ..." | The scans folder was moved or its drive is not connected. Choose it again. |
-| "JPG compression is already running." | Wait for the running compression or click **Stop**. |
-| "No TIFF or JPEG images were found in that folder, so nothing was compressed." | The folder holds other file types (PNG, PDF, ...). Only TIFF and JPEG files are compressed. |
-| A red error after compression | One image could not be read (often a damaged or unfinished file). Open it in an image viewer; re-scan it if needed. |
 | "Folder picker failed" | The system folder window could not open. Try again; restart CRATOR if it keeps failing. |
 | The file name check says "No subfolders were found in the selected folder." | You chose a folder that holds the scans directly. Choose its parent folder, the one that holds the sub-folders. |
 | Every file is reported as a mismatch | The sub-folder names do not begin with the code used in the file names (only the first 7 characters count), or the case differs (`sch0012` is not `SCH0012`). |

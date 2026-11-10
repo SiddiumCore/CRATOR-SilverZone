@@ -49,7 +49,7 @@ The small **?** next to the **Results** title (tooltip *Guide: Review results*) 
 ### Open a results folder {#results-open-folder}
 <!-- keywords: open results folder, earlier run, old results, another computer, browse, picker -->
 
-**Open results folder** (top right) opens a folder picker titled *Open a CRATOR results folder*. Choose the output folder of an earlier CRATOR run (the folder that contains the CSV file and the `.crator` folder). The batch is added to the top of the list and opens at once.
+**Open results folder** (top right) opens a folder picker titled *Open a CRATOR results folder*. Choose the folder of an earlier CRATOR batch, the one that contains its `.crator` folder: for a batch named after its bundles, its folder in the output folder's **Batches** folder (for example `2. Output\Batches\E2_E4_M3_M5`); for a batch processed before 11 November 2026, its results folder (with the CSV file). The batch is added to the top of the list and opens at once.
 
 Use it when:
 
@@ -68,11 +68,11 @@ The **⋯** button at the end of each row has four commands:
 |---|---|
 | **Rename…** | Gives the batch a name, shown in the list instead of the folder's (see [Name a batch](guide:results-batch-name)). |
 | **Grade** | Opens the batch on the [Evaluate](app:evaluate) screen to set an answer key and grade it. |
-| **Open folder** | Opens the results folder in File Explorer (Finder on a Mac). |
+| **Open folder** | Opens the batch's folder in File Explorer (Finder on a Mac): for a batch named after its bundles, the output folder with its CSV, Excel and Access folders. |
 | **Remove from list** | Takes the batch off the list after you confirm *Remove from the list?* with **Remove**. The message says it plainly: *Files on disk are kept. You can open the folder again later.* Nothing is deleted. |
 
 > [!NOTE]
-> To delete results for good, delete the results folder in File Explorer. CRATOR then drops it from the list by itself.
+> To delete results for good, delete the batch's folder in File Explorer (for a batch named after its bundles, its folder in **Batches**, and its files in **CSV**, **Excel** and **Access**). CRATOR then drops it from the list by itself.
 
 ## The review screen at a glance {#results-review-tour}
 <!-- keywords: review screen layout, tour, table, scan, editor, panels -->
@@ -148,7 +148,7 @@ On a batch read with Second mark **Decide**, the two-pages icon (*Save readings*
 3. Under **Files**, tick **Excel**, **CSV** or both.
 4. Click **Save**.
 
-Each file holds one answer per question, with that reading's `Status` and `Review Notes`, and every correction. The files go into the results folder under new names, for example `Exam-Oct - Intelligent - 2026-11-04 15.30.12.xlsx` and `Exam-Oct - Standard - 2026-11-04 15.30.12.xlsx`; an existing file is never overwritten. The message (*Saved 4 files*) names them and has an **Open folder** button. The batch's result files (the ones the **Intelligence** switch chooses) are not changed. **Save** is greyed out until one kind of answers and one kind of file are ticked.
+Each file holds one answer per question, with that reading's `Status` and `Review Notes`, and every correction. The files go beside the batch's result files (for a batch named after its bundles, in the output folder's **Excel** and **CSV** folders) under new names, for example `E2_E4 - Intelligent - 2026-11-04 15.30.12.xlsx` and `E2_E4 - Standard - 2026-11-04 15.30.12.xlsx`; an existing file is never overwritten. The message (*Saved 4 files*) names them and has an **Open folder** button. The batch's result files (the ones the **Intelligence** switch chooses) are not changed. **Save** is greyed out until one kind of answers and one kind of file are ticked.
 
 ### Save result files {#results-save-files}
 <!-- keywords: save result files, export, update csv, update excel, write corrections, re-export, refresh files -->
@@ -746,7 +746,7 @@ Use it to start a sheet's review again, or to undo a mistaken **Set value** afte
 ### Export selected {#results-bulk-export}
 <!-- keywords: export selected, export some sheets, partial export, subset, send flagged sheets -->
 
-**Export selected** saves a CSV and an Excel file with only the selected sheets, in the results folder, under a new name such as:
+**Export selected** saves a CSV and an Excel file with only the selected sheets, beside the batch's result files (for a batch named after its bundles, in the output folder's **CSV** and **Excel** folders), under a new name such as:
 
 `Exam-Oct - 25 selected - 2026-10-04 14.05.31.csv` (and `.xlsx`)
 
@@ -816,7 +816,7 @@ It goes down as you correct and verify sheets, and up if handwriting read later 
 - What was read during processing is never changed. Corrections and verified marks are kept in a separate file (`.crator/edits.json`) in the results folder, and every change (when, which sheet and column, from what, to what) is added to `.crator/audit.jsonl`.
 - Values read later by **Read handwriting** go into their own file too; a value a reviewer typed always wins over them.
 - The CSV, Excel and Access files are built from all of this whenever they are written (**Save result files**, after reading handwriting, or at the end of a run). Both **Save result files** and reading handwriting rewrite every result file the batch already has, plus the formats ticked under **Result files**.
-- Processing the same scans again into the same results folder **replaces** the results, corrections included. CRATOR warns you first and keeps the previous results as a backup. See [How do I start over?](guide:troubleshooting-start-over)
+- Processing the same bundles again and choosing **Replace it** **replaces** the results, corrections included. CRATOR asks first (**Keep both** saves the new reading as a copy, `E2_E4 (2)`) and keeps the previous results as a backup. See [How do I start over?](guide:troubleshooting-start-over)
 
 ## Troubleshooting {#results-troubleshooting}
 <!-- keywords: problem, not working, help, results issues -->

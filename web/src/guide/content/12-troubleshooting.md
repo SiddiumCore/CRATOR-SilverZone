@@ -224,7 +224,7 @@ To apply a template change to scans you already processed:
 
 1. Save the changed template and check it with **Test on samples**.
 2. On the Process screen, choose the same scans folder and the same template, and click **Start processing**.
-3. If you choose the same results folder, CRATOR says what it holds and offers a new folder beside it (**Save to “Name (2)”**), or **Replace them** (see [When the folder already has results](guide:process-replace-warning)).
+3. The output folder already has this batch: CRATOR says what it holds and offers **Keep both** (the new one is saved as “E2_E4_M3_M5 (2)”) or **Replace it** (see [When the batch is already in the output folder](guide:process-replace-warning)).
 
 > [!WARNING]
 > Processing again into the same results folder replaces reviewer corrections. Finish reviewing after the final processing, not before.
@@ -254,7 +254,7 @@ Close the file in Excel and try again. Nothing is lost:
 ### Where are my results? {#troubleshooting-where-results}
 <!-- keywords: where are results, find results, output folder, downloads, crator results folder -->
 
-Unless you chose a folder in **Save results to** on the Process screen, results go to **Downloads > CRATOR Results >** a folder named after your scans folder. For example, scans in `D:\Scans\Exam-Oct` give `Downloads\CRATOR Results\Exam-Oct`.
+Unless you chose an **Output folder** on the Process screen, results go to **Downloads > CRATOR Results**: the files in its **CSV**, **Excel** and **Access** folders, named after the batch's bundles (for example `CSV\E2_E4_M3_M5.csv`), and the batch's own folder in **Batches**. A batch processed before 11 November 2026 is in a folder named after its scans folder, for example `Downloads\CRATOR Results\Exam-Oct`.
 
 The quickest ways to open the folder:
 
@@ -358,7 +358,7 @@ Sheets with the status **Error** (markers not found, image unreadable) have no a
 - **Processing performance**: on the Process screen (and in **Settings > Processing defaults**), **Balanced** uses the number of workers chosen for your computer, **Maximum** every worker it can run (fastest when nothing else runs), and **Custom** a number of your own. See [Processing performance](guide:process-workers).
 - **Close other heavy programs** while a large batch runs.
 - **Copy the scans to this computer** first. Reading thousands of files from a network share or a slow USB stick can be the slowest part.
-- **Shrink very large scans**: big TIFF files take longer to open. **Tools > Compress scans to JPG** makes compact copies, keeping the folder structure (see [Compress scans to JPG](guide:tools-compress)).
+- **Shrink very large scans**: big TIFF files take longer to open. **Compress scans to JPG** on Process makes compact copies, one folder per bundle (see [What to do](guide:process-what-to-do)); test the copies on a few sheets before reading them instead of the originals.
 - **Handwriting**: it is read in its own process beside bubble reading, and the run finishes only when it is done. Read offline, it uses a few reader processes, so **Balanced** uses slightly fewer workers; read with AI, it waits on the internet. For the fastest answers, process with **Handwriting** set to **Off** and use **Read handwriting** in Results later. During a run, **Stop handwriting only** stops the handwriting part and lets bubble reading finish; the sheets read so far keep their handwriting, and **Continue reading handwriting (n left)** in Results reads the rest later.
 - **Test on samples** shows *About N ms per sheet on one thread*, a quick way to compare templates.
 
@@ -397,7 +397,7 @@ One screen failed while the rest of CRATOR still works. *Your files and saved wo
 |---|---|
 | *This template reads handwriting offline, but the offline reader is not installed (onnxruntime). Turn handwriting off or reinstall CRATOR.* | Choose **Off** for **Handwriting**, or reinstall CRATOR. |
 | *Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.* | Choose a results folder outside the scans folder. |
-| *The output folder path is too long for Windows. Pick a shorter folder (under 180 characters).* (with **New dated folder for each run**: *… once the new dated folder is added …*, giving the length your folder may have) | Choose a folder with a shorter path, for example `D:\Results\Exam`. |
+| *The output folder path is too long for Windows with this batch's name, “E2_E4_M3_M5” (190 characters with “Batches”, at most 180) ...* | Choose an output folder with a shorter path, for example `D:\Output`, or process fewer bundles at a time. |
 | *No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.* | See ["No sheet images were found"](guide:troubleshooting-no-images). |
 | *This template has no fields or zones yet. Add them in the Templates screen first.* | Finish the template first. |
 | *Processing was stopped. Start again to process the folder from the beginning.* | A stopped run does not continue where it left off; the previous results in the folder are untouched. |

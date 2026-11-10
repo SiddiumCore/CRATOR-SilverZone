@@ -273,6 +273,23 @@ Read this file first when continuing the project. It contains the current design
     second click of a double click; after Exit the tab stays closed;
   - `Update_this.md` items 33-35 (the main CRATOR has the same code in each place).
   - Not built into a release yet.
+- **11 November 2026: batches named after their bundles, shared CSV / Excel / Access folders, JPG copies on the Process
+  screen** ([[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]). SilverZone only; at the owner's word not in `Update_this.md`. Owner: "the compress scans
+  to jpg programmes will be in the mean process tab", "a folder will be created in output by the name of compressed
+  files, in that each subfolder is automatically created from the input, workers should be automatically assigned",
+  "CSV Excel and Access folders should automatically be created", names like `E2-E4_E8-E9_E15-E17_M3_M5-M7` from
+  bundle folders such as `MBDL001`. Asked first; he chose shared folders, ask each time for the same batch again,
+  refuse a folder that is not a bundle, and a compress-only choice.
+  - `src/generic/bundles.py` names the batch (or says why not); `src/generic/result_files.py` says where its files
+    are (`resultFiles: shared` in the record; older batches unchanged); `GET /api/batches/plan`; the run's
+    `bundleLayout`, `batchName`, `compressJpg`; `compress/start` `bundleLayout`;
+  - Process: **Read the sheets** / **Compress scans to JPG**, the batch name before Start, **Keep both** / **Replace
+    it**, a **JPG copies** panel; Tools keeps only the file name check;
+  - the Guide (Process, Getting started, Tools, Results, Reference, Settings, Troubleshooting) and five screenshots.
+  - During the browser check the built-in Olympiad template's AI handwriting box was read on the two repo sample
+    sheets with the AI key of the repo's `gemini_config.json` (up to 12 requests; the UI's key stub does not stop a
+    source agent). Reported to the owner; the check now runs with handwriting Off, a dummy key and no network.
+  - Not built into a release yet.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

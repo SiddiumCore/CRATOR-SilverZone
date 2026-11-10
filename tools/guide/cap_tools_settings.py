@@ -91,7 +91,7 @@ def settings_ai_on():
 
 
 SHOTS = {
-	"tools-compress": tools_compress,
+	# "tools-compress": JPG compression moved to the Process screen (11 November 2026).
 	"tools-match-report": tools_match_report,
 	"settings-page": settings_page,
 	"settings-gemini": settings_gemini,

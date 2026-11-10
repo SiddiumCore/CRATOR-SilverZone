@@ -32,7 +32,9 @@ The words used across CRATOR and this guide.
 | **Offline** (handwriting) | Handwriting read on this computer by CRATOR's own reader: free, nothing leaves the computer. The default for a new handwriting box; **Offline only** on the Process screen reads every box this way. It reads one value per box. |
 | **Overlay** | What CRATOR draws over the scan in the viewer: bubbles read as marked, fields, zones and their colours. |
 | **Paper type** / **set** | The version of the question paper a student has (A, B, C, D or AA, BB, CC, DD). Each set can have its own answer key. |
-| **Results folder** | The folder where a batch's result files and its `.crator` folder are saved. |
+| **Output folder** | The folder every batch is processed into: its **CSV**, **Excel** and **Access** folders hold the result files, **Compressed Files** the JPG copies, **Batches** each batch's own folder. |
+| **Batch name** | A batch's name after its bundle folders, for example `E2-E4_M3`: subject letter and bundle number, consecutive bundles as a range. It names the batch's files and its folder in **Batches**. |
+| **Results folder** | A batch's own folder, with its `.crator` folder: `Batches\<batch name>` in the output folder (for a batch processed before 11 November 2026, the folder with all its result files). |
 | **Results list** | The list of batches on the Results screen. |
 | **Role** (*Used as*) | What a field is for: **Question**, **Student ID**, **Answer-key set** or **Information**. |
 | **Run record** | The `.crator` folder inside a results folder: everything CRATOR needs to show, correct, re-export and grade the batch. |
@@ -174,25 +176,28 @@ Zones are cut from the original scan, so they may lie outside the marker frame, 
 ## Output files {#reference-output-files}
 <!-- keywords: output files, result files, what files, csv, xlsx, accdb, pdf, files in results folder -->
 
-Everything is written into the results folder. Files are named after the folder: a folder `Exam-Oct` gives `Exam-Oct.csv`, `Exam-Oct.xlsx` and so on. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
+Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`). The result files go to the output folder's folder for their type; the rest to the batch's own folder, `Batches\<batch>`. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
 
 | File | Made by | When |
 |---|---|---|
-| `<folder>.csv` | Processing, **Save result files** | Always. |
-| `<folder>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
-| `<folder>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
-| `<folder>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
-| `<folder> - 25 selected - 2026-10-04 14.05.31.csv` and `.xlsx` | **Export selected** on the Results screen | Each time you use it; never overwrites a file. |
-| `<folder> - Intelligent - 2026-11-04 15.30.12.xlsx` and `.csv`, `<folder> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
+| `CSV\<batch>.csv` | Processing, **Save result files** | Always. |
+| `Excel\<batch>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
+| `Access\<batch>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
+| `Access\<batch>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
+| `CSV\<batch> - 25 selected - 2026-10-04 14.05.31.csv` and `Excel\... .xlsx` | **Export selected** on the Results screen | Each time you use it; never overwrites a file. |
+| `Excel\<batch> - Intelligent - 2026-11-04 15.30.12.xlsx` and `CSV\... .csv`, `<batch> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
+| `Compressed Files\<bundle folder>\…jpg` | Processing with **Compress scans to JPG** | JPG copies of the TIFF and JPEG scans. |
 | `<folder>_Results.xlsx` | Grading | When **Excel results** is ticked (on by default). |
 | `<folder>_Results.csv` | Grading | When **CSV** is ticked in the grading files. |
 | `<folder>_Analysis.pdf` | Grading | When **Analysis PDF** is ticked (on by default). |
 | `<folder>_Student_Reports.pdf` | Grading | When **Student report cards (PDF)** is ticked. |
-| `zone_images\<zone>\…jpg` | Processing | When the template has image crop zones. |
-| `.crator\` | Processing, review, grading | Always: the run record (see below). |
-| `.crator.prev\` | Processing | After processing again into the same folder: the previous run record. |
+| `Batches\<batch>\zone_images\<zone>\…jpg` | Processing | When the template has image crop zones. |
+| `Batches\<batch>\.crator\` | Processing, review, grading | Always: the run record (see below). |
+| `Batches\<batch>\.crator.prev\` | Processing | After processing the same batch again (**Replace it**): the previous run record. |
 
-Grading files go to the folder chosen in **Save files in** on the Evaluate screen (the results folder unless you choose another); they are still named after the results folder. See [Save files in](guide:evaluate-results-folder) and [Grading files](guide:evaluate-files).
+The grading files (`<batch>_Results.xlsx` ...) go to the batch's own folder in **Batches** unless you choose another in **Save files in** on the Evaluate screen; they are named after the batch.
+
+A batch processed before 11 November 2026 (CRATOR 2.3.2 and earlier) keeps every file in its own results folder, named after that folder (`Exam-Oct\Exam-Oct.csv`, `Exam-Oct\.crator\` ...); CRATOR keeps reading and writing it there. See [Save files in](guide:evaluate-results-folder) and [Grading files](guide:evaluate-files).
 
 ### Columns of the result files {#reference-result-columns}
 <!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order, column titles, rename columns -->
@@ -267,7 +272,7 @@ Same columns as the full result files, only the selected sheets, in batch order.
 ## The .crator folder (run record) {#reference-run-record}
 <!-- keywords: .crator, crator folder, hidden folder, run record, what is crator folder, can i delete -->
 
-Every results folder contains a `.crator` folder. It holds everything CRATOR needs to show the batch in Results, keep your corrections, rewrite the result files, read handwriting later and grade. The CSV and Excel files are always rebuilt from it.
+Every batch's own folder (`Batches\<batch>` in the output folder) contains a `.crator` folder. It holds everything CRATOR needs to show the batch in Results, keep your corrections, rewrite the result files, read handwriting later and grade. The CSV and Excel files are always rebuilt from it, into the output folder's **CSV** and **Excel** folders.
 
 > [!WARNING]
 > Keep `.crator` next to the result files. Without it the CSV and Excel files stay as plain files, but the batch can no longer be opened in Results, corrected, graded or have its handwriting read.
@@ -296,7 +301,7 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 
 | You want to | What happens |
 |---|---|
-| **Move or copy the whole results folder** (with `.crator`), for example to a backup drive or another computer | Safe. Open it there with **Open results folder**. Values, corrections and grading come along. The scans are shown only if they are still at the same place (on another computer, the same drive and folder path). |
+| **Move or copy the whole output folder** (with **Batches**, **CSV**, **Excel** and **Access**; for an older batch, its results folder with `.crator`), for example to a backup drive or another computer | Safe. Open the batch there with **Open results folder** (its folder in **Batches**). Values, corrections and grading come along. The scans are shown only if they are still at the same place (on another computer, the same drive and folder path). |
 | **Move, rename or delete the scans** after processing | The results, corrections and grading still work, but the viewer says *The scan could not be shown*, and **Read handwriting** cannot run (it needs the original scans folder). Keep the scans where they were until you are done reviewing. |
 | **Delete the CSV, Excel or Access files** | Safe: click **Save result files** in Results to write them again. |
 | **Delete grading files** (`_Results.xlsx`, PDFs) | Safe: grade again to write them. |
@@ -318,8 +323,9 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 - **One sheet per file.** A multi-page TIFF is read as its first page only. PDF files are not processed: save the pages as images first.
 - **Sub-folders** are included. Files are processed folder by folder, in name order; the `Folder` column of the results says which sub-folder a sheet came from.
 - **Skipped**: other file types, files named `omr_marker.jpg`, Mac system files and folders (such as `._` files, `.DS_Store` and `__MACOSX`) and `.crator` folders.
-- **Resolution**: 150-300 dpi works best. Higher resolutions work but are slower to open; **Tools > Compress scans to JPG** makes compact copies.
-- **Results folder**: must not be the scans folder or inside it. On Windows its path must be under 180 characters.
+- **Resolution**: 150-300 dpi works best. Higher resolutions work but are slower to open; **Compress scans to JPG** on Process makes compact copies.
+- **Bundle folders**: the scans folder holds one folder per bundle (`MBDL001`), or is a bundle's folder itself; see [Batch names](guide:process-batch-name).
+- **Output folder**: must not be the scans folder or inside it. On Windows the path of `Batches\<batch name>` in it must be under 180 characters.
 
 ### Files for drawing a template {#reference-scans-drawer}
 <!-- keywords: upload sheet, drawer formats, pdf template, 80 MB, megapixels -->
@@ -349,5 +355,6 @@ Every results folder contains a `.crator` folder. It holds everything CRATOR nee
 | Zones outside the marker frame | Up to half a page on each side |
 | Result files by default | CSV and Excel (Access off) |
 | Grading files by default | Excel results and Analysis PDF |
-| Default results folder | Downloads > CRATOR Results > (scans folder name) |
-| Dated results folder (**New dated folder for each run**) | (results folder) > (scans folder name) YYYY-MM-DD HH.MM, " (2)" for a second run in the same minute |
+| Default output folder | Downloads > CRATOR Results |
+| A batch's files | (output folder) > CSV, Excel, Access > (batch name).csv, .xlsx, .accdb; its own folder (output folder) > Batches > (batch name); " (2)" for a copy kept with **Keep both** |
+| JPG copies | (output folder) > Compressed Files > (bundle folder); 4 images at a time beside the reading (on most computers), every processor but one (at most 8) alone |

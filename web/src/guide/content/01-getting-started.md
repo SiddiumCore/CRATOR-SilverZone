@@ -79,15 +79,15 @@ On [Evaluate](app:evaluate) you enter the answer key (typed, pasted, imported fr
 <!-- keywords: tutorial, example, walkthrough, first time, step by step, quick start, how do I start -->
 
 > [!EXAMPLE]
-> A class test: 120 students filled the built-in **Quick test - 50 questions** sheet (a 6-digit roll number grid and 50 questions with options A to D). The filled sheets were scanned into one folder, `D:\Scans\Class 10 Maths`. You want an Excel file with every student's marks and rank, using +4 for a correct answer and -1 for a wrong one.
+> A class test: 120 students filled the built-in **Quick test - 50 questions** sheet (a 6-digit roll number grid and 50 questions with options A to D). The filled sheets form Mathematics bundle 12 and were scanned into its bundle folder, `D:\OMR_Crator_Process\1. Input\MBDL012`. You want an Excel file with every student's marks and rank, using +4 for a correct answer and -1 for a wrong one.
 
-1. **Scan the sheets.** Put all 120 scans in `D:\Scans\Class 10 Maths` (JPG, PNG, TIFF, BMP or WEBP; sub-folders are fine). See [Tips for good scans](guide:getting-started-scan-tips).
+1. **Scan the sheets.** Put all 120 scans in the bundle folder `D:\OMR_Crator_Process\1. Input\MBDL012` (JPG, PNG, TIFF, BMP or WEBP; sub-folders are fine). Other bundles scanned at the same time go into folders of their own beside it. See [Tips for good scans](guide:getting-started-scan-tips).
 2. **Open Process.** Click **Process** in the sidebar.
 3. **Choose the template.** In the **Template** panel click **Change**. In **Choose a template**, type `quick` in the search box and click the **Quick test - 50 questions** card. The panel now shows that template.
-4. **Choose the scans.** In the **Sheets** panel, click **Browse** next to **Scanned sheets folder** and pick `D:\Scans\Class 10 Maths`. **Save results to** now shows the default folder, `Downloads\CRATOR Results\Class 10 Maths`. Leave it, or click **Browse** to pick another place.
+4. **Choose the scans.** In the **Sheets** panel, click **Browse** next to **Scanned sheets folder** and pick `D:\OMR_Crator_Process\1. Input`. Under it CRATOR names the batch after its bundles: "Batch name **M12** · 1 bundle, 120 sheets" (see [Batch names](guide:process-batch-name)). **Output folder** shows the default, `Downloads\CRATOR Results`. Leave it, or click **Browse** to pick another place, for example `D:\OMR_Crator_Process\2. Output`. To also make small JPG copies of the scans, tick **Compress scans to JPG**.
 5. **Test on a few sheets.** Click **Test on samples**, keep **Sheets** at 5 and click **Run test**. CRATOR reads 5 sheets spread through the folder. Click each sheet in the list and check that the marked bubbles (filled in teal) match what the student marked. If the boxes sit off the bubbles on every sheet, click **Auto-calibrate**, then **Save calibration** (see [Calibration](guide:process-calibrate)).
 6. **Process the whole folder.** Click **Looks right - process all** in the test window (or close it and click **Start processing**). The **Processing** panel shows the sheets done, **Sheets / min**, **Time left** and **Elapsed**. The sheet's name, class and date boxes are read at the same time, on this computer (they are set to Offline in the template, and **Handwriting** is **As set in the template**, the default).
-7. **Read the finished panel.** For example: **OK** 112, **Need review** 7, **Errors** 1. The CSV and Excel files are already in the results folder.
+7. **Read the finished panel.** For example: **OK** 112, **Need review** 7, **Errors** 1. The CSV and Excel files are already in the output folder: `CSV\M12.csv` and `Excel\M12.xlsx`.
 8. **Review the flagged sheets.** Click **Review 8 flagged sheets**. Results opens with only those sheets. For each one, look at the highlighted field on the scan and click the right bubble or type the value (correcting a field clears its flag). If what was read is right, press [[V]] to mark the sheet verified. [[J]] and [[K]] move to the next and previous sheet. These letter keys work when the cursor is not in the value box (click the scan or the table first).
 9. **Open Evaluate.** Click **Grade** in the top bar of the Results screen (or open **Evaluate** in the sidebar and click the batch). Right after a run, **Grade with an answer key** in the finished panel on Process does the same.
 10. **Enter the answer key.** On **Answer key**, click question 1 and type the letters of the correct answers one after another (for example `C`, `A`, `D` ...). Each letter fills the question and moves to the next.
@@ -118,7 +118,7 @@ At the top is the CRATOR name ("OMR studio"). Below it are the screens:
 | **Evaluate** | Answer keys, marking, grades, ranks, dashboard and reports. |
 | **Templates** | The template library; draw or design templates; print sheets. |
 | **Guide** (under **More**) | This guide. [[F1]] opens it at the chapter for the screen you are on; the sidebar shows the key next to the name. |
-| **Tools** (under **More**) | JPG compression and the file name check. See [Tools](guide:tools-overview). |
+| **Tools** (under **More**) | The file name check. (JPG copies of the scans are made on Process.) See [Tools](guide:tools-overview). |
 | **Settings** (under **More**) | Theme, processing defaults, AI for handwriting (optional), templates folder. See [Settings](guide:settings-overview). |
 
 The selected screen is highlighted.
@@ -227,32 +227,32 @@ Open **Guide** in the sidebar, or press [[F1]]: on any screen it opens the guide
 
 CRATOR never changes your scans folder. Everything it writes goes to the places below.
 
-### The results folder {#getting-started-results-folder}
-<!-- keywords: results folder, output folder, CRATOR Results, Downloads, CSV, Excel, xlsx, accdb, Access, file names, zone_images -->
+### The output folder {#getting-started-results-folder}
+<!-- keywords: results folder, output folder, CRATOR Results, Downloads, CSV, Excel, xlsx, accdb, Access, file names, zone_images, Batches, Compressed Files, bundle -->
 
-Each batch has its own results folder. By default it is a folder named after the scans folder inside **Downloads > CRATOR Results**. Example: scans in `D:\Scans\Class 10 Maths` give `Downloads\CRATOR Results\Class 10 Maths`. You can choose any other folder in **Save results to** on the Process screen, as long as it is not the scans folder or inside it.
-
-The files are named after the results folder:
+Every batch goes to one output folder: by default **Downloads > CRATOR Results**; you can choose any other folder in **Output folder** on the Process screen, as long as it is not the scans folder or inside it. A batch is named after its bundles (`M12`, `E2-E4_M3`: see [Batch names](guide:process-batch-name)), and its files go to folders of the output folder, one per file type, so the **CSV** folder lists every batch done:
 
 | File | What it holds |
 |---|---|
-| `Class 10 Maths.csv` | Always written. One row per sheet: `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved on the Results screen), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, each question holds one answer, from the reading the Results screen's **Intelligence** switch shows (on for a new batch: the marking rules' answers), and `Status` and `Review Notes` are of that reading too (see [Intelligence](guide:results-intelligence)). Every value is text, so leading zeros in roll numbers are kept. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet. For a template with handwriting or ICR boxes, the last column is `Handwriting To Check`: the box values of the sheet that are still flagged after reading (and after AI, when it was used), for example `Email_ID, Mobile_Number`, blank when there are none; no other column moves. |
-| `Class 10 Maths.xlsx` | Written when **Excel (.xlsx)** is ticked (the default). The **Results** sheet has the same columns (`Error` as the number 1 or 0), with cells coloured yellow (needs review), red (error) or blue (edited by a reviewer), and filters on the header row. The **Run info** sheet lists the template, folders, start time, counts and speed. |
-| `Class 10 Maths.accdb` | Only when **Access (.accdb)** is ticked. If Access cannot be created, a text file ending in `_ACCESS_EXPORT_WARNING.txt` says why; CSV and Excel are still written. |
-| `zone_images\<zone name>\` | Pictures cut from every sheet by image crop zones (for example a photo or signature), when the template has them. |
-| `.crator\` | The batch's record. See below. |
-| `... - 12 selected - 2026-10-04 10.15.30.csv` | Exports of selected sheets made on the Results screen. |
-| `... - Intelligent - 2026-11-04 15.30.12.xlsx` | Made by **Save readings** on the Results screen (batches read with **Decide**): the whole batch with the intelligent answers or the standard reading, in a file of its own. |
+| `CSV\M12.csv` | Always written. One row per sheet: `File`, then the template's columns (in the order of the drawer's **Layers** list: top to bottom, or as arranged there by dragging; or the order saved on the Results screen), then `Error`, `Status`, `Review Notes`, `Folder`, `File Path`. With Second mark **Decide**, each question holds one answer, from the reading the Results screen's **Intelligence** switch shows (on for a new batch: the marking rules' answers), and `Status` and `Review Notes` are of that reading too (see [Intelligence](guide:results-intelligence)). Every value is text, so leading zeros in roll numbers are kept. `Error` is 1 for a sheet that goes to a person (the image could not be opened, the corner markers were not found, or the alignment is unsure) and 0 for every other sheet; an Error row leaves its bubble answers blank, while codes and handwriting stay so you can find the sheet. For a template with handwriting or ICR boxes, the last column is `Handwriting To Check`: the box values of the sheet that are still flagged after reading (and after AI, when it was used), for example `Email_ID, Mobile_Number`, blank when there are none; no other column moves. |
+| `Excel\M12.xlsx` | Written when **Excel (.xlsx)** is ticked (the default). The **Results** sheet has the same columns (`Error` as the number 1 or 0), with cells coloured yellow (needs review), red (error) or blue (edited by a reviewer), and filters on the header row. The **Run info** sheet lists the template, folders, start time, counts and speed. |
+| `Access\M12.accdb` | Only when **Access (.accdb)** is ticked. If Access cannot be created, a text file ending in `_ACCESS_EXPORT_WARNING.txt` in the **Access** folder says why; CSV and Excel are still written. |
+| `Compressed Files\MBDL012\` | JPG copies of the scans, one folder per bundle, when **Compress scans to JPG** is ticked. |
+| `Batches\M12\` | The batch's own folder (its *results folder*): its record, `.crator` (see below), and the pictures cut by image crop zones (`zone_images\<zone name>\`, for example a photo or signature), when the template has them. |
+| `CSV\M12 - 12 selected - 2026-10-04 10.15.30.csv` (and in `Excel`) | Exports of selected sheets made on the Results screen. |
+| `Excel\M12 - Intelligent - 2026-11-04 15.30.12.xlsx` (and in `CSV`) | Made by **Save readings** on the Results screen (batches read with **Decide**): the whole batch with the intelligent answers or the standard reading, in a file of its own. |
 
-Grading writes its Excel, CSV and PDF files to the results folder too, unless you choose another folder on Evaluate.
+Grading writes its Excel, CSV and PDF files to the batch's own folder in **Batches**, unless you choose another folder on Evaluate.
+
+Batches processed before 11 November 2026 (CRATOR 2.3.2 and earlier) have a results folder of their own with every file in it, named after the folder (`Class 10 Maths\Class 10 Maths.csv`); CRATOR keeps reading and writing them there.
 
 ### The .crator folder {#getting-started-crator-folder}
 <!-- keywords: .crator, hidden folder, run record, backup, .crator.prev, corrections, audit, delete -->
 
-Inside each results folder CRATOR keeps a folder named `.crator`. It holds everything needed to review and grade the batch later: what was read on every sheet, a copy of the template used, the handwriting values, your corrections and verified marks (with a log of every change), and the grading settings and results.
+Inside each batch's own folder (`Batches\<batch>`) CRATOR keeps a folder named `.crator`. It holds everything needed to review and grade the batch later: what was read on every sheet, a copy of the template used, the handwriting values, your corrections and verified marks (with a log of every change), and the grading settings and results.
 
-- Keep `.crator` next to the CSV and Excel files. Without it the batch can no longer be opened on Results or graded on Evaluate; only the plain files remain.
-- When you process into the same folder again, the new results replace the old ones only when the new run finishes. The previous record is kept once as `.crator.prev` (until the next run). A stopped or failed run leaves the old results untouched.
+- Keep the **Batches** folder in the output folder, beside **CSV**, **Excel** and **Access**: the Results screen writes the batch's files there again from it. Without it the batch can no longer be opened on Results or graded on Evaluate; only the plain files remain.
+- When you process the same bundles again and choose **Replace it**, the new results replace the old ones only when the new run finishes. The previous record is kept once as `.crator.prev` (until the next run). A stopped or failed run leaves the old results untouched.
 - While a run is going you may see a temporary `.crator.new` folder; it disappears when the run ends.
 
 Do not edit the files inside `.crator` by hand.
@@ -275,7 +275,7 @@ Templates you create, import, duplicate or calibrate are saved in your user data
 | The results list (the batches shown on Results) | `recent_runs.json` in the same user data folder as your templates. Removing a batch from the list never deletes its folder. |
 | Template drafts, designer images, print data lists | Sub-folders of the user data folder (old drafts are cleaned up). |
 | Your choices on Process and Settings (template, folders, file types, handwriting, processing performance, theme) | Stored by the browser on this computer. Another browser starts with the defaults. |
-| Compressed JPGs (Tools) | **Downloads > CRATOR-Compressed-JPG**, unless you choose another folder. |
+| JPG copies of the scans (Process, **Compress scans to JPG**) | The output folder's **Compressed Files** folder, one folder per bundle. |
 | The AI key (only if you set up AI) | Windows: Windows Credential Manager when pasted in Settings (or a key file, `gemini_config.json` in the `CRATOR_Files` folder next to `CRATOR.exe`). Mac: your login Keychain. See [Set up AI (optional)](guide:settings-gemini). |
 
 ## Tips for good scans {#getting-started-scan-tips}
@@ -288,9 +288,9 @@ Good scans give clean results and few flagged sheets.
 - **All four corner markers.** Every sheet must show its four corner markers completely: not cut off, folded, stapled, stamped or written over. CRATOR aligns each sheet on them. A sheet whose markers are not found is still shown, unaligned, and flagged.
 - **Straight and flat.** Feed sheets straight; small tilts are corrected, but folded or curled sheets can shift bubbles.
 - **Same settings for the whole batch.** Use one scanner and one setting per batch. A different scanner or printer can shift the sheet by a few pixels; that is what [calibration](guide:process-calibrate) fixes.
-- **Barcodes, QR codes and handwriting** need sharp scans; avoid strong JPEG compression for them. Keep the original scans even if you make compressed copies with [JPG compression](guide:tools-compress).
+- **Barcodes, QR codes and handwriting** need sharp scans; avoid strong JPEG compression for them. Keep the original scans even if you make JPG copies (see [What to do](guide:process-what-to-do)).
 - **File types.** JPG, PNG, TIFF, BMP and WEBP. Files named `omr_marker.jpg` are skipped.
-- **Folders.** One batch per folder. Sub-folders are included (for example one sub-folder per school or class). The [file name check](guide:tools-match) helps when sub-folder and file names must match.
+- **Folders.** One folder per bundle, named after it (`MBDL001`), all in one scans folder for the batch; the batch is named after them (see [Batch names](guide:process-batch-name)). A bundle folder may have sub-folders of its own. The [file name check](guide:tools-match) helps when sub-folder and file names must match.
 - **Pens and pencils.** Ask students to fill bubbles fully and dark, and to erase changes completely. Half-erased marks are the most common reason for "unclear mark" and "multiple marks" flags.
 - **Printing your own sheets.** Print at 100 % scale (no "fit to page"), so the markers and bubbles keep their size.
 

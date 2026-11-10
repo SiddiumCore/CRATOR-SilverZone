@@ -13,7 +13,7 @@ from paths import RAW, SHOTS as OUT
 FULL = {
 	"getting-started-window", "getting-started-reconnect", "process-tour", "results-list", "results-review",
 	"evaluate-picker", "evaluate-workspace", "evaluate-marking", "evaluate-grading", "evaluate-results-dashboard",
-	"templates-gallery", "templates-preview", "tools-compress", "tools-match-report", "settings-page",
+	"templates-gallery", "templates-preview", "tools-match-report", "settings-page",
 	"using-the-guide-overview", "using-the-guide-search",
 	# large dialogs, nearly the whole window
 	"process-template-picker", "process-test-dialog", "templates-test",
