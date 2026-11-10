@@ -144,6 +144,74 @@ def set_column_order(output_dir: Path, columns: Sequence[str]) -> List[str]:
     return ordered
 
 
+def has_check_column(summary: Dict[str, Any]) -> bool:
+    """Whether the batch's result files have Handwriting To Check (handwriting or boxed-character columns).
+    ``summary`` as ``load_run`` gives it: ``handwritingColumns`` comes from the template, not run.json."""
+    zones = set(summary.get("handwritingColumns") or [])
+    return any(column in zones for column in summary.get("columns") or [])
+
+
+def check_titles(raw: Any, columns: Sequence[str], keys: Sequence[str]) -> Dict[str, Dict[str, str]]:
+    """New column titles as asked (``{"columns": {name: title}, "fixed": {key: title}}``), checked: every
+    name one of ``columns`` and every key one of ``keys``; a title Access cannot take refused with the
+    reason. A blank title gives the column its own name back. Returns the titles to store."""
+    from src.generic import result_layout
+
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or any(part not in ("columns", "fixed") or not isinstance(value, dict) for part, value in raw.items()):
+        raise ColumnOrderError('titles must be {"columns": {name: title}, "fixed": {key: title}}.')
+    known = {"columns": set(str(column) for column in columns), "fixed": set(keys)}
+    for part, titles in raw.items():
+        for name, text in titles.items():
+            if name not in known[part]:
+                raise ColumnOrderError(f"This batch has no column {name!r} to rename.")
+            if not isinstance(text, str):
+                raise ColumnOrderError("A column title must be text.")
+            problem = result_layout.title_problem(" ".join(text.split()))
+            if problem:
+                raise ColumnOrderError(problem)
+    return result_layout.clean_titles(raw)
+
+
+def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = None) -> List[Any]:
+    """Store the order of all the batch's result columns, CRATOR's own (File, Error, Status, Review Notes,
+    Folder, File Path, Handwriting To Check) among the template's (owner, 10 November 2026: "reorder the file
+    path column or the error column ... so that next time the csv or other files be in that order").
+    ``layout``: each template column's name and ``{"fixed": key}`` for each of CRATOR's columns, each once
+    (``result_layout``). ``columns`` becomes the template's columns in that order; the default order is
+    stored as no layout. ``titles`` (owner, the same day: "also renamable"): new titles for the result
+    files' header (``check_titles``), all of them (None keeps the ones the batch has). Returns the layout
+    the result files now follow."""
+    from src.generic import result_layout
+
+    check = has_check_column(load_run(output_dir)[0])
+    cleaned = result_layout.clean_layout(list(layout or []))
+    names = [item for item in cleaned if isinstance(item, str)]
+    keys = [result_layout.fixed_key(item) for item in cleaned if not isinstance(item, str)]
+    with _SUMMARY_LOCK:
+        summary = read_summary(output_dir)
+        current = [str(column) for column in summary.get("columns") or []]
+        if len(cleaned) != len(list(layout or [])) or sorted(names) != sorted(current) or sorted(keys) != sorted(result_layout.fixed_keys(check)):
+            raise ColumnOrderError("The new order must list each of this batch's columns once.")
+        kept_titles = check_titles(titles, current, keys) if titles is not None else result_layout.titles_for(summary.get("resultTitles"), current)
+        clashes = result_layout.title_clashes(cleaned, kept_titles)
+        if clashes:
+            raise ColumnOrderError(f"Two columns would be called {clashes[0]!r}: give one of them another title.")
+        summary["columns"] = names
+        summary["columnsOrdered"] = True
+        if result_layout.is_default(cleaned, names, check):
+            summary.pop("resultLayout", None)
+        else:
+            summary["resultLayout"] = cleaned
+        if kept_titles:
+            summary["resultTitles"] = kept_titles
+        else:
+            summary.pop("resultTitles", None)
+        _write_json_atomic(run_dir(output_dir) / "run.json", summary)
+    return result_layout.resolve(summary.get("resultLayout"), names, check)
+
+
 def _write_json_atomic(path: Path, payload: Any) -> None:
     temp = path.with_suffix(path.suffix + ".tmp")
     temp.write_text(json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")

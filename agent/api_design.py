@@ -300,13 +300,19 @@ def build_design_router(ctx: SimpleNamespace) -> APIRouter:
             document = compile_design(dict(design, name=name), name=name, description=description)
             if template_id:
                 # Reading settings (Unclear-mark sensitivity, Light marks) are set while
-                # testing, not in the design: saving the design keeps them.
+                # testing, not in the design: saving the design keeps them. So do the place of
+                # CRATOR's own result columns and the columns' titles saved on the Results screen.
                 try:
-                    review = (library.load(template_id).get("crator") or {}).get("review")
+                    previous = library.load(template_id).get("crator") or {}
                 except (FileNotFoundError, TemplateModelError):
-                    review = None
+                    previous = {}
+                review = previous.get("review")
                 if isinstance(review, dict):
                     document["crator"]["review"] = dict(review)
+                if previous.get("resultLayout"):
+                    document["crator"]["resultLayout"] = list(previous["resultLayout"])
+                if previous.get("resultTitles"):
+                    document["crator"]["resultTitles"] = dict(previous["resultTitles"])
             with tempfile.TemporaryDirectory(prefix="crator_design_") as temp_name:
                 temp = Path(temp_name)
                 assets: Dict[str, Path] = {"omr_marker.jpg": write_marker(temp / "omr_marker.jpg")}

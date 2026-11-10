@@ -61,6 +61,7 @@ import {
 	type Issue,
 	type Job,
 	type Reading,
+	type ResultColumn,
 	type RunCounts,
 	type RunEntry,
 	type RunHandwriting,
@@ -75,6 +76,7 @@ import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
 import { batchProgress } from "../lib/aiBatch";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
+import { titlesOf, toLayout } from "../lib/resultColumns";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
@@ -1364,12 +1366,17 @@ function ReviewView({
 
 	// ------------------------------------------------------- other actions
 
-	/** Save a new order of the result columns (and, ticked, the template's), then show it (owner, 1 November 2026). */
-	const saveColumnOrder = async (columns: string[], template: boolean) => {
+	/** Save a new order of the result columns (and, ticked, the template's), then show it (owner, 1 November 2026).
+	 * Since 10 November 2026 CRATOR's own columns move too and columns can be renamed in the files (agents that send
+	 * ``resultColumns``; an older agent orders the template's columns only). */
+	const saveColumnOrder = async (rows: ResultColumn[], template: boolean) => {
 		setOrdering(true);
 		try {
 			await queue.idle(); // the files must include the edit made a moment ago
-			const result = await orderRunColumns(dir, columns, template);
+			const columns = rows.filter((row) => !row.fixed).map((row) => row.name);
+			const result = summary?.resultColumns
+				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows))
+				: await orderRunColumns(dir, columns, template);
 			setOrderOpen(false);
 			const names = writtenNames(result.files);
 			const where = result.template.saved ? ` The template “${result.template.name}” uses it for the next batches.` : "";
@@ -1889,7 +1896,7 @@ function ReviewView({
 							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting}>
 								Save result files
 							</Button>
-							<IconButton label="Column order" data-tip-desc="The order of the columns in the result files: drag to change it, for this batch and the template." onClick={() => setOrderOpen(true)}>
+							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)}>
 								<Columns size={16} />
 							</IconButton>
 							{Boolean(summary.summary.intelligenceColumns?.length) && (
@@ -2029,10 +2036,10 @@ function ReviewView({
 				<ColumnOrderDialog
 					open={orderOpen}
 					onClose={() => setOrderOpen(false)}
-					columns={summary.summary.columns}
+					columns={summary.resultColumns ?? summary.summary.columns.map((name) => ({ name, title: name, fixed: null }))}
 					templateName={summary.summary.templateName}
 					saving={ordering}
-					onSave={(columns, template) => void saveColumnOrder(columns, template)}
+					onSave={(rows, template) => void saveColumnOrder(rows, template)}
 				/>
 			)}
 			{summary && Boolean(summary.summary.intelligenceColumns?.length) && (

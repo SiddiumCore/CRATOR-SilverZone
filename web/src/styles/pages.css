@@ -391,7 +391,21 @@
 	padding: 3px var(--s-2);
 	border-bottom: 1px solid var(--border);
 	background: var(--surface);
-	cursor: grab;
+}
+
+/* CRATOR's own columns (File, Error, File Path, ...): a quieter row. */
+.column-order-item.own {
+	background: var(--surface-2);
+}
+
+.column-order-title {
+	width: 100%;
+	max-width: 30em;
+}
+
+.column-order-note {
+	display: block;
+	padding: 1px 0 2px 2px;
 }
 
 .column-order-item:last-child {
@@ -413,6 +427,9 @@
 .column-order-grip {
 	flex-shrink: 0;
 	color: var(--text-3);
+	cursor: grab; /* a row is dragged by its handle, so its title can be selected */
+	display: inline-flex;
+	padding: 4px 0;
 }
 
 .column-order-number {
@@ -426,9 +443,6 @@
 .column-order-name {
 	flex: 1 1 auto;
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 	font-size: var(--text-sm);
 }
 

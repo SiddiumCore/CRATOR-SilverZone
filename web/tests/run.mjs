@@ -8,10 +8,12 @@ const output = fileURLToPath(new URL("../node_modules/.cache/reading-tests.mjs",
 const layerOutput = fileURLToPath(new URL("../node_modules/.cache/layer-order-tests.mjs", import.meta.url));
 const virtualOutput = fileURLToPath(new URL("../node_modules/.cache/virtual-rows-tests.mjs", import.meta.url));
 const batchOutput = fileURLToPath(new URL("../node_modules/.cache/ai-batch-tests.mjs", import.meta.url));
+const columnsOutput = fileURLToPath(new URL("../node_modules/.cache/result-columns-tests.mjs", import.meta.url));
 await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["tests/LayerOrder.test.ts"], outfile: layerOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/VirtualRows.test.ts"], outfile: virtualOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/AiBatch.test.ts"], outfile: batchOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
+await build({ absWorkingDir: root, entryPoints: ["tests/ResultColumns.test.ts"], outfile: columnsOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({
 	absWorkingDir: root,
 	entryPoints: ["tests/ReadingSettings.test.tsx"],
@@ -25,5 +27,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);

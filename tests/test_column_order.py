@@ -136,3 +136,137 @@ def test_a_built_in_template_keeps_its_order(client, tmp_path):
     response = client.post("/api/runs/columns", json={"dir": run, "columns": ["roll", "Q1", "Q2"], "template": True}, headers=ORIGIN)
     assert response.status_code == 200 and response.json()["template"]["saved"] is False
     assert "read-only" in response.json()["template"]["reason"]
+
+
+# --------------------------- CRATOR's own columns too (owner, 10 November 2026)
+
+
+def F(key):
+    return {"fixed": key}
+
+
+MOVED = [F("path"), F("file"), F("error"), "roll", "Q2", "Q1", F("status"), F("notes"), F("folder")]
+
+
+def test_file_path_and_error_move_in_every_result_file(client, tmp_path):
+    """"reorder the file path column or the error column ... so that next time the csv or other files be in
+    that order": the CSV and the Excel workbook follow, and Error stays a number, Status keeps its colour."""
+    import openpyxl
+
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    assert client.post("/api/runs/export", json={"dir": run, "formats": ["csv", "xlsx"]}, headers=ORIGIN).status_code == 200
+    response = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED}, headers=ORIGIN)
+    assert response.status_code == 200, response.text
+    titles = ["File Path", "File", "Error", "roll", "Q2", "Q1", "Status", "Review Notes", "Folder"]
+    assert _header(out) == titles
+    sheet = openpyxl.load_workbook(out / f"{out.name}.xlsx")["Results"]
+    assert [cell.value for cell in sheet[1]] == titles
+    rows = list(sheet.iter_rows(min_row=2))
+    error_row = next(row for row in rows if row[6].value == "Error")
+    assert error_row[2].value == 1 and isinstance(error_row[2].value, int)  # Error: a number where it now stands
+    assert error_row[6].fill.fgColor.rgb.endswith("FEE2E2")  # Status of an error sheet: red
+    assert all(row[0].value and row[0].value.endswith(".jpg") for row in rows)  # the file's path first
+    summary = _summary(client, run)
+    assert [item["name"] for item in summary["resultColumns"]] == titles
+    assert summary["resultColumns"][0] == {"name": "File Path", "title": "File Path", "fixed": "path"}
+    assert summary["resultColumns"][3] == {"name": "roll", "title": "roll", "fixed": None}
+    assert summary["summary"]["columns"] == ["roll", "Q2", "Q1"]
+    assert runstore.read_summary(out)["resultLayout"] == MOVED
+
+
+def test_the_order_must_name_every_column_once_and_the_usual_order_is_not_kept(client, tmp_path):
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    for bad in (MOVED[:-1], MOVED + [F("file")], MOVED + [F("check")], MOVED[:3] + ["roll", "Q2"] + MOVED[6:], "path"):
+        response = client.post("/api/runs/columns", json={"dir": run, "layout": bad}, headers=ORIGIN)
+        assert response.status_code == 400, bad
+    usual = [F("file"), "Q1", "Q2", "roll", F("error"), F("status"), F("notes"), F("folder"), F("path")]
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": usual}, headers=ORIGIN).status_code == 200
+    assert "resultLayout" not in runstore.read_summary(out)
+    assert _header(out) == ["File", "Q1", "Q2", "roll", "Error", "Status", "Review Notes", "Folder", "File Path"]
+
+
+def test_with_handwriting_the_order_includes_handwriting_to_check(client, tmp_path):
+    out = _seed_run(tmp_path)  # a handwriting zone: the files end with Handwriting To Check
+    run = _open(client, out)
+    listed = _summary(client, run)["resultColumns"]
+    assert listed[-1] == {"name": "Handwriting To Check", "title": "Handwriting To Check", "fixed": "check"}
+    without = [item["fixed"] and F(item["fixed"]) or item["name"] for item in listed if item["fixed"] != "check"]
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": without}, headers=ORIGIN).status_code == 400
+    moved = [F("check")] + without
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": moved}, headers=ORIGIN).status_code == 200
+    assert _header(out)[0] == "Handwriting To Check"
+
+
+def test_the_template_keeps_the_order_for_its_next_batches(client, tmp_path):
+    template_id = _template(client)
+    out = _seed_run(tmp_path, zones=())
+    summary = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))
+    summary.update(templateId=template_id, columns=["Top", "Code", "Q1", "Q2", "Q3"])
+    (out / ".crator" / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    run = _open(client, out)
+    layout = [F("path"), F("file"), F("error"), "Q3", "Q2", "Q1", "Code", "Top", F("status"), F("notes"), F("folder")]
+    response = client.post("/api/runs/columns", json={"dir": run, "layout": layout, "template": True}, headers=ORIGIN)
+    assert response.status_code == 200, response.text
+    assert response.json()["template"] == {"saved": True, "name": "Seed template"}
+    crator = client.get(f"/api/templates/{template_id}").json()["document"]["crator"]
+    assert output_columns(crator) == ["Q3", "Q2", "Q1", "Code", "Top"] and crator["resultLayout"] == layout
+    # Back to the usual order: the template keeps none.
+    usual = [F("file"), "Q3", "Q2", "Q1", "Code", "Top", F("error"), F("status"), F("notes"), F("folder"), F("path")]
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": usual, "template": True}, headers=ORIGIN).status_code == 200
+    assert "resultLayout" not in client.get(f"/api/templates/{template_id}").json()["document"]["crator"]
+
+
+def test_a_saved_template_layout_survives_normalising_and_drops_names_it_no_longer_has():
+    layout = [F("path"), F("file"), "Q1", "Gone", F("error")]
+    crator = _meta(resultLayout=layout)
+    assert crator["resultLayout"] == [F("path"), F("file"), "Q1", F("error")]
+    assert "resultLayout" not in _meta(resultLayout=[F("file"), "Top", "Code", "Q1", "Q2", "Q3", F("error"), F("status"), F("notes"), F("folder"), F("path")])
+
+
+def test_columns_are_renamed_in_the_files_only(client, tmp_path):
+    """"all the output columns are reorganisable and also renamable": the header changes; the review, the
+    corrections and the template keep the column's own name."""
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    titles = {"columns": {"roll": "Roll No"}, "fixed": {"path": "Image Path", "error": "Problem"}}
+    response = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "titles": titles}, headers=ORIGIN)
+    assert response.status_code == 200, response.text
+    assert _header(out) == ["Image Path", "File", "Problem", "Roll No", "Q2", "Q1", "Status", "Review Notes", "Folder"]
+    listed = _summary(client, run)["resultColumns"]
+    assert listed[0] == {"name": "File Path", "title": "Image Path", "fixed": "path"}
+    assert listed[3] == {"name": "roll", "title": "Roll No", "fixed": None}
+    assert _summary(client, run)["summary"]["columns"] == ["roll", "Q2", "Q1"]
+    # Saving the order again without titles keeps them; empty titles give the names back.
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": MOVED}, headers=ORIGIN).status_code == 200
+    assert _header(out)[0] == "Image Path"
+    assert client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "titles": {}}, headers=ORIGIN).status_code == 200
+    assert _header(out)[0] == "File Path" and "resultTitles" not in runstore.read_summary(out)
+
+
+def test_a_title_access_cannot_take_or_one_already_used_is_refused(client, tmp_path):
+    out = _seed_run(tmp_path, zones=())
+    run = _open(client, out)
+    for titles, words in (({"columns": {"roll": "Roll.No"}}, "cannot contain"), ({"fixed": {"path": "status"}}, "would be called"),
+                          ({"columns": {"nope": "X"}}, "no column"), ({"fixed": {"check": "X"}}, "no column")):
+        response = client.post("/api/runs/columns", json={"dir": run, "layout": MOVED, "titles": titles}, headers=ORIGIN)
+        assert response.status_code == 400 and words in response.text, (titles, response.text)
+
+
+def test_saved_into_the_template_the_order_arranges_its_layers_and_keeps_the_titles(client, tmp_path):
+    """"there should be parity between the results and the layers"."""
+    template_id = _template(client)
+    out = _seed_run(tmp_path, zones=())
+    summary = json.loads((out / ".crator" / "run.json").read_text(encoding="utf-8"))
+    summary.update(templateId=template_id, columns=["Top", "Code", "Q1", "Q2", "Q3"])
+    (out / ".crator" / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    run = _open(client, out)
+    layout = [F("file"), "Q1", "Q2", "Q3", "Code", "Top", F("error"), F("status"), F("notes"), F("folder"), F("path")]
+    titles = {"columns": {"Top": "Top box"}, "fixed": {"path": "Image Path"}}
+    response = client.post("/api/runs/columns", json={"dir": run, "layout": layout, "titles": titles, "template": True}, headers=ORIGIN)
+    assert response.status_code == 200, response.text
+    crator = client.get(f"/api/templates/{template_id}").json()["document"]["crator"]
+    assert crator["layerOrder"] == ["q", "z", "top"]  # the questions' block, the barcode, the top box
+    assert [item["id"] for _kind, item in layer_order(crator)] == ["q", "z", "top"]
+    assert crator["resultTitles"] == titles and "resultLayout" not in crator

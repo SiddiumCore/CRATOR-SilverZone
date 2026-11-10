@@ -184,3 +184,18 @@ def test_design_asset_upload(client):
     assert client.get("/api/design/asset/..%2Fsecret.png").status_code == 404
     bad = client.post("/api/design/asset", files={"file": ("x.exe", b"MZ", "application/octet-stream")}, headers=ORIGIN)
     assert bad.status_code == 400
+
+
+def test_saving_the_design_again_keeps_the_place_of_crators_own_result_columns(client, tmp_path):
+    """The Results screen's Column order saved for a designed template (owner, 10 November 2026) is not
+    in the design: saving the design again keeps it, as it keeps the reading settings."""
+    design = client.get("/api/design/start", params={"preset": "designer-standard-exam-100"}).json()["design"]
+    template_id = client.post("/api/design/save", json={"design": design, "name": "Ordered exam"}, headers=ORIGIN).json()["template"]["id"]
+    document = client.get(f"/api/templates/{template_id}").json()["document"]
+    layout = [{"fixed": "path"}, {"fixed": "file"}, {"fixed": "error"}]
+    document["crator"]["resultLayout"] = layout
+    assert client.post("/api/templates", json={"document": document, "id": template_id}, headers=ORIGIN).status_code == 200
+    reopened = client.get("/api/design/start", params={"templateId": template_id}).json()
+    updated = client.post("/api/design/save", json={"design": reopened["design"], "name": "Ordered exam", "templateId": template_id}, headers=ORIGIN)
+    assert updated.status_code == 200, updated.text
+    assert client.get(f"/api/templates/{template_id}").json()["document"]["crator"]["resultLayout"] == layout

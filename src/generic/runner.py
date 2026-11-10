@@ -970,6 +970,14 @@ class GenericRun:
             "sheetsPerMinute": round(len(records) * 60.0 / elapsed, 1) if elapsed > 0 else None,
             "handwritingZones": [zone["id"] for zone in zones if zone["kind"] == "handwriting"],
         }
+        layout = (processor.meta or {}).get("resultLayout")
+        if layout:
+            # The result files' columns, CRATOR's own among the template's, as saved on the Results
+            # screen's Column order for the template (owner, 10 November 2026; src/generic/result_layout.py).
+            summary["resultLayout"] = layout
+        titles = (processor.meta or {}).get("resultTitles")
+        if titles:
+            summary["resultTitles"] = titles  # and the titles the template gives its columns in the files
         if processor.intelligence:
             # Columns with both readings; the Results screen's Intelligence switch chooses which one
             # the review, the status, grading and the result files use (runstore.load_run). On at

@@ -92,6 +92,11 @@ export type CratorMeta = {
 	/** The Layers list as arranged by dragging (field and zone ids, top first); the result columns follow it.
 	 * Without it the list is in page order (src/generic/fields.py layer_order). */
 	layerOrder?: string[];
+	/** Where CRATOR's own result columns (File, Error, File Path, ...) stand among the template's: template columns
+	 * by name, CRATOR's as {fixed: key} (src/generic/result_layout.py). Missing: the usual places. */
+	resultLayout?: ResultLayoutItem[];
+	/** Other titles for result columns, in the files' header only ({columns: {name: title}, fixed: {key: title}}). */
+	resultTitles?: { columns?: Record<string, string>; fixed?: Record<string, string> };
 	/** Instructions for AI sent with every sheet's request, for all boxes read with AI (src/generic/fields.py). */
 	handwritingInstructions?: string;
 	/** Reading settings. `lightMarks` is stored only when not "standard" (src/generic/fields.py). */
@@ -376,9 +381,18 @@ export type RunSummary = {
 	handwriting?: RunHandwriting | null;
 	/** Its Google batch (AI at half price): waiting, finished, or null (older agents: missing). */
 	aiBatch?: AiBatch | null;
+	/** Every column of the result files in order, CRATOR's own among the template's (older agents: missing). */
+	resultColumns?: ResultColumn[];
 	files: Record<string, string>;
 	evaluation: { updated: number } | null;
 };
+
+/** A column of the result files: a template column (``fixed`` null) or one of CRATOR's own, by key
+ * ("file", "error", "status", "notes", "folder", "path", "check"; src/generic/result_layout.py). ``name``: its own
+ * name (CRATOR's: the usual title); ``title``: what the files call it (another title when it was renamed). */
+export type ResultColumn = { name: string; title?: string; fixed: string | null };
+/** How the agent takes a column in a saved order: a template column by name, one of CRATOR's as {fixed}. */
+export type ResultLayoutItem = string | { fixed: string };
 
 /** Sheet counts leave out sheets the run could not read (reading their handwriting cannot help). */
 export type RunHandwriting = {
@@ -511,9 +525,20 @@ export type OutputNotes = {
 	warnings: string[];
 };
 export const exportRun = (dir: string, formats: string[]) => sendJson<{ ok: boolean; files: Record<string, unknown> } & OutputNotes>("/api/runs/export", { dir, formats });
-/** A new order of the batch's result columns; ``template`` also saves it as the template's order. */
-export const orderRunColumns = (dir: string, columns: string[], template: boolean) =>
-	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>("/api/runs/columns", { dir, columns, template });
+/** A new order of the batch's result columns; ``template`` also saves it as the template's order. With
+ * ``layout`` (agents that send ``resultColumns``) CRATOR's own columns move too, and ``titles`` rename columns in
+ * the files ({columns: {name: title}, fixed: {key: title}}; all of them: one left out gets its name back). */
+export const orderRunColumns = (
+	dir: string,
+	columns: string[],
+	template: boolean,
+	layout?: ResultLayoutItem[],
+	titles?: { columns?: Record<string, string>; fixed?: Record<string, string> },
+) =>
+	sendJson<{ ok: boolean; columns: string[]; template: { saved: boolean; name?: string; reason?: string }; files: Record<string, unknown> } & OutputNotes>(
+		"/api/runs/columns",
+		layout ? { dir, columns, template, layout, titles: titles ?? {} } : { dir, columns, template },
+	);
 /** The Results screen's Intelligence switch (in-house): which reading the review, the status, grading and
  * the result files use. The files are written again; ``fileWarnings`` names one open in another program. */
 export const setRunIntelligence = (dir: string, on: boolean) =>

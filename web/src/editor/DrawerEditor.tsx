@@ -8,6 +8,7 @@ import {
 	CalendarBlank,
 	CaretLeft,
 	CheckSquare,
+	Columns,
 	Copy,
 	CornersOut,
 	Cursor,
@@ -57,11 +58,13 @@ import {
 	type DraftInfo,
 	type Proposal,
 } from "../api/drawer";
-import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
+import { getMeta, getTemplate, referenceUrl, saveTemplate, validateTemplate, type BubbleField, type FieldKind, type ResultColumn, type TemplateDocument, type Zone, type ZoneKind } from "../api/platform";
+import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { TestDialog } from "../components/TestDialog";
 import { LayerColumnsDialog } from "./LayerColumns";
 import { GuideLink } from "../guide/GuideLink";
 import { useLeaveGuard } from "../lib/leaveGuard";
+import { anchoredLayout, columnsForLayers, isDefaultLayout, layersForColumns, layoutRows, titlesOf, toLayout } from "../lib/resultColumns";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
@@ -92,6 +95,7 @@ import {
 	fieldSummary,
 	fitFieldToRect,
 	gridPatch,
+	itemColumns,
 	kindDefaults,
 	layerSequence,
 	linkedSize,
@@ -103,6 +107,7 @@ import {
 	refKey,
 	renameAutoZones,
 	renamePatch,
+	resultColumns,
 	usedColumns,
 	usedNames,
 	withUniqueName,
@@ -1200,26 +1205,84 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const [layerDrag, setLayerDrag] = useState<Set<string> | null>(null);
 	const [layerDrop, setLayerDrop] = useState<{ key: string; after: boolean } | null>(null);
 	const [columnsHelp, setColumnsHelp] = useState(false);
+	const [columnOrderOpen, setColumnOrderOpen] = useState(false);
 
-	/** Put layers at ``index`` of the list (drag, Alt+Up/Down): the result columns follow the list
-	 * (owner, 1 November 2026), so a column order saved on the Results screen gives way to it. */
+	// The result files' columns as this template sets them (owner, 10 November 2026: "parity between the results and
+	// the layers"): its columns in the Layers order (or the order saved for it), CRATOR's own among them, with titles.
+	const templateMeta = document?.crator;
+	const columnEntries = useMemo(() => (templateMeta ? resultColumns(templateMeta, layers) : []), [templateMeta, layers]);
+	const hasCheckColumn = useMemo(() => {
+		const own = new Set(columnEntries.map((entry) => entry.column));
+		return zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column)));
+	}, [zones, columnEntries]);
+	const columnRows = useMemo(
+		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles),
+		[templateMeta?.resultLayout, templateMeta?.resultTitles, columnEntries, hasCheckColumn],
+	);
+
+	/** CRATOR's own columns kept after the column they followed when the template's columns change order. */
+	const anchored = (meta: TemplateDocument["crator"], next: TemplateDocument["crator"], before: string[], after: string[]): TemplateDocument["crator"] => {
+		if (!meta.resultLayout?.length) return next;
+		const layout = anchoredLayout(meta.resultLayout, before, after, hasCheckColumn);
+		const { resultLayout: _old, ...rest } = next;
+		return isDefaultLayout(layout, after, hasCheckColumn) ? rest : { ...rest, resultLayout: layout };
+	};
+
+	/** The template with its Layers in ``order`` (layer ids; none: page order). The result columns follow the list
+	 * (owner, 1 November 2026); with a column order saved for the template, each layer's columns move as a block
+	 * and the saved order stays (10 November 2026: Results and the Layers in step). */
+	const withLayerOrder = (meta: TemplateDocument["crator"], order: string[] | undefined): TemplateDocument["crator"] => {
+		const { layerOrder: _old, ...rest } = meta;
+		const next: TemplateDocument["crator"] = order?.length ? { ...rest, layerOrder: order } : rest;
+		const entries = resultColumns(meta, layers);
+		const arranged = layerSequence(layers, (layer) => layer.ref.id, (layer) => layer.rect, order);
+		const rank = new Map(arranged.map((layer, at) => [layers.indexOf(layer), at]));
+		const before = entries.map((entry) => entry.column);
+		const after = columnsForLayers(entries, rank);
+		if (meta.columns?.length) next.columns = after;
+		return anchored(meta, next, before, after);
+	};
+
+	/** Put layers at ``index`` of the list (drag, Alt+Up/Down): their columns move with them. */
 	const moveLayers = (moving: Set<string>, index: number) => {
 		const keys = layers.map((layer) => refKey(layer.ref));
 		const next = movedKeys(keys, moving, index);
 		if (next.every((key, at) => key === keys[at])) return;
 		const idOf = new Map(layers.map((layer) => [refKey(layer.ref), layer.ref.id]));
-		const replacedSaved = Boolean(document?.crator.columns?.length);
-		const moved = update((meta) => {
-			const { columns: _saved, ...rest } = meta;
-			return { ...rest, layerOrder: next.map((key) => idOf.get(key) as string) };
-		});
-		if (moved && replacedSaved) toast("info", "The result columns follow the layers list again", "The column order saved on the Results screen gave way to this list. Undo brings it back.");
+		update((meta) => withLayerOrder(meta, next.map((key) => idOf.get(key) as string)));
 	};
-	const sortLayersByPage = () =>
+	const sortLayersByPage = () => update((meta) => withLayerOrder(meta, undefined));
+	/** "Follow this list": the columns in the Layers order again (a saved order dropped), CRATOR's where they were. */
+	const followLayers = () =>
 		update((meta) => {
-			const { layerOrder: _order, ...rest } = meta;
-			return rest;
+			const { columns: _saved, ...rest } = meta;
+			const before = resultColumns(meta, layers).map((entry) => entry.column);
+			const after = resultColumns(rest, layers).map((entry) => entry.column);
+			return anchored(meta, rest, before, after);
 		});
+
+	/** Column order applied in the drawer (the same dialog as on the Results screen): the template's columns in that
+	 * order, CRATOR's among them, the titles, and the Layers list arranged the same way. */
+	const applyColumnOrder = (rows: ResultColumn[]) => {
+		if (!templateMeta) return;
+		const names = rows.filter((row) => !row.fixed).map((row) => row.name);
+		const order = layersForColumns(columnEntries, names, layers.length).map((at) => layers[at].ref.id);
+		const sameLayers = order.every((id, at) => id === layers[at].ref.id);
+		const arranged = order.map((id) => layers.find((layer) => layer.ref.id === id) as (typeof layers)[number]);
+		const layout = toLayout(rows);
+		const titles = titlesOf(rows);
+		update((meta) => {
+			const { columns: _columns, resultLayout: _layout, resultTitles: _titles, ...rest } = meta;
+			const next: TemplateDocument["crator"] = sameLayers ? rest : { ...rest, layerOrder: order };
+			// A saved order only when the Layers alone do not give it (single columns placed among others).
+			const natural = resultColumns({ ...next, columns: undefined }, arranged).map((entry) => entry.column);
+			if (natural.join("\n") !== names.join("\n")) next.columns = names;
+			if (!isDefaultLayout(layout, names, hasCheckColumn)) next.resultLayout = layout;
+			if (titles.columns || titles.fixed) next.resultTitles = titles;
+			return next;
+		});
+		setColumnOrderOpen(false);
+	};
 	/** Drag a layer by its handle: the selection moves with it when the row is part of it. */
 	const layerReorder = (key: string, index: number) =>
 		readOnly
@@ -1664,6 +1727,17 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				<h3>Layers</h3>
 				<span className="count">{layers.length}</span>
 				<span className="ws-options-spacer" />
+				<Button
+					size="sm"
+					variant="ghost"
+					icon={<Columns size={13} />}
+					onClick={() => setColumnOrderOpen(true)}
+					disabled={!layers.length || readOnly}
+					data-tip="Column order"
+					data-tip-desc={readOnly ? READ_ONLY_REASON : "The order and titles of the result columns, CRATOR's own (File, Error, File Path, ...) too: the same as Column order on the Results screen. The Layers follow it."}
+				>
+					Columns
+				</Button>
 				{hidden.size > 0 && (
 					<Button size="sm" variant="ghost" icon={<Eye size={13} />} onClick={() => setHidden(new Set())}>
 						Show all
@@ -1681,12 +1755,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 									type="button"
 									className="link-button"
 									disabled={readOnly}
-									onClick={() =>
-										update((meta) => {
-											const { columns: _saved, ...rest } = meta;
-											return rest;
-										})
-									}
+									onClick={followLayers}
 									data-tip="Follow the layers"
 									data-tip-desc="The result columns then follow this list again."
 								>
@@ -1824,7 +1893,27 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			</div>
 			{testOpen && <TestDialog open onClose={() => setTestOpen(false)} templateId={templateId ?? undefined} draftId={draft?.info.draftId} document={document} />}
 			<ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} groups={SHORTCUTS} />
-			{document && <LayerColumnsDialog open={columnsHelp} onClose={() => setColumnsHelp(false)} meta={document.crator} layers={layers} manual={Boolean(layerOrder?.length)} />}
+			{document && (
+				<LayerColumnsDialog
+					open={columnsHelp}
+					onClose={() => setColumnsHelp(false)}
+					meta={document.crator}
+					layers={layers}
+					manual={Boolean(layerOrder?.length)}
+					rows={columnRows}
+					onOrder={
+						readOnly
+							? undefined
+							: () => {
+									setColumnsHelp(false);
+									setColumnOrderOpen(true);
+								}
+					}
+				/>
+			)}
+			{document && (
+				<ColumnOrderDialog open={columnOrderOpen} onClose={() => setColumnOrderOpen(false)} columns={columnRows} templateName={document.crator.name} place="template" onSave={(rows) => applyColumnOrder(rows)} />
+			)}
 		</div>
 	);
 }

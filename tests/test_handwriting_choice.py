@@ -1043,3 +1043,26 @@ def test_a_batch_that_cannot_go_to_google_writes_its_files_at_once(client, tmp_p
 def test_an_unknown_choice_after_the_batch_is_refused(client, tmp_path, no_ai_key):
     _session_id, started = _run(client, tmp_path, "i", handwritingEngine="local", aiAfter="later")
     assert started.status_code == 400 and "aiAfter" in started.json()["detail"]
+
+
+def test_a_template_with_a_saved_column_order_gives_its_next_batch_that_order(client, tmp_path, fake_handwriting_worker, no_ai_key):
+    """Owner, 10 November 2026: "reorder the file path column or the error column ... so that next time the
+    csv or other files be in that order": the order saved for the template (Results, Column order) is the
+    next batch's, CRATOR's own columns included."""
+    import csv as csv_module
+
+    template_id = _mixed_template(client, (), name="Column order next time")
+    document = client.get(f"/api/templates/{template_id}").json()["document"]
+    document["crator"]["resultLayout"] = [{"fixed": "path"}, {"fixed": "file"}, {"fixed": "error"}]
+    saved = client.post("/api/templates", json={"document": document, "id": template_id}, headers=ORIGIN)
+    assert saved.status_code == 200, saved.text
+    session_id, started = _run(client, tmp_path, "order", handwritingEngine="off", templateId=template_id)
+    assert started.status_code == 200, started.text
+    assert _wait_done(client, session_id)["state"] == "done"
+    results = tmp_path / "order" / "results"
+    assert _run_json(results)["resultLayout"] == [{"fixed": "path"}, {"fixed": "file"}, {"fixed": "error"}]
+    with (results / "results.csv").open(encoding="utf-8-sig", newline="") as handle:
+        header = next(csv_module.reader(handle))
+    columns = _run_json(results)["columns"]
+    # Named first; the template's columns after the last one named; the rest last, in their usual order.
+    assert header == ["File Path", "File", "Error"] + columns + ["Status", "Review Notes", "Folder"]

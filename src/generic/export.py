@@ -14,8 +14,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from src.generic import result_layout
 from src.generic.runstore import intelligence_on, load_run, read_summary, write_current_counts
 
+# The default order of CRATOR's own columns (File first, the rest after the template's columns). Since
+# 10 November 2026 the Results screen's Column order can move them too: ``result_layout``.
 LEAD_COLUMNS = ["File"]
 # In-house edition (owner, 27 October 2026): after the template's columns, "Error" is 1 for a
 # sheet that goes to people (unreadable, no markers, alignment unsure; status "error") and 0
@@ -24,9 +27,9 @@ LEAD_COLUMNS = ["File"]
 ERROR_COLUMN = "Error"
 TRAIL_COLUMNS = ["Status", "Review Notes", "Folder", "File Path"]
 # In-house edition (owner, 8 November 2026): nobody reviews the answers, so the team fixes only what is
-# listed. Last (no other column moves), for a template with handwriting or boxed-character zones: the
-# zone values of the sheet that are still flagged (unclear, possibly crossed out, not an e-mail address or
-# mobile number), after AI when it was used, in the template's column order; blank when none.
+# listed. Last by default (no other column moves), for a template with handwriting or boxed-character zones:
+# the zone values of the sheet that are still flagged (unclear, possibly crossed out, not an e-mail address
+# or mobile number), after AI when it was used, in the template's column order; blank when none.
 CHECK_COLUMN = "Handwriting To Check"
 STATUS_TEXT = {"ok": "OK", "review": "Needs review", "error": "Error"}
 
@@ -84,30 +87,47 @@ def to_check(sheet: Dict[str, Any], zone_columns: Sequence[str]) -> str:
     return ", ".join(column for column in zone_columns if column in flagged)
 
 
+def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
+    """The result files' columns in order: the batch's saved layout (``run.json`` ``resultLayout``, from the
+    Results screen's Column order or its template) over its columns, or the default order."""
+    columns = list(summary.get("columns") or [])
+    check = bool(zone_columns_to_check(summary, columns))
+    return result_layout.resolve(summary.get("resultLayout"), columns, check)
+
+
 def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
     """Header and rows of the result files, from ``sheets`` as ``runstore.load_run`` gives them: for a
-    batch read both ways, the reading its Intelligence switch shows (or the one asked for)."""
+    batch read both ways, the reading its Intelligence switch shows (or the one asked for). The columns
+    follow ``file_layout``: by default File, the template's columns, Error, Status, Review Notes, Folder,
+    File Path and, with handwriting or boxed-character zones, Handwriting To Check; each under its title
+    (``resultTitles``)."""
     columns = list(summary.get("columns") or [])
     zone_columns = zone_columns_to_check(summary, columns)
-    header = LEAD_COLUMNS + columns + [ERROR_COLUMN] + TRAIL_COLUMNS + ([CHECK_COLUMN] if zone_columns else [])
+    layout = file_layout(summary)
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
         values = sheet.get("values") or {}
         error = sheet.get("status") == "error"
-        rows.append(
-            [sheet.get("file", "")]
-            + ["" if error and column in answers else str(values.get(column, "")) for column in columns]
-            + ["1" if error else "0"]
-            + [
-                STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
-                notes_for(sheet),
-                sheet.get("folder", ""),
-                sheet.get("path", ""),
-            ]
-            + ([to_check(sheet, zone_columns)] if zone_columns else [])
-        )
-    return header, rows
+        own = {
+            "file": sheet.get("file", ""),
+            "error": "1" if error else "0",
+            "status": STATUS_TEXT.get(sheet.get("status", ""), sheet.get("status", "")),
+            "notes": notes_for(sheet),
+            "folder": sheet.get("folder", ""),
+            "path": sheet.get("path", ""),
+            "check": to_check(sheet, zone_columns) if zone_columns else "",
+        }
+        row = []
+        for item in layout:
+            key = result_layout.fixed_key(item)
+            if key:
+                row.append(own[key])
+            else:
+                row.append("" if error and item in answers else str(values.get(item, "")))
+        rows.append(row)
+    # A column given another title on the Results screen or in the template has it in the files' header only.
+    return result_layout.header(layout, result_layout.clean_titles(summary.get("resultTitles"))), rows
 
 
 class LockedOutput(PermissionError):
@@ -178,29 +198,33 @@ def write_xlsx(
         for column_index, title in enumerate(header):
             worksheet.write_string(0, column_index, str(title), head)
         widths = [max(8, min(48, len(str(title)) + 2)) for title in header]
-        columns = list(summary.get("columns") or [])
-        column_offset = len(LEAD_COLUMNS)
-        error_index = column_offset + len(columns)  # by position: a template column may be named "Error" too
-        status_index = error_index + 1
-        check_index = status_index + len(TRAIL_COLUMNS) if len(header) > status_index + len(TRAIL_COLUMNS) else -1
+        # What each column is, by its place in the layout, never by its title: a template column may be
+        # named "Error" or "Status" too, and CRATOR's columns may stand anywhere (Column order).
+        layout = file_layout(summary)
+        if len(layout) != len(header):  # a header made some other way: plain text cells
+            layout = list(header)
+            columns = set()
+        else:
+            columns = {item for item in layout if isinstance(item, str)}
         for row_index, (row, sheet) in enumerate(zip(rows, sheets), start=1):
             issue_columns = {item.get("col") for item in sheet.get("issues", [])}
             edited_columns = set(sheet.get("edited") or [])
             status = sheet.get("status")
             for column_index, value in enumerate(row):
                 cell_format = text
-                if column_offset <= column_index < column_offset + len(columns):
-                    column = columns[column_index - column_offset]
-                    if column in edited_columns:
+                item = layout[column_index]
+                key = result_layout.fixed_key(item)
+                if key is None and item in columns:
+                    if item in edited_columns:
                         cell_format = edited
-                    elif column in issue_columns:
+                    elif item in issue_columns:
                         cell_format = error if status == "error" else review
-                elif column_index == error_index:  # Error: a number, for the ERP and filters
+                elif key == "error":  # Error: a number, for the ERP and filters
                     worksheet.write_number(row_index, column_index, int(value), flag_error if status == "error" else flag)
                     continue
-                elif column_index == status_index:
+                elif key == "status":
                     cell_format = error if status == "error" else (review if status == "review" else text)
-                elif column_index == check_index and value:
+                elif key == "check" and value:
                     cell_format = error if status == "error" else review
                 worksheet.write_string(row_index, column_index, str(value), cell_format)
                 if row_index <= 200:

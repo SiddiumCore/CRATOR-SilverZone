@@ -766,6 +766,20 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             registry.remove(body["dir"])
         return {"ok": True}
 
+    def result_columns(summary: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """The result files' columns in order, as the Column order dialog lists them: ``{"name", "title",
+        "fixed"}``: ``name`` the column's own name (CRATOR's: its usual title), ``title`` the one the files
+        use, ``fixed`` the key of one of CRATOR's own columns ("file", "error", ...) or None."""
+        from src.generic import result_layout
+        from src.generic.export import file_layout
+
+        titles = result_layout.clean_titles(summary.get("resultTitles"))
+        return [
+            {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key}
+            for item in file_layout(summary)
+            for key in [result_layout.fixed_key(item)]
+        ]
+
     @router.get("/runs/summary")
     def run_summary(dir: str):
         folder = known_run(dir)
@@ -810,6 +824,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "handwriting": handwriting_state(folder, bundle, summary),
             # Its Google batch (AI at half price): waiting, finished, or None.
             "aiBatch": ai_batches.state(folder),
+            # Every column of the result files in order, CRATOR's own among the template's (Column order).
+            "resultColumns": result_columns(summary),
             "files": files,
             "evaluation": evaluation,
             **seal_status,
@@ -1108,20 +1124,41 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def order_run_columns(request: Request):
         """Save the order of a batch's result columns (Results, "Column order"; owner, 1 November 2026):
         the batch's result files are written again in that order. ``template: true`` also makes it the
-        order of the batch's template (``crator.columns``), so the next batches use it too."""
+        order of the batch's template (``crator.columns``), so the next batches use it too.
+
+        ``layout`` (10 November 2026: "reorder the file path column or the error column"): every column of
+        the result files in order, each template column by name and each of CRATOR's own (File, Error,
+        Status, Review Notes, Folder, File Path, Handwriting To Check) as ``{"fixed": key}``
+        (``src/generic/result_layout.py``); kept for the batch (``resultLayout``) and, with ``template``,
+        for the template. Without it, ``columns`` orders the template's columns only, as before.
+        ``titles`` (with ``layout``): the columns' titles in the result files, ``{"columns": {name: title},
+        "fixed": {key: title}}`` ("all the output columns are reorganisable and also renamable"). Saved into
+        the template, the order also arranges its Layers list the same way ("parity between the results and
+        the layers")."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        columns = body.get("columns")
-        if not isinstance(columns, list) or not all(isinstance(column, str) for column in columns):
-            raise _error(400, "columns must be a list of column names.")
         from src.generic.export import build_outputs, result_stem
-        from src.generic.fields import output_columns
-        from src.generic.runstore import ColumnOrderError, set_column_order
+        from src.generic.fields import layers_for_columns, output_columns
+        from src.generic.result_layout import for_template, titles_for
+        from src.generic.runstore import ColumnOrderError, set_column_order, set_result_layout
 
-        try:
-            ordered = set_column_order(folder, columns)
-        except ColumnOrderError as exc:
-            raise _error(400, str(exc)) from None
+        layout = body.get("layout")
+        if layout is not None:
+            if not isinstance(layout, list) or not all(isinstance(item, (str, dict)) for item in layout):
+                raise _error(400, "layout must be a list of column names and {\"fixed\": key} items.")
+            try:
+                layout = set_result_layout(folder, layout, body.get("titles"))
+            except ColumnOrderError as exc:
+                raise _error(400, str(exc)) from None
+            ordered = [item for item in layout if isinstance(item, str)]
+        else:
+            columns = body.get("columns")
+            if not isinstance(columns, list) or not all(isinstance(column, str) for column in columns):
+                raise _error(400, "columns must be a list of column names.")
+            try:
+                ordered = set_column_order(folder, columns)
+            except ColumnOrderError as exc:
+                raise _error(400, str(exc)) from None
         cache.invalidate(folder)
         template: Dict[str, Any] = {"saved": False}
         if body.get("template"):
@@ -1140,6 +1177,22 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                     order = [column for column in ordered if column in known]
                     order += [column for column in natural if column not in set(order)]
                     document["crator"] = dict(meta, columns=order)
+                    # The Layers list in the same order, so the drawer shows what the files list.
+                    arranged = layers_for_columns(document["crator"], order)
+                    if arranged:
+                        document["crator"]["layerOrder"] = arranged
+                    if layout is not None:
+                        # Where CRATOR's own columns go, and the titles, for the template's next batches.
+                        kept = for_template(layout, natural)
+                        if kept:
+                            document["crator"]["resultLayout"] = kept
+                        else:
+                            document["crator"].pop("resultLayout", None)
+                        titles = titles_for(runstore.read_summary(folder).get("resultTitles"), natural)
+                        if titles:
+                            document["crator"]["resultTitles"] = titles
+                        else:
+                            document["crator"].pop("resultTitles", None)
                     library.save(document, template_id)
                     template = {"saved": True, "name": meta.get("name") or template_id}
             except FileNotFoundError:

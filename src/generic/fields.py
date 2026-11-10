@@ -685,6 +685,25 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
         if column in seen:
             raise TemplateModelError(f"Output column '{column}' is used twice; rename one field or zone")
         seen.add(column)
+    if meta.get("resultLayout") is not None:
+        # Where CRATOR's own result columns go among the template's (Results, Column order; owner,
+        # 10 November 2026): names that are no longer columns are dropped; the default order is not kept.
+        from src.generic.result_layout import for_template
+
+        layout = for_template(meta["resultLayout"], all_columns)
+        if layout:
+            meta["resultLayout"] = layout
+        else:
+            meta.pop("resultLayout", None)
+    if meta.get("resultTitles") is not None:
+        # The columns' titles in the result files ("also renamable"): only those of its own columns.
+        from src.generic.result_layout import titles_for
+
+        titles = titles_for(meta["resultTitles"], all_columns)
+        if titles:
+            meta["resultTitles"] = titles
+        else:
+            meta.pop("resultTitles", None)
     labels = [label for field in fields for label in engine_labels(field)]
     repeated = sorted({label for label in labels if labels.count(label) > 1})
     if repeated:
@@ -742,6 +761,28 @@ def layer_order(meta: Dict[str, Any]) -> List[Tuple[str, Dict[str, Any]]]:
             listed.append(index)
     rest = sorted((index for index in range(len(items)) if index not in listed), key=cmp_to_key(compare))
     return [items[index] for index in listed + rest]
+
+
+def layers_for_columns(meta: Dict[str, Any], columns: Sequence[str]) -> List[str]:
+    """The Layers order (item ids) that matches a column order (owner, 10 November 2026: "there should be
+    parity between the results and the layers"): each item where its first column is in ``columns``; items
+    with no column there keep their place after them. [] when the items have no geometry (no Layers list)."""
+    items = layer_order(meta)
+    if any(_layer_rect(kind, item) is None for kind, item in items):
+        return []
+    rank = {str(column): index for index, column in enumerate(columns)}
+    grouped = {label: group["column"] for group in meta.get("groups", []) for label in group["labels"]}
+    keyed = []
+    for position, (kind, item) in enumerate(items):
+        if kind == "zone":
+            own = zone_columns(item)
+        elif item.get("join") is not None:
+            own = [join_column(item)]
+        else:
+            own = [grouped.get(label, label) for label in engine_labels(item)]
+        places = [rank[column] for column in own if column in rank]
+        keyed.append((min(places) if places else len(rank), position, str(item.get("id"))))
+    return [item_id for _first, _position, item_id in sorted(keyed)]
 
 
 def _natural_order(meta: Dict[str, Any]) -> List[str]:
