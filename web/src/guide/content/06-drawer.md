@@ -122,6 +122,7 @@ The drawer works like a desktop graphics program.
 | **?** (**Guide: Template drawer**) | Opens this chapter in a new browser tab ("Opens in a new tab, so your unsaved work here stays open."). |
 | **Undo** [[Ctrl+Z]], **Redo** [[Ctrl+Shift+Z]] | See [Undo and redo](guide:drawer-undo). |
 | **Auto-detect** | Finds bubble blocks, barcodes, QR codes and box rows and adds the ones not already drawn. See [Auto-detect](guide:drawer-autodetect). |
+| **Change sheet** (**Add sheet** when the template has no picture) | Shows another scan of this sheet under the template. Only for a saved template; greyed out for a built-in one. See [The sheet under the template](guide:drawer-sheet). |
 | **Test** | Reads a few real sheets with the current drawing. Available when the template is valid. See [Testing the template on sheets](guide:drawer-test). |
 | **Save** [[Ctrl+S]] | Saves the template. Available when the template is valid. |
 
@@ -858,7 +859,28 @@ CRATOR checks the template while you work. While it has a problem, the red messa
 Open **Templates**, click **⋯** on the card and choose **Edit**. The drawer opens with the template's saved picture of the sheet (and the scan around the frame, when it has one). Everything in this chapter applies; the template keeps its alignment.
 
 - Built-in templates open read-only (**Built-in · read-only**): you can look, select, hide items while you look, and test, but not change anything. Every panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." and all its controls are greyed out, including **Use defaults** and the lock toggles in the layers list (their tooltip gives the same reason); the drawing tools, **Auto-detect** and **Save** are greyed out too, and the hint about nudging with the arrow keys is not shown. Use **Copy and edit** on the Templates screen instead: CRATOR asks first ("Built-in templates are read-only" - **Make a copy and edit**), then opens an editable copy named like `Name (copy)` (a second copy is `Name (copy 2)`).
-- A template without a reference image (for example one imported from an older program) shows "This template has no reference image - Fields can still be edited numerically in the panel on the right." Select items in the layers list and use the number boxes. Auto-detect is not available.
+- A template without a reference image (for example one imported as a `template.json` alone, or from an older program) shows "This template has no reference image" with **Add a sheet…**: add a scan of the sheet to see the fields on it (see [The sheet under the template](guide:drawer-sheet)). Until then, select items in the layers list and use the number boxes; Auto-detect is not available.
+
+## The sheet under the template {#drawer-sheet}
+<!-- keywords: change sheet, add sheet, reference sheet, reference image, picture of the sheet, another scan, imported template, put back the saved sheet, no reference image -->
+
+A saved template keeps a picture of its sheet: the scan it was drawn on, lined up. The drawer shows it under the fields, **Auto-detect** and snapping look at it, and when CRATOR reads a batch it compares a sheet whose corner marks look unusual with it (to accept, flag or refuse that sheet). **Change sheet** in the top bar (**Add sheet** when the template has none, and **Add a sheet…** in the empty drawer) shows another scan of the sheet instead, for example a cleaner one, or one for a template imported without its picture.
+
+1. Click **Change sheet** and pick a scan of the same sheet design: JPG, PNG, TIFF, BMP, WEBP or PDF (its first page).
+2. CRATOR lines it up with the template itself, exactly as it lines up every sheet it reads (the same corner marks or page edges). The fields, the reading settings and the marker image do not change.
+3. The new sheet appears under the fields with a note **New sheet, not saved yet**, and the template shows **Unsaved**. Check that the fields sit on the bubbles.
+4. **Save** keeps it. **Put back the saved sheet** shows the old one again; leaving without saving also keeps the old one (CRATOR asks first).
+
+The note says how the new sheet lines up with the template's current picture:
+
+| Note | Meaning |
+|---|---|
+| "It lines up with the template's current picture (88%)." | Another scan of the same sheet (60% or more of the picture's print is found on it). |
+| "It lines up with only 45% of the template's current picture: check that the fields sit on the bubbles." | A warning: look closely before saving. |
+| "... so it looks like another sheet design" | Below 38%. **Save** asks first: **Save with this sheet?** Save only if the fields sit on the bubbles; otherwise click **Put back the saved sheet**. |
+| "The template had no picture to compare it with" | Nothing to compare: check that the fields sit on the bubbles. |
+
+A scan the template cannot line up at all is refused with the reason, for example "This template could not line up the sheet ... Use a scan of the same sheet design, upright, with its corner marks (or its page edges) clearly visible." **Change sheet** is not offered for a designed template (the designer shows its design) and is greyed out for a built-in one.
 
 ## Keyboard shortcuts {#drawer-shortcuts}
 <!-- keywords: keyboard shortcuts, keys, hotkeys, shortcut list, question mark, ? -->

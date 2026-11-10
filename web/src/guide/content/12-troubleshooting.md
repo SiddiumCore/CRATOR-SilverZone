@@ -372,7 +372,18 @@ CRATOR runs as a small program on your computer (the *agent*) with the screens i
 - If CRATOR is busy with something large (a big export or report), wait: it reconnects by itself.
 - If you closed CRATOR, or the computer went to sleep, start CRATOR again. The page reconnects automatically and your unsaved work on the page is still there.
 
-If the agent was not running when the page was first opened, or after **Exit CRATOR**, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, OMR CRATOR on a Mac) and keep the page open. See also [The connection to CRATOR](guide:getting-started-connection).
+If the agent was not running when the page was first opened, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, OMR CRATOR on a Mac) and keep the page open. After **Exit CRATOR** the tab says **CRATOR is closed** and stays closed: start CRATOR again and it opens a new tab (or click **Use this tab again**). See also [The connection to CRATOR](guide:getting-started-connection).
+
+### Folder windows and browser tabs {#troubleshooting-windows-tabs}
+<!-- keywords: folder window, browse, popup, pop-up, behind the browser, several windows, already open, many tabs, new tab, two tabs -->
+
+- **The folder window.** **Browse** opens one folder window at a time, in front of the browser. While it is open every **Browse** button shows a spinner; choose a folder there or click **Cancel** in it. If another button says "The folder window is already open", it is open from this or another CRATOR tab: look for it on the taskbar. (In version 2.3.2 and earlier a window could open behind the browser, and each extra click opened another one after the first was closed.)
+- **Browser tabs.** CRATOR opens a tab when you start it, once it is ready; starting it again while it runs opens one tab again, so you can get CRATOR back after closing its tab. It opens no tab after an update (the tab you updated from reloads) and none for a quick double click. Close any CRATOR tab you do not need; they all show the same CRATOR.
+
+### "Could not store the Gemini API key securely" {#troubleshooting-ai-key-store}
+<!-- keywords: api key, ai key, could not store, objects of type bytes, unicode, credential manager, key not saved -->
+
+Up to version 2.3.2, pasting the AI key in **Settings** on Windows failed with "Could not store the Gemini API key securely: Objects of type 'bytes' can not be converted to Unicode." Update CRATOR and paste the key again; until then the key file works (see [Add, replace or remove the key](guide:settings-gemini-windows)). If Settings says "Windows did not keep the key exactly as it was pasted. Paste it again.", paste the key again.
 
 ### "This screen ran into a problem" {#troubleshooting-screen-error}
 <!-- keywords: screen ran into a problem, crash, reload, blank screen -->

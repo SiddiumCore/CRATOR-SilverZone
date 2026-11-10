@@ -257,6 +257,22 @@ Read this file first when continuing the project. It contains the current design
   - with nothing moved or renamed every result file is as before; the next batches of a template come out its way;
   - `Update_this.md` item 32 (without Error and Handwriting To Check for the main CRATOR).
   - Not built into a release yet (2.3.2 does not have it).
+- **10 November 2026, evening: the AI key pasted in Settings is saved; a template's sheet can be changed; one folder
+  window and no extra tabs** ([[Knowledge/CRATOR/05_Decisions/ADR-053 - AI Key Saved, Template Sheet, One Window|ADR-053]]). Owner, after using 2.3.2 on the office PC: "i got an error
+  when pasted api key ... objects of type bytes cannot be converted into unicode", "an option to chnage the reference
+  sheet for a template", "No multiple open browser popus, they keep opening after cutting, why is pop up happening in
+  background".
+  - the key: pywin32 refuses bytes; it is saved as text, read back as UTF-16 and checked after saving;
+  - **Change sheet** / **Add sheet** in the drawer: the scan is lined up by the template as a batch lines up a sheet,
+    measured against the current picture (good / low / poor / none), shown until **Save** keeps it, **Put back the
+    saved sheet**; the picture's rectangle always comes from the agent;
+  - the popups were the folder windows (Browse): opened behind the browser from a background process, and called on
+    the event loop, so a second click opened a second window when the first was closed. Now one at a time, off the
+    loop, in front (an always-on-top owner), every Browse waits while one is open. Tabs: none after an update, a
+    rollback or a restart; one agent per port (a second click builds nothing); a tab once CRATOR answers; none for the
+    second click of a double click; after Exit the tab stays closed;
+  - `Update_this.md` items 33-35 (the main CRATOR has the same code in each place).
+  - Not built into a release yet.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

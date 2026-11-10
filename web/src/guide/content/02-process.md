@@ -240,6 +240,8 @@ As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark diff
 
 "Scans can be JPG, PNG, TIFF, BMP or WEBP; sub-folders are included". Both folders are chosen with **Browse**, which opens your system's folder window. Both are locked while a run is going.
 
+The folder window opens in front of the browser, over the middle of the CRATOR window; it can take a moment to appear. One folder window opens at a time: while it is open, every **Browse** button shows a spinner and waits, and other buttons that open one say "The folder window is already open. Choose a folder there, or close it first." Choose the folder (or click **Cancel** in the folder window) and the buttons are free again.
+
 ### Scanned sheets folder {#process-input-folder}
 <!-- keywords: input folder, scans folder, scanned sheets folder, choose folder, browse, sub-folders -->
 
@@ -610,6 +612,7 @@ Messages that can appear above the start bar or in the run panel:
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
 | "CRATOR is shutting down and cannot start new work." | **Exit CRATOR** was clicked. | Start CRATOR again. |
 | "Folder picker failed" | The system folder window could not open. | Try again; restart CRATOR if it keeps failing. |
+| "The folder window is already open" | A folder window is open, from this or another CRATOR tab. | Choose a folder in it, or close it, then try again. |
 
 Other situations:
 

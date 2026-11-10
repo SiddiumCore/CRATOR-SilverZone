@@ -229,6 +229,8 @@ Click **Import** at the top of the screen and pick a file:
 - a CRATOR template `.zip` (made with **Export file**), or
 - a single `template.json` file. A `template.json` from an older OMR program without CRATOR settings is converted automatically and gets the **Imported** badge.
 
+A `template.json` alone carries no picture of the sheet, so the drawer says "This template has no reference image". **Export file** makes a `.zip` with the picture; or open the template's **Edit** and add a scan of the sheet with **Add sheet** (see [The sheet under the template](guide:drawer-sheet)).
+
 CRATOR checks the template with the reading engine before adding it. On success you see "Template imported" and the new card in My templates. If a template with the same name already exists, the new one gets " (2)", " (3)" and so on added to its name (for example "Class test (2)"), so nothing is overwritten.
 
 Limits: the file must be under 60 MB. Inside a `.zip`, only `template.json` and image, PDF and JSON files are taken; anything else is skipped.

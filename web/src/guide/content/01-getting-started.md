@@ -33,6 +33,8 @@ CRATOR has two parts:
 
 The agent only listens to your own computer (address `127.0.0.1`, port `5757`), so nobody else on the network can use it. You can close and reopen the browser tab at any time; the agent keeps running until you click **Exit CRATOR** in the sidebar.
 
+Starting CRATOR opens one browser tab, as soon as CRATOR is ready. Starting it again while it runs (to get its tab back after closing it) opens a tab again; the second click of a double click does not, and clicking again while CRATOR is still starting adds nothing. After an update CRATOR opens no extra tab: the tab you started the update in reloads by itself.
+
 ## The four-step workflow {#getting-started-workflow}
 <!-- keywords: steps, process, how to use, order, template, review, grade, evaluate -->
 
@@ -162,7 +164,7 @@ If it does not come back, start CRATOR again (`CRATOR.exe`, or **OMR CRATOR** on
 ### Start CRATOR page {#getting-started-offline-page}
 <!-- keywords: start CRATOR on this computer, download, offline, agent not running, install, Windows download, macOS download -->
 
-If you open the CRATOR page while the agent is not running at all (or after **Exit CRATOR**), you see **Start CRATOR on this computer** instead: "The local CRATOR agent is not running. Download it, run it, and keep this page open. It reconnects automatically."
+If you open the CRATOR page while the agent is not running at all, you see **Start CRATOR on this computer** instead: "The local CRATOR agent is not running. Download it, run it, and keep this page open. It reconnects automatically."
 
 | Card | Text | Button |
 |---|---|---|
@@ -192,9 +194,9 @@ Your templates, settings, scans, results and AI key are kept by every update.
 > Updates cannot start while sheets are being processed, handwriting is being read, JPGs are being compressed, a batch is being graded or sheets are being prepared for printing. Wait for the work to finish, then click the button again. When CRATOR runs from source code (developers) you see "Updates install from the packaged app".
 
 ### Exit CRATOR {#getting-started-exit}
-<!-- keywords: exit, quit, close, shut down, stop agent, power button -->
+<!-- keywords: exit, quit, close, shut down, stop agent, power button, CRATOR is closed, use this tab again -->
 
-**Exit CRATOR** (the power icon in the sidebar footer) stops the local agent. CRATOR asks first: "This stops the local CRATOR agent and any processing that is running." Click **Exit CRATOR** to confirm or **Cancel**. Any run, compression or grading that is still going stops. The page then shows the Start CRATOR page.
+**Exit CRATOR** (the power icon in the sidebar footer) stops the local agent. CRATOR asks first: "This stops the local CRATOR agent and any processing that is running." Click **Exit CRATOR** to confirm or **Cancel**. Any run, compression or grading that is still going stops. The tab then says **CRATOR is closed**: "You can close this tab. When you start CRATOR again, it opens in a new tab." This tab does not come back by itself, so you do not end up with two CRATOR tabs. To keep working in it after starting CRATOR again, click **Use this tab again**.
 
 Closing only the browser tab does not stop the agent; a run keeps going and you can reopen the page.
 

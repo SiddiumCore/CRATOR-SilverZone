@@ -10,8 +10,9 @@ functions and behaviour to change and gives the code; match it to the main code 
 1-19 are in it since 2.2.0 (2 November 2026, main commits `f761b85` to `2f7b425`), items 20-25 since 2.3.0 (7-8
 November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 30, and of item 31 the name for each batch and the
 readers-disagree flag on mobile numbers, then item 32 (every result column in any order and under any title, in
-Results and in the drawer, the Layers in step). Not item 31's Google batch** (owner, 9 November 2026: "too much over
-complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
+Results and in the drawer, the Layers in step), and items 33-35 (the AI key pasted in Settings is saved; a template's
+sheet can be changed; one folder window and no extra browser tabs). Not item 31's Google batch** (owner, 9 November
+2026: "too much over complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
 Items 1-12 are the owner's first list of the day; items 13-18 his second, after he made a template and ran it
@@ -21,7 +22,8 @@ the same in the main CRATOR. Items 21-23 are from his list of 4 November 2026, a
 MBDL001; items 24-25 from his second round the same evening, after testing those. Items 26-28 are from his list of
 8 November 2026 (SilverZone ADR-049). Items 29-30 are from his questions of that evening (ADR-050); item 31 from his
 message of 9 November 2026 (ADR-051: Google batch, readers disagree, batch names); item 32 from his questions of
-10 November 2026 (ADR-052: result columns in any order and under any title).
+10 November 2026 (ADR-052: result columns in any order and under any title); items 33-35 from his list of the same
+evening, after using 2.3.2 on the office PC (ADR-053: the AI key, a template's sheet, popups).
 
 **Do not port** the SilverZone-only Decide rule of the same day ("three or more marks at least half as dark as the
 darkest all count", `src/engine/decide.py` `MANY_SHARE`). The main CRATOR has no Decide policy.
@@ -79,12 +81,17 @@ and the readers-disagree flag, which works in the main's unsure-AI pass.
 | 30 | "Get all its values from AI" | A sheet sent to AI is asked every value of its boxes set to AI | ADR-050 |
 | 31 | Google's batch at half price, checked every 2 minutes; mobile numbers the readers disagree on; a name for each batch | **Port:** a name for each batch (`label`) and `hw_disagree`. **Not** the Google batch (SilverZone only) | "Google batch, readers disagree, batch names" |
 | 32 | Move the File Path or Error column, for the next batches too; every column movable and renamable in Results and the drawer, the Layers in step | `resultLayout` and `resultTitles` (batch and template); one Column order dialog in both places; Layers follow | ADR-052 |
+| 33 | "objects of type bytes cannot be converted into unicode": the AI key pasted in Settings did not work | The key is saved in Credential Manager as text, read back as UTF-16, checked after saving | ADR-053 |
+| 34 | Change the sheet a template shows (an imported template had none) | Drawer **Change sheet** / **Add sheet**: the scan is lined up by the template as a batch lines up a sheet, measured against the current picture, kept with Save | ADR-053 |
+| 35 | "No multiple open browser popups, they keep opening after cutting ... in background" | One folder window at a time, off the event loop, in front; a browser tab only for a start by the user, once CRATOR answers; one agent per port; the tab stays closed after Exit | ADR-053 |
 
 General rules that held for all of this work and should hold in the port:
 
 - No test ever calls Gemini. Every AI test builds the request and parses a canned answer, or replaces the AI step with
-  a stand-in. Tests never read or write the real key file or Windows Credential Manager (the main CRATOR's
-  `tests/conftest.py` already guards `gemini_config.json`; the new tests also replace `win32cred.CredRead/CredWrite/CredDelete`).
+  a stand-in. Tests never read or write the real key file or CRATOR's entry in Windows Credential Manager (the main
+  CRATOR's `tests/conftest.py` already guards `gemini_config.json`; the new tests also replace
+  `win32cred.CredRead/CredWrite/CredDelete`). One test of item 33 writes a throwaway entry under its own test name
+  (this logon session only) and removes it at once, to hold pywin32 to its real behaviour.
 - Real student data never goes into the repository, the docs or the Guide screenshots.
 - Text files keep their line endings (the repository uses LF; a Python `write_text` on Windows writes CRLF unless
   bytes are written: check `git diff --stat` for whole-file changes before committing).
@@ -106,7 +113,8 @@ processing, adds states and failures to explain, and runs on the customer's own 
 **Order.** 28 builds on 27's kinds of text and checks; 30 on 28's value boxes. The readers-disagree flag needs 27's
 *Mobile number* kind and 30 (only a sheet sent to AI with every value asked, item 30, lets AI read a mobile number the
 offline reader was sure of). The name for each batch stands alone. Item 32 last: it changes `ResultsPage.tsx` and the
-drawer's Layers after items 26-31.
+drawer's Layers after items 26-31. Items 33-35 stand alone and may go first: without 33 no key can be pasted in
+Settings on Windows (the key file still works).
 
 **What the main already has.** Every existing function these items change is in the main under the same name:
 `fields.normalize_zone`, `fields.local_text_targets`, `handwriting_plan.unsure_columns`, `readable_offline`,
@@ -2385,6 +2393,249 @@ Headless browser on the synthetic Guide demo, 13 checks: Results (CRATOR's colum
 a title with a dot refused, the CSV header, the template's order and titles, the dialog reopened), the drawer
 (**Columns**, **Apply**, the Layers follow, **Save**, the explainer), no page errors.
 
+## 33. The AI key pasted in Settings is saved (it was refused: "objects of type bytes cannot be converted")
+
+### What the owner asked
+
+10 November 2026, after pasting the key in Settings on the office PC (2.3.2): "i got an error when pasted api key
+which was something like of objects of type bytes cannot be converted into unicode or something, therefore it didnt
+work (This should be included in the md)". SilverZone ADR-053.
+
+### Cause
+
+`agent/app.py` `save_gemini_api_key` passed the key to `win32cred.CredWrite` as `api_key.encode("utf-8")`. pywin32
+(306 to 312, the version in both the source and the build environments) refuses bytes for `CredentialBlob` with
+`TypeError: Objects of type 'bytes' can not be converted to Unicode.`; Settings showed "Could not store the Gemini API
+key securely: Objects of type 'bytes' ...". So a key pasted in Settings was never saved on Windows; PCs that work use
+the key file. pywin32 stores text as UTF-16 (two bytes a letter) and `CredRead` gives those bytes back, which the old
+`decode_credential_blob` would have read wrong: it tried UTF-8 first, which accepts them, and kept a NUL after every
+letter.
+
+### Behaviour
+
+Pasting a key in Settings saves it; Settings says it is stored in Windows Credential Manager, and AI uses it. If
+Windows ever keeps it differently from what was pasted, Settings says "Windows did not keep the key exactly as it was
+pasted. Paste it again." instead of reporting it saved. The key file still works; the newer of the two wins, as
+before (item 4).
+
+### Code
+
+- `agent/app.py`: `decode_credential_blob` moves to module level (tests import it). Text: NULs removed. Bytes: UTF-16
+  first when they hold a NUL and have an even length, else UTF-8 first; trailing NULs dropped; a reading that still
+  holds a NUL is not taken.
+- `save_gemini_api_key`: `"CredentialBlob": api_key` (text), then `windows_gemini_credential()` must give back the
+  same key, else `RuntimeError` (the endpoint's 500 with the message above).
+
+### In the main CRATOR
+
+The same code (`agent/app.py` line 360 `api_key.encode("utf-8")`, and the same `decode_credential_blob`): the same
+change. No licence or telemetry change. Mac: none (Keychain).
+
+### Verified
+
+`tests/test_ai_key_store.py`: the reader on UTF-16, UTF-16 with a closing NUL, UTF-8, text and bytearray; empty and
+wrong values; a stand-in for pywin32 that refuses bytes with its own message and keeps text as UTF-16 (PUT
+`/gemini/settings` saves the text and GET reports `windows_credential`); a key Windows keeps differently is a 500; and
+one round trip through the real Credential Manager under a throwaway name, this logon session only, removed at once
+(bytes refused, text read back as the key). `tests/test_ai_key_precedence.py` unchanged and passing.
+
+---
+
+## 34. Change the sheet a template shows (Change sheet, Add sheet)
+
+### What the owner asked
+
+10 November 2026: "There should be an option to chnage the reference sheet for a template, like i imported a template
+but now i want another sheet that template should display over, so there should be an option to do that. (This should
+be included in the md)". The template had come as `template.json` alone, so the drawer said "This template has no
+reference image". SilverZone ADR-053.
+
+### What the picture is for
+
+A drawer template keeps `reference.jpg` (the page inside the marker frame) and `reference_full.jpg` with
+`crator.referenceFull.rect` (the whole scan around it). The drawer shows them, auto-detect and snapping read them, and
+processing compares a sheet with `reference.jpg` when its corner marks are far from square (`frame_check.check_frame`:
+accepted, flagged or refused by how well its print lines up with the picture) and before using a repaired marker
+frame (`confirms`). A template without a picture flags such sheets ("the template has no picture to compare") and
+gets no repairs. So the new picture must be lined up exactly as processing lines up a sheet, and it is compared with
+the current one.
+
+### Behaviour
+
+- **The drawer of a saved template** has **Change sheet** in the top bar (**Add sheet** when the template has no
+  picture; the empty drawer shows **Add a sheet…** too). Greyed out for a built-in template; not offered for a
+  designed template (the designer shows its design) or a locked one. A new drawing has its own upload, unchanged.
+- Choose a scan (JPG, PNG, TIFF, BMP, WEBP or PDF: its first page). CRATOR lines it up **with the template itself**,
+  as it lines up every sheet of a batch: the template's own alignment (corner marks or page edges), marker image,
+  processing size and page size. The fields, the reading settings and the marker image do not change.
+- The drawer shows the new sheet under the fields with a note **New sheet, not saved yet**, how it lines up with the
+  current picture, and **Put back the saved sheet**. The template shows **Unsaved**. **Save** keeps it; leaving
+  without saving asks first and keeps the old one.
+- **How it lines up with the current picture** (the frame check's own measure, the share of the picture's print found
+  on the new sheet): another scan of the same sheet lines up with 60% or more ("It lines up with the template's
+  current picture (88%)"); below that a warning to check that the fields sit on the bubbles; below 38% "it looks like
+  another sheet design", and Save asks **Save with this sheet?** first. Without a current picture there is nothing to
+  compare ("check that the fields sit on the bubbles").
+- A sheet the template cannot line up at all is refused with the reason ("This template could not line up the sheet
+  ... Use a scan of the same sheet design, upright, with its corner marks (or its page edges) clearly visible").
+  A file of several pages: page 1 is used, and said.
+- **Every save** of a template takes the picture's rectangle (`crator.referenceFull`) from the template on disk, or
+  from the new sheet: never from the editor's copy (an undo, or a copy loaded before the change, would place the new
+  picture by the old rectangle).
+
+### Code
+
+- New `src/drawer/template_sheet.py`: `sheet_in_template(image_bgr, template_dir)` reads the template, builds its
+  `SheetTemplate` with `runner.build_tuning_config` (under `align._ENGINE_LOCK`), lines the scan up with
+  `runner.straighten_checked` (crop check, frame check against the current picture, marker repairs, as a batch),
+  then `geometry.aligned_page_image` (reference) and `geometry.full_page_image(..., ZONE_MARGIN)` (full + rect);
+  `match` = `frame_check.print_support_1(straightened.page, current ink)`, `match_level` ("good" from
+  `PAGE_FLAG_BELOW`, "low", "poor" below `PAGE_REFUSE_BELOW`, "none").
+- `agent/api_drawer.py`: `POST /api/drawer/template-sheet` (form: `templateId`, `file`): refuses built-in, locked and
+  designed templates; `load_document(data, name, 1)`; writes `reference.jpg`, `reference_full.jpg` and `sheet.json`
+  (template id, rect, match) into `drafts/<sheetId>/` (cleaned after 3 days like drafts), served by the existing
+  `/api/drawer/{id}/reference` and `/reference-full`; answers `{sheetId, version, referenceRect, match, warnings}`.
+  Module level: `SHEET_INFO`, `staged_sheet(sheet_id, template_id)` (assets + rect; 400 for another template or a bad
+  id, 404 when gone) and `forget_sheet`.
+- `agent/api.py` `POST /api/templates`: `sheet` (needs `id`); `with_its_picture(document, template_id, sheet)` sets
+  `crator.referenceFull` from the sheet (and passes its two files as `library.save` assets) or from the template on
+  disk (removed when it has none); the staged folder is removed after the save.
+- Web: `api/drawer.ts` `SheetMatch`, `SheetChange`, `changeTemplateSheet`; `api/platform.ts` `saveTemplate(document,
+  id, sheet?)`; `editor/DrawerEditor.tsx` (`newSheet`, `savedImage`, `takeSheet`, `putBackSheet`, `sheetMatchText`,
+  the top-bar button and its file input, the note above the canvas, **Add a sheet…** in the empty state, `dirty`
+  counts a new sheet, `save` sends `sheet` and asks for a poor match); `styles/editor.css` `.editor-sheet-note`.
+
+### In the main CRATOR
+
+The same code in each place (`api_drawer.py`, `library.save(..., assets)`, `api.py` `save_template`,
+`frame_check.py` and `runner.straighten_checked`, `DrawerEditor.tsx` with the same empty state). No new licence check:
+the new endpoint is a drawer endpoint like the others (the agent's integrity check covers it). No telemetry counter
+(a new one would have to be added to the counters list). Mac: shared code; add a `mac_updates.md` entry for **Change
+sheet** until checked on a Mac.
+
+### Guide
+
+Drawer: "The sheet under the template" (new: Change sheet, Add sheet, the note, Put back, what the picture is used
+for), and the no-picture case; Templates: importing a `template.json` alone (the picture can be added in the drawer).
+
+### Verified
+
+`tests/test_template_sheet.py` (7, EBSR fixtures): the absent student's sheet under a template drawn on the filled
+one: "good" (0.88), the waiting picture served, nothing changes before Save; after Save the new picture and rectangle,
+the marker image, fields, zones, processing, pre-processors and page unchanged, and auto-detect on the new picture
+finds the five answer blocks within 6 px of the fields (measured 2 px; the faint sheet 1 px); a save keeps the
+rectangle on disk against a stale or missing one; a template without a picture gets one (match "none"); the olympiad
+sheet on the EBSR template is not "good" (measured 0.34 and 0.27, "poor": its blocks would sit 195 px off); a sheet
+for another template, a new template, an expired or bad sheet id are refused; built-in templates keep their sheet; an
+unreadable file is refused. Headless browser (below, item 35).
+
+---
+
+## 35. One folder window, and browser tabs only when CRATOR is started
+
+### What the owner asked
+
+10 November 2026: "No multiple open browser popus, they keep opening after cutting, why is pop up happening in
+background, its confusing. fix this (This should be included in the md)". SilverZone ADR-053.
+
+### What was found
+
+- **The folder window (Browse).** The agent opened it from a background PowerShell (`IFileDialog.Show(IntPtr.Zero)`,
+  no owner window), a few seconds after the click, so Windows could put it behind the browser. The endpoints that open
+  it (`POST /api/pick/folder`, `POST /api/runs/open` with `pick`) are `async` and called it directly: the agent's
+  event loop waited while the window was open, the agent answered nothing (the page could show "reconnecting"), and a
+  second Browse click waited too and **opened a second window as soon as the first was closed**: the windows kept
+  coming back. Nothing in the page stopped a second click.
+- **Browser tabs** (the 2.3.2 package on a private port, the browser replaced by a logger): one tab per start and one
+  per start while running; none from grading or the reader's worker processes. But a tab opened by itself after an
+  in-app update (the new version, a rollback, the old version restarted after a failed update) beside the tab that
+  started the update, which reloads itself; a quick second click built a second complete agent that failed only on
+  the taken port, after its start-up work (in SilverZone the Google batch checks) and possibly a tab; the tab opened
+  1.5 s after the start, not when the agent answered; and after **Exit CRATOR** the old tab came back to life when
+  CRATOR was started again, beside the new tab.
+
+### Behaviour
+
+- **One folder window at a time.** While one is open every Browse button waits (a spinner), and another way to a
+  folder window (Results **Open…**, Evaluate, the Process summary's **Choose**) says "The folder window is already
+  open. Choose a folder there, or close it first." as a note. The agent refuses a second one too (409, another tab),
+  answers everything else while the window is open, and opens it **in front**, about centred over the browser.
+- **Browser tabs.** CRATOR opens a tab when it is started, once it answers. A start by an update opens none (the tab
+  that started the update reloads itself). A second start while CRATOR starts builds nothing and opens nothing (the
+  first opens the tab). A start while CRATOR runs (a click on its icon) shows it in a tab, unless a tab was opened in
+  the last 10 seconds (the second click of a double click).
+- **After Exit CRATOR** the tab says "CRATOR is closed. You can close this tab. When you start CRATOR again, it opens in
+  a new tab.", with **Use this tab again**, and does not reconnect by itself. A connection that drops (CRATOR stopped
+  some other way) still reconnects, keeping unsaved work, as before.
+
+### Code
+
+- New `agent/folder_window.py`: `FOLDER_WINDOW_OPEN`, `FolderWindowOpen`, `OneFolderWindow(picker)` (a lock; a second
+  call while open raises).
+- `agent/app.py`: the PowerShell script moves to module level as `WINDOWS_FOLDER_PICKER`; its C# creates an invisible
+  owner (`CreateWindowEx(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, "STATIC", ...)`, 0 x 0) a quarter of the screen up and left
+  of the middle of `GetForegroundWindow()` (else of the screen), calls `SetForegroundWindow` on it, shows the dialog
+  with `dialog.Show(owner)` and destroys the owner after. The C# holds no `$` or backtick (a PowerShell here-string
+  expands them). `pick_folder = OneFolderWindow(pick_folder_with_windows_dialog)` is what `ctx.pick_folder` and the
+  session pickers use; `FolderWindowOpen` -> 409.
+- `agent/api.py`: `open_run` (pick) and `pick_folder` call `await run_in_threadpool(ctx.pick_folder, ...)`; 409 for
+  `FolderWindowOpen`.
+- `agent/run_server.py`: `UPDATE_START_ARGUMENTS`, `READY_TIMEOUT_SECONDS`; `running_agent(url)` (the /health answer;
+  `existing_agent_is_running` wraps it), `opens_browser(argv)`, `tab_wanted(health, started_at)`, `claim_tab(url,
+  health, started_at)` (`POST /browser/claim` with `Origin`, else `tab_wanted`), `claim_agent(port)` (Windows named
+  mutex `Local\CRATOR-agent-<port>`, `CreateMutexW` + `WaitForSingleObject(0)`; WAIT_ABANDONED counts as free; None on
+  other systems), `wait_for_agent(url, timeout, pid)`, `browser_state(app)`. `main`: a running agent -> `claim_tab`;
+  a held mutex -> wait for the agent, then `claim_tab`; else start, and the tab thread waits for `/health` with this
+  process's `pid` before `webbrowser.open`, keeping `app.state.browser` (`pending`, `openedAt`) up to date.
+- `agent/app.py`: `RECENT_TAB_SECONDS = 10.0`; `app.state.browser`, `browser_lock`; `/health` adds `pid` and `browser`;
+  `POST /browser/claim` (yes unless pending or opened in the last 10 s; a yes counts as opened now); `/browser/` is
+  housekeeping in the integrity middleware.
+- `agent/versioned_update.py` `restart_unchanged`: `start_payload(folder, ["--update-restart"])`.
+- Web: new `lib/folderWindow.ts` (`oneFolderWindow`, `useFolderWindowOpen`, `isFolderWindowOpen` (also a 409),
+  `sayFolderWindowOpen`); `api/platform.ts` `pickFolder` and `openRun({pick})` through it; `ui/index.tsx` `PathPicker`
+  waits while a window is open; `sayFolderWindowOpen` in `ProcessPage`, `ToolsPage` (both pickers), `PrintPage`,
+  `evaluate/ResultsTab`, `ResultsPage` and `EvaluatePage`; `App.tsx` `Closed` after Exit (and `Offline` only for a
+  first visit without an agent).
+
+### In the main CRATOR
+
+The same code in each place (the picker script with `dialog.Show(IntPtr.Zero)`, the `async` endpoints calling
+`ctx.pick_folder`, `run_server.main` with `time.sleep(1.5)`, `versioned_update.restart_unchanged` with `[]`, `/health`,
+`App.tsx` with `(!everConnected || exited)`). It has no Google batch thread, but the same quick-second-click agent.
+No licence change (`/browser/claim` reads and writes nothing licensed; it is housekeeping like `/updates`); no
+telemetry change. **The native launcher (`build/launcher`) does not change**: everything is in the payload. Mac:
+the mutex is Windows only (`claim_agent` gives None); the tab rules, the one-window lock and the Exit page are
+shared; macOS picks folders with AppleScript (unchanged, now one at a time); add `mac_updates.md` entries.
+
+### Guide
+
+Getting started "Exit CRATOR" and the start page; Process "Browse" (one folder window, in front); Troubleshooting
+(the folder window, tabs).
+
+### Verified
+
+- `tests/test_folder_window.py` (5): a second window refused while one is open, free again after; a failing window
+  does not block the next; both endpoints answer `/health` while the window is open and refuse a second (409) with one
+  PowerShell started (this test hangs and fails with the old blocking call: checked); the script's owner window.
+- `tests/test_browser_tabs.py` (19): a tab once this agent answers, none when it never does; none for the three update
+  starts; a start while another starts builds nothing; a click shows CRATOR, a double click opens one tab; which
+  starts may open one; `/health` `pid` and `browser`; `/browser/claim` (yes once, no for a double click, yes an hour
+  later, no while pending, refused for another origin); `claim_tab` asks and falls back; the real mutex held, then
+  refused in another process, then free, and free after a holder that ended without letting go.
+- `tests/test_run_server.py` and `tests/test_update_hardening.py` (the tests that start `run_server.main` replace
+  `running_agent` and `claim_agent`), `tests/test_versioned_updater.py` (`--update-restart`). `tests/conftest.py`
+  `no_real_agent_lock` replaces `claim_agent` in every test: a test that took the real lock of port 5757 would make a
+  CRATOR started on that computer during the test run wait and give up (it happened in no run; the guard keeps it
+  so). The real lock is tested only on a port of its own (`REAL_CLAIM_AGENT` in `test_browser_tabs`).
+- The real folder window on a hidden desktop (nothing on screen): 2.3.2's has no owner and is not on top; the new one
+  is owned by the invisible window, always on top, centred (960, 540 on 1920 x 1080), and closes cleanly (cancel).
+- The source agent with the browser replaced by a logger: three starts 0.4 s apart give one tab and one agent; a start
+  with `--updated-from` none; a click 15 s later one; a click right after none.
+- Headless browser on a private agent, 22 checks: every Browse waits while a window is open, one window asked for,
+  a second click asks for none, the folder taken, free again, a 409 said as a note; item 34's Change sheet (shown,
+  "88%", Unsaved, Put back, Save, after a reload, the olympiad sheet warned and Save asking, Cancel, leaving asks, Add a
+  sheet on a template without a picture and saved); after Exit "CRATOR is closed"; no page errors.
+
 ---
 
 ## Checklist after porting
@@ -2410,7 +2661,9 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    `test_handwriting_choice`, `test_ai_unsure` and `test_runstore`; for items 26-28 `test_value_checks` and the changes
    to `test_handwriting_offline`; for items 29-31 the additions to `test_handwriting_empty_box` and `test_value_checks`,
    and the name and readers-disagree tests listed under item 31; for item 32 `test_result_layout` and the tests listed
-   under it) and the full suite.
+   under it; for items 33-35 `test_ai_key_store`, `test_template_sheet`, `test_folder_window`, `test_browser_tabs`,
+   the `conftest.py` guard `no_real_agent_lock` and the changes to `test_run_server`, `test_update_hardening` and
+   `test_versioned_updater`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
    added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, and `tests/ResultColumns.test.ts`, item 32).
@@ -2429,7 +2682,11 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    a mobile number AI reads differently from a sure offline reading is flagged **Readers disagree**; a batch can be
    given a name (Process **Name**, Results **Rename…**), shown on the Results list; every column of the result files,
    CRATOR's own (File, Status, File Path ...) too, can be moved and given another title in the files, on the Results
-   screen and with **Columns** in the drawer, and the Layers list follows the order saved for the template.
+   screen and with **Columns** in the drawer, and the Layers list follows the order saved for the template; an AI key
+   pasted in Settings is saved on Windows (it was refused); a template can show another scan of its sheet (**Change
+   sheet**, **Add sheet** for a template without one), lined up as every sheet is; one folder window at a time, opened
+   in front, and CRATOR opens a browser tab only when it is started (not after an update or for a quick second click);
+   after **Exit CRATOR** the tab stays closed.
    Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's
