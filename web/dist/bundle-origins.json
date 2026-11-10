@@ -8,8 +8,8 @@
         "node_modules/@fontsource-variable/geist-mono": "5.3.0"
       }
     },
-    "assets/index-DFyYwV0w.js": {
-      "sha256": "f9902cd1dace7594800111e6fbb782696f0021f3e2b0880d95a2cb6d31f09782",
+    "assets/index-DT0eKBZJ.js": {
+      "sha256": "3c44ff0fd03a4e52faacbc06007fd8fc1071f30cf9b9f49e61f67b12e97699fa",
       "packages": {
         "node_modules/@fontsource-variable/geist": "5.3.0",
         "node_modules/@fontsource-variable/geist-mono": "5.3.0",
@@ -21,8 +21,8 @@
         "node_modules/vite": "5.4.21"
       }
     },
-    "assets/GuidePage-CkQAUF7W.js": {
-      "sha256": "c383168bd246fe7a9db26621e8f520dd36f054a5809c914ed1ca65135ffebd4c",
+    "assets/GuidePage-CyCVNIcK.js": {
+      "sha256": "2bb3faf4444655d8662bbb00b116ac03799d3bf11f846d5b6c63823224fa2256",
       "packages": {
         "node_modules/@phosphor-icons/react": "2.1.10"
       }
