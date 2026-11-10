@@ -327,7 +327,11 @@ One folder for every batch, for example `D:\OMR_Crator_Process\2. Output`. Leave
 Rules:
 
 - It cannot be the scans folder or a folder inside it.
+- It cannot be one of CRATOR's own folders: `.crator` or `.crator.prev` (a batch's record and its backup), or the **CSV**, **Excel**, **Access**, **Compressed Files** or **Batches** folder of an output folder, or a folder inside them. The Sheets panel then says **Choose another output folder**, for example "“.crator.prev” is CRATOR's own record of a batch (or its backup), not an output folder. Choose the folder above it, “Output”.", and **Start** is greyed out.
 - On Windows the path of `Batches\<batch name>` in it must be shorter than 180 characters, so keep the output folder short when a batch has many bundles.
+
+> [!TIP]
+> In the folder window, **Select Folder** takes the folder highlighted in the list, if one is, not the folder you are in. To choose the folder you are in, click an empty spot in the list first (nothing highlighted), then **Select Folder**.
 
 The help line under it says "Each batch's files go to the CSV, Excel and Access folders here, named after its bundles; CRATOR keeps its record of the batch in Batches." When the same bundles were processed into it before, CRATOR asks first: see [When the batch is already in the output folder](guide:process-replace-warning).
 
@@ -677,6 +681,7 @@ Messages that can appear above the start bar or in the run panel:
 | "The output folder path is too long for Windows with this batch's name, “E2_E4_M3_M5” (190 characters with “Batches”, at most 180). Process fewer bundles at a time, or choose an output folder with a shorter path." | The batch's record goes to `Batches\<batch name>` in the output folder, and Windows limits path length. | Choose an output folder closer to the drive root, for example `D:\Output`, or process fewer bundles at a time. |
 | "“Rescan” in “1. Input” is not a bundle folder ..." or "... sheets lie directly in “1. Input”, outside the bundle folders ..." | The batch could not be named after its bundles. | See [When the scans folder cannot be processed yet](guide:process-batch-problems). |
 | "The scans folder now holds the bundles E2_E5, not E2_E4. Check it and start again." | The scans folder changed after CRATOR asked about the batch. | Check the folder, then click **Start processing** again. |
+| "“.crator.prev” is CRATOR's own record of a batch (or its backup), not an output folder. Choose the folder above it, “Output”." (or "“CSV” is a folder CRATOR makes inside the output folder ...") | The folder chosen in **Browse** is one of CRATOR's own folders, often because it was highlighted in the folder window. | **Browse** again and choose the folder the message names; click an empty spot in the list before **Select Folder**. |
 | "JPG compression is already running." | JPG copies are still being made. | Wait for them, or stop them in the **JPG copies** panel. |
 | "The scans folder is inside “Compressed Files”, where the JPGs are saved: choose the folder with the original scans." | The scans folder is a folder of copies. | Choose the folder with the original scans. |
 | "Choose a full output folder path (for example D:\Results\Exam)." | The results folder is not a full path. | Choose it with **Browse**. |

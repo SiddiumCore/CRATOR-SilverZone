@@ -70,7 +70,14 @@ folder is not a bundle (or sheets lie outside the bundle folders), and a **compr
    of its name (`loose_into`). A scans folder inside Compressed Files is refused. A compression that cannot start beside a started run is reported,
    not a reason to stop the reading. The Process screen shows a **JPG copies** panel (progress, "N at a time", Stop of
    the copies only, Open); the start bar's Stop stops both.
-6. **Tools** keeps only the file name check; JPG compression stays there only when an older agent (without
+6. **Not one of CRATOR's own folders** (added the same night, after the owner's first run): the output folder cannot be
+   a batch's record or its backup (`.crator`, `.crator.prev`, `.crator.new`), nor an output folder's Batches, CSV,
+   Excel, Access or Compressed Files folder, nor a folder inside them (`result_files.output_folder_problem`; the plan's
+   `outputProblem`, the run and compress-only refuse with 400, nothing is made). The owner's run went into
+   `Output\.crator.prev`: he had deleted `Output\.crator` and `.crator.prev` a minute before, and the Windows folder
+   window returns the folder highlighted in its list, so it returned that (no longer existing) folder and the run made
+   it. The Guide says to click an empty spot before **Select Folder**.
+7. **Tools** keeps only the file name check; JPG compression stays there only when an older agent (without
    `processCompress`) is connected. The Replace / New dated folder choice is not shown with `bundleLayout` (the batch
    name replaces it). The default output folder is `Downloads/CRATOR Results` itself.
 
@@ -85,7 +92,7 @@ folder is not a bundle (or sheets lie outside the bundle folders), and a **compr
 
 ## Validation
 
-`tests/test_bundle_batches.py` (67: the owner's example and his input folder, what is a bundle folder (`Part 1`, `Day 2`
+`tests/test_bundle_batches.py` (69: CRATOR's own folders refused; the owner's example and his input folder, what is a bundle folder (`Part 1`, `Day 2`
 and `M5` are not), a bundle folder chosen with its parts, the refusals,
 both layouts' paths, writing to the type folders, the Access warning beside the database, exports of selected sheets,
 copy names, the compressor's folders; through the agent: the plan, a real run on the sample sheets into the shared

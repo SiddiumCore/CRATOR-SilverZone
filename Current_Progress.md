@@ -286,6 +286,9 @@ Read this file first when continuing the project. It contains the current design
   - Process: **Read the sheets** / **Compress scans to JPG**, the batch name before Start, **Keep both** / **Replace
     it**, a **JPG copies** panel; Tools keeps only the file name check;
   - the Guide (Process, Getting started, Tools, Results, Reference, Settings, Troubleshooting) and five screenshots.
+  - The owner's first run went into `Output\.crator.prev`: the Windows folder window returns the folder highlighted in
+    its list, here a `.crator.prev` he had just deleted, and the run made it. Now CRATOR's own folders (`.crator*`, an
+    output folder's Batches, CSV, Excel, Access, Compressed Files) are refused as output folders, said before Start.
   - During the browser check the built-in Olympiad template's AI handwriting box was read on the two repo sample
     sheets with the AI key of the repo's `gemini_config.json` (up to 12 requests; the UI's key stub does not stop a
     source agent). Reported to the owner; the check now runs with handwriting Off, a dummy key and no network.
