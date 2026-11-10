@@ -1128,7 +1128,7 @@ function ReviewView({
 			await queue.idle(); // the files must include the edit made a moment ago
 			const result = await exportRunReadings(dir, readings, formats);
 			setReadingsOpen(false);
-			toast("success", `Saved ${plural(result.files.length, "file")}`, `In the results folder as ${listWords(result.names.map((name) => `“${name}”`))}.`, {
+			toast("success", `Saved ${plural(result.files.length, "file")}`, `Beside the result files, as ${listWords(result.names.map((name) => `“${name}”`))}.`, {
 				label: "Open folder",
 				onClick: () => void openRunPath(dir, "folder").catch((error) => toast("error", "Could not open the folder", errorMessage(error))),
 			});
@@ -1341,7 +1341,7 @@ function ReviewView({
 			await queue.idle();
 			const result = await exportSelectedSheets(dir, payload);
 			const file = baseName(result.files.xlsx);
-			toast("success", `Exported ${plural(result.count, "sheet")}`, `Excel and CSV saved in the results folder as “${result.name}”.`, {
+			toast("success", `Exported ${plural(result.count, "sheet")}`, `Excel and CSV saved beside the result files as “${result.name}”.`, {
 				label: "Open",
 				onClick: () => void openRunPath(dir, "xlsx", { file }).catch((error) => toast("error", "Could not open the file", errorMessage(error))),
 			});

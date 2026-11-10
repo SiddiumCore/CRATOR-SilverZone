@@ -113,6 +113,7 @@ _OPTIONS = [
     (("-t", "--numThreads"), dict(dest="num_threads", type=int, default=4, help=f"Sheet-reading workers (default 4, 1 to {MAX_THREADS}).")),
     (("--formats",), dict(dest="formats", default="csv,xlsx", help="Result files: a comma list of csv, xlsx, accdb.")),
     (("--skipExport",), dict(dest="skip_export", action="store_true", help="Write the run record only; the agent builds the result files later.")),
+    (("--resultFiles",), dict(dest="result_files", default=None, choices=("shared",), help="shared: the result files go to the CSV, Excel and Access folders of the folder above --outputDir's parent (--outputDir is <output folder>/Batches/<batch>).")),
     (("--resourceConfig",), dict(dest="resource_config", default=None, help="Reading settings (config.json) used when the template folder has none.")),
     (("--generic",), dict(dest="generic", action="store_true", help="Accepted for compatibility; every template is read by the generic runner.")),
     (("--handwritingOnly",), dict(dest="handwriting_only", action="store_true", help="Read only the template's handwriting boxes (AI and offline).")),
@@ -259,6 +260,7 @@ def _run_for_args(args):
                 skip_export=bool(args.get("skip_export")),
                 hw_stage=Path(args["hw_stage"]) if args.get("hw_stage") else None,
                 ticket_path=Path(args["ticket_path"]) if args.get("ticket_path") else None,
+                result_files=args.get("result_files"),
             )
 
 

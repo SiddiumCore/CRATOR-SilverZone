@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle, FileImage, FolderOpen, MagnifyingGlass, Stop, Warning } from "@phosphor-icons/react";
-import { createSession, getActiveSessions, getCompressionStatus, openOutput, runFileMatch, startCompression, stopCompression, type CompressStatus, type FileMatchResult } from "../api/agent";
+import { createSession, getActiveSessions, getCompressionStatus, getSystemPaths, openOutput, runFileMatch, startCompression, stopCompression, type CompressStatus, type FileMatchResult } from "../api/agent";
 import { errorMessage } from "../api/http";
 import { pickFolder } from "../api/platform";
 import { useRestoreDefaults } from "../components/defaults";
@@ -17,6 +17,15 @@ async function session(): Promise<string> {
 
 export function ToolsPage() {
 	const [tool, setTool] = useState<"compress" | "match">("compress");
+	// SilverZone (owner, 11 November 2026): JPG compression is on the Process screen ("Compress scans to JPG");
+	// it stays here only for an older agent, which has no such choice there.
+	const [olderAgent, setOlderAgent] = useState(false);
+	useEffect(() => {
+		getSystemPaths()
+			.then((paths) => setOlderAgent(!paths.features?.includes("processCompress")))
+			.catch(() => void 0);
+	}, []);
+	const current = olderAgent ? tool : "match";
 	return (
 		<div className="page">
 			<div className="page-inner">
@@ -26,19 +35,25 @@ export function ToolsPage() {
 							<h1>Tools</h1>
 							<GuideLink id="tools" title="Tools" size="md" />
 						</div>
-						<p className="lede">Helpers for preparing scans: shrink large TIFF/JPEG scans into compact JPGs, and check that folder and file names line up before processing.</p>
+						<p className="lede">
+							{olderAgent
+								? "Helpers for preparing scans: shrink large TIFF/JPEG scans into compact JPGs, and check that folder and file names line up before processing."
+								: "Check that folder and file names line up before processing. JPG copies of the scans are made on the Process screen (Compress scans to JPG)."}
+						</p>
 					</div>
-					<Segmented
-						value={tool}
-						onChange={setTool}
-						ariaLabel="Tool"
-						options={[
-							{ value: "compress", label: "JPG compression", icon: <FileImage size={15} /> },
-							{ value: "match", label: "File name check", icon: <MagnifyingGlass size={15} /> },
-						]}
-					/>
+					{olderAgent && (
+						<Segmented
+							value={tool}
+							onChange={setTool}
+							ariaLabel="Tool"
+							options={[
+								{ value: "compress", label: "JPG compression", icon: <FileImage size={15} /> },
+								{ value: "match", label: "File name check", icon: <MagnifyingGlass size={15} /> },
+							]}
+						/>
+					)}
 				</div>
-				{tool === "compress" ? <CompressTool /> : <FileMatchTool />}
+				{current === "compress" ? <CompressTool /> : <FileMatchTool />}
 			</div>
 		</div>
 	);

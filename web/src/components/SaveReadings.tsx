@@ -65,7 +65,7 @@ export function SaveReadingsDialog({
 				</div>
 				<p className="xsmall muted">
 					{chosenReadings.length && chosenFormats.length
-						? `Each file holds one answer per question, with that reading's Status and Review Notes, and every correction. Saved in the results folder as “${example}”.`
+						? `Each file holds one answer per question, with that reading's Status and Review Notes, and every correction. Saved beside the result files as “${example}”.`
 						: "Tick at least one kind of answers and one kind of file."}
 				</p>
 			</div>

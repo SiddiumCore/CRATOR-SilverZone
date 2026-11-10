@@ -44,6 +44,7 @@ from .version import APP_ID, APP_VERSION
 from src.contact_merge import merge_omr_and_contact_results
 from src.tools.file_match import analyze_folder_file_match
 from src.tools.jpg_compressor import compress_image_file, get_compression_tasks
+from src.generic.result_files import compressed_folder
 from src.utils.macos_metadata import (
 	is_macos_metadata_file_name,
 	is_macos_system_directory_name,
@@ -1310,6 +1311,17 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			int(getattr(stat, "st_ino", 0)),
 		)
 
+	def snapshot_files(paths: List[Path]) -> Dict[str, tuple[int, int, int, int]]:
+		"""``snapshot_output_artifacts`` of these files (those that exist)."""
+		snapshot: Dict[str, tuple[int, int, int, int]] = {}
+		for path in paths:
+			try:
+				if path.is_file():
+					snapshot[os.path.normcase(str(path.resolve()))] = output_artifact_signature(path)
+			except OSError:
+				continue
+		return snapshot
+
 	def snapshot_output_artifacts(output_dir: Path) -> Dict[str, tuple[int, int, int, int]]:
 		snapshot: Dict[str, tuple[int, int, int, int]] = {}
 		if not output_dir.is_dir():
@@ -1504,6 +1516,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			proc_info = processes.get(session_id)
 			if proc_info and proc_info.get("outputs_dir"):
 				roots.append(Path(proc_info["outputs_dir"]))  # type: ignore[arg-type]
+			if proc_info and proc_info.get("output_root"):
+				roots.append(Path(proc_info["output_root"]))  # type: ignore[arg-type]
 		with compress_jobs_lock:
 			compress_job = compress_jobs.get(session_id)
 			if compress_job and compress_job.get("outputPath"):
@@ -1543,6 +1557,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			"state": job.get("state", "idle"),
 			"inputPath": job.get("inputPath"),
 			"outputPath": job.get("outputPath"),
+			"workers": job.get("workers"),
 			"progress": {
 				"processed": processed,
 				"total": total,
@@ -1555,7 +1570,19 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			"errors": errors[-80:] if include_logs else errors[-1:],
 		}
 
-	def run_compressor_job(session_id: str, source_dir: Path, dest_dir: Path, stop_event: threading.Event) -> None:
+	def compress_only_workers() -> int:
+		"""JPG compression with no sheets being read (Process, compress only): every processor but one, at most 8."""
+		return max(1, min(8, (os.cpu_count() or 2) - 1))
+
+	def run_compressor_job(
+		session_id: str,
+		source_dir: Path,
+		dest_dir: Path,
+		stop_event: threading.Event,
+		workers: Optional[int] = None,
+		loose_into: Optional[str] = None,
+		under: Optional[str] = None,
+	) -> None:
 		with compress_jobs_lock:
 			job = compress_jobs.get(session_id)
 			if not job:
@@ -1565,7 +1592,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		try:
 			scan_errors: List[str] = []
-			tasks = get_compression_tasks(source_dir, dest_dir, scan_errors=scan_errors)
+			tasks = get_compression_tasks(source_dir, dest_dir, scan_errors=scan_errors, loose_into=loose_into, under=under)
 		except Exception as e:
 			with compress_jobs_lock:
 				job = compress_jobs.get(session_id)
@@ -1586,7 +1613,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				job["state"] = "error" if scan_errors else "done"
 				return
 
-		max_workers = min(4, max(1, os.cpu_count() or 4), len(tasks))
+		# Beside a batch being read: the workers the CPU budget keeps for JPG work (cpu_budget.jpg_worker_reserve);
+		# alone: compress_only_workers(); from an older client: four, as before.
+		wanted = workers if workers else min(4, max(1, os.cpu_count() or 4))
+		max_workers = max(1, min(int(wanted), len(tasks)))
 		task_iter = iter(tasks)
 		pending = set()
 
@@ -1871,7 +1901,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# "handwritingTemplate": handwritingEngine takes "template" (each box as set in the template).
 			# "aiUnsureAfter": after a batch read offline, its unsure handwriting is sent to AI.
 			# "aiBatch": ... or every sheet's AI boxes in a Google batch (aiAfter=batch); "runLabel": a batch's name.
-			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel"],
+			# "bundleLayout": batches named after their bundles, in the output folder's CSV, Excel and Access folders
+			# (GET /api/batches/plan); "processCompress": JPG copies with the run (compressJpg) or alone
+			# (compress/start bundleLayout) into its Compressed Files folder (SilverZone, 11 November 2026).
+			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel",
+			             "bundleLayout", "processCompress"],
+			"jpgOnlyWorkers": compress_only_workers(),
 			**budget.as_dict(),
 		}
 
@@ -2013,6 +2048,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		inputDirPath: Optional[str] = Form(default=None),
 		outputDirPath: Optional[str] = Form(default=None),
 		outputDirName: Optional[str] = Form(default=None),
+		bundleLayout: bool = Form(default=False),
 	):
 		info = session_store.get(session_id)
 		if not info:
@@ -2024,15 +2060,58 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		if not Path(inputs_dir).exists() or not Path(inputs_dir).is_dir():
 			raise HTTPException(status_code=400, detail=f"Input folder does not exist: {inputs_dir}")
 
-		outputs_dir = Path(outputDirPath) if outputDirPath else default_compress_output_dir(outputDirName)
-		if path_is_same_or_inside(outputs_dir, Path(inputs_dir)):
-			raise HTTPException(status_code=400, detail="JPG output folder cannot be the input folder or inside the input folder.")
+		workers: Optional[int] = None
+		layout: Dict[str, str] = {}
+		if bundleLayout:
+			# Process, compress only (SilverZone, 11 November 2026): <output folder>/Compressed Files, one
+			# folder per bundle (a scans folder that is a bundle itself: every copy under its name; bundles.copies_layout).
+			if not outputDirPath:
+				raise HTTPException(status_code=400, detail="Choose the output folder first.")
+			root = Path(outputDirPath)
+			if not root.is_absolute():
+				raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
+			outputs_dir = compressed_folder(root)
+			workers = compress_only_workers()
+			from src.generic.bundles import copies_layout
+
+			layout = copies_layout(Path(inputs_dir))
+			info.selected_output_dir = root
+		else:
+			outputs_dir = Path(outputDirPath) if outputDirPath else default_compress_output_dir(outputDirName)
+		refuse_compression_folders(Path(inputs_dir), outputs_dir, check_inside=bundleLayout)
 		outputs_dir.mkdir(parents=True, exist_ok=True)
 		info.selected_input_dir = Path(inputs_dir)
-
 		with compress_jobs_lock:
-			existing = compress_jobs.get(session_id)
-			if existing and existing.get("state") in {"queued", "running", "stopping"}:
+			if compression_active(session_id):
+				raise HTTPException(status_code=409, detail="JPG compression is already running.")
+		return public_compress_status(begin_compression(session_id, Path(inputs_dir), outputs_dir, workers, **layout))
+
+	def compression_active(session_id: str) -> bool:
+		"""Whether this session's JPG compression is still going (call with compress_jobs_lock held)."""
+		existing = compress_jobs.get(session_id)
+		return bool(existing and existing.get("state") in {"queued", "running", "stopping"})
+
+	def refuse_compression_folders(inputs_dir: Path, outputs_dir: Path, check_inside: bool = True) -> None:
+		if path_is_same_or_inside(outputs_dir, inputs_dir):
+			raise HTTPException(status_code=400, detail="JPG output folder cannot be the input folder or inside the input folder.")
+		if check_inside and path_is_same_or_inside(inputs_dir, outputs_dir):
+			raise HTTPException(
+				status_code=400,
+				detail=f"The scans folder is inside \u201c{outputs_dir.name}\u201d, where the JPGs are saved: choose the folder with the original scans.",
+			)
+
+	def begin_compression(
+		session_id: str,
+		inputs_dir: Path,
+		outputs_dir: Path,
+		workers: Optional[int] = None,
+		loose_into: Optional[str] = None,
+		under: Optional[str] = None,
+	) -> Dict[str, Any]:
+		"""Start this session's JPG compression job (409 while one is going). ``loose_into`` / ``under``: where the
+		copies go in Compressed Files (``bundles.copies_layout``)."""
+		with compress_jobs_lock:
+			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
 			stop_event = threading.Event()
 			job = {
@@ -2041,6 +2120,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"outputPath": str(outputs_dir),
 				"processed": 0,
 				"total": 0,
+				"workers": workers,
 				"messages": deque(maxlen=COMPRESS_LOG_HISTORY_LINES),
 				"errors": deque(maxlen=COMPRESS_LOG_HISTORY_LINES),
 				"stop_event": stop_event,
@@ -2049,12 +2129,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		thread = threading.Thread(
 			target=run_compressor_job,
-			args=(session_id, Path(inputs_dir), outputs_dir, stop_event),
+			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under),
 			daemon=True,
 		)
 		job["thread"] = thread
 		thread.start()
-		return public_compress_status(job)
+		return job
 
 	@app.get("/session/{session_id}/compress/status")
 	def get_compression_status(session_id: str, includeLogs: bool = True):
@@ -2298,7 +2378,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		aiUnsureAfter: bool = Form(default=False),
 		aiAfter: Optional[str] = Form(default=None),
 		runLabel: Optional[str] = Form(default=None),
+		bundleLayout: bool = Form(default=False),
+		batchName: Optional[str] = Form(default=None),
+		compressJpg: bool = Form(default=False),
 	):
+		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
+		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
+		refused when one is not a bundle), its record is <output>/Batches/<batch> and its result files go to the
+		output folder's CSV, Excel and Access folders (``src/generic/result_files.py``). ``batchName``: the name
+		chosen when that batch is already there, the batch's own or a copy of it ("E2_E4 (2)"). ``compressJpg``:
+		JPG copies of the scans go to <output>/Compressed Files at the same time, with workers of their own."""
 		from agent.licence import require_scan
 
 		require_scan(request, check_demo_balance=bool(templateId and (inputDirPath or inputDirName)))
@@ -2361,7 +2450,53 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			outputs_dir = default_omr_output_dir()
 		dated_base: Optional[Path] = None
 		dated_when = None
-		if newFolderPerRun:
+		result_files: Optional[str] = None
+		bundle_root: Optional[Path] = None
+		bundle_name: Optional[str] = None
+		bundle_plan = None
+		if compressJpg and not bundleLayout:
+			raise HTTPException(status_code=400, detail="JPG copies are saved with the bundle layout only (bundleLayout).")
+		if bundleLayout:
+			from src.generic.bundles import plan_batch
+			from src.generic.result_files import SHARED, batch_folder, same_batch_or_copy
+
+			if not inputs_dir.exists() or not inputs_dir.is_dir():
+				raise HTTPException(status_code=400, detail=f"Given input directory does not exist: '{inputs_dir}'")
+			if not outputs_dir.is_absolute():
+				raise HTTPException(status_code=400, detail="Choose a full output folder path (for example D:\\Results\\Exam).")
+			if path_is_same_or_inside(outputs_dir, inputs_dir):
+				raise HTTPException(status_code=400, detail="Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder.")
+			plan = plan_batch(inputs_dir)
+			bundle_plan = plan
+			if plan.problem or not plan.name:
+				raise HTTPException(status_code=400, detail=plan.problem or "The batch could not be named after its bundles.")
+			bundle_name = plan.name
+			if batchName is not None and batchName.strip():
+				chosen = batchName.strip()
+				if not same_batch_or_copy(chosen, plan.name):
+					raise HTTPException(
+						status_code=409,
+						detail=f"The scans folder now holds the bundles {plan.name}, not {chosen}. Check it and start again.",
+					)
+				bundle_name = chosen
+			bundle_root = outputs_dir
+			outputs_dir = batch_folder(bundle_root, bundle_name)
+			result_files = SHARED
+			if compressJpg:
+				refuse_compression_folders(inputs_dir, compressed_folder(bundle_root))
+				with compress_jobs_lock:
+					if compression_active(session_id):
+						raise HTTPException(status_code=409, detail="JPG compression is already running.")
+
+		def shared_result_files() -> List[Path]:
+			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist."""
+			from src.generic.result_files import shared_paths
+
+			paths = shared_paths(bundle_root, outputs_dir.name)  # type: ignore[arg-type]
+			return [paths["csv"], paths["xlsx"], paths["accdb"],
+			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")]
+
+		if newFolderPerRun and not bundleLayout:
 			# "New dated folder for each run": <results folder>/<scans folder name> YYYY-MM-DD HH.MM,
 			# so earlier results are never replaced. Every check below applies to this folder;
 			# it is made (atomically, " (2)" if taken meanwhile) just before the run starts.
@@ -2421,7 +2556,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		num_threads, cpu_budget = clamp_omr_threads(
 			numThreads,
 			gemini_enabled=uses_gemini,
-			jpg_enabled=reserveForJpg,
+			jpg_enabled=reserveForJpg or compressJpg,
 			offline_handwriting=uses_offline,
 		)
 		info_threads = clamp_info_threads(infoThreads)
@@ -2449,6 +2584,12 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			length = len(str(path.resolve()))
 			if length <= 180:
 				return None
+			if bundle_root is not None:
+				return (
+					f"The output folder path is too long for Windows with this batch's name, \u201c{path.name}\u201d "
+					f"({length} characters with \u201cBatches\u201d, at most 180). Process fewer bundles at a time, or choose "
+					"an output folder with a shorter path."
+				)
 			if dated_base is None:
 				return "The output folder path is too long for Windows. Pick a shorter folder (under 180 characters)."
 			# The dated folder counts too: say what the chosen folder may have.
@@ -2509,6 +2650,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			except Exception as e:
 				raise HTTPException(status_code=500, detail=f"Failed to prepare the output folder: {e}")
 			run_start_artifacts = snapshot_output_artifacts(outputs_dir)
+			if bundle_root is not None:
+				run_start_artifacts.update(snapshot_files(shared_result_files()))
 
 			resource_config = resource_path("templates", "config.json")
 			config_args = ["--resourceConfig", str(resource_config)] if resource_config.exists() else []
@@ -2524,7 +2667,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				"-i", str(inputs_dir), "--outputDir", str(outputs_dir),
 				"--template", str(template_path), "--generic",
 				"--numThreads", str(num_threads), "--formats", ",".join(formats),
-			] + config_args + ticket_args
+			] + (["--resultFiles", result_files] if result_files else []) + config_args + ticket_args
 
 			# Log files and status are owned by the coordinator. In combined mode the
 			# two child processes have equal OS priority and never wait on each other.
@@ -2554,7 +2697,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			def output_files() -> List[Dict[str, str]]:
 				items: List[Dict[str, str]] = []
 				try:
-					for path in outputs_dir.iterdir():
+					for path in (shared_result_files() if bundle_root is not None else outputs_dir.iterdir()):
 						if not path.is_file() or not is_output_artifact(path):
 							continue
 						try:
@@ -2641,6 +2784,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					"log_file": str(log_file),
 					"contact_log_file": str(contact_log_file),
 					"outputs_dir": str(outputs_dir),
+					"output_root": str(bundle_root) if bundle_root is not None else None,
 					"input_dir": str(inputs_dir),
 					"mode": initial_status["mode"],
 					"num_threads": num_threads,
@@ -2719,6 +2863,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				stem = result_stem(outputs_dir)
 				for kind in ("csv", "xlsx", "accdb"):
 					old = outputs_dir / f"{stem}.{kind}"
+					if bundle_root is not None:
+						old = shared_result_files()[("csv", "xlsx", "accdb").index(kind)]
 					if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
 						try:
 							old.unlink()
@@ -2965,12 +3111,34 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		finally:
 			watcher_ready.set()
 		info.last_output_dir = outputs_dir
+		compression: Optional[Dict[str, Any]] = None
+		compress_error: Optional[str] = None
+		if compressJpg and bundle_root is not None:
+			# The JPG copies are made while the sheets are read, by the workers the CPU budget keeps for them
+			# (the bubble workers were reduced by as many). The run has started: a compression that cannot
+			# start is reported, not a reason to stop the reading.
+			try:
+				# The scans folder is a bundle itself (MBDL005, perhaps in parts): every copy under its name;
+				# else one folder per bundle folder, as they are (bundles.copies_layout).
+				itself = bool(bundle_plan and bundle_plan.bundles and bundle_plan.bundles[0][0] == "")
+				job = begin_compression(
+					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
+					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
+				)
+				compression = public_compress_status(job, include_logs=False)
+			except HTTPException as exc:
+				compress_error = str(exc.detail)
+			except Exception as exc:
+				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
+				compress_error = f"JPG compression could not start: {exc}"
 		return {
 			"started": True, "pid": proc.pid, "contactPid": contact_proc.pid if contact_proc else None,
 			"mode": initial_status["mode"], "numThreads": num_threads,
 			"cpuBudget": cpu_budget.as_dict(), "templateId": template_id,
 			"runDir": str(outputs_dir), "total": overall_omr_total,
 			"handwriting": handwriting_record,
+			"batchName": bundle_name, "outputRoot": str(bundle_root) if bundle_root is not None else None,
+			"compression": compression, "compressError": compress_error,
 		}
 
 	@app.get("/session/{session_id}/status")

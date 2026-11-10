@@ -6,6 +6,7 @@ import {
 	CheckCircle,
 	Circle,
 	ClockCounterClockwise,
+	FileImage,
 	FileXls,
 	Flask,
 	FolderOpen,
@@ -17,11 +18,14 @@ import {
 	TerminalWindow,
 	Warning,
 } from "@phosphor-icons/react";
-import { createSession, getActiveSessions, getRecentLogs, getStatus, getSystemPaths, startRun, stopContactRun, stopRun, type HandwritingRecord, type Status, type SystemCapabilities } from "../api/agent";
+import {
+	createSession, getActiveSessions, getCompressionStatus, getRecentLogs, getStatus, getSystemPaths, openOutput, startCompression, startRun,
+	stopCompression, stopContactRun, stopRun, type CompressStatus, type HandwritingRecord, type Status, type SystemCapabilities,
+} from "../api/agent";
 import { errorMessage, isLicenceBlocked } from "../api/http";
 import {
-	listRuns, listTemplates, openRunPath, peekRun, pickFolder, saveCalibration,
-	type Calibration, type FolderResults, type RunEntry, type TemplateSummary,
+	listRuns, listTemplates, openRunPath, peekRun, pickFolder, planBatch, saveCalibration,
+	type BatchPlan, type Calibration, type FolderResults, type RunEntry, type TemplateSummary,
 } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
 import { GuideLink } from "../guide/GuideLink";
@@ -74,6 +78,15 @@ function afterHelp(choice: "batch" | "now" | "later"): string {
 	return "Nothing goes to AI by itself. On the Results screen you can send the batch to Google (half price) or read its unsure sheets now.";
 }
 
+/** The "What to do" line: what Start does with the scans folder (SilverZone, 11 November 2026). */
+function workHelp(read: boolean, copies: boolean, copyWorkers: number): string {
+	const atOnce = `${copyWorkers} ${copyWorkers === 1 ? "image" : "images"} at a time`;
+	if (read && copies)
+		return `The sheets are read, and JPG copies of the TIFF and JPEG scans are made at the same time (${atOnce}, beside the bubble workers) in the output folder's Compressed Files folder, one folder per bundle. The scans are not changed.`;
+	if (copies) return `Only JPG copies of the TIFF and JPEG scans are made (${atOnce}) in the output folder's Compressed Files folder, one folder per bundle. The sheets are not read and the scans are not changed.`;
+	return "The sheets are read. Tick Compress scans to JPG to also make JPG copies of the scans.";
+}
+
 function useMinuteClock(active: boolean): Date {
 	const [now, setNow] = useState(() => new Date());
 	useEffect(() => {
@@ -107,6 +120,12 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const [recent, setRecent] = useState<RunEntry[]>([]);
 	const samples = useRef<Array<{ t: number; n: number }>>([]);
 	const startedAt = useRef<number | null>(null);
+	// SilverZone (owner, 11 November 2026): the batch the scans folder makes in the output folder, named after its
+	// bundles (agents with "bundleLayout"), and the JPG copies of the scans in its Compressed Files folder.
+	const [plan, setPlan] = useState<BatchPlan | null>(null);
+	const [planTick, setPlanTick] = useState(0);
+	const [compress, setCompress] = useState<CompressStatus | null>(null);
+	const [compressWatch, setCompressWatch] = useState(false);
 
 	const template = templates.find((item) => item.id === prefs.templateId) ?? null;
 	// Handwriting: As set in the template (default) | Offline only | Off, shown only for templates with
@@ -119,15 +138,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const unsureOnly = hasHandwriting && handwriting !== "off" && offer.offline > 0 && prefs.aiUnsureOnly;
 	const shownChoice = unsureOnly ? "local" : handwriting;
 	const [keyOpen, setKeyOpen] = useState(false);
-	// The question asked before processing into a folder that holds results (a new folder, replace, or cancel).
-	const [replaceAsk, setReplaceAsk] = useState<{ existing: FolderResults; folder: string; resolve: (choice: "new" | "replace" | null) => void } | null>(null);
-	const askReplace = (existing: FolderResults) =>
-		new Promise<"new" | "replace" | null>((resolve) => setReplaceAsk({ existing, folder: outputDir ?? "", resolve }));
+	// The question asked before processing into a folder that holds results (a new folder, replace, or cancel);
+	// with bundle names, before processing a batch the output folder already has (a copy, replace, or cancel).
+	const [replaceAsk, setReplaceAsk] = useState<{ existing: FolderResults; folder: string; bundle: boolean; resolve: (choice: "new" | "replace" | null) => void } | null>(null);
+	const askReplace = (existing: FolderResults, folder?: string) =>
+		new Promise<"new" | "replace" | null>((resolve) => setReplaceAsk({ existing, folder: folder ?? outputDir ?? "", bundle: Boolean(folder), resolve }));
 	const answerReplace = (choice: "new" | "replace" | null) => {
 		replaceAsk?.resolve(choice);
 		setReplaceAsk(null);
 	};
 	const running = Boolean(status && ACTIVE.has(status.state));
+	const compressing = Boolean(compress && ACTIVE.has(compress.state));
+	// Reading, or making JPG copies: the choices are locked and Start becomes Stop.
+	const busy = running || compressing;
 
 	useEffect(() => {
 		listTemplates()
@@ -157,12 +180,19 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 					if (active.startedAt) startedAt.current = active.startedAt * 1000;
 					setStatus({ state: "running" });
 				}
+				// JPG copies still being made (with a batch, or alone): the same session; shown again.
+				const copying = response.sessions.find((item) => ACTIVE.has(item.compressState ?? ""));
+				if (copying && (!active || active.sessionId === copying.sessionId)) {
+					setSessionId(copying.sessionId);
+					setCompressWatch(true);
+				}
 			})
 			.catch(() => void 0);
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useEffect(() => {
 		if (status?.state !== "done" && status?.state !== "error" && status?.state !== "stopped") return;
+		setPlanTick((tick) => tick + 1); // the batch is in the output folder now
 		if (licence?.enforced) void refreshLicenceStatus();
 		listRuns()
 			.then((response) => setRecent(response.runs.slice(0, 5)))
@@ -173,17 +203,45 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	// offline reader processes only when a box is read offline (agent/cpu_budget.py).
 	const readsAi = offer.readsAi;
 	const readsOffline = offer.readsOffline;
+	// With JPG copies beside the reading, the agent keeps workers for them and recommends fewer bubble workers.
+	const copiesBeside = prefs.compressJpg && prefs.readSheets;
 	useEffect(() => {
-		getSystemPaths(readsAi, false, readsOffline)
+		getSystemPaths(readsAi, copiesBeside, readsOffline)
 			.then(setCapabilities)
 			.catch(() => void 0);
-	}, [readsAi, readsOffline]);
+	}, [readsAi, readsOffline, copiesBeside]);
 
+	// SilverZone (owner, 11 November 2026): batches named after their bundles in the output folder's CSV, Excel and
+	// Access folders; JPG copies of the scans in its Compressed Files folder, with the reading or alone.
+	const bundleLayout = Boolean(capabilities?.features?.includes("bundleLayout"));
+	const canCompress = bundleLayout && Boolean(capabilities?.features?.includes("processCompress"));
+	const readSheets = !canCompress || prefs.readSheets;
+	const compressJpg = canCompress && prefs.compressJpg;
 	const defaultOutput = useMemo(() => {
-		if (!capabilities || !prefs.inputDir) return null;
+		if (!capabilities) return null;
+		// One output folder for every batch; before, a folder named after each scans folder.
+		if (bundleLayout) return joinPath(capabilities.downloadsPath, "CRATOR Results");
+		if (!prefs.inputDir) return null;
 		return joinPath(capabilities.downloadsPath, "CRATOR Results", baseName(prefs.inputDir) || "Run");
-	}, [capabilities, prefs.inputDir]);
+	}, [capabilities, prefs.inputDir, bundleLayout]);
 	const outputDir = prefs.outputDir || defaultOutput;
+	useEffect(() => {
+		if (!bundleLayout || !prefs.inputDir) {
+			setPlan(null);
+			return;
+		}
+		let cancelled = false;
+		const input = prefs.inputDir;
+		const timer = window.setTimeout(() => {
+			planBatch(input, outputDir)
+				.then((next) => !cancelled && setPlan(next))
+				.catch(() => !cancelled && setPlan(null));
+		}, 150);
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timer);
+		};
+	}, [bundleLayout, prefs.inputDir, outputDir, planTick]);
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
 	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
@@ -196,7 +254,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const afterChoice: "batch" | "now" | "later" = !prefs.aiUnsureAuto ? "later" : prefs.aiAfter === "batch" && agentBatches ? "batch" : "now";
 	const sendsAfter = unsureOnly && ai.configured && afterChoice !== "later" && (afterChoice === "batch" ? agentBatches : agentSendsUnsure);
 	const sendsUnsureAfter = sendsAfter && afterChoice === "now";
-	const dated = datedAvailable && prefs.outputMode === "dated";
+	const dated = datedAvailable && !bundleLayout && prefs.outputMode === "dated";
 	const now = useMinuteClock(dated && !running);
 	const datedName = prefs.inputDir ? datedFolderName(baseName(prefs.inputDir), now) : null;
 	const maxWorkers = capabilities?.max_omr_threads ?? 8;
@@ -256,6 +314,21 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		running,
 	);
 
+	usePolling(
+		async () => {
+			if (!sessionId) return;
+			try {
+				const next = await getCompressionStatus(sessionId, false);
+				setCompress(next.state === "idle" ? null : next);
+				if (!ACTIVE.has(next.state)) setCompressWatch(false);
+			} catch {
+				/* transient while the agent is busy */
+			}
+		},
+		1000,
+		compressWatch && Boolean(sessionId),
+	);
+
 	const rate = useMemo(() => {
 		const list = samples.current;
 		if (list.length < 2) return null;
@@ -291,16 +364,80 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		setPrefs(mode === "custom" && prefs.workers === null ? { workersMode: mode, workers } : { workersMode: mode });
 	};
 
+	/** What every run sends besides its folders. */
+	const runOptions = () => ({
+		templateId: template?.id,
+		inputDirPath: prefs.inputDir ?? undefined,
+		numThreads: requestedWorkers(),
+		outputFormats: prefs.formats,
+		// A run that reads nothing (only AI can read the boxes) still records them as
+		// left blank (the finished panel says so).
+		...handwritingRequest(),
+		infoThreads: prefs.infoThreads,
+		aiUnsureAfter: sendsUnsureAfter,
+		...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" as const } : {}),
+		...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
+	});
+
+	/**
+	 * SilverZone: the batch is named after its bundles (checked again now: the folder may have changed), saved in the
+	 * output folder's CSV, Excel and Access folders; a batch already there is replaced or saved as a copy, as chosen.
+	 * JPG copies go to Compressed Files with the reading, or alone (Read the sheets off).
+	 */
+	const startBundles = async (input: string, root: string) => {
+		const fresh = await planBatch(input, root);
+		setPlan(fresh);
+		if (!readSheets) {
+			const id = sessionId ?? (await createSession());
+			setSessionId(id);
+			setCompress(await startCompression(id, { inputDirPath: input, outputDirPath: root, bundleLayout: true }));
+			setCompressWatch(true);
+			return;
+		}
+		if (!fresh.name) {
+			setStartError(fresh.problem ?? "The batch could not be named after its bundles.");
+			return;
+		}
+		let batchName = fresh.name;
+		if (fresh.existing?.exists) {
+			const choice = await askReplace(fresh.existing, fresh.dir ?? joinPath(root, "Batches", fresh.name));
+			if (!choice) return;
+			if (choice === "new" && fresh.existing.suggestionName) batchName = fresh.existing.suggestionName;
+		}
+		const id = sessionId ?? (await createSession());
+		setSessionId(id);
+		samples.current = [];
+		startedAt.current = Date.now();
+		const started = await startRun(id, { ...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg });
+		setRunLabel("");
+		setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
+		if (started.compression) {
+			setCompress(started.compression);
+			setCompressWatch(true);
+		} else if (compressJpg && started.compressError) {
+			toast("error", "JPG copies could not start", started.compressError);
+		}
+		if (licence?.enforced) void refreshLicenceStatus();
+	};
+
 	const start = async () => {
 		// One start at a time: a double click, or a second click while the output folder is checked,
 		// must not process the same batch twice into the same folder (inspection W1).
-		if (!template || !prefs.inputDir || !outputDir || startingRef.current) return;
+		if ((readSheets && !template) || !prefs.inputDir || !outputDir || startingRef.current) return;
 		startingRef.current = true;
 		setStarting(true);
 		setStartError(null);
 		// Where this run writes: the chosen folder, or a new one beside it when that one holds results.
 		let target = outputDir;
 		try {
+			if (bundleLayout) {
+				try {
+					await startBundles(prefs.inputDir, outputDir);
+				} catch (error) {
+					if (!isLicenceBlocked(error)) setStartError(errorMessage(error, readSheets ? "Processing could not start." : "JPG compression could not start."));
+				}
+				return;
+			}
 			// Warn before replacing any results (owner, 1 November 2026: a second bundle processed into the
 			// same folder replaced the first one's files), and offer a new folder beside it. A new dated
 			// folder replaces nothing.
@@ -321,21 +458,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				setSessionId(id);
 				samples.current = [];
 				startedAt.current = Date.now();
-				await startRun(id, {
-					templateId: template.id,
-					inputDirPath: prefs.inputDir,
-					outputDirPath: target,
-					numThreads: requestedWorkers(),
-					outputFormats: prefs.formats,
-					// A run that reads nothing (only AI can read the boxes) still records them as
-					// left blank (the finished panel says so).
-					...handwritingRequest(),
-					infoThreads: prefs.infoThreads,
-					newFolderPerRun: dated,
-					aiUnsureAfter: sendsUnsureAfter,
-					...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" } : {}),
-					...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
-				});
+				await startRun(id, { ...runOptions(), outputDirPath: target, newFolderPerRun: dated });
 				setRunLabel("");
 				setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 				if (licence?.enforced) void refreshLicenceStatus();
@@ -348,12 +471,23 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		}
 	};
 
+	/** Stop: the reading and the JPG copies made with it (or the JPG copies alone). */
 	const stop = async () => {
 		if (!sessionId) return;
 		try {
-			setStatus(await stopRun(sessionId));
+			if (running) setStatus(await stopRun(sessionId));
+			if (compressing) setCompress(await stopCompression(sessionId));
 		} catch (error) {
 			toast("error", "Could not stop", errorMessage(error));
+		}
+	};
+
+	const stopCopies = async () => {
+		if (!sessionId) return;
+		try {
+			setCompress(await stopCompression(sessionId));
+		} catch (error) {
+			toast("error", "Could not stop the JPG copies", errorMessage(error));
 		}
 	};
 
@@ -385,12 +519,16 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		return { extractContactInfo: handwriting === "template" ? offer.readsAi || offer.aiBoxes === 0 : handwriting === "local" && offer.aiBoxes === 0 };
 	};
 
-	const canStart = Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
+	const canStart = bundleLayout
+		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && (!readSheets || (template && !template.problem && plan?.name)))
+		: Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
 	const templateChanged = (saved: TemplateSummary) => {
 		setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
 		setPrefs({ templateId: saved.id });
 	};
-	const outputName = dated ? datedName : baseName(outputDir);
+	const outputName = bundleLayout
+		? readSheets ? plan?.name ?? (plan?.problem ? "not ready" : "…") : "Compressed Files"
+		: dated ? datedName : baseName(outputDir);
 
 	// What the chosen reading does with the boxes set to Offline and set to AI (one plain line),
 	// and which boxes it leaves blank, naming them.
@@ -420,7 +558,12 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 
 	// Windows refuses long paths mid-run: the agent checks the results folder (with the dated
 	// folder when there is one) against 180 characters; the checklist says it before Start.
-	const finalOutput = dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir;
+	const finalOutput = bundleLayout
+		? outputDir && readSheets && plan?.name ? joinPath(outputDir, "Batches", plan.name) : outputDir
+		: dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir;
+	// The batch a scans folder makes cannot be named (a folder that is not a bundle, sheets outside the bundle folders).
+	const planProblem = bundleLayout && readSheets && prefs.inputDir ? plan?.problem ?? null : null;
+	const copyWorkers = readSheets ? Math.max(1, capabilities?.jpg_worker_reserve ?? 1) : capabilities?.jpgOnlyWorkers ?? 1;
 	const pathOverBy = platform === "windows" && finalOutput ? finalOutput.length - 180 : 0;
 	const readsWorkers = capabilities?.offline_handwriting_reserve ? "offline" : capabilities?.gemini_crop_reserve ? "ai" : null;
 
@@ -433,7 +576,11 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							<h1>Process sheets</h1>
 							<GuideLink id="process" title="Process sheets" size="md" />
 						</div>
-						<p className="lede">Choose a template and a folder of scanned sheets. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV and Excel results you can review and grade.</p>
+						<p className="lede">
+							{bundleLayout
+								? "Choose a template and a folder of scanned bundles. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV, Excel and Access results named after the bundles. It can also make JPG copies of the scans."
+								: "Choose a template and a folder of scanned sheets. CRATOR reads every bubble, barcode and handwriting zone, then writes CSV and Excel results you can review and grade."}
+						</p>
 					</div>
 				</div>
 				<div className="split">
@@ -488,9 +635,28 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 						<Panel title="Sheets" subtitle="Scans can be JPG, PNG, TIFF, BMP or WEBP; sub-folders are included">
 							<div className="col gap-4">
 								<Field label="Scanned sheets folder">
-									<PathPicker value={prefs.inputDir} placeholder="Choose the folder with scanned sheets" onPick={() => chooseFolder("input")} disabled={running} />
+									<PathPicker value={prefs.inputDir} placeholder="Choose the folder with scanned sheets" onPick={() => chooseFolder("input")} disabled={busy} />
 								</Field>
-								{agentLabels && (
+								{canCompress && (
+									<Field label="What to do" help={workHelp(readSheets, compressJpg, copyWorkers)}>
+										<div className="row wrap gap-6">
+											<BubbleCheck
+												square checked={readSheets} label="Read the sheets"
+												onChange={(on) => setPrefs({ readSheets: on })}
+												disabled={busy || (readSheets && !compressJpg)}
+											/>
+											<BubbleCheck
+												square checked={compressJpg} label="Compress scans to JPG"
+												onChange={(on) => setPrefs({ compressJpg: on })}
+												disabled={busy || (compressJpg && !readSheets)}
+											/>
+										</div>
+									</Field>
+								)}
+								{bundleLayout && readSheets && prefs.inputDir && (
+									<BatchLine plan={plan} />
+								)}
+								{agentLabels && readSheets && (
 									<Field label="Name (optional)" htmlFor="run-label" help="Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their names. You can change it on the Results screen.">
 										<input
 											id="run-label"
@@ -499,14 +665,16 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 											maxLength={120}
 											placeholder="For example: Delhi schools, day 2"
 											onChange={(event) => setRunLabel(event.target.value)}
-											disabled={running}
+											disabled={busy}
 										/>
 									</Field>
 								)}
 								<Field
-									label="Save results to"
+									label={bundleLayout ? "Output folder" : "Save results to"}
 									help={
-										dated
+										bundleLayout
+											? `${readSheets ? "Each batch's files go to the CSV, Excel and Access folders here, named after its bundles; CRATOR keeps its record of the batch in Batches." : "The JPG copies go to the Compressed Files folder here."}${compressJpg && readSheets ? " JPG copies go to Compressed Files, one folder per bundle." : ""}${prefs.outputDir ? "" : " Default: Downloads > CRATOR Results."}`
+											: dated
 											? datedName && outputDir
 												? `Each run gets a new folder inside it, for example “${datedName}”. Earlier results are kept.`
 												: "Choose the scanned sheets folder first. Each run then gets a new folder inside the results folder, named after the scans folder and the date and time."
@@ -522,9 +690,9 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										placeholder={defaultOutput ? defaultOutput : "Choose an input folder first"}
 										onPick={() => chooseFolder("output")}
 										onClear={prefs.outputDir ? () => setPrefs({ outputDir: null }) : undefined}
-										disabled={running}
+										disabled={busy}
 									/>
-									{datedAvailable && (
+									{datedAvailable && !bundleLayout && (
 										<Segmented
 											size="sm"
 											ariaLabel="When you process again"
@@ -541,12 +709,21 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							</div>
 						</Panel>
 
+						{readSheets && (
 						<Panel title="Output" actions={<DefaultsButton onClick={restoreOutputDefaults} isDefault={outputIsDefault} disabled={running} disabledReason="Settings are locked while sheets are being processed" what="the output settings" />}>
 							<div className="col gap-4">
-								<div className="row wrap gap-6">
-									<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
-									<BubbleCheck square checked={prefs.formats.includes("xlsx")} label="Excel (.xlsx)" onChange={(on) => toggleFormat("xlsx", on)} disabled={running} />
-									<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={running} />
+								<div className="col gap-2">
+									<div className="row wrap gap-6">
+										<BubbleCheck square checked label="CSV" onChange={() => void 0} disabled />
+										<BubbleCheck square checked={prefs.formats.includes("xlsx")} label="Excel (.xlsx)" onChange={(on) => toggleFormat("xlsx", on)} disabled={busy} />
+										<BubbleCheck square checked={prefs.formats.includes("accdb")} label="Access (.accdb)" onChange={(on) => toggleFormat("accdb", on)} disabled={busy} />
+									</div>
+									{bundleLayout && (
+										<p className="field-help">
+											Each type goes to its own folder in the output folder: CSV, {prefs.formats.includes("xlsx") ? "Excel, " : ""}
+											{prefs.formats.includes("accdb") ? "Access, " : ""}made when it is first needed.
+										</p>
+									)}
 								</div>
 								{hasHandwriting && (
 									<Field label="Handwriting">
@@ -651,13 +828,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								</Field>
 							</div>
 						</Panel>
+						)}
 
 						{startError && <Notice tone="error">{startError}</Notice>}
 						<div className="start-bar">
 							<div className="col" style={{ gap: 2, minWidth: 0 }}>
-								<strong>{template ? template.name : "No template selected"}</strong>
+								<strong>{!readSheets ? "JPG copies of the scans" : template ? template.name : "No template selected"}</strong>
 								{prefs.inputDir ? (
-									<span className="small muted start-path" title={`${prefs.inputDir} → ${dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir ?? ""}`}>
+									<span className="small muted start-path" title={`${prefs.inputDir} → ${bundleLayout ? (readSheets ? finalOutput ?? "" : joinPath(outputDir ?? "", "Compressed Files")) : dated && outputDir && datedName ? joinPath(outputDir, datedName) : outputDir ?? ""}`}>
 										<span className="truncate start-from">{baseName(prefs.inputDir)}</span>
 										<span className="start-arrow">→</span>
 										<KeepEndName name={outputName ?? ""} />
@@ -666,19 +844,21 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									<span className="small muted truncate">Choose the scanned sheets folder to begin</span>
 								)}
 							</div>
-							{running ? (
-								<Button size="lg" variant="danger" icon={<Stop size={16} weight="fill" />} onClick={stop} disabled={status?.state === "stopping"}>
+							{busy ? (
+								<Button size="lg" variant="danger" icon={<Stop size={16} weight="fill" />} onClick={stop} disabled={(!running || status?.state === "stopping") && (!compressing || compress?.state === "stopping")}>
 									Stop
 								</Button>
 							) : (
-								<Button size="lg" variant="primary" icon={<Play size={16} weight="fill" />} onClick={start} loading={starting} disabled={!canStart}>
-									Start processing
+								<Button size="lg" variant="primary" icon={readSheets ? <Play size={16} weight="fill" /> : <FileImage size={16} weight="fill" />} onClick={start} loading={starting} disabled={!canStart}>
+									{readSheets ? "Start processing" : "Start compression"}
 								</Button>
 							)}
 						</div>
 					</div>
 
 					<div className="col gap-4 sticky-col">
+						{compress && <CopiesPanel compress={compress} reading={running} sessionId={sessionId} onStop={stopCopies} />}
+						{!(compressing && !running && (!status || status.state === "idle")) && (
 						<RunPanel
 							status={status}
 							running={running}
@@ -688,6 +868,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							onStopHandwriting={stopHandwriting}
 							idle={
 								<ul className="ready-list" aria-label="Before you start">
+									{readSheets && (
 									<ReadyItem
 										done={Boolean(template && !template.problem)}
 										label="Template"
@@ -695,6 +876,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										problem={Boolean(template?.problem)}
 										action={!template && templatesLoaded && templates.length > 0 ? { label: "Choose", onClick: () => setPickerOpen(true) } : undefined}
 									/>
+									)}
 									<ReadyItem
 										done={Boolean(prefs.inputDir)}
 										label="Scanned sheets folder"
@@ -702,13 +884,23 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 										title={prefs.inputDir ?? undefined}
 										action={!prefs.inputDir ? { label: "Choose", onClick: () => void chooseFolder("input") } : undefined}
 									/>
+									{bundleLayout && readSheets && prefs.inputDir && (
+										<ReadyItem
+											done={Boolean(plan?.name)}
+											problem={Boolean(planProblem)}
+											label="Batch name"
+											value={planProblem ? "Not ready: see the scanned sheets folder above." : plan?.name ?? "\u2026"}
+										/>
+									)}
 									<ReadyItem
 										done={Boolean(outputDir) && pathOverBy <= 0}
 										problem={pathOverBy > 0}
-										label="Results folder"
+										label={bundleLayout ? "Output folder" : "Results folder"}
 										value={
 											pathOverBy > 0
-												? `Path too long for Windows${dated ? " once the dated folder is added" : ""}: shorten it by ${plural(pathOverBy, "character")}.`
+												? `Path too long for Windows${dated ? " once the dated folder is added" : bundleLayout && readSheets ? " with this batch's name" : ""}: shorten it by ${plural(pathOverBy, "character")}.`
+												: bundleLayout && outputDir
+													? prefs.outputDir ? baseName(outputDir) : `${baseName(outputDir)} (default)`
 												: !outputDir
 													? "Follows the scanned sheets folder"
 													: dated
@@ -722,6 +914,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 								</ul>
 							}
 						/>
+						)}
 						{!running && (
 							<Panel
 								title="Recent results"
@@ -904,6 +1097,70 @@ function TemplateReading({
 	);
 }
 
+/** The batch the scans folder makes: its name after its bundles, or why it cannot be named (SilverZone). */
+function BatchLine({ plan }: { plan: BatchPlan | null }) {
+	if (!plan) return <p className="small muted">Checking the bundle folders…</p>;
+	if (plan.problem || !plan.name) return <Notice tone="warning" title="This folder cannot be processed yet">{plan.problem ?? "The batch could not be named after its bundles."}</Notice>;
+	const bundles = plan.bundles.length;
+	return (
+		<p className="small batch-line">
+			<span className="muted">Batch name </span>
+			<strong>{plan.name}</strong>
+			<span className="muted">
+				{" "}· {plural(bundles, "bundle")}, {plural(plan.sheets, "sheet")}
+				{plan.existing?.exists ? " · already in the output folder: CRATOR asks before replacing it" : ""}
+			</span>
+		</p>
+	);
+}
+
+/** The JPG copies of the scans in the output folder's Compressed Files folder (SilverZone, 11 November 2026). */
+function CopiesPanel({ compress, reading, sessionId, onStop }: { compress: CompressStatus; reading: boolean; sessionId: string | null; onStop: () => void }) {
+	const { toast } = useApp();
+	const active = ACTIVE.has(compress.state);
+	const done = compress.progress?.processed ?? 0;
+	const total = compress.progress?.total ?? 0;
+	const workers = compress.workers ?? null;
+	const folder = compress.outputPath ? baseName(compress.outputPath) : "Compressed Files";
+	const open = () => {
+		if (!sessionId) return;
+		void openOutput(sessionId, compress.outputPath ?? null).catch((error) => toast("error", "Could not open the folder", errorMessage(error)));
+	};
+	return (
+		<Panel
+			title={<span className="row"><FileImage size={18} /> JPG copies</span>}
+			subtitle={active ? (compress.state === "stopping" ? "Stopping" : reading ? "Made while the sheets are read" : "Being made") : folder}
+			actions={active ? (
+				<Button size="sm" variant="ghost" icon={<Stop size={14} weight="fill" />} onClick={onStop} disabled={compress.state === "stopping"}>
+					Stop
+				</Button>
+			) : undefined}
+		>
+			<div className="col gap-3">
+				<ProgressBar value={done} max={Math.max(1, total)} indeterminate={!total && active} label="JPG copies progress" tone={compress.state === "done" ? "success" : undefined} />
+				{active && (
+					<p className="small secondary-text">
+						{total ? `${formatNumber(done)} of ${plural(total, "image")}` : "Finding the TIFF and JPEG scans…"}
+						{workers ? ` · ${workers} at a time` : ""}
+					</p>
+				)}
+				{compress.state === "done" && total === 0 && <Notice tone="warning">No TIFF or JPEG scans were found in that folder, so no JPG copies were made.</Notice>}
+				{compress.state === "done" && total > 0 && (
+					<Notice tone="success" action={<Button size="sm" icon={<FolderOpen size={14} />} onClick={open}>Open</Button>}>
+						{plural(total, "JPG copy", "JPG copies")} in {folder}, one folder per bundle.
+					</Notice>
+				)}
+				{compress.state === "stopped" && (
+					<Notice tone="info">
+						Stopped: {formatNumber(done)} of {plural(total, "image")} were copied. The scans are not changed.
+					</Notice>
+				)}
+				{compress.errors?.length ? <Notice tone="error">{compress.errors[compress.errors.length - 1]}</Notice> : null}
+			</div>
+		</Panel>
+	);
+}
+
 /** One line of the Ready checklist: done (tick) or still to do, with an optional Choose button. */
 function ReadyItem({ done, label, value, title, problem, action }: { done: boolean; label: string; value: string; title?: string; problem?: boolean; action?: { label: string; onClick: () => void } }) {
 	return (
@@ -938,8 +1195,8 @@ function handwritingReaders(record: HandwritingRecord | undefined): string {
 
 /** Before processing into a folder that holds results: what it holds, and the choice of a new folder beside it
  * (the default), replacing them, or cancelling (owner, 1 November 2026). */
-function ReplaceResultsDialog({ ask, onAnswer }: { ask: { existing: FolderResults; folder: string }; onAnswer: (choice: "new" | "replace" | null) => void }) {
-	const { existing, folder } = ask;
+function ReplaceResultsDialog({ ask, onAnswer }: { ask: { existing: FolderResults; folder: string; bundle?: boolean }; onAnswer: (choice: "new" | "replace" | null) => void }) {
+	const { existing, folder, bundle } = ask;
 	const name = baseName(folder) || folder;
 	const from = existing.inputDir ? baseName(existing.inputDir) : "";
 	const when = existing.created ? formatDate(existing.created) : "";
@@ -948,7 +1205,49 @@ function ReplaceResultsDialog({ ask, onAnswer }: { ask: { existing: FolderResult
 		existing.verified ? `${formatNumber(existing.verified)} verified` : "",
 		existing.graded ? "grading settings" : "",
 	].filter(Boolean);
-	const suggestion = existing.suggestion ? baseName(existing.suggestion) : null;
+	const suggestion = existing.suggestionName ?? (existing.suggestion ? baseName(existing.suggestion) : null);
+	if (bundle) {
+		// SilverZone: the same bundles processed again (owner, 11 November 2026: ask each time).
+		return (
+			<Dialog
+				open
+				onClose={() => onAnswer(null)}
+				title="This batch is already in the output folder"
+				footer={
+					<>
+						<Button onClick={() => onAnswer(null)}>Cancel</Button>
+						<Button variant="danger" onClick={() => onAnswer("replace")}>
+							Replace it
+						</Button>
+						{suggestion && (
+							<Button variant="primary" onClick={() => onAnswer("new")} data-autofocus>
+								Keep both: save as “{suggestion}”
+							</Button>
+						)}
+					</>
+				}
+			>
+				<div className="col gap-3">
+					{existing.filesOnly ? (
+						<p>“{name}” already has result files in the output folder’s CSV, Excel or Access folder.</p>
+					) : (
+						<p>
+							“{name}” holds the results of {plural(existing.sheets ?? 0, "sheet")}
+							{from ? <> from the scans folder “{from}”</> : null}
+							{when ? <>, processed {when}</> : null}
+							{existing.templateName ? <> with “{existing.templateName}”</> : null}.
+							{work.length ? <> They include {work.join(", ")}.</> : null}
+						</p>
+					)}
+					<p className="secondary-text">
+						Replacing it writes this batch’s results over its CSV, Excel and Access files
+						{existing.filesOnly ? "." : "; the earlier results are kept as a backup only until the next run."}
+						{suggestion ? <> To keep both, save this batch as “{suggestion}”.</> : null}
+					</p>
+				</div>
+			</Dialog>
+		);
+	}
 	return (
 		<Dialog
 			open

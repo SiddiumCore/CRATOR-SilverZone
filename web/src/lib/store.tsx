@@ -34,6 +34,10 @@ export type Preferences = {
 	/** How they go when the batch is done: "batch", every sheet's boxes set to AI in a Google batch (half
 	 * price, the answers within hours; owner, 9 November 2026), or "now", the unsure sheets at once (full price). */
 	aiAfter: "batch" | "now";
+	/** Process (SilverZone, 11 November 2026): read the sheets, and/or make JPG copies of the scans in the output
+	 * folder's Compressed Files folder (at least one is on). */
+	readSheets: boolean;
+	compressJpg: boolean;
 	sidebarCollapsed: boolean;
 	/** The handwriting rules the stored choice was made under (5: each box as set in the template). */
 	handwritingRules: number;
@@ -57,6 +61,8 @@ export const DEFAULT_PREFS: Preferences = {
 	aiUnsureOnly: true,
 	aiUnsureAuto: true,
 	aiAfter: "batch",
+	readSheets: true,
+	compressJpg: false,
 	sidebarCollapsed: false,
 	handwritingRules: HANDWRITING_RULES,
 };
@@ -84,6 +90,9 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
 	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
 	if (prefs.aiAfter !== "batch" && prefs.aiAfter !== "now") prefs.aiAfter = DEFAULT_PREFS.aiAfter;
+	if (typeof prefs.readSheets !== "boolean") prefs.readSheets = DEFAULT_PREFS.readSheets;
+	if (typeof prefs.compressJpg !== "boolean") prefs.compressJpg = DEFAULT_PREFS.compressJpg;
+	if (!prefs.readSheets && !prefs.compressJpg) prefs.readSheets = true;
 	if (prefs.workers !== null && (typeof prefs.workers !== "number" || !Number.isFinite(prefs.workers) || prefs.workers < 1)) prefs.workers = null;
 	let checkWorkers = false;
 	if (!("workersMode" in raw)) {

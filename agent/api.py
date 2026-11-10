@@ -45,6 +45,7 @@ from src.generic.fields import (
     role_columns,
 )
 from src.generic.library import TemplateLibrary
+from src.generic.result_files import output_root, present_kinds, result_dir, result_paths
 from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets, view_extent
 from src.generic.runner import discover_sheets
 from src.generic.zones import SYMBOLOGY_LABELS
@@ -207,11 +208,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("handwriting"))
 
     def batch_outputs(folder: Path, formats: List[str]) -> Dict[str, Any]:
-        from src.generic.export import build_outputs, result_stem
+        from src.generic.export import build_outputs
 
-        stem = result_stem(folder)
         chosen = [str(kind).lower() for kind in formats or ["csv", "xlsx"]]
-        present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in chosen and (folder / f"{stem}.{kind}").is_file()]
+        present = present_kinds(folder, exclude=chosen)
         return build_outputs(folder, formats=chosen + present)
 
     from agent.ai_batches import AiBatches, BatchBusy
@@ -778,6 +778,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         path = Path(dir).expanduser()
         if not path.is_absolute() or not runstore.has_run(path):
             return {"exists": False}
+        return folder_results(path)
+
+    def folder_results(path: Path, suggestion: Optional[Path] = None) -> Dict[str, Any]:
+        """``/runs/peek``'s answer for a folder that holds a batch's record."""
         edits = runstore.read_edits(path)
         corrected = sum(1 for entry in edits.values() if (entry.get("values") or {}))
         verified = sum(1 for entry in edits.values() if entry.get("verified"))
@@ -790,17 +794,51 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except Exception:
             total = 0
         graded = (path / runstore.RUN_DIR_NAME / "evaluation.json").is_file()
-        from src.generic.run_folders import next_free_folder
+        if suggestion is None:
+            from src.generic.run_folders import next_free_folder
 
-        try:
-            suggestion = str(next_free_folder(path))
-        except OSError:
-            suggestion = None
+            try:
+                suggestion = next_free_folder(path)
+            except OSError:
+                suggestion = None
         return {
             "exists": True, "sheets": total, "corrected": corrected, "verified": verified, "graded": graded,
             "inputDir": str(summary.get("inputDir") or ""), "created": summary.get("created") or summary.get("finished"),
-            "templateName": summary.get("templateName") or "", "suggestion": suggestion,
+            "templateName": summary.get("templateName") or "", "suggestion": str(suggestion) if suggestion else None,
         }
+
+    @router.get("/batches/plan")
+    async def plan_batch_files(input: str, output: Optional[str] = None):
+        """The batch a scans folder makes in an output folder (SilverZone, 11 November 2026): its name after its
+        bundles (``src/generic/bundles.py``) or the ``problem`` that stops it, where its record goes (``dir``),
+        and, when that batch is already there, what it holds (``existing``, as ``/runs/peek``) with ``suggestion``,
+        the record folder of a copy ("E2_E4 (2)") that no record or result file has yet, and its ``suggestionName``."""
+        from src.generic.bundles import plan_batch
+        from src.generic.result_files import BATCHES_FOLDER, batch_folder, batch_taken, compressed_folder, free_batch_name
+
+        scans = Path(input).expanduser()
+        if not scans.is_absolute() or not scans.is_dir():
+            return {"name": None, "problem": "The scans folder was not found. Choose it again.", "bundles": [], "sheets": 0}
+        plan = await run_in_threadpool(plan_batch, scans)
+        answer: Dict[str, Any] = plan.as_dict()
+        root = Path(output).expanduser() if output else None
+        if root is None or not root.is_absolute():
+            return answer
+        answer["compressDir"] = str(compressed_folder(root))
+        answer["batchesDir"] = str(root / BATCHES_FOLDER)
+        if not plan.name:
+            return answer
+        folder = batch_folder(root, plan.name)
+        answer["dir"] = str(folder)
+        if batch_taken(root, plan.name):
+            copy = free_batch_name(root, plan.name)
+            if runstore.has_run(folder):
+                existing = folder_results(folder, batch_folder(root, copy))
+            else:
+                existing = {"exists": True, "sheets": 0, "filesOnly": True, "suggestion": str(batch_folder(root, copy))}
+            existing["suggestionName"] = copy
+            answer["existing"] = existing
+        return answer
 
     @router.post("/runs/forget")
     async def forget_run(request: Request):
@@ -831,8 +869,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         meta = bundle["meta"]
         stats = status_stats(sheets)
         runstore.write_current_counts(folder, sheets)  # the run list shows counts as they are now
-        stem = folder.name
-        files = {kind: str(folder / f"{stem}.{kind}") for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()}
+        files = {kind: str(path) for kind, path in result_paths(folder, summary).items() if path.is_file()}
         evaluation = None
         result_path = folder / ".crator" / "evaluation_result.json"
         if result_path.is_file():
@@ -1133,10 +1170,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         except ValueError as exc:
             raise _error(400, str(exc)) from None
         cache.invalidate(folder)
-        from src.generic.export import build_outputs, result_stem
+        from src.generic.export import build_outputs
 
-        stem = result_stem(folder)
-        present = [kind for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()] or ["csv"]
+        present = present_kinds(folder) or ["csv"]
         # Also writes the run list counts as the screen shows them.
         written = await run_in_threadpool(build_outputs, folder, formats=present, keep_locked=True)
         exported(written)
@@ -1180,7 +1216,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         the layers")."""
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        from src.generic.export import build_outputs, result_stem
+        from src.generic.export import build_outputs
         from src.generic.fields import layers_for_columns, output_columns
         from src.generic.result_layout import for_template, titles_for
         from src.generic.runstore import ColumnOrderError, set_column_order, set_result_layout
@@ -1244,8 +1280,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 raise
             except Exception as exc:
                 template = {"saved": False, "reason": f"The template could not be saved: {exc}"}
-        stem = result_stem(folder)
-        present = [kind for kind in ("csv", "xlsx", "accdb") if (folder / f"{stem}.{kind}").is_file()] or ["csv"]
+        present = present_kinds(folder) or ["csv"]
         try:
             written = await run_in_threadpool(build_outputs, folder, formats=present)
         except PermissionError:
@@ -1257,7 +1292,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
     async def open_run_path(request: Request):
         body = await json_body(request)
         folder = known_run(body.get("dir"))
-        target = folder
+        # A shared batch (SilverZone): the output folder, which holds its CSV, Excel and Access folders.
+        target = output_root(folder)
         which = str(body.get("which") or "folder")
         if which in ("csv", "xlsx", "accdb", "pdf"):
             names = {
@@ -1265,7 +1301,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             }.get(which, [f"{folder.name}.{which}"])
             if body.get("file"):
                 names = [Path(str(body["file"])).name]
-            candidates = [folder / name for name in names]
+            where = folder if which == "pdf" else result_dir(folder, which)
+            candidates = [where / name for name in names]
             target = next((path for path in candidates if path.is_file()), None)
             if target is None:
                 raise _error(404, "That file has not been created yet.")
@@ -1432,10 +1469,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 }
                 record_in_summary(folder, updated)
                 cache.invalidate(folder)
-                from src.generic.export import build_outputs, result_stem
+                from src.generic.export import build_outputs
 
-                stem = result_stem(folder)
-                present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
+                present = present_kinds(folder, exclude=formats)
                 written = build_outputs(folder, formats=formats + present)
                 exported(written)
                 return {"files": written, "kept": 0, "aiUnsure": reading, **output_notes(written)}
@@ -1545,12 +1581,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                 if fresh > 0:
                     record_in_summary(folder, run_record(meta, chosen, engine))
             cache.invalidate(folder)
-            from src.generic.export import build_outputs, result_stem
+            from src.generic.export import build_outputs
 
             # Every result file the batch already has is rebuilt too (as "Save
             # result files" does), so none is left without the handwriting.
-            stem = result_stem(folder)
-            present = [kind for kind in ("csv", "xlsx", "accdb") if kind not in formats and (folder / f"{stem}.{kind}").is_file()]
+            present = present_kinds(folder, exclude=formats)
             written = build_outputs(folder, formats=formats + present)
             handwriting_counts(record)
             exported(written)

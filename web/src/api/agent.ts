@@ -62,8 +62,18 @@ export async function startRun(
 		aiAfter?: "batch" | "now" | "off";
 		/** The batch's own name (agents with "runLabel"). */
 		runLabel?: string;
+		/** SilverZone (agents with "bundleLayout"): outputDirPath is the output folder; the batch is named after its
+		 * bundles and its files go to the output folder's CSV, Excel and Access folders, its record to Batches. */
+		bundleLayout?: boolean;
+		/** The name to save the batch as when it is already there: its own (replace) or a copy, "E2_E4 (2)". */
+		batchName?: string;
+		/** JPG copies of the scans in <output>/Compressed Files while the sheets are read (agents with "processCompress"). */
+		compressJpg?: boolean;
 	},
-): Promise<{ started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord }> {
+): Promise<{
+	started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord;
+	batchName?: string | null; outputRoot?: string | null; compression?: CompressStatus | null; compressError?: string | null;
+}> {
 	const fd = new FormData();
 	if (opts.templateId) fd.append("templateId", opts.templateId);
 	if (opts.outputFormats?.length) fd.append("outputFormats", opts.outputFormats.join(","));
@@ -82,6 +92,9 @@ export async function startRun(
 	if (opts.aiUnsureAfter) fd.append("aiUnsureAfter", "true");
 	if (opts.aiAfter) fd.append("aiAfter", opts.aiAfter);
 	if (opts.runLabel?.trim()) fd.append("runLabel", opts.runLabel.trim());
+	if (opts.bundleLayout) fd.append("bundleLayout", "true");
+	if (opts.batchName) fd.append("batchName", opts.batchName);
+	if (opts.compressJpg) fd.append("compressJpg", "true");
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -120,7 +133,16 @@ export type Status = {
 	numThreads?: number;
 	handwriting?: HandwritingRecord;
 };
-export type CompressStatus = { state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped"; inputPath?: string; outputPath?: string; progress: RunProgress; messages: string[]; errors: string[] };
+export type CompressStatus = {
+	state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped";
+	inputPath?: string;
+	outputPath?: string;
+	/** How many images are compressed at once (null: an older agent's four). */
+	workers?: number | null;
+	progress: RunProgress;
+	messages: string[];
+	errors: string[];
+};
 export type RecentLogs = { lines: string[]; limit: number };
 export type FileMatchResult = {
 	ok: boolean;
@@ -248,8 +270,11 @@ export type SystemCapabilities = {
 	recommended_omr_threads: number;
 	jpg_max_workers: number;
 	offline_handwriting_reserve?: number;
-	/** What the run endpoint understands beyond the original contract ("handwritingEngine", "handwritingTemplate", "newFolderPerRun"); missing on older agents. */
+	/** What the run endpoint understands beyond the original contract ("handwritingEngine", "handwritingTemplate", "newFolderPerRun",
+	 * "bundleLayout", "processCompress"); missing on older agents. */
 	features?: string[];
+	/** Images compressed at once when only compressing (agents with "processCompress"). */
+	jpgOnlyWorkers?: number;
 };
 export async function getSystemPaths(geminiEnabled = false, jpgEnabled = false, offlineHandwriting = false): Promise<SystemCapabilities> {
 	const query = new URLSearchParams({ geminiEnabled: String(geminiEnabled), jpgEnabled: String(jpgEnabled), offlineHandwriting: String(offlineHandwriting) });
@@ -423,11 +448,13 @@ export async function runFileMatch(sessionId: string, inputDirPath?: string | nu
 	return r.json();
 }
 
-export async function startCompression(sessionId: string, opts: { inputDirPath?: string; outputDirPath?: string; outputDirName?: string }): Promise<CompressStatus> {
+/** `bundleLayout` (Process, compress only): outputDirPath is the output folder; the JPGs go to its Compressed Files folder. */
+export async function startCompression(sessionId: string, opts: { inputDirPath?: string; outputDirPath?: string; outputDirName?: string; bundleLayout?: boolean }): Promise<CompressStatus> {
 	const fd = new FormData();
 	if (opts.inputDirPath) fd.append("inputDirPath", opts.inputDirPath);
 	if (opts.outputDirPath) fd.append("outputDirPath", opts.outputDirPath);
 	if (opts.outputDirName) fd.append("outputDirName", opts.outputDirName);
+	if (opts.bundleLayout) fd.append("bundleLayout", "true");
 	const r = await fetch(`${BASE}/session/${sessionId}/compress/start`, { method: "POST", body: fd });
 	if (!r.ok) {
 		const j = await r.json().catch(() => null);

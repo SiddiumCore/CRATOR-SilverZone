@@ -65,7 +65,13 @@ def get_compression_tasks(
     source_dir: Path,
     dest_dir: Path,
     scan_errors: Optional[List[str]] = None,
+    loose_into: Optional[str] = None,
+    under: Optional[str] = None,
 ) -> List[CompressionTask]:
+    """``(scan, JPG)`` pairs: each TIFF/JPEG under ``source_dir`` keeps its sub-folders under ``dest_dir``.
+    SilverZone's Compressed Files (one folder per bundle; ``bundles.copies_layout``): ``under``, every copy goes
+    under ``dest_dir/<under>`` (the scans folder is a bundle itself); ``loose_into``, the scans lying directly in
+    ``source_dir`` go to ``dest_dir/<loose_into>``."""
     source_dir = Path(source_dir).resolve()
     dest_dir = Path(dest_dir).resolve()
     tasks: List[CompressionTask] = []
@@ -123,8 +129,13 @@ def get_compression_tasks(
                 if scan_errors is not None:
                     scan_errors.append(f"Skipped file outside input folder: {source_file}")
                 continue
+            parent = relative_path.parent
+            if under:
+                parent = Path(under) / parent
+            elif loose_into and parent == Path("."):
+                parent = Path(loose_into)
             dest_file = _reserve_destination_path(
-                dest_dir / relative_path.parent / f"{source_file.stem}.jpg",
+                dest_dir / parent / f"{source_file.stem}.jpg",
                 dest_dir,
                 used_destination_keys,
             )

@@ -79,7 +79,8 @@ def _write_warning(
     message: str,
     warning_path: Optional[Path] = None,
 ) -> Path:
-    path = warning_path or csv_path.with_name(f"{csv_path.stem}_ACCESS_EXPORT_WARNING.txt")
+    # Beside the database it stands for (beside the CSV when both share a folder and a name, as before).
+    path = warning_path or accdb_path.with_name(f"{accdb_path.stem}_ACCESS_EXPORT_WARNING.txt")
     recovery = (
         "Reinstall the complete macOS CRATOR app, then run CRATOR again."
         if sys.platform == "darwin"
@@ -490,7 +491,7 @@ def export_csv_to_access(
         # open on Windows), the previous database therefore remains intact.
         os.replace(temp_accdb_path, accdb_path)
 
-        warning_path = csv_path.with_name(f"{csv_path.stem}_ACCESS_EXPORT_WARNING.txt")
+        warning_path = accdb_path.with_name(f"{accdb_path.stem}_ACCESS_EXPORT_WARNING.txt")
         if warning_path.exists():
             warning_path.unlink()
 

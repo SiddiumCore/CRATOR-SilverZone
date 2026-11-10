@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from src.generic import result_layout
+from src.generic.result_files import result_dir, result_path
 from src.generic.runstore import intelligence_on, load_run, read_summary, write_current_counts
 
 # The default order of CRATOR's own columns (File first, the rest after the template's columns). Since
@@ -263,20 +264,34 @@ def write_xlsx(
     return path
 
 
-def _free_stem(output_dir: Path, base: str, extensions: Sequence[str] = ("csv", "xlsx")) -> str:
-    """``base``, or ``base (2)`` and so on: a file name (no extension) no file in the folder has yet."""
+def _free_stem(
+    output_dir: Path,
+    base: str,
+    extensions: Sequence[str] = ("csv", "xlsx"),
+    summary: Optional[Dict[str, Any]] = None,
+) -> str:
+    """``base``, or ``base (2)`` and so on: a file name (no extension) no file of these types has yet, each
+    in the folder the batch's files of its type go to (``result_files.result_dir``)."""
+    folders = {ext: result_dir(output_dir, ext, summary) for ext in extensions}
     stem, counter = base, 2
-    while any((output_dir / f"{stem}.{ext}").exists() for ext in extensions):
+    while any((folders[ext] / f"{stem}.{ext}").exists() for ext in extensions):
         stem = f"{base} ({counter})"
         counter += 1
     return stem
 
 
-def selected_stem(output_dir: Path, count: int, now: Optional[datetime] = None) -> str:
+def selected_stem(output_dir: Path, count: int, now: Optional[datetime] = None, summary: Optional[Dict[str, Any]] = None) -> str:
     """File name (no extension) for an export of selected sheets; never reuses an existing name."""
     output_dir = Path(output_dir)
     moment = now or datetime.now()
-    return _free_stem(output_dir, f"{result_stem(output_dir)} - {count} selected - {moment:%Y-%m-%d %H.%M.%S}")
+    return _free_stem(output_dir, f"{result_stem(output_dir)} - {count} selected - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
+
+
+def _type_folder(output_dir: Path, kind: str, summary: Optional[Dict[str, Any]]) -> Path:
+    """The folder the batch's ``kind`` files go to, made when missing (a shared batch's CSV, Excel or Access)."""
+    folder = result_dir(output_dir, kind, summary)
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def export_selected(
@@ -285,7 +300,8 @@ def export_selected(
     sheets: Sequence[Dict[str, Any]],
     run_total: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """CSV + Excel of just these sheets, saved next to the full results under a distinct name.
+    """CSV + Excel of just these sheets, saved next to the full results under a distinct name (a shared
+    batch: in the output folder's CSV and Excel folders).
 
     ``sheets`` come from ``runstore.load_run`` (current values, with edits; a batch read both ways in
     the reading its Intelligence switch shows), in the order they should be written. The full result
@@ -295,15 +311,15 @@ def export_selected(
     if not sheets:
         raise ValueError("No sheets to export.")
     header, rows = table_rows(summary, sheets)
-    stem = selected_stem(output_dir, len(sheets))
-    csv_path = write_csv(output_dir / f"{stem}.csv", header, rows)
+    stem = selected_stem(output_dir, len(sheets), summary=summary)
+    csv_path = write_csv(_type_folder(output_dir, "csv", summary) / f"{stem}.csv", header, rows)
     info = dict(summary)
     info["counts"] = {"total": len(sheets)}
     selection = f"{len(sheets)} of {run_total} sheets" if run_total else f"{len(sheets)} sheets"
     extra = [("Selection", selection), ("Exported", datetime.now().strftime("%d %b %Y, %H:%M").lstrip("0"))]
     extra += reading_info(summary, intelligence_on(summary))
     try:
-        xlsx_path = write_xlsx(output_dir / f"{stem}.xlsx", header, rows, info, sheets, extra_info=extra)
+        xlsx_path = write_xlsx(_type_folder(output_dir, "xlsx", summary) / f"{stem}.xlsx", header, rows, info, sheets, extra_info=extra)
     except BaseException:
         # Leave no half-finished pair behind (the CSV alone would look complete).
         csv_path.unlink(missing_ok=True)
@@ -319,7 +335,8 @@ def export_readings(
 ) -> Dict[str, Any]:
     """The whole batch in each chosen reading (Results, "Save readings"; owner, 4 November 2026): one
     file per reading and type, ``<batch> - Intelligent - <time>.xlsx``, ``<batch> - Standard - <time>.csv``,
-    beside the result files, which are not touched. Only a batch read both ways has two readings.
+    beside the result files (a shared batch: in the output folder's Excel and CSV folders), which are not
+    touched. Only a batch read both ways has two readings.
 
     ``readings``: ``"intelligent"`` and/or ``"standard"``; ``formats``: ``"xlsx"`` and/or ``"csv"``.
     Returns ``{"files": [paths], "names": [stems]}``; nothing is left behind when one file fails.
@@ -341,14 +358,14 @@ def export_readings(
         for name in chosen:
             summary, sheets = load_run(output_dir, intelligent=READINGS[name])
             header, rows = table_rows(summary, sheets)
-            stem = _free_stem(output_dir, f"{result_stem(output_dir)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}")
+            stem = _free_stem(output_dir, f"{result_stem(output_dir)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
             names.append(stem)
             for kind in types:
                 if kind == "csv":
-                    files.append(write_csv(output_dir / f"{stem}.csv", header, rows))
+                    files.append(write_csv(_type_folder(output_dir, "csv", summary) / f"{stem}.csv", header, rows))
                 else:
                     extra = [("Exported", exported_at)] + reading_info(summary, READINGS[name])
-                    files.append(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets, extra_info=extra))
+                    files.append(write_xlsx(_type_folder(output_dir, "xlsx", summary) / f"{stem}.xlsx", header, rows, summary, sheets, extra_info=extra))
     except BaseException:
         # All or nothing: a lone file of the set would look complete.
         for path in files:
@@ -363,7 +380,8 @@ def build_outputs(
     progress: Optional[Callable[[str], None]] = None,
     keep_locked: bool = False,
 ) -> Dict[str, Any]:
-    """Write the result files of a run record.
+    """Write the result files of a run record: beside it, or for a shared batch in the output folder's CSV,
+    Excel and Access folders, each made when its type is written (``result_files``).
 
     ``keep_locked`` (end of a run): a result file another program has open keeps its
     previous contents and is reported in ``written["fileWarnings"]`` (also as a
@@ -375,7 +393,6 @@ def build_outputs(
     summary, sheets = load_run(output_dir)
     shown = write_current_counts(output_dir, sheets)  # as the Results screen shows them
     header, rows = table_rows(summary, sheets)
-    stem = result_stem(output_dir)
     written: Dict[str, Any] = {}
     formats = [str(item).lower() for item in formats]
 
@@ -386,9 +403,10 @@ def build_outputs(
         if progress:
             progress("CRATOR_WARNING message=" + error.message)
 
-    csv_path = output_dir / f"{stem}.csv"
+    csv_path = result_path(output_dir, "csv", summary)
     csv_current = True
     try:
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
         write_csv(csv_path, header, rows)
         written["csv"] = str(csv_path)
     except LockedOutput as error:
@@ -398,7 +416,9 @@ def build_outputs(
         if progress:
             progress("CRATOR_STAGE status=writing_excel message=Writing Excel workbook")
         try:
-            written["xlsx"] = str(write_xlsx(output_dir / f"{stem}.xlsx", header, rows, summary, sheets,
+            xlsx_path = result_path(output_dir, "xlsx", summary)
+            xlsx_path.parent.mkdir(parents=True, exist_ok=True)
+            written["xlsx"] = str(write_xlsx(xlsx_path, header, rows, summary, sheets,
                                              extra_info=reading_info(summary, intelligence_on(summary))))
         except LockedOutput as error:
             kept(error)
@@ -414,7 +434,12 @@ def build_outputs(
         try:
             from src.tools.access_export import export_csv_to_access
 
-            result = export_csv_to_access(str(csv_path))
+            accdb_path = result_path(output_dir, "accdb", summary)
+            accdb_path.parent.mkdir(parents=True, exist_ok=True)
+            # Named only when it is not beside the CSV (a shared batch's Access folder): an older batch's
+            # database is made exactly as before.
+            beside_csv = accdb_path == csv_path.with_suffix(".accdb")
+            result = export_csv_to_access(str(csv_path)) if beside_csv else export_csv_to_access(str(csv_path), accdb_path=str(accdb_path))
             written["accdb"] = str(result.accdb_path) if result.ok else None
             if not result.ok:
                 written["accessWarning"] = result.message

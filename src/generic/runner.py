@@ -709,9 +709,13 @@ class GenericRun:
         allow_processes: bool = True,
         hw_stage: Optional[Path] = None,
         ticket_path: Optional[Path] = None,
+        result_files: Optional[str] = None,
     ) -> None:
         self.hw_stage = Path(hw_stage).resolve() if hw_stage else None
         self.ticket_path = ticket_path
+        # "shared": the result files go to the output folder's CSV, Excel and Access folders, the record being
+        # <output folder>/Batches/<batch> (SilverZone, 11 November 2026; src/generic/result_files.py).
+        self.result_files = result_files or None
         self.demo_ticket = None
         self.demo_envelope = None
         self._demo_written = set()
@@ -901,6 +905,7 @@ class GenericRun:
                 "templateName": processor.meta.get("name") or self.template_source.parent.name,
                 "columns": processor.columns, "pageDimensions": processor.page_dimensions,
                 "counts": {"total": 0}, "demo": demo,
+                **({"resultFiles": self.result_files} if self.result_files else {}),
             })
             (self.run_dir / "sheets.jsonl").touch()
         emit("CRATOR_STAGE status=processing_images message=Processing OMR images")
@@ -986,6 +991,8 @@ class GenericRun:
             summary["intelligenceOn"] = True
         if self.demo_ticket is not None:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
+        if self.result_files:
+            summary["resultFiles"] = self.result_files
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
         self._commit_run_dir()
         emit(
@@ -1018,9 +1025,10 @@ def run_generic(
     skip_export: bool = False,
     hw_stage: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
+    result_files: Optional[str] = None,
 ) -> Dict[str, Any]:
     runner = GenericRun(input_dir, output_dir, template_path, num_threads=num_threads, resource_config=resource_config,
-                        hw_stage=hw_stage, ticket_path=ticket_path)
+                        hw_stage=hw_stage, ticket_path=ticket_path, result_files=result_files)
     summary = runner.run()
     if not skip_export:
         from src.generic.export import build_outputs

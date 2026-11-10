@@ -485,8 +485,29 @@ export type FolderResults = {
 	templateName?: string;
 	/** "<folder> (2)", "(3)" ...: the first folder beside it that does not exist yet. */
 	suggestion?: string | null;
+	/** A batch in an output folder (/api/batches/plan): the copy's name, "E2_E4_M3_M5 (2)". */
+	suggestionName?: string;
+	/** Only its result files are there (its Batches folder is gone): nothing more is known about it. */
+	filesOnly?: boolean;
 };
 export const peekRun = (dir: string) => getJson<FolderResults>("/api/runs/peek", { dir });
+
+/** The batch a scans folder makes in an output folder (SilverZone; agents with "bundleLayout"). */
+export type BatchPlan = {
+	/** "E2-E4_M3": its bundles; null when a folder stops it (`problem`). */
+	name: string | null;
+	problem: string | null;
+	sheets: number;
+	bundles: Array<{ folder: string; subject: string; number: number }>;
+	/** With an output folder: the batch's record folder (<output>/Batches/<name>), the Compressed Files folder... */
+	dir?: string;
+	compressDir?: string;
+	batchesDir?: string;
+	/** ...and what is already there under that name. */
+	existing?: FolderResults;
+};
+export const planBatch = (input: string, output?: string | null) =>
+	getJson<BatchPlan>("/api/batches/plan", output ? { input, output } : { input });
 export const runSummary = (dir: string) => getJson<RunSummary>("/api/runs/summary", { dir });
 export const runSheets = (dir: string, params: { status?: string; issue?: string; q?: string; offset?: number; limit?: number; columns?: string } = {}) =>
 	getJson<{ total: number; offset: number; columns: string[]; sheets: SheetRow[] }>("/api/runs/sheets", { dir, ...params });
