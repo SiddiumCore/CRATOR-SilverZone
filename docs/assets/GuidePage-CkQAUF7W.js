@@ -1,4 +1,4 @@
-var tt=Object.defineProperty;var nt=(n,s,l)=>s in n?tt(n,s,{enumerable:!0,configurable:!0,writable:!0,value:l}):n[s]=l;var Ne=(n,s,l)=>nt(n,typeof s!="symbol"?s+"":s,l);import{r as a,p as Ue,w as st,c as at,a as ot,b as le,u as rt,g as it,h as Fe,d as $,e as lt,j as e,I as qe,m as ht,f as Le,n as dt,M as ct,s as ut,i as mt,B as pt,k as Ge,C as ee,l as ue,o as He,q as wt,t as gt,v as ft,x as bt,y as yt,K as z,N as kt}from"./index-CNQJrzwe.js";const vt=new Map([["bold",a.createElement(a.Fragment,null,a.createElement("path",{d:"M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"}))],["duotone",a.createElement(a.Fragment,null,a.createElement("path",{d:"M96,128v96L48,176Z",opacity:"0.2"}),a.createElement("path",{d:"M192,24a8,8,0,0,0-8,8V168H104V128a8,8,0,0,0-13.66-5.66l-48,48a8,8,0,0,0,0,11.32l48,48A8,8,0,0,0,104,224V184h88a8,8,0,0,0,8-8V32A8,8,0,0,0,192,24ZM88,204.69,59.31,176,88,147.31Z"}))],["fill",a.createElement(a.Fragment,null,a.createElement("path",{d:"M200,32V176a8,8,0,0,1-8,8H104v40a8,8,0,0,1-13.66,5.66l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,104,128v40h80V32a8,8,0,0,1,16,0Z"}))],["light",a.createElement(a.Fragment,null,a.createElement("path",{d:"M198,32V176a6,6,0,0,1-6,6H62.49l37.75,37.76a6,6,0,1,1-8.48,8.48l-48-48a6,6,0,0,1,0-8.48l48-48a6,6,0,1,1,8.48,8.48L62.49,170H186V32a6,6,0,0,1,12,0Z"}))],["regular",a.createElement(a.Fragment,null,a.createElement("path",{d:"M200,32V176a8,8,0,0,1-8,8H67.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48a8,8,0,0,1,11.32,11.32L67.31,168H184V32a8,8,0,0,1,16,0Z"}))],["thin",a.createElement(a.Fragment,null,a.createElement("path",{d:"M196,32V176a4,4,0,0,1-4,4H57.66l41.17,41.17a4,4,0,0,1-5.66,5.66l-48-48a4,4,0,0,1,0-5.66l48-48a4,4,0,1,1,5.66,5.66L57.66,172H188V32a4,4,0,0,1,8,0Z"}))]]),xt=new Map([["bold",a.createElement(a.Fragment,null,a.createElement("path",{d:"M222.14,105.85l-80-80a20,20,0,0,0-28.28,0l-80,80A19.86,19.86,0,0,0,28,120v96a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V164h24v52a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V120A19.86,19.86,0,0,0,222.14,105.85ZM204,204H164V152a12,12,0,0,0-12-12H104a12,12,0,0,0-12,12v52H52V121.65l76-76,76,76Z"}))],["duotone",a.createElement(a.Fragment,null,a.createElement("path",{d:"M216,120v96H152V152H104v64H40V120a8,8,0,0,1,2.34-5.66l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,216,120Z",opacity:"0.2"}),a.createElement("path",{d:"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"}))],["fill",a.createElement(a.Fragment,null,a.createElement("path",{d:"M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"}))],["light",a.createElement(a.Fragment,null,a.createElement("path",{d:"M217.9,110.1l-80-80a14,14,0,0,0-19.8,0l-80,80A13.92,13.92,0,0,0,34,120v96a6,6,0,0,0,6,6h64a6,6,0,0,0,6-6V158h36v58a6,6,0,0,0,6,6h64a6,6,0,0,0,6-6V120A13.92,13.92,0,0,0,217.9,110.1ZM210,210H158V152a6,6,0,0,0-6-6H104a6,6,0,0,0-6,6v58H46V120a2,2,0,0,1,.58-1.42l80-80a2,2,0,0,1,2.84,0l80,80A2,2,0,0,1,210,120Z"}))],["regular",a.createElement(a.Fragment,null,a.createElement("path",{d:"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"}))],["thin",a.createElement(a.Fragment,null,a.createElement("path",{d:"M216.49,111.51l-80-80a12,12,0,0,0-17,0l-80,80A12,12,0,0,0,36,120v96a4,4,0,0,0,4,4h64a4,4,0,0,0,4-4V156h40v60a4,4,0,0,0,4,4h64a4,4,0,0,0,4-4V120A12,12,0,0,0,216.49,111.51ZM212,212H156V152a4,4,0,0,0-4-4H104a4,4,0,0,0-4,4v60H44V120a4,4,0,0,1,1.17-2.83l80-80a4,4,0,0,1,5.66,0l80,80A4,4,0,0,1,212,120Z"}))]]),je=a.forwardRef((n,s)=>a.createElement(Ue,{ref:s,...n,weights:vt}));je.displayName="ArrowElbowDownLeftIcon";const At=je,Qe=a.forwardRef((n,s)=>a.createElement(Ue,{ref:s,...n,weights:xt}));Qe.displayName="HouseIcon";const Tt=Qe,Ct=`---
+var tt=Object.defineProperty;var nt=(n,s,l)=>s in n?tt(n,s,{enumerable:!0,configurable:!0,writable:!0,value:l}):n[s]=l;var Ne=(n,s,l)=>nt(n,typeof s!="symbol"?s+"":s,l);import{r as a,p as Ue,w as st,c as at,a as ot,b as le,u as rt,g as it,h as Fe,d as $,e as lt,j as e,I as qe,m as ht,f as Le,n as dt,M as ct,s as ut,i as mt,B as pt,k as Ge,C as ee,l as ue,o as He,q as wt,t as gt,v as ft,x as bt,y as yt,K as z,N as kt}from"./index-DFyYwV0w.js";const vt=new Map([["bold",a.createElement(a.Fragment,null,a.createElement("path",{d:"M204,32V176a12,12,0,0,1-12,12H77l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L77,164H180V32a12,12,0,0,1,24,0Z"}))],["duotone",a.createElement(a.Fragment,null,a.createElement("path",{d:"M96,128v96L48,176Z",opacity:"0.2"}),a.createElement("path",{d:"M192,24a8,8,0,0,0-8,8V168H104V128a8,8,0,0,0-13.66-5.66l-48,48a8,8,0,0,0,0,11.32l48,48A8,8,0,0,0,104,224V184h88a8,8,0,0,0,8-8V32A8,8,0,0,0,192,24ZM88,204.69,59.31,176,88,147.31Z"}))],["fill",a.createElement(a.Fragment,null,a.createElement("path",{d:"M200,32V176a8,8,0,0,1-8,8H104v40a8,8,0,0,1-13.66,5.66l-48-48a8,8,0,0,1,0-11.32l48-48A8,8,0,0,1,104,128v40h80V32a8,8,0,0,1,16,0Z"}))],["light",a.createElement(a.Fragment,null,a.createElement("path",{d:"M198,32V176a6,6,0,0,1-6,6H62.49l37.75,37.76a6,6,0,1,1-8.48,8.48l-48-48a6,6,0,0,1,0-8.48l48-48a6,6,0,1,1,8.48,8.48L62.49,170H186V32a6,6,0,0,1,12,0Z"}))],["regular",a.createElement(a.Fragment,null,a.createElement("path",{d:"M200,32V176a8,8,0,0,1-8,8H67.31l34.35,34.34a8,8,0,0,1-11.32,11.32l-48-48a8,8,0,0,1,0-11.32l48-48a8,8,0,0,1,11.32,11.32L67.31,168H184V32a8,8,0,0,1,16,0Z"}))],["thin",a.createElement(a.Fragment,null,a.createElement("path",{d:"M196,32V176a4,4,0,0,1-4,4H57.66l41.17,41.17a4,4,0,0,1-5.66,5.66l-48-48a4,4,0,0,1,0-5.66l48-48a4,4,0,1,1,5.66,5.66L57.66,172H188V32a4,4,0,0,1,8,0Z"}))]]),xt=new Map([["bold",a.createElement(a.Fragment,null,a.createElement("path",{d:"M222.14,105.85l-80-80a20,20,0,0,0-28.28,0l-80,80A19.86,19.86,0,0,0,28,120v96a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V164h24v52a12,12,0,0,0,12,12h64a12,12,0,0,0,12-12V120A19.86,19.86,0,0,0,222.14,105.85ZM204,204H164V152a12,12,0,0,0-12-12H104a12,12,0,0,0-12,12v52H52V121.65l76-76,76,76Z"}))],["duotone",a.createElement(a.Fragment,null,a.createElement("path",{d:"M216,120v96H152V152H104v64H40V120a8,8,0,0,1,2.34-5.66l80-80a8,8,0,0,1,11.32,0l80,80A8,8,0,0,1,216,120Z",opacity:"0.2"}),a.createElement("path",{d:"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"}))],["fill",a.createElement(a.Fragment,null,a.createElement("path",{d:"M224,120v96a8,8,0,0,1-8,8H160a8,8,0,0,1-8-8V164a4,4,0,0,0-4-4H108a4,4,0,0,0-4,4v52a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V120a16,16,0,0,1,4.69-11.31l80-80a16,16,0,0,1,22.62,0l80,80A16,16,0,0,1,224,120Z"}))],["light",a.createElement(a.Fragment,null,a.createElement("path",{d:"M217.9,110.1l-80-80a14,14,0,0,0-19.8,0l-80,80A13.92,13.92,0,0,0,34,120v96a6,6,0,0,0,6,6h64a6,6,0,0,0,6-6V158h36v58a6,6,0,0,0,6,6h64a6,6,0,0,0,6-6V120A13.92,13.92,0,0,0,217.9,110.1ZM210,210H158V152a6,6,0,0,0-6-6H104a6,6,0,0,0-6,6v58H46V120a2,2,0,0,1,.58-1.42l80-80a2,2,0,0,1,2.84,0l80,80A2,2,0,0,1,210,120Z"}))],["regular",a.createElement(a.Fragment,null,a.createElement("path",{d:"M219.31,108.68l-80-80a16,16,0,0,0-22.62,0l-80,80A15.87,15.87,0,0,0,32,120v96a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V160h32v56a8,8,0,0,0,8,8h64a8,8,0,0,0,8-8V120A15.87,15.87,0,0,0,219.31,108.68ZM208,208H160V152a8,8,0,0,0-8-8H104a8,8,0,0,0-8,8v56H48V120l80-80,80,80Z"}))],["thin",a.createElement(a.Fragment,null,a.createElement("path",{d:"M216.49,111.51l-80-80a12,12,0,0,0-17,0l-80,80A12,12,0,0,0,36,120v96a4,4,0,0,0,4,4h64a4,4,0,0,0,4-4V156h40v60a4,4,0,0,0,4,4h64a4,4,0,0,0,4-4V120A12,12,0,0,0,216.49,111.51ZM212,212H156V152a4,4,0,0,0-4-4H104a4,4,0,0,0-4,4v60H44V120a4,4,0,0,1,1.17-2.83l80-80a4,4,0,0,1,5.66,0l80,80A4,4,0,0,1,212,120Z"}))]]),je=a.forwardRef((n,s)=>a.createElement(Ue,{ref:s,...n,weights:vt}));je.displayName="ArrowElbowDownLeftIcon";const At=je,Qe=a.forwardRef((n,s)=>a.createElement(Ue,{ref:s,...n,weights:xt}));Qe.displayName="HouseIcon";const Tt=Qe,Ct=`---
 id: using-the-guide
 title: Using the guide
 icon: BookOpen
@@ -145,6 +145,8 @@ CRATOR has two parts:
 
 The agent only listens to your own computer (address \`127.0.0.1\`, port \`5757\`), so nobody else on the network can use it. You can close and reopen the browser tab at any time; the agent keeps running until you click **Exit CRATOR** in the sidebar.
 
+Starting CRATOR opens one browser tab, as soon as CRATOR is ready. Starting it again while it runs (to get its tab back after closing it) opens a tab again; the second click of a double click does not, and clicking again while CRATOR is still starting adds nothing. After an update CRATOR opens no extra tab: the tab you started the update in reloads by itself.
+
 ## The four-step workflow {#getting-started-workflow}
 <!-- keywords: steps, process, how to use, order, template, review, grade, evaluate -->
 
@@ -274,7 +276,7 @@ If it does not come back, start CRATOR again (\`CRATOR.exe\`, or **OMR CRATOR** 
 ### Start CRATOR page {#getting-started-offline-page}
 <!-- keywords: start CRATOR on this computer, download, offline, agent not running, install, Windows download, macOS download -->
 
-If you open the CRATOR page while the agent is not running at all (or after **Exit CRATOR**), you see **Start CRATOR on this computer** instead: "The local CRATOR agent is not running. Download it, run it, and keep this page open. It reconnects automatically."
+If you open the CRATOR page while the agent is not running at all, you see **Start CRATOR on this computer** instead: "The local CRATOR agent is not running. Download it, run it, and keep this page open. It reconnects automatically."
 
 | Card | Text | Button |
 |---|---|---|
@@ -304,9 +306,9 @@ Your templates, settings, scans, results and AI key are kept by every update.
 > Updates cannot start while sheets are being processed, handwriting is being read, JPGs are being compressed, a batch is being graded or sheets are being prepared for printing. Wait for the work to finish, then click the button again. When CRATOR runs from source code (developers) you see "Updates install from the packaged app".
 
 ### Exit CRATOR {#getting-started-exit}
-<!-- keywords: exit, quit, close, shut down, stop agent, power button -->
+<!-- keywords: exit, quit, close, shut down, stop agent, power button, CRATOR is closed, use this tab again -->
 
-**Exit CRATOR** (the power icon in the sidebar footer) stops the local agent. CRATOR asks first: "This stops the local CRATOR agent and any processing that is running." Click **Exit CRATOR** to confirm or **Cancel**. Any run, compression or grading that is still going stops. The page then shows the Start CRATOR page.
+**Exit CRATOR** (the power icon in the sidebar footer) stops the local agent. CRATOR asks first: "This stops the local CRATOR agent and any processing that is running." Click **Exit CRATOR** to confirm or **Cancel**. Any run, compression or grading that is still going stops. The tab then says **CRATOR is closed**: "You can close this tab. When you start CRATOR again, it opens in a new tab." This tab does not come back by itself, so you do not end up with two CRATOR tabs. To keep working in it after starting CRATOR again, click **Use this tab again**.
 
 Closing only the browser tab does not stop the agent; a run keeps going and you can reopen the page.
 
@@ -662,6 +664,8 @@ As soon as the offset, Unclear-mark sensitivity, Light marks or Second mark diff
 <!-- keywords: sheets panel, folders, input, output, scans folder -->
 
 "Scans can be JPG, PNG, TIFF, BMP or WEBP; sub-folders are included". Both folders are chosen with **Browse**, which opens your system's folder window. Both are locked while a run is going.
+
+The folder window opens in front of the browser, over the middle of the CRATOR window; it can take a moment to appear. One folder window opens at a time: while it is open, every **Browse** button shows a spinner and waits, and other buttons that open one say "The folder window is already open. Choose a folder there, or close it first." Choose the folder (or click **Cancel** in the folder window) and the buttons are free again.
 
 ### Scanned sheets folder {#process-input-folder}
 <!-- keywords: input folder, scans folder, scanned sheets folder, choose folder, browse, sub-folders -->
@@ -1033,6 +1037,7 @@ Messages that can appear above the start bar or in the run panel:
 | "Sheet processing is already running for this session." | A run is still going. | Wait, or click **Stop**. |
 | "CRATOR is shutting down and cannot start new work." | **Exit CRATOR** was clicked. | Start CRATOR again. |
 | "Folder picker failed" | The system folder window could not open. | Try again; restart CRATOR if it keeps failing. |
+| "The folder window is already open" | A folder window is open, from this or another CRATOR tab. | Choose a folder in it, or close it, then try again. |
 
 Other situations:
 
@@ -3464,6 +3469,8 @@ Click **Import** at the top of the screen and pick a file:
 - a CRATOR template \`.zip\` (made with **Export file**), or
 - a single \`template.json\` file. A \`template.json\` from an older OMR program without CRATOR settings is converted automatically and gets the **Imported** badge.
 
+A \`template.json\` alone carries no picture of the sheet, so the drawer says "This template has no reference image". **Export file** makes a \`.zip\` with the picture; or open the template's **Edit** and add a scan of the sheet with **Add sheet** (see [The sheet under the template](guide:drawer-sheet)).
+
 CRATOR checks the template with the reading engine before adding it. On success you see "Template imported" and the new card in My templates. If a template with the same name already exists, the new one gets " (2)", " (3)" and so on added to its name (for example "Class test (2)"), so nothing is overwritten.
 
 Limits: the file must be under 60 MB. Inside a \`.zip\`, only \`template.json\` and image, PDF and JSON files are taken; anything else is skipped.
@@ -3752,6 +3759,7 @@ The drawer works like a desktop graphics program.
 | **?** (**Guide: Template drawer**) | Opens this chapter in a new browser tab ("Opens in a new tab, so your unsaved work here stays open."). |
 | **Undo** [[Ctrl+Z]], **Redo** [[Ctrl+Shift+Z]] | See [Undo and redo](guide:drawer-undo). |
 | **Auto-detect** | Finds bubble blocks, barcodes, QR codes and box rows and adds the ones not already drawn. See [Auto-detect](guide:drawer-autodetect). |
+| **Change sheet** (**Add sheet** when the template has no picture) | Shows another scan of this sheet under the template. Only for a saved template; greyed out for a built-in one. See [The sheet under the template](guide:drawer-sheet). |
 | **Test** | Reads a few real sheets with the current drawing. Available when the template is valid. See [Testing the template on sheets](guide:drawer-test). |
 | **Save** [[Ctrl+S]] | Saves the template. Available when the template is valid. |
 
@@ -4488,7 +4496,28 @@ CRATOR checks the template while you work. While it has a problem, the red messa
 Open **Templates**, click **⋯** on the card and choose **Edit**. The drawer opens with the template's saved picture of the sheet (and the scan around the frame, when it has one). Everything in this chapter applies; the template keeps its alignment.
 
 - Built-in templates open read-only (**Built-in · read-only**): you can look, select, hide items while you look, and test, but not change anything. Every panel starts with the note "Built-in templates are read-only. To change this one, use Copy and edit on the Templates screen." and all its controls are greyed out, including **Use defaults** and the lock toggles in the layers list (their tooltip gives the same reason); the drawing tools, **Auto-detect** and **Save** are greyed out too, and the hint about nudging with the arrow keys is not shown. Use **Copy and edit** on the Templates screen instead: CRATOR asks first ("Built-in templates are read-only" - **Make a copy and edit**), then opens an editable copy named like \`Name (copy)\` (a second copy is \`Name (copy 2)\`).
-- A template without a reference image (for example one imported from an older program) shows "This template has no reference image - Fields can still be edited numerically in the panel on the right." Select items in the layers list and use the number boxes. Auto-detect is not available.
+- A template without a reference image (for example one imported as a \`template.json\` alone, or from an older program) shows "This template has no reference image" with **Add a sheet…**: add a scan of the sheet to see the fields on it (see [The sheet under the template](guide:drawer-sheet)). Until then, select items in the layers list and use the number boxes; Auto-detect is not available.
+
+## The sheet under the template {#drawer-sheet}
+<!-- keywords: change sheet, add sheet, reference sheet, reference image, picture of the sheet, another scan, imported template, put back the saved sheet, no reference image -->
+
+A saved template keeps a picture of its sheet: the scan it was drawn on, lined up. The drawer shows it under the fields, **Auto-detect** and snapping look at it, and when CRATOR reads a batch it compares a sheet whose corner marks look unusual with it (to accept, flag or refuse that sheet). **Change sheet** in the top bar (**Add sheet** when the template has none, and **Add a sheet…** in the empty drawer) shows another scan of the sheet instead, for example a cleaner one, or one for a template imported without its picture.
+
+1. Click **Change sheet** and pick a scan of the same sheet design: JPG, PNG, TIFF, BMP, WEBP or PDF (its first page).
+2. CRATOR lines it up with the template itself, exactly as it lines up every sheet it reads (the same corner marks or page edges). The fields, the reading settings and the marker image do not change.
+3. The new sheet appears under the fields with a note **New sheet, not saved yet**, and the template shows **Unsaved**. Check that the fields sit on the bubbles.
+4. **Save** keeps it. **Put back the saved sheet** shows the old one again; leaving without saving also keeps the old one (CRATOR asks first).
+
+The note says how the new sheet lines up with the template's current picture:
+
+| Note | Meaning |
+|---|---|
+| "It lines up with the template's current picture (88%)." | Another scan of the same sheet (60% or more of the picture's print is found on it). |
+| "It lines up with only 45% of the template's current picture: check that the fields sit on the bubbles." | A warning: look closely before saving. |
+| "... so it looks like another sheet design" | Below 38%. **Save** asks first: **Save with this sheet?** Save only if the fields sit on the bubbles; otherwise click **Put back the saved sheet**. |
+| "The template had no picture to compare it with" | Nothing to compare: check that the fields sit on the bubbles. |
+
+A scan the template cannot line up at all is refused with the reason, for example "This template could not line up the sheet ... Use a scan of the same sheet design, upright, with its corner marks (or its page edges) clearly visible." **Change sheet** is not offered for a designed template (the designer shows its design) and is greyed out for a built-in one.
 
 ## Keyboard shortcuts {#drawer-shortcuts}
 <!-- keywords: keyboard shortcuts, keys, hotkeys, shortcut list, question mark, ? -->
@@ -7064,7 +7093,18 @@ CRATOR runs as a small program on your computer (the *agent*) with the screens i
 - If CRATOR is busy with something large (a big export or report), wait: it reconnects by itself.
 - If you closed CRATOR, or the computer went to sleep, start CRATOR again. The page reconnects automatically and your unsaved work on the page is still there.
 
-If the agent was not running when the page was first opened, or after **Exit CRATOR**, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, OMR CRATOR on a Mac) and keep the page open. See also [The connection to CRATOR](guide:getting-started-connection).
+If the agent was not running when the page was first opened, the page shows *Start CRATOR on this computer* with download links instead. Start CRATOR (CRATOR.exe on Windows, OMR CRATOR on a Mac) and keep the page open. After **Exit CRATOR** the tab says **CRATOR is closed** and stays closed: start CRATOR again and it opens a new tab (or click **Use this tab again**). See also [The connection to CRATOR](guide:getting-started-connection).
+
+### Folder windows and browser tabs {#troubleshooting-windows-tabs}
+<!-- keywords: folder window, browse, popup, pop-up, behind the browser, several windows, already open, many tabs, new tab, two tabs -->
+
+- **The folder window.** **Browse** opens one folder window at a time, in front of the browser. While it is open every **Browse** button shows a spinner; choose a folder there or click **Cancel** in it. If another button says "The folder window is already open", it is open from this or another CRATOR tab: look for it on the taskbar. (In version 2.3.2 and earlier a window could open behind the browser, and each extra click opened another one after the first was closed.)
+- **Browser tabs.** CRATOR opens a tab when you start it, once it is ready; starting it again while it runs opens one tab again, so you can get CRATOR back after closing its tab. It opens no tab after an update (the tab you updated from reloads) and none for a quick double click. Close any CRATOR tab you do not need; they all show the same CRATOR.
+
+### "Could not store the Gemini API key securely" {#troubleshooting-ai-key-store}
+<!-- keywords: api key, ai key, could not store, objects of type bytes, unicode, credential manager, key not saved -->
+
+Up to version 2.3.2, pasting the AI key in **Settings** on Windows failed with "Could not store the Gemini API key securely: Objects of type 'bytes' can not be converted to Unicode." Update CRATOR and paste the key again; until then the key file works (see [Add, replace or remove the key](guide:settings-gemini-windows)). If Settings says "Windows did not keep the key exactly as it was pasted. Paste it again.", paste the key again.
 
 ### "This screen ran into a problem" {#troubleshooting-screen-error}
 <!-- keywords: screen ran into a problem, crash, reload, blank screen -->
