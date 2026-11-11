@@ -62,6 +62,8 @@ THIN_FILL, THIN_MIN_WIDTH = 0.27, 60
 # on the owner's 4,391 sheets its longest run was 1.8 times its height (a W, an M); struck words 2.3 to 8.9.
 STRIKE_BAND = (0.3, 0.7)
 STRIKE_RUN = 2.0
+# A sheet's handwriting row says so when the check failed on it (its Correction is then blank: not checked).
+CHECK_FAILED = "The printed details could not be checked on this sheet"
 
 
 def _channels(image: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:

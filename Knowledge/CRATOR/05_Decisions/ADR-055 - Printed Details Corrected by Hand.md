@@ -171,6 +171,21 @@ school code and the class / section / serial code) and asked why the drawer's **
   sheet's. The zones drawn now say which is printed details (`review.overlay_model`, `printed`), and such a zone is
   orange on a sheet with the note (`SheetViewer`); browser check 27 of 27 (orange on a sheet written on, not on
   others, in Results and the Test).
+- **Correction blank when not checked** (owner, asked: "yes"). With Handwriting **Off** nothing is read, so no sheet is
+  checked, yet the files wrote `0` on every sheet (also on one written on): a `0` that says nothing was written. Now a
+  sheet the check did not look at has `Correction` blank (`runstore.printed_checked`: no handwriting row, a row without
+  the printed values, a sheet that could not be aligned, or `printed_check.CHECK_FAILED` in its error;
+  `sheet["printedUnchecked"]`, `export.correction`; an empty cell in Excel). The column stays where it is (imports
+  find it). On his runs: EBDL002 `1` 108, `0` 1,859, blank 19 (the sheets that could not be aligned, `Error` 1);
+  EBDL004 150, 2,274, 1. Five sheets with Handwriting Off: blank on all (before `0`); Offline only: `1` and `0` as
+  before.
+- **In the result files** on the Results screen (owner: "why can't i see the crator added columns?", asked: "yes"):
+  the field editor shows CRATOR's own columns `Error`, `Review Notes`, `Handwriting To Check` and `Correction` for the
+  open sheet as the files write them, in the files' order and under their titles, read-only (`web/src/lib/fileColumns.ts`,
+  the rules of `export.table_rows`; a `1` in `Correction` orange); they change as soon as a value is typed or the sheet
+  verified (`printedUnchecked` sent with every sheet). Checked: on all 4,411 sheets of EBDL002 and EBDL004 the screen's
+  cells equal the files' (load_run + table_rows) in all four columns; browser check 11 of 11 (a sheet written on, a
+  sheet not aligned, typing a value and verifying, then the same as the files); `web/tests/FileColumns.test.ts` (4).
 - **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
   (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
   the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;

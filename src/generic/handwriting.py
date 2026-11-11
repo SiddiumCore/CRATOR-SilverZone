@@ -1429,7 +1429,9 @@ def run_handwriting_extraction(
                     if marked:
                         row["marked"] = marked
                 except Exception:
-                    errors.append("The printed details could not be checked on this sheet")
+                    from src.generic.printed_check import CHECK_FAILED
+
+                    errors.append(CHECK_FAILED)
         except HandwritingError as exc:
             errors.append(str(exc))
         except Exception:

@@ -78,6 +78,7 @@ import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
 import { titlesOf, toLayout } from "../lib/resultColumns";
+import { fileColumns } from "../lib/fileColumns";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
@@ -192,6 +193,7 @@ const ISSUE_ORDER = Object.keys(ISSUE_KINDS);
 /** A light mark's reason as the agent writes it: "read because Light marks is set to Sensitive" (joined grids put "position 3, " first). */
 const LIGHT_MARK_REASON = /(?:^|,\s*)read because Light marks is set to (.+)$/;
 const SEVERAL_FILTERS = "A sheet can have several issues, so it can be listed under more than one filter. Open a sheet to see all of its issues.";
+const FILE_COLUMNS_HELP = "CRATOR's own columns as the result files write them for this sheet, under their titles. They change as you type a value or mark the sheet verified. Correction is blank on a sheet whose printed details were not checked (Handwriting Off, or the sheet could not be aligned).";
 /** Issue lines a status tooltip lists before "…and N more". */
 const TIP_LINES = 12;
 
@@ -634,8 +636,8 @@ function withCounts(summary: RunSummary, counts: RunCounts): RunSummary {
 
 /** The table fields of a sheet (a detail answer also carries marks, stats, zones…). */
 function rowOf(sheet: SheetRow): SheetRow {
-	const { i, file, rel, folder, status, issues, edited, verified, values } = sheet;
-	return { i, file, rel, folder, status, issues, edited, verified, values };
+	const { i, file, rel, folder, status, issues, edited, verified, values, printedUnchecked } = sheet;
+	return { i, file, rel, folder, status, issues, edited, verified, values, printedUnchecked: Boolean(printedUnchecked) };
 }
 
 function replaceRow(rows: SheetRow[], row: SheetRow): SheetRow[] {
@@ -2466,6 +2468,8 @@ function FieldEditor({
 	const value = detail.values[column] ?? "";
 	const columnIndex = columns.indexOf(column);
 	const fieldKey = `${detail.i}\u0000${column}`;
+	// CRATOR's own columns as the result files will write them for this sheet (owner, 12 November 2026).
+	const fileCells = useMemo(() => fileColumns(summary.summary, summary.resultColumns, detail), [summary.summary, summary.resultColumns, detail]);
 
 	const [draft, setDraft] = useState(value);
 	const [inputError, setInputError] = useState<string | null>(null);
@@ -2633,6 +2637,19 @@ function FieldEditor({
 			<p className="xsmall muted">
 				Click a bubble or type a value: changes save by themselves. In the box, <kbd>Enter</kbd> moves to the next field and <kbd>Esc</kbd> undoes typing. Elsewhere, an answer&apos;s key (<kbd>A</kbd>, <kbd>1</kbd>…) picks it and moves to the next problem, and <kbd>Enter</kbd> moves to the next problem, then the next sheet. <kbd>J</kbd>/<kbd>K</kbd> change sheet, <kbd>V</kbd> marks it verified.
 			</p>
+			{fileCells.length > 0 && (
+				<div className="file-columns" role="group" aria-label="In the result files">
+					<span className="xsmall muted file-columns-head" data-tip="In the result files" data-tip-desc={FILE_COLUMNS_HELP}>
+						In the result files
+					</span>
+					{fileCells.map((cell) => (
+						<div key={cell.key} className={`file-column ${cell.key === "correction" && cell.value === "1" ? "flag" : ""}`} data-key={cell.key}>
+							<span className="file-column-title">{cell.title}</span>
+							<span className={`file-column-value ${cell.value ? "" : "blank"}`}>{cell.value || "blank"}</span>
+						</div>
+					))}
+				</div>
+			)}
 			<div className="editor-columns">
 				{columns.map((name) => {
 					const hasIssue = detail.issues.some((item) => item.col === name);

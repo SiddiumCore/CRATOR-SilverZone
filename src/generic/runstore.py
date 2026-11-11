@@ -296,6 +296,17 @@ def _base_signature(folder: Path) -> Tuple[Any, ...]:
     return tuple(parts)
 
 
+def printed_checked(written: Optional[Dict[str, Any]], printed: Sequence[str]) -> bool:
+    """Whether the printed-details check ran on a sheet (src/generic/printed_check.py): its handwriting was read
+    (its row holds the printed values; a sheet that could not be aligned has none, and with Handwriting Off there is
+    no row) and the check did not fail on it."""
+    from src.generic.printed_check import CHECK_FAILED
+
+    if not written or CHECK_FAILED in str(written.get("error") or ""):
+        return False
+    return any(column in (written.get("values") or {}) for column in printed)
+
+
 class _Handwriting:
     """Handwriting rows by sheet path; exact string match first, resolved path on a miss."""
 
@@ -304,6 +315,7 @@ class _Handwriting:
         self._resolved: Optional[Dict[str, Dict[str, Any]]] = None
         self.quiet: set = set()  # columns read without flagging unclear handwriting
         self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
+        self.printed: List[str] = []  # printed-details columns (src/generic/printed_check.py)
 
     def get(self, path: str) -> Optional[Dict[str, Any]]:
         if not self.exact:
@@ -353,6 +365,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)
     handwriting.checks = checked_columns(meta)
+    handwriting.printed = list(summary["printedColumns"])
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
@@ -492,6 +505,10 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
             # Printed details a student wrote on: one note for the sheet (1 in the Correction column).
             if any(column in sheet["values"] for column in written.get("marked") or []):
                 sheet["issues"].append(issue("", "pr_marked"))
+        if handwriting.printed and not printed_checked(written, handwriting.printed):
+            # Not checked (Handwriting Off, a sheet that could not be aligned, the check failed): its Correction is
+            # blank, not 0, which would say nothing was written (owner, 12 November 2026).
+            sheet["printedUnchecked"] = True
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
             # 2026); a corrected value loses it below with the column's other issues.

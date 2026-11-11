@@ -367,6 +367,10 @@ export type RunSummary = {
 		sheetsPerMinute: number | null;
 		/** The columns' order was saved on the Results screen: the review grid shows them in that order too. */
 		columnsOrdered?: boolean;
+		/** The handwriting and boxed-character columns (Handwriting To Check lists those still flagged). */
+		handwritingColumns?: string[];
+		/** The printed-details columns (with any, the result files have a Correction column). */
+		printedColumns?: string[];
 		/** In-house: the questions read both the ordinary way and by the marking rules (Second mark "Decide"). */
 		intelligenceColumns?: string[];
 		/** The Intelligence switch: the review, the status and grading use the rules' answers. */
@@ -449,6 +453,8 @@ export type SheetRow = {
 	edited: string[];
 	verified: boolean;
 	values: Record<string, string>;
+	/** Printed details not checked on this sheet (Handwriting Off, not aligned): its Correction is blank. */
+	printedUnchecked?: boolean;
 };
 
 export type SheetDetail = SheetRow & {

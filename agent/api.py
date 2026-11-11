@@ -665,6 +665,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             "edited": sheet.get("edited", []),
             "verified": sheet.get("verified", False),
             "values": values if columns is None else {column: values.get(column, "") for column in columns},
+            # Printed details not checked on this sheet: its Correction is blank (export.correction). Always sent, so a
+            # sheet read later (handwriting read on Results) loses it on screen.
+            "printedUnchecked": bool(sheet.get("printedUnchecked")),
         }
 
     def handwriting_state(folder: Path, bundle: Dict[str, Any], summary: Dict[str, Any]) -> Optional[Dict[str, Any]]:

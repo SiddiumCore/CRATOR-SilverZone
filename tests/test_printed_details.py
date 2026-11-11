@@ -382,6 +382,51 @@ def test_correction_is_a_number_in_excel_its_1_orange(tmp_path):
     assert fill(2, "Email") == "FEF3C7"  # yellow: unclear handwriting
 
 
+def test_correction_is_blank_in_excel_on_a_sheet_not_checked(tmp_path):
+    """Blank, not 0 (owner, 12 November 2026): an empty cell, the others still numbers."""
+    openpyxl = pytest.importorskip("openpyxl")
+    from src.generic.export import correction, table_rows, write_xlsx
+
+    summary, sheets = _summary(), _sheets()
+    sheets[1]["printedUnchecked"] = sheets[2]["printedUnchecked"] = True
+    assert [correction(sheet) for sheet in sheets] == ["1", "", ""]  # also with the note: not checked is not checked
+    header, rows = table_rows(summary, sheets)
+    assert [row[header.index("Correction")] for row in rows] == ["1", "", ""]
+    book = openpyxl.load_workbook(write_xlsx(tmp_path / "out.xlsx", header, rows, summary, sheets))
+    sheet = book["Results"] if "Results" in book.sheetnames else book.worksheets[0]
+    assert [sheet.cell(row=row, column=header.index("Correction") + 1).value for row in (2, 3, 4)] == [1, None, None]
+
+
+def test_correction_is_blank_on_a_sheet_the_check_did_not_look_at(client, tmp_path):
+    """Handwriting Off (nothing read), a sheet that could not be aligned (no printed values in its row) or one the check
+    failed on: Correction blank, not 0, which would say nothing was written (owner, 12 November 2026). The Results
+    screen gets it too (printedUnchecked, for "In the result files")."""
+    from src.generic.export import table_rows
+    from src.generic.printed_check import CHECK_FAILED
+    from src.generic.runstore import load_run, printed_checked
+
+    printed = ["Participant_Name_Printed", "Section_Printed"]
+    assert printed_checked({"values": {"Participant_Name_Printed": "", "Section_Printed": ""}, "error": ""}, printed)
+    assert not printed_checked(None, printed)
+    out = _seed(tmp_path)
+    path = out / ".crator" / "handwriting.jsonl"
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    rows[1] = {**rows[1], "values": {}, "error": "Alignment markers not found"}
+    rows[2] = {**rows[2], "error": f"Something else; {CHECK_FAILED}"}
+    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    summary, sheets = load_run(out)
+    header, table = table_rows(summary, sheets)
+    assert [row[header.index("Correction")] for row in table] == ["1", "", ""]
+    run = client.post("/api/runs/open", json={"dir": str(out)}, headers=ORIGIN).json()["dir"]
+    listed = {row["i"]: row["printedUnchecked"] for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
+    assert listed == {0: False, 1: True, 2: True}
+    assert client.get("/api/runs/sheet", params={"dir": run, "i": 1}).json()["printedUnchecked"] is True
+    path.unlink()  # Handwriting Off: nothing was read
+    summary, sheets = load_run(out)
+    header, table = table_rows(summary, sheets)
+    assert [row[header.index("Correction")] for row in table] == ["", "", ""]
+
+
 def test_the_correction_column_can_be_moved_like_the_others():
     from src.generic import result_layout
 

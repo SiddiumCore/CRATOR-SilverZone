@@ -216,7 +216,7 @@ The CSV, Excel and Access files have the same columns, rows and values. In this 
 | `Folder` | The name of the sub-folder the scan was in. |
 | `File Path` | The full path of the scan. |
 | `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last by default: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
-| `Correction` | Only for a template whose printed details are checked for corrections ([Printed details](guide:drawer-printed-details)), after `Handwriting To Check` by default: `1` for a sheet a student wrote on in the printed details, for the team to check; `0` otherwise. A number in Excel, like `Error`. |
+| `Correction` | Only for a template whose printed details are checked for corrections ([Printed details](guide:drawer-printed-details)), after `Handwriting To Check` by default: `1` for a sheet a student wrote on in the printed details, for the team to check; `0` for a sheet checked and not written on; blank for a sheet not checked (**Handwriting** **Off**, corner markers not found, or the check failed on it). A number in Excel, like `Error` (an empty cell when blank). |
 
 Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
 

@@ -111,7 +111,11 @@ def corrected_columns_of(summary: Dict[str, Any], columns: Sequence[str]) -> Lis
 
 def correction(sheet: Dict[str, Any]) -> str:
     """The Correction column: 1 for a sheet a student wrote on in the printed details (to check for a correction),
-    0 otherwise, like Error (owner, 11 November 2026)."""
+    0 otherwise, like Error (owner, 11 November 2026); blank for a sheet the check did not look at (Handwriting Off,
+    a sheet that could not be aligned: ``runstore.printed_checked``), where 0 would say nothing was written (owner,
+    12 November 2026)."""
+    if sheet.get("printedUnchecked"):
+        return ""
     return "1" if any(item.get("code") == "pr_marked" for item in sheet.get("issues", [])) else "0"
 
 
@@ -247,8 +251,11 @@ def write_xlsx(
                 elif key == "error":  # Error: a number, for the ERP and filters
                     worksheet.write_number(row_index, column_index, int(value), flag_error if status == "error" else flag)
                     continue
-                elif key == "correction":  # Correction: a number too, 1 orange
-                    worksheet.write_number(row_index, column_index, int(value), flag_correction if value == "1" else flag)
+                elif key == "correction":  # Correction: a number too, 1 orange; blank when not checked
+                    if value == "":
+                        worksheet.write_blank(row_index, column_index, None, flag)
+                    else:
+                        worksheet.write_number(row_index, column_index, int(value), flag_correction if value == "1" else flag)
                     continue
                 elif key == "status":
                     cell_format = error if status == "error" else (review if status == "review" else text)

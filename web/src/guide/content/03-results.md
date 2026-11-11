@@ -594,6 +594,7 @@ From top to bottom:
 - Answer bubbles (for bubble answers) and a **Clear** button.
 - The value box.
 - A one-line reminder of the keys.
+- **In the result files**: CRATOR's own columns as the result files write them for this sheet, under their titles: `Error`, `Review Notes`, and with handwriting `Handwriting To Check`, with printed details `Correction` (a `1` is shown in orange). They change as soon as you type a value or mark the sheet verified, and **Save result files** writes exactly that. `Correction` is *blank* on a sheet whose printed details were not checked (see [Printed details](guide:drawer-printed-details)).
 - Chips for every field of the sheet.
 
 ### Correct an answer with the bubbles {#results-editor-bubbles}

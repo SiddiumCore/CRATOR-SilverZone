@@ -968,6 +968,48 @@
 	border-top: 1px solid var(--border);
 }
 
+/* CRATOR's own columns as the result files write them for the open sheet (read-only). */
+.file-columns {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-top: var(--s-2);
+	padding-top: var(--s-3);
+	border-top: 1px solid var(--border);
+}
+
+.file-columns-head {
+	margin-bottom: 2px;
+}
+
+.file-column {
+	display: grid;
+	grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+	gap: var(--s-2);
+	padding: 3px var(--s-2);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-sm);
+}
+
+.file-column.flag {
+	background: var(--warning-soft);
+}
+
+.file-column-title {
+	color: var(--text-3);
+	overflow-wrap: anywhere;
+}
+
+.file-column-value {
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.file-column-value.blank {
+	font-weight: 400;
+	color: var(--text-3);
+}
+
 .editor-chip {
 	display: flex;
 	flex-direction: column;
