@@ -144,18 +144,24 @@ tags: [crator, history/releases]
   started through the root launcher; self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the
   repository's inputs, the EBSR fixtures, 200 EBSR002 sheets and 200 MBDL001 sheets (handwriting offline): 0 cells
   differ.
-- **11 November 2026: CRATOR 2.3.3 compiled and checked, waiting for the owner's signing** (owner: "why is not everything
-  built yet"). 2.3.2 plus ADR-052 to ADR-055 (result columns in any order and title; the AI key saved in Settings,
+- **12 November 2026: CRATOR 2.3.3 compiled again and checked, waiting for the owner's signing** (owner, night of 11
+  to 12 November: "Do all this then push, then create the exe and the zip ... in the morning i will sign it and upload
+  to the repo"). 2.3.2 plus ADR-052 to ADR-055 (result columns in any order and title; the AI key saved in Settings,
   Change sheet, one folder window, tabs; bundle batches in shared CSV, Excel and Access folders, JPG copies, CRATOR's own
   folders refused; a column renamed in the drawer keeps its place; printed details a student wrote on, 1 in a
-  Correction column for the team, never read with AI). Build `2.3.3-ffab1e4-20261111T133414Z` from `launch` `ffab1e4`,
-  unsigned (`build_release.ps1 -Production -Unsigned -Version 2.3.3 -ReleaseKeyId rel-2026a`, Nuitka 8 min 26 s), no
-  Defender detection. Pre-signing check: installed in a temporary folder and started through the root launcher;
-  self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the repository's inputs, the EBSR
-  fixtures, 200 EBSR002, 200 MBDL001 (his live template, now with the printed-details zone) and 200 EBDL004 sheets (the
-  printed-details template; handwriting offline): 0 cells differ. The first 2.3.3 build the same day
-  (`2.3.3-6e73869-20261111T113938Z`, printed details read with AI) is superseded: its `pending-signature.json` renamed
-  `pending-signature.superseded.json`, not to be signed. (The `Version 2.3.3` commit's message still describes that
-  first build.)
+  Correction column for the team, never read with AI) and the 12 November changes (ADR-055): the drawer's Test reads
+  printed details as a run does and shows a sheet written on; the printed-details zone orange on a sheet written on;
+  Results shows CRATOR's own columns for the open sheet (**In the result files**); `Correction` blank on a sheet not
+  checked; areas left out not looked at inside a value's box. Build `2.3.3-a9c0394-20261111T215214Z` from `launch`
+  `a9c0394`, unsigned (`build_release.ps1 -Production -Unsigned -Version 2.3.3 -ReleaseKeyId rel-2026a`, Nuitka 8 min
+  6 s), no Defender detection. Pre-signing check (scratchpad `presign_check_233c.py`): installed in a temporary folder
+  and started through the root launcher; self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on
+  the repository's inputs, the EBSR fixtures, 200 EBSR002, 200 MBDL001, 200 EBDL004 and 200 EBDL002 sheets (his live
+  template, printed details offline) and the same 200 EBDL002 with Handwriting Off: 0 cells differ (`Correction`:
+  MBDL001 7 of 200, EBDL004 13, EBDL002 10 and blank on its 4 sheets not aligned; with Handwriting Off blank on all).
+  Earlier 2.3.3 builds, not to be signed (`pending-signature.json` renamed `pending-signature.superseded.json`):
+  `2.3.3-6e73869-20261111T113938Z` (printed details read with AI), `2.3.3-ffab1e4-20261111T133414Z` (before the
+  12 November changes) and `2.3.3-5aa00ec-20261111T211936Z` (before the areas-left-out fix, found by its own
+  pre-signing check). (The `Version 2.3.3` commit's message still describes the first build.)
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].
