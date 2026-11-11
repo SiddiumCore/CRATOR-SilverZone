@@ -410,6 +410,44 @@ export function itemColumns(item: { field: BubbleField } | { zone: Zone }): stri
 }
 
 /**
+ * The columns a change renamed: for each block or zone (by its id) with as many columns before and after, each
+ * column whose name changed, old -> new. Owner, 11 November 2026: his columns renamed to "..._Printed" moved after
+ * Q50 in the result files, because the column order saved for the template still named them the old way.
+ */
+export function renamedColumns(before: TemplateDocument["crator"], after: TemplateDocument["crator"]): Map<string, string> {
+	const byId = (meta: TemplateDocument["crator"]) => {
+		const map = new Map<string, string[]>();
+		for (const field of meta.fields ?? []) map.set(`field:${field.id}`, itemColumns({ field }));
+		for (const zone of meta.zones ?? []) map.set(`zone:${zone.id}`, itemColumns({ zone }));
+		return map;
+	};
+	const old = byId(before);
+	const now = byId(after);
+	const renamed = new Map<string, string>();
+	for (const [id, names] of old) {
+		const next = now.get(id);
+		if (!next || next.length !== names.length) continue;
+		names.forEach((name, index) => {
+			if (name !== next[index]) renamed.set(name, next[index]);
+		});
+	}
+	return renamed;
+}
+
+/** ``meta`` with ``renamed`` columns (``renamedColumns``) carried into its saved column order, layout and titles. */
+export function withRenamedColumns(meta: TemplateDocument["crator"], renamed: Map<string, string>): TemplateDocument["crator"] {
+	if (!renamed.size) return meta;
+	const rename = (name: string) => renamed.get(name) ?? name;
+	const next: TemplateDocument["crator"] = { ...meta };
+	if (meta.columns?.length) next.columns = meta.columns.map(rename);
+	if (meta.resultLayout?.length) next.resultLayout = meta.resultLayout.map((item) => (typeof item === "string" ? rename(item) : item));
+	if (meta.resultTitles?.columns) {
+		next.resultTitles = { ...meta.resultTitles, columns: Object.fromEntries(Object.entries(meta.resultTitles.columns).map(([name, title]) => [rename(name), title])) };
+	}
+	return next;
+}
+
+/**
  * The template's columns in the result files, in order (src/generic/fields.py output_columns): each
  * layer's columns in the Layers order, a group's column where its first block is, or the order saved
  * on the Results screen (``columns``) with any column it does not name after it.

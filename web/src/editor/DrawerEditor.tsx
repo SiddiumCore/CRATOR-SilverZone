@@ -109,10 +109,12 @@ import {
 	plural,
 	refKey,
 	renameAutoZones,
+	renamedColumns,
 	renamePatch,
 	resultColumns,
 	usedColumns,
 	usedNames,
+	withRenamedColumns,
 	withUniqueName,
 	ZONE_TOOLS,
 	zoneLimits,
@@ -613,7 +615,9 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		(mutator: (meta: TemplateDocument["crator"]) => TemplateDocument["crator"], options: { coalesce?: string; guard?: boolean } = {}): boolean => {
 			const current = docRef.current;
 			if (!current || readOnlyRef.current) return false;
-			return commit({ ...current, crator: mutator(current.crator) }, options);
+			// A column renamed in the panel keeps its place and title in the order saved for the template.
+			const next = mutator(current.crator);
+			return commit({ ...current, crator: withRenamedColumns(next, renamedColumns(current.crator, next)) }, options);
 		},
 		[commit],
 	);
