@@ -142,6 +142,21 @@ def test_pen_in_another_zone_or_an_area_left_out_does_not_count():
     assert not _marks(crop, ignore=[[560, 100, 110, 60], [290, 5, 260, 26]])["marked"]
 
 
+def test_a_value_box_inside_an_area_left_out_is_not_looked_at_either():
+    """The owner's printed paper type is a value with its own box inside the area left out round it: a speck at the
+    box's left made the print "after a gap" (a sheet marked though nobody wrote on it; 12 November 2026). Areas left
+    out are not looked at by either rule, also inside a value's box; the same box elsewhere still is."""
+    crop = _sheet()
+    paper = [520, 110, 150, 50]
+    cv2.putText(crop, "BB", (600, 150), cv2.FONT_HERSHEY_DUPLEX, 0.9, (20, 20, 20), 2, cv2.LINE_AA)
+    cv2.rectangle(crop, (524, 128), (527, 131), (20, 20, 20), -1)  # a speck, 70 px before the print
+    reference = _sheet()
+    cv2.putText(reference, "BB", (600, 150), cv2.FONT_HERSHEY_DUPLEX, 0.9, (20, 20, 20), 2, cv2.LINE_AA)
+    boxes = [NAME_BOX, CLASS_BOX, paper]
+    assert marks(crop, boxes, [], reference)["marked"]  # the speck makes the print "after a gap"
+    assert not marks(crop, boxes, [[500, 100, 190, 70]], reference)["marked"]
+
+
 def test_page_crop_is_one_pixel_per_template_unit():
     scan = np.full((400, 300, 3), 255, np.uint8)
     cv2.rectangle(scan, (40, 60), (60, 80), (0, 0, 0), -1)

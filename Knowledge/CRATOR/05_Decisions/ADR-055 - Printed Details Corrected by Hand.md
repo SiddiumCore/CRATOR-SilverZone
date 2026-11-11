@@ -186,6 +186,14 @@ school code and the class / section / serial code) and asked why the drawer's **
   verified (`printedUnchecked` sent with every sheet). Checked: on all 4,411 sheets of EBDL002 and EBDL004 the screen's
   cells equal the files' (load_run + table_rows) in all four columns; browser check 11 of 11 (a sheet written on, a
   sheet not aligned, typing a value and verifying, then the same as the files); `web/tests/FileColumns.test.ts` (4).
+- **Areas left out, also inside a value's box.** The check before signing marked 8 of 200 MBDL001 sheets; looked at
+  one by one: 6 written on (a form filled by hand, a surname corrected, a note, stray strokes), one at the pen limit
+  (20 px of grey), and one nobody wrote on: his `Paper_Type_printed` box lies inside the area left out round the paper
+  type, but the rule for a value's box still looked there, and a speck before "BB" made the print "after a gap". The
+  rule for a value's box now leaves out other zones and areas left out too (`printed_check.marks`, as the design says:
+  not looked at by either rule; test `test_a_value_box_inside_an_area_left_out_is_not_looked_at_either`). On EBDL002
+  and EBDL004 the same 108 and 150 sheets stay marked and every value is the same; that MBDL001 sheet is no longer
+  marked.
 - **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
   (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
   the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;

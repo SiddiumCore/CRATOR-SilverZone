@@ -234,10 +234,13 @@ def marks(
         grow = 2 * REFERENCE_GROW + 1
         expected |= cv2.dilate(printed.astype(np.uint8), np.ones((grow, grow), np.uint8)) > 0
     outside = dark & ~expected
+    # In a value's box too, other zones and areas left out are not looked at (a value box drawn inside one, as the
+    # owner's printed paper type: a speck beside its print made the print "after a gap"; 12 November 2026).
+    looked = dark & ~elsewhere
     for rect in value_rects:
         x0, y0, x1, y1 = _box(rect, shape)
         height = print_height(printed[y0:y1, x0:x1]) if printed is not None else None
-        outside[y0:y1, x0:x1] |= not_print(dark[y0:y1, x0:x1], height)
+        outside[y0:y1, x0:x1] |= not_print(looked[y0:y1, x0:x1], height)
     written = _pieces_total(outside, DARK_PIECE)
     return {"pen": pen, "dark": written, "marked": pen >= PEN_TOTAL or written >= DARK_TOTAL}
 
