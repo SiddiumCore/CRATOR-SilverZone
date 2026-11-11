@@ -26,7 +26,9 @@ from fastapi.testclient import TestClient
 
 from src.generic import printed_check
 from src.generic.fields import normalize_crator, TemplateModelError
-from src.generic.handwriting import ZoneRequest, answer_values, build_request_plan, merge_ai_answer
+from src.generic.handwriting import (
+    AS_PRINTED, PRINTED_MODEL, ZoneRequest, answer_values, build_request_plan, merge_ai_answer, printed_extractor, printed_request,
+)
 from src.generic.handwriting_plan import asked_columns, batch_columns, plan_zones, printed_columns, unsure_columns
 from src.generic.printed_check import clean_printed, marks, without_label
 
@@ -247,12 +249,30 @@ def test_the_request_names_the_printed_zone_and_asks_what_was_corrected():
     key_to_name, schema, text = build_request_plan(meta["zones"])
     assert "corrected_fields" in schema["properties"] and "corrected_fields" in schema["required"]
     assert "zone 'Printed details' (PRINTED)" in text and "without the printed label 'Parent:'" in text
+    # Each printed value has its twin, what is printed there: last in the answer, as tested with the real AI.
+    twins = ["participant_name_printed_as_printed", "section_printed_as_printed", "parent_name_printed_as_printed"]
+    assert list(schema["properties"])[-4:] == ["corrected_fields"] + twins and set(twins) <= set(schema["required"])
+    assert key_to_name["section_printed_as_printed"] == "Section_Printed" + AS_PRINTED and "mobile_as_printed" not in key_to_name
     body = ZoneRequest(meta["zones"]).request([np.full((40, 200), 250, np.uint8), np.full((40, 200), 250, np.uint8)])
     prompt = body["contents"][0]["parts"][0]["text"]
-    assert "Zones marked PRINTED" in prompt and "do not leave it empty" in prompt and '"corrected_fields"' in prompt
+    assert "Zones marked PRINTED" in prompt and "in full, as the student means it" in prompt and '"corrected_fields"' in prompt
+    assert '"_as_printed"' in prompt and "Never use the serial number" in prompt
+    assert "thinkingConfig" not in body["generationConfig"]
     plain_key_to_name, plain_schema, _ = build_request_plan([CONTACT])
-    assert "corrected_fields" not in plain_schema["properties"]
+    assert "corrected_fields" not in plain_schema["properties"] and not any(key.endswith("_as_printed") for key in plain_key_to_name)
     assert "Zones marked PRINTED" not in ZoneRequest([CONTACT]).request([np.full((40, 200), 250, np.uint8)])["contents"][0]["parts"][0]["text"]
+
+
+def test_printed_details_are_asked_of_the_stronger_model_with_room_to_think():
+    """Owner's 213 sheets written on, real AI, checked by eye (ADR-055): gemini-3.8-flash with low thinking left a wrong
+    value on 10, the default model on 36. Thinking counts against the answer's length: the room is made bigger."""
+    meta = normalize_crator({"zones": [_zone()]}, PAGE)
+    request = printed_request(meta["zones"], "")
+    assert request.model == PRINTED_MODEL == "gemini-3.8-flash"
+    config = request.request([np.full((40, 200), 250, np.uint8)])["generationConfig"]
+    assert config["thinkingConfig"] == {"thinkingLevel": "low"} and config["maxOutputTokens"] >= 8192 and config["temperature"] == 0
+    extractor = printed_extractor("test-key-that-is-never-sent", meta["zones"], "")
+    assert extractor.model == PRINTED_MODEL and extractor.thinking == "low" and extractor.timeout_seconds >= 90
 
 
 def _envelope(payload):
@@ -280,45 +300,93 @@ def _row():
             "uncertain": ["Email"], "crossed": [], "marked": ["Name", "Section", "Parent"], "error": ""}
 
 
+def _answer(**pairs):
+    """AI's answer: each printed value as the student means it, and (``(value, print)``) as printed (its twin)."""
+    values = {}
+    for column, value in pairs.items():
+        if isinstance(value, tuple):
+            values[column], values[column + AS_PRINTED] = value
+        else:
+            values[column] = value
+    return values
+
+
+ASKED = ["Name", "Section", "Parent"]
+
+
 def test_a_corrected_value_takes_what_the_student_wrote_and_is_listed():
     row = _row()
-    asked = ["Name", "Section", "Parent"]
-    resolved = merge_ai_answer(row, {"Name": "Pihuli Malkani", "Section": "A", "Parent": "TRIDV MALKNI"}, [], asked, set(asked),
-                               printed=asked, corrected=["Name"])
-    assert set(resolved) == set(asked)
-    assert row["values"] == {"Name": "Pihuli Malkani", "Section": "A", "Parent": "TRIDEV MALKANI", "Email": "a@b"}  # print kept
+    answer = _answer(Name=("Pihuli Malkani", "PIHUL MALKANI"), Section=("A", "A"), Parent=("TRIDEV MALKANI", "TRIDEV MALKANI"))
+    resolved = merge_ai_answer(row, answer, [], ASKED, set(ASKED), printed=ASKED, corrected=["Name"])
+    assert set(resolved) == set(ASKED)
+    assert row["values"] == {"Name": "Pihuli Malkani", "Section": "A", "Parent": "TRIDEV MALKANI", "Email": "a@b"}
     assert row["corrected"] == ["Name"] and row["printedWas"] == {"Name": "PIHUL MALKANI"}
     assert "marked" not in row and row["uncertain"] == ["Email"]
 
 
-def test_no_correction_keeps_the_print_and_clears_the_mark():
+def test_the_correction_column_names_what_differs_from_the_print_whatever_ai_lists():
+    """AI's two readings decide (owner's sheets: 155 of 162 corrections named, its own list 109): a section written over
+    a printed "-" is named though AI did not list it; a name written again the same is not, though AI listed it."""
     row = _row()
-    merge_ai_answer(row, {"Name": "PIHUL MALKANI", "Section": "A", "Parent": "TRIDEV MALKANI"}, [], ["Name", "Section", "Parent"],
-                    {"Name", "Section", "Parent"}, printed=["Name", "Section", "Parent"], corrected=[])
-    assert row["values"]["Name"] == "PIHUL MALKANI" and "corrected" not in row and "marked" not in row
+    answer = _answer(Name=("Pihul Malkani", "PIHUL MALKANI"), Section=("C", "-"), Parent=("TRIDEV MALKANI", "TRIDEV MALKANI"))
+    merge_ai_answer(row, answer, [], ASKED, set(ASKED), printed=ASKED, corrected=["Name"])
+    assert row["values"]["Name"] == "Pihul Malkani" and row["values"]["Section"] == "C"
+    assert row["corrected"] == ["Section"] and row["printedWas"] == {"Section": "-"}
 
 
-def test_a_correction_ai_could_not_read_keeps_the_print_flagged():
+def test_ais_reading_of_the_print_replaces_an_offline_reading_that_took_in_a_note():
+    """Owner's sheets: "Absent" or a number written beside the name was read into it offline ("...DASSERIALNOAS")."""
     row = _row()
-    merge_ai_answer(row, {"Name": "", "Section": "B", "Parent": ""}, ["Section"], ["Name", "Section"], {"Name", "Section"},
-                    printed=["Name", "Section", "Parent"], corrected=["Name", "Section"])
-    assert row["values"]["Name"] == "PIHUL MALKANI" and row["values"]["Section"] == "A"
-    assert set(row["uncertain"]) == {"Email", "Name", "Section"} and "corrected" not in row
+    row["values"].update(Name="PIHULMALKANISERIALNOAS", Parent="28")
+    answer = _answer(Name=("PIHUL MALKANI", "PIHUL MALKANI"), Section=("A", "A"), Parent=("", ""))
+    merge_ai_answer(row, answer, [], ASKED, set(ASKED), printed=ASKED, corrected=[])
+    assert row["values"]["Name"] == "PIHUL MALKANI" and row["values"]["Parent"] == "" and "corrected" not in row
+
+
+def test_a_class_written_as_a_number_is_the_print():
+    row = {"path": "S.jpg", "values": {"Class": "003"}, "uncertain": [], "crossed": [], "marked": ["Class"], "error": ""}
+    merge_ai_answer(row, _answer(Class=("3", "003")), [], ["Class"], {"Class"}, printed=["Class"], corrected=["Class"])
+    assert row["values"]["Class"] == "003" and "corrected" not in row
+
+
+def test_no_correction_clears_the_mark():
+    row = _row()
+    answer = _answer(Name=("PIHUL MALKANI", "PIHUL MALKANI"), Section=("A", "A"), Parent=("TRIDEV MALKANI", "TRIDEV MALKANI"))
+    merge_ai_answer(row, answer, [], ASKED, set(ASKED), printed=ASKED, corrected=[])
+    assert row["values"]["Name"] == "PIHUL MALKANI" and "corrected" not in row and "marked" not in row and "printedWas" not in row
+
+
+def test_a_correction_ai_could_not_read_keeps_the_offline_reading_flagged():
+    row = _row()
+    answer = _answer(Name=("", "PIHUL MALKANI"), Section=("B", "A"))
+    merge_ai_answer(row, answer, ["Section"], ["Name", "Section"], {"Name", "Section"}, printed=ASKED, corrected=["Name", "Section"])
+    assert row["values"]["Name"] == "PIHUL MALKANI"  # no value: the offline reading, flagged
+    assert row["values"]["Section"] == "B" and row["corrected"] == ["Section"]  # AI unsure of its value: kept, flagged
+    assert set(row["uncertain"]) == {"Email", "Name", "Section"}
     assert row["marked"] == ["Parent"]  # not asked this time
 
 
 def test_a_value_asked_again_is_decided_again():
     row = _row()
-    merge_ai_answer(row, {"Name": "Pihuli Malkani"}, [], ["Name"], {"Name"}, printed=["Name"], corrected=["Name"])
-    assert row["values"]["Name"] == "Pihuli Malkani"
-    merge_ai_answer(row, {"Name": "PIHUL MALKANI"}, [], ["Name"], {"Name"}, printed=["Name"], corrected=[])
+    merge_ai_answer(row, _answer(Name=("Pihuli Malkani", "PIHUL MALKANI")), [], ["Name"], {"Name"}, printed=["Name"], corrected=["Name"])
+    assert row["values"]["Name"] == "Pihuli Malkani" and row["printedWas"] == {"Name": "PIHUL MALKANI"}
+    merge_ai_answer(row, _answer(Name=("PIHUL MALKANI", "PIHUL MALKANI")), [], ["Name"], {"Name"}, printed=["Name"], corrected=[])
     assert row["values"]["Name"] == "PIHUL MALKANI" and "corrected" not in row and "printedWas" not in row
 
 
 def test_a_value_not_printed_and_written_by_hand_is_a_correction():
-    row = {"path": "S.jpg", "values": {"Name": ""}, "uncertain": [], "crossed": [], "marked": ["Name"], "error": ""}
-    merge_ai_answer(row, {"Name": "MUNIBUL ZAHED"}, [], ["Name"], {"Name"}, printed=["Name"], corrected=["Name"])
+    row = {"path": "S.jpg", "values": {"Name": "CLASS3SECTION"}, "uncertain": [], "crossed": [], "marked": ["Name"], "error": ""}
+    merge_ai_answer(row, _answer(Name=("MUNIBUL ZAHED", "")), [], ["Name"], {"Name"}, printed=["Name"], corrected=["Name"])
     assert row["values"]["Name"] == "MUNIBUL ZAHED" and row["corrected"] == ["Name"]
+
+
+def test_an_answer_without_the_print_names_only_what_ai_says_it_corrected():
+    """A reader that gives no twin (an older or a stand-in reader): its own list decides, nothing is named by mistake."""
+    row = _row()
+    merge_ai_answer(row, {"Name": "Pihuli Malkani", "Section": "A", "Parent": "TRIDEV MALKANI"}, [], ASKED, set(ASKED),
+                    printed=ASKED, corrected=["Name"])
+    assert row["values"]["Name"] == "Pihuli Malkani" and row["corrected"] == ["Name"]
+    assert row["printedWas"] == {"Name": "PIHUL MALKANI"}  # the offline reading stands for the print
 
 
 # ------------------------------------------------------------------ the Correction column
@@ -402,7 +470,8 @@ class Aligner:
         return self.crops(None, zones)
 
 def extract(self, crops, corrected=None):
-    calls.append({"fields": list(self.key_to_name.values()), "printed": "Zones marked PRINTED" in self.instructions})
+    calls.append({"fields": list(self.key_to_name.values()), "printed": "Zones marked PRINTED" in self.instructions,
+                  "model": self.model, "thinking": self.thinking})
     calls_path.write_text(json.dumps(calls), encoding="utf-8")
     answers = json.loads(os.environ.get("FAKE_AI_ANSWERS", "{}"))
     if corrected is not None:
@@ -487,9 +556,13 @@ def test_only_the_sheet_written_on_goes_to_ai_and_its_correction_is_listed(clien
     started = client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-unsure", "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
     assert started.status_code == 200, started.text
     assert _finish(client, started.json()["id"])["state"] == "done"
-    calls = json.loads((out / ".crator" / "printed-calls.json").read_text(encoding="utf-8"))
-    assert len(calls) == 1 and calls[0]["printed"]  # one sheet, the printed rules sent
-    assert set(calls[0]["fields"]) == {"Participant_Name_Printed", "Section_Printed", "Parent_name_Printed", "Mobile", "Email"}
+    calls = sorted(json.loads((out / ".crator" / "printed-calls.json").read_text(encoding="utf-8")), key=lambda call: call["printed"])
+    # One sheet, two requests: its contact box as before, its printed details alone with the stronger model.
+    assert len(calls) == 2 and [call["printed"] for call in calls] == [False, True]
+    assert set(calls[0]["fields"]) == {"Mobile", "Email"} and calls[0]["model"] == "gemini-3.1-flash-lite" and calls[0]["thinking"] == ""
+    printed = ["Participant_Name_Printed", "Section_Printed", "Parent_name_Printed"]
+    assert set(calls[1]["fields"]) == set(printed) | {column + AS_PRINTED for column in printed}
+    assert calls[1]["model"] == PRINTED_MODEL and calls[1]["thinking"] == "low"
     rows = {row["i"]: row for row in client.get("/api/runs/sheets", params={"dir": run}).json()["sheets"]}
     assert rows[0]["values"]["Participant_Name_Printed"] == "Pihuli Malkani"
     assert [item["code"] for item in rows[0]["issues"]] == ["hw_corrected"]

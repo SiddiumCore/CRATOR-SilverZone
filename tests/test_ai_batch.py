@@ -346,8 +346,8 @@ def now_requests(monkeypatch):
     def post_generate(api_key, model, body, timeout_seconds=45.0, max_retries=2):
         request = json.loads(body.decode("utf-8"))
         keys = [name for name in request["generationConfig"]["responseJsonSchema"]["properties"] if name != "uncertain_fields"]
-        calls.append({"keys": keys})
-        values = answers.get("all", {})
+        calls.append({"keys": keys, "model": model, "timeout": timeout_seconds})
+        values = answers.get(model, answers.get("all", {}))
         return json.dumps(_envelope({name: values.get(name, "") for name in keys})).encode("utf-8")
 
     monkeypatch.setattr(handwriting, "post_generate", post_generate)
@@ -564,6 +564,110 @@ def test_a_batch_goes_to_google_waits_and_its_answers_are_laid_over_the_offline_
     assert client.get("/api/ai-batches").json()["batches"] == []
     # The batch engine is not a reading of its own on the handwriting endpoint.
     assert client.post("/api/runs/handwriting", json={"dir": run, "engine": "ai-batch"}, headers=ORIGIN).status_code == 400
+
+
+PRINTED = {
+    "id": "z_printed", "kind": "handwriting", "name": "Printed details", "engine": "gemini", "printed": True, "rect": [0, 180, 1000, 180],
+    "outputs": [{"name": "Participant_Name_Printed", "rect": [10, 218, 600, 60]}, {"name": "Section_Printed", "rect": [140, 294, 100, 58]}],
+}
+
+
+def _seed_printed(root: Path) -> Path:
+    """A batch read offline with a printed-details zone (ADR-055); sheet 0 written on (marked), sheet 1 not."""
+    from src.generic import export
+
+    out = root / "results"
+    record = out / ".crator"
+    (record / "template").mkdir(parents=True)
+    inputs = root / "inputs"
+    inputs.mkdir(exist_ok=True)
+    meta = normalize_crator({"fields": [], "zones": [dict(BAND), dict(PRINTED)]}, PAGE)
+    assert meta["zones"][1].get("printed") is True
+    columns = CONTACT + ["Participant_Name_Printed", "Section_Printed"]
+    summary = {
+        "format": 1, "app": "CRATOR", "created": "2026-11-11T10:00:00+00:00", "templateName": "Printed", "templateId": "printed",
+        "inputDir": str(inputs), "outputDir": str(out), "columns": columns, "pageDimensions": PAGE, "counts": {"total": 2, "ok": 2, "review": 0, "error": 0},
+        "handwriting": {"choice": "local", "engine": "local", "offline": ["Contact details", "Printed details"], "ai": [], "skipped": [], "aiReadOffline": ["Contact details"]},
+    }
+    (record / "run.json").write_text(json.dumps(summary), encoding="utf-8")
+    (record / "template" / "template.json").write_text(json.dumps({"pageDimensions": PAGE, "crator": meta}), encoding="utf-8")
+    sheets, rows = [], []
+    for index in range(2):
+        path = inputs / f"S{index}.jpg"
+        path.write_bytes(b"not an image")
+        sheets.append({"i": index, "file": path.name, "rel": path.name, "path": str(path), "folder": "inputs", "status": "ok", "issues": [],
+                       "values": {column: "" for column in columns}, "M": [[1, 0, 0], [0, 1, 0], [0, 0, 1]]})
+        rows.append({"path": str(path), "rel": path.name, "uncertain": [], "crossed": [], "error": "",
+                     "values": dict(READINGS[index], Participant_Name_Printed=f"PRINTED {index} 1325", Section_Printed="A"),
+                     **({"marked": ["Participant_Name_Printed", "Section_Printed"]} if index == 0 else {})})
+    (record / "sheets.jsonl").write_text("".join(json.dumps(row) + "\n" for row in sheets), encoding="utf-8")
+    (record / "handwriting.jsonl").write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+    export.build_outputs(out, formats=["csv"])
+    return out
+
+
+def test_printed_details_go_in_a_part_of_their_own_read_with_the_stronger_model(client, tmp_path, google, now_requests, fake_pack_worker):
+    """ADR-055: a sheet a student wrote on sends its printed details alone (key "s0-p"), in a part of their own that
+    Google reads with handwriting.PRINTED_MODEL (low thinking); its answer is laid over the sheet with the other one, and
+    the sheet is counted once. Sheet 1 (not written on) sends no printed details."""
+    from src.generic.handwriting import PRINTED_MODEL
+
+    out = _seed_printed(tmp_path)
+    run = _open(client, out)
+    google.answers = {
+        "s0": {"parent_name": "NEHA VERMA", "mobile_number": "7012345648", "email_id": "neha@gmail.com"},
+        "s0-p": {"participant_name_printed": "Pihuli Malkani", "participant_name_printed_as_printed": "PIHUL MALKANI",
+                 "section_printed": "A", "section_printed_as_printed": "A"},
+        "s1": {"parent_name": "RAVI KUMAR", "mobile_number": "9876543210", "email_id": "ravi@gmail.com"},
+    }
+    started = client.post("/api/runs/ai-batch", json={"dir": run, "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
+    assert started.status_code == 200, started.text
+    batch = _until_true(client, run, lambda batch: batch["state"] == "waiting" and batch["stages"]["partsAtGoogle"] == 2, check=True)
+    assert batch["sheets"] == 2 and batch["stages"]["sent"] == 2  # the printed request is no sheet of its own
+    created = sorted(call for call in google.calls if call.endswith(":batchGenerateContent"))
+    assert created == sorted([f"POST /v1beta/models/{PRINTED_MODEL}:batchGenerateContent", "POST /v1beta/models/gemini-3.1-flash-lite:batchGenerateContent"])
+    lines = [json.loads(line) for data in google.files.values() for line in data.decode("utf-8").splitlines()]
+    printed = next(line for line in lines if line["key"] == "s0-p")["request"]
+    assert printed["generationConfig"]["thinkingConfig"] == {"thinkingLevel": "low"}
+    assert set(printed["generationConfig"]["responseJsonSchema"]["properties"]) >= {"participant_name_printed", "section_printed_as_printed"}
+    contact = next(line for line in lines if line["key"] == "s0")["request"]
+    assert "thinkingConfig" not in contact["generationConfig"] and "participant_name_printed" not in contact["generationConfig"]["responseJsonSchema"]["properties"]
+
+    google.finished = True
+    batch = _until(client, run, ("done",), check=True)
+    assert sorted(google.keys_seen) == ["s0", "s0-p", "s1"]
+    rows = _values(client, run)
+    assert rows[0]["values"]["Participant_Name_Printed"] == "Pihuli Malkani" and rows[0]["values"]["Parent_Name"] == "NEHA VERMA"
+    assert [(item["col"], item["code"]) for item in rows[0]["issues"]] == [("Participant_Name_Printed", "hw_corrected")]
+    assert rows[1]["values"]["Participant_Name_Printed"] == "PRINTED 1 1325" and rows[1]["issues"] == []
+    assert batch["result"]["sheets"] == 2 and batch["result"]["failed"] == 0 and now_requests[0] == []
+    # Each part at its own model's price (three requests of 100 tokens in, 10 out; half price in a batch).
+    assert batch["result"]["costUsd"] == round(((200 * 0.25 + 20 * 1.5) + (100 * 0.75 + 10 * 3.75)) / 1e6 * 0.5, 4)
+    assert [row["Correction"] for row in _csv(out)] == ["Participant_Name_Printed", ""]
+
+
+def test_printed_details_google_did_not_answer_are_read_now_with_the_stronger_model(client, tmp_path, google, now_requests, fake_pack_worker):
+    from src.generic.handwriting import PRINTED_MODEL, PRINTED_TIMEOUT
+
+    out = _seed_printed(tmp_path)
+    run = _open(client, out)
+    google.answers = {"s0": {"parent_name": "NEHA VERMA", "mobile_number": "7012345648", "email_id": "neha@gmail.com"},
+                      "s1": {"parent_name": "RAVI KUMAR", "mobile_number": "9876543210", "email_id": "ravi@gmail.com"}}
+    google.drop = ["s0-p"]
+    calls, answers = now_requests
+    answers[PRINTED_MODEL] = {"participant_name_printed": "PIHUL MALKANI", "participant_name_printed_as_printed": "PIHUL MALKANI",
+                              "section_printed": "B", "section_printed_as_printed": "-"}
+    assert client.post("/api/runs/ai-batch", json={"dir": run, "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN).status_code == 200
+    _until_true(client, run, lambda batch: batch["state"] == "waiting" and batch["stages"]["partsAtGoogle"] == 2, check=True)
+    google.finished = True
+    batch = _until(client, run, ("done",), check=True)
+    assert [(call["model"], call["timeout"]) for call in calls] == [(PRINTED_MODEL, PRINTED_TIMEOUT)]
+    assert "section_printed_as_printed" in calls[0]["keys"]
+    rows = _values(client, run)
+    # The print read again by AI (the offline reading had taken in a number); the section written over "-" is named.
+    assert rows[0]["values"]["Participant_Name_Printed"] == "PIHUL MALKANI" and rows[0]["values"]["Section_Printed"] == "B"
+    assert [(item["col"], item["code"]) for item in rows[0]["issues"]] == [("Section_Printed", "hw_corrected")]
+    assert batch["result"]["sheets"] == 2 and batch["result"]["failed"] == 0
 
 
 def test_a_batch_that_expires_is_read_now_at_full_price(client, tmp_path, google, now_requests, fake_pack_worker):

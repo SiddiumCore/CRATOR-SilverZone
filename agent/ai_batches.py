@@ -771,7 +771,6 @@ class AiBatches:
         if not todo:
             return
         batch_dir = ai_batch.batch_root(folder) / str(state["id"])
-        model = str(manifest.get("model"))
         for part in todo:
             part["attempt"] = int(part.get("attempt") or 0) + 1
             part["displayName"] = f"crator-{state['id']}-p{part['part']}-a{part['attempt']}"
@@ -813,7 +812,8 @@ class AiBatches:
                     stage[number] = "starting"
                     tell()
             try:
-                job = gemini_batch.create_batch(api_key, model, name, part["displayName"])
+                # A part's own model: printed details are read with handwriting.PRINTED_MODEL (ADR-055).
+                job = gemini_batch.create_batch(api_key, ai_batch.part_model(manifest, number), name, part["displayName"])
                 return part, name, job, "", None
             except GoogleError as exc:
                 return part, name, None, "create", exc
@@ -1079,11 +1079,14 @@ class AiBatches:
         from src.generic.handwriting_plan import record_in_summary
 
         manifest = ai_batch.read_json(ai_batch.batch_root(folder) / str(state.get("id")) / ai_batch.MANIFEST_FILE) or {}
-        model = str(manifest.get("model") or "")
         result = {"sheets": 0, "values": 0, "skipped": 0, "now": 0, "failed": 0, "notSent": int(state.get("notSent") or 0),
                   "tokens": {"batchIn": 0, "batchOut": 0, "nowIn": 0, "nowOut": 0}}
         notes = []
+        cost = 0.0  # each part at its own model's price (printed details: handwriting.PRINTED_MODEL)
         for part in state.get("parts") or []:
+            model = ai_batch.part_model(manifest, int(part.get("part") or 0))
+            cost += cost_usd(model, int((part.get("tokens") or {}).get("in") or 0), int((part.get("tokens") or {}).get("out") or 0), True)
+            cost += cost_usd(model, int((part.get("nowTokens") or {}).get("in") or 0), int((part.get("nowTokens") or {}).get("out") or 0), False)
             merged = part.get("merged") or {}
             now = part.get("now") or {}
             later = now.get("merged") or {}
@@ -1099,7 +1102,7 @@ class AiBatches:
             if part.get("note"):
                 notes.append(str(part["note"]))
         tokens = result["tokens"]
-        result["costUsd"] = round(cost_usd(model, tokens["batchIn"], tokens["batchOut"], True) + cost_usd(model, tokens["nowIn"], tokens["nowOut"], False), 4)
+        result["costUsd"] = round(cost, 4)
         result["notes"] = notes
         state["result"] = result
         state["state"] = "finishing"
