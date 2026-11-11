@@ -90,7 +90,7 @@ import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "..
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
-type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "hw_corrected" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
+type FilterKey = "all" | "attention" | "review" | "error" | "multi" | "low_conf" | "light_mark" | "centre_mark" | "frame_check" | "icr_low" | "hw_crossed" | "hw_format" | "hw_disagree" | "pr_marked" | "icr_date" | "icr_differs" | "unread" | "duplicate" | "incomplete" | "invalid" | "blank" | "edited";
 
 /** `tip`/`tipDesc`: the chip's tooltip (issue filters take theirs from ISSUE_KINDS). */
 const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: string; tip?: string; tipDesc?: string }> = [
@@ -107,7 +107,6 @@ const FILTERS: Array<{ key: FilterKey; label: string; status?: string; issue?: s
 	{ key: "hw_format", label: "Not an e-mail or mobile", issue: "hw_format" },
 	{ key: "hw_disagree", label: "Readers disagree", issue: "hw_disagree" },
 	{ key: "pr_marked", label: "Printed details written on", issue: "pr_marked" },
-	{ key: "hw_corrected", label: "Corrected by hand", issue: "hw_corrected" },
 	{ key: "icr_date", label: "Invalid dates", issue: "icr_date" },
 	{ key: "icr_differs", label: "Differs from other sheets", issue: "icr_differs" },
 	{ key: "incomplete", label: "Incomplete IDs", issue: "incomplete" },
@@ -160,20 +159,6 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 		many: "mobile numbers the two readers read differently",
 		sheets: "Sheets with a mobile number AI read differently from the offline reader (AI's reading is in the cell, the offline one in the note): check it on the scan",
 	},
-	// Printed details (SilverZone, owner 11 November 2026; src/generic/printed_check.py): a sheet a student wrote on,
-	// not yet read with AI; and a printed value AI says the student corrected (the Correction column names it).
-	pr_marked: {
-		text: "Written on by hand, possibly corrected",
-		one: "Printed details written on",
-		many: "printed details written on",
-		sheets: "Sheets a student wrote on in the printed details (a name, a class): sent to AI with unsure sheets, which says what was corrected",
-	},
-	hw_corrected: {
-		text: "Corrected by hand on the sheet",
-		one: "Corrected by hand",
-		many: "printed details corrected by hand",
-		sheets: "Sheets whose printed details the student corrected: what the student wrote is in the cell, and the Correction column of the result files names it",
-	},
 	icr_differs: {
 		text: "Differs from what most sheets read",
 		one: "Differs from other sheets",
@@ -191,6 +176,15 @@ const ISSUE_KINDS: Record<string, IssueKind> = {
 		one: "Read from centre",
 		many: "marks read from the centre",
 		sheets: "Sheets with a one- or two-bubble question (such as Absent) read only because its bubble's centre is filled: check it",
+	},
+	// Printed details (SilverZone, owner 11 November 2026; src/generic/printed_check.py): a sheet a student wrote on in
+	// the printed details; 1 in the Correction column of the result files. A note, not a problem: last, after the
+	// sheet's problems (first only when its filter is chosen). No ": " in the text (it would read as a detail).
+	pr_marked: {
+		text: "Printed details written on, check for a correction",
+		one: "Printed details written on",
+		many: "Printed details written on",
+		sheets: "Sheets a student wrote on in the printed details (a name, a class): 1 in the Correction column of the result files, for the team to check",
 	},
 };
 const ISSUE_ORDER = Object.keys(ISSUE_KINDS);

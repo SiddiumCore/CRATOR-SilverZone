@@ -56,10 +56,7 @@ PART_BYTES = 100 * 1024 * 1024
 # the sheet keeps its offline reading and is listed as not sent.
 REQUEST_BYTES = 18 * 1024 * 1024
 # US dollars per million tokens (Google's price page, 9 November 2026): a batch costs half.
-# Dollars a million tokens (thinking counts as output). gemini-3.8-flash: its price to 31 December 2026 (then 1.50 and
-# 7.50, as published in November 2026); it reads printed details only (handwriting.PRINTED_MODEL).
-PRICES = {"gemini-3.1-flash-lite": {"in": 0.25, "out": 1.50}, "gemini-3.8-flash": {"in": 0.75, "out": 3.75}}
-PRINTED_KEY = "-p"  # a sheet's printed-details request: its own key (the sheet's key + this) in a part of its own model
+PRICES = {"gemini-3.1-flash-lite": {"in": 0.25, "out": 1.50}}
 BATCH_DISCOUNT = 0.5
 
 
@@ -95,26 +92,17 @@ def now_name(number: int) -> str:
 NOW_FILE = "now.jsonl"
 
 
-def part_model(manifest: Dict[str, Any], number: int) -> str:
-    """The model of part ``number``: its own (printed details), else the batch's."""
-    for part in manifest.get("parts") or []:
-        if int(part.get("part") or 0) == int(number) and part.get("model"):
-            return str(part["model"])
-    return str(manifest.get("model") or "")
-
-
 def part_counts(merged: Dict[str, Any], keys: Iterable[str]) -> Dict[str, int]:
     """A part's share of ``merge_answers``' counts: sheets merged, values resolved, sheets skipped."""
     by_key = merged.get("byKey") or {}
-    extra = set(merged.get("extra") or [])  # printed-details requests of sheets counted with their other request
     counts = {"sheets": 0, "values": 0, "skipped": 0}
     for key in keys:
         if key not in by_key:
             continue
         if by_key[key] < 0:
-            counts["skipped"] += 0 if key in extra else 1
+            counts["skipped"] += 1
         else:
-            counts["sheets"] += 0 if key in extra else 1
+            counts["sheets"] += 1
             counts["values"] += by_key[key]
     return counts
 
@@ -178,8 +166,8 @@ def prepare_batch(
     """
     from src.generic.fields import mobile_columns
     from src.generic.handwriting import (
-        GEMINI_MODEL, IMAGE_CHANGED, PRINTED_MODEL, HandwritingError, ZoneRequest, _demo_image_matches, ai_instructions,
-        asked_zones, printed_request, recorded_matrices, snapshot_aligner,
+        GEMINI_MODEL, IMAGE_CHANGED, HandwritingError, ZoneRequest, _demo_image_matches, ai_instructions,
+        asked_zones, recorded_matrices, snapshot_aligner,
     )
     from src.generic.handwriting_plan import ai_unsure_zones, batch_columns, unsure_columns
     from src.generic.runner import emit, scan_fingerprint
@@ -216,9 +204,7 @@ def prepare_batch(
     recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
     workers = max(1, min(clamp_at_once(info_threads), ALIGN_THREADS))
 
-    def build(item: Tuple[Dict[str, Any], List[str], List[str]]) -> List[Tuple[str, Dict[str, Any], Optional[str], str]]:
-        """A sheet's request lines: ``(key, entry, line, model)``. Printed details (ADR-055) are a request of their
-        own (key + PRINTED_KEY, PRINTED_MODEL); the sheet's other values one request, as before."""
+    def build(item: Tuple[Dict[str, Any], List[str], List[str]]) -> Tuple[str, Dict[str, Any], Optional[str]]:
         sheet, asked, flagged = item
         key = sheet_key(sheet)
         path = Path(str(sheet["path"]))
@@ -228,9 +214,10 @@ def prepare_batch(
         }
         if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
             entry.update(error=IMAGE_CHANGED, imageChanged=True)
-            return [(key, entry, None, GEMINI_MODEL)]
+            return key, entry, None
         try:
             sheet_zones, boxed = asked_zones(zones, asked)
+            plan = ZoneRequest(sheet_zones, instructions=instructions)
             saved = recorded.get(path_key(path))
             if saved is not None and saved[0] == entry["fingerprint"]:
                 import cv2
@@ -241,32 +228,20 @@ def prepare_batch(
                 crops = aligner.zone_crops(image, saved[1], sheet_zones)
             else:
                 crops = aligner.crops(path, sheet_zones)
-            lines = []
-            for printed in (False, True):
-                group = [i for i, zone in enumerate(sheet_zones) if (zone.get("printed") is True) == printed]
-                if not group:
-                    continue
-                group_zones = [sheet_zones[i] for i in group]
-                plan = printed_request(group_zones, instructions) if printed else ZoneRequest(group_zones, instructions=instructions)
-                columns = {output["name"] for zone in group_zones for output in zone.get("outputs") or []} | (
-                    {zone["name"] for zone in group_zones if zone.get("kind") == "icr"})
-                line_key = key + PRINTED_KEY if printed else key
-                line = json.dumps({"key": line_key, "request": plan.request([crops[i] for i in group])}, separators=(",", ":"), ensure_ascii=False)
-                if len(line.encode("utf-8")) > REQUEST_BYTES:
-                    raise HandwritingError("The sheet's pictures are too large to send in a batch")
-                line_entry = dict(entry, asked=[c for c in asked if c in columns], flagged=[c for c in flagged if c in columns],
-                                  names=plan.key_to_name, boxed=sorted(set(boxed) & columns))
-                lines.append((line_key, line_entry, line, PRINTED_MODEL if printed else GEMINI_MODEL))
-            return lines
+            line = json.dumps({"key": key, "request": plan.request(crops)}, separators=(",", ":"), ensure_ascii=False)
+            if len(line.encode("utf-8")) > REQUEST_BYTES:
+                raise HandwritingError("The sheet's pictures are too large to send in a batch")
+            entry["names"] = plan.key_to_name
+            entry["boxed"] = sorted(boxed)
+            return key, entry, line
         except HandwritingError as exc:
             entry["error"] = str(exc)[:200]
         except Exception:
             entry["error"] = "Unexpected failure while packing the sheet"
-        return [(key, entry, None, GEMINI_MODEL)]
+        return key, entry, None
 
     parts: List[Dict[str, Any]] = []
-    current: Dict[str, Dict[str, Any]] = {}  # the part being filled, for each model
-    handles: Dict[str, Any] = {}
+    handle = None
     done = failed = 0
     try:
         part_sheets = max(1, int(os.environ.get("CRATOR_AI_BATCH_PART_SHEETS") or PART_SHEETS))
@@ -276,37 +251,27 @@ def prepare_batch(
         with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="crator-batch-pack") as executor:
             futures = [executor.submit(build, item) for item in selected]
             for future in as_completed(futures):
-                lines = future.result()
+                key, entry, line = future.result()
                 done += 1
-                if any(line is None for _key, _entry, line, _model in lines):
+                if line is None:
                     failed += 1
-                for key, entry, line, model in lines:
-                    if line is not None:
-                        size = len(line.encode("utf-8")) + 1
-                        part = current.get(model)
-                        if part is None or part.get("requests", part["sheets"]) >= part_sheets or part["bytes"] + size > PART_BYTES:
-                            if model in handles:
-                                handles.pop(model).close()
-                            part = {"part": len(parts) + 1, "file": part_name(len(parts) + 1), "sheets": 0, "bytes": 0}
-                            if model != GEMINI_MODEL:
-                                part.update(model=model, requests=0)
-                            parts.append(part)
-                            current[model] = part
-                            handles[model] = (batch_dir / part["file"]).open("w", encoding="utf-8", newline="\n")
-                        handles[model].write(line + "\n")
-                        # The screens count sheets: a printed-details request of a sheet that has its other request
-                        # too is no sheet of its own ("requests" counts every line of such a part).
-                        extra = key.endswith(PRINTED_KEY) and len(lines) > 1
-                        part["sheets"] += 0 if extra else 1
-                        if "requests" in part:
-                            part["requests"] += 1
-                        part["bytes"] += size
-                        entry["part"] = part["part"]
-                    manifest["sheets"][key] = entry
-                ok = all(line is not None for _key, _entry, line, _model in lines)
-                emit(f"CRATOR_CONTACT_PROGRESS processed={done} total={total} failed={failed} status={'success' if ok else 'error'}")
+                else:
+                    size = len(line.encode("utf-8")) + 1
+                    current = parts[-1] if parts else None
+                    if current is None or current["sheets"] >= part_sheets or current["bytes"] + size > PART_BYTES:
+                        if handle is not None:
+                            handle.close()
+                        current = {"part": len(parts) + 1, "file": part_name(len(parts) + 1), "sheets": 0, "bytes": 0}
+                        parts.append(current)
+                        handle = (batch_dir / current["file"]).open("w", encoding="utf-8", newline="\n")
+                    handle.write(line + "\n")
+                    current["sheets"] += 1
+                    current["bytes"] += size
+                    entry["part"] = current["part"]
+                manifest["sheets"][key] = entry
+                emit(f"CRATOR_CONTACT_PROGRESS processed={done} total={total} failed={failed} status={'error' if line is None else 'success'}")
     finally:
-        for handle in handles.values():
+        if handle is not None:
             handle.close()
     manifest["parts"] = parts
     manifest["notSent"] = failed
@@ -426,10 +391,7 @@ def parse_answers(
         tokens["in"] += usage["in"]
         tokens["out"] += usage["out"]
         try:
-            corrected: List[str] = []  # printed values AI says a student corrected (src/generic/printed_check.py)
-            values, uncertain = answer_values(answer["envelope"], dict(entry.get("names") or {}), corrected)
-            # (values, unsure names), and the corrected printed values third when there are some.
-            read[key] = (values, uncertain, corrected) if corrected else (values, uncertain)
+            read[key] = answer_values(answer["envelope"], dict(entry.get("names") or {}))
         except HandwritingError as exc:
             missing[key] = str(exc)
     return read, missing, tokens
@@ -479,7 +441,7 @@ def realtime_answers(
     batch. Returns answer entries as ``read_answer_file`` does (an error entry when a request failed,
     or when ``stop`` was set before it was sent). ``answers_path``: each answer is appended there as it
     arrives, and a sheet already answered there (a reading stopped part-way) is not read again."""
-    from src.generic.handwriting import PRINTED_MODEL, PRINTED_TIMEOUT, HandwritingError, end_partial_line, post_generate
+    from src.generic.handwriting import HandwritingError, end_partial_line, post_generate
 
     answers: Dict[str, Dict[str, Any]] = {}
     if answers_path is not None:
@@ -487,8 +449,7 @@ def realtime_answers(
         answers.update({key: entry for key, entry in earlier.items() if key in set(keys)})
     keys = [key for key in keys if key not in answers]
     bodies = request_bodies(batch_dir, manifest, keys)
-    sheets = manifest.get("sheets") or {}
-    models = {key: part_model(manifest, int((sheets.get(key) or {}).get("part") or 0)) for key in keys}  # printed details: their own
+    model = str(manifest.get("model") or "")
     done = 0
     lock = threading.Lock()
     saved = None
@@ -504,9 +465,7 @@ def realtime_answers(
         if body is None:
             return key, {"error": "The request of this sheet was not found"}
         try:
-            printed = models[key] == PRINTED_MODEL
-            answer = post_generate(api_key, models[key], body, PRINTED_TIMEOUT) if printed else post_generate(api_key, models[key], body)
-            return key, {"envelope": json.loads(answer.decode("utf-8"))}
+            return key, {"envelope": json.loads(post_generate(api_key, model, body).decode("utf-8"))}
         except HandwritingError as exc:
             return key, {"error": str(exc)}
         except (UnicodeDecodeError, ValueError):
@@ -544,7 +503,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     ``part_counts`` gives a part's share)."""
     from src.generic.ai_boxed import BoxedAiField
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
-    from src.generic.handwriting_plan import ai_unsure_zones, printed_columns
+    from src.generic.handwriting_plan import ai_unsure_zones
     from src.generic.runner import scan_fingerprint
     from src.generic.runstore import load_run, load_template_meta, path_key, run_dir
 
@@ -559,26 +518,17 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     except (OSError, ValueError):
         meta = None
     zones = {str(zone.get("name")): zone for zone in ai_unsure_zones(meta) if zone.get("kind") == "icr"}
-    printed = printed_columns(meta)
     mobile = list(manifest.get("mobile") or [])
     counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
-    # A sheet's printed details come back under their own key (PRINTED_KEY): merged after the sheet's other answer,
-    # over the row it left, so neither answer undoes the other.
-    for key, answer in sorted(read.items(), key=lambda item: item[0].endswith(PRINTED_KEY)):
-        values, uncertain = answer[0], answer[1]
-        corrected = list(answer[2]) if len(answer) > 2 else []
+    for key, (values, uncertain) in read.items():
         entry = (manifest.get("sheets") or {}).get(key)
         if not entry:
             continue
         pk = path_key(entry.get("path"))
         sheet = current.get(pk)
-        # A sheet's printed-details request is no sheet of its own when the sheet has its other request too.
-        extra = key.endswith(PRINTED_KEY) and key[:-len(PRINTED_KEY)] in (manifest.get("sheets") or {})
-        if extra:
-            counts.setdefault("extra", []).append(key)
         if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or scan_fingerprint(entry["path"]) != entry.get("fingerprint"):
-            counts["skipped"] += 0 if extra else 1
+            counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue
         edited = set(sheet.get("edited") or [])
@@ -588,11 +538,11 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
         for column in boxed:
             zone = zones.get(column)
             values[column] = BoxedAiField.from_zone(zone).normalize(values.get(column)) if zone else ""
-        base = updates.get(pk) or by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
+        base = by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         row = copy.deepcopy(base)
-        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, printed, corrected)
-        counts["sheets"] += 0 if extra else 1
+        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile)
         updates[pk] = row
+        counts["sheets"] += 1
         counts["values"] += len(resolved)
         counts["byKey"][key] = len(resolved)
     if not updates:

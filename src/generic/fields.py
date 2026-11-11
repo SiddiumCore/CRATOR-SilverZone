@@ -422,8 +422,14 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
         engine = zone.get("engine", "gemini")
         if engine not in HANDWRITING_ENGINES:
             raise TemplateModelError(f"Zone '{zone['name']}' engine must be gemini or local")
-        zone["engine"] = engine
         outputs = zone.get("outputs") or [{"name": zone["name"], "hint": zone.get("hint", "")}]
+        # Printed details (SilverZone; src/generic/printed_check.py) are always read offline, never with AI (owner,
+        # 11 November 2026): a zone ticked as printed details, with a box for each value, is an offline zone.
+        printed = zone.get("printed") is True and bool(outputs) and all(
+            isinstance(output, dict) and output.get("rect") is not None for output in outputs)
+        if printed:
+            engine = "local"
+        zone["engine"] = engine
         # The kind of text: what the offline reader may return, and the format check (``check``).
         # Offline zones always have one; a zone set to AI has one when its author chose it.
         if engine == "local":
@@ -458,10 +464,10 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
             cleaned.append(item)
         zone["outputs"] = cleaned
         # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,
-        # each in its own box, read offline; a sheet a student wrote on is read with AI, which says what was
-        # corrected. Only a zone set to AI with a box for each value; ``ignore``: areas inside it whose print
-        # changes from sheet to sheet (a paper type), left out of the check.
-        if zone.get("printed") is True and engine == "gemini" and cleaned and all("rect" in item for item in cleaned):
+        # each in its own box, read offline; a sheet a student wrote on gets 1 in the Correction column of the result
+        # files, for the team to check. ``ignore``: areas inside the zone whose print changes from sheet to sheet (a
+        # paper type), left out of the check.
+        if printed and cleaned and all("rect" in item for item in cleaned):
             zone["printed"] = True
             ignore = []
             for rect in zone.get("ignore") or []:

@@ -1,9 +1,10 @@
 """Has a student written on the printed details of a sheet? (SilverZone; owner, 11 November 2026)
 
-A handwriting zone set to AI can hold values that are printed on the sheet (``printed``): the student's name, class,
-section and parent's name, each in its own box, which the offline reader reads. Students sometimes cross a printed
+A handwriting zone can hold values that are printed on the sheet (``printed``): the student's name, class, section and
+parent's name, each in its own box, which the offline reader reads (never AI). Students sometimes cross a printed
 value out and write the right one beside, above or below it, in pen or pencil; a few sheets are not printed at all
-and filled in by hand. Such a sheet goes to AI, which says what was written (``handwriting.merge_ai_answer``).
+and filled in by hand. Such a sheet gets 1 in the Correction column of the result files, for the team to check
+(owner, 11 November 2026).
 
 The offline reader's own flags cannot pick these sheets: bold print looks crossed out to it, a single letter reads
 unclear, and on the owner's 4,411 sheets (EBDL002, EBDL004) every flag checked by eye was a false alarm. This

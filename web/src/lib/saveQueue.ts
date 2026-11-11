@@ -9,9 +9,9 @@ export function mergePatch(base: SheetPatch | undefined, next: SheetPatch): Shee
 	return { values: { ...(base?.values ?? {}), ...next.values }, ...(verified !== undefined ? { verified } : {}) };
 }
 
-/** Notes that are not problems (the agent's assemble.INFORMATION): a printed value the student corrected. They
+/** Notes that are not problems (the agent's assemble.INFORMATION): printed details a student wrote on. They
  * never make a sheet need review, and a reviewer's value or verifying keeps them. */
-export const INFORMATION: ReadonlySet<string> = new Set(["hw_corrected"]);
+export const INFORMATION: ReadonlySet<string> = new Set(["pr_marked"]);
 
 /**
  * A row as it will look once the patch is saved (the optimistic view):

@@ -629,6 +629,9 @@ export function ZoneInspector({
 	// Several values in a box set to AI: the offline reader reads them when each has its own box (owner, 8 November 2026).
 	const boxCount = outputs.filter((output) => output.rect).length;
 	const valueBoxes = outputs.length > 1 && boxCount === outputs.length;
+	// Printed details (SilverZone, owner 11 November 2026): always read on this computer, never with AI; a sheet a
+	// student wrote on gets 1 in the Correction column. The zone keeps its values, their boxes and labels here.
+	const printed = zone.printed === true;
 	const offlineUntilKey = outputs.length > 1 && !valueBoxes ? "this box is left blank when sheets are processed (it holds several values: draw a box for each value to read it offline)" : "processing reads this box offline, on this computer";
 	const setOutput = (index: number, patch: Partial<ZoneOutput>) => onChange({ outputs: outputs.map((item, i) => (i === index ? withoutBlanks({ ...item, ...patch }) : item)) });
 	const addValue = () => {
@@ -713,7 +716,9 @@ export function ZoneInspector({
 					<Field
 						label="Read with"
 						help={
-							engine === "gemini"
+							printed
+								? "Printed details are always read on this computer, never sent to AI."
+								: engine === "gemini"
 								? !ai.configured
 									? (
 										<>
@@ -734,7 +739,7 @@ export function ZoneInspector({
 						<Segmented
 							size="sm"
 							value={engine}
-							disabled={readOnly}
+							disabled={readOnly || printed}
 							onChange={(next) => {
 								onChange(
 									next === "local"
@@ -775,13 +780,13 @@ export function ZoneInspector({
 							}
 						/>
 					)}
-					{engine === "local" ? (
+					{engine === "local" && !printed ? (
 						<p className="xsmall muted">
 							Read on this computer, about 20 ms per box, in separate processes so bubble reading keeps its speed. Offline reading gives one value per box, in the column <strong>{zone.name}</strong>: draw one zone for each value (name, mobile, e-mail…). Unclear text is flagged for review.
 						</p>
 					) : (
 					<>
-					<Field label="Values in this box" help={`AI returns one column per value. Custom instructions tell AI how to read that value (optional).${outputs.length > 1 ? " Give each value its own box so the offline reader can read it too; AI always reads the whole box." : ""}`}>
+					<Field label="Values in this box" help={printed ? "One column per value, each read on this computer from its own box." : `AI returns one column per value. Custom instructions tell AI how to read that value (optional).${outputs.length > 1 ? " Give each value its own box so the offline reader can read it too; AI always reads the whole box." : ""}`}>
 						<div className="col gap-2">
 							{outputs.map((output, index) => (
 								<div key={index} className="ai-value">
@@ -803,8 +808,8 @@ export function ZoneInspector({
 											readOnly={readOnly || locked}
 										/>
 									)}
-									<TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />
-									{zone.printed === true && output.rect && (
+									{!printed && <TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />}
+									{printed && output.rect && (
 										<TextInput
 											value={output.label ?? ""}
 											placeholder="Printed label to leave out, e.g. Parent:"
@@ -822,7 +827,9 @@ export function ZoneInspector({
 					</Field>
 					{outputs.length > 1 && (
 						<p className="xsmall muted" data-value-boxes={boxCount}>
-							{valueBoxes
+							{valueBoxes && printed
+								? "Each value has its own box, read on this computer."
+								: valueBoxes
 								? "Each value has its own box. Offline only and “Send unsure sheets to AI” read each box on this computer; AI reads the whole box, so it also sees writing that ran past a value's box (an e-mail address that did not fit)."
 								: `Boxes drawn: ${boxCount} of ${outputs.length}. Draw a box for each value so the offline reader can read this box; until then Offline only leaves it blank.`}
 						</p>
@@ -831,24 +838,24 @@ export function ZoneInspector({
 						<div className="col gap-1">
 							<BubbleCheck
 								square
-								checked={zone.printed === true}
-								onChange={(on) => onChange(on ? { printed: true } : { printed: undefined, ignore: undefined })}
+								checked={printed}
+								onChange={(on) => onChange(on ? { printed: true, engine: "local" } : { printed: undefined, ignore: undefined, engine: "gemini" })}
 								label="Printed details: check for corrections"
 								disabled={readOnly}
 							/>
 							<p className="xsmall muted">
-								{zone.printed === true
-									? "The values are printed on the sheet (a name, a class). They are always read on this computer. A sheet a student wrote on (pen or pencil, beside, above or below a value) is read with AI, which says which value the student corrected: it replaces the print, and the Correction column of the result files names it."
+								{printed
+									? "The values are printed on the sheet (a name, a class). They are read on this computer, never with AI. A sheet a student wrote on (pen or pencil, beside, above or below a value) gets 1 in the Correction column of the result files, for the team to check."
 									: "Tick when these values are printed on the sheet and students may correct them by hand."}
 							</p>
 						</div>
 					)}
-					<Field
+					{!printed && <Field
 						label="Instructions for every AI box"
 						help="Saved with the template and shown on each handwriting box set to AI. Sent once in each sheet's request, beside each value's own instructions: no extra request, only a few words of text."
 					>
 						<TextArea value={instructions} placeholder="e.g. Names are written in capital letters." rows={1} maxLength={INSTRUCTIONS_LIMIT} className="ai-instructions" onCommit={(text) => onInstructions?.(text)} ariaLabel="Instructions for every AI box" disabled={readOnly || !onInstructions} />
-					</Field>
+					</Field>}
 					</>
 					)}
 				</div>

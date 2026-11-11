@@ -63,8 +63,8 @@ export type Zone = {
 	format?: IcrFormat;
 	/** ICR: the value is the same on every sheet of a batch (e.g. the exam date); stored only when true. */
 	same?: boolean;
-	/** Handwriting set to AI with a box for each value: the values are printed on the sheet; a sheet a student wrote
-	 * on is read with AI, which says what was corrected (src/generic/printed_check.py; SilverZone). */
+	/** Handwriting with a box for each value: the values are printed on the sheet, read on this computer (never with
+	 * AI); a sheet a student wrote on gets 1 in the Correction column (src/generic/printed_check.py; SilverZone). */
 	printed?: boolean;
 	/** Printed details: areas inside the zone whose print changes from sheet to sheet, left out of the check. */
 	ignore?: Array<[number, number, number, number]>;

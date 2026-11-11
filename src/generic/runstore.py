@@ -489,13 +489,9 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                 if column in sheet["values"] and column not in handwriting.quiet:
                     text = str(offline or "").strip()
                     sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
-            # Printed details a student wrote on, not yet read with AI; and the values AI says were corrected.
-            for column in dict.fromkeys(written.get("marked") or []):
-                if column in sheet["values"]:
-                    sheet["issues"].append(issue(column, "pr_marked"))
-            for column in dict.fromkeys(written.get("corrected") or []):
-                if column in sheet["values"]:
-                    sheet["issues"].append(issue(column, "hw_corrected"))
+            # Printed details a student wrote on: one note for the sheet (1 in the Correction column).
+            if any(column in sheet["values"] for column in written.get("marked") or []):
+                sheet["issues"].append(issue("", "pr_marked"))
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
             # 2026); a corrected value loses it below with the column's other issues.
@@ -508,18 +504,10 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                 edited_columns.add(column)
         sheet["edited"] = sorted(edited_columns)
         sheet["verified"] = bool(sheet_edits.get("verified"))
-        # A reviewer's value or verifying clears the problems, not the notes (assemble.INFORMATION): a printed
-        # value the student corrected stays in the Correction column.
+        # A reviewer's value or verifying clears the problems, not the notes (assemble.INFORMATION): a sheet whose
+        # printed details were written on keeps its 1 in the Correction column.
         if edited_columns:
-            # ... unless the reviewer put a corrected value back to its print: then it is no correction.
-            was = (written or {}).get("printedWas") or {}
-            reverted = {column for column in edited_columns if column in was
-                        and str(sheet["values"][column]).strip().casefold() == str(was[column]).strip().casefold()}
-            sheet["issues"] = [
-                item for item in sheet["issues"]
-                if (item.get("col") not in edited_columns or item.get("code") in INFORMATION)
-                and not (item.get("col") in reverted and item.get("code") == "hw_corrected")
-            ]
+            sheet["issues"] = [item for item in sheet["issues"] if item.get("col") not in edited_columns or item.get("code") in INFORMATION]
         if sheet["verified"]:
             sheet["issues"] = [item for item in sheet["issues"] if item.get("code") in INFORMATION]
         if written and written.get("imageChanged"):
