@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from src.engine.template_documents import LOCKED_NAME, PLAIN_NAME, read_template
-from src.generic.assemble import issue, sheet_status
+from src.generic.assemble import INFORMATION, issue, sheet_status
 from src.generic.value_checks import form_issues
 
 RUN_DIR_NAME = ".crator"
@@ -151,6 +151,17 @@ def has_check_column(summary: Dict[str, Any]) -> bool:
     return any(column in zones for column in summary.get("columns") or [])
 
 
+def optional_columns(summary: Dict[str, Any]) -> set:
+    """CRATOR's optional result columns of a batch (``result_layout.OPTIONAL``): Handwriting To Check, and
+    Correction for a template with printed details (``printedColumns``, from the template like
+    ``handwritingColumns``)."""
+    keys = {"check"} if has_check_column(summary) else set()
+    printed = set(summary.get("printedColumns") or [])
+    if any(column in printed for column in summary.get("columns") or []):
+        keys.add("correction")
+    return keys
+
+
 def check_titles(raw: Any, columns: Sequence[str], keys: Sequence[str]) -> Dict[str, Dict[str, str]]:
     """New column titles as asked (``{"columns": {name: title}, "fixed": {key: title}}``), checked: every
     name one of ``columns`` and every key one of ``keys``; a title Access cannot take refused with the
@@ -185,7 +196,7 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
     the result files now follow."""
     from src.generic import result_layout
 
-    check = has_check_column(load_run(output_dir)[0])
+    check = optional_columns(load_run(output_dir)[0])
     cleaned = result_layout.clean_layout(list(layout or []))
     names = [item for item in cleaned if isinstance(item, str)]
     keys = [result_layout.fixed_key(item) for item in cleaned if not isinstance(item, str)]
@@ -334,6 +345,10 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     summary["handwritingColumns"] = [
         column for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr") for column in zone_columns(zone)
     ]
+    # Printed details (src/generic/printed_check.py): the Correction column lists those a student corrected.
+    from src.generic.handwriting_plan import printed_columns
+
+    summary["printedColumns"] = printed_columns(meta)
 
     # Columns whose zone reads handwriting without flagging unclear text.
     handwriting.quiet = quiet_columns(meta)
@@ -474,6 +489,13 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                 if column in sheet["values"] and column not in handwriting.quiet:
                     text = str(offline or "").strip()
                     sheet["issues"].append(issue(column, "hw_disagree", f"offline read {text[:60]}" if text else "offline read nothing"))
+            # Printed details a student wrote on, not yet read with AI; and the values AI says were corrected.
+            for column in dict.fromkeys(written.get("marked") or []):
+                if column in sheet["values"]:
+                    sheet["issues"].append(issue(column, "pr_marked"))
+            for column in dict.fromkeys(written.get("corrected") or []):
+                if column in sheet["values"]:
+                    sheet["issues"].append(issue(column, "hw_corrected"))
         if handwriting.checks:
             # An e-mail address or mobile number not in its form, whoever read it (owner, 8 November
             # 2026); a corrected value loses it below with the column's other issues.
@@ -486,10 +508,20 @@ def load_run(output_dir: Path, intelligent: Optional[bool] = None) -> Tuple[Dict
                 edited_columns.add(column)
         sheet["edited"] = sorted(edited_columns)
         sheet["verified"] = bool(sheet_edits.get("verified"))
+        # A reviewer's value or verifying clears the problems, not the notes (assemble.INFORMATION): a printed
+        # value the student corrected stays in the Correction column.
         if edited_columns:
-            sheet["issues"] = [item for item in sheet["issues"] if item.get("col") not in edited_columns]
+            # ... unless the reviewer put a corrected value back to its print: then it is no correction.
+            was = (written or {}).get("printedWas") or {}
+            reverted = {column for column in edited_columns if column in was
+                        and str(sheet["values"][column]).strip().casefold() == str(was[column]).strip().casefold()}
+            sheet["issues"] = [
+                item for item in sheet["issues"]
+                if (item.get("col") not in edited_columns or item.get("code") in INFORMATION)
+                and not (item.get("col") in reverted and item.get("code") == "hw_corrected")
+            ]
         if sheet["verified"]:
-            sheet["issues"] = []
+            sheet["issues"] = [item for item in sheet["issues"] if item.get("code") in INFORMATION]
         if written and written.get("imageChanged"):
             sheet["issues"].append(issue("", "image_changed"))
 

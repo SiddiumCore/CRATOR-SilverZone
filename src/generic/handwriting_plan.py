@@ -79,6 +79,16 @@ def ai_boxes(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return [zone for zone in handwriting_zones(meta) if zone_engine(zone) == "gemini"]
 
 
+def printed_zone(zone: Dict[str, Any]) -> bool:
+    """A handwriting zone of printed details (``fields.normalize_zone``, src/generic/printed_check.py)."""
+    return zone.get("kind") == "handwriting" and zone.get("printed") is True
+
+
+def printed_columns(meta: Optional[Dict[str, Any]]) -> List[str]:
+    """The values of the template's printed-details zones, in zone order."""
+    return [column for zone in handwriting_zones(meta) if printed_zone(zone) for column in zone_values(zone)]
+
+
 def ai_unsure_zones(meta: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Candidate handwriting and boxed-character zones for an explicit AI pass."""
     return copy.deepcopy([zone for zone in (meta or {}).get("zones") or [] if zone.get("kind") in ("handwriting", "icr")])
@@ -89,7 +99,7 @@ def unsure_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
     if sheet.get("verified") or sheet.get("status") == "error":
         return set()
     eligible = {
-        column: {"icr_low", "hw_crossed", "hw_format"} if zone.get("kind") == "handwriting" else {"icr_low"}
+        column: {"icr_low", "hw_crossed", "hw_format", "pr_marked"} if zone.get("kind") == "handwriting" else {"icr_low"}
         for zone in zones for column in zone_values(zone)
     }
     edited = set(sheet.get("edited") or [])
@@ -113,8 +123,17 @@ def asked_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]], flagged: O
     if not flagged:
         return set()
     edited = set(sheet.get("edited") or [])
-    whole = {column for zone in zones if zone.get("kind") == "handwriting" and zone_engine(zone) == "gemini" for column in zone_values(zone)}
-    return flagged | (whole - edited)
+    return flagged | (whole_ai_columns(zones) - edited)
+
+
+def whole_ai_columns(zones: List[Dict[str, Any]]) -> set:
+    """Every value of the handwriting boxes set to AI, but printed details: those are asked only on a sheet
+    a student wrote on (their values flagged ``pr_marked``), never on every sheet (src/generic/printed_check.py)."""
+    return {
+        column for zone in zones
+        if zone.get("kind") == "handwriting" and zone_engine(zone) == "gemini" and not printed_zone(zone)
+        for column in zone_values(zone)
+    }
 
 
 def batch_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
@@ -126,8 +145,7 @@ def batch_columns(sheet: Dict[str, Any], zones: List[Dict[str, Any]]) -> set:
     if sheet.get("verified") or sheet.get("status") == "error":
         return set()
     edited = set(sheet.get("edited") or [])
-    whole = {column for zone in zones if zone.get("kind") == "handwriting" and zone_engine(zone) == "gemini" for column in zone_values(zone)}
-    return unsure_columns(sheet, zones) | (whole - edited)
+    return unsure_columns(sheet, zones) | (whole_ai_columns(zones) - edited)
 
 
 def value_boxes(zone: Dict[str, Any]) -> bool:
@@ -199,6 +217,10 @@ def plan_zones(meta: Optional[Dict[str, Any]], engine: Optional[str] = "template
     for zone in handwriting_zones(meta):
         if zone_engine(zone) == "local":
             offline.append(copy.deepcopy(zone))
+        elif printed_zone(zone):
+            # Printed details are always read offline; AI reads the sheets a student wrote on
+            # (handwriting.run_handwriting_extraction, src/generic/printed_check.py).
+            offline.append(as_offline_zone(zone))
         elif engine == "template":
             ai.append(copy.deepcopy(zone))
         elif readable_offline(zone):

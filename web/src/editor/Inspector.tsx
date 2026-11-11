@@ -804,6 +804,15 @@ export function ZoneInspector({
 										/>
 									)}
 									<TextArea value={output.hint ?? ""} placeholder="Custom instructions" rows={1} maxLength={HINT_LIMIT} className="ai-instructions" onCommit={(hint) => onChange({ outputs: outputs.map((item, i) => (i === index ? { ...item, hint } : item)) }, `hint-${index}`)} ariaLabel={`Custom instructions for ${output.name}`} disabled={readOnly} />
+									{zone.printed === true && output.rect && (
+										<TextInput
+											value={output.label ?? ""}
+											placeholder="Printed label to leave out, e.g. Parent:"
+											onCommit={(label) => setOutput(index, { label: label.trim() ? label.trim().slice(0, 40) : undefined })}
+											ariaLabel={`Printed label to leave out of ${output.name}`}
+											disabled={readOnly}
+										/>
+									)}
 								</div>
 							))}
 							<Button size="sm" variant="ghost" onClick={addValue} disabled={readOnly}>
@@ -817,6 +826,22 @@ export function ZoneInspector({
 								? "Each value has its own box. Offline only and “Send unsure sheets to AI” read each box on this computer; AI reads the whole box, so it also sees writing that ran past a value's box (an e-mail address that did not fit)."
 								: `Boxes drawn: ${boxCount} of ${outputs.length}. Draw a box for each value so the offline reader can read this box; until then Offline only leaves it blank.`}
 						</p>
+					)}
+					{valueBoxes && (
+						<div className="col gap-1">
+							<BubbleCheck
+								square
+								checked={zone.printed === true}
+								onChange={(on) => onChange(on ? { printed: true } : { printed: undefined, ignore: undefined })}
+								label="Printed details: check for corrections"
+								disabled={readOnly}
+							/>
+							<p className="xsmall muted">
+								{zone.printed === true
+									? "The values are printed on the sheet (a name, a class). They are always read on this computer. A sheet a student wrote on (pen or pencil, beside, above or below a value) is read with AI, which says which value the student corrected: it replaces the print, and the Correction column of the result files names it."
+									: "Tick when these values are printed on the sheet and students may correct them by hand."}
+							</p>
+						</div>
 					)}
 					<Field
 						label="Instructions for every AI box"

@@ -91,3 +91,15 @@ test("a column order arranges the layers: each layer where its first column is",
 	assert.deepEqual(layersForColumns(entries, ["Mobile", "Q2", "Roll", "Q1"], 3), [2, 1, 0]);
 	assert.deepEqual(layersForColumns(entries, ["Roll", "Q1", "Q2", "Mobile"], 4), [0, 1, 2, 3]);
 });
+
+// SilverZone (owner, 11 November 2026): Correction, the printed values a student corrected by hand, is one of
+// CRATOR's columns for a template with printed details; Handwriting To Check and Correction come and go apart.
+test("Correction is one of CRATOR's columns when the template has printed details", () => {
+	assert.deepEqual(header(resolveLayout(undefined, COLUMNS, ["check", "correction"])).slice(-2), ["Handwriting To Check", "Correction"]);
+	assert.equal(header(resolveLayout(undefined, COLUMNS, true)).includes("Correction"), false);
+	const moved = resolveLayout(["Roll", F("correction"), "Q1", F("file")], COLUMNS, ["correction"]);
+	assert.deepEqual(header(moved).slice(0, 3), ["Roll", "Correction", "Q1"]);
+	assert.equal(header(moved).includes("Handwriting To Check"), false);
+	assert.ok(isDefaultLayout(undefined, COLUMNS, ["check", "correction"]));
+	assert.equal(header(defaultLayout(COLUMNS, ["correction"])).at(-1), "Correction");
+});

@@ -391,7 +391,10 @@ def parse_answers(
         tokens["in"] += usage["in"]
         tokens["out"] += usage["out"]
         try:
-            read[key] = answer_values(answer["envelope"], dict(entry.get("names") or {}))
+            corrected: List[str] = []  # printed values AI says a student corrected (src/generic/printed_check.py)
+            values, uncertain = answer_values(answer["envelope"], dict(entry.get("names") or {}), corrected)
+            # (values, unsure names), and the corrected printed values third when there are some.
+            read[key] = (values, uncertain, corrected) if corrected else (values, uncertain)
         except HandwritingError as exc:
             missing[key] = str(exc)
     return read, missing, tokens
@@ -503,7 +506,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     ``part_counts`` gives a part's share)."""
     from src.generic.ai_boxed import BoxedAiField
     from src.generic.handwriting import CHECKPOINT_FILE, FINAL_FILE, end_partial_line, merge_ai_answer, read_rows
-    from src.generic.handwriting_plan import ai_unsure_zones
+    from src.generic.handwriting_plan import ai_unsure_zones, printed_columns
     from src.generic.runner import scan_fingerprint
     from src.generic.runstore import load_run, load_template_meta, path_key, run_dir
 
@@ -518,10 +521,13 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     except (OSError, ValueError):
         meta = None
     zones = {str(zone.get("name")): zone for zone in ai_unsure_zones(meta) if zone.get("kind") == "icr"}
+    printed = printed_columns(meta)
     mobile = list(manifest.get("mobile") or [])
     counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
-    for key, (values, uncertain) in read.items():
+    for key, answer in read.items():
+        values, uncertain = answer[0], answer[1]
+        corrected = list(answer[2]) if len(answer) > 2 else []
         entry = (manifest.get("sheets") or {}).get(key)
         if not entry:
             continue
@@ -540,7 +546,7 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
             values[column] = BoxedAiField.from_zone(zone).normalize(values.get(column)) if zone else ""
         base = by_path.get(pk) or {"path": entry["path"], "rel": entry.get("rel", ""), "values": {}, "uncertain": [], "crossed": [], "error": ""}
         row = copy.deepcopy(base)
-        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile)
+        resolved = merge_ai_answer(row, values, uncertain, asked, set(entry.get("flagged") or []), boxed, mobile, printed, corrected)
         updates[pk] = row
         counts["sheets"] += 1
         counts["values"] += len(resolved)

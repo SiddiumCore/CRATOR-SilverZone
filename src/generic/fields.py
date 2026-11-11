@@ -113,6 +113,7 @@ CHECKED_KINDS = ("email", "mobile")
 # AI instructions: per value (``outputs[].hint``) and for the whole template (``handwritingInstructions``),
 # sent once with each sheet's request (src/generic/handwriting.py).
 HINT_LIMIT = 1000
+LABEL_LIMIT = 40  # a printed label left out of a value's reading ("Parent:")
 INSTRUCTIONS_LIMIT = 2000
 # How far (fraction of the page size) a zone may extend beyond the marker frame
 # on each side. Half the page: e.g. a date comb ~25% below the bottom markers.
@@ -450,8 +451,30 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 item["charset"] = _text_charset(output["charset"], f"Value '{item['name']}'")
                 item["check"] = output.get("check")
                 _normalize_check(item, item["charset"])  # a value with its own kind has its own check
+            # A label printed before the value inside its box ("Parent:"), left out of the reading.
+            label = " ".join(str(output.get("label") or "").split())[:LABEL_LIMIT]
+            if label:
+                item["label"] = label
             cleaned.append(item)
         zone["outputs"] = cleaned
+        # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): values printed on the sheet,
+        # each in its own box, read offline; a sheet a student wrote on is read with AI, which says what was
+        # corrected. Only a zone set to AI with a box for each value; ``ignore``: areas inside it whose print
+        # changes from sheet to sheet (a paper type), left out of the check.
+        if zone.get("printed") is True and engine == "gemini" and cleaned and all("rect" in item for item in cleaned):
+            zone["printed"] = True
+            ignore = []
+            for rect in zone.get("ignore") or []:
+                box = _zone_rect(rect, f"An area left out of '{zone['name']}'")
+                if _inside(box, zone["rect"]):  # one the zone no longer holds (moved or made smaller) is dropped
+                    ignore.append(box)
+            if ignore:
+                zone["ignore"] = ignore
+            else:
+                zone.pop("ignore", None)
+        else:
+            zone.pop("printed", None)
+            zone.pop("ignore", None)
         if engine == "local":
             # The offline reader returns the text of one box; it cannot split a
             # box into several values the way the AI reader (Gemini) does.
@@ -462,6 +485,9 @@ def normalize_zone(raw: Dict[str, Any]) -> Dict[str, Any]:
                 )
     if kind == "barcode":
         zone["symbology"] = str(zone.get("symbology") or "any")
+    if kind != "handwriting":
+        zone.pop("printed", None)
+        zone.pop("ignore", None)
     _normalize_locked(zone)
     # Unclear handwriting is flagged for review unless the author turns it off
     # (the value is still read). Stored only when off.

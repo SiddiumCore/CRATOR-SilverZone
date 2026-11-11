@@ -35,10 +35,18 @@ ISSUE_TEXT = {
     # A mobile number the offline reader was sure of, read as another number by AI (AI's reading stays;
     # the message names the offline reading: handwriting.merge_ai_answer, runstore.load_run).
     "hw_disagree": "AI and the offline reader read different numbers",
+    # Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): a student wrote on them, and
+    # AI has not read the sheet yet; then a value AI says the student corrected (the Correction column).
+    "pr_marked": "Written on by hand, possibly corrected",
+    "hw_corrected": "Corrected by hand on the sheet",
     "icr_date": "Not a valid date",
     "icr_differs": "Differs from other sheets",
     "edited": "Edited by reviewer",
 }
+
+# Notes that are not problems: they never send a sheet to review, and verifying a sheet or editing the value keeps
+# them (a printed value the student corrected stays in the Correction column; runstore.load_run).
+INFORMATION = frozenset({"hw_corrected"})
 
 DIGIT_KINDS = {"id", "numeric", "date", "integer"}
 
@@ -297,4 +305,4 @@ def legacy_values(template, response: Dict[str, str]) -> Dict[str, str]:
 def sheet_status(issues: Iterable[Dict[str, str]], error: bool = False) -> str:
     if error:
         return "error"
-    return "review" if any(True for _ in issues) else "ok"
+    return "review" if any(item.get("code") not in INFORMATION for item in issues) else "ok"

@@ -106,6 +106,18 @@ Rules:
 # Owner, 1 November 2026: blank boxes came back as problems until a hint said "can be empty"; the
 # rule above says it for every box. A dash for "none" is answered "-", as the offline reader reads it. The template's own instructions follow the rules, once a request.
 _INSTRUCTIONS = "\nInstructions for this form (every zone):\n{text}\n"
+# Printed details (SilverZone, 11 November 2026; src/generic/printed_check.py): a zone marked PRINTED holds values
+# printed on the sheet, sent only for a sheet a student wrote on. AI says which value the student corrected.
+_PRINTED_RULES = """
+Zones marked PRINTED hold values printed on the sheet (a name, a class, a section). For their keys:
+- Give the value exactly as printed, even when nothing is handwritten there (do not leave it empty).
+- If the student crossed out, wrote over or corrected a printed value (the correction may be beside, above or
+  below it), or the value is not printed and is written by hand, give what the student wrote instead, and list
+  the key in "corrected_fields".
+- Writing that does not correct a value ("Absent", "Repeat", a number or a remark) is not a correction: ignore it.
+- If a printed value is crossed out and nothing readable replaces it, give the printed value and list the key in
+  "uncertain_fields".
+"""
 # Two or more boxes are sent joined into one picture (see _joined_pictures): an
 # image costs the same tokens whatever its size, so this costs about half
 # (owner-approved test, 7 October 2026: 1,355 instead of about 3,700 input
@@ -315,17 +327,25 @@ def build_request_plan(zones: Sequence[Dict[str, Any]], label: str = "Image") ->
     key_to_name: Dict[str, str] = {}
     properties: Dict[str, Any] = {}
     lines = []
+    printed_any = False
     for zone_index, zone in enumerate(zones, start=1):
         outputs = zone.get("outputs") or [{"name": zone["name"], "hint": ""}]
+        printed = zone.get("printed") is True
+        printed_any = printed_any or printed
         described = []
         for output in outputs:
             key = _json_key(output["name"], used)
             key_to_name[key] = output["name"]
             properties[key] = {"type": "string"}
-            hint = f" ({output['hint']})" if output.get("hint") else ""
+            notes = [output["hint"]] if output.get("hint") else []
+            if printed and output.get("label"):
+                notes.append(f"without the printed label '{output['label']}'")
+            hint = f" ({'; '.join(notes)})" if notes else ""
             described.append(f'"{key}"{hint}')
-        lines.append(f"{label} {zone_index} - zone '{zone['name']}': " + ", ".join(described))
+        lines.append(f"{label} {zone_index} - zone '{zone['name']}'{' (PRINTED)' if printed else ''}: " + ", ".join(described))
     properties["uncertain_fields"] = {"type": "array", "items": {"type": "string"}}
+    if printed_any:
+        properties["corrected_fields"] = {"type": "array", "items": {"type": "string"}}
     schema = {
         "type": "object",
         "properties": properties,
@@ -386,10 +406,11 @@ def _clean(value: Any, limit: int = 320) -> str:
     return text[:limit]
 
 
-def answer_values(envelope: Any, key_to_name: Dict[str, str]) -> Tuple[Dict[str, str], List[str]]:
+def answer_values(envelope: Any, key_to_name: Dict[str, str], corrected: Optional[List[str]] = None) -> Tuple[Dict[str, str], List[str]]:
     """The values and the unsure value names of one AI answer (a ``generateContent`` response, as a
     dict), for a request whose JSON keys map to value names as ``key_to_name``. The same for an
-    ordinary request and a line of a Google batch's answers (``ai_batch``)."""
+    ordinary request and a line of a Google batch's answers (``ai_batch``). ``corrected``: a list the
+    names of the printed values AI says a student corrected are added to (``corrected_fields``)."""
     # Why an answer has no text or no whole JSON (finishReason MAX_TOKENS, SAFETY, a blocked
     # prompt) is named in the error, so a failed sheet says what happened.
     reason = ""
@@ -417,6 +438,11 @@ def answer_values(envelope: Any, key_to_name: Dict[str, str]) -> Tuple[Dict[str,
         name = key_to_name.get(_clean(item, 60))
         if name:
             uncertain.append(name)
+    if corrected is not None:
+        for item in payload.get("corrected_fields") or []:
+            name = key_to_name.get(_clean(item, 60))
+            if name and name not in corrected:
+                corrected.append(name)
     return values, uncertain
 
 
@@ -470,6 +496,8 @@ class ZoneRequest:
         self.joined_text = build_request_plan(self.zones, label="ZONE")[2]
         text = str(instructions or "").strip()[:INSTRUCTIONS_LIMIT]
         self.instructions = _INSTRUCTIONS.format(text=text) if text else ""
+        if any(zone.get("printed") is True for zone in self.zones):
+            self.instructions += _PRINTED_RULES
 
     def _payload(self, crops: Sequence[np.ndarray]) -> bytes:
         return json.dumps(self.request(crops), separators=(",", ":")).encode("utf-8")
@@ -498,12 +526,12 @@ class ZoneRequest:
             },
         }
 
-    def parse(self, body: bytes) -> Tuple[Dict[str, str], List[str]]:
+    def parse(self, body: bytes, corrected: Optional[List[str]] = None) -> Tuple[Dict[str, str], List[str]]:
         try:
             envelope = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
             raise HandwritingError("The AI reader returned an unreadable answer") from exc
-        return answer_values(envelope, self.key_to_name)
+        return answer_values(envelope, self.key_to_name, corrected)
 
 
 class GeminiZoneExtractor(ZoneRequest):
@@ -517,8 +545,22 @@ class GeminiZoneExtractor(ZoneRequest):
         self.timeout_seconds = max(5.0, float(timeout_seconds))
         self.max_retries = max(0, int(max_retries))
 
-    def extract(self, crops: Sequence[np.ndarray]) -> Tuple[Dict[str, str], List[str]]:
-        return self.parse(post_generate(self._api_key, self.model, self._payload(crops), self.timeout_seconds, self.max_retries))
+    def extract(self, crops: Sequence[np.ndarray], corrected: Optional[List[str]] = None) -> Tuple[Dict[str, str], List[str]]:
+        return self.parse(post_generate(self._api_key, self.model, self._payload(crops), self.timeout_seconds, self.max_retries), corrected)
+
+
+def extract_with_corrections(reader: Any, crops: Sequence[np.ndarray]) -> Tuple[Dict[str, str], List[str], List[str]]:
+    """``reader.extract(crops)`` with the printed values AI says were corrected; a reader that does not
+    report them (an older or a stand-in reader) gives none."""
+    import inspect
+
+    corrected: List[str] = []
+    try:
+        takes = "corrected" in inspect.signature(reader.extract).parameters
+    except (TypeError, ValueError):
+        takes = False
+    values, uncertain = reader.extract(crops, corrected=corrected) if takes else reader.extract(crops)
+    return values, uncertain, corrected
 
 
 from src.generic.runstore import path_key as _path_key
@@ -917,6 +959,8 @@ def merge_ai_answer(
     flagged: set,
     boxed: Sequence[str] = (),
     mobile: Sequence[str] = (),
+    printed: Sequence[str] = (),
+    corrected: Sequence[str] = (),
 ) -> List[str]:
     """Lay AI's answer for one sheet over its offline row (in place); returns the columns resolved.
 
@@ -937,7 +981,16 @@ def merge_ai_answer(
     * A mobile number the offline reader was sure of that AI reads as another number keeps AI's
       reading and is flagged with the offline reading in its note (``disagree``; owner, 9 November
       2026: on 1,000 MBDL001 sheets AI changed 13 sure numbers, 7 of them to a wrong one).
+    * Printed details (``printed``; src/generic/printed_check.py): a value AI says a student corrected
+      (``corrected``) takes what the student wrote and is listed in ``row["corrected"]`` (the printed reading
+      kept in ``row["printedWas"]``); any other printed value keeps the offline reading of the print (AI's
+      reading of print never replaces it, unless the offline reader read nothing). AI's doubt, or a correction
+      it could not read, keeps the printed reading flagged. The sheet's ``marked`` flag is resolved either way.
     """
+    printed_asked = [column for column in replace if column in set(printed)]
+    if printed_asked:
+        _merge_printed(row, values, uncertain, printed_asked, set(corrected))
+        replace = [column for column in replace if column not in set(printed_asked)]
     replaced = [column for column in replace if str(values.get(column) or "").strip()]
     offline = row.get("values") or {}
     emptied = [
@@ -974,7 +1027,91 @@ def merge_ai_answer(
     old_uncertain = [column for column in row.get("uncertain") or [] if column not in resolved]
     row["uncertain"] = list(dict.fromkeys(old_uncertain + [column for column in replaced if column in uncertain] + doubted))
     row["crossed"] = [column for column in row.get("crossed") or [] if column not in resolved]
-    return resolved
+    return resolved + printed_asked
+
+
+def _merge_printed(row: Dict[str, Any], values: Dict[str, str], uncertain: Sequence[str], asked: Sequence[str],
+                   corrected: set) -> None:
+    """``merge_ai_answer`` for printed values (in place)."""
+    current = row.setdefault("values", {})
+    was = dict(row.get("printedWas") or {})
+    fixed = set(row.get("corrected") or []) - set(asked)  # a value asked again is decided again
+    doubt = set(uncertain)
+    still = set()
+    for column in asked:
+        answer = str(values.get(column) or "").strip()
+        printed = was.get(column, current.get(column, ""))
+        if column in corrected and answer and column not in doubt:
+            was[column] = str(printed or "")
+            current[column] = answer
+            fixed.add(column)
+            continue
+        current[column] = str(printed or "") or (answer if column not in corrected else "")
+        was.pop(column, None)
+        if column in doubt or column in corrected:
+            still.add(column)
+    if was:
+        row["printedWas"] = was
+    else:
+        row.pop("printedWas", None)
+    if fixed:
+        row["corrected"] = sorted(fixed)
+    else:
+        row.pop("corrected", None)
+    row["marked"] = [column for column in row.get("marked") or [] if column not in set(asked)]
+    if not row["marked"]:
+        row.pop("marked", None)
+    old = [column for column in row.get("uncertain") or [] if column not in set(asked)]
+    row["uncertain"] = list(dict.fromkeys(old + [column for column in asked if column in still]))
+    row["crossed"] = [column for column in row.get("crossed") or [] if column not in set(asked)]
+
+
+class PrintedCheck:
+    """The printed-details zones of a template and what the check needs for them: the template's own picture
+    (its print, ``crator.reference``) and the other zones inside each (src/generic/printed_check.py)."""
+
+    def __init__(self, document: Dict[str, Any], template_dir: Path) -> None:
+        from src.generic.handwriting_plan import printed_zone
+
+        meta = document.get("crator") or {}
+        self.zones = [copy.deepcopy(zone) for zone in meta.get("zones") or [] if printed_zone(zone)]
+        self.others = [zone for zone in meta.get("zones") or [] if not printed_zone(zone)]
+        self.reference: Optional[np.ndarray] = None
+        if self.zones:
+            name = str(meta.get("reference") or "reference.jpg")
+            picture = Path(template_dir) / name
+            if picture.is_file():
+                self.reference = cv2.imread(str(picture), cv2.IMREAD_COLOR)
+
+    def columns(self) -> List[str]:
+        return [output["name"] for zone in self.zones for output in zone.get("outputs") or []]
+
+    def labels(self) -> Dict[str, str]:
+        return {output["name"]: output["label"] for zone in self.zones for output in zone.get("outputs") or [] if output.get("label")}
+
+    def marked(self, path: Path, page_to_original: np.ndarray) -> List[str]:
+        """The values of the zones a student wrote on, for one sheet (none when the scan cannot be opened)."""
+        from src.generic.printed_check import marks, page_crop, value_rects_in
+
+        image = cv2.imread(str(path), cv2.IMREAD_COLOR)
+        if image is None or not self.zones:
+            return []
+        found: List[str] = []
+        for zone in self.zones:
+            x, y, w, h = zone["rect"]
+            crop = page_crop(image, page_to_original, zone["rect"])
+            reference = page_crop(self.reference, np.eye(3), zone["rect"]) if self.reference is not None else None
+            inside = [other["rect"] for other in self.others if _overlaps(other["rect"], zone["rect"])] + list(zone.get("ignore") or [])
+            ignore = [[r[0] - x, r[1] - y, r[2], r[3]] for r in inside]
+            if marks(crop, value_rects_in(zone, (x, y)), ignore, reference)["marked"]:
+                found.extend(output["name"] for output in zone.get("outputs") or [])
+        return found
+
+
+def _overlaps(rect: Sequence[float], other: Sequence[float]) -> bool:
+    x, y, w, h = rect
+    ox, oy, ow, oh = other
+    return x < ox + ow and ox < x + w and y < oy + oh and oy < y + h
 
 
 def snapshot_aligner(output_dir: Path, template_path: Path, document: Dict[str, Any], resource_config: Optional[Path]) -> "_Aligner":
@@ -1029,7 +1166,7 @@ def _run_ai_unsure_extraction(
     columns are never asked. Boxed answers must also fit the offline field's
     value rules.
     """
-    from src.generic.handwriting_plan import ai_unsure_zones, asked_columns, unsure_columns
+    from src.generic.handwriting_plan import ai_unsure_zones, asked_columns, printed_columns, unsure_columns
     from src.generic.runstore import load_run
 
     from src.generic.fields import mobile_columns
@@ -1038,6 +1175,7 @@ def _run_ai_unsure_extraction(
     rows = read_rows(final_path)
     zones = ai_unsure_zones(document.get("crator"))
     mobile = mobile_columns(document.get("crator"))
+    printed = printed_columns(document.get("crator"))
     _summary, current_sheets = load_run(output_dir.parent)
     by_path = {_path_key(row.get("path")): row for row in rows}
     selected: List[Tuple[Dict[str, Any], List[str], set]] = []
@@ -1093,10 +1231,10 @@ def _run_ai_unsure_extraction(
             reader = extractor or GeminiZoneExtractor(os.environ.get("GEMINI_API_KEY", ""), sheet_zones, instructions=ai_instructions(document.get("crator")))
             crops = align_pool.submit(prepare, Path(str(base["path"])), sheet_zones).result()
             boxes_read = len(crops) if count_reading else 0
-            values, uncertain = reader.extract(crops)
+            values, uncertain, corrected = extract_with_corrections(reader, crops)
             for column, field in boxed.items():
                 values[column] = field.normalize(values.get(column))
-            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile)
+            resolved = merge_ai_answer(row, values, uncertain, replace, flagged, list(boxed), mobile, printed, corrected)
             return row, True, len(resolved), boxes_read
         except Exception:
             return row, False, 0, boxes_read
@@ -1310,11 +1448,11 @@ def run_handwriting_extraction(
     emit(f"CRATOR_STAGE status=extracting_contact_info message=Reading handwriting ({engines})")
     progress("start")
 
-    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
+    def boxes(image: np.ndarray, page_to_original: np.ndarray) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
         local_crops = local_reader.crops(image, page_to_original) if local_reader else None
-        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops
+        return (aligner.zone_crops(image, page_to_original, zones) if zones else []), local_crops, page_to_original
 
-    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]]]:
+    def prepare(path: Path, page_to_original: Optional[np.ndarray] = None) -> Tuple[List[np.ndarray], Optional[List[np.ndarray]], np.ndarray]:
         if page_to_original is None:
             return boxes(*aligner.align(path))
         # Straightened by the bubble reading: only open the scan (as align() does) and cut.
@@ -1322,6 +1460,25 @@ def run_handwriting_extraction(
         if image is None:
             raise HandwritingError("Image could not be opened")
         return boxes(image, page_to_original)
+
+    # Printed details (src/generic/printed_check.py): read offline like the other boxes, without the offline
+    # reader's doubts (print set off its "unclear" and "crossed out" on every sheet checked) and without their
+    # printed labels; the sheets a student wrote on are marked, and read with AI now when this reading uses AI
+    # (As set in the template, with a key), else by the AI pass after the batch or from Results.
+    printed_check = PrintedCheck(document, template_path.parent)
+    printed_names = set(printed_check.columns())
+    printed_labels = printed_check.labels()
+    printed_reader: Optional[GeminiZoneExtractor] = None
+    if printed_check.zones and engine == "template" and os.environ.get("GEMINI_API_KEY", "").strip():
+        printed_reader = GeminiZoneExtractor(os.environ["GEMINI_API_KEY"], printed_check.zones, instructions=ai_instructions(document.get("crator")))
+
+    def read_printed_now(row: Dict[str, Any], path: Path, page_to_original: np.ndarray) -> None:
+        if printed_reader is None or not row.get("marked"):
+            return
+        asked = list(row["marked"])
+        crops = aligner.zone_crops(cv2.imread(str(path), cv2.IMREAD_GRAYSCALE), page_to_original, printed_check.zones)
+        values, uncertain, corrected = extract_with_corrections(printed_reader, crops)
+        merge_ai_answer(row, values, uncertain, asked, set(asked), printed=asked, corrected=corrected)
 
     def work(path: Path) -> Dict[str, Any]:
         try:
@@ -1341,7 +1498,7 @@ def run_handwriting_extraction(
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
-            crops, local_crops = align_pool.submit(prepare, path, matrix).result()
+            crops, local_crops, page_to_original = align_pool.submit(prepare, path, matrix).result()
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
@@ -1355,11 +1512,29 @@ def run_handwriting_extraction(
             if local_future is not None:
                 try:
                     values, uncertain, crossed = local_reader.values(local_future.result())  # type: ignore[union-attr]
+                    if printed_names:
+                        from src.generic.printed_check import clean_printed
+
+                        for column in printed_names & values.keys():
+                            values[column] = clean_printed(values[column], printed_labels.get(column, ""))
+                        uncertain = [column for column in uncertain if column not in printed_names]
+                        crossed = [column for column in crossed if column not in printed_names]
                     row["values"].update(values)
                     row["uncertain"].extend(uncertain)
                     row["crossed"].extend(crossed)
                 except Exception:
                     errors.append("The offline handwriting reader failed on this sheet")
+            if printed_names:
+                try:
+                    marked = align_pool.submit(printed_check.marked, path, page_to_original).result()
+                    if marked:
+                        row["marked"] = marked
+                        try:
+                            read_printed_now(row, path, page_to_original)
+                        except HandwritingError as exc:
+                            errors.append(str(exc))
+                except Exception:
+                    errors.append("The printed details could not be checked on this sheet")
         except HandwritingError as exc:
             errors.append(str(exc))
         except Exception:

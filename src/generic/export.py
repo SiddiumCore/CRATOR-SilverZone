@@ -83,8 +83,9 @@ def zone_columns_to_check(summary: Dict[str, Any], columns: Sequence[str]) -> Li
 
 
 def to_check(sheet: Dict[str, Any], zone_columns: Sequence[str]) -> str:
-    """The sheet's zone values that are still flagged, as the Handwriting To Check column lists them."""
-    flagged = {item.get("col") for item in sheet.get("issues", [])}
+    """The sheet's zone values that are still flagged, as the Handwriting To Check column lists them (a value a
+    student corrected on printed details is listed in Correction instead, unless something else flags it)."""
+    flagged = {item.get("col") for item in sheet.get("issues", []) if item.get("code") != "hw_corrected"}
     return ", ".join(column for column in zone_columns if column in flagged)
 
 
@@ -92,8 +93,23 @@ def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
     """The result files' columns in order: the batch's saved layout (``run.json`` ``resultLayout``, from the
     Results screen's Column order or its template) over its columns, or the default order."""
     columns = list(summary.get("columns") or [])
-    check = bool(zone_columns_to_check(summary, columns))
-    return result_layout.resolve(summary.get("resultLayout"), columns, check)
+    optional = {"check"} if zone_columns_to_check(summary, columns) else set()
+    if corrected_columns_of(summary, columns):
+        optional.add("correction")
+    return result_layout.resolve(summary.get("resultLayout"), columns, optional)
+
+
+def corrected_columns_of(summary: Dict[str, Any], columns: Sequence[str]) -> List[str]:
+    """The batch's printed-details columns (src/generic/printed_check.py), in the result files' order."""
+    printed = set(summary.get("printedColumns") or [])
+    return [column for column in columns if column in printed]
+
+
+def corrections(sheet: Dict[str, Any], printed: Sequence[str], titles: Optional[Dict[str, Any]] = None) -> str:
+    """The Correction column: the printed values a student corrected by hand on the sheet, by their titles in the
+    files, in the files' order; blank when none (owner, 11 November 2026)."""
+    fixed = {item.get("col") for item in sheet.get("issues", []) if item.get("code") == "hw_corrected"}
+    return ", ".join(result_layout.title(column, titles or {}) for column in printed if column in fixed)
 
 
 def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (List[str], List[List[str]]):
@@ -105,6 +121,8 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (Li
     columns = list(summary.get("columns") or [])
     zone_columns = zone_columns_to_check(summary, columns)
     layout = file_layout(summary)
+    printed = corrected_columns_of(summary, [item for item in layout if isinstance(item, str)])
+    titles = result_layout.clean_titles(summary.get("resultTitles"))
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
@@ -118,6 +136,7 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (Li
             "folder": sheet.get("folder", ""),
             "path": sheet.get("path", ""),
             "check": to_check(sheet, zone_columns) if zone_columns else "",
+            "correction": corrections(sheet, printed, titles) if printed else "",
         }
         row = []
         for item in layout:
@@ -193,6 +212,9 @@ def write_xlsx(
         flag = workbook.add_format({"num_format": "0", "align": "center"})
         flag_error = workbook.add_format({"num_format": "0", "align": "center", "bg_color": "#FEE2E2"})
         edited = workbook.add_format({"num_format": "@", "bg_color": "#DBEAFE"})
+        # A printed value a student corrected by hand (SilverZone, 11 November 2026): orange, beside yellow
+        # (needs review), red (error) and blue (edited).
+        corrected = workbook.add_format({"num_format": "@", "bg_color": "#FED7AA"})
         worksheet = workbook.add_worksheet("Results")
         worksheet.freeze_panes(1, 1)
         worksheet.set_row(0, 20)
@@ -208,7 +230,8 @@ def write_xlsx(
         else:
             columns = {item for item in layout if isinstance(item, str)}
         for row_index, (row, sheet) in enumerate(zip(rows, sheets), start=1):
-            issue_columns = {item.get("col") for item in sheet.get("issues", [])}
+            issue_columns = {item.get("col") for item in sheet.get("issues", []) if item.get("code") != "hw_corrected"}
+            corrected_columns = {item.get("col") for item in sheet.get("issues", []) if item.get("code") == "hw_corrected"}
             edited_columns = set(sheet.get("edited") or [])
             status = sheet.get("status")
             for column_index, value in enumerate(row):
@@ -220,6 +243,8 @@ def write_xlsx(
                         cell_format = edited
                     elif item in issue_columns:
                         cell_format = error if status == "error" else review
+                    elif item in corrected_columns:
+                        cell_format = corrected
                 elif key == "error":  # Error: a number, for the ERP and filters
                     worksheet.write_number(row_index, column_index, int(value), flag_error if status == "error" else flag)
                     continue
@@ -227,6 +252,8 @@ def write_xlsx(
                     cell_format = error if status == "error" else (review if status == "review" else text)
                 elif key == "check" and value:
                     cell_format = error if status == "error" else review
+                elif key == "correction" and value:
+                    cell_format = corrected
                 worksheet.write_string(row_index, column_index, str(value), cell_format)
                 if row_index <= 200:
                     widths[column_index] = max(widths[column_index], min(60, len(str(value)) + 2))

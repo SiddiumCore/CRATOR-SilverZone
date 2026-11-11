@@ -9,12 +9,16 @@ export function mergePatch(base: SheetPatch | undefined, next: SheetPatch): Shee
 	return { values: { ...(base?.values ?? {}), ...next.values }, ...(verified !== undefined ? { verified } : {}) };
 }
 
+/** Notes that are not problems (the agent's assemble.INFORMATION): a printed value the student corrected. They
+ * never make a sheet need review, and a reviewer's value or verifying keeps them. */
+export const INFORMATION: ReadonlySet<string> = new Set(["hw_corrected"]);
+
 /**
  * A row as it will look once the patch is saved (the optimistic view):
  * corrected values are shown and marked edited, their issues are dropped, and
- * a verified sheet has no issues left, exactly as the agent records them.
- * Status is only recomputed where the agent's rule is certain; its answer
- * replaces this moments later.
+ * a verified sheet has no issues left but its notes, exactly as the agent
+ * records them. Status is only recomputed where the agent's rule is certain;
+ * its answer replaces this moments later.
  */
 export function withPatch<T extends SheetRow>(row: T, patch: SheetPatch): T {
 	let next: T = row;
@@ -22,17 +26,17 @@ export function withPatch<T extends SheetRow>(row: T, patch: SheetPatch): T {
 	const columns = Object.keys(patch.values).filter((column) => column in row.values && row.values[column] !== patch.values[column]);
 	if (columns.length) {
 		const touched = new Set(columns);
-		const issues = row.issues.filter((item) => !touched.has(item.col));
+		const issues = row.issues.filter((item) => !touched.has(item.col) || INFORMATION.has(item.code));
 		next = {
 			...next,
 			values: { ...row.values, ...Object.fromEntries(columns.map((column) => [column, patch.values[column]])) },
 			edited: Array.from(new Set([...row.edited, ...columns])).sort(),
 			issues,
-			status: row.status === "error" ? row.status : issues.length ? "review" : "ok",
+			status: row.status === "error" ? row.status : issues.some((item) => !INFORMATION.has(item.code)) ? "review" : "ok",
 		};
 	}
 	if (patch.verified !== undefined && patch.verified !== next.verified) {
-		next = patch.verified ? { ...next, verified: true, issues: [], status: "ok" } : { ...next, verified: false };
+		next = patch.verified ? { ...next, verified: true, issues: next.issues.filter((item) => INFORMATION.has(item.code)), status: "ok" } : { ...next, verified: false };
 	}
 	return next;
 }

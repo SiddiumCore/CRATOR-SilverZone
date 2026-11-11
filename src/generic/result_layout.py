@@ -33,8 +33,21 @@ FIXED: Dict[str, str] = {
     "folder": "Folder",
     "path": "File Path",
     "check": "Handwriting To Check",
+    # SilverZone (owner, 11 November 2026): the printed values a student corrected by hand, for a template with
+    # printed details (src/generic/printed_check.py).
+    "correction": "Correction",
 }
 LEAD = ("file",)  # before the template's columns by default; the rest come after them
+# CRATOR's columns a batch has only sometimes: Handwriting To Check (handwriting or boxed-character columns) and
+# Correction (printed details). Where a function takes ``check``, True / False stands for Handwriting To Check
+# alone (the callers before Correction), or it is the set of these a batch has.
+OPTIONAL = ("check", "correction")
+
+
+def _optional(check: Any) -> set:
+    if isinstance(check, bool):
+        return {"check"} if check else set()
+    return {str(key) for key in check or ()}
 
 Item = Union[str, Dict[str, str]]
 
@@ -46,9 +59,11 @@ def fixed_key(item: Any) -> Optional[str]:
     return None
 
 
-def fixed_keys(check: bool) -> List[str]:
-    """CRATOR's columns of a batch, in their default order (``check``: it has Handwriting To Check)."""
-    return [key for key in FIXED if key != "check" or check]
+def fixed_keys(check: Any) -> List[str]:
+    """CRATOR's columns of a batch, in their default order (``check``: it has Handwriting To Check, or the set of
+    ``OPTIONAL`` columns it has)."""
+    present = _optional(check)
+    return [key for key in FIXED if key not in OPTIONAL or key in present]
 
 
 def default_layout(columns: Sequence[str], check: bool) -> List[Item]:
@@ -190,6 +205,7 @@ def for_template(raw: Any, columns: Sequence[str]) -> List[Item]:
     [] when it is the default order with and without Handwriting To Check (nothing to keep)."""
     names = set(str(column) for column in columns)
     layout = [item for item in clean_layout(raw) if not isinstance(item, str) or item in names]
-    if is_default(layout, columns, True) and is_default(layout, columns, False):
+    # Nothing to keep when it is the default order whichever of CRATOR's optional columns a batch has.
+    if all(is_default(layout, columns, keys) for keys in ((), ("check",), ("correction",), ("check", "correction"))):
         return []
     return layout

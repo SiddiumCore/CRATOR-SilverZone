@@ -1291,9 +1291,14 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	// the layers"): its columns in the Layers order (or the order saved for it), CRATOR's own among them, with titles.
 	const templateMeta = document?.crator;
 	const columnEntries = useMemo(() => (templateMeta ? resultColumns(templateMeta, layers) : []), [templateMeta, layers]);
+	// CRATOR's optional columns of this template: Handwriting To Check (handwriting or boxed characters) and Correction
+	// (printed details, SilverZone 11 November 2026).
 	const hasCheckColumn = useMemo(() => {
 		const own = new Set(columnEntries.map((entry) => entry.column));
-		return zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column)));
+		const keys: string[] = [];
+		if (zones.some((zone) => (zone.kind === "handwriting" || zone.kind === "icr") && itemColumns({ zone }).some((column) => own.has(column)))) keys.push("check");
+		if (zones.some((zone) => zone.kind === "handwriting" && zone.printed === true && itemColumns({ zone }).some((column) => own.has(column)))) keys.push("correction");
+		return keys;
 	}, [zones, columnEntries]);
 	const columnRows = useMemo(
 		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles),

@@ -18,8 +18,15 @@ export const FIXED_TITLES: Record<string, string> = {
 	folder: "Folder",
 	path: "File Path",
 	check: "Handwriting To Check",
+	// SilverZone (owner, 11 November 2026): the printed values a student corrected by hand (src/generic/printed_check.py).
+	correction: "Correction",
 };
 export const FIXED_ORDER = Object.keys(FIXED_TITLES);
+/** CRATOR's columns a template has only sometimes: Handwriting To Check (handwriting or boxed characters) and
+ * Correction (printed details). ``check`` below is true / false for Handwriting To Check alone, or the list of these. */
+const OPTIONAL = new Set(["check", "correction"]);
+export type OptionalColumns = boolean | readonly string[];
+const present = (check: OptionalColumns): Set<string> => new Set(typeof check === "boolean" ? (check ? ["check"] : []) : check);
 const LEAD = new Set(["file"]);
 export const TITLE_LIMIT = 64;
 const TITLE_REFUSED = '.!`[]"';
@@ -31,11 +38,12 @@ export function fixedOf(item: unknown): string | null {
 	return typeof key === "string" && key in FIXED_TITLES ? key : null;
 }
 
-export function fixedKeys(check: boolean): string[] {
-	return FIXED_ORDER.filter((key) => key !== "check" || check);
+export function fixedKeys(check: OptionalColumns): string[] {
+	const has = present(check);
+	return FIXED_ORDER.filter((key) => !OPTIONAL.has(key) || has.has(key));
 }
 
-export function defaultLayout(columns: string[], check: boolean): ResultLayoutItem[] {
+export function defaultLayout(columns: string[], check: OptionalColumns): ResultLayoutItem[] {
 	const keys = fixedKeys(check);
 	return [...keys.filter((key) => LEAD.has(key)).map((key) => ({ fixed: key })), ...columns, ...keys.filter((key) => !LEAD.has(key)).map((key) => ({ fixed: key }))];
 }
@@ -64,7 +72,7 @@ export function cleanLayout(raw: unknown): ResultLayoutItem[] {
 }
 
 /** The result files' columns in order (result_layout.resolve): the saved layout over today's template columns. */
-export function resolveLayout(raw: unknown, columns: string[], check: boolean): ResultLayoutItem[] {
+export function resolveLayout(raw: unknown, columns: string[], check: OptionalColumns): ResultLayoutItem[] {
 	const layout = cleanLayout(raw);
 	if (!layout.length) return defaultLayout(columns, check);
 	const present = new Set(columns);
@@ -85,7 +93,7 @@ export function sameLayout(a: ResultLayoutItem[], b: ResultLayoutItem[]): boolea
 	return a.length === b.length && a.every((item, index) => key(item) === key(b[index]));
 }
 
-export function isDefaultLayout(raw: unknown, columns: string[], check: boolean): boolean {
+export function isDefaultLayout(raw: unknown, columns: string[], check: OptionalColumns): boolean {
 	return sameLayout(resolveLayout(raw, columns, check), defaultLayout(columns, check));
 }
 
@@ -97,7 +105,7 @@ export function titleOf(item: ResultLayoutItem, titles?: ResultTitles | null): s
 }
 
 /** The dialog's rows for a template not saved yet (the drawer). */
-export function layoutRows(raw: unknown, columns: string[], check: boolean, titles?: ResultTitles | null): ResultColumn[] {
+export function layoutRows(raw: unknown, columns: string[], check: OptionalColumns, titles?: ResultTitles | null): ResultColumn[] {
 	return resolveLayout(raw, columns, check).map((item) => {
 		const fixed = fixedOf(item);
 		return { name: fixed ? FIXED_TITLES[fixed] : (item as string), title: titleOf(item, titles), fixed };
@@ -188,7 +196,7 @@ export function layersForColumns(entries: Array<{ item: number; column: string }
  * The layout once the template's columns are in a new order (``after``; they were in ``before``): each of CRATOR's
  * columns stays right after the template column it followed, or at the front when it followed none.
  */
-export function anchoredLayout(raw: unknown, before: string[], after: string[], check: boolean): ResultLayoutItem[] {
+export function anchoredLayout(raw: unknown, before: string[], after: string[], check: OptionalColumns): ResultLayoutItem[] {
 	const resolved = resolveLayout(raw, before, check);
 	const front: ResultLayoutItem[] = [];
 	const following = new Map<string, ResultLayoutItem[]>();

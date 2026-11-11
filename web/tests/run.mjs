@@ -10,12 +10,14 @@ const virtualOutput = fileURLToPath(new URL("../node_modules/.cache/virtual-rows
 const batchOutput = fileURLToPath(new URL("../node_modules/.cache/ai-batch-tests.mjs", import.meta.url));
 const columnsOutput = fileURLToPath(new URL("../node_modules/.cache/result-columns-tests.mjs", import.meta.url));
 const renamedOutput = fileURLToPath(new URL("../node_modules/.cache/renamed-columns-tests.mjs", import.meta.url));
+const correctionOutput = fileURLToPath(new URL("../node_modules/.cache/correction-note-tests.mjs", import.meta.url));
 await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["tests/LayerOrder.test.ts"], outfile: layerOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/VirtualRows.test.ts"], outfile: virtualOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/AiBatch.test.ts"], outfile: batchOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({ absWorkingDir: root, entryPoints: ["tests/ResultColumns.test.ts"], outfile: columnsOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/RenamedColumns.test.ts"], outfile: renamedOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
+await build({ absWorkingDir: root, entryPoints: ["tests/CorrectionNote.test.ts"], outfile: correctionOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({
 	absWorkingDir: root,
 	entryPoints: ["tests/ReadingSettings.test.tsx"],
@@ -29,5 +31,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);
