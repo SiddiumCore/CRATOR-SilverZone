@@ -318,7 +318,17 @@ Read this file first when continuing the project. It contains the current design
     result files; fixed (`Update_this.md` item 36).
   - Asked whether to read the printed part with AI on every sheet: no (cost, no gain on clean sheets, risk of silent
     changes); he likes the current setup.
-  - Not built into a release yet. Not yet seen with the real AI (tests use a stand-in).
+  - **Real AI test, the same evening** (owner: "do the testing, using gemini ... the accuracy should be the best"): the
+    213 marked sheets read with his key, every answer checked by eye. As built, a wrong value on 75 sheets (a rewritten
+    word given alone, small spellings missed, blank forms read as labels, the serial number as section, notes kept in
+    the offline reading of the print). Changed: new rules (each value in full as the student means it; its own place;
+    parent only after "Parent:"), an "as printed" twin for each value (the Correction column names where the two
+    differ), AI's value replaces the offline reading on a marked sheet, and the printed details go in a request of their
+    own with `gemini-3.8-flash`, low thinking (`handwriting.PRINTED_MODEL`; in a Google batch parts of their own, each
+    with its model). Result: a wrong value on 10-11 sheets (4 flagged unsure), 153-155 of 162 corrections named. About
+    ₹0.25 a marked sheet (half in a batch). Test cost about $10. Real student names found in the new tests and docs
+    (copied from readings) were replaced with invented ones before any push.
+  - Not built into a release yet.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

@@ -8,9 +8,10 @@ tags: [crator, decision/adr, silverzone, handwriting, ai, printed-details, resul
 
 # ADR-055: Printed details a student corrected by hand: checked offline, read with AI only where written on
 
-- Status: built and tested in source on 11 November 2026. **SilverZone only**: not in `Update_this.md`. Of this day's
-  work only the drawer's rename fix goes there (item 36: a column renamed in the drawer keeps its place in the result
-  files), at the owner's word ("Yes, add it").
+- Status: built and tested in source on 11 November 2026; the same evening tested with the real AI on the owner's
+  sheets and changed (see **Real AI test**: the rules, the merge, the model). **SilverZone only**: not in
+  `Update_this.md`. Of this day's work only the drawer's rename fix goes there (item 36: a column renamed in the drawer
+  keeps its place in the result files), at the owner's word ("Yes, add it").
 - Builds on ADR-049 (a box for each value, read offline value by value), ADR-051 (the AI pass of the unsure sheets,
   the Google batch) and ADR-052 (result columns in any order and under any title).
 
@@ -60,14 +61,25 @@ current configuration. Just a thought"). Answered no (see Consequences).
 4. **AI only where written on.** A marked sheet goes to AI: right away when the run reads as set in the template with
    a key (`read_printed_now`), else with the AI pass of the unsure sheets or the Google batch (`pr_marked` counts as
    unsure), or from Results. Printed values are never in the values asked of every sheet (`whole_ai_columns`). The
-   request marks the zone `(PRINTED)` and adds the rules `_PRINTED_RULES`: give each value as printed; a value the
-   student crossed out, wrote over or corrected (beside, above or below), or that is not printed and handwritten: what
-   the student wrote, listed in `corrected_fields`; notes are not corrections; crossed out with nothing readable: the
-   print, as uncertain.
-5. **Merging** (`handwriting._merge_printed`). A corrected value replaces the print in the same column
-   (`row["corrected"]`; the offline reading kept in `row["printedWas"]`); any other printed value keeps the offline
-   reading of the print (AI's reading of print never replaces it, unless the offline reader read nothing). The mark is
-   resolved either way.
+   printed details are **a request of their own** with `handwriting.PRINTED_MODEL` (`gemini-3.8-flash`, thinking
+   `low`, `maxOutputTokens` 8192, 120 s; `printed_request`, `printed_extractor`): in the unsure pass the sheet's other
+   boxes go in their own request as before; in a Google batch the printed request has its own key (the sheet's +
+   `-p`) in parts of their own, each part carrying its model (`ai_batch.part_model`; jobs created, read now at full
+   price and priced per part's model; a sheet is counted once). The request marks the zone `(PRINTED)` and adds the
+   rules `_PRINTED_RULES` (as tested, see **Real AI test**): each value in full as the student means it (a rewritten
+   word replaces only that word; printed words left alone stay; added words are added; examples); a printed value
+   nobody wrote on exactly as printed; a value not printed (blank form, a printed `-`): what the student wrote; each
+   value only from its own place (never the serial number, school, paper type, subject); the parent's name only after
+   `Parent:`; notes ignored; `corrected_fields`; an unreadable correction: the print, unsure; and for every printed
+   key a twin `<key>_as_printed`: exactly what is printed, handwriting left out (`AS_PRINTED`).
+5. **Merging** (`handwriting._merge_printed`). On a marked sheet AI's value (as the student means it) replaces the
+   offline reading (which takes in notes and numbers written near the print). It is a correction where it differs from
+   AI's reading of the print, letters and digits only, any case (a class `3` for a printed `003` is the same value and
+   keeps the print): listed in `row["corrected"]`, the print kept in `row["printedWas"]`. A value AI reads as not
+   printed at all is listed only when AI also lists it in `corrected_fields` (an answer without twins, from a stand-in
+   or older reader, names nothing by mistake). A correction AI could not read (no value, and unsure or listed) keeps
+   the offline reading, flagged; AI's doubt keeps its value flagged. The mark is resolved either way. (The first merge,
+   kept until the real AI test: the offline print unless AI listed the value as corrected.)
 6. **The result.** `hw_corrected` (*Corrected by hand on the sheet*) names a corrected value. It is a **note, not a
    problem** (`assemble.INFORMATION`): the sheet does not need review for it, and verifying the sheet or typing another
    value keeps it; typing the printed value back removes it (`runstore.load_run`, and the Results screen's instant
@@ -111,8 +123,45 @@ current configuration. Just a thought"). Answered no (see Consequences).
   in a reading and none in the student's name; every other value identical to the run before the zone's change (0 of
   about 300,000 cells); the run's own copy of the template holds its picture, so Results' re-reads check the same way.
 
+## Real AI test (11 November 2026, evening)
+
+The owner: "do the testing, using gemini, please, even if it takes some money, the accuracy should be the best." The
+213 marked sheets (EBDL002 75, EBDL004 138) were read with his real key: twice through a private agent as built (As set
+in the template; Offline then the unsure pass), then on a bench with the app's own cut (`ai_zone_crops`, the matrices
+the run recorded), request (`ZoneRequest`) and parse, changing only the rules, the model and the merge. Every answer was
+checked by eye against an answer key (scratchpad: 839 values; ambiguous ones left out; 162 values a student changed,
+blank forms and sections written over a printed `-` included). About $10 of AI in all.
+
+| Reading (213 sheets) | Sheets with a wrong value | Corrections named (of 162) | Named, not changed |
+|---|---|---|---|
+| As built: gemini-3.1-flash-lite, first rules, first merge | 75 | 82 | 2 |
+| gemini-3.1-flash-lite, new rules, the twin and the new merge | 36 | 121 | 4 |
+| gemini-3.5-flash-lite, the same | 32 | 113 | 3 |
+| gemini-3.5-flash / gemini-3.1-pro-preview, new rules without the twin, AI's values | 11 / 11 | 111 / 111 | 3 / 2 |
+| **gemini-3.8-flash, thinking low**, new rules, twin, new merge (two runs) | **10 / 11** | **155 / 153** | 6 / 5 |
+| gemini-3.8-flash, default thinking | 10 | 157 | 6 |
+
+- What was wrong as built: a student who rewrote one word got back only that word (a rewritten first name lost the
+  surname, a rewritten surname lost the `MOHD.` before it); small spelling corrections (one letter doubled or
+  changed) were missed; blank forms kept the offline reading of the labels (`CLASS3.SECTIONSERIALNO`); the serial
+  number was taken for a section printed `-`; a name was put in an empty parent's name; and the offline reading of the
+  print, kept whenever AI did not list a value, had taken in notes and numbers written beside it (`SERIALNO` or a
+  roll number joined to the name, sheets with "Absent").
+- Thinking models need room: at the old `maxOutputTokens` (128 + 96 a value) 98 of 213 answers of gemini-3.1-pro and
+  108 of gemini-3.5-flash were cut off (`MAX_TOKENS`).
+- The 10 left (gemini-3.8-flash, low): hard handwriting (`nn` read as `m`, a cursive K read as P), a letter
+  inserted with a caret, a section letter written small next to a printed `-`, a letter written beside the class; 4 of
+  them flagged unsure (listed in `Handwriting To Check`). Two runs of the same requests differed on 19 of 1,704 values,
+  all hard handwriting.
+- The app's request was checked to be the tested one (the same text, schema and thinking), and its merge on the saved
+  answers gives the table's numbers (scratchpad `prai_prod_check.py`).
+
 ## Consequences
 
+- **Cost of the stronger model**: a printed request is about 1,975 tokens in and 300 out (thinking included): about
+  $0.0026, ₹0.25 a marked sheet at Google's November 2026 price ($0.75 / $3.75 a million tokens; $1.50 / $7.50 from 1
+  January 2027 as published, then about ₹0.50), half in a Google batch. At about 5 % of the owner's 15 lakh sheets,
+  roughly ₹19,000 at once or ₹9,000 in a batch (double from 2027), on top of the sheets' other requests.
 - AI is asked about printed details on about 4-6 % of sheets. Reading them with AI on every sheet was considered on
   the owner's question: about 10-15 % more per AI request (an estimate, not measured: the zone joins the request's
   picture), a full request for a sheet that would not otherwise go, no gain on clean sheets (the print is the owner's
@@ -123,18 +172,26 @@ current configuration. Just a thought"). Answered no (see Consequences).
   writing above the parent's line that stays inside the school's zone and strikes nothing; the school's name and the
   serial number are not checked. A note or a teacher's mark near the details sends a sheet to AI, which then finds
   nothing corrected (a cheap false alarm).
-- **Not yet seen with the real AI**: tests use a stand-in, by the rule that tests never use the AI key. The owner can
-  try it on EBDL004's 138 marked sheets (about ₹6 at once, half in a Google batch).
+- **Seen with the real AI** on the owner's two batches (above); the tests themselves use stand-ins, by the rule that
+  tests never use the AI key. Not yet seen through a real Google batch with two models (the stand-in Google checks
+  the parts, models, keys and merge).
 - A corrected value is what the student wrote, in the student's spelling and case.
 
 ## Verification
 
-- `tests/test_printed_details.py` (38): the check on synthetic sheets (print alone, red labels, pencil, blue pen,
+- `tests/test_printed_details.py` (43): the check on synthetic sheets (print alone, red labels, pencil, blue pen,
   black pen beside, after a gap, where nothing is printed, a struck word, the template's print and other zones and
-  areas, pen in another zone, two printed lines, specks), labels, the template's rules, planning, the request and the
-  answer, merging, the Correction column, orange cells, the layout, and through the agent with a stand-in AI: only the
-  sheet written on goes, its correction is listed, the sheet is OK, verifying and editing keep the correction, typing
-  the print back removes it.
+  areas, pen in another zone, two printed lines, specks), labels, the template's rules, planning, the request (twins
+  last, the rules, the stronger model with low thinking and room) and the answer, merging (a correction named where AI's
+  two readings differ, whatever AI lists; AI's reading of the print over an offline reading that took in a note; a
+  class `3` for `003`; an unreadable correction; asked again; a blank form; an answer without twins), the Correction
+  column, orange cells, the layout, and through the agent with a stand-in AI: only the sheet written on goes, in two
+  requests (its contact box with the default model, its printed details alone with `PRINTED_MODEL`, low thinking), its
+  correction is listed, the sheet is OK, verifying and editing keep the correction, typing the print back removes it.
+- `tests/test_ai_batch.py` (34): a marked sheet's printed details go to the stand-in Google in a part of their own,
+  started with `PRINTED_MODEL` (the request with low thinking; the contact request without), merged over the same
+  sheet, the sheet counted once (2 sheets, not 3), each part priced at its model; a printed answer Google did not send
+  is read now with `PRINTED_MODEL` and its timeout.
 - `web/tests/CorrectionNote.test.ts` (2), `web/tests/RenamedColumns.test.ts` (2), `web/tests/ResultColumns.test.ts`
   (Correction); web tests 9 + 44 passed, `tsc` clean; Guide check clean (16 chapters, 645 ids).
 - The related Python suites (handwriting, AI pass, Google batch, layout, results, export, runstore, bundles) passed,
