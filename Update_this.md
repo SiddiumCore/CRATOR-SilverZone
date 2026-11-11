@@ -11,7 +11,8 @@ functions and behaviour to change and gives the code; match it to the main code 
 November, `5e4d6c3`, `d16bb85`). **Port now: items 26 to 30, and of item 31 the name for each batch and the
 readers-disagree flag on mobile numbers, then item 32 (every result column in any order and under any title, in
 Results and in the drawer, the Layers in step), and items 33-35 (the AI key pasted in Settings is saved; a template's
-sheet can be changed; one folder window and no extra browser tabs). Not item 31's Google batch** (owner, 9 November
+sheet can be changed; one folder window and no extra browser tabs), and item 36 (a column renamed in the drawer keeps
+its place in the result files; after item 32). Not item 31's Google batch** (owner, 9 November
 2026: "too much over complicated" for the main CRATOR). Read [Porting items 26-31 into the main CRATOR](#porting-items-26-31-into-the-main-crator)
 first: it lists what the main already has and where it must differ from the SilverZone code.
 
@@ -84,6 +85,7 @@ and the readers-disagree flag, which works in the main's unsure-AI pass.
 | 33 | "objects of type bytes cannot be converted into unicode": the AI key pasted in Settings did not work | The key is saved in Credential Manager as text, read back as UTF-16, checked after saving | ADR-053 |
 | 34 | Change the sheet a template shows (an imported template had none) | Drawer **Change sheet** / **Add sheet**: the scan is lined up by the template as a batch lines up a sheet, measured against the current picture, kept with Save | ADR-053 |
 | 35 | "No multiple open browser popups, they keep opening after cutting ... in background" | One folder window at a time, off the event loop, in front; a browser tab only for a start by the user, once CRATOR answers; one agent per port; the tab stays closed after Exit | ADR-053 |
+| 36 | Columns renamed in the drawer ("..._Printed", "..._Handwritten") moved after Q50 in the result files | A column renamed in the drawer keeps its place and title in the order saved for the template (`columns`, `resultLayout`, `resultTitles`) | (this file) |
 
 General rules that held for all of this work and should hold in the port:
 
@@ -2636,6 +2638,102 @@ Getting started "Exit CRATOR" and the start page; Process "Browse" (one folder w
   "88%", Unsaved, Put back, Save, after a reload, the olympiad sheet warned and Save asking, Cancel, leaving asks, Add a
   sheet on a template without a picture and saved); after Exit "CRATOR is closed"; no page errors.
 
+## 36. A column renamed in the drawer keeps its place in the result files
+
+### What the owner asked
+
+11 November 2026: he renamed the columns of his template in the drawer, `Participant_Name` to
+`Participant_Name_Printed`, `Mobile_Number` to `Mobile_Number_Handwritten` and so on ("so that it's easier for us and
+the ERP to map"), and the renamed columns moved to the end of the result files, after Q50. Asked whether this goes in
+this file: "Yes, add it".
+
+### What was found
+
+Item 32 saves the template's column order by column name (`crator.columns`, `crator.resultLayout`, and the titles in
+`crator.resultTitles.columns`). Renaming a block's or zone's column in the drawer's panel changed the name on the
+block or zone only: the saved order still named the old column, so the new name was a column the order did not know,
+and `result_layout.resolve` put it after the known ones (at the end of the template's columns). Its title, if one was
+set, was lost the same way. Nothing in the drawer showed it until the next batch's files.
+
+### Behaviour
+
+A column renamed in the drawer (a zone's name, a value of a box with several values, a bubble block's column names)
+keeps its place in the order saved for the template and its title, in the result files, on the Results screen's
+Column order and in the drawer's **Columns**. A column added or removed is unchanged (added ones still go after the
+known ones; removed ones drop out).
+
+### Code
+
+- `web/src/editor/model.ts` (beside `itemColumns`):
+  - `renamedColumns(before, after)`: for each block (`field:<id>`) and zone (`zone:<id>`) present in both, with as
+    many columns before and after (`itemColumns`), every column whose name changed, old -> new (a `Map`).
+  - `withRenamedColumns(meta, renamed)`: `meta` with each renamed name replaced in `columns`, in the string items of
+    `resultLayout` (the `{fixed: ...}` items stay) and in the keys of `resultTitles.columns`; `meta` itself when
+    nothing was renamed.
+
+  ```ts
+  export function renamedColumns(before: TemplateDocument["crator"], after: TemplateDocument["crator"]): Map<string, string> {
+  	const byId = (meta: TemplateDocument["crator"]) => {
+  		const map = new Map<string, string[]>();
+  		for (const field of meta.fields ?? []) map.set(`field:${field.id}`, itemColumns({ field }));
+  		for (const zone of meta.zones ?? []) map.set(`zone:${zone.id}`, itemColumns({ zone }));
+  		return map;
+  	};
+  	const old = byId(before);
+  	const now = byId(after);
+  	const renamed = new Map<string, string>();
+  	for (const [id, names] of old) {
+  		const next = now.get(id);
+  		if (!next || next.length !== names.length) continue;
+  		names.forEach((name, index) => {
+  			if (name !== next[index]) renamed.set(name, next[index]);
+  		});
+  	}
+  	return renamed;
+  }
+
+  export function withRenamedColumns(meta: TemplateDocument["crator"], renamed: Map<string, string>): TemplateDocument["crator"] {
+  	if (!renamed.size) return meta;
+  	const rename = (name: string) => renamed.get(name) ?? name;
+  	const next: TemplateDocument["crator"] = { ...meta };
+  	if (meta.columns?.length) next.columns = meta.columns.map(rename);
+  	if (meta.resultLayout?.length) next.resultLayout = meta.resultLayout.map((item) => (typeof item === "string" ? rename(item) : item));
+  	if (meta.resultTitles?.columns) {
+  		next.resultTitles = { ...meta.resultTitles, columns: Object.fromEntries(Object.entries(meta.resultTitles.columns).map(([name, title]) => [rename(name), title])) };
+  	}
+  	return next;
+  }
+  ```
+
+- `web/src/editor/DrawerEditor.tsx` `update()` (the one place every panel change of the template goes through):
+
+  ```ts
+  const next = mutator(current.crator);
+  return commit({ ...current, crator: withRenamedColumns(next, renamedColumns(current.crator, next)) }, options);
+  ```
+
+  (it was `commit({ ...current, crator: mutator(current.crator) }, options)`), with both helpers imported from
+  `./model`. Undo and redo restore the whole template, order included, so they need nothing.
+
+### In the main CRATOR
+
+The same `update()` in `DrawerEditor.tsx` and the same `itemColumns` in `model.ts`, once item 32 is in (before it the
+drawer saves no column order, and there is nothing to fix). No agent change: the agent reads what the drawer saves. A
+template already saved with the old names keeps its wrong order until its columns are put in order again (the
+drawer's **Columns** or the Results screen's Column order). No licence, telemetry or Mac difference.
+
+### Guide
+
+Nothing to change: the Guide already says a column keeps its place in the saved order; it is now true for a renamed
+one.
+
+### Verified
+
+- New `web/tests/RenamedColumns.test.ts` (2 tests, added to `tests/run.mjs`): a renamed zone and a renamed value of a
+  box with several values keep their place in `columns` and `resultLayout`, and their titles; a block or zone whose
+  column count changed (a value added) renames nothing.
+- Web tests 9 + 44 passed, `tsc` clean.
+
 ---
 
 ## Checklist after porting
@@ -2666,7 +2764,8 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    `test_versioned_updater`) and the full suite.
 2. Web: `npx tsc --noEmit -p web`, `npm test` in `web` (note: `tests/ReadingSettings.test.tsx` counts the reading
    settings' buttons; adjust only if the main CRATOR's option count differs; `tests/LayerOrder.test.ts` is new and is
-   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, and `tests/ResultColumns.test.ts`, item 32).
+   added to `tests/run.mjs`; so is `tests/VirtualRows.test.ts`, items 26-27, `tests/ResultColumns.test.ts`, item 32, and
+   `tests/RenamedColumns.test.ts`, item 36).
 3. Guide: `node tools/guide/check_content.mjs`; retake the two Settings screenshots (`cap_tools_settings.py
    settings-gemini settings-ai-on`, then `convert.py`). The drawer and Process screenshots that show the changed panels
    (Layers note, link buttons, handwriting values, the cost-saving switch) can be retaken with the full demo
@@ -2686,7 +2785,7 @@ Python suite 11,607 passed (9 skipped, 2 expected failures), web tests 9 + 31 pa
    pasted in Settings is saved on Windows (it was refused); a template can show another scan of its sheet (**Change
    sheet**, **Add sheet** for a template without one), lined up as every sheet is; one folder window at a time, opened
    in front, and CRATOR opens a browser tab only when it is started (not after an update or for a quick second click);
-   after **Exit CRATOR** the tab stays closed.
+   after **Exit CRATOR** the tab stays closed; a column renamed in the drawer keeps its place in the result files (item 36).
    Earlier release notes (items 1-25): result columns now follow the Layers order for drawer templates without a saved order, and the
    Layers can be dragged into any order; the AI key is pasted in Settings (the key file still works; the newer key
    wins); Process asks before replacing any results; Results: Enter steps through a sheet's problems and an answer's

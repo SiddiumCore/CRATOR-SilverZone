@@ -487,6 +487,26 @@ The offline reader is part of CRATOR. Only on a computer where it is missing (an
 
 A box holding only a dash, written or printed for "none" (`-`, a long or wavy line), is read as `-` and not flagged, by the offline reader and by AI. The dash must be the only ink in the box, clear of the box's own lines: a dash beside other writing, even faint writing, is read as writing.
 
+### Printed details: check for corrections {#drawer-printed-details}
+<!-- keywords: printed details, printed name, wrong name, name corrected, crossed out name, rewritten name, correction, Correction column, parent name printed, printed label, Parent:, class corrected, section corrected -->
+
+Some sheets come with the student's details printed on them: the name, class, section and the parent's name. Students sometimes cross a printed value out and write the right one beside, above or below it, in pen or pencil, and a few sheets are not printed at all and filled in by hand. A handwriting zone set to AI, with a box for each value, can check for this:
+
+1. Draw one zone over the printed details and set it to **AI (most accurate)**.
+2. Add a value for each printed detail (for example `Participant_Name_Printed`, `Class_Printed`, `Section_Printed`, `Parent_name_Printed`) and draw each value's box over its printed text (see [Several values: a box for each value](guide:drawer-value-boxes)).
+3. Under the values, tick **Printed details: check for corrections**. The line under it says "The values are printed on the sheet (a name, a class). They are always read on this computer. A sheet a student wrote on (pen or pencil, beside, above or below a value) is read with AI, which says which value the student corrected: it replaces the print, and the Correction column of the result files names it." Unticked, it says "Tick when these values are printed on the sheet and students may correct them by hand."
+4. When a label is printed in front of a value inside its box (`Parent: TRIDEV MALKANI`), type the label under that value, in **Printed label to leave out, e.g. Parent:** (up to 40 characters). The reading leaves it out, also when the offline reader reads it slightly wrong (`Paent:`).
+
+How the sheets are read:
+
+- The printed values are always read on this computer, free, on every sheet, whatever **Handwriting** is set to on the Process screen (except **Off**). The offline reader's doubts about print (bold print looks crossed out to it) are left out.
+- CRATOR then looks at the ink in the zone. A sheet counts as written on when the zone holds pen or pencil (grey, blue, green) anywhere, dark ink where nothing is printed (beside, above or below a value, or after the printed text in a value's box), a word much taller or thinner than the print, or a printed word struck through. On 4,391 sheets of two real batches, 3.8 % and 5.7 % of the sheets counted, and every correction found by eye was among them.
+- Only those sheets go to AI: right away when the run reads as set in the template and AI is set up, otherwise with the AI pass of the unsure sheets (**Send unsure sheets to AI** or a Google batch) or from the Results screen. The printed details are never sent for every sheet.
+- AI gives each value as printed, or what the student wrote instead and that it was corrected. A corrected value replaces the print in the same column, and the `Correction` column of the result files names it (orange in Excel; see [Result files](guide:process-formats)). A correction is a note, not a problem: the sheet does not need review for it, and verifying the sheet or typing another value on the Results screen keeps it (putting the printed value back removes it). Writing that corrects nothing ("Absent", "Repeat", a remark) is ignored. A value crossed out with nothing readable instead keeps its print and stays flagged.
+- Without AI (**Offline only**, or before the AI pass), each value of a sheet written on is flagged **Printed details written on** ("Written on by hand, possibly corrected" in the Review Notes) and listed in `Handwriting To Check`. A value AI says was corrected is listed under **Corrected by hand** on the Results screen.
+
+Draw the zone higher than the printed values: students often write the right value above the printed one, and AI reads only the zone. Other zones inside it (a barcode, a serial number, a school's name) are not looked at, so writing there does not send a sheet to AI.
+
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->
 

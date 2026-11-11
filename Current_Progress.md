@@ -293,6 +293,31 @@ Read this file first when continuing the project. It contains the current design
     sheets with the AI key of the repo's `gemini_config.json` (up to 12 requests; the UI's key stub does not stop a
     source agent). Reported to the owner; the check now runs with handwriting Off, a dummy key and no network.
   - Not built into a release yet.
+- **11 November 2026: printed details a student corrected by hand** ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]).
+  SilverZone only; not in `Update_this.md` (of this day only the drawer's rename fix is: item 36). Owner: "students
+  names are wrong, so they cut the names or rewrite it ... the Offline reader detects this ... it gets send to AI ...
+  only send the data of the sheet where these things can be a problem". He chose: the corrected value in the same
+  column, one **Correction** column naming the corrected values, the cells coloured in Excel; name, class, section and
+  the printed parent's name; pen and pencil; notes ignored.
+  - `src/generic/printed_check.py` (new): pen or pencil, dark ink where nothing is printed, a word taller, thinner or
+    struck through in a value's box; other zones and areas left out not looked at. A zone set to AI with a box for
+    each value can be ticked **Printed details: check for corrections**; a value can have a printed label to leave out
+    (`Parent:`).
+  - Printed values are always read offline; a sheet written on (`pr_marked`) goes to AI (right away, with the unsure
+    sheets or the Google batch); AI says `corrected_fields`; a corrected value replaces the print, `hw_corrected` (a
+    note, not a problem: the sheet stays OK, verify and edits keep it) fills the Correction column, orange in Excel.
+  - Measured on EBDL002 / EBDL004 (4,391 sheets, by eye): 75 and 138 sheets marked (3.8 % and 5.7 %); all 67
+    corrections found are among them. AI's crop of his zone cut off corrections written above the parent's line: the
+    zone now starts at y 140. A strike-through rule caught the three missed (0738, 0908, 0912); colour in other zones
+    (barcode fringes, circles round "BB", the school's thin print) marked 126 sheets with no correction: not looked at
+    now.
+  - The owner's template `mbdl0012332` (backup in `template-backups`): one **Printed details** zone for the four
+    printed values, his renamed columns in their saved order. Restart CRATOR (or reopen the template) to use it.
+  - The drawer: a renamed column kept its old name in the template's saved column order, so it moved to the end of the
+    result files; fixed (`Update_this.md` item 36).
+  - Asked whether to read the printed part with AI on every sheet: no (cost, no gain on clean sheets, risk of silent
+    changes); he likes the current setup.
+  - Not built into a release yet. Not yet seen with the real AI (tests use a stand-in).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
