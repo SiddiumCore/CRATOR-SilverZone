@@ -76,8 +76,7 @@ Every flag has a code (used in links, for example `filter=multi`), a wording on 
 | `icr_date` | *Not a valid date* (short: *Invalid date*) | *Not a valid date: month 17* (or *day 31 in April*, *year 2075 is in the future*, *box 3 empty*) | **Invalid dates** |
 | `hw_format` | *Not an e-mail address* or *Not a mobile number*, with the reading in brackets | *Not an e-mail address: rahul.sharma@gmai* (or *Not a mobile number: 961234567*) | **Not an e-mail or mobile** |
 | `hw_disagree` | *AI and the offline reader read different numbers* (short: *Readers disagree*), with the offline reading in brackets | *AI and the offline reader read different numbers: offline read 9876543210* (AI's number is in the cell) | **Readers disagree** |
-| `pr_marked` | *Written on by hand, possibly corrected* (short: *Printed details written on*) | *Written on by hand, possibly corrected* (on each value of the zone) | **Printed details written on** |
-| `hw_corrected` | *Corrected by hand on the sheet* (short: *Corrected by hand*): a note, not a problem | *Corrected by hand on the sheet* | **Corrected by hand** |
+| `pr_marked` | *Printed details written on, check for a correction* (short: *Printed details written on*) | Not in the Review Notes: `Correction` is `1` | **Printed details written on** |
 | `icr_differs` | *Differs from what most sheets read* (short: *Differs from other sheets*) | *Differs from other sheets: 13112023; most sheets have 13112025* | **Differs from other sheets** |
 | `invalid` | *Doesn't match the expected format* (short: *Wrong format*) | *Invalid value: '…' does not match the expected format* | **Wrong format** |
 | `blank` | *Required answer left blank* (short: *Required blank*) | *Required but blank* | **Required blanks** |
@@ -110,12 +109,11 @@ The rows are in the order the Results screen ranks them, most important first.
 | `light_mark` | An answer was read only because the template's **Light marks** is **Sensitive** or **Very sensitive**: **Standard** would have left it blank. With Second mark **Flag if strong**, a higher level never changes an answer Standard reads. **Always flag** can add a lighter second mark as *Multiple marks*. | Check the scan: if the faint mark is a real answer, verify the sheet; if it is a smudge or an erased answer, correct the value. If most of them are wrong, set **Light marks** back to a lower level. |
 | `frame_check` | The corner marks are far from square, and the page only partly matches the template or there is no template picture to compare (status *Error*). Answers are kept for checking but left blank in the result files until the sheet is verified or corrected. | Check the answers against the sheet; rescan flat and straight. See [Alignment unsure](guide:troubleshooting-alignment-unsure). |
 | `centre_mark` | A question with only one or two bubbles (such as **Absent**, or a two-choice stream) was blank to every other look, but the centre of its bubble is almost completely filled (95% or more). With one or two bubbles there is no unmarked neighbour to compare with, and a reading box larger than the printed bubble dilutes a fill, so such a fill used to read blank. Two filled centres give *Multiple marks* too. Bold printed letters, ticks, dots and thin crosses are never read this way. | Check the scan: if the bubble is filled, verify the sheet; otherwise clear the value. Drawing one- and two-bubble fields tight around the printed bubble (the field's size fields) lets the usual look read them. |
-| `pr_marked` | A zone whose printed details are checked for corrections holds pen or pencil, dark writing beside, above or below a printed value, a word much taller or thinner than the print, or a printed word struck through, and AI has not read the sheet yet (see [Printed details](guide:drawer-printed-details)). | **Read with AI** (or the AI pass after the batch) reads the sheet and says what was corrected. Without AI, compare the print with the scan and type what the student wrote. |
-| `hw_corrected` | AI said the student corrected the printed value: the cell holds what the student wrote, and the `Correction` column names it. | Nothing to fix: it is a note. Type the printed value back if the student's writing was not a correction. |
+| `pr_marked` | A zone whose printed details are checked for corrections holds pen or pencil, dark writing beside, above or below a printed value, a word much taller or thinner than the print, or a printed word struck through (see [Printed details](guide:drawer-printed-details)). A note for the sheet, not a problem: `Correction` is `1`. | Compare the print with the scan and type what the student wrote, if it is a correction. The note stays. |
 
 The **Edited** filter is not a flag: it lists sheets a reviewer corrected or verified.
 
-Correcting a field removes that field's flags; verifying a sheet removes all of them. *Corrected by hand* stays (a note, not a flag), unless the printed value is typed back. Duplicate IDs are checked again across the whole batch after every change.
+Correcting a field removes that field's flags; verifying a sheet removes all of them. *Printed details written on* stays (a note for the sheet, not a flag). Duplicate IDs are checked again across the whole batch after every change.
 
 ## Field types and their values {#reference-field-kinds}
 <!-- keywords: field types, kinds, questions, true false, integer, matrix, numeric, roll id, name grid, date, single choice, custom grid -->
@@ -218,7 +216,7 @@ The CSV, Excel and Access files have the same columns, rows and values. In this 
 | `Folder` | The name of the sub-folder the scan was in. |
 | `File Path` | The full path of the scan. |
 | `Handwriting To Check` | Only for a template with handwriting or ICR boxes, last by default: the box values of the sheet that are still flagged after reading (after AI too, when it was used), in the template's column order, for example `Email_ID, Mobile_Number`; blank when none. The team's list of handwriting to fix. |
-| `Correction` | Only for a template whose printed details are checked for corrections ([Printed details](guide:drawer-printed-details)), after `Handwriting To Check` by default: the printed values the student corrected by hand, by their titles in the files, for example `Participant_Name_Printed, Section_Printed`; blank when none. The corrected values themselves are in their own columns, as the student wrote them. |
+| `Correction` | Only for a template whose printed details are checked for corrections ([Printed details](guide:drawer-printed-details)), after `Handwriting To Check` by default: `1` for a sheet a student wrote on in the printed details, for the team to check; `0` otherwise. A number in Excel, like `Error`. |
 
 Rows follow the order the scans were read (folder by folder, file names sorted), whatever the number of workers.
 
@@ -236,7 +234,7 @@ In the *Results* sheet of `<folder>.xlsx`:
 | Light yellow | A value with a flag, or the `Status` (and `Handwriting To Check`) of a sheet that needs review. |
 | Light red | A flagged value or the `Status` on a sheet with an error. |
 | Light blue | A value a reviewer corrected. |
-| Light orange | A printed value the student corrected by hand (what the student wrote), and the `Correction` cell of that sheet. |
+| Light orange | A `Correction` of `1`: the sheet's printed details were written on. |
 
 ### Export selected files {#reference-selected-files}
 <!-- keywords: export selected, selected sheets file, subset export -->

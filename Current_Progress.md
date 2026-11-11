@@ -293,47 +293,39 @@ Read this file first when continuing the project. It contains the current design
     sheets with the AI key of the repo's `gemini_config.json` (up to 12 requests; the UI's key stub does not stop a
     source agent). Reported to the owner; the check now runs with handwriting Off, a dummy key and no network.
   - Not built into a release yet.
-- **11 November 2026: printed details a student corrected by hand** ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]).
+- **11 November 2026: printed details a student wrote on** ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]).
   SilverZone only; not in `Update_this.md` (of this day only the drawer's rename fix is: item 36). Owner: "students
-  names are wrong, so they cut the names or rewrite it ... the Offline reader detects this ... it gets send to AI ...
-  only send the data of the sheet where these things can be a problem". He chose: the corrected value in the same
-  column, one **Correction** column naming the corrected values, the cells coloured in Excel; name, class, section and
-  the printed parent's name; pen and pencil; notes ignored.
+  names are wrong, so they cut the names or rewrite it ... the Offline reader detects this ... So that the team can fix
+  these issues"; name, class, section and the printed parent's name; pen and pencil; notes ignored.
   - `src/generic/printed_check.py` (new): pen or pencil, dark ink where nothing is printed, a word taller, thinner or
-    struck through in a value's box; other zones and areas left out not looked at. A zone set to AI with a box for
-    each value can be ticked **Printed details: check for corrections**; a value can have a printed label to leave out
-    (`Parent:`).
-  - Printed values are always read offline; a sheet written on (`pr_marked`) goes to AI (right away, with the unsure
-    sheets or the Google batch); AI says `corrected_fields`; a corrected value replaces the print, `hw_corrected` (a
-    note, not a problem: the sheet stays OK, verify and edits keep it) fills the Correction column, orange in Excel.
+    struck through in a value's box; other zones and areas left out not looked at. A handwriting zone with a box for
+    each value can be ticked **Printed details: check for corrections**; it is then read offline, never with AI; a
+    value can have a printed label to leave out (`Parent:`).
+  - **Final (owner, the same evening: "we could have just flagged the things which needs correction and showed it to
+    the team ... please remove it so that the program doesn't bloat")**: no AI for printed details. A sheet written on
+    gets 1 in the **Correction** column (0 otherwise, like Error; a number in Excel, the 1 orange), one note
+    `pr_marked` that is not a problem (status unchanged, not in Handwriting To Check, which is for the handwriting, nor
+    in the Review Notes; verify and edits keep it); Results' chip **Printed details written on**. The AI pass and the
+    Google batch are as in 2.3.2.
   - Measured on EBDL002 / EBDL004 (4,391 sheets, by eye): 75 and 138 sheets marked (3.8 % and 5.7 %); all 67
-    corrections found are among them. AI's crop of his zone cut off corrections written above the parent's line: the
-    zone now starts at y 140. A strike-through rule caught the three missed (0738, 0908, 0912); colour in other zones
-    (barcode fringes, circles round "BB", the school's thin print) marked 126 sheets with no correction: not looked at
-    now.
-  - The owner's template `mbdl0012332`: the version with one **Printed details** zone is kept ready in
-    `template-backups` ("... with printed details (for the build after 2.3.2)"); his installed 2.3.2 would read that
-    zone with AI and keep "Parent:", so his live template is his own from before with only its column order fixed.
+    corrected sheets found are among them. The zone starts at y 140 (writing above the parent's line). A strike-through
+    rule caught the three missed (0738, 0908, 0912); colour in other zones (barcode fringes, circles round "BB", the
+    school's thin print) marked 126 sheets with no correction: not looked at now.
+  - Before that, the same day: built with AI reading the sheets written on, and tested with his real key on the 213
+    marked sheets (about $10): as first built a wrong value on 75 sheets; at best (`gemini-3.8-flash`, better rules)
+    on 10-11, at about ₹0.25 a sheet. The team corrects them better and for nothing: AI removed. Real student names
+    found in the new tests and docs (copied from readings) were replaced with invented ones before any push.
+  - Checked without AI on all 4,411 sheets (private agent, offline, AI blocked) against the run before: 0 of 43,910
+    values differ, the same 75 and 138 sheets marked, Correction 1 on exactly them, printed values never in Handwriting
+    To Check; the unmarked sheets unchanged. Headless browser, 17 checks (the drawer's printed zone Offline and fixed,
+    its values and labels; Results' chip 138, the note once, nothing sent to AI).
+  - The owner's template `mbdl0012332` is live with its **Printed details** zone offline (he works with the source; the
+    installed app only checks updates, and he exports the template). Kept in `template-backups`: his own from before,
+    and the version read with AI.
   - The drawer: a renamed column kept its old name in the template's saved column order, so it moved to the end of the
     result files; fixed (`Update_this.md` item 36).
-  - Asked whether to read the printed part with AI on every sheet: no (cost, no gain on clean sheets, risk of silent
-    changes); he likes the current setup.
-  - **Real AI test, the same evening** (owner: "do the testing, using gemini ... the accuracy should be the best"): the
-    213 marked sheets read with his key, every answer checked by eye. As built, a wrong value on 75 sheets (a rewritten
-    word given alone, small spellings missed, blank forms read as labels, the serial number as section, notes kept in
-    the offline reading of the print). Changed: new rules (each value in full as the student means it; its own place;
-    parent only after "Parent:"), an "as printed" twin for each value (the Correction column names where the two
-    differ), AI's value replaces the offline reading on a marked sheet, and the printed details go in a request of their
-    own with `gemini-3.8-flash`, low thinking (`handwriting.PRINTED_MODEL`; in a Google batch parts of their own, each
-    with its model). Result: a wrong value on 10-11 sheets (4 flagged unsure), 153-155 of 162 corrections named. About
-    ₹0.25 a marked sheet (half in a batch). Test cost about $10. Real student names found in the new tests and docs
-    (copied from readings) were replaced with invented ones before any push.
-  - **Build 2.3.3** (owner: "why is not everything built yet"): `2.3.3-6e73869-20261111T113938Z`, unsigned, Nuitka
-    13 min; pre-signing check passed (self-tests 14 + 8, integrity ok; package against source cell for cell on the
-    inputs, fixtures, 200 EBSR002, 200 MBDL001 and 200 EBDL004 sheets with his printed-details template: 0 differ).
-    Waiting for the owner: "push", then his signing (`Publish-CRATOR.ps1`).
-  - His printed-details template is live since the same evening (owner: he works with the source, the installed app
-    only checks updates, and he exports the template); the one before is in `template-backups`.
+  - **Build 2.3.3**: first built with AI (`2.3.3-6e73869`, not to be signed: marked superseded); built again after AI
+    was removed (see the release record).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 

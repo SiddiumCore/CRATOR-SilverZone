@@ -45,14 +45,14 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   In source since 11 November 2026 (SilverZone only): batches are named after their bundle folders (`E2-E4_M3`) and
   saved in the output folder's CSV, Excel and Access folders, with JPG copies in Compressed Files made on the Process
   screen beside the reading or alone ([[Knowledge/CRATOR/05_Decisions/ADR-054 - Bundle Batches, Shared Output Folders, JPG Copies on Process|ADR-054]]).
-  The same day: printed details a student corrected by hand (name, class, section, parent) are found offline, read
-  with AI on those sheets only, written in their own columns and named in a Correction column, orange in Excel
-  ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]); a column renamed in the drawer keeps its place.
-  Tested the same evening with the real AI on 213 sheets written on: those printed details are now read with
-  `gemini-3.8-flash` in a request of their own (a wrong value on 10-11 sheets instead of 75; about ₹0.25 a sheet).
+  The same day: printed details a student wrote on (name, class, section, parent) are found offline and the sheet
+  gets 1 in a Correction column for the team to check (0 otherwise; no AI: tried with the real AI the same evening,
+  then removed at the owner's word) ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]);
+  a column renamed in the drawer keeps its place.
   **2.3.2** (up to ADR-051) published on 9 November 2026 (20:53 IST, build `bfb76a3`); it is the edition's latest
-  release. **2.3.3** (all of the above) compiled and checked on 11 November 2026 (build `6e73869`), waiting for the
-  owner's signing; his printed-details template is live (he works with the source). Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
+  release. **2.3.3** (all of the above) compiled again on 11 November 2026 after AI was taken out of printed details
+  (the first 2.3.3 build, `6e73869`, is superseded), waiting for the owner's signing; his printed-details template is
+  live (he works with the source). Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 
