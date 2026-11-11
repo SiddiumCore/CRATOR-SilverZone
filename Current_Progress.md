@@ -325,7 +325,9 @@ Read this file first when continuing the project. It contains the current design
   - The drawer: a renamed column kept its old name in the template's saved column order, so it moved to the end of the
     result files; fixed (`Update_this.md` item 36).
   - **Build 2.3.3**: first built with AI (`2.3.3-6e73869`, not to be signed: marked superseded); built again after AI
-    was removed (see the release record).
+    was removed: `2.3.3-ffab1e4-20261111T133414Z`, unsigned; pre-signing check passed (self-tests 14 + 8, integrity ok;
+    package against source cell for cell on the inputs, fixtures, 200 EBSR002, 200 MBDL001 and 200 EBDL004 sheets: 0
+    differ). Waiting for the owner: "push", then his signing (`Publish-CRATOR.ps1`).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
