@@ -159,8 +159,13 @@ school code and the class / section / serial code) and asked why the drawer's **
 
 - **The Test** (`review.read_test_handwriting`) read printed values like any handwriting: the offline reader's doubts
   about print (unclear, crossed out) and the printed label stayed. Now it reads them as a run does (the label left
-  out, no doubts; `tests/test_printed_details.py::test_a_test_in_the_drawer_reads_printed_details_as_a_run_does`). The
-  Test still does not show the check's mark (only a run gives Correction).
+  out, no doubts; `tests/test_printed_details.py::test_a_test_in_the_drawer_reads_printed_details_as_a_run_does`).
+  Without the doubts the Test said nothing about a name written beside the print (owner: "its not mentioning the cut
+  out names anymore"), so the Test now makes the run's check too (`review._mark_printed`, with the template's picture
+  from its folder or draft): a sheet written on gets the run's note, shown above its values (orange, as on Results),
+  **Written on** under it in the list of sample sheets and counted above them (`TestDialog`, `ValuesList`). On 48 of
+  his sheets (24 marked by the run, 24 not) the Test's note matched the run's mark on every sheet, with the same
+  printed values; a headless browser check of the Test window on 5 sheets (20 checks) passed.
 - **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
   (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
   the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;

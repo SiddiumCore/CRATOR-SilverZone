@@ -626,6 +626,17 @@
 	font-size: var(--text-sm);
 }
 
+.values-sheet-issue.info {
+	background: var(--warning-soft);
+}
+
+.test-item-note {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: var(--warning);
+}
+
 .values-row {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
 import type { Issue } from "../api/platform";
+import { INFORMATION } from "../lib/saveQueue";
 
 export function ValuesList({
 	columns,
@@ -38,7 +39,8 @@ export function ValuesList({
 	return (
 		<div className="values-list" ref={listRef}>
 			{sheetIssues.map((item, index) => (
-				<div key={index} className="values-sheet-issue">
+				// A note for the team (printed details written on) is not a problem with the sheet: orange, as on Results.
+				<div key={index} className={`values-sheet-issue ${INFORMATION.has(item.code) ? "info" : ""}`}>
 					{item.msg}
 				</div>
 			))}

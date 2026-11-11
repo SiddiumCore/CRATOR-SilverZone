@@ -283,6 +283,40 @@ def test_a_test_in_the_drawer_reads_printed_details_as_a_run_does(tmp_path, monk
     assert record["status"] == "review"
 
 
+def test_a_test_in_the_drawer_shows_a_sheet_written_on_as_a_run_does(tmp_path, monkeypatch):
+    """The drawer's Test makes the run's check: a sample sheet a student wrote on in the printed details gets the run's
+    note, the sheet still OK (owner, 12 November 2026: the Test said nothing about a name written beside the print);
+    a sheet not written on, none. Without the template's picture there is no check (its print would count)."""
+    from src.generic import review
+
+    meta = normalize_crator({"zones": [_zone()]}, PAGE)
+
+    def offline(records, zones, quiet, *args):
+        for record in records:
+            review._set_values(record, {"Participant_Name_Printed": "NEVA KALOTE"}, [], quiet)
+
+    monkeypatch.setattr(review, "_read_offline_handwriting", offline)
+    folder = tmp_path / "template"
+    folder.mkdir()
+    page = np.full((PAGE[1], PAGE[0], 3), 250, np.uint8)
+    cv2.imwrite(str(folder / "reference.jpg"), page)
+    written = page.copy()
+    cv2.line(written, (300, 325), (420, 330), (200, 80, 30), 3)  # blue pen below the name, outside every box
+    scans = []
+    for name, picture in (("S0.png", page), ("S1.png", written)):
+        cv2.imwrite(str(tmp_path / name), picture)
+        scans.append(str(tmp_path / name))
+
+    def test(template_dir):
+        records = [{"path": scan, "M": [1, 0, 0, 0, 1, 0, 0, 0, 1], "status": "ok", "issues": [], "values": {}} for scan in scans]
+        review.read_test_handwriting(records, meta, PAGE, "local", template_dir=template_dir)
+        return [([(item["col"], item["code"]) for item in record["issues"]], record["status"]) for record in records]
+
+    assert test(folder) == [([], "ok"), ([("", "pr_marked")], "ok")]
+    assert test(None) == [([], "ok"), ([], "ok")]
+    assert test(tmp_path / "no picture") == [([], "ok"), ([], "ok")]
+
+
 # ------------------------------------------------------------------ the result files
 
 

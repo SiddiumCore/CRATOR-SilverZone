@@ -299,7 +299,30 @@ def _read_ai_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str
     return outcome
 
 
-def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]], page: Sequence[int], engine: Optional[str] = None, api_key: str = "", extractor: Any = None, offset: Sequence[int] = (0, 0)) -> Optional[Dict[str, Any]]:
+def _mark_printed(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]], template_dir: Path) -> None:
+    """The printed-details check on the sample sheets, as a run makes it (handwriting.PrintedCheck): a sheet a
+    student wrote on gets the run's note, ``pr_marked`` (a run gives it 1 in the Correction column). Only with the
+    template's own picture: without its print, the print itself would count as writing."""
+    from src.generic.assemble import issue
+    from src.generic.handwriting import PrintedCheck
+
+    check = PrintedCheck({"crator": meta or {}}, template_dir)
+    if not check.zones or check.reference is None:
+        return
+    for record in records:
+        matrix = geometry.matrix_from_list(record.get("M"))
+        if matrix is None:
+            continue
+        try:
+            marked = check.marked(Path(record["path"]), matrix)
+        except Exception:  # a run says "could not be checked" on such a sheet; a test leaves it out
+            continue
+        if marked:
+            record.setdefault("issues", []).append(issue("", "pr_marked"))
+
+
+def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str, Any]], page: Sequence[int], engine: Optional[str] = None, api_key: str = "", extractor: Any = None, offset: Sequence[int] = (0, 0),
+                          template_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     """Read the handwriting of the sample sheets as a run with this choice would (handwriting_plan).
 
     ``engine``: the Process screen's choice, ``template`` (each box as set in
@@ -307,8 +330,9 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     one they are read offline as a run would), ``local`` (Offline only; also
     when not given: a test never uses AI unless asked) or ``off``. ``ai`` is
     read as ``template``. ``offset``: the calibration offset the zones were
-    moved by (AI answers are kept across it). Returns what the test window
-    says about it, or None without handwriting boxes.
+    moved by (AI answers are kept across it). ``template_dir``: the template's
+    folder (its picture), for the printed-details check (``_mark_printed``).
+    Returns what the test window says about it, or None without handwriting boxes.
     """
     from src.generic.assemble import sheet_status
     from src.generic.fields import checked_columns, quiet_columns
@@ -341,6 +365,8 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
         from src.generic.handwriting import ai_instructions
 
         info.update(_read_ai_handwriting(records, ai_zones, page, quiet, api_key, extractor, offset, ai_instructions(meta)))
+    if printed and template_dir is not None:
+        _mark_printed(records, meta, Path(template_dir))
     checks = checked_columns(meta)
     for record in records:
         read = record.pop("_hwRead", False)
@@ -404,7 +430,8 @@ def test_template_on_sheets(
             record["light"] = layer.get("light", record.get("light"))
     meta = compiled.get("crator")
     page = compiled["pageDimensions"]
-    handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset)
+    handwriting = read_test_handwriting(records, meta, page, handwriting_engine, api_key, offset=calibration_offset,
+                                        template_dir=Path(asset_dir) if asset_dir else None)
     extent = view_extent(meta, page)
     # Same detail per page pixel when the view reaches past the frame.
     extent_width = int(round(image_width * extent[2] / float(page[0])))

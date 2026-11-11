@@ -211,11 +211,13 @@ export function TestDialog({
 		if (!result) return null;
 		const counts = { ok: 0, review: 0, error: 0 };
 		let total = 0;
+		let written = 0;
 		for (const item of result.sheets) {
 			counts[item.status] += 1;
 			total += item.timing?.total ?? 0;
+			if (writtenOn(item.issues)) written += 1;
 		}
-		return { counts, avg: result.sheets.length ? total / result.sheets.length : 0 };
+		return { counts, written, avg: result.sheets.length ? total / result.sheets.length : 0 };
 	}, [result]);
 
 	return (
@@ -266,6 +268,12 @@ export function TestDialog({
 							<span className="badge ok">{summary.counts.ok} OK</span>
 							{summary.counts.review > 0 && <span className="badge review">{summary.counts.review} {summary.counts.review === 1 ? "needs" : "need"} review</span>}
 							{summary.counts.error > 0 && <span className="badge error">{summary.counts.error} {summary.counts.error === 1 ? "error" : "errors"}</span>}
+							{summary.written > 0 && (
+								<span className="badge info" data-tip="Printed details written on" data-tip-desc={WRITTEN_ON_HELP}>
+									<PencilLine size={12} aria-hidden />
+									{summary.written} printed details written on
+								</span>
+							)}
 							<span className="small muted">
 								About {formatNumber(summary.avg, 0)} ms per sheet on one thread (full runs use every core).
 							</span>
@@ -345,6 +353,12 @@ export function TestDialog({
 									<button key={item.path} type="button" role="option" aria-selected={itemIndex === index} className="test-item" onClick={() => setIndex(itemIndex)}>
 										<span className="truncate">{item.file}</span>
 										<StatusBadge status={item.status} />
+										{writtenOn(item.issues) && (
+											<span className="xsmall test-item-note">
+												<PencilLine size={12} aria-hidden />
+												Written on
+											</span>
+										)}
 									</button>
 								))}
 							</div>
@@ -380,6 +394,13 @@ export function TestDialog({
 			</div>
 		</Dialog>
 	);
+}
+
+const WRITTEN_ON_HELP = "A student wrote on the printed details (a name, a class): a run puts 1 in the Correction column of the result files for these sheets, for the team to check.";
+
+/** Whether a sample sheet has the printed-details check's note (src/generic/printed_check.py), as a run marks it. */
+function writtenOn(issues: { code: string }[]): boolean {
+	return issues.some((issue) => issue.code === "pr_marked");
 }
 
 /** One line on how the test read the handwriting (as the Process screen's Handwriting choice reads it). */

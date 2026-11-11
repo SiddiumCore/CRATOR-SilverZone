@@ -504,8 +504,11 @@ How the sheets are read:
 - Such a sheet has `1` in the `Correction` column of the result files (orange in Excel; `0` for every other sheet; see [Result files](guide:process-formats)), and is listed under **Printed details written on** on the Results screen. Your team opens those sheets and corrects what the student changed. The values themselves stay as printed.
 - It is a note, not a problem: it does not make the sheet **Needs review**, it is not listed in `Handwriting To Check` (that column is for the handwriting), and verifying the sheet or typing a value on the Results screen keeps the `1`.
 - A note such as "Absent", or a teacher's mark near the details, counts too: the team sees nothing to correct on that sheet.
+- **Test on sample sheets** makes the same check: a sheet a student wrote on says **Written on** in the list of sample sheets and *Printed details written on, check for a correction* above its values, and the line above the sheets counts them. The values are read as a run reads them (no "possibly crossed out" on print).
 
 Draw the zone higher than the printed values: students often write the right value above the printed one. Other zones inside it (a barcode, a serial number, a school's name) are not looked at, so writing there does not count.
+
+Give each value's box room around its print, about 10 pixels below it: the print sits a few pixels higher or lower from sheet to sheet, and a box that cuts the print gives wrong values and counts the cut print as writing. Start each box close to where its text starts. Keep the zone clear of marks printed on every sheet near the edge of the page (a black dot or square by a corner): they count as writing on every sheet. If the Test lists sheets nobody wrote on as **Written on**, one of these is the reason.
 
 ### Image crop zones {#drawer-zone-image}
 <!-- keywords: image crop, photo, signature, save area as picture, crop -->
