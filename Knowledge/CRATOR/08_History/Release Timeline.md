@@ -144,5 +144,15 @@ tags: [crator, history/releases]
   started through the root launcher; self-tests 14 + 8, `integrity: ok`; packaged against source cell for cell on the
   repository's inputs, the EBSR fixtures, 200 EBSR002 sheets and 200 MBDL001 sheets (handwriting offline): 0 cells
   differ.
+- **11 November 2026: CRATOR 2.3.3 compiled and checked, waiting for the owner's signing** (owner: "why is not everything
+  built yet"). 2.3.2 plus ADR-052 to ADR-055 (result columns in any order and title; the AI key saved in Settings,
+  Change sheet, one folder window, tabs; bundle batches in shared CSV, Excel and Access folders, JPG copies, CRATOR's own
+  folders refused; a column renamed in the drawer keeps its place; printed details checked for corrections, read with
+  `gemini-3.8-flash` where a student wrote on them). Build `2.3.3-6e73869-20261111T113938Z` from `launch` `6e73869`,
+  unsigned (`build_release.ps1 -Production -Unsigned -Version 2.3.3 -ReleaseKeyId rel-2026a`, Nuitka 13 min 6 s), no
+  Defender detection. Pre-signing check: installed in a temporary folder and started through the root launcher;
+  self-tests 14 + 8, `integrity: ok`, healthy in 1.6 s; packaged against source cell for cell on the repository's
+  inputs, the EBSR fixtures, 200 EBSR002, 200 MBDL001 and 200 EBDL004 sheets (the last with the owner's printed-details
+  template; handwriting offline): 0 cells differ.
 
 Exact old logs and artifacts remain in [[Full_History_progress_Do_Not_delete]]. Add future release records using [[Knowledge/CRATOR/99_Templates/Release Record Template|Release Record Template]].

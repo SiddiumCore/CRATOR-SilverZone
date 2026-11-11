@@ -48,8 +48,11 @@ For exact published artifacts and hashes, use [[Current_Progress]] and [[macos/M
   The same day: printed details a student corrected by hand (name, class, section, parent) are found offline, read
   with AI on those sheets only, written in their own columns and named in a Correction column, orange in Excel
   ([[Knowledge/CRATOR/05_Decisions/ADR-055 - Printed Details Corrected by Hand|ADR-055]]); a column renamed in the drawer keeps its place.
-  **2.3.2** (all of the above) published on 9 November 2026 (20:53 IST, build `bfb76a3`); it is the edition's latest
-  release. Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
+  Tested the same evening with the real AI on 213 sheets written on: those printed details are now read with
+  `gemini-3.8-flash` in a request of their own (a wrong value on 10-11 sheets instead of 75; about ₹0.25 a sheet).
+  **2.3.2** (up to ADR-051) published on 9 November 2026 (20:53 IST, build `bfb76a3`); it is the edition's latest
+  release. **2.3.3** (all of the above) compiled and checked on 11 November 2026 (build `6e73869`), waiting for the
+  owner's signing; his printed-details template goes live once it is installed. Pending: the Defender report for the other PCs (they update to 2.3.2 while the repository is public), two Guide screenshots
   ([[Knowledge/CRATOR/01_Current/Open Questions|Open Questions]]).
 - The sections below are the product's history up to the copy (product 2.1.0).
 

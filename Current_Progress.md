@@ -328,7 +328,11 @@ Read this file first when continuing the project. It contains the current design
     with its model). Result: a wrong value on 10-11 sheets (4 flagged unsure), 153-155 of 162 corrections named. About
     ₹0.25 a marked sheet (half in a batch). Test cost about $10. Real student names found in the new tests and docs
     (copied from readings) were replaced with invented ones before any push.
-  - Not built into a release yet.
+  - **Build 2.3.3** (owner: "why is not everything built yet"): `2.3.3-6e73869-20261111T113938Z`, unsigned, Nuitka
+    13 min; pre-signing check passed (self-tests 14 + 8, integrity ok; package against source cell for cell on the
+    inputs, fixtures, 200 EBSR002, 200 MBDL001 and 200 EBDL004 sheets with his printed-details template: 0 differ).
+    Waiting for the owner: "push", then his signing (`Publish-CRATOR.ps1`). After he installs it, his printed-details
+    template goes live (it waits in `template-backups`).
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
