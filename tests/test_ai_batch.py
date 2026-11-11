@@ -506,12 +506,17 @@ def test_a_batch_goes_to_google_waits_and_its_answers_are_laid_over_the_offline_
     started = client.post("/api/runs/ai-batch", json={"dir": run, "formats": ["csv"], "infoThreads": 1}, headers=ORIGIN)
     assert started.status_code == 200, started.text
     # Google's queue is full at first: the batch waits and is sent at a later check.
+    # The part's "full" is saved a moment before the batch's message says so: wait for both, and check the reading
+    # waited on (reading again could already find the next check sending it).
     deadline = time.time() + 30
-    while not (_batch(client, run) or {}).get("full"):
-        assert time.time() < deadline, _batch(client, run)
+    while True:
+        created = len(google.batches)
+        batch = _batch(client, run) or {}
+        if batch.get("full") and "full" in batch.get("message", ""):
+            break
+        assert time.time() < deadline, batch
         time.sleep(0.05)
-    batch = _batch(client, run)
-    assert batch["state"] == "sending" and "full" in batch["message"] and len(google.batches) == 0
+    assert batch["state"] == "sending" and created == 0
     batch = _until_true(client, run, lambda batch: batch["state"] == "waiting" and batch["google"] == ["RUNNING"], check=True)
     assert batch["sheets"] == 4 and batch["googleCounts"]["requests"] == 4
     assert batch["lastChecked"] and batch["sent"]
