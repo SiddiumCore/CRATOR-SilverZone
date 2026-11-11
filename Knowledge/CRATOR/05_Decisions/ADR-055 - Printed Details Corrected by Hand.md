@@ -95,12 +95,12 @@ current configuration. Just a thought"). Answered no (see Consequences).
    106, 59]`, `Section_Printed [139, 294, 106, 59]`, `Parent_name_Printed [860, 187, 430, 69]` (label `Parent:`), the
    printed paper type left out (`ignore [[1060, 250, 230, 50]]`); its saved column order follows his renames, with
    `Parent_name_Printed` after the student's name. `School_Name_Printed` and `Serial_No_Printed` stay offline zones of
-   their own, not checked. **Not his live template yet**: his installed 2.3.2 keeps `printed` but does not act on it,
-   so it would read the zone with AI (on every sheet with "As set in the template", and on every sheet sent to AI) and
-   keep "Parent:" in the offline parent's name (checked with 2.3.2's code). His live template is his own from before
-   (backup `mbdl0012332 before printed details (11 Nov 2026)`, every printed box offline) with only its column order
-   fixed (his renames in place, `Parent_name_Printed` after the student's name). The printed version replaces it once
-   a build with this ADR is installed.
+   their own, not checked. **His live template since the evening of 11 November 2026**: held back at first because
+   the installed 2.3.2 keeps `printed` but does not act on it (it would read the zone with AI on every sheet and keep
+   "Parent:"); the owner: "Forget the app that is installed, i work in realtime with you ... i need to export the
+   template file" (the installed app only checks the updater). The version it replaced, his own with every printed box
+   offline and only its column order fixed, is kept in `template-backups` ("mbdl0012332 before printed details went
+   live (11 Nov 2026 evening)").
 8. **The drawer's rename fix** (found on his template; `Update_this.md` item 36): a column renamed in the drawer keeps
    its place and title in the order saved for the template (`model.renamedColumns`, `withRenamedColumns`,
    `DrawerEditor.update`).

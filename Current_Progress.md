@@ -331,8 +331,9 @@ Read this file first when continuing the project. It contains the current design
   - **Build 2.3.3** (owner: "why is not everything built yet"): `2.3.3-6e73869-20261111T113938Z`, unsigned, Nuitka
     13 min; pre-signing check passed (self-tests 14 + 8, integrity ok; package against source cell for cell on the
     inputs, fixtures, 200 EBSR002, 200 MBDL001 and 200 EBDL004 sheets with his printed-details template: 0 differ).
-    Waiting for the owner: "push", then his signing (`Publish-CRATOR.ps1`). After he installs it, his printed-details
-    template goes live (it waits in `template-backups`).
+    Waiting for the owner: "push", then his signing (`Publish-CRATOR.ps1`).
+  - His printed-details template is live since the same evening (owner: he works with the source, the installed app
+    only checks updates, and he exports the template); the one before is in `template-backups`.
 
 ## Project folder, GitHub and the Mac app (16 October 2026)
 
