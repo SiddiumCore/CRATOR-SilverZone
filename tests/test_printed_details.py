@@ -248,6 +248,41 @@ def test_ai_reads_nothing_of_printed_details():
     assert "Printed" not in text and "PRINTED" not in text
 
 
+def test_a_test_in_the_drawer_reads_printed_details_as_a_run_does(tmp_path, monkeypatch):
+    """The drawer's Test reads printed values as a run does: the label left out and none of the offline reader's
+    doubts about print (owner, 12 November 2026: a printed code "possibly crossed out" in the Test, not in the run).
+    Another offline value keeps its flag."""
+    from src.generic import handwriting_local, review
+    from src.generic.fields import local_text_targets
+
+    meta = normalize_crator({"zones": [_zone(), OFFLINE]}, PAGE)
+    answers = {
+        "Participant_Name_Printed": {"text": "NEVA KALOTE", "low": True, "crossed": True},
+        "Section_Printed": {"text": "-B", "low": True, "crossed": False},
+        "Parent_name_Printed": {"text": "Parent: TRIDEV MALKANI", "low": False, "crossed": True},
+        "School": {"text": "ORVALE SCHOOL", "low": True, "crossed": True},
+    }
+    _ai, offline, _skipped = plan_zones(meta, "local")
+    order = [name for zone in offline for name, _rect, _kind in local_text_targets(zone)]
+
+    class Reader:
+        def read(self, crops, charsets, scales):
+            assert len(crops) == len(order)
+            return [dict(answers[name]) for name in order]
+
+    monkeypatch.setattr(handwriting_local, "available", lambda: True)
+    monkeypatch.setattr(review, "_TEST_READER", Reader())
+    scan = tmp_path / "S0.jpg"
+    cv2.imwrite(str(scan), np.full((PAGE[1], PAGE[0]), 250, np.uint8))
+    record = {"path": str(scan), "M": [1, 0, 0, 0, 1, 0, 0, 0, 1], "status": "ok", "issues": [], "values": {}}
+    info = review.read_test_handwriting([record], meta, PAGE, "local")
+    assert info["offline"] == ["Printed details", "School"]
+    assert record["values"] == {"Participant_Name_Printed": "NEVA KALOTE", "Section_Printed": "B",
+                                "Parent_name_Printed": "TRIDEV MALKANI", "School": "ORVALE SCHOOL"}
+    assert [(item["col"], item["code"]) for item in record["issues"]] == [("School", "hw_crossed")]
+    assert record["status"] == "review"
+
+
 # ------------------------------------------------------------------ the result files
 
 

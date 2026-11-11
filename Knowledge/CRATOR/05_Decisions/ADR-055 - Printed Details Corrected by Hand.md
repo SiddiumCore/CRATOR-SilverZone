@@ -150,3 +150,32 @@ for nothing. AI was removed from printed details (no other AI reading changed).
   (`Parent:` under Parent_name_Printed), no AI instructions; unticked it goes back to AI, ticked again Offline; Results'
   chip **Printed details written on** counts 138, the sheet panel says the note once; nothing sent to AI; the template
   copy unchanged.
+
+## 12 November 2026: the drawer's Test, and the owner's template with every printed value
+
+The owner put every printed value in the zone himself (nine: also the serial number, paper type, subject, the subject /
+school code and the class / section / serial code) and asked why the drawer's **Test** said a printed code was
+"possibly crossed out" while his run did not.
+
+- **The Test** (`review.read_test_handwriting`) read printed values like any handwriting: the offline reader's doubts
+  about print (unclear, crossed out) and the printed label stayed. Now it reads them as a run does (the label left
+  out, no doubts; `tests/test_printed_details.py::test_a_test_in_the_drawer_reads_printed_details_as_a_run_does`). The
+  Test still does not show the check's mark (only a run gives Correction).
+- **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
+  (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
+  the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;
+  the codes are printed 1-9 px lower than on the template's sheet, below their boxes, so the reader saw cut letters
+  ("crossed out") and dropped them; a long parent's name wraps to a second line his 44 px box left out (the value cut,
+  the line taken for writing); the paper type's barcode bars run up to 4 px past its zone; a box starting about 60 px
+  before its print lets a speck of dust at its edge make the print "after a gap".
+- **His template, corrected** (backup: "mbdl0012332 all printed values as drawn, before the box fix (12 Nov 2026)"):
+  zone `[0, 120, 1290, 342]`; name, class, section, parent and serial on the boxes checked by eye before; the codes
+  `[262, 416, 136, 46]` and `[1070, 416, 170, 46]`; paper type and subject as he drew them; a strip under the paper
+  type's barcode left out (`[860, 356, 370, 16]`). On EBDL002 and EBDL004 (private agent, offline): Correction 1 on 108
+  and 150 sheets (before his change 75 and 138; every new one looked at: stray pen strokes near the codes, and one
+  school whose sheets have the class written by hand after the code; the 4 no longer marked were false alarms, not in
+  the answer key); the subject / school code right on 1,948 of 1,960 and 2,409 of 2,411 sheets, the class / section /
+  serial code on 1,933 of 1,959 and 2,399 of 2,411 (the rest: section I or O read as 1 or 0; the barcode columns hold
+  the exact codes); serial and class right on every sheet with a barcode. The four earlier values are unchanged except
+  13 borderline readings (a printed dash for no section read as nothing or `1`, O as 0): the offline reader's answer for
+  a small box shifts slightly with the boxes read with it.

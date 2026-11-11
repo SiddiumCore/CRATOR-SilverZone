@@ -188,11 +188,16 @@ def _set_values(record: Dict[str, Any], values: Dict[str, str], uncertain: Seque
             issues.append(issue(name, "hw_crossed"))
 
 
-def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], quiet: set) -> None:
+def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dict[str, Any]], quiet: set,
+                              printed: Optional[Dict[str, str]] = None) -> None:
     """Fill offline handwriting values into test records (the batch run reads
-    them in the handwriting process; a test of a few sheets reads them here)."""
+    them in the handwriting process; a test of a few sheets reads them here).
+    ``printed``: the printed-details values and their printed labels, read as a
+    run reads them (handwriting.run_handwriting_extraction): the label left out, and none of
+    the offline reader's doubts about print (bold print looks crossed out to it)."""
     if not zones:
         return
+    printed = printed or {}
     from src.generic import handwriting_local
     from src.generic.fields import local_text_targets
 
@@ -214,6 +219,13 @@ def _read_offline_handwriting(records: List[Dict[str, Any]], zones: Sequence[Dic
             values = {name: str(result.get("text") or "") for (name, _, _), result in zip(targets, results)}
             uncertain = [name for (name, _, _), result in zip(targets, results) if result.get("low")]
             crossed = [name for (name, _, _), result in zip(targets, results) if result.get("crossed")]
+            if printed:
+                from src.generic.printed_check import clean_printed
+
+                for name in printed.keys() & values.keys():
+                    values[name] = clean_printed(values[name], printed[name])
+                uncertain = [name for name in uncertain if name not in printed]
+                crossed = [name for name in crossed if name not in printed]
             _set_values(record, values, uncertain, quiet, crossed)
 
 
@@ -301,7 +313,7 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     from src.generic.assemble import sheet_status
     from src.generic.fields import checked_columns, quiet_columns
     from src.generic.value_checks import form_issues
-    from src.generic.handwriting_plan import ai_boxes, handwriting_zones, normalize_choice, plan_zones, worker_engine, zone_name
+    from src.generic.handwriting_plan import ai_boxes, handwriting_zones, normalize_choice, plan_zones, printed_zone, worker_engine, zone_name
 
     if not handwriting_zones(meta):
         return None
@@ -322,7 +334,9 @@ def read_test_handwriting(records: List[Dict[str, Any]], meta: Optional[Dict[str
     info["offline"], info["ai"] = names(offline_zones), names(ai_zones)
     info["aiReadOffline"] = [name for name in info["offline"] if name in set_to_ai]
     quiet = quiet_columns(meta)
-    _read_offline_handwriting(records, offline_zones, quiet)
+    printed = {output["name"]: str(output.get("label") or "")
+               for zone in handwriting_zones(meta) if printed_zone(zone) for output in zone.get("outputs") or []}
+    _read_offline_handwriting(records, offline_zones, quiet, printed)
     if ai_zones:
         from src.generic.handwriting import ai_instructions
 
