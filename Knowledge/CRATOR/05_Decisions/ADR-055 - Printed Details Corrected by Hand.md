@@ -76,13 +76,19 @@ current configuration. Just a thought"). Answered no (see Consequences).
    comma-separated. Corrected cells and that Correction cell are light orange in Excel (`#FED7AA`). A marked sheet not
    read with AI yet lists the zone's values in `Handwriting To Check` (*Written on by hand, possibly corrected*).
    Results has the chips **Printed details written on** and **Corrected by hand**.
-7. **The owner's template** `mbdl0012332` (backup first: `%APPDATA%\CRATOR\template-backups\mbdl0012332 before
-   printed details (11 Nov 2026)`): its four printed boxes became one zone **Printed details** (`z_printed`, AI,
+7. **The owner's template** `mbdl0012332`, the version for this check (kept ready in
+   `%APPDATA%\CRATOR\template-backups\mbdl0012332 with printed details (for the build after 2.3.2)`): its four
+   printed boxes became one zone **Printed details** (`z_printed`, AI,
    printed), rect `[0, 140, 1290, 220]`, values `Participant_Name_Printed [11, 218, 849, 64]`, `Class_Printed [13, 294,
    106, 59]`, `Section_Printed [139, 294, 106, 59]`, `Parent_name_Printed [860, 187, 430, 69]` (label `Parent:`), the
    printed paper type left out (`ignore [[1060, 250, 230, 50]]`); its saved column order follows his renames, with
    `Parent_name_Printed` after the student's name. `School_Name_Printed` and `Serial_No_Printed` stay offline zones of
-   their own, not checked.
+   their own, not checked. **Not his live template yet**: his installed 2.3.2 keeps `printed` but does not act on it,
+   so it would read the zone with AI (on every sheet with "As set in the template", and on every sheet sent to AI) and
+   keep "Parent:" in the offline parent's name (checked with 2.3.2's code). His live template is his own from before
+   (backup `mbdl0012332 before printed details (11 Nov 2026)`, every printed box offline) with only its column order
+   fixed (his renames in place, `Parent_name_Printed` after the student's name). The printed version replaces it once
+   a build with this ADR is installed.
 8. **The drawer's rename fix** (found on his template; `Update_this.md` item 36): a column renamed in the drawer keeps
    its place and title in the order saved for the template (`model.renamedColumns`, `withRenamedColumns`,
    `DrawerEditor.update`).

@@ -311,8 +311,9 @@ Read this file first when continuing the project. It contains the current design
     zone now starts at y 140. A strike-through rule caught the three missed (0738, 0908, 0912); colour in other zones
     (barcode fringes, circles round "BB", the school's thin print) marked 126 sheets with no correction: not looked at
     now.
-  - The owner's template `mbdl0012332` (backup in `template-backups`): one **Printed details** zone for the four
-    printed values, his renamed columns in their saved order. Restart CRATOR (or reopen the template) to use it.
+  - The owner's template `mbdl0012332`: the version with one **Printed details** zone is kept ready in
+    `template-backups` ("... with printed details (for the build after 2.3.2)"); his installed 2.3.2 would read that
+    zone with AI and keep "Parent:", so his live template is his own from before with only its column order fixed.
   - The drawer: a renamed column kept its old name in the template's saved column order, so it moved to the end of the
     result files; fixed (`Update_this.md` item 36).
   - Asked whether to read the printed part with AI on every sheet: no (cost, no gain on clean sheets, risk of silent
