@@ -78,6 +78,8 @@ export function SheetViewer({
 		for (const item of issues) if (item.col) map.set(item.col, item.code);
 		return map;
 	}, [issues]);
+	// Printed details written on: the sheet's note (no column), shown on its printed-details zones.
+	const writtenOn = useMemo(() => issues.some((item) => !item.col && item.code === "pr_marked"), [issues]);
 	const editedSet = useMemo(() => new Set(edited), [edited]);
 
 	const fit = useCallback(
@@ -270,7 +272,8 @@ export function SheetViewer({
 							);
 						})}
 						{overlay.zones.map((zone) => {
-							const tone = zone.columns.some((column) => editedSet.has(column)) ? "edited" : zone.columns.some((column) => issueColumns.has(column)) ? "issue" : "zone";
+							const tone = zone.columns.some((column) => editedSet.has(column)) ? "edited"
+								: zone.columns.some((column) => issueColumns.has(column)) || (zone.printed && writtenOn) ? "issue" : "zone";
 							const selected = zone.columns.includes(selectedColumn ?? "");
 							const value = zone.columns.map((column) => zoneValues[column]).filter(Boolean).join(" · ");
 							return (

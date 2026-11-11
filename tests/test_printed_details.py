@@ -317,6 +317,16 @@ def test_a_test_in_the_drawer_shows_a_sheet_written_on_as_a_run_does(tmp_path, m
     assert test(tmp_path / "no picture") == [([], "ok"), ([], "ok")]
 
 
+def test_the_sheet_picture_knows_the_printed_details_zone():
+    """The zones drawn on a sheet (Results and the drawer's Test) say which is printed details, so a sheet written on
+    shows that zone as a problem (owner, 12 November 2026: it stayed green): the note is the sheet's, not a value's."""
+    from src.generic.review import overlay_model
+
+    zones = {zone["name"]: zone for zone in overlay_model(normalize_crator({"zones": [_zone(), OFFLINE, CONTACT]}, PAGE))["zones"]}
+    assert zones["Printed details"]["printed"] is True
+    assert "printed" not in zones["School"] and "printed" not in zones["Contact"]
+
+
 # ------------------------------------------------------------------ the result files
 
 

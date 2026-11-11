@@ -126,8 +126,13 @@ def overlay_model(meta: Optional[Dict[str, Any]]) -> Dict[str, Any]:
                 "items": items,
             }
         )
+    from src.generic.handwriting_plan import printed_zone
+
+    # ``printed``: a printed-details zone, drawn as a problem on a sheet a student wrote on (its note, pr_marked, is the
+    # sheet's, not one of its values').
     zones = [
-        {"id": zone["id"], "kind": zone["kind"], "name": zone["name"], "rect": zone["rect"], "columns": zone_columns(zone)}
+        {"id": zone["id"], "kind": zone["kind"], "name": zone["name"], "rect": zone["rect"], "columns": zone_columns(zone),
+         **({"printed": True} if printed_zone(zone) else {})}
         for zone in meta.get("zones", [])
     ]
     return {"fields": fields, "zones": zones}

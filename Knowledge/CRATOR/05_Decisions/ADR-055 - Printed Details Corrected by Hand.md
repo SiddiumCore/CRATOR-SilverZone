@@ -166,6 +166,11 @@ school code and the class / section / serial code) and asked why the drawer's **
   **Written on** under it in the list of sample sheets and counted above them (`TestDialog`, `ValuesList`). On 48 of
   his sheets (24 marked by the run, 24 not) the Test's note matched the run's mark on every sheet, with the same
   printed values; a headless browser check of the Test window on 5 sheets (20 checks) passed.
+- **The sheet's picture** (Results and the Test) drew the printed-details zone green on a sheet written on (owner: "why
+  is it showing green here?"): a zone turned orange only for a problem with one of its values, and the note is the
+  sheet's. The zones drawn now say which is printed details (`review.overlay_model`, `printed`), and such a zone is
+  orange on a sheet with the note (`SheetViewer`); browser check 27 of 27 (orange on a sheet written on, not on
+  others, in Results and the Test).
 - **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
   (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
   the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;

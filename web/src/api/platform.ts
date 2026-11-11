@@ -203,7 +203,8 @@ export type OverlayField = {
 	rect: [number, number, number, number];
 	items: OverlayItem[];
 };
-export type OverlayZone = { id: string; kind: ZoneKind; name: string; rect: [number, number, number, number]; columns: string[] };
+/** `printed`: a printed-details zone (src/generic/printed_check.py), drawn as a problem on a sheet a student wrote on. */
+export type OverlayZone = { id: string; kind: ZoneKind; name: string; rect: [number, number, number, number]; columns: string[]; printed?: boolean };
 export type Overlay = { fields: OverlayField[]; zones: OverlayZone[] };
 
 export type Issue = { col: string; code: string; msg: string };
