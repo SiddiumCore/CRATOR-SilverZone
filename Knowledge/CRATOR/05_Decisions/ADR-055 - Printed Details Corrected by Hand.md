@@ -194,6 +194,30 @@ school code and the class / section / serial code) and asked why the drawer's **
   not looked at by either rule; test `test_a_value_box_inside_an_area_left_out_is_not_looked_at_either`). On EBDL002
   and EBDL004 the same 108 and 150 sheets stay marked and every value is the same; that MBDL001 sheet is no longer
   marked.
+- **The name box ends above the red labels; red pen counts; a closer gap** (owner: "the participant name printed is
+  above the class section and serial no, but it doesn't show, why is this?", then "Show me the lowest a name has
+  gone", then "do the best you can ... it should be able to catch all the cut outs"; on red ink: "what if the teacher
+  did some correction in red ink?").
+  - The name box took in the red labels below it (*CLASS*, *SECTION*, *SERIAL NO.*): usually left out by the offline
+    reader (paler than the print, cut by the box), but on 12 of 4,391 sheets read into the name (3 not marked:
+    `…SERIALNO` in the result files). On all 4,391 sheets the printed name reaches y 267 at the lowest (one school
+    prints lower; 99 % by 262) and the labels start at y 269 at the earliest: his template's name box now ends at
+    y 269 (`[11, 218, 849, 51]`; backup "mbdl0012332 before the name box ends above the labels (12 Nov 2026)").
+    Checked on all sheets: the label letters gone from every name, the same sheets marked; other changes are the
+    offline reader's borderline readings (it reads boxes in batches by width), mostly on marked sheets. Making the
+    reader ignore red was refused (owner): the box decides what is read, and a teacher's correction may be red.
+  - The check did not count red at all (to leave the sheet's red labels out), so a teacher's red pen went unseen:
+    "In Grade 2" beside a name printed class 1, "Absent" on six sheets. Red ink now counts where the template's
+    picture has no print of any colour, widened like the print (`printed_check.marks`, `PAPER_MIN`): counting red
+    wherever the picture's red is missing first marked 716 sheets (a few pixels of two labels the picture shows in
+    another colour), counting it only on blank paper exactly the 7 red-pen sheets; two single red specks (26 and 32
+    px) stay below the limits, red counted like dark ink (pieces of 25 px, 40 in all).
+  - `GAP_AFTER_PRINT` 45 → 30 px: print's own words are at most 17 px apart on 99 % of 4,133 unmarked sheets (parents
+    14 px on 99.9 %); a correction began 38 px after a name. No sheet more is marked on these batches.
+  - All 4,411 sheets with the new check and the name box (private run): EBDL002 108 marked as before, EBDL004 157 (the
+    7 red-pen sheets more), none lost, every value the same as with the name box alone; MBDL001's 200 sheets 7 as
+    before. Tests: `test_red_pen_on_blank_paper_is_writing_the_red_labels_are_not`,
+    `test_black_pen_close_after_the_print_is_writing` (fails with the 45 px limit).
 - **His run** (EBDL002, 1,986 sheets) had Correction 1 on 1,967 sheets, and the codes read wrong on 91 and 156 sheets
   (against their barcodes). Causes, each measured on his sheets: the zone (from y 69) took in a black dot printed at
   the top right of every sheet, right of the template's picture (x about 1255, y 90-108), so never print to the check;

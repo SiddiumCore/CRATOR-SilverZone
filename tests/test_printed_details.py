@@ -63,6 +63,42 @@ def test_the_sheets_red_labels_do_not_count():
     assert not _marks(crop)["marked"]
 
 
+def test_red_pen_on_blank_paper_is_writing_the_red_labels_are_not():
+    """A teacher's red pen ("In Grade 2", "Absent" beside a name) is writing; the sheet's red labels are print, also
+    where the template's picture shows part of one in another colour (owner, 12 November 2026: "what if the teacher
+    did some correction in red ink?"). Without the template's picture, red is not looked at."""
+    reference = _sheet()
+    cv2.putText(reference, "CLASS  SECTION", (300, 110), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (90, 80, 235), 1, cv2.LINE_AA)
+    assert not _marks(reference.copy(), reference)["marked"]
+    crop = reference.copy()
+    cv2.putText(crop, "Absent", (470, 75), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 1.0, (40, 40, 210), 2, cv2.LINE_AA)
+    assert _marks(crop, reference)["marked"]
+    assert not _marks(crop)["marked"]
+    greyer = reference.copy()
+    greyer[95:115, 300:360][(greyer[95:115, 300:360] < 245).any(axis=2)] = (120, 120, 120)
+    assert not _marks(reference.copy(), greyer)["marked"]
+
+
+def test_black_pen_close_after_the_print_is_writing():
+    """Writing beside a printed name began 38 px after it on one of the owner's sheets; print's own words are at most
+    17 px apart on 99 % of them (12 November 2026: the gap was 45 px). Words of plain letters, so that no other rule
+    (taller, thinner, struck through) can take them."""
+    from src.generic.printed_check import not_print
+
+    def line(*gaps):
+        ink, x = np.zeros((46, 420), dtype=bool), 10
+        for gap in (0,) + gaps:
+            x += gap
+            for letter in range(4):
+                ink[12:32, x + 9 * letter:x + 9 * letter + 6] = True
+            x += 33
+        return ink
+
+    assert not not_print(line(17), 20.0).any()  # print: two words 17 px apart
+    assert not_print(line(38), 20.0).any()  # a word 38 px after the print
+    assert not not_print(line(38), 20.0, gap=45).any()  # the limit before missed it
+
+
 def test_pencil_is_writing():
     crop = _sheet()
     cv2.putText(crop, "Vemi", (330, 70), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 0.9, (150, 150, 150), 1, cv2.LINE_AA)

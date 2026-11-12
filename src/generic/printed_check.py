@@ -14,7 +14,9 @@ check looks at the ink instead:
   black print and not the sheet's red labels;
 * **ink where nothing is printed**: dark strokes outside the value boxes and the print every sheet has (the
   template's own picture), or in a value's box after its printed text has ended, taller or thinner than its print,
-  or a printed word struck through.
+  or a printed word struck through;
+* **red ink on blank paper** (a teacher's red pen): red where the template's picture has no print at all, so the
+  sheet's red labels never count (owner, 12 November 2026: "what if the teacher did some correction in red ink?").
 
 Other zones inside the zone (a barcode, a serial number, a school's name) and areas left out (``ignore``) are not
 looked at: their print changes from sheet to sheet.
@@ -46,8 +48,12 @@ PEN_PIECE, PEN_TOTAL = 12, 20
 DARK_PIECE, DARK_TOTAL = 25, 40
 # The print every sheet has (the template's picture) is widened by this much: sheets sit a few pixels apart.
 REFERENCE_GROW = 6
-# Within a value's box, ink after a gap of this many pixels follows the printed text and is not part of it.
-GAP_AFTER_PRINT = 45
+# Within a value's box, ink after a gap of this many pixels follows the printed text and is not part of it. Print's
+# own words are at most 17 px apart on 99 % of the owner's 4,133 unmarked sheets (names; parents 14 px on 99.9 %);
+# writing beside a name began 38 px after it (12 November 2026: 45 before).
+GAP_AFTER_PRINT = 30
+# The template's picture counts as print where it is darker than this (any colour): red ink elsewhere is writing.
+PAPER_MIN = 200
 # Words and lines of a value box: letters closer than WORD_GAP columns are one word, rows closer than LINE_GAP one line.
 WORD_GAP, LINE_GAP = 8, 3
 # A word taller than TALL_RATIO times the print's letters, or one whose strokes fill less than THIN_FILL of it, is
@@ -199,7 +205,8 @@ def marks(
 
     ``crop``: the zone (colour, one pixel per template unit); ``value_rects``: the values' boxes and
     ``ignore_rects``: other zones (barcodes, other boxes) inside it, both relative to the crop; ``reference``:
-    the same area of the template's own picture (grey or colour), whose print every sheet has."""
+    the same area of the template's own picture (grey or colour), whose print every sheet has. ``dark`` counts red
+    ink on blank paper too."""
     b, g, r, saturation = _channels(crop)
     hi = np.maximum(np.maximum(r, g), b)
     red = (r - np.maximum(g, b)) > RED_EXCESS
@@ -223,17 +230,29 @@ def marks(
         x0, y0, x1, y1 = _box(rect, shape)
         expected[y0:y1, x0:x1] = True
     printed = None
+    paper = None
     if reference is not None and reference.size:
         ref = reference if reference.ndim == 2 else cv2.cvtColor(reference, cv2.COLOR_BGR2GRAY)
         if ref.shape != shape:
             ref = cv2.resize(ref, (shape[1], shape[0]), interpolation=cv2.INTER_AREA)
         printed = ref < DARK_MAX
+        any_print = ref < PAPER_MIN
         if reference.ndim == 3:  # the template's own red labels are not print to keep
             rb, rg, rr, _ = _channels(reference if reference.shape[:2] == shape else cv2.resize(reference, (shape[1], shape[0])))
-            printed &= ~((rr - np.maximum(rg, rb)) > RED_EXCESS)
+            ref_red = (rr - np.maximum(rg, rb)) > RED_EXCESS
+            printed &= ~ref_red
+            any_print = (np.maximum(np.maximum(rr, rg), rb) < PAPER_MIN) | ref_red
         grow = 2 * REFERENCE_GROW + 1
-        expected |= cv2.dilate(printed.astype(np.uint8), np.ones((grow, grow), np.uint8)) > 0
+        kernel = np.ones((grow, grow), np.uint8)
+        expected |= cv2.dilate(printed.astype(np.uint8), kernel) > 0
+        # Blank paper on every sheet: where the template's picture has no print of any colour, widened the same way.
+        paper = ~(cv2.dilate(any_print.astype(np.uint8), kernel) > 0)
     outside = dark & ~expected
+    if paper is not None:
+        # Red ink on blank paper is writing (a teacher's red pen), counted like dark ink; the sheet's red labels are
+        # print, and so are a few pixels of a label the template's picture lacks (owner, 12 November 2026). Without
+        # the template's picture the labels cannot be told from writing: red is not looked at.
+        outside |= red & paper & ~elsewhere
     # In a value's box too, other zones and areas left out are not looked at (a value box drawn inside one, as the
     # owner's printed paper type: a speck beside its print made the print "after a gap"; 12 November 2026).
     looked = dark & ~elsewhere
