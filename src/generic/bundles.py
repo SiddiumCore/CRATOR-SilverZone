@@ -17,6 +17,7 @@ bundles ("Part 1"), is that one bundle (``EBDL002`` alone -> ``E2``).
 
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -96,8 +97,13 @@ def plan_batch(input_dir: Path, sheets: Optional[Sequence[Path]] = None) -> Batc
         sheets = discover_sheets(input_dir)
     folders: Dict[str, int] = {}
     loose = 0
+    prefix = os.path.join(str(input_dir), "")  # a sheet listed under it starts with it (no Path made: ADR-056)
     for sheet in sheets:
-        parts = Path(sheet).relative_to(input_dir).parts
+        text = str(sheet)
+        if text.startswith(prefix):
+            parts = text[len(prefix):].split(os.sep, 1)
+        else:
+            parts = Path(sheet).relative_to(input_dir).parts
         if len(parts) > 1:
             folders[parts[0]] = folders.get(parts[0], 0) + 1
         else:

@@ -415,7 +415,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		startedAt.current = Date.now();
 		const started = await startRun(id, { ...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg });
 		setRunLabel("");
-		setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
+		setStatus({ state: "running", omrState: "preparing", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 		if (started.compression) {
 			setCompress(started.compression);
 			setCompressWatch(true);
@@ -465,7 +465,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 				startedAt.current = Date.now();
 				await startRun(id, { ...runOptions(), outputDirPath: target, newFolderPerRun: dated });
 				setRunLabel("");
-				setStatus({ state: "running", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
+				setStatus({ state: "running", omrState: "preparing", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 				if (licence?.enforced) void refreshLicenceStatus();
 			} catch (error) {
 				if (!isLicenceBlocked(error)) setStartError(errorMessage(error, "Processing could not start."));

@@ -89,12 +89,14 @@ def list_sheets(
     for root, directories, files in os.walk(input_dir):
         if stop is not None and stop():
             raise ListingStopped()
-        directories[:] = sorted(name for name in directories if listed_folder(name, Path(root) / name, skip_dir))
+        here = Path(root)
+        child = getattr(here, "_make_child_relpath", None) or here.joinpath  # as Path.iterdir makes them
+        directories[:] = sorted(name for name in directories if listed_folder(name, here / name, skip_dir))
         relative = tuple(part.lower() for part in root[len(base):].split(os.sep) if part)
         for name in sorted(files):
             if not is_sheet_name(name):
                 continue
-            path = Path(root) / name
+            path = child(name)
             if path in excluded:
                 continue
             found.append((relative + (name.lower(),), path))
@@ -128,7 +130,7 @@ def has_sheet(folder: object, skip_dir: Optional[SkipDir] = None) -> bool:
 def drop_excluded(sheets: Iterable[Path], exclude: Sequence[object] = ()) -> List[Path]:
     """``sheets`` without the template's excluded files (a list made before the template was known)."""
     excluded = _Excluded(exclude)
-    return [path for path in (Path(item) for item in sheets) if path not in excluded]
+    return [path for path in (item if isinstance(item, Path) else Path(item) for item in sheets) if path not in excluded]
 
 
 def top_level(input_dir: object, skip_dir: Optional[SkipDir] = None) -> Tuple[List[str], int]:
@@ -173,4 +175,19 @@ def read_sheet_list(path: Path) -> List[Path]:
     lines = Path(path).read_text(encoding="utf-8").split("\n")
     if not lines or lines[0] != LIST_HEADER:
         raise ValueError(f"{path} is not a CRATOR sheet list")
-    return [Path(line) for line in lines[1:] if line]
+    # Each folder's Path is made once and its sheets joined to it: the same Paths as Path(line), made in a tenth of
+    # the time (1.3 s for 1,09,080 lines otherwise, on the way to the first sheet).
+    folders: dict = {}
+    sheets = []
+    for line in lines[1:]:
+        if not line:
+            continue
+        folder, _sep, name = line.rpartition(os.sep)
+        child = folders.get(folder, False)
+        if child is False:
+            parent = Path(folder) if folder else None
+            # Only a folder written exactly as its Path writes it (C:\Scans, not C: or a\..\b) is joined to.
+            usable = parent is not None and bool(parent.root) and str(parent) == folder
+            child = folders[folder] = (getattr(parent, "_make_child_relpath", None) or parent.joinpath) if usable else None
+        sheets.append(child(name) if child is not None and name else Path(line))
+    return sheets

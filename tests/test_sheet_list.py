@@ -114,6 +114,10 @@ def test_the_list_handed_to_the_readers_reads_back_the_same(scans, tmp_path):
     path = sheet_list.write_sheet_list(tmp_path / "sheets.txt", listed)
     assert sheet_list.read_sheet_list(path) == listed
     assert path.read_bytes().startswith(b"# CRATOR sheet list 1\n") and b"\r" not in path.read_bytes()
+    odd = [Path(tmp_path.anchor) / "at the root.jpg", tmp_path / "a" / ".." / "b.jpg", Path("relative") / "c.jpg", tmp_path / "ünï" / "d.jpg"]
+    path = sheet_list.write_sheet_list(tmp_path / "odd.txt", odd)
+    assert [str(p) for p in sheet_list.read_sheet_list(path)] == [str(p) for p in odd]
+    assert sheet_list.read_sheet_list(path) == [Path(str(p)) for p in odd]
     (tmp_path / "other.txt").write_text("not a list\n", encoding="utf-8")
     with pytest.raises(ValueError):
         sheet_list.read_sheet_list(tmp_path / "other.txt")

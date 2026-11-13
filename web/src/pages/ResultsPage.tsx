@@ -1419,7 +1419,10 @@ function ReviewView({
 			const result = await writeResultFiles(dir, formats, setExportProgress);
 			const names = writtenNames(result.files);
 			const include = `${listWords(names)} now ${names.length === 1 ? "includes" : "include"} every correction`;
-			if (result.accessWarning) {
+			if (result.fileWarnings?.length) {
+				// A file open in another program kept its contents; the others were written (ADR-056).
+				toast("error", "A result file is open in another program", `${result.fileWarnings.join(" ")}${names.length ? ` ${include}.` : ""}`);
+			} else if (result.accessWarning) {
 				// As the finished-run panel says it; an Access file from before is left as it was.
 				toast("error", "Access database was not created", `${sentence(result.accessWarning)} ${include}${files.accdb ? "; the Access database in the folder is the older one" : ""}.`);
 			} else toast("success", "Result files updated", `${include}.`);
