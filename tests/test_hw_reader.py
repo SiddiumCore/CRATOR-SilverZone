@@ -1,0 +1,98 @@
+"""A whole offline handwriting pass with the graphics card (ADR-059 step 2), the card played by tests/fake_card.py:
+the same handwriting.jsonl as the processor alone, whatever the card does; what was used is said and recorded."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from src.generic import handwriting, handwriting_local, hw_card
+from tests.test_generic_api import ROOT
+from tests.test_handwriting_offline import _template_folder
+
+pytestmark = pytest.mark.skipif(not handwriting_local.available(), reason="the offline reader is not installed")
+
+
+@pytest.fixture(scope="module")
+def scans(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("scans")
+    sources = sorted((ROOT / "inputs").glob("Input_*.jp*g"))
+    assert sources
+    for k in range(6):
+        for source in sources:
+            shutil.copyfile(source, folder / f"copy_{k}_{source.name}")
+    return folder
+
+
+@pytest.fixture(scope="module")
+def template(tmp_path_factory):
+    return _template_folder(tmp_path_factory.mktemp("template"))
+
+
+@pytest.fixture(scope="module")
+def baseline(scans, template, tmp_path_factory):
+    out = tmp_path_factory.mktemp("cpu")
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
+    return (out / handwriting.FINAL_FILE).read_bytes()
+
+
+def _fake(monkeypatch, **knobs):
+    from fake_card import ThreadLink
+
+    monkeypatch.setattr(hw_card, "MIN_SHEETS", 1)
+    monkeypatch.setattr(hw_card, "provider_available", lambda: True)
+    monkeypatch.setattr(hw_card, "ProcessLink", lambda setup: ThreadLink({**setup, **knobs}))
+    import src.generic.hw_adapters as adapters
+
+    card = adapters.Adapter(0, "Test Card 8GB", 0x10DE, 8 << 30, False, "00000000000test1")
+    monkeypatch.setattr(adapters, "list_adapters", lambda: [card])
+
+
+def _run(scans, template, out, device, capsys):
+    capsys.readouterr()
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2, device=device)
+    lines = [line for line in capsys.readouterr().out.splitlines() if "CRATOR_HW_DEVICE" in line]
+    record = json.loads((out / hw_card.DEVICE_FILE).read_text(encoding="utf-8"))
+    return (out / handwriting.FINAL_FILE).read_bytes(), lines, record
+
+
+def test_read_on_the_card_the_rows_are_byte_for_byte_the_processors(scans, template, baseline, tmp_path, monkeypatch, capsys):
+    _fake(monkeypatch, noise=3e-4)  # within the audit limit on look-alike groups (see test_hw_card)
+    rows, lines, record = _run(scans, template, tmp_path / "card", "auto", capsys)
+    assert rows == baseline
+    assert lines[0].endswith("message=Reading handwriting on the graphics card (Test Card 8GB)")
+    assert record["used"] == "card" and record["name"] == "Test Card 8GB" and record["lines"] > 0 and not record["dropped"]
+
+
+def test_a_card_that_dies_in_the_middle_changes_nothing_and_says_so(scans, template, baseline, tmp_path, monkeypatch, capsys):
+    _fake(monkeypatch, die_after=2)
+    rows, lines, record = _run(scans, template, tmp_path / "dies", "auto", capsys)
+    assert rows == baseline
+    assert any("The graphics card stopped (" in line and "reading continues on the processor" in line for line in lines)
+    assert record["dropped"] and record["sheetsReread"] > 0
+
+
+def test_off_in_settings_reads_on_the_processor_and_says_why(scans, template, baseline, tmp_path, capsys):
+    rows, lines, record = _run(scans, template, tmp_path / "off", "off", capsys)
+    assert rows == baseline
+    assert lines == ["CRATOR_HW_DEVICE message=Reading handwriting on the processor (turned off in Settings)"]
+    assert record == {"used": "processor", "name": "", "reason": "turned off in Settings"}
+
+
+def test_plain_onnxruntime_reads_on_the_processor_without_a_fault(scans, template, baseline, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(hw_card, "MIN_SHEETS", 1)
+    monkeypatch.setattr(hw_card, "provider_available", lambda: False)  # onnxruntime without DirectML
+    rows, lines, record = _run(scans, template, tmp_path / "plain", "auto", capsys)
+    assert rows == baseline
+    assert lines == ["CRATOR_HW_DEVICE message=Reading handwriting on the processor"]
+    assert record["used"] == "processor" and record["reason"] == ""
+
+
+def test_without_a_device_choice_nothing_changes(scans, template, baseline, tmp_path, capsys):
+    out = tmp_path / "none"
+    handwriting.run_handwriting_extraction(scans, out, template, engine="local", local_processes=2, info_threads=2)
+    assert (out / handwriting.FINAL_FILE).read_bytes() == baseline
+    assert not (out / hw_card.DEVICE_FILE).exists()

@@ -204,7 +204,8 @@ class LocalZoneReader:
     then shared by the sheet threads behind a lock (one onnxruntime session).
     """
 
-    def __init__(self, zones: Sequence[Dict[str, Any]], processes: int, quiet_columns: Sequence[str] = ()) -> None:
+    def __init__(self, zones: Sequence[Dict[str, Any]], processes: int, quiet_columns: Sequence[str] = (),
+                 device: Optional[str] = None, pending: int = 0, on_device=None) -> None:
         from src.generic.handwriting_local import available
         from src.generic.model_assets import validate_encrypted_models
 
@@ -230,6 +231,44 @@ class LocalZoneReader:
             self._add_pool(self.processes)
         else:
             _local_init(registered_codec())
+        # ADR-059: the graphics card, when the run asks for it (device "auto") and it can read (src/generic/hw_card.py).
+        self.card = None
+        self.device = None
+        if device is not None:
+            from src.generic import hw_card
+
+            setup, self.device = hw_card.decide(device, pending)
+            if setup is not None and self._pools:
+                self.card = hw_card.start_card(setup, self.device, prepare=self._card_prepare, read_groups=self._card_groups,
+                                               on_change=on_device or (lambda _record: None))
+            if on_device is not None:
+                on_device(self.device)
+
+    def _pool_submit(self, fn, *args) -> "Future[Any]":
+        """``fn(*args)`` in the pool with the least work per process."""
+        with self._lock:
+            index = min(range(len(self._pools)), key=lambda i: self._load[i] / self._sizes[i])
+            self._load[index] += 1
+            future = self._pools[index].submit(fn, *args)
+
+        def answered(_future: "Future[Any]", index: int = index) -> None:
+            with self._lock:
+                self._load[index] -= 1
+
+        future.add_done_callback(answered)
+        return future
+
+    def _card_prepare(self, crops: List[np.ndarray], scales: List[float]) -> "Future[Any]":
+        from src.generic.hw_card import prepare_in_worker
+
+        return self._pool_submit(prepare_in_worker, crops, self.charsets, scales, getattr(self, "quiet", None))
+
+    def _card_groups(self, prep: Dict[str, Any], groups: List[Any]) -> "Future[Any]":
+        from src.generic.hw_card import read_groups_in_worker
+
+        lines = {i: prep["lines"][i] for _width, members in groups for i in members}
+        charsets = {i: prep["charsets"][prep["owners"][i]] for i in lines}
+        return self._pool_submit(read_groups_in_worker, lines, groups, charsets)
 
     def _add_pool(self, size: int) -> None:
         self._pools.append(ProcessPoolExecutor(
@@ -257,6 +296,9 @@ class LocalZoneReader:
 
     def submit(self, crops: List[np.ndarray]) -> "Future[List[Dict[str, Any]]]":
         scales = crop_scales(crops, [target[1] for target in self.targets])
+        card = getattr(self, "card", None)
+        if card is not None and not card.failed:
+            return card.submit(crops, scales)
         if self._pools:
             with self._lock:
                 # The pool with the least work per process (a new pool, still starting, fills up first).
@@ -293,6 +335,8 @@ class LocalZoneReader:
         return values, uncertain, crossed
 
     def close(self) -> None:
+        if getattr(self, "card", None) is not None:
+            self.card.close()  # first: its fallback reads in these pools
         with self._lock:
             self._closed = True
             pools, self._pools = self._pools, []
@@ -1216,6 +1260,7 @@ def run_handwriting_extraction(
     local_processes_after: Optional[int] = None,
     local_processes_final: Optional[int] = None,  # ADR-059: reader processes once the bubbles AND ``wait_for`` are done
     wait_for: Optional[Path] = None,
+    device: Optional[str] = None,  # ADR-059: "auto" (the graphics card when it can read) or "off"; None: as before
     batch_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
@@ -1333,12 +1378,23 @@ def run_handwriting_extraction(
             processes = 0  # starting worker processes costs more than a few sheets
         from src.generic.handwriting_plan import printed_columns
 
-        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")))
+        card_args = {}
+        if device is not None:
+            from src.generic.hw_card import device_line, write_device_file
+
+            def device_changed(record) -> None:
+                emit(f"CRATOR_HW_DEVICE message={device_line(record)}")
+                write_device_file(output_dir, record)
+
+            card_args = {"device": device, "pending": pending_count, "on_device": device_changed}
+        local_reader = LocalZoneReader(offline, min(processes, pending_count), printed_columns(document.get("crator")), **card_args)
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
         final = max(after, int(local_processes_final or 0)) if after else 0
         workers = max(workers, min(24, max(local_reader.processes, after, final) + 2))
+        if getattr(local_reader, "card", None) is not None:
+            workers = max(workers, 64)  # the card batches lines across sheets: more sheets waiting on it at once
     # Aligning holds a whole page and a template copy per thread, so it runs on
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.
@@ -1520,6 +1576,10 @@ def run_handwriting_extraction(
         align_pool.shutdown(wait=True, cancel_futures=True)
         if local_reader is not None:
             local_reader.close()
+            if getattr(local_reader, "device", None) is not None:
+                from src.generic.hw_card import write_device_file
+
+                write_device_file(output_dir, local_reader.device)  # with the counts of the whole reading
         if staged is not None:
             staged.close()
         if staged is not None or recorded:

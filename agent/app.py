@@ -32,6 +32,7 @@ from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
 from .folder_window import FolderWindowOpen, OneFolderWindow
 from .cpu_budget import calculate_cpu_budget, clamp_omr_threads, handwriting_processes_final
+from src.generic.hw_card import hw_device_message, with_device
 from .jobs import JobManager
 from .registry import RunRegistry
 from .session_store import InMemorySessionStore
@@ -1498,6 +1499,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			else 0,
 			"failed": contact_failed,
 			"status": contact_status,
+			"device": hw_device_message(log_text),
 		}
 		return status
 
@@ -2405,6 +2407,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		bundleLayout: bool = Form(default=False),
 		batchName: Optional[str] = Form(default=None),
 		compressJpg: bool = Form(default=False),
+		handwritingDevice: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
 		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
@@ -2781,6 +2784,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						"-i", str(inputs_dir), "--outputDir", str(handwriting_stage),
 						"--template", str(template_path), "--handwritingOnly",
 						"--hwEngine", hw_engine or "template",
+						# ADR-059: offline handwriting on the graphics card unless Settings turned it off (Automatic by default).
+						"--hwDevice", "off" if str(handwritingDevice or "").lower() == "off" else "auto",
 						"--infoThreads", str(info_threads),
 						"--hwProcesses", str(cpu_budget.offline_handwriting_reserve),
 						# Once the bubble workers are done their share of the CPU reads handwriting too (owner,
@@ -3012,7 +3017,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				state["contactState"] = None
 			if state.get("state") == "done":
 				# Which reader ran and what it left blank: Results reads it from run.json.
-				record_in_summary(outputs_dir, handwriting_record)
+				record_in_summary(outputs_dir, with_device(handwriting_record, handwriting_stage))
 				if skipped_note:
 					state["warnings"] = list(state.get("warnings") or []) + [skipped_note]
 			state["handwriting"] = handwriting_record
