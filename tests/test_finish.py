@@ -1,0 +1,131 @@
+"""The finish (src/generic/finish.py, ADR-056): the result files written one sheet at a time are the files launch wrote
+with the whole batch in memory; Excel past its row limit; Access past its limits; the steps, their record and a finish
+that fails."""
+
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from src.generic import export, finish, runstore
+from tests.test_overlay import make_record
+
+
+def launch_build_outputs(output_dir, formats):
+    """export.build_outputs as launch (97f0290) wrote the CSV and the Excel workbook: the oracle."""
+    summary, sheets = runstore.load_run(output_dir)
+    shown = runstore.write_current_counts(output_dir, sheets)
+    header, rows = export.table_rows(summary, sheets)
+    csv_path = export.result_path(output_dir, "csv", summary)
+    export.write_csv(csv_path, header, rows)
+    if "xlsx" in formats:
+        export.write_xlsx(export.result_path(output_dir, "xlsx", summary), header, rows, summary, sheets,
+                          extra_info=export.reading_info(summary, export.intelligence_on(summary)))
+    return shown
+
+
+def workbook_parts(path):
+    with zipfile.ZipFile(path) as book:
+        return {name: book.read(name) for name in book.namelist() if name != "docProps/core.xml"}
+
+
+@pytest.mark.parametrize("handwriting", ["full", "part", "none"])
+def test_the_files_are_launchs_files(tmp_path, handwriting):
+    old = make_record(tmp_path, 120, 11, handwriting, under="old")
+    new = make_record(tmp_path, 120, 11, handwriting, under="new")
+    shown = launch_build_outputs(old, ["csv", "xlsx"])
+    written = export.build_outputs(new, formats=["csv", "xlsx"])
+    name = new.name
+    assert (new / f"{name}.csv").read_bytes() == (old / f"{name}.csv").read_bytes()
+    assert workbook_parts(new / f"{name}.xlsx") == workbook_parts(old / f"{name}.xlsx")
+    assert written["counts"] == {key: shown[key] for key in ("total", "ok", "review", "error")}
+    assert (new / ".crator" / "counts.json").read_bytes() == (old / ".crator" / "counts.json").read_bytes()
+    assert not list(new.glob("*.tmp*")) and not list(new.glob("*.finishing*"))
+
+
+def test_excel_goes_on_in_a_second_worksheet_past_its_row_limit(tmp_path, monkeypatch):
+    out = make_record(tmp_path, 25, 12, "none")
+    monkeypatch.setattr(export, "XLSX_MAX_ROWS", 11)  # 10 sheets a worksheet
+    export.build_outputs(out, formats=["csv", "xlsx"])
+    import openpyxl
+
+    book = openpyxl.load_workbook(out / f"{out.name}.xlsx")
+    assert book.sheetnames == ["Results", "Results (2)", "Results (3)", "Run info"]
+    assert [book[name].max_row for name in book.sheetnames[:3]] == [11, 11, 6]
+    assert [cell.value for cell in book["Results (2)"][1]] == [cell.value for cell in book["Results"][1]]
+    files = [book[name].cell(row, 1).value for name in book.sheetnames[:3] for row in range(2, book[name].max_row + 1)]
+    assert files == [sheet["file"] for sheet in runstore.load_run(out)[1]]
+    notes = {row[0].value: row[1].value for row in book["Run info"].iter_rows()}
+    assert "Results (2), Results (3)" in notes["Note"] and notes["Sheets"] == 25
+
+
+def test_access_limits_are_stated_not_tried():
+    assert finish.access_problem(100_000, 80) is None
+    assert "255 columns" in finish.access_problem(10, 300)
+    assert "2 GB" in finish.access_problem(2_000_000, 80)
+
+
+def test_a_csv_held_open_keeps_its_contents_and_is_reported(tmp_path, monkeypatch):
+    out = make_record(tmp_path, 20, 13, "none")
+    export.build_outputs(out, formats=["csv"])
+    before = (out / f"{out.name}.csv").read_bytes()
+    runstore.save_edit(out, "scans/S0001.jpg", values={"Q1": "D"})
+    real = export.os.replace
+
+    def held(source, target):
+        if str(target).endswith(".csv"):
+            raise PermissionError(13, "in use", str(target))
+        return real(source, target)
+
+    monkeypatch.setattr(export.os, "replace", held)
+    with pytest.raises(export.LockedOutput):
+        export.build_outputs(out, formats=["csv", "xlsx"])
+    assert not (out / f"{out.name}.xlsx").exists()  # nothing replaced when the CSV could not be (as before)
+    written = export.build_outputs(out, formats=["csv", "xlsx"], keep_locked=True)
+    assert (out / f"{out.name}.csv").read_bytes() == before and "xlsx" in written
+    assert written["fileWarnings"] and "open in another program" in written["fileWarnings"][0]
+
+
+def test_the_steps_are_announced_and_recorded(tmp_path):
+    out = make_record(tmp_path, 30, 14, "none")
+    lines = []
+    result = finish.run_finish(out, ["csv", "xlsx"], progress=lines.append, run_id="r1")
+    steps = [line.split()[1] for line in lines if line.startswith("CRATOR_FINISH")]
+    assert list(dict.fromkeys(steps)) == ["step=check", "step=files"]
+    assert any("Writing the CSV and Excel files: 30 of 30 sheets (step 2 of 2)" in line for line in lines)
+    state = finish.read_finish(out)
+    assert state["state"] == "done" and state["runId"] == "r1" and state["written"]["csv"] == result["written"]["csv"]
+
+
+def test_a_failed_step_is_recorded_and_leaves_the_record(tmp_path, monkeypatch):
+    out = make_record(tmp_path, 30, 15, "none")
+    record = (out / ".crator" / "sheets.jsonl").read_bytes()
+
+    def full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(export, "write_xlsx", full)
+    with pytest.raises(OSError):
+        finish.run_finish(out, ["csv", "xlsx"])
+    state = finish.read_finish(out)
+    assert state["state"] == "failed" and state["step"] == "files" and "disk is full" in state["error"]
+    assert (out / ".crator" / "sheets.jsonl").read_bytes() == record
+    assert not list(out.glob("*.csv")) and not list(out.glob("*.tmp"))
+
+
+def test_the_handwriting_of_a_stopped_reading_is_kept(tmp_path):
+    out = make_record(tmp_path, 20, 16, "none")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    rows = [json.loads(line) for line in (make_record(tmp_path / "hw", 20, 16, "part") / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()]
+    from src.generic.handwriting import CHECKPOINT_FILE
+
+    (stage / CHECKPOINT_FILE).write_text("".join(json.dumps(row) + "\n" for row in rows[:5]) + '{"half', encoding="utf-8")
+    result = finish.run_finish(out, ["csv"], handwriting_from=stage)
+    assert result["handwritingStoppedNote"] and "stopped after 5 sheet(s)" in result["warnings"][0]
+    assert len((out / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()) == 5
+
+
+def test_indian_grouping():
+    assert [finish.indian(n) for n in (7, 999, 1000, 109080, 1500000, 12345678)] == ["7", "999", "1,000", "1,09,080", "15,00,000", "1,23,45,678"]

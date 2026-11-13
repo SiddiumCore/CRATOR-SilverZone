@@ -283,6 +283,7 @@ _BASE_FILES = ("run.json", "sheets.jsonl", "handwriting.jsonl", "template/" + PL
 _BASE_CACHE: Dict[str, Tuple[Any, ...]] = {}
 _BASE_LOCK = threading.Lock()
 _BASE_CACHE_SIZE = 3
+_BASE_CACHE_SHEETS = 250_000  # and no more sheets than about two big batches (ADR-056)
 
 
 def _base_signature(folder: Path) -> Tuple[Any, ...]:
@@ -316,6 +317,14 @@ class _Handwriting:
         self.quiet: set = set()  # columns read without flagging unclear handwriting
         self.checks: Dict[str, str] = {}  # columns whose form is checked: {column: kind} (value_checks)
         self.printed: List[str] = []  # printed-details columns (src/generic/printed_check.py)
+        self.all_matched = False  # every row is some sheet's exact path (bind): a miss is no row, never resolved
+
+    def bind(self, sheet_paths: set) -> "_Handwriting":
+        """Learn the batch's sheet paths. When every row is matched by one exactly, a sheet whose exact path has no row
+        has none: its path is not resolved (a ``realpath`` per sheet without a row cost 55 s against 8 s for a batch
+        of 1,09,080 sheets whose handwriting was stopped part-way; ADR-056)."""
+        self.all_matched = all(key in sheet_paths for key in self.exact)
+        return self
 
     def get(self, path: str) -> Optional[Dict[str, Any]]:
         if not self.exact:
@@ -323,6 +332,8 @@ class _Handwriting:
         row = self.exact.get(path)
         if row is not None:
             return row
+        if self.all_matched:
+            return None
         if self._resolved is None:
             self._resolved = {path_key(key): value for key, value in self.exact.items()}
         return self._resolved.get(path_key(path))
@@ -340,9 +351,12 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
         cached = _BASE_CACHE.get(key)
         if cached and cached[0] == signature:
             return cached[1], cached[2], cached[3], cached[4], cached[5]
+        # A record that changed is let go before it is read again, not after: holding both doubled the memory of a
+        # big batch (5.75 GB for 1,09,080 sheets when Results opened after the finish; ADR-056).
+        _BASE_CACHE.pop(key, None)
     summary = read_summary(output_dir)
     rows = _read_jsonl(folder / "sheets.jsonl")
-    handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl"))
+    handwriting = _Handwriting(_read_jsonl(folder / "handwriting.jsonl")).bind({str(row.get("path", "")) for row in rows})
     try:
         _document, meta = load_template_meta(output_dir)
     except (OSError, json.JSONDecodeError):
@@ -369,7 +383,7 @@ def _base_layer(output_dir: Path) -> Tuple[Dict[str, Any], List[Dict[str, Any]],
     with _BASE_LOCK:
         _BASE_CACHE.pop(key, None)
         _BASE_CACHE[key] = (signature, summary, rows, handwriting, identity, same)
-        while len(_BASE_CACHE) > _BASE_CACHE_SIZE:
+        while len(_BASE_CACHE) > _BASE_CACHE_SIZE or (len(_BASE_CACHE) > 1 and sum(len(item[2]) for item in _BASE_CACHE.values()) > _BASE_CACHE_SHEETS):
             _BASE_CACHE.pop(next(iter(_BASE_CACHE)))
     return summary, rows, handwriting, identity, same
 
@@ -395,7 +409,7 @@ def handwriting_progress(output_dir: Path) -> Dict[str, Any]:
     checkpoint = run_dir(output_dir) / HANDWRITING_CHECKPOINT
     # Rows in file order, so the last attempt at a sheet wins. A running reading
     # may be appending a row right now (lenient decoding).
-    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")) if checkpoint.is_file() else None
+    attempts = _Handwriting(_read_jsonl(checkpoint, errors="ignore")).bind({str(row.get("path", "")) for row in rows}) if checkpoint.is_file() else None
     done = failed = missing = unsaved = 0
     for row in rows:
         if row.get("status") == "error":
