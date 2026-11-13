@@ -54,18 +54,45 @@ def result_dir(output_dir: Path, kind: str, summary: Optional[Dict[str, Any]] = 
     return output_dir.parent.parent / TYPE_FOLDERS[str(kind).lower()]
 
 
-def result_path(output_dir: Path, kind: str, summary: Optional[Dict[str, Any]] = None) -> Path:
-    """The batch's result file of ``kind``: ``CSV/<batch>.csv`` (shared) or ``<batch folder>/<batch>.csv``."""
+def result_name(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> str:
+    """The name of the batch's result files: ``<batch>_<total sheets>`` for a shared batch processed since 14 November
+    2026 (``run.json resultName``, owner: "a suffix of total sheets ... like E2_1928"), else the batch's name."""
     from src.generic.export import result_stem
 
-    return result_dir(output_dir, kind, summary) / f"{result_stem(output_dir)}.{str(kind).lower()}"
+    if summary is None:
+        from src.generic.runstore import read_summary
+
+        try:
+            summary = read_summary(Path(output_dir))
+        except Exception:
+            summary = {}
+    name = str((summary or {}).get("resultName") or "")
+    if name and is_shared(output_dir, summary):
+        return "".join(ch if ch not in '<>:"/\\|?*' else "_" for ch in name)
+    return result_stem(output_dir)
+
+
+def name_with_total(name: str, total: int) -> str:
+    """``E2`` and 1,928 sheets -> ``E2_1928`` (a kept copy: ``E2 (2)_12``)."""
+    return f"{name}_{int(total)}"
+
+
+def result_path(output_dir: Path, kind: str, summary: Optional[Dict[str, Any]] = None) -> Path:
+    """The batch's result file of ``kind``: ``CSV/<batch>_<total>.csv`` (shared) or ``<batch folder>/<batch>.csv``."""
+    return result_dir(output_dir, kind, summary) / f"{result_name(output_dir, summary)}.{str(kind).lower()}"
 
 
 def result_paths(output_dir: Path, summary: Optional[Dict[str, Any]] = None) -> Dict[str, Path]:
     """Where each of the batch's result files is (whether or not it exists)."""
     if summary is None:
-        shared = is_shared(output_dir)
-        summary = {"resultFiles": SHARED} if shared else {}
+        from src.generic.runstore import read_summary
+
+        try:
+            found = read_summary(Path(output_dir))
+        except Exception:
+            found = {}
+        shared = is_shared(output_dir, found)
+        summary = {"resultFiles": SHARED, "resultName": found.get("resultName")} if shared else {}
     return {kind: result_path(output_dir, kind, summary) for kind in RESULT_KINDS}
 
 
@@ -88,11 +115,29 @@ def shared_paths(root: Path, name: str) -> Dict[str, Path]:
     return {kind: Path(root) / TYPE_FOLDERS[kind] / f"{name}.{kind}" for kind in RESULT_KINDS}
 
 
+def batch_files(root: Path, name: str) -> List[Path]:
+    """The result files the batch ``name`` has in the output folder ``root``, whatever its count of sheets:
+    ``CSV/<name>.csv`` (before 14 November 2026) or ``CSV/<name>_<count>.csv``, the same in Excel and Access, and
+    the Access warning beside them. ``E2`` never takes ``E2 (2)_12`` or ``E2_M3_500`` for its own."""
+    import re
+
+    pattern = re.compile(rf"^{re.escape(name)}(?:_\d+)?(?:\.(?:csv|xlsx|accdb)|_ACCESS_EXPORT_WARNING\.txt)$", re.IGNORECASE)
+    found: List[Path] = []
+    for folder in dict.fromkeys(TYPE_FOLDERS.values()):
+        try:
+            entries = list(os.scandir(Path(root) / folder))
+        except OSError:
+            continue
+        found.extend(Path(entry.path) for entry in entries if pattern.match(entry.name) and entry.is_file())
+    return sorted(found)
+
+
 def batch_taken(root: Path, name: str) -> bool:
-    """Whether ``root`` already has the batch ``name``: its record folder or any of its result files."""
+    """Whether ``root`` already has the batch ``name``: its record folder or any of its result files (with any count
+    of sheets in their names)."""
     if batch_folder(root, name).exists():
         return True
-    return any(path.exists() for path in shared_paths(root, name).values())
+    return bool(batch_files(root, name))
 
 
 def free_batch_name(root: Path, name: str) -> str:

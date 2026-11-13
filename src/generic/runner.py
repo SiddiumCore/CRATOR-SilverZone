@@ -1031,6 +1031,10 @@ class GenericRun:
             summary["demo"] = {k: self.demo_ticket[k] for k in ("runId", "ticketId", "granted")}
         if self.result_files:
             summary["resultFiles"] = self.result_files
+            # The result files carry the batch's total of sheets, errors included: E2_1928 (owner, 14 November 2026).
+            from src.generic.result_files import name_with_total
+
+            summary["resultName"] = name_with_total(self.output_dir.name, written)
         # Which run made this record (ADR-056): a batch processed again gets a new one.
         summary["runId"] = self.run_id
         (self.run_dir / "run.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

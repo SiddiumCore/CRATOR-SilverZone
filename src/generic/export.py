@@ -428,7 +428,10 @@ def export_readings(
         for name in chosen:
             summary, sheets = load_run(output_dir, intelligent=READINGS[name])
             header, rows = table_rows(summary, sheets)
-            stem = _free_stem(output_dir, f"{result_stem(output_dir)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
+            # The whole batch: named like its result files (E2_1928 - Intelligent - ...; a shared batch's total of sheets).
+            from src.generic.result_files import result_name
+
+            stem = _free_stem(output_dir, f"{result_name(output_dir, summary)} - {READING_NAMES[name]} - {moment:%Y-%m-%d %H.%M.%S}", summary=summary)
             names.append(stem)
             for kind in types:
                 if kind == "csv":
