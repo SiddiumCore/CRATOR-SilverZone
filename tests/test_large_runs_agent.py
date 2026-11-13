@@ -102,6 +102,50 @@ def test_a_failed_finish_names_its_step_and_save_result_files_writes_them(client
     assert client.get("/api/runs/summary", params={"dir": str(batch)}).json()["finish"]["state"] == "done"
 
 
+def test_after_run_is_called_once_at_the_very_end_with_the_outcome(client, tmp_path, monkeypatch):
+    from agent import run_end
+
+    calls = []
+
+    def hook(batch_dir, run_id, scans_dir, choice, outcome, wait_for):
+        written = finish.read_finish(batch_dir) or {}
+        calls.append((Path(batch_dir).name, run_id, Path(scans_dir), choice, outcome, wait_for(), written.get("state")))
+
+    def wait_for_calls(count):
+        for _ in range(200):
+            if len(calls) >= count:
+                return
+            time.sleep(0.05)
+
+    run_end.set_after_run(hook)
+    try:
+        scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg"]})
+        root = tmp_path / "2. Output"
+        session_id = _session(client)
+        run_id = _start(client, session_id, scans, root).json()["runId"]
+        assert _wait_done(client, session_id)["state"] == "done"
+        wait_for_calls(1)
+        # The finish exited 0 and the batch is registered before the hook: its files are written.
+        assert calls == [("E2", run_id, scans, None, "done", True, "done")]
+
+        real = sheet_list.list_sheets
+
+        def endless(*args, **kwargs):
+            while not kwargs["stop"]():
+                time.sleep(0.02)
+            return real(*args, **kwargs)
+
+        monkeypatch.setattr(sheet_list, "list_sheets", endless)
+        session_id = _session(client)
+        run_id = _start(client, session_id, scans, tmp_path / "3. Output").json()["runId"]
+        client.post(f"/session/{session_id}/stop", headers=ORIGIN)
+        assert _wait_done(client, session_id)["state"] == "stopped"
+        wait_for_calls(2)
+        assert len(calls) == 2 and calls[1][1] == run_id and calls[1][4] == "stopped" and calls[1][6] is None
+    finally:
+        run_end.set_after_run(None)
+
+
 def test_a_finish_killed_part_way_reads_as_interrupted(tmp_path):
     record = tmp_path / "E2" / ".crator"
     record.mkdir(parents=True)
