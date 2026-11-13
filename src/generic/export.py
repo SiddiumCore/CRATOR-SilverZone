@@ -107,7 +107,9 @@ def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
 def visible_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
     """The columns the result files write, in order: ``file_layout`` without the columns left out (``resultHidden``;
     owner, 14 November 2026). The one filter of every writer: ``table_rows`` (CSV, and Access, built from the CSV) and
-    the Excel writer, which takes each column's role from this list, so the three files always match."""
+    the Excel writer, which takes each column's role from this list, so the three files always match. A function of the
+    batch record only (its columns, layout and left-out columns), never of its sheets: a writer that streams the rows
+    calls it once and lays every row out with it."""
     return result_layout.visible(file_layout(summary), result_layout.clean_hidden(summary.get("resultHidden")))
 
 
