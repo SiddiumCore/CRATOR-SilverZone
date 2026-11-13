@@ -291,7 +291,7 @@ SilverZone keeps the sheets in bundles by subject, and each bundle is scanned in
 
 A bundle folder's name is the subject's letter, `BDL`, then the bundle number (capitals or not; a space, `-` or `_` may come before the number): `MBDL001`, `ebdl017` and `MBDL-7` are bundle folders; `MBDL005 (2)`, `Part 1`, `M5`, `Rescan` and `1. Input` are not. A bundle folder may hold folders of its own, such as `Part 1` (they belong to it), and a folder with no scans in it is not counted.
 
-Under the ticks, the Sheets panel shows the name before you start: "Batch name **E2_E4_M3_M5** · 4 bundles, 4 sheets". The start bar shows it after the arrow, and the **Ready** panel lists it.
+Under the ticks, the Sheets panel shows the name before you start: "Batch name **E2_E4_M3_M5** · 4 bundles, 4 sheets". The name comes from the bundle folders at once; the sheets are counted meanwhile ("4 bundles, counting sheets: 34,000…"), and **Start processing** does not wait for the count. The start bar shows the name after the arrow, and the **Ready** panel lists it.
 
 ### When the scans folder cannot be processed yet {#process-batch-problems}
 <!-- keywords: not a bundle folder, cannot be processed yet, sheets lie directly, outside the bundle folders, rename folder, not ready, refused -->
@@ -424,7 +424,7 @@ Whoever makes the template decides, box by box, which reader suits it: **Offline
 
 - Bubble reading never waits for handwriting: the two run side by side in separate processes, and the run finishes when both are done.
 - **Boxes read offline**: one reader process keeps up with roughly 700 sheets per minute that have four handwriting boxes. CRATOR uses a quarter of your processors for this (between 2 and 8 reader processes), so **Balanced** uses a few fewer workers for bubbles.
-- **Boxes read with AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Writing results** while the handwriting bar catches up.
+- **Boxes read with AI**: the speed depends on your internet connection, on the AI service, and on **AI requests at once** in [Settings](guide:settings-gemini-concurrency) (default 8). It is usually slower than bubble reading, so the bubble count reaches the total first and the run panel shows **Reading handwriting** while the handwriting bar catches up.
 
 ### Skipped handwriting? Read it later in Results {#process-handwriting-later}
 <!-- keywords: read handwriting later, after processing, forgot handwriting, results read handwriting -->
@@ -489,7 +489,7 @@ The start bar at the bottom left shows the template name and "scans folder → b
 
 1. looks at the scans folder again (a folder may have changed meanwhile), and asks first when the output folder already has this batch (see below);
 2. looks for the AI key when a box set to AI is to be read with AI (without one, those boxes are read offline, or left blank when they hold several values without a box for each: a run never fails for lack of a key), and checks that the offline reader is installed when a box is read offline;
-3. starts reading, and the JPG copies when **Compress scans to JPG** is ticked. The run panel switches to live progress.
+3. starts the run at once: the run panel shows **Preparing** while CRATOR finds every sheet in the folder ("Finding sheets: 34,000 found"; a few seconds for a lakh of sheets on this computer's disk, longer on a network folder), then starts reading, and the JPG copies when **Compress scans to JPG** is ticked. **Stop** works from the first moment: a run stopped while it is preparing leaves nothing in the output folder.
 
 **Start compression** (only **Compress scans to JPG** ticked) needs a scans folder and an output folder, and starts the copies at once.
 
@@ -533,13 +533,14 @@ While a run is going, the run panel shows:
 
 | Item | Meaning |
 |---|---|
-| Title | **Processing**, then **Writing results** once every sheet is read (the files are being written), or **Stopping** after you click **Stop**. The template name is under it. |
+| Title | **Preparing** while the sheets are found, **Processing** while they are read, **Reading handwriting** when the bubbles are read and handwriting is still being read, **Finishing** while the result files are written, or **Stopping** after you click **Stop**. The template name is under it. |
 | "128 of 400 sheets" | Sheets read so far, out of all sheets found in the folder. |
 | Progress bar | The same as a bar. It moves back and forth until the total is known. |
-| **Sheets / min** | The current speed, measured over the last few seconds. |
+| **Sheets / min** | The current speed, measured over the last few seconds. Shows "-" while the result files are written. |
 | **Time left** | The remaining sheets divided by the current speed. Shows "-" until the speed is known and while results are written. |
 | **Elapsed** | Time since you clicked start. |
-| Status line | What happens now, for example "Writing result files", "Writing Excel workbook" or "Creating Microsoft Access database". |
+| Status line | What happens now, for example "Finding sheets: 34,000 found", "Starting 4 reading processes", "Checking the batch: 54,000 of 1,09,080 sheets (step 2 of 4)" or "Writing the CSV and Excel files: 54,000 of 1,09,080 sheets (step 3 of 4)". |
+| Finishing steps | While the result files are written: the step ("Keeping the handwriting read", "Checking the batch", "Writing the result files", "Writing the Access database"), "Step 3 of 4" and a bar of the sheets written. |
 
 The whole screen is locked during the run: the template, folders and output settings cannot change until it ends.
 
@@ -625,6 +626,7 @@ Yellow notes under the summary line point out partial problems. The results are 
 | "Handwriting reading did not finish; its columns were left blank." | Handwriting stopped before any sheet was read. Use **Read handwriting** on the Results screen. |
 | "Handwriting reading stopped early; completed handwriting was kept and the rest left blank." | The stop (or an error of the handwriting process) came just as the reading finished. The handwriting that was read is in the results; if the Results screen offers **Retry handwriting (n)** or **Continue reading handwriting (n left)**, use it for the rest. |
 | "Access database was not created: ..." | Install Microsoft Access or the Microsoft Access Database Engine, then click **Save result files** on the Results screen (with **Access (.accdb)** still ticked). Or untick **Access (.accdb)** if you do not need it. When the reason is "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again.", close the `.accdb` file in Access (or make it writable) and click **Save result files**. |
+| "The result files were not written (writing the result files): ... The sheets are read and saved: open the batch in Results and click Save result files to write them." | Every sheet was read and the batch is in **Results**; only its result files could not be written (the reason follows the step: for example a full disk, or the run was stopped while the files were written). Fix the reason, then click **Save result files** on the Results screen. |
 | "Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen." | Every sheet was read and the run is saved; only that file (here the Excel file, or the CSV) could not be replaced while it was open. Close it, then click **Save result files** on the Results screen to write it with the new results. |
 
 ## Stopped, or stopped with an error {#process-stopped}
@@ -701,5 +703,5 @@ Other situations:
 - **Wrong template chosen.** Process the batch again with the right template: **Replace it** when CRATOR asks.
 - **The computer is slow during a run.** Choose **Balanced**, or **Custom** with a lower number, for the next run.
 - **Start processing stays grey.** A scans folder is missing, it cannot be processed yet (see [When the scans folder cannot be processed yet](guide:process-batch-problems)), the template has a problem, or a run is still going.
-- **The run seems stuck at the last sheets.** The panel says **Writing results** while the files are written; when handwriting is read, it waits for the handwriting bar to finish.
+- **The run seems stuck at the last sheets.** The panel says **Reading handwriting** while the handwriting bar catches up, then **Finishing** with the step and how many sheets are written. The batch is in **Results** from the moment its sheets are read, before its files are written.
 - **Handwriting columns are blank.** **Handwriting** was **Off**, the box holds several values without a box for each (only AI can read it; see [Boxes that hold several values](guide:process-handwriting-several)), or the reading failed on those sheets (see the finished panel's warnings).

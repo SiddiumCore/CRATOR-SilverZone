@@ -1,0 +1,162 @@
+---
+type: decision
+status: accepted
+platforms: [windows, shared]
+last_verified: 2026-11-14
+tags: [crator, decision/adr, large-runs, process, results, export, performance]
+---
+
+# ADR-056: Large runs: the run starts at once, the result files are written in steps by their own process
+
+- Status: stage 1 built and tested in source on 14 November 2026 (owner's list of that day, items 1 and 7). Stage 2
+  (a derived per-batch index: Results summary and pages from it, an edit changing one row) is decided but not built.
+- Builds on ADR-012 (processes x threads), ADR-054 (bundle batches, shared folders) and ADR-033 (the run record).
+
+## Context
+
+The owner, 14 November 2026, after a run of 1,07,000 sheets on an office PC with the installed 2.3.3:
+
+- Item 1: "When loading like 1 lakhs sheets, and pressing start processing, it takes a lot of time, like a lot. and it
+  gets confusing regarding the program is working or not. While doing this in the CMD in the original version, it used
+  to start immediately."
+- Item 7: "We cancelled the handwriting model then let the omrs process, then when it was processed, the results tab
+  didn't open. No matter how long we were there, it didn't open, neither did the output excel formed. Large data should
+  not do this to CRATOR. This is a professional Program and it should feel like one."
+
+Measured on this PC (i7-14700K, 28 threads, 64 GB, NVMe) with 1,09,080 hard links of MBDL001's sheets in 40 bundle
+folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped, as he did:
+
+- **Start.** `runner.discover_sheets` resolved the full path of every file (`Path.resolve()`, 160-200 us a sheet, 87 %
+  of the listing) only to compare it with the template's excluded files, and a start listed the tree 6-7 times
+  (the plan when the folder was chosen, the plan again on Start, `plan_batch` and `count_omr_input_files` inside
+  `POST /run`, the bubble reader, the handwriting reader, the JPG copies). Choosing the folder: 22-46 s with Start
+  greyed out ("Checking the bundle folders..."); Start: a 69-84 s spinner with no Stop; then 21-34 s of "0 of 1,09,080
+  sheets" with no message; **the first sheet 103-106 s after the click**. The original v1.1.2 read one folder at a time
+  and printed a line per sheet: it never counted the whole tree first.
+- **Finish.** The agent wrote the result files in its own process with every sheet in memory (`build_outputs` over
+  `load_run`): 76 s, the agent at 3.42 GB; the bubble reader held every record until the end (2.54 GB). Results then
+  needed 50 s of grey skeleton (`load_run` again; the record parsed before was still cached: 5.75 GB peak). A stopped
+  handwriting reading made it worse: every sheet without a handwriting row cost `realpath` calls (55 s against 8 s).
+  The batch was registered (in Results) only after the files were written, so a finish that did not end left no Excel
+  and no batch in Results: what he describes. That "never" was not reproduced here; his PC's RAM, disk and CPU are not
+  known (his logs arrive later), and this PC finished in 76 s.
+
+## Decisions (stage 1)
+
+1. **One listing, no file opened** (`src/generic/sheet_list.py`). `list_sheets` gives the same sheets in the same order
+   as before (the oracle is launch's listing, kept in `tests/test_sheet_list.py`); a file is resolved only when its name
+   is the name of one of the template's excluded files. An optional `skip_dir(path) -> bool` leaves a folder out of every
+   listing of a scans folder (the full listing, the quick look, the JPG walk, Test samples); `run_hooks.skip_dir_for`
+   gives it (None: nothing skipped). `runner.discover_sheets` returns it.
+2. **Start answers at once** (`agent/app.py start_run`). The request checks only what is quick: the template, the
+   folders, the batch named from its bundle folders (`bundles.plan_batch_quick`: the folders in the scans folder that
+   hold a sheet, each looked at until its first sheet, and the sheets lying in it; the same name and the same refusals
+   as `plan_batch`), an empty folder (refused at its first sheet). It answers with `preparing: true` and a `runId`. The
+   run's thread then lists the sheets once, saying `Finding sheets: 34,000 found`, checks the batch with every sheet
+   (the name must still be the one chosen), makes the output folder ready, writes `sheets.txt` in the session folder and
+   starts both readers with `--sheetList` and the JPG copies. **Stop works from the first moment**; a run stopped
+   before its record is in place leaves no batch folder it made, no staging record, and its JPG copies are never
+   begun. With a demo licence the sheets are still listed in the request (the ticket needs the count).
+3. **The sheets are counted apart from the name** (`GET /api/batches/count`, `agent/sheet_counts.py`): Start is enabled
+   as soon as the batch is named; the Process screen shows "counting sheets: 34,000..." then the number.
+4. **The record is written as it is read** (`src/generic/record_sink.py`): each record goes to
+   `.crator.new/sheets.partial.jsonl` when it comes back; at the end `sheets.jsonl` is copied from it in sheet order,
+   byte for byte what launch wrote. A stopped run still commits nothing (as before); the partial file is left in the
+   staging folder as evidence. `run.json` gains `runId`.
+5. **The finish is its own process, in named steps** (`src/generic/finish.py`, `main.py --finish`, the same program as
+   the bubble reader, so `CRATORRunner.exe` starts it). Steps: `handwriting` (what the run's handwriting reader read,
+   also when it was stopped part-way), `check` (a first pass: the checks across sheets and the counts), `files` (the CSV
+   and the Excel workbook in one pass, sheet by sheet), `access`. Each is announced (`CRATOR_FINISH step=... index=...
+   steps=... done=... total=...` and a `CRATOR_STAGE` line in words) and recorded in `.crator/finish.json`.
+   `export.build_outputs` now calls `finish.write_result_files`: every caller (Save result files, the Intelligence
+   switch, handwriting read from Results, AI batches) writes the same files without holding the batch in memory.
+6. **One overlay function** (`src/generic/overlay.py`): `overlay_sheet(row, layers)` is one sheet's current values,
+   issues and flags (the reading shown, handwriting, form checks, corrections, verified); `BatchChecks` the checks across
+   sheets (a value read on two sheets, "Same on every sheet") learned in a first pass and applied in the second;
+   `iter_sheets` both passes. Equal to `load_run`'s sheets key for key (`load_run` stays as the oracle in
+   `tests/test_overlay.py`). Stage 2's index is to be built with the same function.
+7. **The batch is in Results as soon as its sheets are read.** The watcher registers it before the finish. A finish that
+   fails, is killed or is stopped leaves the run `done` with `finishError` (`{step, error}`) and the warning "The result
+   files were not written (...): <reason> The sheets are read and saved: open the batch in Results and click Save result
+   files to write them." `GET /api/runs/summary` gives `finish` (`done`, `running`, `failed`, `interrupted` when its
+   process is gone, with the step), and Results says it above the list.
+8. **Rewriting the result files is a job with progress** (`agent/finish_jobs.py`): `POST /api/runs/export`,
+   `/api/runs/columns` and `/api/runs/intelligence` take `background: true` and answer with a job
+   (`GET /api/jobs/{id}`: its step and how many sheets are written). Save result files uses it; its button says
+   "Writing 54,000 / 1,09,080". Without `background` they answer as before.
+9. **Excel and Access limits.** A worksheet that is full (1,048,576 rows) goes on in "Results (2)" with the same header,
+   and Run info says which sheets are where (before: the rows past it were dropped silently). Access is refused with the
+   reason, not tried, past 255 columns or an estimated 1.8 GB (22 bytes a cell measured: about 12 lakh sheets of 80
+   columns).
+10. **The status machine and its words.** "Preparing" (finding the sheets), "Processing", "Reading handwriting" (the
+    bubbles read, handwriting still going: it said "Writing results / Output ready" for hours), "Finishing" with the
+    step. The bubble reader says "Sheets read", not "Output ready", when the agent writes the files. "Stop handwriting
+    only" stays stopped (the status turned it back to running when the bubbles were done).
+11. **Cheap cliffs.** A status poll reads only what was added to the handwriting log (`agent/log_follow.py`; it read
+    the whole log: 131 ms a poll at 1,09,080 lines). Successful status, health and job polls are not written to
+    `CRATOR.log` (`agent/log_filters.py`; 3 MB held 2-3 hours of a run). The bubble reader stops handing over
+    straightened sheets once the handwriting reader is stopped (`.reader-stopped`; 1,07,552 files were left); the
+    reader's folder is renamed and deleted in the background after the run, and old session folders are deleted in a
+    thread, not before the agent answers (15.4 s for one such folder). The JPG job's messages were already bounded (200
+    lines).
+12. **Caches.** A changed record is let go before it is read again (`runstore._base_layer`, `api.RunCache`); the caches
+    hold at most about two big batches (250,000 sheets); one load of a batch at a time (a second request waits for the
+    first). With every handwriting row matched by a sheet's exact path, a sheet without a row is not resolved
+    (`runstore._Handwriting.bind`; the same matches).
+13. **The end of a run** (`agent/run_end.py`): `after_run(batch_dir, run_id, scans_dir, choice, outcome, wait_for)` is
+    the watcher's very last call, after the finish and the registration, whatever the outcome ("done" only when the
+    finish exited 0); `wait_for()` is True once the run's JPG copies are done. What answers it is set with
+    `set_after_run` (the scans move, ADR-057); without it nothing happens.
+
+## Stage 2 (decided, not built)
+
+A derived per-batch index (rebuildable from the record, never the only copy, safe on a network or USB output folder,
+rebuilt with visible progress for older batches): Results' summary and pages from it, the list fetching only the rows in
+view, an edit changing one row, no parsed record held in the agent. Every Results endpoint must answer what the
+`load_run` path answers (the old path stays in the tests as the oracle), also after random edits, bulk actions and undo.
+
+## Consequences
+
+- At 1 lakh sheets the first sheet is read seconds after the click with words on screen meanwhile; Results is not
+  instant yet (stage 2): at 1,09,080 sheets its summary takes 13-14 s cold (50-51 s before), an edit 1.6-2.6 s (15.5-16
+  s), a bulk action 1.7 s (16 s), and the agent still holds the parsed record while the batch is open (3.3 GB).
+- `POST /session/{id}/run` answers before the sheets are counted: `total` is 0 in its answer (the status has it);
+  a folder whose bundles changed between Start and the listing ends the run with the reason instead of a 409.
+- A finish that fails writes no file of its `files` step (the CSV and Excel are written together, then put in place):
+  before, the CSV could be new and the Excel old after an error. A file open in another program is still kept and named.
+- The packaged build needs nothing new: `main.py --finish` is the runner's own command line, and every module under
+  `agent` and `src.generic` is compiled and imported by the release smoke check (`PACKAGED_MODULES`).
+
+## Verification
+
+14 November 2026, in source, on the PC and the 1,09,080-sheet tree described above; a private agent, AI blocked.
+
+| At 1,09,080 sheets (handwriting Offline stopped at about 1,500, JPG copies, 8 workers) | Before | After |
+| --- | --- | --- |
+| Folder chosen: batch named, Start enabled | 22-46 s | 0.4-0.6 s (the count follows in about 1 s) |
+| Start clicked: the request answers | 69-84 s spinner | 0.1 s, "Preparing / Finding sheets" |
+| First sheet read after the click | 103-106 s | 7.3 s (measured before the last listing speed-ups) |
+| The finish | 76 s in the agent, agent at 3.42 GB | 99 s in its own process (83 MB), agent peak 269 MB |
+| Bubble reader's memory at the end | 2.54 GB | 182 MB |
+| Results summary, cold | 50-51 s | 13.4-13.8 s |
+
+- The owner's four batches (MBDL001, EBDL002, EBDL004, EBSR002), launch (97f0290) against this change through the
+  command line with his template: `sheets.jsonl` byte for byte, `run.json` key for key (but the times, speed, workers
+  and `runId`), the CSV byte for byte, `counts.json` equal, every Excel workbook part byte for byte except Run info,
+  whose cells differ only in the output folder and the processing speed; the Access database made from each CSV equal
+  row for row (80 columns; 2,727, 1,986, 2,425 and 1,289 rows).
+- A finish killed half-way through its `files` step: the batch is in Results, which says "interrupted at Writing the
+  result files"; Save result files writes both files with progress. A file named "Excel" where the Excel folder
+  goes: the run ends `done` with the reason in words, and the batch can be repaired the same way.
+- Headless, the Process screen: the batch named at once, Start enabled while the sheets are counted, Preparing then
+  Processing, Stop leaving nothing in the output folder, the finish shown step by step, then Finished.
+
+## For the main CRATOR
+
+Port everything except the bundle plan and the after-run seam's use: the one listing (`sheet_list.py`, `skip_dir`
+optional), the sheet list handed to the readers, Start answering at once with Preparing and Stop, the record written as
+it is read, the finish process in steps with `finish.json`, the overlay function, the batch registered before its files,
+Save result files as a job, the Excel continuation and the Access limits, the status words, the quiet log, the
+growing-log reader, the background clean-ups and the cache rules. The main CRATOR has no `bundles.py` and no
+`result_files.py`: its `start_run` keeps its own refusals (an empty folder, the dated folder) and `write_result_files`
+writes beside the record as `build_outputs` does there. `agent/run_end.py` can be ported empty (nothing is set).

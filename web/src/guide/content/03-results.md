@@ -161,9 +161,11 @@ It rewrites:
 - the formats ticked under **Result files** (the same boxes in the Process screen's **Output** panel and in **Settings > Processing defaults**; see [Result files](guide:settings-formats)),
 - and every format the batch already has (an existing Excel or Access file is always refreshed, so no old file is left behind).
 
-When it is done a message says, for example, *Result files updated. CSV and Excel now include every correction.*
+While the files are written the button shows how far it got, for example **Writing 54,000 / 1,09,080** (the files of a big batch take a minute or more; the files are written one sheet at a time, so the computer's memory is not filled). When it is done a message says, for example, *Result files updated. CSV and Excel now include every correction.*
 
-If a file is open in Excel, Windows does not allow it to be replaced and you see *Export failed* with *A result file is open in another program (Excel?). Close it and try again.* Close the file in Excel and click the button again.
+If a file is open in Excel, Windows does not allow it to be replaced: that file keeps its previous contents, the others are written, and a red message *A result file is open in another program* names it, for example *Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen.* Close the file in Excel and click the button again.
+
+When the result files of a batch were not written whole (the computer was switched off or CRATOR was closed while they were written, or a step failed, for example a full disk), Results says so above the list, with the step, for example *The result files could not be written (writing the result files): The disk is full: free some space, then click Save result files. The sheets are all here. Click Save result files to write them again.* Every sheet is in the list: click **Save result files**.
 
 An Access file is only written when Microsoft Access or its database engine is installed (see [Access database was not created](guide:troubleshooting-access)). When the Access file cannot be written, the other files are still updated and a red message *Access database was not created* gives the reason and the files that were written, for example *The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again. CSV and Excel now include every correction; the Access database in the folder is the older one.* Close the database in Access and click **Save result files** again.
 
