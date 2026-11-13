@@ -73,7 +73,7 @@ export function ScanMovesStatus({ dir, offerMove = false, panel = false }: { dir
 }
 
 function useScanMovesBody(dir: string, offerMove: boolean): JSX.Element | null {
-	const { toast } = useApp();
+	const { toast, prefs } = useApp();
 	const [moves, setMoves] = useState<ScanMoves | null>(null);
 	const [canMove, setCanMove] = useState(false);
 	const [loaded, setLoaded] = useState(false);
@@ -99,7 +99,8 @@ function useScanMovesBody(dir: string, offerMove: boolean): JSX.Element | null {
 	const again = async () => {
 		setAsking(true);
 		try {
-			const answer = await moveScansAgain(dir);
+			// Try again keeps the batch's own folders; Move now uses the folders chosen on the Process screen.
+			const answer = await moveScansAgain(dir, moves ? {} : { processedDir: prefs.processedDir, errorDir: prefs.errorDir });
 			setMoves(answer.moves);
 		} catch (error) {
 			toast("error", "The scans could not be moved", errorMessage(error));
