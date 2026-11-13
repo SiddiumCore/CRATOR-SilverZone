@@ -31,7 +31,7 @@ from .api_drawer import build_drawer_router
 from .api_eval import build_eval_router
 from .config import AgentConfig, ensure_directories
 from .folder_window import FolderWindowOpen, OneFolderWindow
-from .cpu_budget import calculate_cpu_budget, clamp_omr_threads
+from .cpu_budget import calculate_cpu_budget, clamp_omr_threads, handwriting_processes_final
 from .jobs import JobManager
 from .registry import RunRegistry
 from .session_store import InMemorySessionStore
@@ -58,6 +58,16 @@ CONTACT_PROGRESS_PATTERN = re.compile(
 	r"(?:[^\r\n]*\r?\n\s*)?\s*failed=(\d+)"
 	r"(?: status=([^\s]+))?(?: file=(.*))?"
 )
+
+JPG_DONE = "jpg.done"  # in the run's handwriting stage when its JPG copies are done (ADR-059)
+
+
+def mark_done(path: Path) -> None:
+	"""Leave a marker file (a reader waiting for it carries on); nothing when its folder is gone."""
+	try:
+		Path(path).write_bytes(b"done")
+	except OSError:
+		pass
 
 def decode_credential_blob(blob: Any) -> str:
 	"""The text of a Credential Manager secret.
@@ -2112,9 +2122,11 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		workers: Optional[int] = None,
 		loose_into: Optional[str] = None,
 		under: Optional[str] = None,
+		done_marker: Optional[Path] = None,
 	) -> Dict[str, Any]:
 		"""Start this session's JPG compression job (409 while one is going). ``loose_into`` / ``under``: where the
-		copies go in Compressed Files (``bundles.copies_layout``)."""
+		copies go in Compressed Files (``bundles.copies_layout``). ``done_marker``: written when the job ends, however
+		it ends (the run's handwriting reader then takes the JPG workers' processors too, ADR-059)."""
 		with compress_jobs_lock:
 			if compression_active(session_id):
 				raise HTTPException(status_code=409, detail="JPG compression is already running.")
@@ -2132,8 +2144,15 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			}
 			compress_jobs[session_id] = job
 
+		def compress_then_mark(*args) -> None:
+			try:
+				run_compressor_job(*args)
+			finally:
+				if done_marker is not None:
+					mark_done(done_marker)
+
 		thread = threading.Thread(
-			target=run_compressor_job,
+			target=compress_then_mark,
 			args=(session_id, Path(inputs_dir), outputs_dir, stop_event, workers, loose_into, under),
 			daemon=True,
 		)
@@ -2768,7 +2787,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 						# 1 November 2026): the reserve plus the bubble workers, at most 16 and below the processors.
 						"--hwProcessesAfter", str(max(cpu_budget.offline_handwriting_reserve, min(16, cpu_budget.offline_handwriting_reserve + num_threads, cpu_budget.logical_processors - 1))),
 						"--hwCropsFrom", str(handwriting_boxes),
-					] + config_args + ticket_args
+						# ADR-059: once the JPG copies are done as well, the reader takes every processor but one or two.
+						"--hwProcessesFinal", str(handwriting_processes_final(cpu_budget, num_threads)),
+					] + (["--hwWaitFor", str(handwriting_stage / JPG_DONE)] if compressJpg and bundle_root is not None else []) + config_args + ticket_args
 					contact_env = dict(base_env)
 					contact_env["GEMINI_API_KEY"] = gemini_api_key
 					contact_log_fh = contact_log_file.open("ab", buffering=0)
@@ -3136,13 +3157,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				job = begin_compression(
 					session_id, inputs_dir, compressed_folder(bundle_root), max(1, cpu_budget.jpg_worker_reserve),
 					**({"under": inputs_dir.name} if itself else {"loose_into": inputs_dir.name or None}),
+					done_marker=handwriting_stage / JPG_DONE if combined_mode else None,
 				)
 				compression = public_compress_status(job, include_logs=False)
 			except HTTPException as exc:
 				compress_error = str(exc.detail)
+				mark_done(handwriting_stage / JPG_DONE)
 			except Exception as exc:
 				logging.getLogger(__name__).exception("JPG compression could not start beside the run")
 				compress_error = f"JPG compression could not start: {exc}"
+				mark_done(handwriting_stage / JPG_DONE)
 		return {
 			"started": True, "pid": proc.pid, "contactPid": contact_proc.pid if contact_proc else None,
 			"mode": initial_status["mode"], "numThreads": num_threads,

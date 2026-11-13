@@ -1214,6 +1214,8 @@ def run_handwriting_extraction(
     record_path: Optional[Path] = None,
     ticket_path: Optional[Path] = None,
     local_processes_after: Optional[int] = None,
+    local_processes_final: Optional[int] = None,  # ADR-059: reader processes once the bubbles AND ``wait_for`` are done
+    wait_for: Optional[Path] = None,
     batch_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Read every handwriting zone of every sheet (see module docstring).
@@ -1323,6 +1325,7 @@ def run_handwriting_extraction(
     workers = clamp_at_once(info_threads)
     local_reader: Optional[LocalZoneReader] = None
     after = 0  # offline reader processes once the bubble reading is done (0: no more)
+    final = 0  # ... and once the JPG copies are done too (ADR-059)
     pending_count = sum(1 for path in sheets if _path_key(path) not in done)
     if offline and pending_count:
         processes = default_local_processes() if local_processes is None else max(0, int(local_processes))
@@ -1334,7 +1337,8 @@ def run_handwriting_extraction(
         # Sheet threads only align and cut crops; keep enough of them to feed
         # every reader process, those added after the bubble reading too.
         after = int(local_processes_after or 0) if crops_from is not None and local_reader.processes else 0
-        workers = max(workers, min(24, max(local_reader.processes, after) + 2))
+        final = max(after, int(local_processes_final or 0)) if after else 0
+        workers = max(workers, min(24, max(local_reader.processes, after, final) + 2))
     # Aligning holds a whole page and a template copy per thread, so it runs on
     # at most ALIGN_THREADS threads (src/utils/ai_rate.py); only the small crops
     # wait for an AI answer, however many requests are allowed at once.
@@ -1466,7 +1470,7 @@ def run_handwriting_extraction(
         return row
 
     pending = [path for path in sheets if _path_key(path) not in results]
-    if staged is not None and local_reader is not None and after > local_reader.processes:
+    if staged is not None and local_reader is not None and max(after, final) > local_reader.processes:
         # Once the bubble reading is done, its workers' CPU reads handwriting too: a second pool of
         # reader processes, when enough sheets are left to repay starting them (about a second each).
         def grow_after_bubbles() -> None:
@@ -1478,6 +1482,18 @@ def run_handwriting_extraction(
                 added = local_reader.grow(after)
                 if added:
                     emit(f"CRATOR_STAGE status=extracting_contact_info message=Bubbles done: {added} more offline readers")
+            # ADR-059: once the JPG copies (``wait_for``) are done too, the reader takes the rest of the processors.
+            while wait_for is not None and not Path(wait_for).exists():
+                with lock:
+                    if counters["processed"] >= total:
+                        return
+                time.sleep(1.0)
+            with lock:
+                left = total - counters["processed"]
+            if final > local_reader.processes and left >= GROW_MIN_SHEETS_PER_PROCESS * (final - local_reader.processes):
+                added = local_reader.grow(final)
+                if added:
+                    emit(f"CRATOR_STAGE status=extracting_contact_info message=Bubbles and JPG copies done: {added} more offline readers")
 
         grower = threading.Thread(target=grow_after_bubbles, name="crator-hw-grow", daemon=True)
         grower.start()

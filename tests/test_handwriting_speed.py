@@ -17,6 +17,7 @@ import cv2
 import numpy as np
 import pytest
 
+from agent.cpu_budget import calculate_cpu_budget, handwriting_processes_final
 from src.generic import handwriting, hw_runloop
 from src.generic import printed_check as pc
 
@@ -113,3 +114,77 @@ def test_the_threads_get_a_bounded_window_of_sheets():
     with ThreadPoolExecutor(16) as executor:
         out = {item: future.result() for item, future in hw_runloop.completed_in_window(executor, work, range(300), 5)}
     assert out == {item: item * 2 for item in range(300)} and peak[0] <= 5
+
+
+# ------------------------------------------------------------------------------------- the reader processes
+
+
+@pytest.mark.parametrize("logical, jpg, mode, want", [
+    (4, True, "balanced", 2), (6, True, "balanced", 4), (8, True, "balanced", 6), (12, True, "balanced", 10),
+    (16, True, "balanced", 14), (28, True, "balanced", 16), (28, True, "maximum", 16),
+    (14, False, "balanced", 12), (14, False, "maximum", 13),  # Maximum gives one more where the cap does not bind
+    (6, True, "maximum", 4),  # Balanced and Maximum are the same workers here: taken as Balanced
+])
+def test_after_the_bubbles_and_jpg_copies_the_reader_takes_all_but_one_or_two(logical, jpg, mode, want):
+    budget = calculate_cpu_budget(gemini_enabled=False, jpg_enabled=jpg, logical_processors=logical, offline_handwriting=True)
+    threads = budget.max_omr_threads if mode == "maximum" else budget.recommended_omr_threads
+    final = handwriting_processes_final(budget, threads)
+    assert final == want and final >= budget.offline_handwriting_reserve
+
+
+class _Reader:
+    """LocalZoneReader's interface; every sheet answers after a short while."""
+
+    instances = []
+
+    def __init__(self, zones, processes, quiet=()):
+        self.processes, self.grown = processes, []
+        _Reader.instances.append(self)
+
+    def crops(self, *_):
+        return []
+
+    def submit(self, *_):
+        future = Future()
+        threading.Timer(0.03, future.set_result, ([],)).start()
+        return future
+
+    def values(self, *_):
+        return {}, [], []
+
+    def grow(self, total):
+        self.grown.append(total)
+        added, self.processes = total - self.processes, total
+        return added
+
+    def close(self):
+        pass
+
+
+def test_the_reader_grows_after_the_bubbles_and_again_after_the_jpg_copies(tmp_path, monkeypatch):
+    from tests.test_handwriting_offline import _template_folder
+
+    template = _template_folder(tmp_path)
+    scans = tmp_path / "scans"
+    scans.mkdir()
+    for k in range(240):
+        (scans / f"s{k:03d}.jpg").write_bytes(b"x")
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / handwriting.STAGE_DONE).write_text("done", encoding="utf-8")
+    marker = tmp_path / "jpg.done"
+    monkeypatch.setattr(handwriting, "LocalZoneReader", _Reader)
+    monkeypatch.setattr(handwriting._Aligner, "align", lambda *_: (np.full((1400, 1000), 255, np.uint8), np.eye(3)))
+    monkeypatch.setattr(handwriting.cv2, "imread", lambda *a, **k: np.full((1400, 1000), 255, np.uint8))
+    threading.Timer(1.0, marker.write_text, ("done",)).start()
+    _Reader.instances.clear()
+    handwriting.run_handwriting_extraction(scans, tmp_path / "out", template, engine="local", local_processes=2, info_threads=1,
+                                           crops_from=stage, local_processes_after=4, local_processes_final=6, wait_for=marker)
+    assert _Reader.instances[0].grown == [4, 6]
+
+
+def test_the_agent_passes_the_final_reader_count_and_the_jpg_marker():
+    from agent import app as agent_app
+
+    assert agent_app.JPG_DONE == "jpg.done"
+    agent_app.mark_done(Path("Z:/no/such/folder/jpg.done"))  # a missing folder is not an error
