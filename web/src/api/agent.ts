@@ -70,6 +70,11 @@ export async function startRun(
 		batchName?: string;
 		/** JPG copies of the scans in <output>/Compressed Files while the sheets are read (agents with "processCompress"). */
 		compressJpg?: boolean;
+		/** When the batch is done, the scans read go to Processed_files, those not read to Error_files (agents with
+		 * "fileMoves"); the folders chosen, or none for the ones inside the scanned sheets folder. */
+		moveScans?: boolean;
+		processedDir?: string | null;
+		errorDir?: string | null;
 	},
 ): Promise<{
 	started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord;
@@ -96,6 +101,11 @@ export async function startRun(
 	if (opts.bundleLayout) fd.append("bundleLayout", "true");
 	if (opts.batchName) fd.append("batchName", opts.batchName);
 	if (opts.compressJpg) fd.append("compressJpg", "true");
+	if (opts.moveScans) {
+		fd.append("moveScans", "true");
+		if (opts.processedDir) fd.append("processedDir", opts.processedDir);
+		if (opts.errorDir) fd.append("errorDir", opts.errorDir);
+	}
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",

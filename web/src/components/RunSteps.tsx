@@ -48,7 +48,9 @@ export function FinishSteps({ step }: { step?: FinishStep | null }) {
  * " · 1,09,080 sheets" for a scans folder, counted by the agent in the background (GET /api/batches/count) while the
  * batch is already named and Start enabled; " · counting sheets: 34,000…" meanwhile. `known`: a count the plan gave.
  */
-export function SheetCountText({ input, known }: { input: string; known?: number | null }) {
+export function SheetCountText({ input, known, named }: { input: string; known?: number | null; named?: string | null }) {
+	// `named`: the batch's name; once counted, the result files' name with its total follows (E2_1928, ADR-057).
+	const files = (total: number) => (named ? ` · result files ${named}_${total}` : "");
 	const [count, setCount] = useState<SheetCount | null>(null);
 	useEffect(() => {
 		if (typeof known === "number") return;
@@ -70,9 +72,9 @@ export function SheetCountText({ input, known }: { input: string; known?: number
 			window.clearTimeout(timer);
 		};
 	}, [input, known]);
-	if (typeof known === "number") return <>{`, ${plural(known, "sheet")}`}</>;
+	if (typeof known === "number") return <>{`, ${plural(known, "sheet")}${files(known)}`}</>;
 	if (!count) return <>{", counting sheets…"}</>;
 	if (count.state === "error") return null;
 	if (count.state === "counting") return <>{`, counting sheets: ${formatNumber(count.found)}…`}</>;
-	return <>{`, ${plural(count.sheets ?? 0, "sheet")}`}</>;
+	return <>{`, ${plural(count.sheets ?? 0, "sheet")}${files(count.sheets ?? 0)}`}</>;
 }

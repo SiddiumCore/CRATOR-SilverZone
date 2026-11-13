@@ -24,7 +24,7 @@ import {
 } from "../api/agent";
 import { errorMessage, isLicenceBlocked } from "../api/http";
 import {
-	listRuns, listTemplates, openRunPath, peekRun, pickFolder, planBatch, saveCalibration,
+	listRuns, listTemplates, openRunPath, peekRun, pickFolder, saveCalibration,
 	type BatchPlan, type Calibration, type FolderResults, type RunEntry, type TemplateSummary,
 } from "../api/platform";
 import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performanceHelp, sameValue, useRestoreDefaults, workerCount } from "../components/defaults";
@@ -44,6 +44,8 @@ import { formatDate, formatDuration, formatNumber, useApp, usePolling } from "..
 import { availableTemplateId } from "../lib/templateSelection";
 import { BubbleCheck, Button, DefaultsButton, Dialog, EmptyState, Field, Notice, NumberStepper, Panel, PathPicker, ProgressBar, Segmented, Stat, Switch } from "../ui";
 import { AiKeyDialog } from "../components/AiKey";
+import { ScanMovesField, ScanMovesStatus } from "../components/ScanMoves";
+import { planScans, type ScanPlan } from "../api/scanMoves";
 
 const ACTIVE = new Set(["running", "queued", "finalizing", "stopping"]);
 
@@ -123,7 +125,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	const startedAt = useRef<number | null>(null);
 	// SilverZone (owner, 11 November 2026): the batch the scans folder makes in the output folder, named after its
 	// bundles (agents with "bundleLayout"), and the JPG copies of the scans in its Compressed Files folder.
-	const [plan, setPlan] = useState<BatchPlan | null>(null);
+	const [plan, setPlan] = useState<ScanPlan | null>(null);
 	const [planTick, setPlanTick] = useState(0);
 	const [compress, setCompress] = useState<CompressStatus | null>(null);
 	const [compressWatch, setCompressWatch] = useState(false);
@@ -226,6 +228,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		return joinPath(capabilities.downloadsPath, "CRATOR Results", baseName(prefs.inputDir) || "Run");
 	}, [capabilities, prefs.inputDir, bundleLayout]);
 	const outputDir = prefs.outputDir || defaultOutput;
+	// The scans read go to Processed_files / Error_files when the batch is done (SilverZone, 14 November 2026).
+	const agentMoves = Boolean(capabilities?.features?.includes("fileMoves"));
+	const agentResultCount = Boolean(capabilities?.features?.includes("resultCount"));
+	const movesAsked = { on: agentMoves && prefs.moveScans && readSheets, processed: prefs.processedDir, errors: prefs.errorDir };
 	useEffect(() => {
 		if (!bundleLayout || !prefs.inputDir) {
 			setPlan(null);
@@ -234,7 +240,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		let cancelled = false;
 		const input = prefs.inputDir;
 		const timer = window.setTimeout(() => {
-			planBatch(input, outputDir)
+			planScans(input, outputDir, movesAsked)
 				.then((next) => !cancelled && setPlan(next))
 				.catch(() => !cancelled && setPlan(null));
 		}, 150);
@@ -242,7 +248,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 			cancelled = true;
 			window.clearTimeout(timer);
 		};
-	}, [bundleLayout, prefs.inputDir, outputDir, planTick]);
+	}, [bundleLayout, prefs.inputDir, outputDir, planTick, movesAsked.on, prefs.processedDir, prefs.errorDir]); // eslint-disable-line react-hooks/exhaustive-deps
 	// An older agent ignores "New dated folder for each run" (then results are replaced as before) and the handwriting choice.
 	const datedAvailable = Boolean(capabilities?.features?.includes("newFolderPerRun"));
 	const agentKnowsChoice = Boolean(capabilities?.features?.includes("handwritingEngine"));
@@ -386,10 +392,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 	 * JPG copies go to Compressed Files with the reading, or alone (Read the sheets off).
 	 */
 	const startBundles = async (input: string, root: string) => {
-		const fresh = await planBatch(input, root);
+		const fresh = await planScans(input, root, movesAsked);
 		setPlan(fresh);
 		if (fresh.outputProblem) {
 			setStartError(fresh.outputProblem);
+			return;
+		}
+		const moveScans = movesAsked.on && !fresh.movesOff;
+		if (fresh.scansBusy || (moveScans && fresh.moveProblem)) {
+			setStartError(fresh.scansBusy ?? fresh.moveProblem ?? null);
 			return;
 		}
 		if (!readSheets) {
@@ -413,7 +424,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		setSessionId(id);
 		samples.current = [];
 		startedAt.current = Date.now();
-		const started = await startRun(id, { ...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg });
+		const started = await startRun(id, {
+			...runOptions(), outputDirPath: root, bundleLayout: true, batchName, compressJpg,
+			...(moveScans ? { moveScans, processedDir: prefs.processedDir, errorDir: prefs.errorDir } : {}),
+		});
 		setRunLabel("");
 		setStatus({ state: "running", omrState: "preparing", progress: { processed: 0, total: 0, remaining: 0, percent: 0 } });
 		if (started.compression) {
@@ -526,8 +540,10 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 
 	// The output folder is one of CRATOR's own folders (a highlighted .crator.prev in the folder window, the CSV folder ...).
 	const outputProblem = bundleLayout && prefs.inputDir ? plan?.outputProblem ?? null : null;
+	// The scans of the last batch are still being moved out, or the chosen folders cannot take them.
+	const movesBlock = Boolean(plan?.scansBusy || (movesAsked.on && !plan?.movesOff && plan?.moveProblem));
 	const canStart = bundleLayout
-		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && !outputProblem && (!readSheets || (template && !template.problem && plan?.name)))
+		? Boolean(prefs.inputDir && outputDir && !busy && !savingReading && !outputProblem && !movesBlock && (!readSheets || (template && !template.problem && plan?.name)))
 		: Boolean(template && prefs.inputDir && outputDir && !running && !savingReading && !template.problem);
 	const templateChanged = (saved: TemplateSummary) => {
 		setTemplates((current) => [...current.filter((item) => item.id !== saved.id), saved]);
@@ -661,8 +677,15 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									</Field>
 								)}
 								{bundleLayout && readSheets && prefs.inputDir && (
-									<BatchLine plan={plan} input={prefs.inputDir} />
+									<BatchLine plan={plan} input={prefs.inputDir} resultCount={agentResultCount} />
 								)}
+								{agentMoves && bundleLayout && (readSheets ? (
+									<Field label="Scans after reading">
+										<ScanMovesField plan={prefs.inputDir ? plan : null} disabled={busy} />
+									</Field>
+								) : (
+									<p className="field-help">Nothing is moved when only JPG copies are made.</p>
+								))}
 								{agentLabels && readSheets && (
 									<Field label="Name (optional)" htmlFor="run-label" help="Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their names. You can change it on the Results screen.">
 										<input
@@ -904,6 +927,14 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 											value={planProblem ? "Not ready: see the scanned sheets folder above." : plan?.name ?? "\u2026"}
 										/>
 									)}
+									{agentMoves && bundleLayout && readSheets && prefs.inputDir && (
+										<ReadyItem
+											done={!movesBlock}
+											problem={movesBlock}
+											label="Scans after reading"
+											value={plan?.scansBusy ? "Waiting: the last batch's scans are being moved" : !prefs.moveScans || plan?.movesOff ? "Left where they are" : plan?.moveProblem ? "Choose other folders" : "Moved to Processed_files and Error_files"}
+										/>
+									)}
 									<ReadyItem
 										done={Boolean(outputDir) && pathOverBy <= 0 && !outputProblem}
 										problem={pathOverBy > 0 || Boolean(outputProblem)}
@@ -929,6 +960,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 							}
 						/>
 						)}
+						{agentMoves && status?.state === "done" && status.runDir && <ScanMovesStatus dir={status.runDir} panel />}
 						{!running && (
 							<Panel
 								title="Recent results"
@@ -1112,7 +1144,7 @@ function TemplateReading({
 }
 
 /** The batch the scans folder makes: its name after its bundles, or why it cannot be named (SilverZone). */
-function BatchLine({ plan, input }: { plan: BatchPlan | null; input?: string | null }) {
+function BatchLine({ plan, input, resultCount }: { plan: BatchPlan | null; input?: string | null; resultCount?: boolean }) {
 	if (!plan) return <p className="small muted">Checking the bundle folders…</p>;
 	if (plan.problem || !plan.name) return <Notice tone="warning" title="This folder cannot be processed yet">{plan.problem ?? "The batch could not be named after its bundles."}</Notice>;
 	const bundles = plan.bundles.length;
@@ -1122,7 +1154,8 @@ function BatchLine({ plan, input }: { plan: BatchPlan | null; input?: string | n
 			<strong>{plan.name}</strong>
 			<span className="muted">
 				{" "}· {plural(bundles, "bundle")}
-				{input ? <SheetCountText input={input} known={plan.sheets} /> : `, ${plural(plan.sheets ?? 0, "sheet")}`}
+				{/* An agent that names the result files with the batch's total (E2_1928, ADR-057) says so once counted. */}
+				{input ? <SheetCountText input={input} known={plan.sheets} named={resultCount ? plan.name : null} /> : `, ${plural(plan.sheets ?? 0, "sheet")}`}
 				{plan.existing?.exists ? " · already in the output folder: CRATOR asks before replacing it" : ""}
 			</span>
 		</p>

@@ -75,6 +75,7 @@ import {
 } from "../api/platform";
 import { AiKeyDialog } from "../components/AiKey";
 import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from "../components/AiBatch";
+import { ScanMovesStatus } from "../components/ScanMoves";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
@@ -2015,6 +2016,7 @@ function ReviewView({
 			{!exporting && finishNotice(summary.finish) && (
 				<Notice tone={summary.finish?.state === "running" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
 			)}
+			{(summary.summary as { resultFiles?: string }).resultFiles === "shared" && <ScanMovesStatus dir={dir} offerMove />}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}
