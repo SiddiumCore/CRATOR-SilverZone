@@ -61,17 +61,54 @@ def _reserve_destination_path(
     return destination
 
 
+def _walk(top: Path, onerror):
+    """``os.walk(top)`` (top-down, not into linked folders) giving each folder's files as ``{name: DirEntry}``, so a
+    file's kind is known without asking the disk again. Change the yielded folder names to choose and order the
+    folders walked next, as with os.walk."""
+    try:
+        with os.scandir(top) as listing:
+            entries = list(listing)
+    except OSError as error:
+        onerror(error)
+        return
+    dir_names: List[str] = []
+    files: dict = {}
+    links = set()
+    for entry in entries:
+        try:
+            is_dir = entry.is_dir()
+        except OSError:
+            is_dir = False
+        if is_dir:
+            dir_names.append(entry.name)
+            try:
+                if entry.is_symlink():
+                    links.add(entry.name)
+            except OSError:
+                pass
+        else:
+            files[entry.name] = entry
+    yield top, dir_names, files
+    for name in dir_names:
+        if name not in links:
+            yield from _walk(top / name, onerror)
+
+
 def get_compression_tasks(
     source_dir: Path,
     dest_dir: Path,
     scan_errors: Optional[List[str]] = None,
     loose_into: Optional[str] = None,
     under: Optional[str] = None,
+    skip_dir=None,
 ) -> List[CompressionTask]:
     """``(scan, JPG)`` pairs: each TIFF/JPEG under ``source_dir`` keeps its sub-folders under ``dest_dir``.
     SilverZone's Compressed Files (one folder per bundle; ``bundles.copies_layout``): ``under``, every copy goes
     under ``dest_dir/<under>`` (the scans folder is a bundle itself); ``loose_into``, the scans lying directly in
-    ``source_dir`` go to ``dest_dir/<loose_into>``."""
+    ``source_dir`` go to ``dest_dir/<loose_into>``. ``skip_dir(path)``: folders left out (src/generic/sheet_list.py).
+
+    The folder is walked once and a file is resolved only when it is a link (ADR-056): resolving every file of
+    1,09,080 scans took longer than listing them a hundred times."""
     source_dir = Path(source_dir).resolve()
     dest_dir = Path(dest_dir).resolve()
     tasks: List[CompressionTask] = []
@@ -81,8 +118,7 @@ def get_compression_tasks(
         if scan_errors is not None:
             scan_errors.append(str(error))
 
-    for root, dir_names, file_names in os.walk(source_dir, onerror=on_walk_error):
-        root_path = Path(root)
+    for root_path, dir_names, entries in _walk(source_dir, on_walk_error):
         kept_dirs = []
         for dir_name in dir_names:
             if is_macos_system_directory_name(dir_name):
@@ -96,25 +132,34 @@ def get_compression_tasks(
                 continue
             if _is_relative_to(resolved_dir, dest_dir):
                 continue
+            if skip_dir is not None and skip_dir(dir_path):
+                continue
             kept_dirs.append(dir_name)
         dir_names[:] = sorted(
             kept_dirs, key=lambda name: (name.casefold(), name)
         )
 
         for file_name in sorted(
-            file_names, key=lambda name: (name.casefold(), name)
+            entries, key=lambda name: (name.casefold(), name)
         ):
             if is_macos_metadata_file_name(file_name):
                 continue
             source_file = root_path / file_name
+            entry = entries[file_name]
             try:
-                source_file = source_file.resolve()
+                linked = entry.is_symlink()
+                if linked:
+                    source_file = source_file.resolve()
             except OSError as exc:
                 if scan_errors is not None:
                     scan_errors.append(f"{source_file}: {exc}")
                 continue
 
-            if not source_file.is_file():
+            try:
+                is_file = source_file.is_file() if linked else entry.is_file(follow_symlinks=False)
+            except OSError:
+                is_file = False
+            if not is_file:
                 continue
             if source_file.name.lower() in SKIPPED_FILENAMES:
                 continue

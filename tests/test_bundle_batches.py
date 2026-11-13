@@ -379,7 +379,14 @@ def test_the_plan_names_the_batch_and_says_what_is_there(client, tmp_path):
     scans = _bundles(tmp_path / "1. Input", {"EBDL002": ["a.jpeg"], "MBDL005": ["b.jpeg"]})
     root = tmp_path / "2. Output"
     plan = client.get("/api/batches/plan", params={"input": str(scans), "output": str(root)}).json()
-    assert plan["name"] == "E2_M5" and plan["problem"] is None and plan["sheets"] == 2
+    # Named from the bundle folders at once; the sheets are counted apart (GET /api/batches/count, ADR-056).
+    assert plan["name"] == "E2_M5" and plan["problem"] is None and plan["sheets"] is None
+    for _ in range(100):
+        count = client.get("/api/batches/count", params={"input": str(scans)}).json()
+        if count["state"] != "counting":
+            break
+        time.sleep(0.05)
+    assert count == {"state": "done", "found": 2, "sheets": 2}
     assert Path(plan["dir"]) == root / BATCHES_FOLDER / "E2_M5"
     assert Path(plan["compressDir"]) == root / COMPRESSED_FOLDER
     assert "existing" not in plan

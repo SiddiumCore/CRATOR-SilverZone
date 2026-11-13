@@ -104,6 +104,27 @@ def list_sheets(
     return [path for _key, path in found]
 
 
+def has_sheet(folder: object, skip_dir: Optional[SkipDir] = None) -> bool:
+    """Whether ``list_sheets(folder)`` would find at least one sheet (before excluded files): the look ends at the first
+    one, so it costs one folder listing when the folder holds sheets."""
+    pending = [Path(folder)]
+    while pending:
+        current = pending.pop(0)
+        folders = []
+        with os.scandir(current) as entries:
+            for entry in entries:
+                try:
+                    is_dir = entry.is_dir(follow_symlinks=False)  # os.walk does not go into a linked folder either
+                except OSError:
+                    continue
+                if is_dir:
+                    folders.append(entry.name)
+                elif is_sheet_name(entry.name):
+                    return True
+        pending.extend(current / name for name in sorted(folders) if listed_folder(name, current / name, skip_dir))
+    return False
+
+
 def drop_excluded(sheets: Iterable[Path], exclude: Sequence[object] = ()) -> List[Path]:
     """``sheets`` without the template's excluded files (a list made before the template was known)."""
     excluded = _Excluded(exclude)
@@ -119,7 +140,7 @@ def top_level(input_dir: object, skip_dir: Optional[SkipDir] = None) -> Tuple[Li
     with os.scandir(input_dir) as entries:
         for entry in entries:
             try:
-                is_dir = entry.is_dir()
+                is_dir = entry.is_dir(follow_symlinks=False)  # os.walk does not go into a linked folder either
             except OSError:
                 continue
             if is_dir:

@@ -11,6 +11,8 @@ from src.licensing import metrics
 from agent.usage_events import exported, handwriting_counts
 from agent.folder_window import FolderWindowOpen
 from agent.api_drawer import forget_sheet, staged_sheet
+from agent.sheet_counts import SheetCounts
+from src.generic.finish import finish_state
 
 import base64
 import json
@@ -58,6 +60,9 @@ def _error(status: int, message: str) -> HTTPException:
     return HTTPException(status_code=status, detail=message)
 
 
+CACHED_SHEETS = 250_000
+
+
 class RunCache:
     """Parsed runs keyed by folder; refreshed when any layer file changes."""
 
@@ -84,17 +89,29 @@ class RunCache:
     def _store(self, key: str, signature, summary, bundle) -> None:
         with self._lock:
             self._entries[key] = (signature, summary, bundle, time.time())
-            if len(self._entries) > 6:
+            # At most 6 batches, and no more sheets than about two big batches (a parsed sheet is ~25 KB; ADR-056).
+            while len(self._entries) > 6 or (len(self._entries) > 1 and sum(len(item[2]["sheets"]) for item in self._entries.values()) > CACHED_SHEETS):
                 oldest = sorted(self._entries.items(), key=lambda item: item[1][3])[0][0]
                 self._entries.pop(oldest, None)
 
     def load(self, folder: Path):
         key = str(folder)
+        with self._loading(key):  # one load of a batch at a time: a second request waits and reuses it (ADR-056)
+            return self._load(folder, key)
+
+    def _loading(self, key: str) -> threading.Lock:
+        with self._lock:
+            locks = self.__dict__.setdefault("_load_locks", {})
+            return locks.setdefault(key, threading.Lock())
+
+    def _load(self, folder: Path, key: str):
         signature = self._signature(folder)
         with self._lock:
             cached = self._entries.get(key)
             if cached and cached[0] == signature:
                 return cached[1], cached[2], cached[3]
+            # A batch that changed is let go before it is read again (ADR-056).
+            self._entries.pop(key, None)
         summary, sheets = runstore.load_run(folder)
         try:
             document, meta = runstore.load_template_meta(folder)
@@ -491,7 +508,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not folder.is_dir():
             raise _error(400, "Choose an input folder with sheet images first.")
         count = max(1, min(12, int(body.get("count") or 5)))
-        sheets = discover_sheets(folder)
+        from src.generic.run_hooks import skip_dir_for
+
+        sheets = discover_sheets(folder, skip_dir=skip_dir_for(folder))
         if not sheets:
             raise _error(400, "No sheet images were found in that folder.")
         if body.get("spread") and len(sheets) > count:
@@ -518,7 +537,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not paths and body.get("inputDir"):
             folder = Path(str(body["inputDir"])).expanduser()
             if folder.is_dir():
-                paths = discover_sheets(folder)[: max(1, min(12, int(body.get("count") or 5)))]
+                from src.generic.run_hooks import skip_dir_for
+
+                paths = discover_sheets(folder, skip_dir=skip_dir_for(folder))[: max(1, min(12, int(body.get("count") or 5)))]
         paths = [path for path in paths if path.is_file()][:12]
         if not paths:
             raise _error(400, "Pick 1-12 sample sheets to test with.")
@@ -817,15 +838,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         and, when that batch is already there, what it holds (``existing``, as ``/runs/peek``) with ``suggestion``,
         the record folder of a copy ("E2_E4 (2)") that no record or result file has yet, and its ``suggestionName``.
         ``outputProblem``: why the output folder cannot be one (one of CRATOR's own folders), or None."""
-        from src.generic.bundles import plan_batch
+        from src.generic.bundles import plan_batch_quick
         from src.generic.result_files import (
             BATCHES_FOLDER, batch_folder, batch_taken, compressed_folder, free_batch_name, output_folder_problem,
         )
+        from src.generic.run_hooks import skip_dir_for
 
         scans = Path(input).expanduser()
         if not scans.is_absolute() or not scans.is_dir():
             return {"name": None, "problem": "The scans folder was not found. Choose it again.", "bundles": [], "sheets": 0}
-        plan = await run_in_threadpool(plan_batch, scans)
+        # Named from its bundle folders without listing every sheet ("sheets": None; GET /batches/count counts them, ADR-056).
+        plan = await run_in_threadpool(plan_batch_quick, scans, skip_dir_for(scans))
         answer: Dict[str, Any] = plan.as_dict()
         root = Path(output).expanduser() if output else None
         if root is None or not root.is_absolute():
@@ -848,6 +871,17 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             existing["suggestionName"] = copy
             answer["existing"] = existing
         return answer
+
+    sheet_counts = SheetCounts()
+
+    @router.get("/batches/count")
+    def count_batch_sheets(input: str):
+        """How many sheets the scans folder holds: ``{state: counting|done|error, found, sheets}``, counted in the
+        background (agent/sheet_counts.py, ADR-056); ask again while it is counting."""
+        scans = Path(input).expanduser()
+        if not scans.is_absolute() or not scans.is_dir():
+            return {"state": "error", "found": 0, "sheets": None, "error": "The scans folder was not found. Choose it again."}
+        return sheet_counts.get(scans)
 
     @router.post("/runs/forget")
     async def forget_run(request: Request):
@@ -916,6 +950,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             # Every column of the result files in order, CRATOR's own among the template's (Column order).
             "resultColumns": result_columns(summary),
             "files": files,
+            # How the batch's result files were last written (src/generic/finish.py): a failed or interrupted finish names its step.
+            "finish": finish_state(folder),
             "evaluation": evaluation,
             **seal_status,
         }
@@ -1151,6 +1187,23 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             reason = "The Access database could not be replaced: it is open in another program or read-only. Close it and save the result files again."
         return {"accessWarning": reason or None, "warnings": [f"Access database was not created: {reason}"] if reason else []}
 
+    def start_files_job(folder: Path, formats: List[str], label: str = "") -> Dict[str, Any]:
+        """Write the batch's result files again as a job with progress (agent/finish_jobs.py): Save result files, and
+        any change that rewrites them (Column order, ADR-058). The job's result: ``files`` and the notes."""
+        from agent.finish_jobs import start_finish_job
+
+        def done(written: Dict[str, Any]) -> Dict[str, Any]:
+            cache.invalidate(folder)
+            exported(written)
+            return {"files": written, **output_notes(written), "fileWarnings": written.get("fileWarnings") or []}
+
+        try:
+            return start_finish_job(ctx, jobs, folder, formats, done=done, label=label)
+        except RuntimeError:
+            raise _error(409, "The result files of this batch are being written already. Wait for them to be written.") from None
+
+    router.start_files_job = start_files_job  # type: ignore[attr-defined]  # Column order (ADR-058) starts it too
+
     @router.post("/runs/export")
     async def export_run(request: Request):
         body = await json_body(request)
@@ -1158,6 +1211,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         formats = [str(item).lower() for item in body.get("formats") or ["csv", "xlsx"]]
         from src.generic.export import build_outputs
 
+        if body.get("background"):
+            # A job with progress (agent/finish_jobs.py, ADR-056): GET /api/jobs/{id} until it is done.
+            return {"ok": True, "job": start_files_job(folder, formats)}
         try:
             # Writing the result files takes seconds on a big run: off the event loop (inspection A1).
             written = await run_in_threadpool(build_outputs, folder, formats=formats)
@@ -1182,6 +1238,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         from src.generic.export import build_outputs
 
         present = present_kinds(folder) or ["csv"]
+        if body.get("background"):
+            # The files in the reading chosen are written by a job with progress (agent/finish_jobs.py, ADR-056).
+            return {"ok": True, "on": on, "job": start_files_job(folder, present)}
         # Also writes the run list counts as the screen shows them.
         written = await run_in_threadpool(build_outputs, folder, formats=present, keep_locked=True)
         exported(written)
@@ -1290,6 +1349,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             except Exception as exc:
                 template = {"saved": False, "reason": f"The template could not be saved: {exc}"}
         present = present_kinds(folder) or ["csv"]
+        if body.get("background"):
+            # The files in the new order are written by a job with progress (agent/finish_jobs.py, ADR-056).
+            return {"ok": True, "columns": ordered, "template": template, "job": start_files_job(folder, present)}
         try:
             written = await run_in_threadpool(build_outputs, folder, formats=present)
         except PermissionError:

@@ -13,6 +13,7 @@ from pathlib import Path
 import uvicorn
 
 from src.runtime_paths import RuntimePaths, is_packaged, resource_root as runtime_resource_root
+from agent.log_filters import QuietPolling
 
 try:
 	# When running as a package
@@ -161,9 +162,12 @@ def setup_environment(*, paths=None) -> Path:
 		"formatters": {
 			"default": {"format": "[%(asctime)s] %(levelname)s %(name)s: %(message)s", "datefmt": "%Y-%m-%d %H:%M:%S"}
 		},
+		# Successful "how is it going" requests are not written: CRATOR.log keeps a whole long run (agent/log_filters.py).
+		"filters": {"quiet_polling": {"()": QuietPolling}},
 		"handlers": {
 			"file": {
 				"class": "logging.handlers.RotatingFileHandler",
+				"filters": ["quiet_polling"],
 				"formatter": "default",
 				"filename": str(log_path),
 				"maxBytes": 1024 * 1024,

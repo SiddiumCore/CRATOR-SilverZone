@@ -149,6 +149,48 @@ def read_finish(output_dir: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
+def pid_alive(pid: Any) -> bool:
+    """Whether a process of this id is running (a finish that was killed left "running" in finish.json)."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        kernel = ctypes.windll.kernel32
+        handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def finish_state(output_dir: Path) -> Optional[Dict[str, Any]]:
+    """The batch's last finish for the Results screen: ``state`` done / running / failed / interrupted (it was running and
+    its process is gone: killed, or CRATOR closed), ``step``, ``error``, ``steps``. None: no finish recorded (a batch
+    from before finishes were recorded)."""
+    state = read_finish(output_dir)
+    if state is None:
+        return None
+    answer = {key: state.get(key) for key in ("state", "step", "steps", "error", "started", "ended", "formats")}
+    if answer["state"] == "running" and not pid_alive(state.get("pid")):
+        answer["state"] = "interrupted"
+    if answer.get("step") in STEP_WORDS:
+        answer["stepWords"] = STEP_WORDS[answer["step"]]
+    return answer
+
+
 # ------------------------------------------------------------------ step 1: the handwriting read during the run
 
 
@@ -191,6 +233,14 @@ def keep_handwriting(stage_dir: Path, output_dir: Path) -> Dict[str, Any]:
 
 
 # ------------------------------------------------------------------ steps 2-4: the result files
+
+
+def _recorded_total(summary: Dict[str, Any]) -> int:
+    """The batch's number of sheets as run.json records it (0 when it does not)."""
+    try:
+        return int((summary.get("counts") or {}).get("total") or 0)
+    except (TypeError, ValueError):
+        return 0
 
 
 def _lockstep(source: Iterator[Tuple[List[str], Dict[str, Any]]]) -> Tuple[Iterator[List[str]], Iterator[Dict[str, Any]]]:
@@ -244,7 +294,8 @@ def write_result_files(
 
     if steps is not None:
         steps.begin("check")
-        checks, total = overlay.first_pass(output_dir, layers, progress=lambda n: steps.count(n, 0, STEP_WORDS["check"]))
+        known = _recorded_total(summary)
+        checks, total = overlay.first_pass(output_dir, layers, progress=lambda n: steps.count(n, known, STEP_WORDS["check"]))
         steps.count(total, total, STEP_WORDS["check"], force=True)
     else:
         checks, total = overlay.first_pass(output_dir, layers)
@@ -431,7 +482,8 @@ def run_finish(
         else:
             steps.begin("check")
             layers = overlay.Layers(output_dir)
-            checks, total = overlay.first_pass(output_dir, layers, progress=lambda n: steps.count(n, 0, STEP_WORDS["check"]))
+            known = _recorded_total(layers.summary)
+            checks, total = overlay.first_pass(output_dir, layers, progress=lambda n: steps.count(n, known, STEP_WORDS["check"]))
             statuses = [sheet.get("status", "ok") for sheet in overlay.iter_sheets(output_dir, layers=layers, checks=checks)]
             write_current_counts(output_dir, ({"status": status} for status in statuses))
             result["written"] = {}
