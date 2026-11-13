@@ -1,4 +1,5 @@
 import { ApiError, deleteJson, getJson, sendForm, sendJson, url } from "./http";
+import type { FinishState } from "./largeRuns";
 import { oneFolderWindow } from "../lib/folderWindow";
 
 // ---------------------------------------------------------------- templates
@@ -397,6 +398,8 @@ export type RunSummary = {
 	/** Every column of the result files in order, CRATOR's own among the template's (older agents: missing). */
 	resultColumns?: ResultColumn[];
 	files: Record<string, string>;
+	/** How its result files were last written: a failed or interrupted finish names its step (ADR-056; older agents: missing). */
+	finish?: FinishState;
 	evaluation: { updated: number } | null;
 };
 
@@ -510,7 +513,8 @@ export type BatchPlan = {
 	/** "E2-E4_M3": its bundles; null when a folder stops it (`problem`). */
 	name: string | null;
 	problem: string | null;
-	sheets: number;
+	/** null: not counted with the plan (GET /api/batches/count counts them, ADR-056). */
+	sheets: number | null;
 	bundles: Array<{ folder: string; subject: string; number: number }>;
 	/** With an output folder: the batch's record folder (<output>/Batches/<name>), the Compressed Files folder... */
 	dir?: string;

@@ -35,6 +35,7 @@ import { TestDialog } from "../components/TestDialog";
 import { DEFAULT_LIGHT_MARKS, lightMarksLevel } from "../components/LightMarks";
 import { DEFAULT_SECOND_MARK, secondMark } from "../components/SecondMark";
 import { ReadingSettings } from "../components/ReadingSettings";
+import { FinishSteps, runPanelTitle, SheetCountText } from "../components/RunSteps";
 import { boxesHold, boxNames, handwritingOffer, handwritingOptions, plural } from "../lib/handwriting";
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
@@ -660,7 +661,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 									</Field>
 								)}
 								{bundleLayout && readSheets && prefs.inputDir && (
-									<BatchLine plan={plan} />
+									<BatchLine plan={plan} input={prefs.inputDir} />
 								)}
 								{agentLabels && readSheets && (
 									<Field label="Name (optional)" htmlFor="run-label" help="Shown on the Results screen, so you can tell your batches apart. The folder and the result files keep their names. You can change it on the Results screen.">
@@ -1111,7 +1112,7 @@ function TemplateReading({
 }
 
 /** The batch the scans folder makes: its name after its bundles, or why it cannot be named (SilverZone). */
-function BatchLine({ plan }: { plan: BatchPlan | null }) {
+function BatchLine({ plan, input }: { plan: BatchPlan | null; input?: string | null }) {
 	if (!plan) return <p className="small muted">Checking the bundle folders…</p>;
 	if (plan.problem || !plan.name) return <Notice tone="warning" title="This folder cannot be processed yet">{plan.problem ?? "The batch could not be named after its bundles."}</Notice>;
 	const bundles = plan.bundles.length;
@@ -1120,7 +1121,8 @@ function BatchLine({ plan }: { plan: BatchPlan | null }) {
 			<span className="muted">Batch name </span>
 			<strong>{plan.name}</strong>
 			<span className="muted">
-				{" "}· {plural(bundles, "bundle")}, {plural(plan.sheets, "sheet")}
+				{" "}· {plural(bundles, "bundle")}
+				{input ? <SheetCountText input={input} known={plan.sheets} /> : `, ${plural(plan.sheets ?? 0, "sheet")}`}
 				{plan.existing?.exists ? " · already in the output folder: CRATOR asks before replacing it" : ""}
 			</span>
 		</p>
@@ -1325,19 +1327,24 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 	if (running) {
 		const finishing = status.state === "finalizing" || (total > 0 && processed >= total);
 		return (
-			<Panel title={status.state === "stopping" ? "Stopping" : finishing ? "Writing results" : "Processing"} subtitle={status.templateName}>
+			<Panel title={runPanelTitle(status, finishing)} subtitle={status.templateName}>
 				<div className="col gap-4">
-					<div className="run-figure">
-						<span className="num">{formatNumber(processed)}</span>
-						<span className="muted">of {plural(total, "sheet")}</span>
-					</div>
+					{status.omrState === "preparing" ? (
+						<p className="run-figure">{progress?.message || "Finding sheets"}</p>
+					) : (
+						<div className="run-figure">
+							<span className="num">{formatNumber(processed)}</span>
+							<span className="muted">of {plural(total, "sheet")}</span>
+						</div>
+					)}
 					<ProgressBar value={processed} max={Math.max(1, total)} indeterminate={!total} label="OMR progress" />
 					<div className="grid-3">
 						<Stat value={rate ? formatNumber(rate) : "-"} label="Sheets / min" tone="accent" />
 						<Stat value={finishing ? "-" : formatDuration(eta)} label="Time left" />
 						<Stat value={formatDuration(elapsed)} label="Elapsed" />
 					</div>
-					{progress?.message && <p className="small muted">{progress.message}</p>}
+					{progress?.message && status.omrState !== "preparing" && <p className="small muted">{progress.message}</p>}
+					{status.state === "finalizing" && <FinishSteps step={progress?.finish} />}
 					{status.mode === "combined" && contact && (
 						<div className="col gap-2 handwriting-progress">
 							<div className="row between">

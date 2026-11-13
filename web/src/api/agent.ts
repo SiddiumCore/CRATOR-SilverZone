@@ -1,3 +1,4 @@
+import type { FinishStep } from "./largeRuns";
 import { clampAtOnce } from "../lib/aiRate";
 import { BASE, parseError } from "./http";
 export type TemplateKind = "main" | "default";
@@ -106,7 +107,7 @@ export async function startRun(
 	return r.json();
 }
 
-export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string };
+export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string; finish?: FinishStep | null };
 export type ContactProgress = RunProgress & { enabled: boolean; failed: number };
 export type Status = {
 	state: "idle" | "queued" | "running" | "finalizing" | "stopping" | "done" | "error" | "stopped";
@@ -132,6 +133,9 @@ export type Status = {
 	workers?: { processes: number; threadsPerProcess: number; threads?: number };
 	numThreads?: number;
 	handwriting?: HandwritingRecord;
+	/** The run's id (run.json runId) and, when its result files could not be written, the step and why (ADR-056). */
+	runId?: string;
+	finishError?: { step: string | null; error: string };
 };
 export type CompressStatus = {
 	state: "idle" | "queued" | "running" | "stopping" | "done" | "error" | "stopped";

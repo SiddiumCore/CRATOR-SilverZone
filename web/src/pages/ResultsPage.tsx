@@ -88,6 +88,7 @@ import { columnOptions, lettersOnly, normalizeEntry, optionHint, toggleOption, t
 import { navigate, type Route } from "../lib/router";
 import { SheetSaveQueue, withPatch, type SheetPatch } from "../lib/saveQueue";
 import { formatDate, formatNumber, middleTruncate, useApp, usePolling } from "../lib/store";
+import { finishNotice, shortProgress, writeResultFiles } from "../lib/finishJob";
 import { longestValues, revealTop, ROW_HEIGHT, rowWindow, VIRTUAL_FROM } from "../lib/virtualRows";
 import { Button, EmptyState, IconButton, Menu, Notice, Panel, ProgressBar, Spinner, StatusBadge, Switch, useConfirm } from "../ui";
 
@@ -702,6 +703,7 @@ function ReviewView({
 	const [focus, setFocus] = useState<ViewerFocus>(null);
 	const [imageVersion, setImageVersion] = useState(0);
 	const [exporting, setExporting] = useState(false);
+	const [exportProgress, setExportProgress] = useState("");
 	const [hwJob, setHwJob] = useState<Job | null>(null);
 	const [hwStopping, setHwStopping] = useState(false);
 	const [hwStopArmed, setHwStopArmed] = useState(true);
@@ -1413,7 +1415,8 @@ function ReviewView({
 		const formats = Array.from(new Set(["csv", ...prefs.formats, ...(files.xlsx ? ["xlsx"] : []), ...(files.accdb ? ["accdb"] : [])]));
 		try {
 			await queue.idle(); // the files must include the edit made a moment ago
-			const result = await exportRun(dir, formats);
+			// A job with progress (ADR-056): the files of a big batch take a while; the button says how far it got.
+			const result = await writeResultFiles(dir, formats, setExportProgress);
 			const names = writtenNames(result.files);
 			const include = `${listWords(names)} now ${names.length === 1 ? "includes" : "include"} every correction`;
 			if (result.accessWarning) {
@@ -1425,6 +1428,7 @@ function ReviewView({
 			toast("error", "Export failed", errorMessage(error));
 		} finally {
 			setExporting(false);
+			setExportProgress("");
 		}
 	};
 
@@ -1907,8 +1911,8 @@ function ReviewView({
 							<Button size="sm" icon={<ChartBar size={14} />} onClick={() => navigate("evaluate", { dir })}>
 								Grade
 							</Button>
-							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting}>
-								Save result files
+							<Button size="sm" variant="primary" icon={<ArrowClockwise size={14} />} onClick={doExport} loading={exporting} data-tip={exportProgress || undefined}>
+								{exporting && exportProgress ? shortProgress(exportProgress) : "Save result files"}
 							</Button>
 							<IconButton label="Column order" data-tip-desc="The order and titles of the columns in the result files, CRATOR's own (File, Error, File Path, ...) too: for this batch and the template." onClick={() => setOrderOpen(true)}>
 								<Columns size={16} />
@@ -1979,6 +1983,9 @@ function ReviewView({
 			</div>
 			{hwJob?.state === "running" && <ProgressBar value={hwJob.progress.done} max={Math.max(1, hwJob.progress.total)} thin label="Handwriting progress" />}
 			{aiBatch && <AiBatchStrip dir={dir} batch={aiBatch} onChange={setAiBatch} onFinished={aiBatchFinished} onPartIn={refreshRows} />}
+			{!exporting && finishNotice(summary.finish) && (
+				<Notice tone={summary.finish?.state === "running" ? "info" : "warning"}>{finishNotice(summary.finish)}</Notice>
+			)}
 			{summary.sealPending && licence?.enforced && licence.type === "demo" && (
 				<Notice tone="info">Waiting to confirm this batch with the CRATOR server — connect to the internet.</Notice>
 			)}
