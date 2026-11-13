@@ -115,6 +115,15 @@ def check_one_place(batch: Batch) -> None:
         assert sha(current.read_bytes()) == row["sha256"], f"{row['rel']}: the resolver finds other bytes"
 
 
+def read_plan(batch: Batch):
+    """The move's plan (header, lines), or None before it was written."""
+    path = moves_folder(batch.output) / "plan.jsonl"
+    if not path.is_file():
+        return None
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return lines[0], lines[1:]
+
+
 def no_leftovers(*folders: Path) -> None:
     for folder in folders:
         if folder.exists():
@@ -254,6 +263,140 @@ def test_a_name_taken_after_the_plan_gets_a_number_too(tmp_path):
     assert (batch.scans / "Processed_files" / "EBDL002" / "A1 (2).jpg").read_bytes() == batch.data["EBDL002/A1.jpg"]
     assert batch.where(batch.rows[0]).name == "A1 (2).jpg"
     check_one_place(batch)
+
+
+def _crash_after_the_plan(batch: Batch) -> None:
+    """A move that planned and died before the first file moved."""
+    def die(point, path):
+        if point == "rename":
+            raise Crash()
+
+    with pytest.raises(Crash):
+        batch.move(fault=die)
+
+
+def _foreign_twin(row: dict, target: Path, content: bytes) -> None:
+    """Another file at a scan's planned place: the same name, size and modification time, other bytes."""
+    source = Path(row["path"])
+    assert len(content) == source.stat().st_size
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(content)
+    stat = source.stat()
+    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert scan_fingerprint(target) == row["scan"]
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_a_file_of_the_same_name_size_and_time_at_the_target_is_never_taken_for_the_scan(tmp_path, claimed):
+    """Size and time are not identity (a bundle restored from a backup, Explorer's copies keep the time, a drive with
+    2-second times): the scan is removed only when the bytes at its place are its own, compared in this pass. Also when
+    the progress file says it was copied (``claimed``)."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request()
+    _crash_after_the_plan(batch)
+    row = batch.rows[0]
+    target = batch.scans / "Processed_files" / "EBDL002" / "A1.jpg"
+    foreign = bytes(reversed(batch.data["EBDL002/A1.jpg"]))
+    _foreign_twin(row, target, foreign)
+    if claimed:
+        with (moves_folder(batch.output) / "progress.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"i": row["i"], "s": "copied", "f": row["scan"]}) + "\n")
+    before = contents(batch.scans)
+    state = batch.move()
+    assert state["state"] == "done" and state["left"] == 0, state
+    assert target.read_bytes() == foreign  # somebody else's file: untouched
+    assert (target.parent / "A1 (2).jpg").read_bytes() == batch.data["EBDL002/A1.jpg"]  # the scan, under a number
+    assert contents(batch.scans) == before  # no file's bytes lost
+    check_one_place(batch)
+
+
+@pytest.mark.parametrize("claimed", [False, True])
+def test_an_identical_file_at_the_target_lets_the_scan_go_only_after_the_bytes_are_compared(tmp_path, monkeypatch, claimed):
+    """A copy whose progress line was lost (a crash between its rename and the line), or a true duplicate: the scan is
+    removed once the target's bytes were read and found to be the run's; one file with the run's bytes is left."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok"})
+    batch.request()
+    _crash_after_the_plan(batch)
+    row = batch.rows[0]
+    target = batch.scans / "Processed_files" / "EBDL002" / "A1.jpg"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(row["path"], target)
+    if claimed:
+        with (moves_folder(batch.output) / "progress.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps({"i": row["i"], "s": "copied", "f": scan_fingerprint(target)}) + "\n")
+    hashed, removed = [], []
+    real_hash, real_unlink = scan_moves.sha256_file, os.unlink
+    monkeypatch.setattr(scan_moves, "sha256_file", lambda path: hashed.append(Path(path)) or real_hash(path))
+
+    def unlink(path, *args, **kwargs):
+        removed.append((Path(path), list(hashed)))
+        return real_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(scan_moves.os, "unlink", unlink)
+    state = batch.move()
+    assert state["state"] == "done" and state["left"] == 0
+    assert not Path(row["path"]).exists() and target.read_bytes() == batch.data["EBDL002/A1.jpg"]
+    assert not list(target.parent.glob("A1 (*"))
+    gone = [seen for path, seen in removed if path == Path(row["path"])]
+    assert gone and target in gone[0]  # the target's bytes were read before the scan was removed
+
+
+def test_a_copy_that_cannot_remove_its_scan_removes_only_the_copy_it_made(tmp_path):
+    """The other drive: the scan cannot be removed (read-only), so the copy made and checked in this very pass goes; a
+    file that was already at the target (the scan's twin) is never removed for that reason."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok", "EBDL002/A2.jpg": "ok"})
+    batch.request(processed=str(tmp_path / "Other"))
+    _crash_after_the_plan(batch)
+    twin = tmp_path / "Other" / "EBDL002" / "A2.jpg"
+    twin.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(batch.rows[1]["path"], twin)
+
+    def other_drive(source, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    def refuse(point, path):
+        if point == "unlink":
+            raise PermissionError(errno.EACCES, "read-only")
+
+    state = batch.move(rename=other_drive, fault=refuse)
+    assert state["keptReasons"] == {scan_moves.NOT_REMOVED: 2}
+    assert Path(batch.rows[0]["path"]).is_file() and not (tmp_path / "Other" / "EBDL002" / "A1.jpg").exists()
+    assert Path(batch.rows[1]["path"]).is_file() and twin.read_bytes() == batch.data["EBDL002/A2.jpg"]  # not ours: kept
+
+
+def test_a_checked_copy_that_never_gets_a_name_never_lets_its_scan_go(tmp_path, monkeypatch):
+    """Every free name taken at once (only a race could do it): the copy is removed, the scan stays where it is."""
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok"})
+    batch.request(processed=str(tmp_path / "Other"))
+
+    def other_drive(source, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    def always_taken(source, target):
+        raise FileExistsError(target)
+
+    monkeypatch.setattr(scan_moves, "rename_no_overwrite", always_taken)
+    state = batch.move(rename=other_drive)
+    assert state["keptReasons"] == {scan_moves.NOT_REMOVED: 1}
+    assert Path(batch.rows[0]["path"]).read_bytes() == batch.data["EBDL002/A1.jpg"]
+    assert not [path for path in (tmp_path / "Other").rglob("*") if path.is_file() and path.name != MARKER]
+
+
+def test_a_leftover_temporary_copy_is_removed_only_when_this_move_made_it(tmp_path):
+    batch = Batch(tmp_path, {"EBDL002/A1.jpg": "ok"})
+    batch.request(processed=str(tmp_path / "Other"))
+    _crash_after_the_plan(batch)
+    stranger = tmp_path / "Other" / "EBDL002" / ("A1.jpg" + scan_moves.TEMP_SUFFIX)
+    stranger.parent.mkdir(parents=True, exist_ok=True)
+    stranger.write_bytes(b"not made by this move")
+
+    def other_drive(source, target):
+        raise OSError(errno.EXDEV, "different drive")
+
+    state = batch.move(rename=other_drive)
+    assert state["state"] == "done" and state["left"] == 0
+    assert stranger.read_bytes() == b"not made by this move"
+    assert (tmp_path / "Other" / "EBDL002" / "A1.jpg").read_bytes() == batch.data["EBDL002/A1.jpg"]
 
 
 def test_a_destination_folder_removed_while_moving_is_made_again(tmp_path):
@@ -764,7 +907,34 @@ def test_random_faults_never_lose_or_duplicate_a_file(tmp_path, seed):
             raise OSError(errno.EXDEV, "different drive")
         scan_moves.rename_no_overwrite(source, target)
 
+    foreign: Counter = Counter()
+
+    def plant_foreign_files() -> None:
+        """Somebody else's files appear at planned places between two passes: the same name, size and time as the
+        scan, other bytes (a bundle restored from a backup, an Explorer copy). They must never be lost or taken."""
+        plan = read_plan(batch)
+        if not plan:
+            return
+        header, lines = plan
+        for line in lines:
+            if "r" not in line or rng.random() > 0.15:
+                continue
+            source = Path(line["p"])
+            target = Path(header["roots"][line["k"]]) / Path(*line["r"].split("/"))
+            if not source.is_file() or os.path.lexists(target) or line["k"] == ERRORS and rng.random() < 0.5:
+                continue
+            content = bytes(reversed(source.read_bytes()))
+            if content == source.read_bytes():
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+            stat = source.stat()
+            os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+            foreign[sha(content)] += 1
+
     for _attempt in range(rng.randint(1, 6)):
+        if _attempt:
+            plant_foreign_files()
         chance = rng.choice([0.02, 0.05, 0.2])
 
         def fault(point, path):
@@ -785,7 +955,7 @@ def test_random_faults_never_lose_or_duplicate_a_file(tmp_path, seed):
     assert state["state"] == "done", state
     assert state["left"] == 0, state
     after = contents(batch.scans, tmp_path / "Other")
-    assert after == before, "a file was lost, duplicated or changed"
+    assert after == before + foreign, "a file was lost, duplicated or changed"
     no_leftovers(batch.scans, tmp_path / "Other")
     check_one_place(batch)
     for row in batch.rows:

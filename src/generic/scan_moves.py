@@ -514,6 +514,8 @@ class Mover:
         self.outcome: Dict[Any, str] = {}  # key -> moved | kept
         self.places: Dict[Any, str] = {}  # key -> place after a rename
         self.copied: Dict[Any, str] = {}  # key -> fingerprint of its copy
+        self.temps: Dict[Any, str] = {}  # key -> path of a temporary copy this move made (the last one)
+        self.temps_made: Set[str] = set()  # every temporary copy this move made, by its written-down path
         self.why: Dict[Any, str] = {}
         self.device_errors = 0
         self.attempts = 0
@@ -583,8 +585,10 @@ class Mover:
             if not self.stop.is_set():
                 self._move_folders(scans)
         except MoveStopped as stopped:
+            self._clean_temps()
             self._count()
             return self._finish("stopped", str(stopped))
+        self._clean_temps()
         self._count()
         if self.stop.is_set():
             return self._finish("stopped", "Stopped before every scan was moved; the rest are still in the scanned sheets folder.")
@@ -680,6 +684,9 @@ class Mover:
                 self.places[key] = str(item.get("r"))
             elif status == "copied":
                 self.copied[key] = str(item.get("f") or "")
+            elif status == "temp":
+                self.temps[key] = str(item.get("t") or "")
+                self.temps_made.add(self.temps[key])
             elif status in ("moved", "kept"):
                 self.outcome[key] = status
                 if status == "kept":
@@ -753,20 +760,18 @@ class Mover:
         self.places[key] = new_place
         return new_place, directory / new
 
-    def _ours(self, key: Any, target: Path, fingerprint: str, sha: Optional[str], source: Optional[Path] = None) -> bool:
-        """Whether the file at ``target`` is this file moved or copied (a crash can lose the progress line)."""
+    def _arrived(self, key: Any, target: Path, fingerprint: str, sha: Optional[str]) -> bool:
+        """The file is gone from its old place and something is at its new one: is that it (a crash can lose the
+        progress line)? Only for counting and finding: nothing is removed on this answer, so the progress line or
+        the size and time may answer; else its bytes."""
         if key in self.copied:
             return True
         if fingerprint and scan_fingerprint(target) == fingerprint:
             return True
         try:
-            if sha:
-                return sha256_file(target) == sha
-            if source is not None and os.path.lexists(source):
-                return sha256_file(target) == sha256_file(source)
+            return bool(sha) and sha256_file(target) == sha
         except OSError:
             return False
-        return False
 
     def _move_one(self, key: Any, kind: str, source: Path, place: str, fingerprint: str, sha: Optional[str]) -> None:
         """Move one file, or leave it with its reason. Raises ``_Deferred`` (open, no permission: tried again later)
@@ -776,19 +781,28 @@ class Mover:
         source_there = os.path.lexists(source)
         if os.path.lexists(target):
             if not source_there:
-                if self._ours(key, target, fingerprint, sha):
+                if self._arrived(key, target, fingerprint, sha):
                     self._record(key, "moved")
                     self.successes += 1
                 else:
                     self._record(key, "kept", w=NOT_FOUND)
                 return
-            # Both: a copy was made before its scan was removed, or another file took the name since the plan.
-            if self._ours(key, target, fingerprint, sha, source):
+            # Both are there: a copy made before its file was removed (a crash), a true duplicate, or another file that
+            # took the name since the plan. Size, time and the progress file are not proof: the bytes are compared now.
+            # Only the same bytes let the file go (``_remove_source``); other bytes are somebody else's file, left
+            # alone, and this file gets a free name like any taken one.
+            try:
+                found = sha256_file(target)
+                expected = sha or sha256_file(source)
+            except OSError as error:
+                self._os_error(key, error)
+                return
+            if found == expected:
                 if key not in self.copied:
-                    found = scan_fingerprint(target)
-                    self._record(key, "copied", now=True, f=found)
-                    self.copied[key] = found
-                self._remove_source(key, source, target, fingerprint)
+                    stamp = scan_fingerprint(target)
+                    self._record(key, "copied", now=True, f=stamp)
+                    self.copied[key] = stamp
+                self._remove_source(key, source, target, fingerprint, sha, made_here=False)
                 return
             place, target = self._rename_place(key, root, place)
         if not source_there:
@@ -838,6 +852,7 @@ class Mover:
             self.successes += 1
             self.device_errors = 0
             return
+        self._record(key, "kept", w=NOT_REMOVED)  # no free name could be had (only a race could do that)
 
     def _copy(self, key: Any, source: Path, root: Path, place: str, fingerprint: str, sha: Optional[str]) -> None:
         """Another drive: copy beside the target under a temporary name, check it, give it its name, then remove the
@@ -845,12 +860,22 @@ class Mover:
         the finished copy is read and hashed again."""
         target = self._target(root, place)
         temp = target.with_name(target.name + TEMP_SUFFIX)
+        created = False
         try:
             if os.path.lexists(temp):
-                os.unlink(temp)
+                if self.temps.get(key) == str(temp):
+                    os.unlink(temp)  # a partial copy this move made (its line says so) before it was cut short
+                else:
+                    temp = self._free_temp(target)  # not this move's: left alone
             expected = sha or sha256_file(source)
             digest = hashlib.sha256()
             with open(source, "rb") as reader, open(temp, "xb") as writer:
+                created = True
+                # Made by this move (exclusively, so nothing was there): said at once, so that a later pass removes
+                # only a leftover it can prove is its own (``_clean_temps``).
+                self._record(key, "temp", now=True, t=str(temp))
+                self.temps[key] = str(temp)
+                self.temps_made.add(str(temp))
                 while True:
                     chunk = reader.read(CHUNK)
                     if not chunk:
@@ -869,20 +894,27 @@ class Mover:
                 self._record(key, "kept", w=COPY_DIFFERS)
                 return
             shutil.copystat(source, temp)
+            named = False
             for _attempt in range(100):
                 try:
                     rename_no_overwrite(temp, target)
+                    named = True
                     break
                 except FileExistsError:
                     place, target = self._rename_place(key, root, place)
+            if not named:
+                # Every free name was taken at once (only a race could do that): the copy goes, the file stays.
+                os.unlink(temp)
+                self._record(key, "kept", w=NOT_REMOVED)
+                return
             self.fault("copy_renamed", target)
             copied = scan_fingerprint(target)
             self._record(key, "copied", now=True, f=copied)
             self.copied[key] = copied
         except OSError as error:
             try:
-                if os.path.lexists(temp):
-                    os.unlink(temp)
+                if created and os.path.lexists(temp):
+                    os.unlink(temp)  # the temporary copy made in this call (opened exclusively above)
             except OSError:
                 pass
             if no_space(error):
@@ -890,13 +922,40 @@ class Mover:
             self._os_error(key, error)
             return
         self.fault("copied", target)
-        self._remove_source(key, source, target, fingerprint)
+        self._remove_source(key, source, target, fingerprint, sha, made_here=True)
 
-    def _remove_source(self, key: Any, source: Path, target: Path, fingerprint: str) -> None:
+    def _clean_temps(self) -> None:
+        """At the end of a pass no copy is being made: a temporary copy this move made (each was created exclusively and
+        its path written down at once) and that is still there is a leftover of a copy cut short. Only those go;
+        a file of that kind of name this move did not make is never touched."""
+        for path in self.temps_made:
+            try:
+                if path and path.endswith(TEMP_SUFFIX) and os.path.lexists(path):
+                    os.unlink(path)
+            except OSError:
+                pass
+
+    def _free_temp(self, target: Path) -> Path:
+        counter = 1
+        while True:
+            candidate = target.with_name(f"{target.name}.{counter}{TEMP_SUFFIX}")
+            if not os.path.lexists(candidate):
+                return candidate
+            counter += 1
+
+    def _remove_source(self, key: Any, source: Path, target: Path, fingerprint: str, sha: Optional[str], made_here: bool) -> None:
+        """The bytes at ``target`` were found to be this file's in this pass (the copy checked twice, or the same
+        sha256): remove the file at its old place, unless it changed since it was read or planned (then it stays,
+        as a new file; the target holds what was read). ``made_here``: the target is the copy this very call made;
+        only then is it removed again when the old file cannot be (so that the file is in one place)."""
         try:
-            if fingerprint and scan_fingerprint(source) not in ("", fingerprint):
-                # Replaced after the copy was made: the copy is what was read; the new file stays (never read).
-                self._record(key, "moved")
+            if fingerprint:
+                if scan_fingerprint(source) not in ("", fingerprint):
+                    self._record(key, "moved")  # replaced since: the copy is what was read; the new file stays
+                    self.successes += 1
+                    return
+            elif sha and sha256_file(source) != sha:
+                self._record(key, "moved")  # an older record without a fingerprint: the bytes decide
                 self.successes += 1
                 return
             self.fault("unlink", source)
@@ -904,11 +963,12 @@ class Mover:
         except FileNotFoundError:
             pass
         except OSError as error:
-            # It stays; the copy goes, so that the file is in one place only.
-            try:
-                os.unlink(target)
-            except OSError:
-                pass
+            if made_here:
+                try:
+                    os.unlink(target)  # the checked copy made in this call: the file stays at its old place only
+                except OSError:
+                    pass
+            # A target this call did not make stays too (it holds the same bytes; nothing is lost either way).
             self._record(key, "kept", w=IN_USE if in_use(error) else NOT_REMOVED)
             return
         self._record(key, "moved")

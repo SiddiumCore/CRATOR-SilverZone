@@ -77,10 +77,15 @@ He runs 1 lakh (1,00,000) sheets per run, 15 lakh in all; these scans are often 
    another drive each is hashed before the copy, while copying and again after.
 5. **Never lost, never overwritten.** The plan (every sheet's new place) is written whole and flushed to disk before
    the first file moves; progress is appended (`progress.jsonl`, flushed every 1,000 files or 0.5 s; a renamed place is
-   flushed before the rename that uses it). Recovery decides from the disk: the new place exists and is this file (its
-   fingerprint, or its bytes against the run's sha256) means moved; both exist means a copy whose scan was not removed
-   yet (removed only if still unchanged); nothing is ever replaced (Windows' rename refuses; a name taken becomes
-   `name (2)`). Same drive: a rename (atomic, keeps the file time). Another drive: copy to `<name>.crator-part`, hash
+   flushed before the rename that uses it). Recovery decides from the disk. A file is removed from its old place
+   only after the bytes at its new place were compared with it **in that same pass**: the run's sha256 for a sheet,
+   the file's own hash for another file (and the old file must still be unchanged since it was read). Size and time,
+   or a progress line saying "copied", are never proof for a removal: a file of the same name, size and time at the
+   new place (a bundle restored from a backup, an Explorer copy, a drive with 2-second times) is somebody else's file
+   when its bytes differ, is left alone, and the scan gets `name (2)`. Those shortcuts only answer when the old file is
+   already gone (nothing is removed then). Nothing is ever replaced (Windows' rename refuses). A temporary copy is
+   removed only when this move made it (created exclusively, its path written down at once); when the old file cannot
+   be removed, only the copy made and checked in that very call is removed again. Same drive: a rename (atomic, keeps the file time). Another drive: copy to `<name>.crator-part`, hash
    while copying against the run's sha256, flush, hash the copy again, rename, then remove the scan; if the scan cannot
    be removed, the copy goes so that each file is in one place. A file changed since it was read, a link leaving the
    scans folder, a new path over 259 characters: left with the reason. Open in another program / no permission: tried
