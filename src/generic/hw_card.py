@@ -91,6 +91,7 @@ class DeviceRecord:
     largestDrift: float = 0.0  # largest difference seen by the self-check and the audits
     audits: int = 0
     dropped: bool = False
+    cardSeconds: float = 0.0  # the card's own time on the batches (the rest of the wall time it waited for work)
 
     def as_dict(self) -> Dict[str, Any]:
         out = {"used": self.used, "name": self.name, "reason": self.reason}
@@ -98,7 +99,8 @@ class DeviceRecord:
             out["detail"] = self.detail
         if self.used == "card" or self.dropped:
             out.update(lines=self.lines, linesReread=self.linesReread, sheetsReread=self.sheetsReread,
-                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, dropped=self.dropped)
+                       largestDrift=float(f"{self.largestDrift:.3g}"), audits=self.audits, dropped=self.dropped,
+                       cardSeconds=round(self.cardSeconds, 1))
         return out
 
 
@@ -600,6 +602,7 @@ class CardReader:
             if batch is None or self.failed:
                 return
             rows, width = batch.shape
+            self.record.cardSeconds += max(0.0, float(seconds))
             if batch.shape in self._shapes and seconds > 0:
                 rate = rows * width / seconds
                 self._timed += 1
