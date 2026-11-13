@@ -199,3 +199,16 @@ def test_saving_the_design_again_keeps_the_place_of_crators_own_result_columns(c
     updated = client.post("/api/design/save", json={"design": reopened["design"], "name": "Ordered exam", "templateId": template_id}, headers=ORIGIN)
     assert updated.status_code == 200, updated.text
     assert client.get(f"/api/templates/{template_id}").json()["document"]["crator"]["resultLayout"] == layout
+
+
+def test_saving_the_design_again_keeps_the_columns_left_out_of_the_result_files(client, tmp_path):
+    """Column order's left-out columns (owner, 14 November 2026) are not in the design either: kept like the order."""
+    design = client.get("/api/design/start", params={"preset": "designer-standard-exam-100"}).json()["design"]
+    template_id = client.post("/api/design/save", json={"design": design, "name": "Exam without paths"}, headers=ORIGIN).json()["template"]["id"]
+    document = client.get(f"/api/templates/{template_id}").json()["document"]
+    document["crator"]["resultHidden"] = {"fixed": ["path", "folder"]}
+    assert client.post("/api/templates", json={"document": document, "id": template_id}, headers=ORIGIN).status_code == 200
+    reopened = client.get("/api/design/start", params={"templateId": template_id}).json()
+    updated = client.post("/api/design/save", json={"design": reopened["design"], "name": "Exam without paths", "templateId": template_id}, headers=ORIGIN)
+    assert updated.status_code == 200, updated.text
+    assert client.get(f"/api/templates/{template_id}").json()["document"]["crator"]["resultHidden"] == {"fixed": ["path", "folder"]}

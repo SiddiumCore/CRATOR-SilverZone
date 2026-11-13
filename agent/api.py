@@ -898,8 +898,10 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         from src.generic.export import file_layout
 
         titles = result_layout.clean_titles(summary.get("resultTitles"))
+        hidden = result_layout.clean_hidden(summary.get("resultHidden"))  # left out of the files, still listed
         return [
-            {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key}
+            {"name": result_layout.FIXED[key] if key else str(item), "title": result_layout.title(item, titles), "fixed": key,
+             **({"hidden": True} if result_layout.is_hidden(item, hidden) else {})}
             for item in file_layout(summary)
             for key in [result_layout.fixed_key(item)]
         ]
@@ -1286,7 +1288,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         folder = known_run(body.get("dir"))
         from src.generic.export import build_outputs
         from src.generic.fields import layers_for_columns, output_columns
-        from src.generic.result_layout import for_template, titles_for
+        from src.generic.result_layout import for_template, hidden_for, titles_for
         from src.generic.runstore import ColumnOrderError, set_column_order, set_result_layout
 
         layout = body.get("layout")
@@ -1294,7 +1296,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if not isinstance(layout, list) or not all(isinstance(item, (str, dict)) for item in layout):
                 raise _error(400, "layout must be a list of column names and {\"fixed\": key} items.")
             try:
-                layout = set_result_layout(folder, layout, body.get("titles"))
+                # ``hidden``: the columns left out of the files ({"columns": [...], "fixed": [...]}; owner, 14 November 2026).
+                layout = set_result_layout(folder, layout, body.get("titles"), body.get("hidden"))
             except ColumnOrderError as exc:
                 raise _error(400, str(exc)) from None
             ordered = [item for item in layout if isinstance(item, str)]
@@ -1340,6 +1343,11 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
                             document["crator"]["resultTitles"] = titles
                         else:
                             document["crator"].pop("resultTitles", None)
+                        hidden = hidden_for(runstore.read_summary(folder).get("resultHidden"), natural)
+                        if hidden:
+                            document["crator"]["resultHidden"] = hidden
+                        else:
+                            document["crator"].pop("resultHidden", None)
                     library.save(document, template_id)
                     template = {"saved": True, "name": meta.get("name") or template_id}
             except FileNotFoundError:
@@ -1358,6 +1366,30 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             raise _error(409, "The order is saved, but a result file is open in another program (Excel?). Close it and save the result files again.") from None
         exported(written)
         return {"ok": True, "columns": ordered, "template": template, "files": written, **output_notes(written)}
+
+    @router.get("/runs/template-columns")
+    def run_template_columns(dir: str):
+        """The batch's result columns as its template arranges them now, and whether that differs from the batch's
+        (Column order, **Use the template's order**; src/generic/template_order.py). Reads only."""
+        from src.generic.template_order import rows_key, template_rows
+
+        folder = known_run(dir)
+        summary, _bundle, _ = cache.load(folder)
+        current = result_columns(summary)
+        template_id = str(summary.get("templateId") or "")
+        try:
+            if not template_id:
+                raise FileNotFoundError(template_id)
+            meta = library.load(template_id)["crator"]
+        except FileNotFoundError:
+            return {"template": None, "reason": "The template of this batch no longer exists.", "rows": [], "differs": False}
+        except TemplateLocked:
+            raise
+        except Exception as exc:
+            return {"template": None, "reason": f"The template of this batch cannot be read: {exc}", "rows": [], "differs": False}
+        rows = template_rows(meta, summary.get("columns") or [], [row["fixed"] for row in current if row["fixed"]])
+        return {"template": {"id": template_id, "name": meta.get("name") or template_id}, "rows": rows,
+                "differs": rows_key(rows) != rows_key(current)}
 
     @router.post("/runs/open-path")
     async def open_run_path(request: Request):

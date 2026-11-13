@@ -104,6 +104,13 @@ def file_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
     return result_layout.resolve(summary.get("resultLayout"), columns, optional)
 
 
+def visible_layout(summary: Dict[str, Any]) -> List[result_layout.Item]:
+    """The columns the result files write, in order: ``file_layout`` without the columns left out (``resultHidden``;
+    owner, 14 November 2026). The one filter of every writer: ``table_rows`` (CSV, and Access, built from the CSV) and
+    the Excel writer, which takes each column's role from this list, so the three files always match."""
+    return result_layout.visible(file_layout(summary), result_layout.clean_hidden(summary.get("resultHidden")))
+
+
 def corrected_columns_of(summary: Dict[str, Any], columns: Sequence[str]) -> List[str]:
     """The batch's printed-details columns (src/generic/printed_check.py), in the result files' order: with any,
     the files have a Correction column."""
@@ -131,6 +138,7 @@ def table_rows(summary: Dict[str, Any], sheets: Sequence[Dict[str, Any]]) -> (Li
     zone_columns = zone_columns_to_check(summary, columns)
     layout = file_layout(summary)
     printed = corrected_columns_of(summary, [item for item in layout if isinstance(item, str)])
+    layout = visible_layout(summary)  # without the columns left out of the files
     answers = set(columns if summary.get("answerColumns") is None else summary["answerColumns"])
     rows = []
     for sheet in sheets:
@@ -230,8 +238,8 @@ def write_xlsx(
             worksheet.write_string(0, column_index, str(title), head)
         widths = [max(8, min(48, len(str(title)) + 2)) for title in header]
         # What each column is, by its place in the layout, never by its title: a template column may be
-        # named "Error" or "Status" too, and CRATOR's columns may stand anywhere (Column order).
-        layout = file_layout(summary)
+        # named "Error" or "Status" too, and CRATOR's columns may stand anywhere (Column order) or be left out.
+        layout = visible_layout(summary)
         if len(layout) != len(header):  # a header made some other way: plain text cells
             layout = list(header)
             columns = set()

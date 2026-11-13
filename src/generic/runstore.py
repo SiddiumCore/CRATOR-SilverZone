@@ -185,15 +185,16 @@ def check_titles(raw: Any, columns: Sequence[str], keys: Sequence[str]) -> Dict[
     return result_layout.clean_titles(raw)
 
 
-def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = None) -> List[Any]:
+def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = None, hidden: Any = None) -> List[Any]:
     """Store the order of all the batch's result columns, CRATOR's own (File, Error, Status, Review Notes,
     Folder, File Path, Handwriting To Check) among the template's (owner, 10 November 2026: "reorder the file
     path column or the error column ... so that next time the csv or other files be in that order").
     ``layout``: each template column's name and ``{"fixed": key}`` for each of CRATOR's columns, each once
     (``result_layout``). ``columns`` becomes the template's columns in that order; the default order is
     stored as no layout. ``titles`` (owner, the same day: "also renamable"): new titles for the result
-    files' header (``check_titles``), all of them (None keeps the ones the batch has). Returns the layout
-    the result files now follow."""
+    files' header (``check_titles``), all of them (None keeps the ones the batch has). ``hidden`` (owner, 14
+    November 2026): the columns left out of the files (``check_hidden``), all of them (None keeps the batch's).
+    Returns the layout the result files now follow."""
     from src.generic import result_layout
 
     check = optional_columns(load_run(output_dir)[0])
@@ -209,6 +210,7 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
         clashes = result_layout.title_clashes(cleaned, kept_titles)
         if clashes:
             raise ColumnOrderError(f"Two columns would be called {clashes[0]!r}: give one of them another title.")
+        kept_hidden = check_hidden(hidden, cleaned) if hidden is not None else result_layout.hidden_for(summary.get("resultHidden"), current)
         summary["columns"] = names
         summary["columnsOrdered"] = True
         if result_layout.is_default(cleaned, names, check):
@@ -219,8 +221,33 @@ def set_result_layout(output_dir: Path, layout: Sequence[Any], titles: Any = Non
             summary["resultTitles"] = kept_titles
         else:
             summary.pop("resultTitles", None)
+        if kept_hidden:
+            summary["resultHidden"] = kept_hidden
+        else:
+            summary.pop("resultHidden", None)
         _write_json_atomic(run_dir(output_dir) / "run.json", summary)
     return result_layout.resolve(summary.get("resultLayout"), names, check)
+
+
+def check_hidden(raw: Any, layout: Sequence[Any]) -> Dict[str, List[str]]:
+    """Columns to leave out of the result files as asked (``{"columns": [name], "fixed": [key]}``), checked: each one
+    of ``layout``'s columns, and at least one column still written. Returns what to store ({} for none)."""
+    from src.generic import result_layout
+
+    if not isinstance(raw, dict) or any(part not in ("columns", "fixed") or not isinstance(value, list) for part, value in raw.items()):
+        raise ColumnOrderError('hidden must be {"columns": [name, ...], "fixed": [key, ...]}.')
+    names = {item for item in layout if isinstance(item, str)}
+    keys = {result_layout.fixed_key(item) for item in layout if not isinstance(item, str)}
+    for name in raw.get("columns") or []:
+        if name not in names:
+            raise ColumnOrderError(f"This batch has no column {name!r} to leave out.")
+    for key in raw.get("fixed") or []:
+        if key not in keys:
+            raise ColumnOrderError(f"This batch has no column {key!r} to leave out.")
+    hidden = result_layout.clean_hidden(raw)
+    if not result_layout.visible(layout, hidden):
+        raise ColumnOrderError("Keep at least one column in the result files.")
+    return hidden
 
 
 def _write_json_atomic(path: Path, payload: Any) -> None:

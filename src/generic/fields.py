@@ -736,6 +736,15 @@ def normalize_crator(crator: Dict[str, Any], page_dimensions: Sequence[float]) -
             meta["resultTitles"] = titles
         else:
             meta.pop("resultTitles", None)
+    if meta.get("resultHidden") is not None:
+        # The columns left out of the result files (owner, 14 November 2026): only its own columns.
+        from src.generic.result_layout import hidden_for
+
+        hidden = hidden_for(meta["resultHidden"], all_columns)
+        if hidden:
+            meta["resultHidden"] = hidden
+        else:
+            meta.pop("resultHidden", None)
     labels = [label for field in fields for label in engine_labels(field)]
     repeated = sorted({label for label in labels if labels.count(label) > 1})
     if repeated:

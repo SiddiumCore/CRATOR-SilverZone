@@ -1018,6 +1018,9 @@ class GenericRun:
         titles = (processor.meta or {}).get("resultTitles")
         if titles:
             summary["resultTitles"] = titles  # and the titles the template gives its columns in the files
+        hidden = (processor.meta or {}).get("resultHidden")
+        if hidden:
+            summary["resultHidden"] = hidden  # and the columns it leaves out of the files
         if processor.intelligence:
             # Columns with both readings; the Results screen's Intelligence switch chooses which one
             # the review, the status, grading and the result files use (runstore.load_run). On at
