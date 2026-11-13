@@ -161,7 +161,7 @@ It rewrites:
 - the formats ticked under **Result files** (the same boxes in the Process screen's **Output** panel and in **Settings > Processing defaults**; see [Result files](guide:settings-formats)),
 - and every format the batch already has (an existing Excel or Access file is always refreshed, so no old file is left behind).
 
-While the files are written the button shows how far it got, for example **Writing 54,000 / 1,09,080** (the files of a big batch take a minute or more; the files are written one sheet at a time, so the computer's memory is not filled). When it is done a message says, for example, *Result files updated. CSV and Excel now include every correction.*
+While the files are written the button shows how far it got: **Checking 54,000 / 1,09,080** while the sheets are checked, then **Writing 54,000 / 1,09,080** (the files of a big batch take a minute or more; the files are written one sheet at a time, so the computer's memory is not filled). When it is done a message says, for example, *Result files updated. CSV and Excel now include every correction.*
 
 If a file is open in Excel, Windows does not allow it to be replaced: that file keeps its previous contents, the others are written, and a red message *A result file is open in another program* names it, for example *Final Exam.xlsx is open in another program (Excel?), so it still has the previous results. Close it, then click Save result files on the Results screen.* Close the file in Excel and click the button again.
 

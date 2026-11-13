@@ -7,10 +7,11 @@ import { getJobPatiently, type OutputNotes } from "../api/platform";
 
 export type FilesResult = { files: Record<string, unknown>; fileWarnings?: string[] } & OutputNotes;
 
-/** "Writing 54,000 / 1,09,080" from the job's message, for a button. */
+/** "Writing 54,000 / 1,09,080" (or "Checking …" during the check step) from the job's message, for a button. */
 export function shortProgress(text: string): string {
+	const verb = text.startsWith("Checking") ? "Checking" : "Writing";
 	const found = text.match(/: ([\d,.\s]+?)(?: of ([\d,.\s]+?))? sheets/);
-	return found ? `Writing ${found[1]}${found[2] ? ` / ${found[2]}` : ""}` : "Writing…";
+	return found ? `${verb} ${found[1]}${found[2] ? ` / ${found[2]}` : ""}` : `${verb}…`;
 }
 
 /** What Results says about a batch whose result files were not written whole (null: nothing to say). */

@@ -16,7 +16,8 @@ test("the panel's title says what the run does now", () => {
 
 test("the Save result files button shows how far the files got", () => {
 	assert.equal(shortProgress("Writing the CSV and Excel files: 54,000 of 1,09,080 sheets (step 3 of 4)"), "Writing 54,000 / 1,09,080");
-	assert.equal(shortProgress("Checking the batch: 5,767 sheets (step 2 of 3)"), "Writing 5,767");
+	assert.equal(shortProgress("Checking the batch: 5,767 sheets (step 2 of 3)"), "Checking 5,767");
+	assert.equal(shortProgress("Checking the batch: 3,704 of 10,000 sheets (step 1 of 2)"), "Checking 3,704 / 10,000");
 	assert.equal(shortProgress("Writing the Access database (step 4 of 4)"), "Writing…");
 });
 
