@@ -354,13 +354,20 @@ To read a box that was added later, process the batch again with the updated tem
 
 If the reading cannot start, a message *Could not start handwriting reading* says why:
 
-- **The original scans**, in the folder they were processed from. If they were moved or deleted you see *The original input folder is no longer available: ...*
+- **The batch's scans**, where they were read or where CRATOR moved them (**Processed_files**, **Error_files**). Only the batch's own sheets are read, never other scans added to the folder since. If the scans are nowhere to be found (the folder was deleted, the scans moved by hand) you see *The scans of this batch are no longer where they were read or moved to: ...*
 - **For reading the boxes set to AI with AI, AI set up on this computer** (see [Set up AI (optional)](guide:settings-gemini)). Without it: *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* A reading started here never falls back to AI, and never silently reads offline what you asked AI to read.
 - **For reading offline, a box the offline reader can read.** When every box holds several values: *No handwriting box of this run can be read offline: each holds several values, which only AI can read.*
 - **For reading offline, the offline reader**, which is part of CRATOR. If it is missing: *The offline handwriting reader is not installed (onnxruntime).*
 - **The template saved with the run** (in `.crator`). If it is damaged: *The template saved with this run could not be read.*
 
 With AI, the number of requests sent at once follows **AI requests at once** in Settings (default 8; see [AI requests at once](guide:settings-gemini-concurrency)). Reading again does not straighten the sheets again: it uses how each sheet was straightened when the batch was processed, which is kept with the results, for every scan that has not changed since. A scan replaced or edited after processing (and every sheet of a batch processed before CRATOR saved this) is straightened again. If the reading stops with an error, you see *Handwriting reading failed* with *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* That log file records what happened. The sheets read before the error are kept: **Continue reading handwriting (n left)** reads the rest once the cause is fixed. (After a failed reading from the **⋯** menu or **Read with AI**, the values from before that reading stay in place.) When AI cannot answer for some sheets (no internet, *AI request failed with HTTP 429* when the key's quota is used up), they are counted as failed: check the connection and the key, then use **Retry handwriting (n)**.
+
+## Where the scans are: Processed_files and Error_files {#results-scans-moved}
+<!-- keywords: processed_files, error_files, scans moved, try again, move now, scans after reading, file path, where is the scan -->
+
+Under the top bar, a batch whose scans were moved after processing (see [Scans after reading](guide:process-scans-after)) shows where they went: "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files.", with buttons that open each folder, or "Moving the scans: 40,312 of 100,000" while it goes on. Scans that stayed in the scanned sheets folder are listed with their reasons and **Try again** moves them. A batch processed with the switch off says "The scans of this batch are still in the scanned sheets folder." with **Move now** (to the folders inside the scans folder).
+
+The sheet viewer, handwriting, AI and grading find each picture where it is now. The result files, the **File Path** and **Folder** columns and the sheet's file name above the viewer keep showing where the sheet was scanned. An error sheet you correct here stays in **Error_files**.
 
 ## Search {#results-search}
 <!-- keywords: search, find sheet, roll number, file name, find student, search box -->

@@ -178,16 +178,18 @@ Zones are cut from the original scan, so they may lie outside the marker frame, 
 ## Output files {#reference-output-files}
 <!-- keywords: output files, result files, what files, csv, xlsx, accdb, pdf, files in results folder -->
 
-Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`). The result files go to the output folder's folder for their type; the rest to the batch's own folder, `Batches\<batch>`. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
+Files are named after the batch (`<batch>`, for example `E2_E4_M3_M5`); the result files and **Save readings** add the batch's number of sheets, errors included (`<batch>_<sheets>`, for example `E2_E4_M3_M5_1928`; a batch processed before 14 November 2026 has no number). The result files go to the output folder's folder for their type; the rest to the batch's own folder, `Batches\<batch>`. Every file is written under a temporary name and then swapped in, so a failure never leaves a half-written file next to a good one.
 
 | File | Made by | When |
 |---|---|---|
-| `CSV\<batch>.csv` | Processing, **Save result files** | Always. |
-| `Excel\<batch>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
-| `Access\<batch>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
-| `Access\<batch>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
+| `CSV\<batch>_<sheets>.csv` | Processing, **Save result files** | Always. |
+| `Excel\<batch>_<sheets>.xlsx` | Processing, **Save result files** | When **Excel (.xlsx)** is ticked (on by default). |
+| `Access\<batch>_<sheets>.accdb` | Processing, **Save result files** | When **Access (.accdb)** is ticked (off by default) and Access or its database engine is installed. |
+| `Access\<batch>_<sheets>_ACCESS_EXPORT_WARNING.txt` | Processing, **Save result files** | Only when the Access file could not be created; explains what to install. Removed once an Access file is created. |
 | `CSV\<batch> - 25 selected - 2026-10-04 14.05.31.csv` and `Excel\... .xlsx` | **Export selected** on the Results screen | Each time you use it; never overwrites a file. |
-| `Excel\<batch> - Intelligent - 2026-11-04 15.30.12.xlsx` and `CSV\... .csv`, `<batch> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
+| `Excel\<batch>_<sheets> - Intelligent - 2026-11-04 15.30.12.xlsx` and `CSV\... .csv`, `<batch>_<sheets> - Standard - ...` | **Save readings** on the Results screen (batches read with **Decide**) | Each time you use it, for the answers and files ticked; never overwrites a file. |
+| `<scans folder>\Processed_files\…`, `<scans folder>\Error_files\…` (or the folders chosen) | Processing with **Move the scans out when the batch is done** | The scans moved after the batch: read ones to **Processed_files**, not read ones to **Error_files**, each in its folder (see [Scans after reading](guide:process-scans-after)). A hidden `.crator-folder` file marks each. |
+| `Batches\<batch>\.crator\moves\` | Moving the scans | Where each scan went, written before anything moves, so a move cut short goes on when CRATOR starts again. |
 | `Compressed Files\<bundle folder>\…jpg` | Processing with **Compress scans to JPG** | JPG copies of the TIFF and JPEG scans. |
 | `<folder>_Results.xlsx` | Grading | When **Excel results** is ticked (on by default). |
 | `<folder>_Results.csv` | Grading | When **CSV** is ticked in the grading files. |

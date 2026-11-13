@@ -256,7 +256,7 @@ Close the file in Excel and try again. Nothing is lost:
 ### Where are my results? {#troubleshooting-where-results}
 <!-- keywords: where are results, find results, output folder, downloads, crator results folder -->
 
-Unless you chose an **Output folder** on the Process screen, results go to **Downloads > CRATOR Results**: the files in its **CSV**, **Excel** and **Access** folders, named after the batch's bundles (for example `CSV\E2_E4_M3_M5.csv`), and the batch's own folder in **Batches**. A batch processed before 11 November 2026 is in a folder named after its scans folder, for example `Downloads\CRATOR Results\Exam-Oct`.
+Unless you chose an **Output folder** on the Process screen, results go to **Downloads > CRATOR Results**: the files in its **CSV**, **Excel** and **Access** folders, named after the batch's bundles and its number of sheets (for example `CSV\E2_E4_M3_M5_1928.csv`; batches processed before 14 November 2026 without the number), and the batch's own folder in **Batches**. The scans themselves are in **Processed_files** and **Error_files** after a run (see [Scans after reading](guide:process-scans-after)). A batch processed before 11 November 2026 is in a folder named after its scans folder, for example `Downloads\CRATOR Results\Exam-Oct`.
 
 The quickest ways to open the folder:
 
@@ -315,7 +315,7 @@ If you clicked **Stop handwriting only** during processing (or the handwriting p
 | *No AI key is set up on this computer. Set up AI in Settings, or read the handwriting offline.* | The batch reads its boxes set to AI with AI (it was processed with **As set in the template** while AI was set up, or read with AI here) and the key is gone. Set up AI again (see [Set up AI (optional)](guide:settings-gemini)), or choose **Read handwriting again offline…** in the **⋯** menu. |
 | *No handwriting box of this run can be read offline: each holds several values, which only AI can read.* | Read it with AI (**Read with AI**, once AI is set up), or type the values while reviewing. |
 | *The offline handwriting reader is not installed (onnxruntime).* | Parts of CRATOR are missing: reinstall CRATOR. |
-| *The original input folder is no longer available: ...* | Put the scans back where they were processed from. |
+| *The scans of this batch are no longer where they were read or moved to: ...* | Put the scans back where they were processed from, or where CRATOR moved them (**Processed_files**, **Error_files**). |
 | *This run's template has no handwriting zones.* | The batch's template had no handwriting boxes when it was processed. Add them to the template and process the batch again. |
 | *Handwriting extraction stopped with an error. See .crator/handwriting.log in the results folder.* | Open that log file for the cause. |
 | **Read with AI** is not shown | It appears only for a batch read offline whose template has a box set to AI that holds several values without a box for each, and only once AI is set up (otherwise the line offers **Add an AI key**). To read the boxes set to AI with AI anyway, use **Read the boxes set to AI with AI…** in the **⋯** menu. Boxes set to Offline are always read offline: to read one with AI, set it to AI in the template and process the batch again. |

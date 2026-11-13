@@ -77,6 +77,12 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
 4. `assemble_values` joins ID/name/date/numeric columns, validates patterns,
    produces issues and status.
 5. Record appended to `sheets.jsonl`; outputs built from the run record.
+6. SilverZone: after a run that ended done, the scans read move to `Processed_files` and those not read to
+   `Error_files` (`src/generic/scan_moves.py`, `agent/file_moves.py`, ADR-057). `sheets.jsonl` keeps where each sheet
+   was scanned (the key of every reading and edit, and what File Path shows); code that opens a scan of a processed
+   batch asks `src/generic/sheet_files.py` where it is now. Listings of a scans folder skip those folders
+   (`run_hooks.skip_dir_for` answers `sheet_files.skip_rule()`); the move starts from the run's last act,
+   `agent/run_end.py` (ADR-056).
 
 ## Data locations
 
@@ -87,7 +93,8 @@ Heavy work runs in the thread pool or background jobs (`agent/jobs.py`).
 | Drawer drafts, design assets, print data lists | `<user data>/drafts`, `/design_assets`, `/print_data` (old drafts and lists are cleaned up) |
 | Run registry | `<local data>/recent_runs.json`; copy once from the old user-data file if missing |
 | PC data on Windows | `%LOCALAPPDATA%\CRATOR`: `agent_work/`, `logs/`, `cache/`, `licence/`, `updates/`; `CRATOR_LOCAL_DATA`, then `CRATOR_USER_DATA`, override this root |
-| Run record | `<output>/.crator/` (see ADR-014) |
+| Run record | `<output>/.crator/` (see ADR-014); SilverZone: `<output>/Batches/<batch>/.crator/`, its move record in `moves/` (ADR-057) |
+| Moves not finished (resumed at start) | `<local data>/file_moves.json` (ADR-057) |
 
 ## Decisions
 

@@ -246,7 +246,7 @@ The folder window opens in front of the browser, over the middle of the CRATOR w
 ### Scanned sheets folder {#process-input-folder}
 <!-- keywords: input folder, scans folder, scanned sheets folder, choose folder, browse, sub-folders -->
 
-The folder that holds the scans: one folder per bundle, as they come from the scanner (see [Batch names](guide:process-batch-name)). Every image in it and in all its sub-folders is read, sorted by folder and file name. Files named `omr_marker.jpg` are skipped. CRATOR never changes or adds anything in this folder.
+The folder that holds the scans: one folder per bundle, as they come from the scanner (see [Batch names](guide:process-batch-name)). Every image in it and in all its sub-folders is read, sorted by folder and file name. Files named `omr_marker.jpg` are skipped, and so are the folders **Processed_files** and **Error_files** (any capitals, at any depth): they hold scans an earlier batch moved there. When the batch is done, CRATOR moves the scans it read out of this folder (see [Scans after reading](guide:process-scans-after)); with that switch off it changes nothing here.
 
 > [!EXAMPLE]
 > `D:\OMR_Crator_Process\1. Input` with the bundle folders `EBDL002`, `EBDL004`, `MBDL003` and `MBDL005`: all four bundles are processed in one run as the batch `E2_E4_M3_M5`, and the `Folder` column of the results tells you which bundle each sheet came from.
@@ -277,7 +277,7 @@ What each copy is:
 ### Batch names {#process-batch-name}
 <!-- keywords: batch name, bundle, bundle folder, MBDL001, EBDL002, BDL, subject letter, bundle number, range, which bundles were scanned, file name, E2-E4_M3, naming -->
 
-SilverZone keeps the sheets in bundles by subject, and each bundle is scanned into a folder named after it: `MBDL001` is **M**athematics (the first letter is the subject), **BDL** (bundle), number **001**. A batch's files are named after the bundles in its scans folder, so the **CSV** folder shows which bundles have been done:
+SilverZone keeps the sheets in bundles by subject, and each bundle is scanned into a folder named after it: `MBDL001` is **M**athematics (the first letter is the subject), **BDL** (bundle), number **001**. A batch is named after the bundles in its scans folder, and its result files after the batch and its number of sheets (`E2_E4_M3_M5_1928.csv`: 1,928 sheets, errors included), so the **CSV** folder shows which bundles have been done and how many sheets each batch had:
 
 - by subject letter, in alphabetical order, then by bundle number, without the leading zeros;
 - consecutive bundle numbers as a range, `E2-E4` (bundles 2, 3 and 4); two in a row too, `E8-E9`;
@@ -291,7 +291,7 @@ SilverZone keeps the sheets in bundles by subject, and each bundle is scanned in
 
 A bundle folder's name is the subject's letter, `BDL`, then the bundle number (capitals or not; a space, `-` or `_` may come before the number): `MBDL001`, `ebdl017` and `MBDL-7` are bundle folders; `MBDL005 (2)`, `Part 1`, `M5`, `Rescan` and `1. Input` are not. A bundle folder may hold folders of its own, such as `Part 1` (they belong to it), and a folder with no scans in it is not counted.
 
-Under the ticks, the Sheets panel shows the name before you start: "Batch name **E2_E4_M3_M5** · 4 bundles, 4 sheets". The name comes from the bundle folders at once; the sheets are counted meanwhile ("4 bundles, counting sheets: 34,000…"), and **Start processing** does not wait for the count. The start bar shows the name after the arrow, and the **Ready** panel lists it.
+Under the ticks, the Sheets panel shows the name before you start: "Batch name **E2_E4_M3_M5** · 4 bundles, 4 sheets · result files E2_E4_M3_M5_4". The name comes from the bundle folders at once; the sheets are counted meanwhile ("4 bundles, counting sheets: 34,000…"), the result files' name follows once they are counted, and **Start processing** does not wait for the count. The start bar shows the batch name after the arrow, and the **Ready** panel lists it. Inside CRATOR (the Results list, **Batches**, the question below) the batch keeps its name without the count, so the same bundles scanned again with another number of sheets are still the same batch.
 
 ### When the scans folder cannot be processed yet {#process-batch-problems}
 <!-- keywords: not a bundle folder, cannot be processed yet, sheets lie directly, outside the bundle folders, rename folder, not ready, refused -->
@@ -306,6 +306,28 @@ A batch is not started when its name would not show its bundles. The Sheets pane
 
 Only reading is refused: **Compress scans to JPG** alone works on any folder.
 
+### Scans after reading {#process-scans-after}
+<!-- keywords: processed_files, error_files, move scans, cut, scans after reading, what is not done, processed folder, error folder, move the scans out, try again, move now, leftover scans -->
+
+**Move the scans out when the batch is done** (on by default; shown when the sheets are read) keeps the scans folder for what is still to do. When a batch is done, CRATOR moves:
+
+| Sheet | Goes to |
+|---|---|
+| Read (also a sheet without a barcode, or one that needs review) | **Processed_files** |
+| Not read: corner marks not found, sheet not straight ("Alignment unsure"), or the picture could not be opened | **Error_files** |
+
+Each scan keeps the folder it was in: `1. Input\EBDL002\EBDL0020001.jpg` becomes `1. Input\Processed_files\EBDL002\EBDL0020001.jpg`. When you chose a single bundle's folder as the scans folder, its name stays below: `EBDL002\Processed_files\EBDL002\...`. When every sheet of a folder has moved, its other files (notes, `Thumbs.db`) go with them to **Processed_files** and the empty folder is removed; the scans folder itself always stays.
+
+**Processed_files folder** and **Error_files folder**: empty means a folder of that name inside the scans folder. **Browse** chooses another place (another drive too); CRATOR remembers it. A chosen folder must be directly in the scans folder or outside it, the two must be different, and neither can be one of CRATOR's own folders; otherwise **Choose other folders** says why and **Start** waits. The result files keep showing where each sheet was scanned (**File Path**, **Folder**); CRATOR finds the moved pictures by itself (Results, handwriting, AI, grading).
+
+What stays where it is, and why:
+
+- A scan CRATOR did not read: one added while the batch was read, a sheet of a stopped run, a PDF or other format CRATOR does not read. A folder that still holds one keeps all its files.
+- A scan changed since it was read, open in another program, or that CRATOR may not remove (read-only, no permission): it stays, with the reason, and **Try again** moves it later.
+- A name already taken in **Processed_files** or **Error_files** is never overwritten: the scan gets a number, `EBDL0020001 (2).jpg`.
+
+Nothing moves when the run is stopped or ends with an error, when only JPG copies are made, or when the scans folder is itself inside a **Processed_files** or **Error_files** folder ("This folder is inside “Processed_files”: its scans are read, and stay where they are."). While the scans of a batch are being moved, another run on the same scans folder waits: "CRATOR is still moving the scans of batch E2 out of this folder (40,312 of 100,000). Start again when that is done." On the same drive this takes about half a minute for 1,00,000 scans; to another drive each scan is copied, checked and then removed, which takes longer. The moving goes on in the background (Results opens at once), and after a stop of CRATOR it goes on when CRATOR starts again.
+
 ### Output folder {#process-output-folder}
 <!-- keywords: output folder, results folder, save results to, where results go, clear output, CSV folder, Excel folder, Access folder, Batches, Compressed Files, shared folders -->
 
@@ -313,14 +335,14 @@ One folder for every batch, for example `D:\OMR_Crator_Process\2. Output`. Leave
 
 ```
 2. Output\
-  CSV\               E2_E4_M3_M5.csv     E5-E7_M8.csv   (one file per batch)
-  Excel\             E2_E4_M3_M5.xlsx    E5-E7_M8.xlsx
-  Access\            E2_E4_M3_M5.accdb   E5-E7_M8.accdb
+  CSV\               E2_E4_M3_M5_1928.csv     E5-E7_M8_2425.csv   (one file per batch)
+  Excel\             E2_E4_M3_M5_1928.xlsx    E5-E7_M8_2425.xlsx
+  Access\            E2_E4_M3_M5_1928.accdb   E5-E7_M8_2425.accdb
   Compressed Files\  EBDL002\ EBDL004\ MBDL003\ MBDL005\ EBDL005\ ...
   Batches\           E2_E4_M3_M5\  E5-E7_M8\   (CRATOR's record of each batch)
 ```
 
-- **CSV**, **Excel** and **Access** hold the result files, one per batch, named after its bundles. Each folder is made when it is first needed: **Excel** when Excel files are ticked, **Access** when Access is (see [Result files](guide:process-formats)).
+- **CSV**, **Excel** and **Access** hold the result files, one per batch, named after its bundles and its number of sheets. Each folder is made when it is first needed: **Excel** when Excel files are ticked, **Access** when Access is (see [Result files](guide:process-formats)).
 - **Compressed Files** holds the JPG copies, when **Compress scans to JPG** is ticked.
 - **Batches** holds CRATOR's record of each batch (its `.crator` folder and the pictures of image crops): what the Results screen opens to show, correct and save the batch again. Leave it there; the result files are written again from it.
 
@@ -345,7 +367,7 @@ With **Output folder** empty, every batch goes to **Downloads > CRATOR Results**
 **Name (optional)**, under the batch name: a name for this batch, for example *Delhi schools, day 2*. The Results screen lists the batch by this name, with its folder under it, so you can tell your batches apart. The folder and the result files keep the bundle name. You can change the name later on the Results screen (see [Name a batch](guide:results-batch-name)). It is shown when the sheets are read.
 
 > [!TIP]
-> To keep an earlier batch's results when you process the same bundles again, choose **Keep both** when CRATOR asks: the new one is saved as `E2_E4_M3_M5 (2)`.
+> To keep an earlier batch's results when you process the same bundles again, choose **Keep both** when CRATOR asks: the new one is saved as `E2_E4_M3_M5 (2)`, its files `E2_E4_M3_M5 (2)_12.csv` (12 sheets).
 
 ## Output panel {#process-output}
 <!-- keywords: output panel, output settings, formats, handwriting, workers -->
@@ -503,6 +525,7 @@ Before a run, the run panel is **Ready** ("Nothing is running") with a short che
 | **Template** | A template without problems is chosen. | Its name (or "Not chosen", with **Choose**). A template with a problem shows a red warning sign and "name: cannot be used". |
 | **Scanned sheets folder** | A scans folder is chosen. | The folder's name (or "Not chosen", with **Choose**, which opens the folder window). |
 | **Batch name** | The scans folder makes a batch name (when the sheets are read). | The name, for example `E2_E4_M3_M5`, or a red sign and "Not ready: see the scanned sheets folder above." |
+| **Scans after reading** | The scans can be moved as chosen (shown when the sheets are read). | "Moved to Processed_files and Error_files", "Left where they are", or a red sign: "Choose other folders", "Waiting: the last batch's scans are being moved". |
 | **Output folder** | An output folder is known, and (on Windows) the path of the batch's record is short enough. | The folder's name, "(default)" when it is the default folder. When the path of `Batches\<batch name>` would be longer than 180 characters, a red sign and, for example, "Path too long for Windows with this batch's name: shorten it by 12 characters.". |
 
 **Template** is listed only when the sheets are read. When every line is ticked, **Start processing** is available.
@@ -518,8 +541,8 @@ When the output folder already has a batch of the same name (the same bundles pr
 
 ![The question before processing a batch the output folder already has: what E2_E4_M3_M5 holds, Cancel, Replace it and Keep both: save as “E2_E4_M3_M5 (2)”](shot:process-replace-warning)
 
-- **Keep both: save as “E2_E4_M3_M5 (2)”** (the main button): this batch gets the next free name ("(2)", "(3)" ...): `CSV\E2_E4_M3_M5 (2).csv` and so on, and `Batches\E2_E4_M3_M5 (2)`. The earlier batch stays as it is.
-- **Replace it**: processes the batch under its own name and, when the run finishes, replaces the earlier results and files (including any corrections, verified marks and grading settings, which belong to the earlier results).
+- **Keep both: save as “E2_E4_M3_M5 (2)”** (the main button): this batch gets the next free name ("(2)", "(3)" ...), its files the count of its own sheets: `CSV\E2_E4_M3_M5 (2)_12.csv` and so on, and `Batches\E2_E4_M3_M5 (2)`. The earlier batch stays as it is.
+- **Replace it**: processes the batch under its own name and, when the run finishes, replaces the earlier results and files (including any corrections, verified marks and grading settings, which belong to the earlier results). When the number of sheets changed, the earlier files (`E2_E4_M3_M5_1289.csv`) are removed once the new ones (`E2_E4_M3_M5_1301.csv`) are written; one open in another program is named in the finished panel instead.
 - **Cancel**: nothing happens.
 
 When only result files are there (its folder in **Batches** was removed), the message says "“E2_E4_M3_M5” already has result files in the output folder’s CSV, Excel or Access folder." The earlier results are kept once, in `.crator.prev` in its **Batches** folder, until the next run of the same batch; a run that is stopped or fails never replaces them.
@@ -559,7 +582,7 @@ On the Results screen the batch then offers **Continue reading handwriting (n le
 **Stop** (red, in place of **Start processing**) stops the whole run: bubble reading and handwriting. The panel shows **Stopping**, then **Stopped**: "Processing was stopped. Start again to process the folder from the beginning."
 
 - A stopped run does not continue later: starting again processes the whole folder from the first sheet.
-- Results that were already in the output folder stay exactly as they were.
+- Results that were already in the output folder stay exactly as they were, and no scan is moved.
 - **Stop** also stops the JPG copies made with the run. To stop only the copies, use **Stop** in the **JPG copies** panel.
 
 ## JPG copies {#process-copies}
@@ -600,6 +623,8 @@ When the run ends, the panel shows **Finished** with the template name, three co
 | **Open Excel** | Opens the Excel file (when Excel was written). |
 
 If the counts cannot be read at that moment (for example another program holds the batch's files open), the panel still says **Finished**, with "Processing finished. The sheet counts could not be read here; open the results to see them." and **Browse results**.
+
+With **Move the scans out when the batch is done** on, a **Scans after reading** panel follows: "Moving the scans: 40,312 of 100,000" with a bar (first "The scans are moved when the JPG copies are made." when copies are made with the run), then "1,928 scans moved: 1,915 to Processed_files, 13 to Error_files." with buttons that open each folder. It adds "2 other files went with their folders." and "1 scan got a number (“name (2)”): the name was taken there." when that happened. Scans that stayed are listed with their reasons ("12 scans stayed in the scanned sheets folder: 12 open in another program.") with **Try again**. The Results screen shows the same line for the batch.
 
 ### What the counts mean {#process-counts}
 <!-- keywords: OK, need review, errors, counts meaning, flagged, status -->
@@ -682,6 +707,10 @@ Messages that can appear above the start bar or in the run panel:
 | "Sheet output folder cannot be the input folder or inside the input folder. Pick a separate output folder." | **Output folder** points into the scans folder. | Clear it (use the default) or choose a folder elsewhere. |
 | "The output folder path is too long for Windows with this batch's name, “E2_E4_M3_M5” (190 characters with “Batches”, at most 180). Process fewer bundles at a time, or choose an output folder with a shorter path." | The batch's record goes to `Batches\<batch name>` in the output folder, and Windows limits path length. | Choose an output folder closer to the drive root, for example `D:\Output`, or process fewer bundles at a time. |
 | "“Rescan” in “1. Input” is not a bundle folder ..." or "... sheets lie directly in “1. Input”, outside the bundle folders ..." | The batch could not be named after its bundles. | See [When the scans folder cannot be processed yet](guide:process-batch-problems). |
+| "CRATOR is still moving the scans of batch E2 out of this folder (40,312 of 100,000). Start again when that is done." | The last batch's scans are still being moved to **Processed_files** / **Error_files**; a run now would read them again. | Wait a moment (the Ready panel shows it), then start. |
+| "These scans are being read in another CRATOR window. Start again when that is done." (or "JPG copies of these scans are being made in another CRATOR window ...") | Another browser tab or window reads the same scans folder. | Wait for it, or stop it there. One window at a time reads a scans folder. |
+| "The Processed_files folder must be directly in the scanned sheets folder, or outside it." (and other reasons under **Choose other folders**) | The folder chosen for the moved scans cannot be used. | Choose another folder, or clear it to use the one inside the scans folder. See [Scans after reading](guide:process-scans-after). |
+| "12 scans of batch E2 could not be moved and are still in this folder: a run now reads them again. Use Try again on the Results screen first." | Some scans of the last batch were open in another program (or read-only) when it was moved. | Close them and use **Try again** on the Results screen (or the finished panel), then start. |
 | "The scans folder now holds the bundles E2_E5, not E2_E4. Check it and start again." | The scans folder changed after CRATOR asked about the batch. | Check the folder, then click **Start processing** again. |
 | "“.crator.prev” is CRATOR's own record of a batch (or its backup), not an output folder. Choose the folder above it, “Output”." (or "“CSV” is a folder CRATOR makes inside the output folder ...") | The folder chosen in **Browse** is one of CRATOR's own folders, often because it was highlighted in the folder window. | **Browse** again and choose the folder the message names; click an empty spot in the list before **Select Folder**. |
 | "JPG compression is already running." | JPG copies are still being made. | Wait for them, or stop them in the **JPG copies** panel. |
