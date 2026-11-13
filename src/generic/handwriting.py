@@ -1116,14 +1116,19 @@ def _run_ai_unsure_extraction(
     emit("CRATOR_STAGE status=extracting_contact_info message=Reading unsure handwriting with AI")
     emit(f"CRATOR_CONTACT_PROGRESS processed=0 total={total} failed=0 status=start")
 
+    from src.generic.sheet_files import locations
+
+    where = locations(output_dir.parent)  # the scans where they are now (Processed_files after a move; ADR-057)
+
     def prepare(path: Path, sheet_zones: List[Dict[str, Any]]) -> List[np.ndarray]:
         saved = recorded.get(_path_key(path))
-        if saved is not None and saved[0] == scan_fingerprint(path):
-            image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+        scan = where.path(path)
+        if saved is not None and saved[0] == where.fingerprint(path):
+            image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
             if image is None:
                 raise HandwritingError("Image could not be opened")
             return aligner.zone_crops(image, saved[1], sheet_zones)
-        return aligner.crops(path, sheet_zones)
+        return aligner.crops(scan, sheet_zones)
 
     from src.build_info import licensing_enforced
 
@@ -1245,7 +1250,7 @@ def run_handwriting_extraction(
     input_dir = Path(input_dir).resolve()
     output_dir = Path(output_dir).resolve()
     template_path = template_file(template_path).resolve()
-    if not input_dir.is_dir():
+    if not input_dir.is_dir() and record_path is None:  # a processed batch's scans may have moved (ADR-057)
         raise FileNotFoundError(f"Input folder does not exist: {input_dir}")
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1298,10 +1303,19 @@ def run_handwriting_extraction(
     snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
     aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
 
+    where = None
     if sheet_list is not None:
         from src.generic.sheet_list import drop_excluded, read_sheet_list
 
         sheets = drop_excluded(read_sheet_list(sheet_list), [snapshot_dir / "omr_marker.jpg"])
+    elif record_path is not None and crops_from is None:
+        # Reading a processed batch again (Results): the batch's own sheets from its record, at their place now
+        # (Processed_files after a move). Listing the scans folder again read sheets of other batches (and paid AI for
+        # them) and dropped this batch's rows of sheets no longer there (ADR-057).
+        from src.generic.sheet_files import locations
+
+        where = locations(Path(record_path).parent.parent)
+        sheets = [Path(str(row["path"])) for row in read_rows(Path(record_path))]
     else:
         sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
     if demo_hashes is not None:
@@ -1396,15 +1410,16 @@ def run_handwriting_extraction(
             row.update(error=IMAGE_CHANGED, imageChanged=True)
             return row
         errors: List[str] = []
+        scan = where.path(path) if where is not None else path  # its picture now; ``path`` stays its key
         try:
             matrix = staged.take(path) if staged is not None else None
             if matrix is None and recorded:
                 saved = recorded.get(_path_key(path))
-                if saved is not None and saved[0] == scan_fingerprint(path):  # the scan has not changed since
+                if saved is not None and saved[0] == (where.fingerprint(path) if where is not None else scan_fingerprint(path)):  # the scan has not changed since
                     matrix = saved[1]
             with lock:
                 straightened["before" if matrix is not None else "here"] += 1
-            crops, local_crops, page_to_original = align_pool.submit(prepare, path, matrix).result()
+            crops, local_crops, page_to_original = align_pool.submit(prepare, scan, matrix).result()
             if reading_counts_enabled:
                 row["reading"] = {"offline": len(local_crops) if local_reader else 0, "ai": len(crops) if zones else 0}
             local_future = local_reader.submit(local_crops) if local_reader else None  # type: ignore[arg-type]
@@ -1432,7 +1447,7 @@ def run_handwriting_extraction(
                     errors.append("The offline handwriting reader failed on this sheet")
             if printed_names:
                 try:
-                    marked = align_pool.submit(printed_check.marked, path, page_to_original).result()
+                    marked = align_pool.submit(printed_check.marked, scan, page_to_original).result()
                     if marked:
                         row["marked"] = marked
                 except Exception:

@@ -203,14 +203,18 @@ def prepare_batch(
     aligner = snapshot_aligner(output_dir, Path(template_path), document, resource_config)
     recorded = recorded_matrices(Path(record_path)) if record_path is not None else {}
     workers = max(1, min(clamp_at_once(info_threads), ALIGN_THREADS))
+    from src.generic.sheet_files import locations
+
+    where = locations(output_dir.parent)  # the scans where they are now (Processed_files after a move; ADR-057)
 
     def build(item: Tuple[Dict[str, Any], List[str], List[str]]) -> Tuple[str, Dict[str, Any], Optional[str]]:
         sheet, asked, flagged = item
         key = sheet_key(sheet)
-        path = Path(str(sheet["path"]))
+        path = Path(str(sheet["path"]))  # the sheet's key (where it was read)
+        scan = where.path(path)  # its picture now
         entry: Dict[str, Any] = {
             "i": sheet["i"], "path": str(path), "rel": sheet.get("rel", ""), "asked": asked, "flagged": flagged,
-            "fingerprint": scan_fingerprint(path),
+            "fingerprint": where.fingerprint(path),
         }
         if demo_hashes is not None and not _demo_image_matches(path, demo_hashes):
             entry.update(error=IMAGE_CHANGED, imageChanged=True)
@@ -222,12 +226,14 @@ def prepare_batch(
             if saved is not None and saved[0] == entry["fingerprint"]:
                 import cv2
 
-                image = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
+                image = cv2.imread(str(scan), cv2.IMREAD_GRAYSCALE)
+                if image is None:
+                    image = cv2.imread(str(where.path(path)), cv2.IMREAD_GRAYSCALE)  # moved between the look and the open
                 if image is None:
                     raise HandwritingError("Image could not be opened")
                 crops = aligner.zone_crops(image, saved[1], sheet_zones)
             else:
-                crops = aligner.crops(path, sheet_zones)
+                crops = aligner.crops(where.path(path), sheet_zones)
             line = json.dumps({"key": key, "request": plan.request(crops)}, separators=(",", ":"), ensure_ascii=False)
             if len(line.encode("utf-8")) > REQUEST_BYTES:
                 raise HandwritingError("The sheet's pictures are too large to send in a batch")
@@ -521,13 +527,18 @@ def merge_answers(results_dir: Path, manifest: Dict[str, Any], read: Dict[str, T
     mobile = list(manifest.get("mobile") or [])
     counts: Dict[str, Any] = {"sheets": 0, "values": 0, "skipped": 0, "byKey": {}}
     updates: Dict[str, Dict[str, Any]] = {}
+    from src.generic.sheet_files import locations
+
+    # A scan moved to Processed_files since it was packed is the same scan: its answers are kept (they were thrown
+    # away when only the old place was looked at; ADR-057).
+    where = locations(Path(results_dir))
     for key, (values, uncertain) in read.items():
         entry = (manifest.get("sheets") or {}).get(key)
         if not entry:
             continue
         pk = path_key(entry.get("path"))
         sheet = current.get(pk)
-        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or scan_fingerprint(entry["path"]) != entry.get("fingerprint"):
+        if sheet is None or sheet.get("verified") or sheet.get("status") == "error" or where.fingerprint(entry["path"]) != entry.get("fingerprint"):
             counts["skipped"] += 1
             counts["byKey"][key] = -1
             continue
