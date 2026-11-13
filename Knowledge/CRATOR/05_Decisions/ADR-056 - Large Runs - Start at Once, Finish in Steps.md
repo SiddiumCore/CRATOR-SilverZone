@@ -137,7 +137,7 @@ view, an edit changing one row, no parsed record held in the agent. Every Result
 | --- | --- | --- |
 | Folder chosen: batch named, Start enabled | 22-46 s | 0.4-0.6 s (the count follows in about 1 s) |
 | Start clicked: the request answers | 69-84 s spinner | 0.1 s, "Preparing / Finding sheets" |
-| First sheet read after the click | 103-106 s | 7.3 s (measured before the last listing speed-ups) |
+| First sheet read after the click | 103-106 s | 2.3-4.6 s (three starts; every sheet found 0.6-2.4 s after the click) |
 | The finish | 76 s in the agent, agent at 3.42 GB | 99 s in its own process (83 MB), agent peak 269 MB |
 | Bubble reader's memory at the end | 2.54 GB | 182 MB |
 | Results summary, cold | 50-51 s | 13.4-13.8 s |
