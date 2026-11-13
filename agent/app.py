@@ -2900,6 +2900,20 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			] + (["--resultFiles", result_files] if result_files else []) + config_args + ticket_args
 			say(f"CRATOR_PROGRESS_TOTAL total={overall_omr_total}")
 			base_env = worker_env()
+			try:
+				return start_readers(args, base_env, ticket_args)
+			except Exception as exc:
+				# A reader that cannot be started ends the run with the reason (launch answered POST /run with a 500).
+				for started in (proc, contact_proc):
+					if started is not None and started.poll() is None:
+						terminate_child(started, wait_for_exit=True)
+				metrics.fault(exc, start_run)
+				return {"state": "error", "omrState": "error", "error": f"Failed to start process: {exc}"}
+
+		def start_readers(args: List[str], base_env: Dict[str, str], ticket_args: List[str]) -> Optional[Dict[str, Any]]:
+			"""Start the bubble reader (and the handwriting reader) on the listed sheets, then the JPG copies. None when
+			they started; the final state when the run was stopped first."""
+			nonlocal proc, contact_proc, contact_log_fh
 			with processes_lock:
 				current = processes.get(session_id) or {}
 				if current.get("stop_requested"):

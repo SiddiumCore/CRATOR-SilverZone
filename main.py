@@ -177,10 +177,17 @@ FINISH_FAILED_EXIT = 41
 
 def finish_for_args(args):
     """``--finish``: write the result files of a processed batch (its record folder is ``--outputDir``) in steps with
-    progress (src/generic/finish.py, ADR-056). No sheet is read, so no scan licence is needed. Exit 41 when a step
-    failed; the step and the reason are in the batch's .crator/finish.json."""
+    progress (src/generic/finish.py, ADR-056). No sheet is read, so no scan licence is needed; the licence is still
+    loaded (locally, as the agent has it) for a protected template's key and the demo's mark on the files. Exit 41
+    when a step failed; the step and the reason are in the batch's .crator/finish.json."""
     if args.get("debug", True):
         sys.tracebacklimit = 0
+    from src.build_info import licensing_enforced
+
+    if licensing_enforced():
+        from src.licensing.runtime import process_manager
+
+        process_manager()  # local only, never the network
     from src.generic.finish import failure_words, run_finish
     from src.generic.runner import emit
 

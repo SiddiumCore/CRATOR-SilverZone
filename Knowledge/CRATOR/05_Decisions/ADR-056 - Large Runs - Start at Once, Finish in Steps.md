@@ -66,7 +66,8 @@ folders, 8 bubble workers, JPG copies, handwriting Offline started then stopped,
 5. **The finish is its own process, in named steps** (`src/generic/finish.py`, `main.py --finish`, the same program as
    the bubble reader, so `CRATORRunner.exe` starts it). Steps: `handwriting` (what the run's handwriting reader read,
    also when it was stopped part-way), `check` (a first pass: the checks across sheets and the counts), `files` (the CSV
-   and the Excel workbook in one pass, sheet by sheet), `access`. Each is announced (`CRATOR_FINISH step=... index=...
+   and the Excel workbook in one pass, sheet by sheet), `access`. It loads the licence locally as the readers do (a
+   protected template's key, the demo's mark on the files) but counts no scan. Each step is announced (`CRATOR_FINISH step=... index=...
    steps=... done=... total=...` and a `CRATOR_STAGE` line in words) and recorded in `.crator/finish.json`.
    `export.build_outputs` now calls `finish.write_result_files`: every caller (Save result files, the Intelligence
    switch, handwriting read from Results, AI batches) writes the same files without holding the batch in memory.
@@ -121,7 +122,8 @@ view, an edit changing one row, no parsed record held in the agent. Every Result
   instant yet (stage 2): at 1,09,080 sheets its summary takes 13-14 s cold (50-51 s before), an edit 1.6-2.6 s (15.5-16
   s), a bulk action 1.7 s (16 s), and the agent still holds the parsed record while the batch is open (3.3 GB).
 - `POST /session/{id}/run` answers before the sheets are counted: `total` is 0 in its answer (the status has it);
-  a folder whose bundles changed between Start and the listing ends the run with the reason instead of a 409.
+  a folder whose bundles changed between Start and the listing ends the run with the reason instead of a 409, and a
+  reader that cannot be started ends it as an error with the reason ("Failed to start process: ...") instead of a 500.
 - A finish that fails writes no file of its `files` step (the CSV and Excel are written together, then put in place):
   before, the CSV could be new and the Excel old after an error. A file open in another program is still kept and named.
 - The packaged build needs nothing new: `main.py --finish` is the runner's own command line, and every module under
