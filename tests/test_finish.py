@@ -127,5 +127,12 @@ def test_the_handwriting_of_a_stopped_reading_is_kept(tmp_path):
     assert len((out / ".crator" / "handwriting.jsonl").read_text(encoding="utf-8").splitlines()) == 5
 
 
+def test_a_failure_is_said_in_words(tmp_path):
+    assert "disk is full" in finish.failure_words(OSError(28, "No space left on device"))
+    blocked = finish.failure_words(FileExistsError(17, "exists", str(tmp_path / "Excel")))
+    assert blocked.startswith("“Excel” in") and "is a file where CRATOR puts a folder" in blocked
+    assert "did not allow writing" in finish.failure_words(PermissionError(13, "denied", str(tmp_path / "a.csv")))
+
+
 def test_indian_grouping():
     assert [finish.indian(n) for n in (7, 999, 1000, 109080, 1500000, 12345678)] == ["7", "999", "1,000", "1,09,080", "15,00,000", "1,23,45,678"]

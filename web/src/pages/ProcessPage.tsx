@@ -1339,7 +1339,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 					)}
 					<ProgressBar value={processed} max={Math.max(1, total)} indeterminate={!total} label="OMR progress" />
 					<div className="grid-3">
-						<Stat value={rate ? formatNumber(rate) : "-"} label="Sheets / min" tone="accent" />
+						<Stat value={rate && status.state !== "finalizing" ? formatNumber(rate) : "-"} label="Sheets / min" tone="accent" />
 						<Stat value={finishing ? "-" : formatDuration(eta)} label="Time left" />
 						<Stat value={formatDuration(elapsed)} label="Elapsed" />
 					</div>

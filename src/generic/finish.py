@@ -122,6 +122,14 @@ def failure_words(error: BaseException) -> str:
         return error.message
     if isinstance(error, OSError) and getattr(error, "errno", None) == 28 or getattr(error, "winerror", None) in (39, 112):
         return "The disk is full: free some space, then click Save result files."
+    if isinstance(error, OSError) and error.filename:
+        where = Path(str(error.filename))
+        if isinstance(error, FileExistsError) or getattr(error, "winerror", None) == 183:
+            return (f"“{where.name}” in “{where.parent}” is a file where CRATOR puts a folder of that name: rename "
+                    "or move it, then click Save result files.")
+        if isinstance(error, PermissionError):
+            return f"Windows did not allow writing “{where}” (read-only, or held by another program): fix it, then click Save result files."
+        return f"{error.strerror or error.__class__.__name__}: “{where}”."
     text = str(error).strip() or error.__class__.__name__
     return text[:400]
 
