@@ -37,6 +37,7 @@ import {
 	editSheet,
 	exportRun,
 	orderRunColumns,
+	runTemplateColumns,
 	setRunIntelligence,
 	exportRunReadings,
 	exportSelectedSheets,
@@ -77,8 +78,8 @@ import { AiBatchStrip, aiBatchLine, doneText, RenameDialog, useSecondsNow } from
 import { batchProgress } from "../lib/aiBatch";
 import { sayFolderWindowOpen } from "../lib/folderWindow";
 import { ColumnOrderDialog } from "../components/ColumnOrder";
-import { titlesOf, toLayout } from "../lib/resultColumns";
-import { fileColumns } from "../lib/fileColumns";
+import { hiddenOf, titlesOf, toLayout } from "../lib/resultColumns";
+import { fileColumns, leftOutOfFiles } from "../lib/fileColumns";
 import { SaveReadingsDialog } from "../components/SaveReadings";
 import { KeepEndName } from "../components/KeepEndName";
 import { BulkBar, copyText, plural, SelectBox, SetValueDialog, type BulkBusy } from "../components/ResultsBulk";
@@ -1391,12 +1392,14 @@ function ReviewView({
 			await queue.idle(); // the files must include the edit made a moment ago
 			const columns = rows.filter((row) => !row.fixed).map((row) => row.name);
 			const result = summary?.resultColumns
-				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows))
+				? await orderRunColumns(dir, columns, template, toLayout(rows), titlesOf(rows), hiddenOf(rows))
 				: await orderRunColumns(dir, columns, template);
 			setOrderOpen(false);
 			const names = writtenNames(result.files);
 			const where = result.template.saved ? ` The template “${result.template.name}” uses it for the next batches.` : "";
-			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${where}`);
+			const out = rows.filter((row) => row.hidden).map((row) => row.title || row.name);
+			const leftOut = out.length ? ` Left out of the files: ${out.join(", ")}.` : "";
+			toast("success", "Column order saved", `${listWords(names)} ${names.length === 1 ? "lists" : "list"} the columns in the new order.${leftOut}${where}`);
 			if (template && !result.template.saved && result.template.reason) toast("info", "Template not changed", result.template.reason);
 			if (result.accessWarning) toast("error", "Access database was not created", sentence(result.accessWarning));
 			void reload();
@@ -2064,6 +2067,7 @@ function ReviewView({
 					templateName={summary.summary.templateName}
 					saving={ordering}
 					onSave={(rows, template) => void saveColumnOrder(rows, template)}
+					loadTemplateOrder={summary.resultColumns ? () => runTemplateColumns(dir) : undefined}
 				/>
 			)}
 			{summary && Boolean(summary.summary.intelligenceColumns?.length) && (
@@ -2141,7 +2145,7 @@ function ReviewView({
 										<th className="sticky-col-1">Sheet</th>
 										<th className="sticky-col-2">Status</th>
 										{tableColumns.map((column) => (
-											<th key={column} className={questionColumns.has(column) ? "q-col" : ""} title={column}>
+											<th key={column} className={`${questionColumns.has(column) ? "q-col" : ""}${leftOutOfFiles(summary?.resultColumns, column) ? " left-out" : ""}`} title={leftOutOfFiles(summary?.resultColumns, column) ? `${column}: left out of the result files (Column order)` : column}>
 												{column}
 											</th>
 										))}
@@ -2653,7 +2657,7 @@ function FieldEditor({
 						In the result files
 					</span>
 					{fileCells.map((cell) => (
-						<div key={cell.key} className={`file-column ${cell.key === "correction" && cell.value === "1" ? "flag" : ""}`} data-key={cell.key}>
+						<div key={cell.key} className={`file-column ${cell.key === "correction" && cell.value === "1" ? "flag" : ""} ${cell.hidden ? "left-out" : ""}`} data-key={cell.key} title={cell.hidden ? "Left out of the result files (Column order)" : undefined}>
 							<span className="file-column-title">{cell.title}</span>
 							<span className={`file-column-value ${cell.value ? "" : "blank"}`}>{cell.value || "blank"}</span>
 						</div>

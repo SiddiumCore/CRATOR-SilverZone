@@ -446,6 +446,44 @@
 	font-size: var(--text-sm);
 }
 
+/* Column order: ticked columns move together; a column left out of the result files (14 November 2026). */
+.column-order-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s-2);
+}
+
+.column-order-place .input {
+	width: 4.5em;
+}
+
+.column-order-tick {
+	flex-shrink: 0;
+	margin: 0;
+}
+
+.column-order-item.ticked {
+	background: var(--accent-softer);
+}
+
+.column-order-item.left-out .column-order-title,
+.column-order-item.left-out .column-order-number {
+	opacity: 0.55;
+	text-decoration: line-through;
+}
+
+.column-order-eye.out {
+	color: var(--warning);
+}
+
+.column-order-offer {
+	align-items: center;
+	padding: var(--s-2) var(--s-3);
+	border-radius: var(--radius-sm);
+	background: var(--accent-soft);
+}
+
 /* "Send unsure sheets to AI (cost saving)" under the handwriting choice. */
 .hw-unsure {
 	margin-top: var(--s-2);
@@ -1008,6 +1046,13 @@
 .file-column-value.blank {
 	font-weight: 400;
 	color: var(--text-3);
+}
+
+/* Left out of the result files by Column order (14 November 2026): still shown, struck through. */
+.file-column.left-out .file-column-title,
+.grid-table th.left-out {
+	text-decoration: line-through;
+	opacity: 0.6;
 }
 
 .editor-chip {

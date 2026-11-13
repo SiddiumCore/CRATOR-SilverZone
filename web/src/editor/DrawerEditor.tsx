@@ -67,7 +67,9 @@ import { TestDialog } from "../components/TestDialog";
 import { LayerColumnsDialog } from "./LayerColumns";
 import { GuideLink } from "../guide/GuideLink";
 import { useLeaveGuard } from "../lib/leaveGuard";
-import { anchoredLayout, columnsForLayers, isDefaultLayout, layersForColumns, layoutRows, titlesOf, toLayout } from "../lib/resultColumns";
+import { anchoredLayout, columnsForLayers, hasHidden, hiddenOf, isDefaultLayout, layersForColumns, layoutRows, titlesOf, toLayout } from "../lib/resultColumns";
+import { TemplateConflictDialog } from "./TemplateConflictDialog";
+import { changedSince, saveWithoutOverwriting, type Loaded, type SaveOutcome, type TemplateApi } from "./templateSaves";
 import { navigate } from "../lib/router";
 import { useApp } from "../lib/store";
 import { Button, DefaultsButton, EmptyState, IconButton, Notice, Segmented, Spinner, useConfirm } from "../ui";
@@ -122,6 +124,9 @@ import {
 	type Rect,
 	type ToolKind,
 } from "./model";
+
+/** The agent calls a drawer save goes through (templateSaves.ts: never over a template saved elsewhere meanwhile). */
+const TEMPLATE_API: TemplateApi = { save: (document, id, sheet, revision) => saveTemplate(document, id, sheet, revision), load: (id) => getTemplate(id) };
 
 /** Share of the smaller rectangle covered by the intersection of two [x, y, w, h] rectangles. */
 function overlapShare(a: [number, number, number, number], b: [number, number, number, number]): number {
@@ -522,6 +527,36 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 	const clipboard = useRef<{ fields: BubbleField[]; zones: Zone[]; pastes: number }>({ fields: [], zones: [], pastes: 0 });
 	const anchor = useRef<ItemRef | null>(null);
 	const source = useMemo(() => ({ templateId, draftId: draft?.info.draftId ?? null }), [templateId, draft]);
+	// The revision of the template as this tab read or last saved it: a save says it, so a template saved elsewhere
+	// meanwhile (another tab, the Results screen's Column order) is never written over (owner, 14 November 2026).
+	const baseRevision = useRef<string | null>(null);
+	const dirtyRef = useRef(false);
+	dirtyRef.current = dirty;
+	const savedJsonRef = useRef<string | null>(null);
+	savedJsonRef.current = savedJson;
+
+	/** The template as saved, shown with its picture (on opening, and when this tab takes the saved one again). */
+	const showSaved = useCallback(
+		async (id: string, response: Loaded, alive: () => boolean = () => true) => {
+			setDocument(response.document);
+			setSavedJson(JSON.stringify(response.document));
+			baseRevision.current = response.summary.revision ?? null;
+			setReadOnly(response.summary.builtin);
+			const frameUrl = response.summary.hasReference ? referenceUrl(id, response.summary.updated) : null;
+			const full = response.document.crator.referenceFull;
+			if (full?.rect) {
+				const fullUrl = templateReferenceFullUrl(id, response.summary.updated);
+				const ok = await imageLoads(fullUrl);
+				if (!alive()) return;
+				if (ok) {
+					setImage({ url: fullUrl, rect: full.rect });
+					return;
+				}
+			}
+			setImage(frameUrl ? { url: frameUrl, rect: null } : null);
+		},
+		[setDocument],
+	);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -535,23 +570,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			setNewSheet(null);
 			savedImage.current = null;
 			getTemplate(templateId)
-				.then(async (response) => {
-					if (cancelled) return;
-					setDocument(response.document);
-					setSavedJson(JSON.stringify(response.document));
-					setReadOnly(response.summary.builtin);
-					const frameUrl = response.summary.hasReference ? referenceUrl(templateId, response.summary.updated) : null;
-					const full = response.document.crator.referenceFull;
-					if (full?.rect) {
-						const fullUrl = templateReferenceFullUrl(templateId, response.summary.updated);
-						const ok = await imageLoads(fullUrl);
-						if (cancelled) return;
-						if (ok) {
-							setImage({ url: fullUrl, rect: full.rect });
-							return;
-						}
-					}
-					setImage(frameUrl ? { url: frameUrl, rect: null } : null);
+				.then((response) => {
+					if (!cancelled) void showSaved(templateId, response, () => !cancelled);
 				})
 				.catch((error) => !cancelled && setLoadError(errorMessage(error)));
 		} else if (draft) {
@@ -564,7 +584,7 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return () => {
 			cancelled = true;
 		};
-	}, [templateId, draft, setDocument, setNewSheet]);
+	}, [templateId, draft, setDocument, setNewSheet, showSaved]);
 
 	// Live validation (debounced).
 	useEffect(() => {
@@ -1210,6 +1230,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				navigate(`templates/edit/${response.template.id}`, undefined, true);
 			} else if (templateId) {
 				const sheet = newSheetRef.current;
+				// No unsaved changes: nothing is written; a template saved elsewhere since is shown instead (owner, 14
+				// November 2026: an old tab's Save wrote its copy over a column order saved on the Results screen).
+				if (!dirtyRef.current) {
+					const fresh = await changedSince(TEMPLATE_API, templateId, baseRevision.current);
+					if (fresh) {
+						await takeSaved(templateId, fresh);
+						toast("info", "Template reloaded", "It was saved somewhere else (another tab or the Results screen's Column order). This tab shows it as saved now; nothing was written.");
+					} else toast("success", "Nothing to save", "The template is as saved.");
+					return;
+				}
 				if (sheet?.match.level === "poor") {
 					const ok = await confirm({
 						title: "Save with this sheet?",
@@ -1222,22 +1252,105 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 				const toSave = sheet
 					? { ...ordered, crator: { ...ordered.crator, referenceFull: { file: "reference_full.jpg", rect: sheet.referenceRect } } }
 					: ordered;
-				const response = await saveTemplate(toSave, templateId, sheet?.sheetId);
-				// Saved as ordered (auto-named zones by position); edits made while saving stay unsaved.
-				if (docRef.current === current) setDocument(toSave);
-				setSavedJson(JSON.stringify(toSave));
-				if (sheet && newSheetRef.current === sheet) {
-					setNewSheet(null);
-					savedImage.current = null;
-					setImage({ url: templateReferenceFullUrl(templateId, response.template.updated), rect: sheet.referenceRect });
+				const base = savedJsonRef.current ? (JSON.parse(savedJsonRef.current) as TemplateDocument) : toSave;
+				const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, base, toSave, baseRevision.current, sheet?.sheetId ?? null);
+				if (outcome.kind === "conflict") {
+					setConflict({ conflicts: outcome.conflicts, theirs: outcome.theirs, fresh: outcome.fresh, toSave, sheet, current });
+					return;
 				}
-				toast("success", "Template saved", response.template.name);
+				savedAs(current, toSave, outcome, sheet);
 			}
 		} catch (error) {
 			toast("error", "Not saved", errorMessage(error));
 		} finally {
 			savingRef.current = false;
 			setSaving(false);
+		}
+	};
+
+	/** After a save: the tab shows what was written (with what was changed elsewhere and kept, when the save combined
+	 * the two); edits made while saving stay unsaved. */
+	const savedAs = (current: TemplateDocument, toSave: TemplateDocument, outcome: Extract<SaveOutcome, { kind: "saved" }>, sheet: SheetChange | null) => {
+		const id = templateId as string;
+		if (!outcome.kept.length || docRef.current === current) {
+			// Saved as ordered (auto-named zones by position).
+			if (docRef.current === current) setDocument(outcome.document);
+			setSavedJson(JSON.stringify(outcome.document));
+			baseRevision.current = outcome.summary.revision ?? null;
+		} else {
+			// Combined with a save made elsewhere while this tab was being edited further: the next save must combine
+			// again (a revision the file cannot have makes the agent refuse it), so the other changes are not lost.
+			setSavedJson(JSON.stringify(toSave));
+			baseRevision.current = "combined-while-editing";
+		}
+		if (sheet && newSheetRef.current === sheet) {
+			setNewSheet(null);
+			savedImage.current = null;
+			setImage({ url: templateReferenceFullUrl(id, outcome.summary.updated), rect: sheet.referenceRect });
+		}
+		const kept = outcome.kept.length ? `Kept what was changed somewhere else meanwhile: ${outcome.kept.join(", ")}.` : outcome.summary.name;
+		toast("success", "Template saved", kept);
+	};
+
+	/** This tab takes the template as saved now (its own unsaved changes, if any, are dropped). */
+	const takeSaved = useCallback(
+		async (id: string, fresh: Loaded) => {
+			await showSaved(id, fresh);
+			setHistory({ past: [], future: [] });
+			setNewSheet(null);
+			savedImage.current = null;
+			setSelection([]);
+		},
+		[showSaved, setHistory, setNewSheet],
+	);
+
+	// A template saved elsewhere while this tab has no unsaved changes: shown when the tab is looked at again.
+	useEffect(() => {
+		if (!templateId) return;
+		let last = 0;
+		const check = () => {
+			if (window.document.visibilityState === "hidden" || dirtyRef.current || savingRef.current || Date.now() - last < 2000) return;
+			last = Date.now();
+			changedSince(TEMPLATE_API, templateId, baseRevision.current)
+				.then(async (fresh) => {
+					if (!fresh || dirtyRef.current || savingRef.current) return;
+					await takeSaved(templateId, fresh);
+					toast("info", "Template reloaded", "It was saved somewhere else (another tab or the Results screen's Column order). This tab shows it as saved now.");
+				})
+				.catch(() => void 0);
+		};
+		window.addEventListener("focus", check);
+		window.document.addEventListener("visibilitychange", check);
+		return () => {
+			window.removeEventListener("focus", check);
+			window.document.removeEventListener("visibilitychange", check);
+		};
+	}, [templateId, takeSaved, toast]);
+
+	const [conflict, setConflict] = useState<{ conflicts: string[]; theirs: string[]; fresh: Loaded; toSave: TemplateDocument; sheet: SheetChange | null; current: TemplateDocument } | null>(null);
+	const [conflictBusy, setConflictBusy] = useState(false);
+	const reloadFromConflict = async () => {
+		if (!conflict || !templateId) return;
+		await takeSaved(templateId, conflict.fresh);
+		setConflict(null);
+		toast("info", "Template reloaded", "This tab shows the template as saved now. Your changes here were not saved.");
+	};
+	const overwriteFromConflict = async () => {
+		if (!conflict || !templateId) return;
+		setConflictBusy(true);
+		try {
+			// Written over the template as it was just read; if it changes yet again meanwhile, combined or asked again.
+			const outcome = await saveWithoutOverwriting(TEMPLATE_API, templateId, conflict.fresh.document, conflict.toSave, conflict.fresh.summary.revision ?? null, conflict.sheet?.sheetId ?? null);
+			if (outcome.kind === "conflict") {
+				setConflict({ ...conflict, conflicts: outcome.conflicts, theirs: outcome.theirs, fresh: outcome.fresh });
+				return;
+			}
+			setConflict(null);
+			savedAs(conflict.current, conflict.toSave, outcome, conflict.sheet);
+		} catch (error) {
+			toast("error", "Not saved", errorMessage(error));
+		} finally {
+			setConflictBusy(false);
 		}
 	};
 
@@ -1301,8 +1414,8 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		return keys;
 	}, [zones, columnEntries]);
 	const columnRows = useMemo(
-		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles),
-		[templateMeta?.resultLayout, templateMeta?.resultTitles, columnEntries, hasCheckColumn],
+		() => layoutRows(templateMeta?.resultLayout, columnEntries.map((entry) => entry.column), hasCheckColumn, templateMeta?.resultTitles, templateMeta?.resultHidden),
+		[templateMeta?.resultLayout, templateMeta?.resultTitles, templateMeta?.resultHidden, columnEntries, hasCheckColumn],
 	);
 
 	/** CRATOR's own columns kept after the column they followed when the template's columns change order. */
@@ -1356,14 +1469,16 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 		const arranged = order.map((id) => layers.find((layer) => layer.ref.id === id) as (typeof layers)[number]);
 		const layout = toLayout(rows);
 		const titles = titlesOf(rows);
+		const hidden = hiddenOf(rows);
 		update((meta) => {
-			const { columns: _columns, resultLayout: _layout, resultTitles: _titles, ...rest } = meta;
+			const { columns: _columns, resultLayout: _layout, resultTitles: _titles, resultHidden: _hidden, ...rest } = meta;
 			const next: TemplateDocument["crator"] = sameLayers ? rest : { ...rest, layerOrder: order };
 			// A saved order only when the Layers alone do not give it (single columns placed among others).
 			const natural = resultColumns({ ...next, columns: undefined }, arranged).map((entry) => entry.column);
 			if (natural.join("\n") !== names.join("\n")) next.columns = names;
 			if (!isDefaultLayout(layout, names, hasCheckColumn)) next.resultLayout = layout;
 			if (titles.columns || titles.fixed) next.resultTitles = titles;
+			if (hasHidden(hidden)) next.resultHidden = hidden; // left out of the result files (14 November 2026)
 			return next;
 		});
 		setColumnOrderOpen(false);
@@ -2055,6 +2170,15 @@ function Editor({ templateId, draft }: { templateId: string | null; draft: { inf
 			{document && (
 				<ColumnOrderDialog open={columnOrderOpen} onClose={() => setColumnOrderOpen(false)} columns={columnRows} templateName={document.crator.name} place="template" onSave={(rows) => applyColumnOrder(rows)} />
 			)}
+			<TemplateConflictDialog
+				open={conflict !== null}
+				conflicts={conflict?.conflicts ?? []}
+				theirs={conflict?.theirs ?? []}
+				busy={conflictBusy}
+				onReload={() => void reloadFromConflict()}
+				onOverwrite={() => void overwriteFromConflict()}
+				onCancel={() => setConflict(null)}
+			/>
 		</div>
 	);
 }

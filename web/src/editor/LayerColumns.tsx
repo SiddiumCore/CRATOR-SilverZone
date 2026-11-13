@@ -75,6 +75,8 @@ export function LayerColumnsDialog({
 							position += run.rows.length;
 							const names = run.rows.map(titleOf);
 							const renamed = run.rows.filter((row) => titleOf(row) !== row.name);
+							const out = run.rows.filter((row) => row.hidden).length;
+							const leftOut = out ? (run.rows.length === 1 ? "left out of the files" : `${out} left out of the files`) : "";
 							const from =
 								run.item === "own"
 									? "added by CRATOR"
@@ -87,7 +89,7 @@ export function LayerColumnsDialog({
 								<li key={index} className={run.item === "own" ? "added" : undefined}>
 									<span className="layer-columns-at">{run.rows.length > 1 ? `${at}–${at + run.rows.length - 1}` : at}</span>
 									<span className="mono">{columnRun(names)}</span>
-									<span className="layer-columns-from">{[from, renamed.length === 1 && run.rows.length === 1 ? `was ${renamed[0].name}` : renamed.length ? `${renamed.length} renamed` : ""].filter(Boolean).join(" · ")}</span>
+									<span className="layer-columns-from">{[from, renamed.length === 1 && run.rows.length === 1 ? `was ${renamed[0].name}` : renamed.length ? `${renamed.length} renamed` : "", leftOut].filter(Boolean).join(" · ")}</span>
 								</li>
 							);
 						})}
