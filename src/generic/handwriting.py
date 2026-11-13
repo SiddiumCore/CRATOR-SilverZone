@@ -1202,8 +1202,10 @@ def run_handwriting_extraction(
     ticket_path: Optional[Path] = None,
     local_processes_after: Optional[int] = None,
     batch_dir: Optional[Path] = None,
+    sheet_list: Optional[Path] = None,
 ) -> Dict[str, Any]:
-    """Read every handwriting zone of every sheet (see module docstring).
+    """Read every handwriting zone of every sheet (see module docstring). ``sheet_list``: the sheets the agent listed
+    when the run started (src/generic/sheet_list.py, ADR-056), read instead of listing the folder again.
 
     ``local_processes``: offline reader processes (None = default_local_processes(),
     0 = read in this process). ``engine``: ``template`` (each zone's own
@@ -1296,7 +1298,12 @@ def run_handwriting_extraction(
     snapshot_path = write_template(snapshot_dir, document, protect=True if template_path.name == LOCKED_NAME else None, indent=None)
     aligner = _Aligner(snapshot_path, template_path.parent, document, resource_config)
 
-    sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
+    if sheet_list is not None:
+        from src.generic.sheet_list import drop_excluded, read_sheet_list
+
+        sheets = drop_excluded(read_sheet_list(sheet_list), [snapshot_dir / "omr_marker.jpg"])
+    else:
+        sheets = discover_sheets(input_dir, [snapshot_dir / "omr_marker.jpg"])
     if demo_hashes is not None:
         sheets = [path for path in sheets if _path_key(path) in demo_hashes]
     total = len(sheets)
