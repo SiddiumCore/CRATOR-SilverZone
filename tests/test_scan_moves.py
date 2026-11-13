@@ -137,6 +137,18 @@ def test_moved_scans_folders_are_left_out_of_a_listing(tmp_path):
     assert sheet_files.crator_folder_of(tmp_path / "Scans") is None
 
 
+def test_the_predicate_for_a_listing_of_paths(tmp_path):
+    """The form WP-A's one discovery takes: skip_dir(path) -> bool, with the run's chosen places."""
+    chosen = tmp_path / "Scans" / "Done"
+    skip = sheet_files.skip_rule([chosen, None])
+    assert skip(tmp_path / "Scans" / "Processed_files") and skip(str(tmp_path / "Scans" / "EBDL002" / "error_files"))
+    assert skip(chosen) and skip(str(chosen) + os.sep)
+    assert not skip(tmp_path / "Scans" / "EBDL002")
+    marked = tmp_path / "Scans" / "Elsewhere"
+    scan_moves.mark_folder(marked, PROCESSED)
+    assert skip(marked)
+
+
 def test_the_reader_skips_them_at_any_depth(tmp_path):
     """Through the seam every listing of a scans folder takes (``run_hooks.skip_dir_for``, ADR-056)."""
     from src.generic.bundles import plan_batch_quick
