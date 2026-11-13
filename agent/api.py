@@ -46,7 +46,8 @@ from src.generic.fields import (
     question_columns,
     role_columns,
 )
-from src.generic.library import TemplateLibrary
+from src.generic.library import TemplateChanged, TemplateExists, TemplateLibrary
+from agent.template_saves import template_changed, template_exists
 from src.generic.result_files import output_root, present_kinds, result_dir, result_paths
 from src.generic.review import encode_jpeg, marked_by_label, overlay_model, sheet_image, test_template_on_sheets, view_extent
 from src.generic.runner import discover_sheets
@@ -423,9 +424,13 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         document, assets = body.get("document"), None
         if template_id:
             document, assets = with_its_picture(document, template_id, sheet)
+        # The drawer sends the revision it read: a template saved elsewhere since is not overwritten (template_saves).
+        base = str(body.get("baseRevision") or "") or None
         try:
             # Compile, engine check and thumbnail: off the event loop (inspection A1).
-            summary = await run_in_threadpool(library.save, document, template_id, assets)
+            summary = await run_in_threadpool(lambda: library.save(document, template_id, assets, base_revision=base))
+        except TemplateChanged as exc:
+            return template_changed(exc)
         except TemplateModelError as exc:
             raise _error(400, str(exc)) from None
         if sheet:
@@ -454,10 +459,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         return {"ok": True}
 
     @router.post("/templates/import")
-    async def import_template(file: UploadFile = File(...)):
+    async def import_template(file: UploadFile = File(...), onExisting: str = Form(default="keep"), replaceId: Optional[str] = Form(default=None)):
+        """``onExisting``: keep (a new template, as always), ask (409 ``template_exists`` when the name is taken) or
+        replace (in place of ``replaceId``, its id kept, the previous version in template-backups)."""
         data = await read_upload(file)
         try:
-            summary = await run_in_threadpool(library.import_file, file.filename or "template.json", data)
+            summary = await run_in_threadpool(library.import_file, file.filename or "template.json", data, onExisting, replaceId)
+        except TemplateExists as exc:
+            return template_exists(exc)
         except TemplateLocked:
             raise
         except (TemplateModelError, ValueError) as exc:

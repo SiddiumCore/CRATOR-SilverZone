@@ -23,6 +23,7 @@ aligned sheet image shown in the drawer/review) and ``thumbnail.jpg``.
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -84,6 +85,32 @@ def local_data_dir() -> Path:
 def slugify(text: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
     return (slug or "template")[:56]
+
+
+BACKUPS_FOLDER = "template-backups"  # beside the templates folder: earlier versions of a template, kept by hand or by an import
+
+
+def file_revision(path: Path) -> str:
+    """A template file's revision: the start of the SHA-256 of its bytes. Any write changes it (a save from the drawer,
+    the Results screen's Column order, the designer, a script), whatever it does to the file's time."""
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()[:16]
+
+
+class TemplateChanged(Exception):
+    """The template was saved elsewhere since the copy being saved was read (owner, 14 November 2026: an Edit template
+    tab opened before the Results screen saved a column order wrote its old copy over it). ``revision``: the one now."""
+
+    def __init__(self, revision: str) -> None:
+        super().__init__("This template was changed since it was opened (in another tab or on the Results screen).")
+        self.revision = revision
+
+
+class TemplateExists(Exception):
+    """An imported template has the name of one already here (``existing``: its summary)."""
+
+    def __init__(self, existing: Dict[str, Any]) -> None:
+        super().__init__(f"A template named “{existing.get('name')}” already exists.")
+        self.existing = existing
 
 
 class TemplateLibrary:
@@ -164,6 +191,8 @@ class TemplateLibrary:
             "problem": problem,
             "lightMarks": light_marks_level(meta),
             "secondMark": second_mark(meta),
+            # What a save checks it is writing over (``save``'s ``base_revision``).
+            "revision": file_revision(template_file(folder)),
             **({"locked": True} if template_file(folder).name == LOCKED_NAME else {}),
         }
 
@@ -225,12 +254,17 @@ class TemplateLibrary:
         document: Dict[str, Any],
         template_id: Optional[str] = None,
         assets: Optional[Dict[str, Path]] = None,
+        base_revision: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Validate, compile and store a user template. Returns its summary.
 
         ``assets`` maps file names (e.g. ``omr_marker.jpg``, ``reference.jpg``)
         to source files copied into the template folder before the engine
         validation runs, so a custom marker is in place when it is checked.
+
+        ``base_revision`` (the drawer, owner 14 November 2026): the revision of the template the document was read
+        from. When the file has another revision now (saved elsewhere meanwhile), nothing is written and
+        ``TemplateChanged`` says the revision it has; without it the save writes as before.
         """
         if not isinstance(document, dict) or "crator" not in document:
             raise TemplateModelError("Template must contain a 'crator' block")
@@ -243,6 +277,10 @@ class TemplateLibrary:
                     pass
                 if existing is not None and existing.resolve().parent == self.builtin_root.resolve():
                     raise TemplateModelError("Built-in templates are read-only. Duplicate it to make changes.")
+                if existing is not None and base_revision is not None:
+                    current = file_revision(template_file(existing))
+                    if current != base_revision:
+                        raise TemplateChanged(current)
             else:
                 # A new template never shares its name with an existing one.
                 document = dict(document, crator=dict(document["crator"], name=self.unique_name(document["crator"].get("name") or "Template")))
@@ -395,7 +433,72 @@ class TemplateLibrary:
                     archive.write(item, arcname=item.name)
         return buffer.getvalue()
 
-    def import_file(self, filename: str, data: bytes) -> Dict[str, Any]:
+    def same_name(self, name: str) -> List[str]:
+        """Ids of this user's own templates called ``name`` (letter case and outer spaces aside), that an import can
+        replace: built-in and locked templates are never replaced."""
+        wanted = str(name or "").strip().lower()
+        found: List[str] = []
+        if not wanted or not self.user_root.is_dir():
+            return found
+        for folder in sorted(self.user_root.iterdir()):
+            if not ID_PATTERN.match(folder.name) or not (folder / PLAIN_NAME).is_file() or (folder / LOCKED_NAME).is_file():
+                continue
+            try:
+                meta = read_template(folder).get("crator") or {}
+            except (OSError, ValueError, AttributeError):
+                continue
+            if str(meta.get("name") or "").strip().lower() == wanted:
+                found.append(folder.name)
+        return found
+
+    def backup(self, template_id: str, reason: str) -> Path:
+        """A copy of a user template's folder in ``template-backups`` (beside the templates folder), named
+        ``<id> <reason> (<date and time>)``."""
+        source = self.folder(template_id)
+        root = self.user_root.parent / BACKUPS_FOLDER
+        root.mkdir(parents=True, exist_ok=True)
+        base = f"{template_id} {reason} ({datetime.now():%d %b %Y %H.%M.%S})".replace(":", ".")
+        target, counter = root / base, 2
+        while target.exists():
+            target = root / f"{base} ({counter})"
+            counter += 1
+        shutil.copytree(source, target)
+        return target
+
+    def _replace(self, template_id: str, document: Dict[str, Any], files: Path) -> Dict[str, Any]:
+        """The imported template in place of ``template_id``, keeping its id (batches and the Process page keep
+        pointing at it): the old folder goes to ``template-backups`` first and comes back if the new one does not
+        save."""
+        folder = self.folder(template_id)
+        backup = self.backup(template_id, "before import")
+        kept = {item.name: item.read_bytes() for item in folder.iterdir() if item.is_file()}
+        try:
+            for item in folder.iterdir():
+                if item.is_file():
+                    item.unlink()
+            for item in files.iterdir():
+                if item.is_file() and item.name not in (PLAIN_NAME, LOCKED_NAME):
+                    shutil.copy2(item, folder / item.name)
+            summary = self.save(document, template_id)
+        except Exception:
+            for item in folder.iterdir():
+                if item.is_file():
+                    item.unlink()
+            for name, data in kept.items():
+                (folder / name).write_bytes(data)
+            raise
+        summary["replaced"] = True
+        summary["backup"] = str(backup)
+        return summary
+
+    def import_file(self, filename: str, data: bytes, on_existing: str = "keep", replace_id: Optional[str] = None) -> Dict[str, Any]:
+        """Import a template file (.zip export, template.json, .locked). ``on_existing`` (owner, 14 November 2026: a
+        template brought to the office PCs again should not become "Final_Template (2)"): ``"keep"`` (the default) adds
+        it under a free name, as always; ``"ask"`` raises ``TemplateExists`` when one of the user's templates has its
+        name; ``"replace"`` puts it in place of ``replace_id`` (which must have its name), keeping that id, with the
+        previous version in ``template-backups``."""
+        if on_existing not in ("keep", "ask", "replace"):
+            raise TemplateModelError("on_existing must be keep, ask or replace")
         if len(data) > MAX_IMPORT_BYTES:
             raise TemplateModelError("Template file is too large")
         suffix = Path(filename).suffix.lower()
@@ -436,6 +539,17 @@ class TemplateLibrary:
                     raise TemplateModelError(f"This does not look like an OMR template ({exc}).") from None
             document["crator"].pop("id", None)
             document["crator"].pop("builtin", None)
+            if on_existing != "keep":
+                name = str(document["crator"].get("name") or Path(filename).stem).strip()
+                same = self.same_name(name)
+                if on_existing == "replace":
+                    if not replace_id or replace_id not in same:
+                        raise TemplateModelError(f"There is no template called “{name}” to replace: import it as a new template.")
+                    document["crator"]["name"] = name
+                    with _LOCK:
+                        return self._replace(replace_id, document, temp)
+                if same:
+                    raise TemplateExists(self.summary(same[0]))
             document["crator"]["name"] = self.unique_name(document["crator"].get("name") or Path(filename).stem)
             new_id = self._new_id(document["crator"].get("name") or Path(filename).stem)
             folder = self.user_root / new_id
