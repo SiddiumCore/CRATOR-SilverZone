@@ -2645,9 +2645,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		from src.generic.run_hooks import skip_dir_for
 		from src.generic.sheet_list import ListingStopped, has_sheet, list_sheets, write_sheet_list
 
-		skip_dir = skip_dir_for(inputs_dir)
+		# The sheets are listed under the scans folder as the readers resolve it (runner.GenericRun: Path(-i).resolve()), so
+		# each record holds the path launch stored: a mapped or subst drive, an 8.3 name, a junction above the scans or a
+		# folder typed in another case give the real folder, and "rel" keeps the bundle folder (path.relative_to(-i)).
 		try:
-			any_sheet = has_sheet(inputs_dir, skip_dir)
+			sheets_root = inputs_dir.resolve()
+		except OSError:
+			sheets_root = inputs_dir
+		skip_dir = skip_dir_for(sheets_root)
+		try:
+			any_sheet = has_sheet(sheets_root, skip_dir)
 		except OSError:
 			any_sheet = False
 		if not any_sheet:
@@ -2661,7 +2668,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		overall_omr_total = 0
 		demo_envelope = None
 		if licensing_enforced():
-			listed = list_sheets(inputs_dir, skip_dir=skip_dir)
+			listed = list_sheets(sheets_root, skip_dir=skip_dir)
 			overall_omr_total = len(listed)
 			if overall_omr_total == 0:
 				raise HTTPException(status_code=400, detail="No sheet images (JPG, PNG, TIFF, BMP, WEBP) were found in the input folder.")
@@ -2850,7 +2857,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 				log_stage("finding_sheets", "Finding sheets")
 				try:
-					sheets = list_sheets(inputs_dir, skip_dir=skip_dir, progress=found, stop=stop_asked)
+					sheets = list_sheets(sheets_root, skip_dir=skip_dir, progress=found, stop=stop_asked)
 				except ListingStopped:
 					return {"state": "stopped", "omrState": "stopped"}
 				except OSError as exc:
@@ -2859,7 +2866,7 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				from src.generic.bundles import plan_batch
 				from src.generic.result_files import same_batch_or_copy
 
-				full = plan_batch(inputs_dir, sheets)
+				full = plan_batch(sheets_root, sheets)
 				if full.problem or not full.name:
 					return {"state": "error", "omrState": "error", "error": full.problem or "The batch could not be named after its bundles."}
 				if not same_batch_or_copy(outputs_dir.name, full.name):

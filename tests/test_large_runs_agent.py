@@ -4,6 +4,7 @@ and Save result files (a job with progress) writes the files; the quiet log and 
 
 import json
 import logging
+import os
 import shutil
 import threading
 import time
@@ -144,6 +145,72 @@ def test_after_run_is_called_once_at_the_very_end_with_the_outcome(client, tmp_p
         assert len(calls) == 2 and calls[1][1] == run_id and calls[1][4] == "stopped" and calls[1][6] is None
     finally:
         run_end.set_after_run(None)
+
+
+def _record(batch):
+    return [json.loads(line) for line in (batch / ".crator" / "sheets.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_a_scans_folder_given_another_way_stores_the_paths_launch_stored(client, tmp_path):
+    """launch's reader listed the folder it resolved (``GenericRun``: ``Path(-i).resolve()``); the run's sheet list is
+    made under the same folder, so a junction above the scans or the folder typed in another case store the real paths,
+    and "rel" keeps the bundle folder."""
+    import _winapi
+
+    real = _bundles(tmp_path / "Real Scans", {"EBDL002": ["a.jpeg", "b.jpeg"]})
+    via = tmp_path / "via"
+    _winapi.CreateJunction(str(real), str(via))
+    expected = [str(real.resolve() / "EBDL002" / name) for name in ("a.jpeg", "b.jpeg")]
+    for number, given in enumerate((via, Path(str(real).upper()))):
+        root = tmp_path / f"Output {number}"
+        session_id = _session(client)
+        assert _start(client, session_id, given, root).status_code == 200
+        assert _wait_done(client, session_id)["state"] == "done"
+        record = _record(root / BATCHES_FOLDER / "E2")
+        assert [row["path"] for row in record] == expected, given
+        assert [row["rel"] for row in record] == ["EBDL002/a.jpeg", "EBDL002/b.jpeg"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a junction is a Windows folder link")
+def test_an_old_batch_with_resolved_paths_is_read_again_with_the_same_keys(tmp_path):
+    """A batch made by 2.3.3 holds the paths under the folder its reader resolved. Results' Read handwriting gives the
+    reader run.json's inputDir and no sheet list (api.start_handwriting): the rows it writes carry exactly the record's
+    paths, every row is matched by its exact path (no realpath), and the record's corrections still apply."""
+    import _winapi
+
+    from src.generic import handwriting as hw
+    from src.generic import overlay, runstore
+    from src.generic.runner import GenericRun
+    from tests.test_handwriting_boxes import ROOT, _FakeAI, _template
+
+    template = _template(tmp_path, offline_box=False)
+    scans = tmp_path / "Real Scans"
+    (scans / "Part 1").mkdir(parents=True)
+    names = ("Input_1.jpeg", "Input_2.jpeg")
+    for name in names:
+        shutil.copy(ROOT / "inputs" / name, scans / "Part 1" / name)
+    via = tmp_path / "via"
+    _winapi.CreateJunction(str(scans), str(via))
+    batch = tmp_path / "Old batch"
+    # Handed the scans through the junction, the reader lists the folder itself (no sheet list), as 2.3.3 did.
+    GenericRun(via, batch, template, num_threads=1, allow_processes=False).run()
+    record = _record(batch)
+    assert [row["path"] for row in record] == [str(scans.resolve() / "Part 1" / name) for name in names]
+    assert [row["rel"] for row in record] == [f"Part 1/{name}" for name in names]
+    column = next(iter(record[1]["values"]))
+    corrected = "B" if record[1]["values"][column] == "A" else "A"
+    runstore.save_edit(batch, record[1]["rel"], values={column: corrected})
+
+    summary = runstore.read_summary(batch)
+    hw.run_handwriting_extraction(Path(summary["inputDir"]), batch / ".crator", template, info_threads=1,
+                                  extractor=_FakeAI(), local_processes=0)
+    rows = [json.loads(line) for line in (batch / ".crator" / hw.FINAL_FILE).read_text(encoding="utf-8").splitlines()]
+    assert sorted(row["path"] for row in rows) == [row["path"] for row in record]
+    assert overlay.Layers(batch).handwriting.bind({row["path"] for row in record})  # all matched exactly
+    sheets = list(overlay.iter_sheets(batch))
+    assert sheets == runstore.load_run(batch)[1]
+    assert sheets[1]["values"][column] == corrected and sheets[1]["edited"] == [column]
 
 
 def test_a_finish_killed_part_way_reads_as_interrupted(tmp_path):
