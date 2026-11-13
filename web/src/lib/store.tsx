@@ -21,6 +21,9 @@ export type Preferences = {
 	formats: string[];
 	/** How handwriting is read when the template has handwriting boxes (As set in the template is the default). */
 	handwriting: HandwritingChoice;
+	/** Offline handwriting on the graphics card when this computer has one CRATOR can use (ADR-059): "auto"
+	 * (Automatic, the default) or "off" (always the processor). The readings are the same either way. */
+	handwritingCard: "auto" | "off";
 	workersMode: WorkersMode;
 	/** The Custom worker count (null until one is chosen). */
 	workers: number | null;
@@ -52,6 +55,7 @@ export const DEFAULT_PREFS: Preferences = {
 	outputDir: null,
 	formats: ["csv", "xlsx"],
 	handwriting: "template",
+	handwritingCard: "auto",
 	workersMode: "balanced",
 	workers: null,
 	outputMode: "replace",
@@ -87,6 +91,7 @@ export function migratePreferences(raw: Record<string, unknown>): { prefs: Prefe
 	if (rules < HANDWRITING_RULES && (raw.handwriting === "local" || raw.handwriting === "ai")) prefs.handwriting = "template";
 	prefs.handwritingRules = HANDWRITING_RULES;
 	if (!["template", "local", "off"].includes(prefs.handwriting)) prefs.handwriting = DEFAULT_PREFS.handwriting;
+	if (prefs.handwritingCard !== "auto" && prefs.handwritingCard !== "off") prefs.handwritingCard = DEFAULT_PREFS.handwritingCard;
 	if (typeof prefs.aiUnsureOnly !== "boolean") prefs.aiUnsureOnly = DEFAULT_PREFS.aiUnsureOnly;
 	if (typeof prefs.aiUnsureAuto !== "boolean") prefs.aiUnsureAuto = DEFAULT_PREFS.aiUnsureAuto;
 	if (prefs.aiAfter !== "batch" && prefs.aiAfter !== "now") prefs.aiAfter = DEFAULT_PREFS.aiAfter;

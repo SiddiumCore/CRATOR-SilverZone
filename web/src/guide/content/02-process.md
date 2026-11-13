@@ -459,6 +459,7 @@ Point at an option for a short explanation.
 - **The maximum** is the number of logical processors minus one for the system, minus what handwriting reading needs: offline reader processes when boxes are read offline, a little headroom when boxes are read with AI. The line then says so, for example (offline, 28 logical processors) "Uses 13 workers (some processors are kept for reading handwriting offline).", "Uses 20 workers, the most while also reading handwriting offline." and "Up to 20 workers on this computer while it is also reading handwriting offline."
 - **Balanced** is about two thirds of the maximum, at least 8 and at most 20 (never above the maximum). It follows the template and the handwriting choice: switching handwriting to **Offline only** can lower it.
 - CRATOR never uses more than the maximum, even if a higher **Custom** number was saved earlier.
+- When handwriting is read offline, the reader takes over the processors the bubble reading leaves behind once the bubbles are done, and once the JPG copies are done too (**Compress scans to JPG**), every processor but two (**Balanced**, **Custom**) or but one (**Maximum**), at most 16 reader processes. On a computer with few processors this is most of the handwriting's speed.
 
 | Computer | Maximum | Balanced |
 |---|---|---|
@@ -547,6 +548,18 @@ The whole screen is locked during the run: the template, folders and output sett
 <!-- keywords: handwriting progress, stop handwriting only, AI progress, offline progress, failed handwriting, what was read is kept, continue reading handwriting -->
 
 When handwriting is read in the same run, a **Handwriting (offline)**, **Handwriting (AI)** or **Handwriting (AI and offline)** row shows "260 / 400" (and "· 3 failed" if some sheets could not be read) with its own bar.
+
+When handwriting is read offline, a line under the bar says where (see [Read handwriting on the graphics card](guide:settings-handwriting-card)):
+
+| Line | Meaning |
+|---|---|
+| "Reading handwriting on the graphics card (NVIDIA GeForce RTX 4060)" | The graphics card reads the handwriting, with the card's name. |
+| "Reading handwriting on the processor" | No graphics card is used: the computer has none CRATOR can use, or the reading is small. |
+| "Reading handwriting on the processor (turned off in Settings)" | **Read handwriting on the graphics card** is **Off** in Settings. |
+| "Reading handwriting on the processor (the graphics card is in use by another reading)" | Another reading is using the card at the moment. |
+| "The graphics card stopped (the graphics card stopped answering); reading continues on the processor" | The card stopped working during the run, for example after a driver reset. The words in brackets say what happened. The sheets the card had not finished are read again on the processor; nothing is lost. |
+
+The readings are the same on the graphics card and on the processor; only the speed differs.
 
 **Stop handwriting only** (under the handwriting bar while it is reading) stops handwriting reading but lets bubble reading finish. The handwriting read before the stop is kept: those sheets get their handwriting values in the result files, and the cells of the sheets not reached yet stay blank. The finished panel says, for example, "Handwriting reading stopped after 260 sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest."
 

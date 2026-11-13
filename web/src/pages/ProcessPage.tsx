@@ -377,6 +377,7 @@ export function ProcessPage({ route: _route }: { route: Route }) {
 		aiUnsureAfter: sendsUnsureAfter,
 		...(agentBatches ? { aiAfter: sendsAfter ? afterChoice as "batch" | "now" : "off" as const } : {}),
 		...(agentLabels && runLabel.trim() ? { runLabel: runLabel.trim() } : {}),
+		handwritingDevice: prefs.handwritingCard,
 	});
 
 	/**
@@ -1348,6 +1349,7 @@ function RunPanel({ status, running, rate, startedAt, sessionId, onStopHandwriti
 								</span>
 							</div>
 							<ProgressBar value={contact.processed} max={Math.max(1, contact.total || total)} thin label="Handwriting progress" />
+							{contact.device && <p className="small muted">{contact.device}</p>}
 							{/* Nothing left to stop once every sheet's handwriting is read (the results are still being written). */}
 							{status.contactState === "running" && !(contact.total > 0 && contact.processed >= contact.total) && (
 								<Button size="sm" variant="ghost" onClick={onStopHandwriting}>

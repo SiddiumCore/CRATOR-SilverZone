@@ -10,6 +10,7 @@ import { DEFAULT_PREFS, useApp, type WorkersMode } from "../lib/store";
 export const PROCESSING_DEFAULTS = {
 	formats: [...DEFAULT_PREFS.formats],
 	handwriting: DEFAULT_PREFS.handwriting,
+	handwritingCard: DEFAULT_PREFS.handwritingCard,
 	workersMode: DEFAULT_PREFS.workersMode,
 	workers: DEFAULT_PREFS.workers,
 	infoThreads: DEFAULT_PREFS.infoThreads,

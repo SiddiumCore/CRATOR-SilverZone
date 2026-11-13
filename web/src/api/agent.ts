@@ -69,6 +69,8 @@ export async function startRun(
 		batchName?: string;
 		/** JPG copies of the scans in <output>/Compressed Files while the sheets are read (agents with "processCompress"). */
 		compressJpg?: boolean;
+		/** Offline handwriting on the graphics card: "auto" (Automatic) or "off" (Settings, ADR-059). */
+		handwritingDevice?: "auto" | "off";
 	},
 ): Promise<{
 	started: boolean; runDir: string; total: number; numThreads: number; mode: string; handwriting?: HandwritingRecord;
@@ -95,6 +97,7 @@ export async function startRun(
 	if (opts.bundleLayout) fd.append("bundleLayout", "true");
 	if (opts.batchName) fd.append("batchName", opts.batchName);
 	if (opts.compressJpg) fd.append("compressJpg", "true");
+	if (opts.handwritingDevice) fd.append("handwritingDevice", opts.handwritingDevice);
 
 	const r = await fetch(`${BASE}/session/${sessionId}/run`, {
 		method: "POST",
@@ -107,7 +110,8 @@ export async function startRun(
 }
 
 export type RunProgress = { processed: number; total: number; remaining: number; percent: number; status?: string; file?: string; stage?: string; message?: string };
-export type ContactProgress = RunProgress & { enabled: boolean; failed: number };
+/** ``device``: where the offline handwriting is being read, in the Process screen's words (ADR-059). */
+export type ContactProgress = RunProgress & { enabled: boolean; failed: number; device?: string };
 export type Status = {
 	state: "idle" | "queued" | "running" | "finalizing" | "stopping" | "done" | "error" | "stopped";
 	mode?: "omr" | "contact_only" | "combined";

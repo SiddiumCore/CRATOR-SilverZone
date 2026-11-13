@@ -12,6 +12,7 @@ const columnsOutput = fileURLToPath(new URL("../node_modules/.cache/result-colum
 const renamedOutput = fileURLToPath(new URL("../node_modules/.cache/renamed-columns-tests.mjs", import.meta.url));
 const correctionOutput = fileURLToPath(new URL("../node_modules/.cache/correction-note-tests.mjs", import.meta.url));
 const fileColumnsOutput = fileURLToPath(new URL("../node_modules/.cache/file-columns-tests.mjs", import.meta.url));
+const cardOutput = fileURLToPath(new URL("../node_modules/.cache/handwriting-card-tests.mjs", import.meta.url));
 await mkdir(new URL("../node_modules/.cache/", import.meta.url), { recursive: true });
 await build({ absWorkingDir: root, entryPoints: ["tests/LayerOrder.test.ts"], outfile: layerOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/VirtualRows.test.ts"], outfile: virtualOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
@@ -20,6 +21,7 @@ await build({ absWorkingDir: root, entryPoints: ["tests/ResultColumns.test.ts"],
 await build({ absWorkingDir: root, entryPoints: ["tests/RenamedColumns.test.ts"], outfile: renamedOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/CorrectionNote.test.ts"], outfile: correctionOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
 await build({ absWorkingDir: root, entryPoints: ["tests/FileColumns.test.ts"], outfile: fileColumnsOutput, bundle: true, platform: "node", format: "esm", packages: "external" });
+await build({ absWorkingDir: root, entryPoints: ["tests/HandwritingCard.test.ts"], outfile: cardOutput, bundle: true, platform: "node", format: "esm", packages: "external", jsx: "automatic" });
 await build({
 	absWorkingDir: root,
 	entryPoints: ["tests/ReadingSettings.test.tsx"],
@@ -33,5 +35,5 @@ await build({
 	define: { "import.meta.glob": "__exampleAssets" },
 	banner: { js: "const __exampleAssets = () => ({});" },
 });
-const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput], { stdio: "inherit" });
+const result = spawnSync(process.execPath, ["--test", output, layerOutput, virtualOutput, batchOutput, columnsOutput, renamedOutput, correctionOutput, fileColumnsOutput, cardOutput], { stdio: "inherit" });
 process.exit(result.status ?? 1);

@@ -307,6 +307,21 @@ If only some sheets are blank, their reading failed (the finished panel says *Ha
 
 If you clicked **Stop handwriting only** during processing (or the handwriting process ended early), the sheets read before the stop keep their handwriting and the rest are blank. The finished panel says *Handwriting reading stopped after N sheet(s); what was read is kept. Continue reading handwriting on the Results screen reads the rest.* Click **Continue reading handwriting (n left)** in Results: the sheets already read are not read again, so with AI they are not paid for twice. When the stop came before any sheet was read, the panel says *Handwriting reading did not finish; its columns were left blank.* and Results offers **Read handwriting**.
 
+### Handwriting is read on the processor although the computer has a graphics card {#troubleshooting-handwriting-card}
+<!-- keywords: graphics card not used, GPU not used, handwriting slow, reading on the processor, graphics card stopped -->
+
+The line under the handwriting bar on the Process screen says why, in brackets:
+
+| Line | What to do |
+|---|---|
+| "(turned off in Settings)" | Set **Read handwriting on the graphics card** to **Automatic** in [Settings](guide:settings-handwriting-card). |
+| "(the graphics card is in use by another reading)" | Another reading had the card first. Nothing to do: this reading uses the processor, with the same readings. |
+| "(no graphics card with its own memory was found)" | The computer has graphics built into the processor only; these are not used. |
+| "The graphics card stopped (...); reading continues on the processor" | The card or its driver failed during the run, or the card became much slower (for example out of memory). Update the graphics driver; close programs that use the card (games, video editors) during a run. |
+| "Reading handwriting on the processor" with nothing in brackets | The reading has fewer than 40 sheets, or this installation reads on the processor only. |
+
+The readings are the same either way; only the time changes.
+
 ### Read handwriting fails or is not offered {#troubleshooting-handwriting-fails}
 <!-- keywords: read handwriting error, no ai key, input folder not available, no handwriting zones, read with ai not offered -->
 

@@ -11,6 +11,7 @@ import { FALLBACK_WORKERS, PERFORMANCE_OPTIONS, PROCESSING_DEFAULTS, performance
 import { GuideLink } from "../guide/GuideLink";
 import { AI_MAX_AT_ONCE, AI_MAX_PER_MINUTE, AI_SECONDS_PER_REQUEST, perMinute } from "../lib/aiRate";
 import { handwritingOptions } from "../lib/handwriting";
+import { CARD_OPTIONS } from "../lib/handwritingCard";
 import { formatNumber, useApp, type Theme } from "../lib/store";
 import { BubbleCheck, Button, DefaultsButton, Field, NumberStepper, Panel, Segmented, useConfirm } from "../ui";
 
@@ -94,11 +95,11 @@ export function SettingsPage() {
 	const recommendedWorkers = Math.min(maxWorkers, caps?.recommended_omr_threads ?? FALLBACK_WORKERS);
 	const workers = workerCount(prefs.workersMode, prefs.workers, recommendedWorkers, maxWorkers);
 	const handwriting = prefs.handwriting;
-	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting;
+	const processingIsDefault = sameValue(prefs.formats, PROCESSING_DEFAULTS.formats) && prefs.workersMode === PROCESSING_DEFAULTS.workersMode && handwriting === PROCESSING_DEFAULTS.handwriting && prefs.handwritingCard === PROCESSING_DEFAULTS.handwritingCard;
 	const restoreProcessing = () => {
-		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, workersMode: prefs.workersMode, workers: prefs.workers };
+		const previous = { formats: prefs.formats, handwriting: prefs.handwriting, handwritingCard: prefs.handwritingCard, workersMode: prefs.workersMode, workers: prefs.workers };
 		restoreDefaults(
-			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
+			() => setPrefs({ formats: [...PROCESSING_DEFAULTS.formats], handwriting: PROCESSING_DEFAULTS.handwriting, handwritingCard: PROCESSING_DEFAULTS.handwritingCard, workersMode: PROCESSING_DEFAULTS.workersMode, workers: PROCESSING_DEFAULTS.workers }),
 			() => setPrefs(previous),
 		);
 	};
@@ -164,6 +165,12 @@ export function SettingsPage() {
 							help={`For templates with handwriting boxes, as on the Process screen. Each box is read the way it is set in the template; Offline only stops a run from using AI.${configured ? "" : " Until AI is set up below, the boxes set to AI are read offline, or stay blank when they hold several values without a box for each."}`}
 						>
 							<Segmented ariaLabel="Handwriting" value={handwriting} onChange={(value) => setPrefs({ handwriting: value })} options={handwritingOptions(null, configured)} />
+						</Field>
+						<Field
+							label="Read handwriting on the graphics card"
+							help="Automatic reads offline handwriting on this computer's graphics card when it has one CRATOR can use, and on the processor otherwise; the Process screen says which. The readings are the same either way: only the speed differs."
+						>
+							<Segmented ariaLabel="Read handwriting on the graphics card" value={prefs.handwritingCard} onChange={(value) => setPrefs({ handwritingCard: value })} options={CARD_OPTIONS} />
 						</Field>
 						<Field
 							label="Processing performance"
