@@ -222,7 +222,7 @@ Use export and import to move a template to another computer, send it to a colle
 **Export file** in the **⋯** menu downloads one file named after the template's id (its name in lower case with hyphens) and ending in `.crator-template.zip`, for example `class-test-50.crator-template.zip`. Your browser saves it like any download (usually in the Downloads folder). Built-in templates can be exported too.
 
 ### Import {#templates-import}
-<!-- keywords: import, load template, open template file, add template, zip, template.json, omrchecker -->
+<!-- keywords: import, load template, open template file, add template, zip, template.json, omrchecker, replace template, keep both, already exists, update template on another computer, template-backups -->
 
 Click **Import** at the top of the screen and pick a file:
 
@@ -231,7 +231,15 @@ Click **Import** at the top of the screen and pick a file:
 
 A `template.json` alone carries no picture of the sheet, so the drawer says "This template has no reference image". **Export file** makes a `.zip` with the picture; or open the template's **Edit** and add a scan of the sheet with **Add sheet** (see [The sheet under the template](guide:drawer-sheet)).
 
-CRATOR checks the template with the reading engine before adding it. On success you see "Template imported" and the new card in My templates. If a template with the same name already exists, the new one gets " (2)", " (3)" and so on added to its name (for example "Class test (2)"), so nothing is overwritten.
+CRATOR checks the template with the reading engine before adding it. On success you see "Template imported" and the new card in My templates.
+
+If one of your templates already has the same name, CRATOR asks: **A template named “Name” already exists**.
+
+- **Replace (a backup is kept)**: the imported template takes the place of yours. It keeps its place, so the Process screen and the batches made with it keep using it, and "Template replaced" says so. The version that was here is kept in the `template-backups` folder beside your templates folder (named, for example, `final-template before import (14 Nov 2026 10.15.02)`). Use this to bring a template changed on one computer (its boxes, its column order) to the others.
+- **Keep both**: the imported template is added with " (2)", " (3)" and so on after its name (for example "Class test (2)"), so nothing is overwritten.
+- **Cancel**: nothing is imported.
+
+Built-in templates are never replaced: a file with a built-in template's name is added as a new template.
 
 Limits: the file must be under 60 MB. Inside a `.zip`, only `template.json` and image, PDF and JSON files are taken; anything else is skipped.
 

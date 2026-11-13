@@ -202,9 +202,9 @@ The grading files (`<batch>_Results.xlsx` ...) go to the batch's own folder in *
 A batch processed before 11 November 2026 (CRATOR 2.3.2 and earlier) keeps every file in its own results folder, named after that folder (`Exam-Oct\Exam-Oct.csv`, `Exam-Oct\.crator\` ...); CRATOR keeps reading and writing it there. See [Save files in](guide:evaluate-results-folder) and [Grading files](guide:evaluate-files).
 
 ### Columns of the result files {#reference-result-columns}
-<!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order, column titles, rename columns -->
+<!-- keywords: csv columns, excel columns, file column, status column, review notes, folder, file path, column order, column titles, rename columns, columns left out -->
 
-The CSV, Excel and Access files have the same columns, rows and values. In this order and under these titles unless the template or the batch sets others (every column can be moved and renamed: see [Column order](guide:results-column-order)):
+The CSV, Excel and Access files have the same columns, rows and values. In this order and under these titles unless the template or the batch sets others (every column can be moved, renamed and left out of the files: see [Column order](guide:results-column-order)):
 
 | Column | Content |
 |---|---|
