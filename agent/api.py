@@ -221,6 +221,14 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
 
     # ------------------------------------------------------------ Google batches
 
+    def scans_reachable(folder: Path) -> bool:
+        """Whether a processed batch's scans can be found, where they were read or where they were moved to. Cheap for
+        1 lakh sheets: the scans folder looked at, else a sample of the move's plan; the record is not loaded."""
+        from src.generic.sheet_files import moved_scans_found
+
+        summary = runstore.read_summary(folder)
+        return Path(str(summary.get("inputDir") or "")).is_dir() or moved_scans_found(folder)
+
     def handwriting_running(folder: Path) -> bool:
         key = f"hw:{Path(folder).resolve()}"
         return any(job.get("key") == key and job["state"] in ("queued", "running") for job in jobs.list("handwriting"))
@@ -841,7 +849,34 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         }
 
     @router.get("/batches/plan")
-    async def plan_batch_files(input: str, output: Optional[str] = None):
+    async def plan_batch_files(input: str, output: Optional[str] = None, move: int = 0, processed: Optional[str] = None, errors: Optional[str] = None):
+        """``plan_batch``'s answer (below) and, for the scans read going to Processed_files / Error_files (ADR-057):
+        ``scansBusy`` (an earlier batch's scans are being moved out: Start waits), ``scansLeft`` (some could not be
+        moved), ``movesOff`` (the folder is inside Processed_files / Error_files), ``moveProblem`` (with ``move=1``:
+        why the chosen folders cannot be used), ``processedDir`` / ``errorDir``. The result files' name (E2_1928) is
+        the batch's name and the count of GET /batches/count (``result_files.name_with_total``)."""
+        answer = await plan_batch_names(input, output)
+        from agent.file_moves import choice_problem
+        from src.generic.scan_moves import chosen_roots
+        from src.generic.sheet_files import crator_folder_of
+
+        scans = Path(input).expanduser()
+        if scans.is_absolute() and scans.is_dir():
+            moves = getattr(ctx, "file_moves", None)
+            if moves is not None:
+                answer["scansBusy"] = moves.busy_scans(scans)
+                answer["scansLeft"] = moves.left_behind(scans)
+            inside = crator_folder_of(scans)
+            answer["movesOff"] = f"This folder is inside “{inside.name}”: its scans are read, and stay where they are." if inside else None
+            roots = chosen_roots(scans, processed or None, errors or None)
+            answer["processedDir"], answer["errorDir"] = str(roots["p"]), str(roots["e"])
+            if move:
+                root = Path(output).expanduser() if output else None
+                answer["moveProblem"] = choice_problem(scans, {"on": True, "processed": processed or None, "errors": errors or None},
+                                                       root if root is not None and root.is_absolute() else None)
+        return answer
+
+    async def plan_batch_names(input: str, output: Optional[str] = None):
         """The batch a scans folder makes in an output folder (SilverZone, 11 November 2026): its name after its
         bundles (``src/generic/bundles.py``) or the ``problem`` that stops it, where its record goes (``dir``),
         and, when that batch is already there, what it holds (``existing``, as ``/runs/peek``) with ``suggestion``,
@@ -1011,8 +1046,12 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if sheet is None:
             raise _error(404, "Sheet not found in this run.")
         page = bundle["document"].get("pageDimensions") or summary.get("pageDimensions")
+        from src.generic.sheet_files import current_path
+
+        # The picture where it is now (Processed_files / Error_files after a move); the record keeps where it was read.
+        located = dict(sheet, path=str(current_path(folder, sheet)))
         try:
-            image = sheet_image(sheet, page, width=w, aligned=bool(aligned), extent=view_extent(bundle["meta"], page) if extent else None)
+            image = sheet_image(located, page, width=w, aligned=bool(aligned), extent=view_extent(bundle["meta"], page) if extent else None)
         except FileNotFoundError as exc:
             raise _error(404, str(exc)) from None
         response = Response(content=encode_jpeg(image, 86), media_type="image/jpeg")
@@ -1417,7 +1456,7 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if which in ("csv", "xlsx", "accdb", "pdf"):
             names = {
                 "pdf": [f"{folder.name}_Analysis.pdf"],
-            }.get(which, [f"{folder.name}.{which}"])
+            }.get(which, [result_paths(folder)[which].name])  # E2_1928.xlsx: the name result_files gives it
             if body.get("file"):
                 names = [Path(str(body["file"])).name]
             where = folder if which == "pdf" else result_dir(folder, which)
@@ -1430,7 +1469,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             sheet = bundle["byIndex"].get(int(body.get("i", -1)))
             if sheet is None:
                 raise _error(404, "Sheet not found.")
-            target = Path(sheet["path"])
+            from src.generic.sheet_files import current_path
+
+            target = current_path(folder, sheet)  # where its scan is now
         try:
             ctx.open_path(target)
         except Exception as exc:
@@ -1530,8 +1571,9 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
             if not available():
                 raise _error(400, "The offline handwriting reader is not installed (onnxruntime).")
         input_dir = Path(summary.get("inputDir") or "")
-        if not input_dir.is_dir():
-            raise _error(400, f"The original input folder is no longer available: {input_dir}")
+        # The batch's own sheets are read, wherever they are now (moved to Processed_files, or the scans folder gone).
+        if not scans_reachable(folder):
+            raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {input_dir}")
         info_threads = clamp_at_once(body.get("infoThreads"))
         formats = [str(item).lower() for item in body.get("formats") or ["csv", "xlsx"]]
         command = ctx.worker_command() + [
@@ -1747,8 +1789,8 @@ def build_api_router(ctx: SimpleNamespace) -> APIRouter:
         if not api_key:
             raise _error(400, "No AI key is set up on this computer. Set up AI in Settings first.")
         summary = runstore.read_summary(folder)
-        if not Path(summary.get("inputDir") or "").is_dir():
-            raise _error(400, f"The original input folder is no longer available: {summary.get('inputDir')}")
+        if not scans_reachable(folder):
+            raise _error(400, f"The scans of this batch are no longer where they were read or moved to: {summary.get('inputDir')}")
         _summary, sheets = runstore.load_run(folder)
         if not any(batch_columns(sheet, zones) for sheet in sheets):
             raise _error(400, "No sheet of this batch has a handwriting value to read with AI.")

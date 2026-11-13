@@ -282,12 +282,15 @@ def read_scan(output_dir: PathLike, sheet: Any, flags: Optional[int] = None):
     return image
 
 
-def reachable(output_dir: PathLike, rows: Iterable[Dict[str, Any]], sample: int = 40) -> bool:
-    """Whether the batch's scans can still be found (up to ``sample`` sheets spread over the batch are looked at):
-    the check before reading a processed batch's handwriting again, wherever its scans are now."""
-    rows = list(rows)
-    if not rows:
-        return False
-    step = max(1, len(rows) // max(1, sample))
+def moved_scans_found(output_dir: PathLike, sample: int = 40) -> bool:
+    """Whether scans the batch's move planned can be found where they are now (up to ``sample`` of them, spread over
+    the plan): with the scans folder gone, the check before reading a processed batch's handwriting again. No row of
+    the record is read (the plan is, once per process and change: about a second for 1 lakh sheets)."""
     where = locations(output_dir)
-    return any(where.path(row).is_file() for row in rows[::step][:sample + 1])
+    with where._lock:
+        where._refresh()
+        originals = [entry[0] for entry in where._entries.values()]
+    if not originals:
+        return False
+    step = max(1, len(originals) // max(1, sample))
+    return any(where.path(text).is_file() for text in originals[::step][:sample + 1])

@@ -1913,8 +1913,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			# "bundleLayout": batches named after their bundles, in the output folder's CSV, Excel and Access folders
 			# (GET /api/batches/plan); "processCompress": JPG copies with the run (compressJpg) or alone
 			# (compress/start bundleLayout) into its Compressed Files folder (SilverZone, 11 November 2026).
+			# "fileMoves": the scans read go to Processed_files / Error_files after the run (moveScans, processedDir,
+			# errorDir; GET /api/runs/moves); "resultCount": result files named with the batch's total (E2_1928).
 			"features": ["handwritingEngine", "handwritingTemplate", "newFolderPerRun", "aiUnsureAfter", "aiBatch", "runLabel",
-			             "bundleLayout", "processCompress"],
+			             "bundleLayout", "processCompress", "fileMoves", "resultCount"],
 			"jpgOnlyWorkers": compress_only_workers(),
 			**budget.as_dict(),
 		}
@@ -2068,6 +2070,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			raise HTTPException(status_code=400, detail="No input folder selected.")
 		if not Path(inputs_dir).exists() or not Path(inputs_dir).is_dir():
 			raise HTTPException(status_code=400, detail=f"Input folder does not exist: {inputs_dir}")
+		in_use = scans_in_use(Path(inputs_dir), session_id) or file_moves.busy_scans(Path(inputs_dir))
+		if in_use:
+			raise HTTPException(status_code=409, detail=in_use)
 
 		workers: Optional[int] = None
 		layout: Dict[str, str] = {}
@@ -2104,6 +2109,29 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		"""Whether this session's JPG compression is still going (call with compress_jobs_lock held)."""
 		existing = compress_jobs.get(session_id)
 		return bool(existing and existing.get("state") in {"queued", "running", "stopping"})
+
+	def same_scans(other: Any, inputs_dir: Path) -> bool:
+		return bool(other) and (path_is_same_or_inside(Path(other), inputs_dir) or path_is_same_or_inside(inputs_dir, Path(other)))
+
+	def scans_read_elsewhere(inputs_dir: Path, session_id: str) -> Optional[str]:
+		"""Another window's run reads these scans (the caller holds ``processes_lock``)."""
+		for other_id, proc_info in processes.items():
+			if other_id != session_id and process_record_is_active(proc_info) and same_scans(proc_info.get("input_dir"), inputs_dir):
+				return "These scans are being read in another CRATOR window. Start again when that is done."
+		return None
+
+	def scans_in_use(inputs_dir: Path, session_id: str) -> Optional[str]:
+		"""Why these scans cannot be read now: another window (session) reads them or makes their JPG copies.
+		Two windows reading one folder made two batches of the same sheets (and moving them, a conflict)."""
+		with processes_lock:
+			found = scans_read_elsewhere(inputs_dir, session_id)
+		if found:
+			return found
+		with compress_jobs_lock:
+			for other_id, job in compress_jobs.items():
+				if other_id != session_id and job.get("state") in {"queued", "running", "stopping"} and same_scans(job.get("inputPath"), inputs_dir):
+					return "JPG copies of these scans are being made in another CRATOR window. Start again when that is done."
+		return None
 
 	def refuse_compression_folders(inputs_dir: Path, outputs_dir: Path, check_inside: bool = True) -> None:
 		if path_is_same_or_inside(outputs_dir, inputs_dir):
@@ -2407,6 +2435,9 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 		bundleLayout: bool = Form(default=False),
 		batchName: Optional[str] = Form(default=None),
 		compressJpg: bool = Form(default=False),
+		moveScans: Optional[str] = Form(default=None),
+		processedDir: Optional[str] = Form(default=None),
+		errorDir: Optional[str] = Form(default=None),
 	):
 		"""Process sheets. ``bundleLayout`` (SilverZone, 11 November 2026): ``outputDirPath`` is the output
 		folder; the batch is named after the bundle folders of the scans folder (``src/generic/bundles.py``,
@@ -2522,14 +2553,48 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 				with compress_jobs_lock:
 					if compression_active(session_id):
 						raise HTTPException(status_code=409, detail="JPG compression is already running.")
+		# One window at a time reads a scans folder, never while an earlier batch's scans are moved out of it, and the
+		# folders chosen for the scans afterwards must do: all known without listing a sheet, so refused here, before
+		# Start answers (ADR-057; the folder in use is checked again when the run is registered).
+		from agent.file_moves import choice_problem, move_choice as asked_move
+
+		in_use = scans_in_use(Path(inputs_dir), session_id) or file_moves.busy_scans(Path(inputs_dir)) or (
+			file_moves.busy_batch(outputs_dir) if bundle_root is not None else None)
+		if in_use:
+			raise HTTPException(status_code=409, detail=in_use)
+		asked = asked_move(moveScans, processedDir, errorDir) if bundle_root is not None else None
+		move_problem = choice_problem(Path(inputs_dir), asked, bundle_root)
+		if move_problem:
+			raise HTTPException(status_code=400, detail=move_problem)
 
 		def shared_result_files() -> List[Path]:
-			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist."""
-			from src.generic.result_files import shared_paths
+			"""A shared batch's result files (CSV, Excel, Access, then the Access warning), whether or not they exist,
+			and those it has with a count of sheets in their names (E2_1928.csv; result_files.batch_files)."""
+			from src.generic.result_files import batch_files, shared_paths
 
 			paths = shared_paths(bundle_root, outputs_dir.name)  # type: ignore[arg-type]
-			return [paths["csv"], paths["xlsx"], paths["accdb"],
-			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")]
+			return list(dict.fromkeys([paths["csv"], paths["xlsx"], paths["accdb"],
+			        paths["accdb"].with_name(f"{outputs_dir.name}_ACCESS_EXPORT_WARNING.txt")] + batch_files(bundle_root, outputs_dir.name)))  # type: ignore[arg-type]
+
+		def drop_replaced_files() -> List[str]:
+			"""Replace, with another count of sheets: the replaced batch's files (E2_1900.*, or E2.* from before the
+			counts) go once this run's own are written; one open in another program is named instead."""
+			from src.generic.result_files import batch_files, result_paths
+
+			current = result_paths(outputs_dir)
+			if not current["csv"].is_file():
+				return []
+			mine = {os.path.normcase(str(path)) for path in current.values()}
+			mine.add(os.path.normcase(str(current["accdb"].with_name(f"{current['accdb'].stem}_ACCESS_EXPORT_WARNING.txt"))))
+			notes: List[str] = []
+			for path in batch_files(bundle_root, outputs_dir.name):  # type: ignore[arg-type]
+				if os.path.normcase(str(path)) in mine or os.path.normcase(str(path.resolve())) not in run_start_artifacts:
+					continue
+				try:
+					path.unlink()
+				except OSError:
+					notes.append(f"{path.name} belongs to the batch this run replaced and is open in another program: close it, then delete it.")
+			return notes
 
 		if newFolderPerRun and not bundleLayout:
 			# "New dated folder for each run": <results folder>/<scans folder name> YYYY-MM-DD HH.MM,
@@ -2663,7 +2728,8 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 
 		# Which run made the batch's record (run.json "runId"); the scans move after the run is told it (agent/run_end.py).
 		run_id = _uuid.uuid4().hex
-		move_choice: Optional[Dict[str, Any]] = None  # what to do with the scans afterwards (agent/run_end.py): nothing yet
+		# What to do with the scans afterwards (agent/run_end.py): to Processed_files / Error_files when chosen (ADR-057).
+		move_choice: Optional[Dict[str, Any]] = asked
 		listed: Optional[List[Path]] = None
 		overall_omr_total = 0
 		demo_envelope = None
@@ -2774,6 +2840,16 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			if existing and existing.get("reservation") is not reservation and process_record_is_active(existing):
 				refund_demo_ticket()
 				raise HTTPException(status_code=409, detail="Sheet processing is already running for this session.")
+			# Two windows that pressed Start on one scans folder at the same moment: the second is refused here (ADR-057).
+			read_elsewhere = scans_read_elsewhere(inputs_dir, session_id)
+			if read_elsewhere:
+				refund_demo_ticket()
+				if dated_base is not None:
+					try:
+						outputs_dir.rmdir()  # the new dated folder, still empty
+					except OSError:
+						pass
+				raise HTTPException(status_code=409, detail=read_elsewhere)
 			try:
 				log_file.unlink(missing_ok=True)
 				contact_log_file.unlink(missing_ok=True)
@@ -3028,10 +3104,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			from src.generic.export import result_stem
 
 			stem = result_stem(outputs_dir)
-			for kind in ("csv", "xlsx", "accdb"):
-				old = outputs_dir / f"{stem}.{kind}"
-				if bundle_root is not None:
-					old = shared_result_files()[("csv", "xlsx", "accdb").index(kind)]
+			# A shared batch: every file of the batch's name, whatever its count of sheets (E2_1900 before E2_1928).
+			olds = [outputs_dir / f"{stem}.{kind}" for kind in ("csv", "xlsx", "accdb")] if bundle_root is None else [
+				path for path in shared_result_files() if path.suffix.lower() in (".csv", ".xlsx", ".accdb")]
+			for old in olds:
 				if old.is_file() and os.path.normcase(str(old.resolve())) in run_start_artifacts:
 					try:
 						old.unlink()
@@ -3128,6 +3204,10 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 					warnings.insert(0, "Handwriting reading stopped early; completed handwriting was kept and the rest left blank.")
 				if after_choice == "batch" and finished.get("exit") == 0:
 					remove_replaced_files(warnings)
+				elif bundle_root is not None and finished.get("exit") == 0:
+					# Replace with another count of sheets: the replaced batch's files (E2_1900.*) go only once the finish
+					# wrote this run's (E2_1928.*); never when it failed (ADR-057).
+					warnings.extend(drop_replaced_files())
 				failed = int(finished.get("handwritingFailed") or 0)
 				if failed:
 					warnings.append(f"Handwriting could not be read on {failed} sheet(s); those cells are blank. The Results screen offers Retry handwriting for sheets that can be read again.")
@@ -3568,8 +3648,20 @@ def create_app(*, licence_factory=None, usage_facts=None, runtime_paths=None, in
 			r"CRATOR_CONTACT_PROGRESS processed=(\d+) total=(\d+)\s+failed=(\d+)"
 		),
 	)
+	# The scans read go to Processed_files / Error_files after a run (SilverZone, ADR-057); moves cut short go on at start.
+	from agent.file_moves import FileMoves, build_moves_router
+	from src.generic.library import local_data_dir
+
+	file_moves = FileMoves(jobs=jobs, index_path=local_data_dir() / "file_moves.json",
+	                       invalidate=lambda folder: api_router.cache.invalidate(Path(folder)))  # type: ignore[attr-defined]
+	api_context.file_moves = file_moves
 	api_router = build_api_router(api_context)
 	api_context.run_cache = api_router.cache  # type: ignore[attr-defined]
+	app.state.file_moves = file_moves
+	# The run's last act (agent/run_end.py) asks for the move: only a run that ended "done", with this run's own record.
+	run_end.set_after_run(file_moves.after_run)
+	app.router.add_event_handler("startup", file_moves.resume)
+	app.include_router(build_moves_router(api_context, file_moves))
 	# Google batches waiting for AI's answers are checked every two minutes while the agent runs; a
 	# stop never cancels them (they are checked again at the next start).
 	app.state.ai_batches = api_router.ai_batches  # type: ignore[attr-defined]
